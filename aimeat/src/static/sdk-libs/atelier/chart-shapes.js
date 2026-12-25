@@ -11,6 +11,7 @@
  * @usage  import { renderDonut, renderCalendar, renderScatter, renderFunnel, renderTreemap,
  *   renderFlow, renderRadar } from './chart-shapes.js';
  * @version-history
+ *   v0.82.0 — 2026-12-25 — The figures are written as `format` says (ctx.say).
  *   v0.37.0 — 2026-08-30 — RADAR: several measures on spokes, one polygon per series — the
  *     profile comparison (skills, products, plans) the axes chart cannot say.
  *   v0.36.0 — 2026-08-30 — Basket one of the approved expansion: funnel, treemap (own
@@ -60,7 +61,7 @@ export function renderDonut(ctx, data) {
   wrap.appendChild(node);
   // The centre is HTML, not svg text: real typography, and the delta gets its tone.
   const centre = el('div', { class: 'ak-chart__centre' }, [
-    el('b', { text: fmtTick(total) }),
+    el('b', { text: ctx.say(total) }),
     data.delta && data.delta.text
       ? el('span', { class: 'ak-chart__delta', text: String(data.delta.text) })
       : null,
@@ -74,7 +75,7 @@ export function renderDonut(ctx, data) {
   const legend = el('figcaption', { class: 'ak-chart__legend' },
     slices.map((s) => el('span', { class: 'ak-chart__key' }, [
       el('span', { class: 'ak-chart__swatch' }),
-      el('span', { text: `${s.label} · ${fmtTick(s.value)}` }),
+      el('span', { text: `${s.label} · ${ctx.say(s.value)}` }),
     ])));
   slices.forEach((s, i) => {
     const sw = legend.children[i] && legend.children[i].firstChild;
@@ -247,7 +248,7 @@ export function renderFunnel(ctx, data) {
     node.appendChild(band);
     // One line per band — the halo keeps ink readable wherever the band's edge falls.
     const name = svg('text', { x: CX, y: y + STEP_H / 2 + 5, class: 'ak-chart__funnellabel', 'text-anchor': 'middle' });
-    name.textContent = `${s.label} · ${fmtTick(s.value)}`;
+    name.textContent = `${s.label} · ${ctx.say(s.value)}`;
     node.appendChild(name);
     const pct = svg('text', { x: W - 10, y: y + STEP_H / 2 + 5, class: 'ak-chart__funnelpct', 'text-anchor': 'end' });
     pct.textContent = Math.round((s.value / first) * 100) + ' %';
@@ -315,7 +316,7 @@ export function renderTreemap(ctx, data) {
     });
     rect.style.fill = SERIES_VARS[c.it.i % SERIES_VARS.length];
     const cap = svg('title', {});
-    cap.textContent = `${c.it.s.label} · ${fmtTick(c.it.s.value)}`;
+    cap.textContent = `${c.it.s.label} · ${ctx.say(c.it.s.value)}`;
     rect.appendChild(cap);
     if (!still) { rect.classList.add('ak-chart__band--enter'); rect.style.animationDelay = `${n * 45}ms`; }
     node.appendChild(rect);
@@ -324,7 +325,7 @@ export function renderTreemap(ctx, data) {
       name.textContent = String(c.it.s.label);
       node.appendChild(name);
       const val = svg('text', { x: c.x + 12, y: c.y + 42, class: 'ak-chart__cellvalue' });
-      val.textContent = fmtTick(c.it.s.value);
+      val.textContent = ctx.say(c.it.s.value);
       node.appendChild(val);
     }
   });
@@ -415,7 +416,7 @@ export function renderFlow(ctx, data) {
       class: 'ak-chart__flowlabel',
       'text-anchor': last ? 'end' : 'start',
     });
-    name.textContent = `${m.n.label || m.n.id} · ${fmtTick(Math.max(m.in, m.out))}`;
+    name.textContent = `${m.n.label || m.n.id} · ${ctx.say(Math.max(m.in, m.out))}`;
     node.appendChild(name);
   }
   ctx.root.appendChild(node);

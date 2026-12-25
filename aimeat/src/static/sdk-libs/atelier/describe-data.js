@@ -202,7 +202,7 @@ export const PARTS = {
     file: "hero.js",
   },
   "filters": {
-    parts: ["root","search","menus","menu","chips"],
+    parts: ["root","search","fold","menus","menu","chips"],
     slots: [],
     variants: ["dense","plain"],
     tokens: ["--ak-filters-gap"],
@@ -301,8 +301,8 @@ export const PARTS = {
     file: "members.js",
   },
   "kanban": {
-    parts: ["root","col","head","colname","count","well","card","cardtitle","cardsub","badge","extra","aside"],
-    slots: ["card(card)","cardtitle(card)","cardsub(card)","extra(card)","badge(card)","aside(card)","colhead(column)"],
+    parts: ["root","col","head","colname","count","well","card","cardtitle","cardsub","badge","extra","aside","colfoot"],
+    slots: ["card(card)","cardtitle(card)","cardsub(card)","extra(card)","badge(card)","aside(card)","colhead(column)","colfoot(column)"],
     variants: ["dense","plain"],
     tokens: ["--ak-kanban-col-min","--ak-kanban-card-pad","--ak-kanban-gap"],
     use: ["list","edit","status"],
@@ -445,7 +445,7 @@ export const PARTS = {
     file: "hero.js",
   },
   "records": {
-    parts: ["root","tools","bulk","axis","list","row","picture","mark","body","title","person","when","note","extra","origin","state","track","actions"],
+    parts: ["root","tools","bulk","axis","list","more","row","picture","mark","body","title","person","when","note","extra","origin","state","track","actions"],
     slots: ["mark(record)","title(record)","person(record)","when(record)","note(record)","extra(record)","state(record)"],
     variants: ["dense","plain"],
     tokens: ["--ak-records-gap","--ak-records-pad-y","--ak-records-mark-size","--ak-records-title-size","--ak-records-card-min","--ak-records-picture","--ak-records-bar"],

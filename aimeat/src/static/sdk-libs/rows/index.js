@@ -24,6 +24,8 @@
  *   const { rows } = await AIMEAT.rows.read(orgId, ws, 'event', { limit: 50 });
  *   const stats = await AIMEAT.rows.stats(orgId, ws, 'event');
  * @version-history
+ *   v1.1.0 — 2026-12-25 — append takes `expectedUpdatedAt`, the version a row was read at, and answers
+ *     `updated_at`; read takes `changedSince`.
  *   v1.0.0 — 2026-08-29 — Initial, for the legal-pages demo's audit trail.
  */
 import { makeSession } from '../_core/session.js';
@@ -44,20 +46,24 @@ function fail(res, fallback) {
 
 const rows = {
   /**
-   * Append one row (`body` an object) or many (`opts.rows`, each `{ body, rowId?, occurredAt? }`).
-   * Returns `{ written, row_ids, pruned }`.
+   * Append one row (`body` an object) or many (`opts.rows`, each `{ body, rowId?, occurredAt?, expectedUpdatedAt? }`).
+   * A repeated `rowId` replaces that row whole. To change a row you read, give its `updatedAt` as
+   * `expectedUpdatedAt` (null for a row that must not be there yet): when somebody changed it meanwhile,
+   * the call throws `err.code === 'VERSION_CONFLICT'` and writes nothing, so read it again and redo the change.
+   * Returns `{ written, row_ids, pruned, updated_at }`, `updated_at` with the new version of each row.
    */
   async append(orgId, ws, space, body, opts) {
     const payload = opts && Array.isArray(opts.rows)
-      ? { rows: opts.rows.map(function (r) { return { row_id: r.rowId, occurred_at: r.occurredAt, body: r.body }; }) }
-      : { body: body, row_id: opts && opts.rowId, occurred_at: opts && opts.occurredAt };
+      ? { rows: opts.rows.map(function (r) { return { row_id: r.rowId, occurred_at: r.occurredAt, body: r.body, expected_updated_at: r.expectedUpdatedAt }; }) }
+      : { body: body, row_id: opts && opts.rowId, occurred_at: opts && opts.occurredAt, expected_updated_at: opts && opts.expectedUpdatedAt };
     const res = await authFetch(base(orgId, ws, space), { method: 'POST', body: JSON.stringify(payload) });
     if (!res.ok) fail(res, 'Failed to append rows');
     return res.data;
   },
 
   /**
-   * Read rows by `occurredAt`. `opts`: `limit`, `since` / `until` (ISO, on occurredAt), `order`
+   * Read rows by `occurredAt`. `opts`: `limit`, `since` / `until` (ISO, on occurredAt),
+   * `changedSince` (ISO, on updatedAt: what changed after it), `order`
    * ('asc' | 'desc'), `cursor` (from a previous answer), and `where` — one value per indexed
    * field (`{ where: { kind: 'order' } }`). Returns `{ rows, cursor, indexed }`; `cursor` is set
    * when there is more.
@@ -68,6 +74,7 @@ const rows = {
     for (const k of ['limit', 'since', 'until', 'order', 'cursor']) {
       if (o[k] !== undefined && o[k] !== null && o[k] !== '') url += '&' + k + '=' + encodeURIComponent(o[k]);
     }
+    if (o.changedSince) url += '&changed_since=' + encodeURIComponent(o.changedSince);
     if (o.where) for (const k of Object.keys(o.where)) url += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(o.where[k]);
     const res = await authFetch(url);
     if (!res.ok) fail(res, 'Failed to read rows');

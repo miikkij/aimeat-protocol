@@ -19,6 +19,7 @@
  * @structure registerOrganismWorkspaceRowRoutes(router, config, storage)
  * @usage registerOrganismWorkspaceRowRoutes(router, config, storage) in routes/organisms.ts
  * @version-history
+ *   2026-12-25 — The append takes expected_updated_at on a row and answers updated_at for each (409 VERSION_CONFLICT).
  *   2026-12-15 — The append and restore limits are named (workspace.rows-append, workspace.row-restore),
  *     so aimeat_workspace_rows_append and _rows_restore count in them too (coherence C4, security review M16).
  *   2026-12-10 — The rate limit reads its setting (rate_limits.workspace_writes; config/usage-limits.ts), so the operator can change it; the default is unchanged.
@@ -112,7 +113,7 @@ export function registerOrganismWorkspaceRowRoutes(
         // `body` is the single-row form, so appending one thing is not a nested array.
         const rows = Array.isArray(body.rows)
           ? body.rows
-          : (body.body ? [{ rowId: body.row_id, occurredAt: body.occurred_at, body: body.body }] : []);
+          : (body.body ? [body] : []);
         const result = await appendRows(deps, callerOf(req), {
           organismId: req.params.id as string,
           wsId: ws,
@@ -121,12 +122,15 @@ export function registerOrganismWorkspaceRowRoutes(
             rowId: r.rowId ?? r.row_id,
             occurredAt: r.occurredAt ?? r.occurred_at,
             body: r.body,
+            expectedUpdatedAt: r.expectedUpdatedAt !== undefined ? r.expectedUpdatedAt : r.expected_updated_at,
           })),
         });
         res.json(success(config.nodeId, {
           written: result.written, row_ids: result.rowIds, pruned: result.pruned,
           // The rows whose earlier content, written by another writer family, the node kept.
           revisions_kept: result.revisionsKept,
+          // The version each row now has, to name in the next expected_updated_at.
+          updated_at: result.updatedAt,
         }, [{
           description: 'Read them back', method: 'GET',
           url: `/v1/organisms/${req.params.id}/workspace/rows/${req.params.space}?ws=${ws}`,

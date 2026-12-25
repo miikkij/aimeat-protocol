@@ -53,6 +53,8 @@
  *     `<owner>/<name>` in place of the refusal; a name several accounts hold answers the first holder in
  *     place of 409 AMBIGUOUS_NAME; the finders take a NameContext for a name written in code;
  *     readExtensionMemory and readExtensionFile read `ext:<name>` and `ext/<name>/` by the same rule.
+ *   2026-12-25 — findBackingCapability answers the capability of a tool made from an app's data model
+ *     (`model:<file>:<kind>:<verb>`; services/app-model-tools/capability.ts).
  *   2026-12-24 — heldBy() is exported: the dependency map asks which bare record an `<owner>/<name>` names.
  *   2026-12-21 — The accounts that keep a short name under their own are read by the stored name's
  *     suffix (`nameEndsWith: '/<short>'`), not by listing every extension or cortex on the node, which
@@ -83,6 +85,7 @@ import { isFreedRelease, type ComponentKind } from '../../storage/types/componen
 import { localAccountOf } from '../../utils/gaii.js';
 import { bundledCortexNames } from '../cortex/seeder.js';
 import { componentNaming, isAfter, tookNameAfter, type NameContext, type NameReader } from './name-context.js';
+import { modelCapability } from '../app-model-tools/capability.js';
 
 /** The namespace of what the node ships: bundled cortexes (system@<node>) and built-in extensions (system). */
 export const SYSTEM_NAMESPACE = 'system';
@@ -562,11 +565,15 @@ export async function releaseName(storage: Storage, kind: ComponentKind, name: s
  * extension is keyed `ext:<stored name>:<action>`; an owner who writes their own extension's bare
  * name (`ext:weather:run` for `alice/weather`) still means their own, so a bare id that finds no
  * capability is tried once more with the owner's own extension of that name. With `app`, the app the
- * tool belongs to, the extension the name means in that app decides first.
+ * tool belongs to, the extension the name means in that app decides first. A tool made from the data
+ * model of the owner's app has no stored capability; its record is made from the binding, before all else,
+ * so that no stored one can stand in for it.
  */
 export async function findBackingCapability(
   storage: Storage, actionId: string, ownerName: string, app?: NameContext | null,
 ): Promise<CapabilityRecord | null> {
+  const ofModel = modelCapability(actionId, ownerName);
+  if (ofModel) return ofModel;
   const m = /^ext:([^:/]+):([^:]+)$/.exec(actionId);
   if (m && app) {
     const meant = await findExtension(storage, m[1], app);

@@ -13,6 +13,7 @@
  * @structure registerWorkspaceRowTools(mcp, deps, caller)
  * @usage registerWorkspaceRowTools(mcp, { storage, config, agentGaii, writerGaii, scopes }, caller);
  * @version-history
+ *   2026-12-25 — aimeat_workspace_rows_append takes expected_updated_at and answers updated_at, as its route.
  *   2026-12-13 — aimeat_workspace_rows_delete, _revisions and _restore ask memory:purge beside organism:write
  *     in the handler, and aimeat_workspace_rows_append asks organism:write or organism:rows, as their REST
  *     twins do: warn-only scope mode drops the catalog gate, and an agent without memory:purge removed rows
@@ -107,16 +108,19 @@ export function registerWorkspaceRowTools(
     mcp.registerTool('aimeat_workspace_rows_append', { description: descriptionFor('aimeat_workspace_rows_append'),
         inputSchema: zodShapeFor('aimeat_workspace_rows_append'),
         annotations: annotationsFor('aimeat_workspace_rows_append') },
-        async ({ organism_id, ws, space, body, row_id, occurred_at, rows }): Promise<TextResult> => {
+        async ({ organism_id, ws, space, body, row_id, occurred_at, expected_updated_at, rows }): Promise<TextResult> => {
             if (!mayAppendRows()) return fail(APPEND_WORD_REFUSAL);
             try {
                 const list = Array.isArray(rows) && rows.length
-                    ? rows.map(r => ({ rowId: r.row_id ?? r.rowId, occurredAt: r.occurred_at ?? r.occurredAt, body: r.body }))
-                    : (body ? [{ rowId: row_id, occurredAt: occurred_at, body }] : []);
+                    ? rows.map(r => ({
+                        rowId: r.row_id ?? r.rowId, occurredAt: r.occurred_at ?? r.occurredAt, body: r.body,
+                        expectedUpdatedAt: r.expected_updated_at !== undefined ? r.expected_updated_at : r.expectedUpdatedAt,
+                    }))
+                    : (body ? [{ rowId: row_id, occurredAt: occurred_at, body, expectedUpdatedAt: expected_updated_at }] : []);
                 const res = await appendRows(rowDeps, rowCaller(), {
                     organismId: organism_id, wsId: ws, space, rows: list,
                 });
-                return ok({ written: res.written, row_ids: res.rowIds, pruned: res.pruned, revisions_kept: res.revisionsKept });
+                return ok({ written: res.written, row_ids: res.rowIds, pruned: res.pruned, revisions_kept: res.revisionsKept, updated_at: res.updatedAt });
             } catch (err) { return rowFail(err); }
         });
 

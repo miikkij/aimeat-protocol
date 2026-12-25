@@ -182,6 +182,34 @@ await test('a repeated row_id replaces rather than duplicating, and keeps when t
 
 // ── Filtering, and the refusal that makes filtering trustworthy ───────────────
 
+await test('a change that names the version it was made on is refused once somebody else changed the row', async () => {
+    const put = (body: unknown) => json(rowsUrl('mailmessage'), { method: 'POST', headers: authA(), body: JSON.stringify(body) });
+    const made = await put({ row_id: 'ver-1', occurred_at: '2025-01-01T00:00:00.000Z', body: { subject: 'v1' }, expected_updated_at: null });
+    assert(made.status === 200, `make ${made.status}: ${JSON.stringify(made.body)}`);
+    const v1 = made.body.data.updated_at?.['ver-1'];
+    const read = await json(`/v1/organisms/${orgId}/workspace/rows/mailmessage/ver-1?ws=${WS}`, { headers: authA() });
+    assert(v1 && read.body.data.row.updatedAt === v1, `the answer's version is the stored one: ${v1} / ${JSON.stringify(read.body.data)}`);
+
+    // Eight people save the same version at once: one goes in, and the others are told.
+    const all = await Promise.all(Array.from({ length: 8 }, (_, i) =>
+        put({ rows: [{ row_id: 'ver-1', occurred_at: '2025-01-01T00:00:00.000Z', body: { subject: `by ${i}` }, expected_updated_at: v1 }] })));
+    const won = all.findIndex(r => r.status === 200);
+    assert(all.filter(r => r.status === 200).length === 1, `one write goes in: ${all.map(r => r.status).join(',')}`);
+    assert(all.every((r, i) => i === won || (r.status === 409 && r.body.error.code === 'VERSION_CONFLICT' && r.body.error.details.rows[0] === 'ver-1')),
+        `the others name the row: ${JSON.stringify(all.map(r => r.body.error))}`);
+    const now = await json(`/v1/organisms/${orgId}/workspace/rows/mailmessage/ver-1?ws=${WS}`, { headers: authA() });
+    assert(now.body.data.row.body.subject === `by ${won}`, `the winner's content stands: ${JSON.stringify(now.body.data.row.body)}`);
+
+    const twice = await put({ row_id: 'ver-1', body: { subject: 'again' }, expected_updated_at: null });
+    assert(twice.status === 409, `a row that is there is not made anew: ${twice.status}`);
+    const nameless = await put({ body: { subject: 'x' }, expected_updated_at: null });
+    assert(nameless.status === 400, `a version without a row_id: ${nameless.status}`);
+    const gone = await json(`/v1/organisms/${orgId}/workspace/rows/mailmessage/ver-1?ws=${WS}`, { method: 'DELETE', headers: authA() });
+    assert(gone.status === 200, `remove ${gone.status}`);
+    const late = await put({ row_id: 'ver-1', body: { subject: 'late' }, expected_updated_at: now.body.data.row.updatedAt });
+    assert(late.status === 409, `a removed row is not made again by a late change: ${late.status}`);
+});
+
 await test('filters on a declared field', async () => {
     const r = await json(rowsUrl('mailmessage', '&contactRef=c-2&limit=500'), { headers: authA() });
     assert(r.status === 200, `filter ${r.status}: ${JSON.stringify(r.body)}`);

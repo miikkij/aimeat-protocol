@@ -13,6 +13,8 @@
  *   A narrow box is a CONTAINER query: the component adapts to where it stands, not to the window.
  * @structure the root and its parts · the actions · rows · cards · timeline · table · narrow
  * @version-history
+ *   v0.82.0 — 2026-12-25 — In rows the facts of a record follow each other on a line instead of one line each; a
+ *     table's buttons keep their full width.
  *   v0.80.0 — 2026-12-25 — A table keeps its words whole; `data-ak-tight` is the wide one whose words do not fit.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-rivikomponentti).
  */
@@ -107,7 +109,9 @@
 /* The columns have no gap, because an unused one would still take its gap; a part brings its own. */
 .ak-records[data-ak-layout='rows'] .ak-records__picture { grid-column: picture; padding-inline-end: var(--ak-gap); }
 .ak-records[data-ak-layout='rows'] .ak-records__mark { grid-column: mark; padding-inline-end: calc(var(--ak-gap) * 1.4); }
-.ak-records[data-ak-layout='rows'] .ak-records__body { grid-column: body; }
+.ak-records[data-ak-layout='rows'] .ak-records__body { grid-column: body; flex-flow: row wrap; align-items: baseline; gap: 2px 1.15em; }
+/* The name, the free lines and the origin have a line each; the facts between them follow each other. */
+.ak-records[data-ak-layout='rows'] .ak-records__body > :is(.ak-records__title, .ak-records__note, .ak-records__extra, .ak-records__origin) { flex: 0 0 100%; min-width: 0; }
 .ak-records[data-ak-layout='rows'] .ak-records__acts { grid-column: acts; padding-inline-start: var(--ak-gap); justify-content: flex-end; }
 .ak-records[data-ak-layout='rows'] .ak-records__acts[data-ak-moment] { min-width: min(20rem, 46cqi); }
 
@@ -165,6 +169,7 @@
 .ak-records__head > span, .ak-records[data-ak-layout='table'] .ak-records__row > * { padding: calc(var(--ak-records-pad-y) * 0.7) 12px; min-width: 0; }
 .ak-records[data-ak-layout='table'] .ak-records__row > .ak-records__picture:empty,
 .ak-records[data-ak-layout='table'] .ak-records__row > .ak-records__acts:empty { display: block; }
+.ak-records[data-ak-layout='table']:not([data-ak-tight]) .ak-records__row > .ak-records__acts { min-width: min-content; }
 .ak-records[data-ak-layout='table'] .ak-records__picture img,
 .ak-records[data-ak-layout='table'] .ak-records__picture svg { width: 40px; height: 40px; }
 .ak-records[data-ak-layout='table'] .ak-records__mark { max-width: 12rem; }

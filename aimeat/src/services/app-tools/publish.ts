@@ -11,6 +11,8 @@
  * @usage
  *   const r = await publishAppTools({ storage, config }, { ...view, owner, ownerGhii }, { appId, tools, pipeline });
  * @version-history
+ *   2026-12-25 — The tools made from the app's data model (services/app-model-tools/) stay in the manifest
+ *     whatever the caller sends: they follow the app's own publish and take no price.
  *   2026-12-14 — Initial. Moved out of mcp/commerce.ts so the CLI and connector tool reach it over
  *     REST. Their handler wrote the record over POST /v1/memory with none of the checks, answered ok
  *     for a manifest the MCP tool refuses, and always stored version 1. The version is written on the
@@ -20,9 +22,10 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { canonicalAppToolsId } from '../app/tools-key.js';
 import {
-    AppToolsDocSchema, appToolsKey, isToolPriced, legacyToolPriceRefusal, normalizeToolPacing, toolTollMorsels,
+    AppToolsDocSchema, appToolsKey, isToolOffered, isToolPriced, legacyToolPriceRefusal, normalizeToolPacing, toolTollMorsels, type AppTool,
 } from '../../models/app-tool-schemas.js';
 import { writeMemoryRecord } from '../memory/write.js';
+import { isModelTool } from '../app-model-tools/binding.js';
 import { exchangeOutcome, type ExchangeOutcome } from '../exchange/projection.js';
 
 /** Who publishes: the session's principal view, and the account the manifest belongs to. */
@@ -58,6 +61,9 @@ export type PublishAppToolsResult =
     | { ok: true; data: { app: string; version: number; tools: PublishedTool[]; exchange: ExchangeOutcome } }
     | { ok: false; status: number; code: string; message: string; details?: unknown };
 
+/** The most tools one manifest holds (AppToolsDocSchema). */
+const MAX_TOOLS = 200;
+
 /** How many times a publish reads again when another publish landed between its read and its write. */
 const VERSION_RETRIES = 3;
 
@@ -82,12 +88,27 @@ export async function publishAppTools(
     const key = appToolsKey(appId);
     for (let attempt = 0; attempt < VERSION_RETRIES; attempt++) {
         const existing = await storage.getMemory(caller.ownerGhii, key);
+        // What the app's data model offers is written by the app's publish and stands here as it is; a
+        // tool the caller wrote takes the place of the model's tool of the same name.
+        const before = (existing?.value as { tools?: AppTool[] } | undefined)?.tools;
+        const own = parsed.data.tools.filter(t => !isModelTool(t));
+        const names = new Set(own.map(t => t.name));
+        const ofModel = (Array.isArray(before) ? before : []).filter(t => isModelTool(t) && !names.has(t.name));
+        const strange = parsed.data.tools.find(t => isModelTool(t) && (isToolOffered(t) || t.exchange || !ofModel.some(m => m.name === t.name)));
+        if (strange) {
+            return { ok: false, status: 400, code: 'INVALID_TOOL_MANIFEST',
+                message: `"${strange.name}" is bound to the app's data model. Such a tool comes from the \`tools\` of a kind in the page's aimeat-model block when the app is published, and it takes no price. Leave it out here: it stays in the manifest as the model gives it.` };
+        }
+        const tools = [...own.map(t => normalizeToolPacing(t)), ...ofModel];
+        if (tools.length > MAX_TOOLS) {
+            return { ok: false, status: 400, code: 'INVALID_TOOL_MANIFEST', message: `A manifest holds at most ${MAX_TOOLS} tools, and the app's data model offers ${ofModel.length} of them.` };
+        }
         const doc = {
             version: ((existing?.value as { version?: number } | undefined)?.version ?? 0) + 1,
             updatedAt: new Date().toISOString(),
             ...(parsed.data.odps ? { odps: parsed.data.odps } : {}),
             ...(parsed.data.provenance ? { provenance: parsed.data.provenance } : {}),
-            tools: parsed.data.tools.map(t => normalizeToolPacing(t)),
+            tools,
         };
         // The shared write: the archive guard, the value-size and key ceilings and the byte quota hold
         // for a manifest of up to 200 tools. The authorising word is commerce:sell and not
@@ -111,7 +132,7 @@ export async function publishAppTools(
             data: {
                 app: `${caller.owner}/${appId}`,
                 version: doc.version,
-                tools: parsed.data.tools.map((t) => ({
+                tools: tools.map((t) => ({
                     sku: `app-tool:${caller.owner}/${appId}:${t.name}`,
                     name: t.name,
                     fulfillment: t.action_id ? 'call' : 'task',

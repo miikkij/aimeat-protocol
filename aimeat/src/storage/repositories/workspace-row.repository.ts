@@ -53,7 +53,7 @@ import type {
   WorkspaceRowScope,
   WorkspaceRowRevision,
 } from '../interface.js';
-import type { WorkspaceRowLimits, WorkspaceRowQuotaAnswer, WorkspaceRowReplacementPlan } from '../workspace-row-quota.js';
+import type { ExpectedRows, WorkspaceRowLimits, WorkspaceRowQuotaAnswer, WorkspaceRowReplacementPlan } from '../workspace-row-quota.js';
 
 export interface WorkspaceRowRepository {
   /**
@@ -69,7 +69,9 @@ export interface WorkspaceRowRepository {
    * count and the organism's bytes are read, and `revisions` and `rows` (all of one organism and
    * workspace) are written only when `rows` fits under both limits (storage/workspace-row-quota.ts).
    * Parallel appends to the same organism are serialised, so each reads what the one before left.
-   * A refusal names the limit and the usage read, and writes nothing.
+   * A refusal names the limit and the usage read, and writes nothing. `expected` names the updatedAt a
+   * row must hold, compared in the same step; `rows` are then of one space. The answer tells the
+   * updatedAt each row got, which is always later than the one it replaced.
    *
    * A writer that may replace stored rows passes a planning function as `revisions`, with `rows` all of
    * one namespace: it is called with the stored rows of the same rowIds, read in this same step, so a
@@ -77,6 +79,7 @@ export interface WorkspaceRowRepository {
    */
   appendWorkspaceRowsWithinQuota(
     rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[] | WorkspaceRowReplacementPlan, limits: WorkspaceRowLimits,
+    expected?: ExpectedRows,
   ): Promise<WorkspaceRowQuotaAnswer>;
 
   getWorkspaceRow(

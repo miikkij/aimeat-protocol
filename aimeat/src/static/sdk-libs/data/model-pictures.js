@@ -79,7 +79,7 @@ export function pictureCare(app, collections) {
     const key = value.slice(cut + 1);
     if (cut >= 0 && value.slice(0, cut) !== myName()) return null;
     const kind = kindOf(value);
-    return kind && kind.raw.store !== 'app' ? key : null;
+    return kind && !kind.byApp ? key : null;
   };
 
   /** @param {any} value @param {number} ms */

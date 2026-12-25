@@ -7,13 +7,15 @@
  *
  *   The node checks the same block on every draft write (src/services/app/data-model.ts), so this
  *   file reads it as declared and does not check its shape again.
- * @structure readModelBlock() · words(text) · fieldsOf(raw) · toView(raw, fields) ·
+ * @structure readModelBlock() · words(text) · fieldsOf(raw) · toView(raw, fields) · toStored(view, fields) ·
  *   patchBetween(before, after) · applyPatch(target, patch) · plainText(field, value) ·
  *   problemOf(fields, rec) · orderOf(items, fields, sort)
  * @usage
  *   const fields = fieldsOf(block.kinds.loan.fields);
  *   plainText(fields.due, '2026-12-24');   // "24.12.2026"
  * @version-history
+ *   v1.3.0 — 2026-12-25 — `minor` of a money field: the record keeps `{ minor: 2400000, currency: 'EUR' }`, and
+ *     everything that reads the model gets the plain number.
  *   v1.2.0 — 2026-12-25 — The sentence for a change to another person's public record (security review portion 56).
  *   v1.1.0 — 2026-12-25 — `when` of a field: while it does not hold, the field is not checked.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
@@ -26,7 +28,7 @@ import { holds } from '../_core/condition.js';
  * One field of a kind, in the page's language.
  * @typedef {object} ModelField
  * @property {string} name
- * @property {string} type  text, longtext, number, money, date, datetime, yesno, choice, person,
+ * @property {string} type  text, longtext, markdown, number, money, date, datetime, yesno, choice, person,
  *   picture, email, url, phone, list or ref
  * @property {string} label
  * @property {boolean} required
@@ -36,11 +38,13 @@ import { holds } from '../_core/condition.js';
  * @property {string} [to]  the kind a ref points at
  * @property {string} [was]  the field's earlier name
  * @property {string} [currency]  a money field's ISO 4217 code
+ * @property {boolean} [minor]  the record keeps the money as `{ minor, currency }`, `minor` in cents
  * @property {Record<string, any>} [when]  the field applies only while other fields hold these values (_core/condition.js)
  * @property {string} [hint]
  * @property {number} [min]
  * @property {number} [max]
  * @property {string} [unit]
+ * @property {any} [default]  what a new record holds here when nobody gave it a value
  */
 
 const WORDS = {
@@ -87,11 +91,13 @@ function fieldOf(name, f) {
       });
   }
   if (f.type === 'money') out.currency = f.currency || 'EUR';
+  if (f.minor === true) out.minor = true;
   if (f.to) out.to = f.to;
   if (f.was) out.was = f.was;
   if (f.when) out.when = f.when;
   if (f.hint) out.hint = words(f.hint);
   if (f.unit) out.unit = words(f.unit);
+  if (f.default !== undefined) out.default = f.default;
   if (typeof f.min === 'number') out.min = f.min;
   if (typeof f.max === 'number') out.max = f.max;
   return out;
@@ -102,6 +108,21 @@ export function fieldsOf(raw) {
   /** @type {Record<string, ModelField>} */
   const out = {};
   Object.keys(raw || {}).forEach(function (name) { out[name] = fieldOf(name, raw[name]); });
+  return out;
+}
+
+/**
+ * What a new record starts with: the `default` of every field `rec` says nothing about. An emptied field
+ * (null) stays empty, and a field whose `when` does not hold gets nothing.
+ * @param {Record<string, ModelField>} fields @param {any} rec @returns {any} the record with its defaults
+ */
+export function withDefaults(fields, rec) {
+  const out = Object.assign({}, rec);
+  const open = Object.keys(fields).filter(function (n) { return fields[n].default !== undefined && out[n] === undefined; });
+  // The ones without a condition first: a condition may read them.
+  open.filter(function (n) { return !fields[n].when; }).concat(open.filter(function (n) { return !!fields[n].when; })).forEach(function (n) {
+    if (holds(fields[n].when, out)) Object.assign(out, datedValues(fields, { [n]: fields[n].default }));
+  });
   return out;
 }
 
@@ -126,7 +147,35 @@ export function datedValues(fields, rec) {
   return out;
 }
 
-/** A stored record as the model names it: a field that was renamed is read from its earlier name. */
+/** How many of a currency's smallest units make one: 100 for the euro, 1 for the yen. @param {string} currency */
+function unitsOf(currency) {
+  // Any three letters are a currency to Intl; anything else would throw, and is counted in hundredths.
+  if (!/^[a-z]{3}$/i.test(currency)) return 100;
+  // eslint-disable-next-line aimeat/no-raw-locale-format -- reads how many decimals the currency has; no reader sees a text from it
+  return Math.pow(10, new Intl.NumberFormat('en', { style: 'currency', currency: currency }).resolvedOptions().maximumFractionDigits ?? 2);
+}
+
+/** An amount as a record keeps it for another program: `{ minor, currency }`. @param {any} v */
+const isMinor = (v) => isObject(v) && Number.isFinite(v.minor);
+
+/**
+ * A record as it is stored, from one the model reads: an amount goes back to its smallest units.
+ * @param {any} view @param {Record<string, ModelField>} fields
+ */
+export function toStored(view, fields) {
+  const out = Object.assign({}, view);
+  Object.keys(fields).forEach(function (name) {
+    const f = fields[name];
+    if (f.minor && typeof out[name] === 'number') out[name] = { minor: Math.round(out[name] * unitsOf(/** @type {string} */ (f.currency))), currency: f.currency };
+  });
+  return out;
+}
+
+/**
+ * A stored record as the model names it: a field that was renamed is read from its earlier name, and an
+ * amount in smallest units as a number. An amount in another currency than the field's stays as it is
+ * stored: it is shown in its own currency and is in no sum.
+ */
 export function toView(/** @type {any} */ raw, /** @type {Record<string, ModelField>} */ fields) {
   const out = Object.assign({}, raw);
   Object.keys(fields).forEach(function (name) {
@@ -134,6 +183,11 @@ export function toView(/** @type {any} */ raw, /** @type {Record<string, ModelFi
     if (!was || !(was in out)) return;
     if (out[name] === undefined) out[name] = out[was];
     delete out[was];
+  });
+  Object.keys(fields).forEach(function (name) {
+    const f = fields[name];
+    const v = out[name];
+    if (f.type === 'money' && isMinor(v) && (v.currency || f.currency) === f.currency) out[name] = v.minor / unitsOf(/** @type {string} */ (f.currency));
   });
   return out;
 }
@@ -178,7 +232,7 @@ export function plainText(f, v) {
   switch (f.type) {
     case 'date': return calendar(v);
     case 'datetime': return dateTime(v, TO_THE_MINUTE);
-    case 'money': return typeof v === 'number' ? money(v, f.currency) : String(v);
+    case 'money': return typeof v === 'number' ? money(v, f.currency) : isMinor(v) ? money(v.minor / unitsOf(v.currency), v.currency) : String(v);
     case 'number': return typeof v === 'number' ? num(v) + (f.unit ? ' ' + f.unit : '') : String(v);
     case 'yesno': return say(v ? 'yes' : 'no');
     case 'choice': {
@@ -200,7 +254,7 @@ export function problemOf(/** @type {Record<string, ModelField>} */ fields, /** 
     let wrong = null;
     if (blank(v)) wrong = f.required ? 'required' : null;
     else if (f.type === 'choice' && !(f.options || []).some(function (o) { return o.value === v; })) wrong = 'choice';
-    else if ((f.type === 'number' || f.type === 'money') && !(typeof v === 'number' && Number.isFinite(v))) wrong = 'number';
+    else if ((f.type === 'number' || f.type === 'money') && !(typeof v === 'number' && Number.isFinite(v)) && !(f.type === 'money' && isMinor(v))) wrong = 'number';
     else if ((f.type === 'date' || f.type === 'datetime') && Number.isNaN(new Date(v).getTime())) wrong = 'date';
     if (wrong) return { field: name, label: f.label, message: say(wrong) };
   }
@@ -219,13 +273,18 @@ export function orderOf(items, fields, sort, nameOf) {
   const back = sort.charAt(0) === '-';
   const name = back ? sort.slice(1) : sort;
   if (!fields[name] && name !== 'id') throw new Error('The records cannot be sorted by "' + name + '": the model has no such field. It has: ' + Object.keys(fields).join(', '));
-  const lang = pageLang();
-  return items.slice().sort(function (a, b) {
-    const named = nameOf && fields[name] && fields[name].type === 'ref';
-    const x = named ? nameOf(a, name) : a[name];
-    const y = named ? nameOf(b, name) : b[name];
+  const type = fields[name] && fields[name].type;
+  const named = nameOf && type === 'ref';
+  // A day and a moment are written so that their text is already in order.
+  const plain = type === 'date' || type === 'datetime';
+  const words = new Intl.Collator(pageLang() || undefined, { numeric: true });
+  // Each record is read once: a sort compares every one of thousands more than ten times.
+  return items.map(function (rec) { return { rec: rec, v: named ? nameOf(rec, name) : rec[name] }; }).sort(function (a, b) {
+    const x = a.v;
+    const y = b.v;
     if (blank(x) || blank(y)) return (blank(x) ? 1 : 0) - (blank(y) ? 1 : 0);
-    const n = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), lang, { numeric: true });
+    const n = typeof x === 'number' && typeof y === 'number' ? x - y
+      : plain ? (String(x) < String(y) ? -1 : String(x) > String(y) ? 1 : 0) : words.compare(String(x), String(y));
     return back ? -n : n;
-  });
+  }).map(function (one) { return one.rec; });
 }

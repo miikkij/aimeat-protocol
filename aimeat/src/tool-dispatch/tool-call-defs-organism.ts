@@ -6,6 +6,7 @@
  * @version-history
  *   2026-12-25 — aimeat_workspace_member_grant answers organism_member and invitation, and skipped_creator for the
  *     workspace's creator, as the node MCP tool; it dropped the first two and called the third a refusal.
+ *   2026-12-25 — aimeat_workspace_rows_append passes expected_updated_at.
  *   2026-12-15 — aimeat_memory_read_public answers a public record only, as the node MCP tool; a members record
  *     the general read admits is refused ACCESS_DENIED (the developer's decision of 2026-12-15).
  *   2026-12-15 — aimeat_schedule_create: an agent_task runs as target_agent, else as the calling agent, as
@@ -341,7 +342,7 @@ export const organismTools: ConnectCliToolDefinition[] = [
             const rows = Array.isArray(input.rows) ? input.rows : null;
             const payload: JsonObject = rows?.length
                 ? { rows }
-                : { body: input.body, row_id: input.row_id, occurred_at: input.occurred_at };
+                : { body: input.body, row_id: input.row_id, occurred_at: input.occurred_at, expected_updated_at: input.expected_updated_at };
             return client.post(`/v1/organisms/${org}/workspace/rows/${space}${query({ ws: requiredString(input, 'ws') })}`, payload);
         },
     },

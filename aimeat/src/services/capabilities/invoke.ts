@@ -8,6 +8,8 @@
  * @version-history
  *   2026-12-25 — A plain extension name in a capability registered after its owner installed their own of
  *     that name means theirs (component/name-context.ts writtenInCapability).
+ *   2026-12-25 — `case 'app-model'`: a tool made from an app's data model runs as its caller
+ *     (services/app-model-tools/run.ts).
  *   2026-12-22 — The second version of a comparison runs with the model and the payer the caller picked, as
  *     the first does; the answer of a webhook is read to a byte limit (security review portion 33, C6, F-d1458f1a58).
  *   2026-12-22 — compare_version runs no second version for an account erased after the first
@@ -116,6 +118,7 @@ import { PERSON_DECIDES } from '../extension/decision-mark.js';
 import { runAiFunction, checkFunctionOutput, FunctionRunError, type FunctionCaller } from '../ai-functions/run.js';
 import { ACCOUNT_GONE, watchAccount } from '../ai/account-watch.js';
 import { loadFunctionForRow } from '../ai-functions/store.js';
+import { runModelTool } from '../app-model-tools/run.js';
 
 export interface InvokeResult {
   capability: string;
@@ -542,6 +545,10 @@ export async function invokeCapability(
       result = reply.result;
       break;
     }
+
+    case 'app-model':
+      result = await runModelTool({ storage, config }, { capability, input, caller: callerGhii, jwt });
+      break;
 
     case 'cortex':
       throw Object.assign(new Error(`This capability is browser-only. Use it in an AIMEAT app: ${capability.usage}`), { statusCode: 400, code: 'BROWSER_ONLY' });

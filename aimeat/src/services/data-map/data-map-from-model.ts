@@ -14,6 +14,7 @@
  * @structure mapFromModel(model, at) · followsModel(map)
  * @usage if (followsModel(existing)) await writeAppDataMap(deps, caller, appId, mapFromModel(model, at));
  * @version-history
+ *   v1.2.0 — 2026-12-25 — A kind kept in a row table, and a kind whose space has another name.
  *   v1.1.0 — 2026-12-25 — The writers column follows the kind's own `writers`.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
@@ -42,11 +43,12 @@ function writersOf(kind: ModelKind): DataMapRow['writers'] {
 
 function rowOf(model: AppModel, name: string, kind: ModelKind): DataMapRow {
   return {
-    what: kind.store === 'team' ? name : `${model.app}.${name}`,
+    what: kind.store === 'team' ? kind.space ?? name : `${model.app}.${name}`,
     holds: `${wordsOf(kind.label)}: ${Object.values(kind.fields).map((f) => wordsOf(f.label)).join(', ')}`,
     kind: 'register',
     usedFor: 'app-cannot-run-without',
     ...BY_STORE[kind.store],
+    ...(kind.rows ? { where: 'organism-rows' as const } : {}),
     writers: writersOf(kind),
     keptFor: 'until-deleted',
     lossRisk: 'only-copy',

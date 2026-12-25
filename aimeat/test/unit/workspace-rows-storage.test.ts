@@ -16,6 +16,7 @@
  *      inside the same workspace.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-rows-storage.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — a write that names the version of the row it was made on.
  *   v1.0.0 — 2026-08-26 — Initial.
  */
 
@@ -208,6 +209,48 @@ describe('filtering', () => {
     });
     // Exclusive: at(20) itself is what the caller already saw.
     expect(page.rows.map(r => r.rowId)).toEqual(['c']);
+  });
+});
+
+describe('a write on the version that was read', () => {
+  const LIMITS = { maxRowsPerWorkspace: 1000, quotaBytes: 1_000_000 };
+  const write = (row: WorkspaceRowRecord, expected?: string | null) => storage.appendWorkspaceRowsWithinQuota(
+    [row], [], LIMITS, expected === undefined ? undefined : new Map([[row.rowId, expected]]));
+  const stored = async (id: string) => (await storage.getWorkspaceRow(ORG, WS, NS, id))!;
+
+  it('goes in on the version the row holds, and is refused on an earlier one', async () => {
+    await write(mk({ rowId: 'a', updatedAt: at(1), body: { v: 1 } }));
+    expect(await write(mk({ rowId: 'a', updatedAt: at(2), body: { v: 2 } }), at(1))).toMatchObject({ ok: true });
+    expect(await write(mk({ rowId: 'a', updatedAt: at(3), body: { v: 3 } }), at(1))).toEqual({ ok: false, scope: 'version', rowIds: ['a'] });
+    expect((await stored('a')).body).toEqual({ v: 2 });
+  });
+
+  it('takes null for a row that is not there, and refuses it for one that is', async () => {
+    expect(await write(mk({ rowId: 'a' }), null)).toMatchObject({ ok: true });
+    expect(await write(mk({ rowId: 'a' }), null)).toMatchObject({ ok: false, scope: 'version' });
+  });
+
+  it('refuses a version of a row that was removed, and does not make it again', async () => {
+    await write(mk({ rowId: 'a', updatedAt: at(1) }));
+    await storage.deleteWorkspaceRow(ORG, WS, NS, 'a');
+    expect(await write(mk({ rowId: 'a', updatedAt: at(2) }), at(1))).toMatchObject({ ok: false, scope: 'version' });
+    expect(await storage.getWorkspaceRow(ORG, WS, NS, 'a')).toBeNull();
+  });
+
+  it('never gives two contents of a row the same version, also in one instant or from a slow clock', async () => {
+    await write(mk({ rowId: 'a', updatedAt: at(5), body: { v: 1 } }));
+    const same = await write(mk({ rowId: 'a', updatedAt: at(5), body: { v: 2 } }));
+    const second = (await stored('a')).updatedAt;
+    expect(second > at(5)).toBe(true);
+    expect(same.ok && same.updatedAt?.get('a')).toBe(second);
+    await write(mk({ rowId: 'a', updatedAt: at(1), body: { v: 3 } }));
+    expect((await stored('a')).updatedAt > second).toBe(true);
+  });
+
+  it('keeps the same rowId of two spaces apart', async () => {
+    await write(mk({ rowId: 'a', updatedAt: at(9) }));
+    await storage.appendWorkspaceRowsWithinQuota([mk({ rowId: 'a', namespace: 'crm.other', id: 'other', updatedAt: at(1) })], [], LIMITS);
+    expect((await storage.getWorkspaceRow(ORG, WS, 'crm.other', 'a'))!.updatedAt).toBe(at(1));
   });
 });
 

@@ -69,6 +69,26 @@ beforeEach(() => {
 });
 const writes = () => calls.filter((c) => c.method !== 'GET');
 
+describe('money that another program keeps in cents', () => {
+    const minor = { ...loan, fields: { ...loan.fields, price: { type: 'money', label: 'Price', currency: 'EUR', minor: true } } };
+    it('is read, summed and saved as a number, and stored as cents and a currency', async () => {
+        memory['lent-items.loan'] = { items: { a: { thing: 'Saw', price: { minor: 2450, currency: 'EUR' } }, b: { thing: 'Axe', price: { minor: 1000, currency: 'USD' } } } };
+        const m = await model({ loan: minor });
+        await m.loan.load();
+        expect(m.loan.get('a').price).toBe(24.5);
+        expect(m.loan.text(m.loan.get('a'), 'price')).toMatch(/24[.,]50/);
+        expect(m.loan.text(m.loan.get('b'), 'price')).toMatch(/\$|US/);
+        expect(m.loan.amount({ sum: 'price' })).toBe(24.5);
+        expect((await m.loan.save({ id: 'a', price: 19.99 })).price).toBe(19.99);
+        expect(memory['lent-items.loan'].items.a.price).toEqual({ minor: 1999, currency: 'EUR' });
+        await m.loan.save({ id: 'b', due: '2026-12-30' });
+        expect(memory['lent-items.loan'].items.b.price).toEqual({ minor: 1000, currency: 'USD' });
+        const sent = writes().length;
+        await m.loan.save({ id: 'a', price: 19.99 });
+        expect(writes().length).toBe(sent);
+    });
+});
+
 describe('a record that others point at', () => {
     const item = { label: 'Item', store: 'mine', why: 'x', title: 'name', fields: { name: { type: 'text', label: 'Name', required: true } } };
     const lent = { label: 'Loan', store: 'mine', why: 'x', title: 'item', fields: { item: { type: 'ref', to: 'item', label: 'Item' }, spare: { type: 'ref', to: 'item', label: 'Spare' } } };

@@ -6,6 +6,7 @@
  * @structure factLine(label, own, spec, args, opts) · factNode(col, rec, name, spec) · actButton(a, rec, opts) · addButton(col, add, opts)
  * @usage list.appendChild(factNode(col, rec, 'due', spec));
  * @version-history
+ *   v0.81.0 — 2026-12-25 — A `markdown` field is drawn as formatted text (load aimeat-markdown.js).
  *   v0.80.0 — 2026-12-25 — Moved out of detail.js, unchanged (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el, whileBusy } from './dom.js';
@@ -14,6 +15,7 @@ import { partEl, slotInto } from './parts-model.js';
 import { tr, actionFault } from './records-i18n.js';
 import { editRecord } from './model-form.js';
 import { tb } from './model-i18n.js';
+import { drawText } from './ai-task.js';
 
 /** @param {any} v @param {any} rec */
 const say = (v, rec) => (typeof v === 'function' ? String(v(rec)) : v == null ? '' : String(v));
@@ -32,6 +34,11 @@ export function factNode(col, rec, name, spec) {
   const text = col.text(rec, name);
   if (!text) return null;
   const def = col.fields[name];
+  if (def.type === 'markdown') {
+    const box = el('div', {});
+    drawText(text, box);
+    return factLine(def.label, box, spec, [rec, name], { name: name, long: true });
+  }
   const own = def.type === 'url' && /^https?:\/\//i.test(text) ? el('a', { href: text, target: '_blank', rel: 'noopener noreferrer' }, text)
     : def.type === 'email' ? el('a', { href: 'mailto:' + text }, text)
       : def.type === 'phone' ? el('a', { href: 'tel:' + text.replace(/[^\d+]/g, '') }, text) : text;

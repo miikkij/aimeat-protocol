@@ -6,7 +6,7 @@
  *
  *   THE APP NAMES FIELDS AND WRITES NO FILTERING. `searchBar` and `facets` draw it; a field with many
  *   values becomes a menu, a date is offered by the month, and a choice follows a model that changes.
- * @parts filters root · search · menus · menu · chips
+ * @parts filters root · search · fold · menus · menu · chips
  * @variants filters dense · plain
  * @tokens filters --ak-filters-gap
  * @use filters search · pick
@@ -17,6 +17,8 @@
  *   AIMEAT.atelier.filters({ target: '#find', from: seen, fields: ['state', 'category'], conditions: ['late'] });
  *   AIMEAT.atelier.records({ target: '#loans', from: seen });
  * @version-history
+ *   v0.82.0 — 2026-12-25 — In a narrow place two or more filters are behind one button that says how many are in use;
+ *     an order offered both ways says which way each is.
  *   v0.81.0 — 2026-12-25 — Says when the records are not new.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
@@ -34,7 +36,7 @@ const NOTHING = '-';
 /** The facet of the named conditions. */
 const NAMED = '?';
 /** What a search reads when the app names no fields. */
-const SEARCHED = ['text', 'longtext', 'choice', 'ref', 'person', 'list', 'email', 'phone', 'url', 'number', 'date'];
+const SEARCHED = ['text', 'longtext', 'markdown', 'choice', 'ref', 'person', 'list', 'email', 'phone', 'url', 'number', 'date'];
 /** The kinds of field a filter can offer the values of. */
 const OFFERED = ['choice', 'ref', 'yesno', 'person', 'list', 'text', 'date', 'datetime'];
 
@@ -68,7 +70,6 @@ export function filters(spec) {
   const find = partEl('div', 'ak-filters__search', 'search');
   const menus = partEl('div', 'ak-filters__menus', 'menus');
   const chips = partEl('div', 'ak-filters__chips', 'chips');
-  root.append(el('div', { class: 'ak-filters__line' }, [find, menus]), chips);
   if (conf.target) resolve(conf.target).appendChild(root);
 
   /** @type {Record<string, string[]>} */
@@ -98,6 +99,20 @@ export function filters(spec) {
       return words.every(function (w) { return all.indexOf(w) >= 0; });
     });
     if (conf.onChange) conf.onChange(view);
+  }
+
+  /** On a phone the filters are opened with this button, so that the records are on the first screen. */
+  const fold = partEl('button', 'ak-btn ak-filters__fold', 'fold', { type: 'button', 'aria-expanded': 'false', 'data-ak-noguard': true });
+  fold.addEventListener('click', function () {
+    const open = !root.hasAttribute('data-ak-open');
+    root.toggleAttribute('data-ak-open', open);
+    fold.setAttribute('aria-expanded', String(open));
+  });
+  root.append(el('div', { class: 'ak-filters__line' }, [find, fold, menus]), chips);
+  function foldFor(/** @type {number} */ many) {
+    const used = Object.keys(picked).filter(function (n) { return picked[n] && picked[n].length; }).length;
+    root.toggleAttribute('data-ak-folds', many > 1);
+    fold.textContent = used ? tb('filtersOn', { n: used }) : tb('more');
   }
 
   function pick(/** @type {Record<string, string[]>} */ next) {
@@ -175,7 +190,11 @@ export function filters(spec) {
       const orders = conf.sort.map(function (/** @type {any} */ o) {
         const by = typeof o === 'string' ? o : o.by;
         const def = view.fields[by.replace(/^-/, '')];
-        return { id: by, label: (typeof o === 'string' ? '' : o.label) || (def ? def.label : by) };
+        const plain = def ? def.label : by;
+        const other = by.charAt(0) === '-' ? by.slice(1) : '-' + by;
+        const both = def && ['date', 'datetime', 'number', 'money'].indexOf(def.type) >= 0 && conf.sort.some(function (/** @type {any} */ x) { return (typeof x === 'string' ? x : x.by) === other; });
+        const way = both ? (def.type.indexOf('date') === 0 ? ['newest', 'oldest'] : ['largest', 'smallest'])[by.charAt(0) === '-' ? 0 : 1] : '';
+        return { id: by, label: (typeof o === 'string' ? '' : o.label) || (way ? tb(way, { what: plain }) : plain) };
       });
       drawn.push(menu('sort by', tb('sortBy'), orders, sort || orders[0].id, null, function (v) { sort = v; view.order(v); if (conf.onChange) conf.onChange(view); }));
     }
@@ -184,6 +203,7 @@ export function filters(spec) {
 
     const shown = groups.filter(function (/** @type {any} */ g) { return g.as === 'chips' && g.options.length; });
     chips.hidden = !shown.length;
+    foldFor(shown.length + drawn.length);
     if (!shown.length) { if (chosen) { chosen.destroy(); chosen = null; } return; }
     if (!chosen) chosen = facets({ target: chips, data: { facets: shown }, selected: picked, onChange: pick, onClear: function () { view.clear(); } });
     else chosen.set({ data: { facets: shown }, selected: picked });

@@ -17,6 +17,7 @@
  *   deleteWorkspaceRowsOf (a deleted workspace's or organism's rows and revisions)
  * @usage Object.assign(PostgresKyselyStorage.prototype, workspaceRowMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — appendWorkspaceRowsWithinQuota compares the version a write names, and gives each row a later one.
  *   2026-12-25 — appendWorkspaceRowsWithinQuota reads the rows it replaces after its lock and plans the
  *     revisions from them (F-63d646ffbc, F-9b6bed5acf). aggregateWorkspaceRows: an index column of more
  *     than 308 characters is no number, and a sum or average of finite numbers never raises; one such
@@ -49,7 +50,8 @@ import {
   type WorkspaceRowAggregateQuery, type WorkspaceRowAggregate,
 } from '../../../types/workspace-rows.js';
 import {
-  rowQuotaRefusal, type WorkspaceRowLimits, type WorkspaceRowQuotaAnswer, type WorkspaceRowReplacementPlan,
+  rowPlace, rowQuotaRefusal, rowVersionRefusal, rowsOnTheirNextInstant, writtenRows, type ExpectedRows, type WorkspaceRowLimits,
+  type WorkspaceRowQuotaAnswer, type WorkspaceRowReplacementPlan,
 } from '../../../workspace-row-quota.js';
 
 /** The SQL that reads a field as text: an index column by name, a body path by #>> and a parameter. */
@@ -168,7 +170,8 @@ export const workspaceRowMethods = {
   },
 
   async appendWorkspaceRowsWithinQuota(
-    this: PostgresKyselyStorage, rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[] | WorkspaceRowReplacementPlan, limits: WorkspaceRowLimits,
+    this: PostgresKyselyStorage, rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[] | WorkspaceRowReplacementPlan,
+    limits: WorkspaceRowLimits, expected?: ExpectedRows,
   ): Promise<WorkspaceRowQuotaAnswer> {
     if (!rows.length) return { ok: true };
     const { organismId, wsId } = rows[0];
@@ -179,14 +182,28 @@ export const workspaceRowMethods = {
       const refused = rowQuotaRefusal(
         await this.workspaceRowUsage({ organismId, wsId }), await this.workspaceRowUsage({ organismId }), rows, limits);
       if (refused) return refused;
-      // The rows this write replaces, read after the lock: the append before it is in them.
+      // The rows about to be replaced, locked: a delete takes no advisory lock, and one between this read
+      // and the write would let a row that is gone be written again on its old version.
+      const stored = new Map<string, string>();
+      for (let i = 0; i < rows.length; i += 500) {
+        const found = await this.db.selectFrom('WorkspaceRow').select(['namespace', 'rowId', 'updatedAt'])
+          .where('organismId', '=', organismId).where('wsId', '=', wsId)
+          .where('rowId', 'in', rows.slice(i, i + 500).map(r => r.rowId))
+          .orderBy('id').forUpdate().execute();
+        for (const r of found) stored.set(rowPlace(r), r.updatedAt);
+      }
+      const stale = rowVersionRefusal(rows, stored, expected);
+      if (stale) return stale;
+      // The content this write replaces, read after the locks: the append before it is in it. The plan
+      // settles the rows themselves (their first author), so it runs before they get their instant.
       const kept = typeof revisions === 'function'
         ? revisions(await this.getWorkspaceRowsByIds(organismId, wsId, rows[0].namespace, rows.map(r => r.rowId))) : revisions;
+      const next = rowsOnTheirNextInstant(rows, stored);
       await this.appendWorkspaceRowRevisions(kept);
       // In statements of 500 rows: a workspace import writes a whole bundle in this one step, and one
       // statement of thousands of rows passes PostgreSQL's limit of bound parameters.
-      for (let i = 0; i < rows.length; i += 500) await this.appendWorkspaceRows(rows.slice(i, i + 500));
-      return { ok: true } as const;
+      for (let i = 0; i < next.length; i += 500) await this.appendWorkspaceRows(next.slice(i, i + 500));
+      return writtenRows(next);
     });
   },
 

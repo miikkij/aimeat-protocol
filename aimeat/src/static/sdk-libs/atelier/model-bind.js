@@ -21,6 +21,8 @@
  * @usage
  *   const fields = boundFields(loans, { title: 'thing', end: 'due' });
  * @version-history
+ *   v0.82.0 — 2026-12-25 — An action's `when` is a function, a condition's name or `{ field: value }`, as everywhere else; a
+ *     place knows the type of its field.
  *   v0.81.0 — 2026-12-25 — 'accept', 'edit' and 'reject' for what is proposed and 'check' for what an AI wrote; the
  *     record chosen in a view (pick, chosenId, aimed, markChosen). standIn() and follow() moved to model-states.js.
  *   v0.80.0 — 2026-12-25 — 'moves' expands to the steps the model declares; a state place takes conditions
@@ -124,6 +126,7 @@ function boundField(col, field, place) {
   if (!from.length || !from.every(function (/** @type {string} */ n) { return known(col, n, place); })) return field;
   const first = from[0];
   if (b.label == null) b.label = function () { return col.fields[first].label; };
+  if (b.type == null && from.length === 1) b.type = col.fields[first].type;
   if (place === 'picture') {
     if (!b.load && typeof col.pictureUrl === 'function') b.load = function (/** @type {any} */ v) { return col.pictureUrl(v); };
   } else if (!b.show && DAY_PLACES.indexOf(place) < 0) {
@@ -169,7 +172,8 @@ export function autoFields(col) {
   const end = day && take(['date']);
   if (end) { put('start', day); put('end', end); } else put('when', day);
   put('note', take(['longtext']));
-  out.more = names.filter(function (n) { return used.indexOf(n) < 0; }).slice(0, MORE_SHOWN);
+  // A document's text belongs to its opened view, not to a row.
+  out.more = names.filter(function (n) { return used.indexOf(n) < 0 && col.fields[n].type !== 'markdown'; }).slice(0, MORE_SHOWN);
   return out;
 }
 
@@ -287,6 +291,13 @@ function proposalAction(col, a, mine, ask) {
   });
 }
 
+/** The action with its `when` as a function: it may be a condition's name, `{ field: value }` or a list of them, as `where` is. @param {any} col @param {any} a @returns {any} */
+function asked(col, a) {
+  if (!a || !a.when || typeof a.when === 'function') return a;
+  const where = a.when;
+  return Object.assign({}, a, { when: function (/** @type {any} */ rec) { return col.is(rec, where); } });
+}
+
 /**
  * The actions in the shape records() runs. `openers` opens what this file does not draw.
  * @param {any} col
@@ -296,12 +307,11 @@ function proposalAction(col, a, mine, ask) {
 export function boundActions(col, actions, openers) {
   if (typeof actions === 'function') return function (/** @type {any} */ rec) { return /** @type {any[]} */ (boundActions(col, actions(rec) || [], openers)); };
   const flat = (actions || []).filter(Boolean).flatMap(function (/** @type {any} */ a) {
-    return a === 'moves' || a.use === 'moves' ? moveActions(col, a === 'moves' ? {} : a) : [a];
+    return a === 'moves' || a.use === 'moves' ? moveActions(col, a === 'moves' ? {} : asked(col, a)) : [a];
   });
   return flat.map(function (/** @type {any} */ given) {
-    const a = typeof given === 'string' ? { use: given } : given;
-    const asked = a.when;
-    const mine = function (/** @type {any} */ rec) { return col.owns(rec) && (!asked || asked(rec)); };
+    const a = typeof given === 'string' ? { use: given } : asked(col, given);
+    const mine = function (/** @type {any} */ rec) { return col.owns(rec) && (!a.when || a.when(rec)); };
     if (a.use === 'accept' || a.use === 'reject' || (a.use === 'edit' && col.proposed)) return proposalAction(col, a, mine, openers.edit);
     if (a.use === 'check') {
       return Object.assign({ id: 'check', label: function () { return tb('check'); }, tone: 'quiet', done: function () { return tb('checked'); } }, a, {

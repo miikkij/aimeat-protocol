@@ -32,6 +32,7 @@
  *   import { settle, keyedRows } from './arrive.js';
  *   keyedRows(tbody, rows, { key: r => r.id, build: r => rowEl(r), update: (el, r) => fill(el, r) });
  * @version-history
+ *   v0.82.0 — 2026-12-25 — keyedRows takes `move: false`: rows that a new arrangement puts elsewhere do not travel there.
  *   v0.59.0 — 2026-09-29 — A leaving row's ghost wears the look of the list it left (wearLook): it
  *     fades on the body, outside the frame that carries the look's tokens.
  *   v0.50.0 — 2026-09-05 — Initial (wish-atelier-always-excellent, part 2: motion by default).
@@ -233,7 +234,7 @@ const KEPT = new WeakMap();
  *   key: (item: T, index: number) => string,
  *   build: (item: T, index: number) => HTMLElement,
  *   update?: (el: HTMLElement, item: T, index: number) => void,
- *   keyed?: string, rows?: string,
+ *   keyed?: string, rows?: string, move?: boolean,
  * }} spec
  * @returns {HTMLElement[]}  the rows now on screen, in order
  */
@@ -273,7 +274,7 @@ export function keyedRows(container, items, spec) {
     });
     kept.clear();
     next.forEach(function (row, key) { kept.set(key, row); });
-  }, { keyed: attr, rows: spec.rows });
+  }, { keyed: attr, rows: spec.rows, move: spec.move });
 
   return order;
 }

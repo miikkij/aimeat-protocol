@@ -13,11 +13,12 @@
  *   AIMEAT.atelier.statRow({ from: model.loan, tiles: [{ where: 'late' }, { label: t('out'), where: { state: 'out' }, of: true }] });
  *   AIMEAT.atelier.chart({ from: model.sale, by: 'day', step: 'month', sum: 'price', last: 6, kind: 'line' });
  * @version-history
+ *   v0.82.0 — 2026-12-25 — A chart writes its figures as the model does: money in its currency; `next` gives the steps to come.
  *   v0.81.0 — 2026-12-25 — The band says what cannot be read instead of counting nothing; the note takes the chosen record.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el } from './dom.js';
-import { num } from '../_core/format.js';
+import { money, num } from '../_core/format.js';
 import { drawn } from './model-host.js';
 import { aimed, cover, isCollection, follow } from './model-bind.js';
 import { actButton } from './fact-parts.js';
@@ -41,6 +42,16 @@ function nameOf(col, o) {
   if (c) return c.label;
   const f = [o.sum, o.avg, o.least, o.most].find(function (x) { return typeof x === 'string'; });
   return f && col.fields[f] ? col.fields[f].label : col.label;
+}
+
+/** How a chart writes its figures and the short ones of its axis: as the app says, else as the model writes the field. @param {any} col @param {any} conf */
+function wordsOf(col, conf) {
+  if (conf.kind === 'scatter' || conf.kind === 'calendar') return {};
+  const asked = (conf.series || [conf]).map(function (/** @type {any} */ s) { return [s.sum, s.avg, s.least, s.most].find(function (x) { return x != null; }); });
+  const def = typeof asked[0] === 'string' && asked.every(function (/** @type {any} */ x) { return x === asked[0]; }) ? col.fields[asked[0]] : null;
+  const say = conf.format || (def && (def.type === 'money' || def.type === 'number') ? col.tally(Object.assign({ by: function () { return ''; }, rows: [] }, measure(conf.series ? conf.series[0] : conf))).text : undefined);
+  const short = def && def.type === 'money' ? function (/** @type {number} */ n) { return money(n, def.currency || 'EUR', { notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 }); } : undefined;
+  return { format: say, tick: conf.tick || short };
 }
 
 /** The tiles of a stat row that name a collection of their own. @param {any} spec @returns {any[]} */
@@ -105,7 +116,7 @@ function chartData(col, conf) {
       .map(function (/** @type {any} */ r) { return { x: r[conf.x], y: r[conf.y], label: col.text(r, col.title) }; });
     return points.length ? { points: points } : null;
   }
-  const ask = { by: conf.by, step: kind === 'calendar' ? 'day' : conf.step, last: conf.last, top: conf.top, empty: conf.empty === false ? false : undefined };
+  const ask = { by: conf.by, step: kind === 'calendar' ? 'day' : conf.step, last: conf.last, next: conf.next, top: conf.top, empty: conf.empty === false ? false : undefined };
   const asked = conf.series || [conf];
   const tallies = asked.map(function (/** @type {any} */ s) {
     return col.tally(Object.assign({}, ask, measure(s), { split: conf.split, where: s === conf || s.where == null ? conf.where : [s.where].concat(conf.where == null ? [] : conf.where) }));
@@ -131,22 +142,25 @@ function chartData(col, conf) {
     const as = AXES.indexOf(s.kind || kind) >= 0 ? s.kind || kind : 'bar';
     const at = function (/** @type {(g: any) => number} */ of) { return keys.map(function (k) { const g = x.groups.find(function (/** @type {any} */ y) { return y.key === k; }); return g ? of(g) : 0; }); };
     if (conf.split) return x.splits.map(function (/** @type {any} */ p) { return { label: p.label, kind: as, values: at(function (g) { return g.parts[p.key]; }) }; });
-    return [{ label: nameOf(col, s), kind: as, values: at(function (g) { return g.value; }) }];
+    // A sum the app works out itself has no name of its own, so the chart's title says it.
+    const named = s.label == null && s === conf && [s.sum, s.avg, s.least, s.most].some(function (x) { return typeof x === 'function'; }) && conf.title;
+    return [{ label: named || nameOf(col, s), kind: as, values: at(function (g) { return g.value; }) }];
   });
   // A name needs room to be read, so groups that are not a time lie down when they are many or long.
   const longest = labels.reduce(function (n, l) { return Math.max(n, l.length); }, 0);
   const lying = conf.horizontal != null ? !!conf.horizontal : kind === 'bar' && !(def && (def.type === 'date' || def.type === 'datetime')) && (labels.length > 8 || longest * labels.length > 72);
+  const time = !!def && (def.type === 'date' || def.type === 'datetime');
   const cut = Math.floor((ROOM[1] - 14) / LETTER);
   return {
     labels: lying ? labels.map(function (l) { return l.length > cut ? l.slice(0, cut - 1) + '…' : l; }) : labels,
-    series: series, stacked: conf.stacked != null ? !!conf.stacked : !!conf.split && kind === 'bar', horizontal: lying,
+    series: series, stacked: conf.stacked != null ? !!conf.stacked : !!conf.split && kind === 'bar', horizontal: lying, time: time,
     room: lying ? Math.min(ROOM[1], Math.max(ROOM[0], Math.ceil(longest * LETTER) + 14)) : undefined, note: conf.note,
   };
 }
 
 /**
  * @param {any} spec  chart()'s own, with `from`, `where` and what tally() takes: `by`, `step`, `sum` or `avg`,
- *   `split`, `top`, `last`. `kind` is bar, line, area, donut, funnel, treemap, calendar or scatter (`x` and
+ *   `split`, `top`, `last`, `next` (the steps to come, for a forecast). `kind` is bar, line, area, donut, funnel, treemap, calendar or scatter (`x` and
  *   `y` are number fields); `series: [{ label, where, sum, kind }]` draws several figures on one axis
  * @param {(spec: any) => any} draw  the chart that takes `data`
  */
@@ -159,7 +173,7 @@ export function boundChart(spec, draw) {
       host.classList.add('ak-figure-of');
       const name = conf.title ? el('p', { class: 'ak-figure-of__title' }, conf.title) : null;
       if (name) host.appendChild(name);
-      const made = draw(Object.assign({}, conf, given, { target: host, kind: SHAPES.indexOf(conf.kind) >= 0 ? conf.kind : undefined }));
+      const made = draw(Object.assign({}, conf, wordsOf(conf.from, conf), given, { target: host, kind: SHAPES.indexOf(conf.kind) >= 0 ? conf.kind : undefined }));
       return Object.assign({}, made, { destroy: function () { made.destroy(); if (name) name.remove(); } });
     },
   });

@@ -26,8 +26,8 @@
  *     { label: 'Oven rebuild', spans: [{ from: '2026-08-10', to: '2026-09-02', label: 'build' }] } ] } });
  *   AIMEAT.atelier.schedule({ target: host, data: { days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
  *     from: '08:00', to: '18:00', events: [{ day: 1, from: '09:00', to: '11:30', label: 'Baking class' }] } });
- * @parts kanban root · col · head · colname · count · well · card · cardtitle · cardsub · badge · extra · aside
- * @slots kanban card(card) · cardtitle(card) · cardsub(card) · extra(card) · badge(card) · aside(card) · colhead(column)
+ * @parts kanban root · col · head · colname · count · well · card · cardtitle · cardsub · badge · extra · aside · colfoot
+ * @slots kanban card(card) · cardtitle(card) · cardsub(card) · extra(card) · badge(card) · aside(card) · colhead(column) · colfoot(column)
  * @variants kanban dense · plain
  * @tokens kanban --ak-kanban-col-min · --ak-kanban-card-pad · --ak-kanban-gap
  * @fork kanban Copy .ak-kanban* out of planner.css; you keep the tokens and give up the drag, the arrow-key move and the card's spring travel.
@@ -40,6 +40,8 @@
  *   fillable elements through slotInto, declare the lines — and describe() picks them up from
  *   the JSDoc on the next `pnpm build:atelier-parts`.
  * @version-history
+ *   v0.82.0 — 2026-12-25 — kanban: the `colfoot` slot under a column's cards, `count` on a column for the number its
+ *     heading says when not every card is given, and `badgeTone` on a card.
  *   v0.81.0 — 2026-12-25 — `chosen` on a card, a booking and a span: it is marked. In a plan and a schedule only what
  *     was not there a moment ago enters, and a pressed booking keeps the keyboard when set() draws again.
  *   v0.80.0 — 2026-12-25 — kanban: `mayMove` decides where a card may go, and the card in use keeps the
@@ -154,10 +156,11 @@ export function kanban(spec) {
 
     columns.forEach((col, colIdx) => {
       const inCol = cards.filter((c) => c.column === col.id);
-      const lane = el('div', { class: 'ak-kanban__col', 'data-ak-part': 'col', 'data-col': col.id, role: 'group', 'aria-label': `${col.label} · ${inCol.length}` });
+      const count = typeof col.count === 'number' ? col.count : inCol.length;
+      const lane = el('div', { class: 'ak-kanban__col', 'data-ak-part': 'col', 'data-col': col.id, role: 'group', 'aria-label': `${col.label} · ${count}` });
       const head = partEl('div', 'ak-kanban__head ak-kanban__head--' + toneOf(col.tone, 'accent'), 'head');
       slotInto(head, spec, 'colhead', col.label || col.id, { cls: 'ak-kanban__colname', args: [col, inCol] });
-      head.appendChild(el('span', { class: 'ak-kanban__count', 'data-ak-part': 'count', text: String(inCol.length) }));
+      head.appendChild(el('span', { class: 'ak-kanban__count', 'data-ak-part': 'count', text: String(count) }));
       lane.appendChild(head);
       const well = el('div', { class: 'ak-kanban__well', 'data-ak-part': 'well' });
       if (movable) {
@@ -186,7 +189,7 @@ export function kanban(spec) {
           slotInto(node, spec, 'cardtitle', card.title || card.id, { cls: 'ak-kanban__cardtitle', args: [card] });
           slotInto(node, spec, 'cardsub', card.sub || null, { cls: 'ak-kanban__cardsub', args: [card] });
           slotInto(node, spec, 'extra', null, { cls: 'ak-kanban__extra', args: [card] });
-          slotInto(node, spec, 'badge', card.badge || null, { cls: 'ak-kanban__badge', args: [card] });
+          slotInto(node, spec, 'badge', card.badge || null, { cls: 'ak-kanban__badge' + (TONES.indexOf(card.badgeTone) >= 0 ? ' ak-kanban__badge--' + card.badgeTone : ''), args: [card] });
           slotInto(node, spec, 'aside', null, { cls: 'ak-kanban__aside', args: [card] });
         }
         // The entrance belongs to a card ARRIVING on this board, once. The board is rebuilt on
@@ -228,6 +231,7 @@ export function kanban(spec) {
         well.appendChild(node);
       });
       lane.appendChild(well);
+      slotInto(lane, spec, 'colfoot', null, { cls: 'ak-kanban__colfoot', args: [col, inCol] });
       root.appendChild(lane);
     });
   }

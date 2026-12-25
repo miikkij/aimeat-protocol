@@ -7,6 +7,7 @@
  * @structure workspaceRowMethods
  * @usage Object.assign(SqliteStorage.prototype, workspaceRowMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — appendWorkspaceRowsWithinQuota compares the version a write names, and gives each row a later one.
  *   2026-12-25 — appendWorkspaceRowsWithinQuota reads the rows it replaces in the transaction of the
  *     write and plans the revisions from them (F-63d646ffbc, F-9b6bed5acf).
  *   2026-12-13 — appendWorkspaceRowsWithinQuota: the quota count and the write in one transaction (F-167076e0a1).
@@ -31,7 +32,8 @@ import * as revisionRepo from '../repos/workspace-row-revisions.js';
 import { aggregateRows } from '../repos/workspace-row-aggregate.js';
 import type { WorkspaceRowAggregateQuery, WorkspaceRowAggregate } from '../../../types/workspace-rows.js';
 import {
-  rowQuotaRefusal, type WorkspaceRowLimits, type WorkspaceRowQuotaAnswer, type WorkspaceRowReplacementPlan,
+  rowQuotaRefusal, rowVersionRefusal, rowsOnTheirNextInstant, writtenRows, type ExpectedRows, type WorkspaceRowLimits,
+  type WorkspaceRowQuotaAnswer, type WorkspaceRowReplacementPlan,
 } from '../../../workspace-row-quota.js';
 
 export const workspaceRowMethods = {
@@ -42,7 +44,8 @@ export const workspaceRowMethods = {
     return repo.appendWorkspaceRows(this.db, rows);
   },
   async appendWorkspaceRowsWithinQuota(
-    this: SqliteStorage, rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[] | WorkspaceRowReplacementPlan, limits: WorkspaceRowLimits,
+    this: SqliteStorage, rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[] | WorkspaceRowReplacementPlan,
+    limits: WorkspaceRowLimits, expected?: ExpectedRows,
   ): Promise<WorkspaceRowQuotaAnswer> {
     if (!rows.length) return { ok: true };
     const { organismId, wsId } = rows[0];
@@ -52,11 +55,16 @@ export const workspaceRowMethods = {
       const refused = rowQuotaRefusal(
         repo.workspaceRowUsage(this.db, { organismId, wsId }), repo.workspaceRowUsage(this.db, { organismId }), rows, limits);
       if (refused) return refused;
+      const stored = repo.workspaceRowInstants(this.db, rows);
+      const stale = rowVersionRefusal(rows, stored, expected);
+      if (stale) return stale;
+      // The plan settles the rows themselves (their first author), so it runs before they get their instant.
       const kept = typeof revisions === 'function'
         ? revisions(repo.getWorkspaceRowsByIds(this.db, organismId, wsId, rows[0].namespace, rows.map(r => r.rowId))) : revisions;
+      const next = rowsOnTheirNextInstant(rows, stored);
       revisionRepo.appendWorkspaceRowRevisions(this.db, kept);
-      repo.appendWorkspaceRows(this.db, rows);
-      return { ok: true };
+      repo.appendWorkspaceRows(this.db, next);
+      return writtenRows(next);
     })();
   },
   async getWorkspaceRow(

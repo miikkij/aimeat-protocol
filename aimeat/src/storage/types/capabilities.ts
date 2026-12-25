@@ -12,6 +12,7 @@
  * @usage
  *   import type { CapabilityRecord } from '../storage/interface.js';
  * @version-history
+ *   2026-12-25 — Source type 'app-model': a tool made from an app's data model.
  *   2026-12-22 — CapabilityStats.lastErrorReported: whose words the last error text is (security review portion 33).
  *   2026-12-16 — CapabilityVisibility adds network and tag:<t>; CapabilityFilter.alsoVisibilities lists the active entries a network caller reaches (federation phase C.2).
  *   v1.0.0 — 2026-08-01 — Extracted from types/agents-messaging.ts (max-file-lines).
@@ -38,8 +39,10 @@ export interface CapabilitySource {
   /**
    * `ai-function` is an AI function (services/ai-functions/): `ref` is `aifn:{owner}/{name}`, equal to
    * the row's id, and the row is written by the function service only, never by a capability write.
+   * `app-model` is a tool made from an app's data model (services/app-model-tools/): `ref` is
+   * `model:{app file}:{kind}:{verb}`. Never stored: the record is made when the tool is called.
    */
-  type: 'extension' | 'action' | 'cortex' | 'app' | 'manual' | 'ecosystem' | 'app-tool' | 'offering' | 'mcp' | 'ai-function';
+  type: 'extension' | 'action' | 'cortex' | 'app' | 'manual' | 'ecosystem' | 'app-tool' | 'offering' | 'mcp' | 'ai-function' | 'app-model';
   ref: string;
   version: string;
 }

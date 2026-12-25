@@ -8,6 +8,7 @@
  * @structure .ak-mem (shared) · tabs · faces · rows and the person cell · add and suggestions ·
  *   table · plan · the ask · a members-only area · variants list, table, dense
  * @version-history
+ *   v0.82.0 — 2026-12-25 — A name typed into a field has the weight of the other fields.
  *   v0.74.0 — 2026-12-11 — The person picker: the list scrolls inside itself, its headings and notes,
  *     and the row the keyboard is on.
  *   v0.61.0 — 2026-10-01 — Initial (wish-library-blocks-in-the-kit-and-the-design-book-iam-members-fi);
@@ -121,7 +122,7 @@
 /* The help line under the add row stands apart from the field it explains. */
 .ak-mem__add + .ak-mem__hint { margin-top: 10px; }
 .ak-mem__field { position: relative; flex: 1 1 14rem; min-width: 0; }
-.ak-mem__name.ak-input, .ak-mem__field .ak-input { width: 100%; }
+.ak-mem__name.ak-input, .ak-mem__field .ak-input { width: 100%; font-weight: inherit; }
 .ak-mem__suggest {
   position: absolute;
   z-index: 5;

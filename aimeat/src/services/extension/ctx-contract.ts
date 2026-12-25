@@ -13,6 +13,7 @@
  * @structure MemoryWriteResult · ExtensionCtx · EXT_HASH_REFERENCE_JS · ExtensionLimits
  * @usage import type { ExtensionCtx } from './runtime.js';  // unchanged
  * @version-history
+ *   2026-12-25 — `workspace.appendRows` takes `expectedUpdatedAt` on a row and answers `updatedAt`.
  *   2026-12-20 — ctx.caller.app: the hosted app an app grant's call came from (`owner/file.html`),
  *     read from the grant record; null for every other caller (audit finding F-ba3dfaa0e2).
  *   2026-12-14 — `workspace.createWorkspace` and `workspace.addSpace`, as the caller, with manifest
@@ -301,10 +302,11 @@ export interface ExtensionCtx {
         /**
          * Append up to 500 rows `[{ body, rowId?, occurredAt? }]` to a ROW space that names this
          * extension as `installer/name` (`objectTypes[].extensions`); manifest `workspace.rows`. A repeated `rowId`
-         * replaces the stored row. Works on a schedule and a workflow step too. Answers
-         * `{ written, rowIds, pruned }`.
+         * replaces the stored row, whole: `expectedUpdatedAt` (the row's `updatedAt` as read, or null for a row
+         * that must not be there) refuses with VERSION_CONFLICT when it changed meanwhile. Works on a schedule
+         * and a workflow step too. Answers `{ written, rowIds, pruned, updatedAt }`.
          */
-        appendRows(organismId: string, ws: string, space: string, rows: Array<{ body: Record<string, unknown>; rowId?: string; occurredAt?: string }>): Promise<unknown>;
+        appendRows(organismId: string, ws: string, space: string, rows: Array<{ body: Record<string, unknown>; rowId?: string; occurredAt?: string; expectedUpdatedAt?: string | null }>): Promise<unknown>;
         /** One page of a row space that names this extension, newest first: `{ rows, cursor, indexed }`. */
         readRows(organismId: string, ws: string, space: string, opts?: { where?: Record<string, unknown>; since?: string; until?: string; changedSince?: string; limit?: number; cursor?: string; order?: 'asc' | 'desc' }): Promise<unknown>;
         /** One row of such a row space by its id, in the shape `readRows` gives a row; null when there is none. */

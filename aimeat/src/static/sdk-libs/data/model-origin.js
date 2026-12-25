@@ -192,7 +192,7 @@ export async function propose(col, recs, by) {
   await col.putAll(made);
   for (const r of lost) await col.remove(r.id);
   const count = Object.keys(made).length;
-  if (col.raw.store === 'app' && count) {
+  if (col.byApp && count) {
     await col.model.reload();
     // The app's server code gives its own ids, so what it kept is counted by the moment written on it.
     const kept = Array.from(col.stored.values()).filter(function (r) { return isProposal(r) && r.origin.at === from.at; });

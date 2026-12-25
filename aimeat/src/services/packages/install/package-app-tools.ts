@@ -18,12 +18,18 @@
  *   `odps`), and the author's agent name (`agent`), which names nobody on the installer's account; a
  *   tool without one is fulfilled by its owner. The installer prices them later if they want to.
  *
+ *   The tools made from the app's data model do not travel: the installed app's own publish makes them,
+ *   under its own name.
+ *
  *   ON INSTALL the list is written under the installed app's own name, with every `ext:<name>:` in an
  *   `action_id` pointed at this instance's copy of the extension, and only when the installer has no
- *   list for that app yet: a list they wrote stays theirs.
+ *   list for that app yet: a list they wrote stays theirs. A list that holds only the tools the app's
+ *   publish made from its data model gets the carried ones beside them.
  * @structure toolsForPackage(doc) · installPackageAppTools(deps, args)
  * @usage meta.app.tools = toolsForPackage(rec.value); await installPackageAppTools(...)
  * @version-history
+ *   2026-12-25 — The tools of a data model stay out of the package, and a list with only those takes the
+ *     carried ones (services/app-model-tools/).
  *   2026-12-17 — A carried tool bound to an action its extension leaves to the person (decision: person)
  *     is left out, as every other write of a tool list refuses it (security review portion 28, F-52dd475c77).
  *   2026-11-04 — No plain setMemory for a storage without createMemoryIfAbsent: it is required on
@@ -36,6 +42,8 @@ import type { Storage } from '../../../storage/interface.js';
 import { AppToolsDocSchema, appToolsKey } from '../../../models/app-tool-schemas.js';
 import { logger } from '../../../utils/logger.js';
 import { decisionToolRefusal } from '../../app-tools/decision-binding.js';
+import { isModelTool } from '../../app-model-tools/binding.js';
+import { UNCHANGED, updateRecord } from '../../record-cas.js';
 
 /** The fields of one tool that are part of the solution rather than of its pricing or authorship. */
 const KEPT = ['name', 'description', 'inputSchema', 'outputSchema', 'lockedInput', 'action_id'] as const;
@@ -43,13 +51,20 @@ const KEPT = ['name', 'description', 'inputSchema', 'outputSchema', 'lockedInput
 /** The tool list as a package carries it, or null when the app has none that validates. */
 export function toolsForPackage(doc: unknown): Array<Record<string, unknown>> | null {
   const parsed = AppToolsDocSchema.safeParse(doc);
-  if (!parsed.success || !parsed.data.tools.length) return null;
-  return parsed.data.tools.map(t => {
+  const written = parsed.success ? parsed.data.tools.filter(t => !isModelTool(t)) : [];
+  if (!written.length) return null;
+  return written.map(t => {
     const kept: Record<string, unknown> = {};
     for (const k of KEPT) if ((t as Record<string, unknown>)[k] !== undefined) kept[k] = (t as Record<string, unknown>)[k];
     return kept;
   });
 }
+
+/** A manifest whose tools all come from the app's data model: the owner has written none. */
+const onlyOfModel = (value: unknown): boolean => {
+  const tools = (value as { tools?: unknown } | null)?.tools;
+  return Array.isArray(tools) && tools.length > 0 && tools.every(isModelTool);
+};
 
 /** Point an `ext:<name>:<action>` binding at this instance's extension name. */
 function rebind(actionId: unknown, extensionNames?: Map<string, string>): unknown {
@@ -69,8 +84,10 @@ export async function installPackageAppTools(storage: Storage, args: {
 }): Promise<void> {
   if (!Array.isArray(args.tools) || !args.tools.length) return;
   const key = appToolsKey(args.filename);
-  if (await storage.getMemory(args.ownerGhii, key)) return;
-  const tools = (args.tools as Array<Record<string, unknown>>).map(t => {
+  const stored = await storage.getMemory(args.ownerGhii, key);
+  if (stored && !onlyOfModel(stored.value)) return;
+  // A binding to a data model names the author's app file, which is not here.
+  const tools = (args.tools as Array<Record<string, unknown>>).filter(t => !isModelTool(t)).map(t => {
     const kept: Record<string, unknown> = {};
     for (const k of KEPT) if (t[k] !== undefined) kept[k] = k === 'action_id' ? rebind(t[k], args.extensionNames) : t[k];
     return kept;
@@ -90,6 +107,17 @@ export async function installPackageAppTools(storage: Storage, args: {
     logger.warn('package-app-tools: tools bound to a person\'s decision were left out of the included list', { app: args.filename, tools: [...out] });
     value = { ...value, tools: value.tools.filter(t => !out.has(String(t.name))) };
     if (!value.tools.length) return;
+  }
+  if (stored) {
+    const carried = value.tools;
+    const names = new Set(carried.map(t => t.name));
+    await updateRecord<Record<string, unknown>>(storage, args.ownerGhii, key, v => (v ?? {}) as Record<string, unknown>,
+      // Read again at the write: a list the owner published meanwhile stays theirs.
+      cur => (onlyOfModel(cur)
+        ? { ...cur, version: Number(cur.version ?? 0) + 1, updatedAt: args.now, tools: [...carried, ...(cur.tools as typeof carried).filter(t => !names.has(t.name))].slice(0, 200) }
+        : UNCHANGED),
+      { tag: 'app-tools', tags: rec => rec?.tags ?? ['app-tools', 'package-installed'], visibility: 'public' });
+    return;
   }
   // Created only when the key is still absent: a list the owner published after the check above
   // stays theirs.

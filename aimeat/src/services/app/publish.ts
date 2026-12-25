@@ -105,6 +105,7 @@
  *     a definition that names tools and asks for no permissions are named in the publish hints
  *     (services/app-bundled-crews.ts decideBundledCrews).
  *   2026-11-06 — A new version keeps the owner's `about`, the text about the app (TARGET-093).
+ *   2026-12-25 — The tools an app's data model offers go into its tool manifest (services/app-model-tools/store.ts).
  *   2026-11-06 — A publish announces the app to IndexNow only when it has a description of its own
  *     (appSeoListable, TARGET-089 Y2).
  *   2026-10-31 — A new version keeps the owner's `screenshotPublic` (secaudit2026oct31w2 round 10, W2-12).
@@ -230,6 +231,7 @@ import { buildPublishNextSteps } from './publish-next-steps.js';
 import { appDisplayVersionRefusal } from './display-version.js';
 import { pageDisplayVersion, versionLabelFindings } from './version-label.js';
 import { closeMapWithApp, mapIsClosed, readAppDataMap, storeMapFromModel } from '../data-map/data-map-store.js';
+import { storeModelTools } from '../app-model-tools/store.js';
 import { forgetOwnerAppKeyPrefixes } from './declared-key-prefixes.js';
 import { stampFor } from '../data-map/data-map-check.js';
 import { parseAppScopes } from '../protected-resource.js';
@@ -784,6 +786,19 @@ export async function publishApp(
   await closeMapWithApp(storage, config, { ownerGaii: ownerGhii, ...exposure }, appDataMapId(filename))
     .catch(err => logger.warn('publishApp: the data map of a closed app is still public', { filename, owner: ownerName, error: String(err) }));
 
+  // The app tools the model offers, as this version declares them; an app without a model loses those of
+  // the version before. Best-effort, as the map above: what did not go in is said in the answer.
+  const dataModel = isHtml ? modelReport(live && /html/i.test(live.mimeType) ? Buffer.from(live.data).toString('utf8') : null, html) : null;
+  if (isHtml && !delegated) {
+    const put = await storeModelTools({ storage, config }, { principal: callerGaii, targetGaii: ownerGhii, roles: [], scopes: ['app:write'] }, { filename, html }, 'publish.app-model-tools')
+      .catch((err: unknown) => ({ tools: [], shadowed: [], code: String(err) }));
+    if (put.code) logger.warn('publishApp: the tools of the data model were not stored', { filename, owner: ownerName, code: put.code });
+    if (dataModel) {
+      if (put.code) dataModel.problems.push(`The app's tools were not stored (${put.code}). Publish the app again.`);
+      if (put.shadowed.length) dataModel.problems.push(`The app's tool manifest has tools of its own called ${put.shadowed.join(', ')}, so the model's tools of those names were left out. Take them off the manifest to use the model's.`);
+    }
+  }
+
   // The detection rules written for apps read its name and description (plan doc-mvdipuyqraas, L1.6).
   classifyContainerAfterWrite({ storage, config }, appTarget(ownerGhii, filename), String(manifest.name || filename), manifest.description);
   // The dependency map follows the bytes: what this version loads and calls, read from the source
@@ -971,7 +986,7 @@ export async function publishApp(
       // A display version carried over changed bytes, or a page meta that names an unusable one.
       ...versionFindings],
     servedMarksRemoved,
-    dataModel: isHtml ? modelReport(live && /html/i.test(live.mimeType) ? Buffer.from(live.data).toString('utf8') : null, html) : null,
+    dataModel,
     // Every door returns this now. It used to exist only on the MCP inline branch, so the two
     // things an app most often lacks went unmentioned on the door most apps come through.
     nextSteps: withOwnerOwes(bookParts ? { ...(steps ?? {}), design_book_parts: bookParts } : steps, ownerOwes),

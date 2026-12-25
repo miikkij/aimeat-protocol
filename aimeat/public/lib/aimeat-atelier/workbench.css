@@ -427,3 +427,8 @@ button.ak-checkgrid__tile:focus-visible { outline: 2px solid var(--ak-focus); ou
 .ak-form__field--w-medium .ak-input { max-width: calc(30ch + 28px); }
 .ak-form__field--w-long .ak-input { max-width: 32rem; }
 .ak-form__field--w-full .ak-input { max-width: none; }
+/* A field with a list under it stands in the form's column: the width it asks for in a row of its own would be
+   height here, and the list is as wide as the control it belongs to. */
+.ak-form__field > .ak-mem__field { flex: 0 0 auto; width: 100%; }
+.ak-form__field--w-medium > .ak-mem__field { max-width: calc(30ch + 28px); }
+.ak-form__field--w-long > .ak-mem__field { max-width: 32rem; }

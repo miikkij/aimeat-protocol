@@ -13,8 +13,9 @@
  *   A REPEATED rowId REPLACES. `createdAt` and the surrogate `id` survive the replacement, so a
  *   re-run of a scheduled ingest updates what it already wrote instead of duplicating it, and the
  *   row's history of when it first arrived is not rewritten by the re-run.
- * @structure append / get / getByIds / list / delete / deleteBefore / trim / stats / usage
+ * @structure append / get / getByIds / instants / list / delete / deleteBefore / trim / stats / usage
  * @version-history
+ *   v1.3.0 — 2026-12-25 — workspaceRowInstants: the updatedAt of the rows a write is about to replace.
  *   v1.2.0 — 2026-10-22 — updatedBy is written and read, and getWorkspaceRowsByIds answers what an
  *     append is about to replace (secaudit 2026-10, v80). The revisions are in
  *     ./workspace-row-revisions.ts.
@@ -31,6 +32,7 @@ import type {
   WorkspaceRowUsage,
   WorkspaceRowScope,
 } from '../../../interface.js';
+import { rowPlace } from '../../../workspace-row-quota.js';
 import { encodeRowCursor, decodeRowCursor } from '../../../workspace-row-cursor.js';
 
 type Row = Record<string, unknown>;
@@ -129,6 +131,17 @@ export function getWorkspaceRowsByIds(
       `SELECT * FROM workspace_rows WHERE ${w.sql} AND rowId IN (${slice.map(() => '?').join(',')})`,
     ).all(...w.params, ...slice) as Row[];
     out.push(...rows.map(toRow));
+  }
+  return out;
+}
+
+/** The updatedAt of those of `rows` that are stored already, by rowPlace. */
+export function workspaceRowInstants(db: Database.Database, rows: readonly WorkspaceRowRecord[]): Map<string, string> {
+  const stmt = db.prepare('SELECT updatedAt FROM workspace_rows WHERE organismId = ? AND wsId = ? AND namespace = ? AND rowId = ?');
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    const at = (stmt.get(r.organismId, r.wsId, r.namespace, r.rowId) as { updatedAt: string } | undefined)?.updatedAt;
+    if (at) out.set(rowPlace(r), at);
   }
   return out;
 }

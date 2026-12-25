@@ -36,13 +36,15 @@
  *   AIMEAT.atelier.records({ target: box, from: AIMEAT.data.model().loan, add: true, onPick: 'open',
  *     fields: { title: 'name', person: 'who', end: 'due' },
  *     actions: [{ id: 'back', label: 'Returned', set: { state: 'back' } }, 'edit', 'remove'] });
- * @parts records root · tools · bulk · axis · list · row · picture · mark · body · title · person · when · note · extra · origin · state · track · actions
+ * @parts records root · tools · bulk · axis · list · more · row · picture · mark · body · title · person · when · note · extra · origin · state · track · actions
  * @slots records mark(record) · title(record) · person(record) · when(record) · note(record) · extra(record) · state(record)
  * @variants records dense · plain
  * @tokens records --ak-records-gap · --ak-records-pad-y · --ak-records-mark-size · --ak-records-title-size · --ak-records-card-min · --ak-records-picture · --ak-records-bar
  * @fork records Do not fork it for a layout or a look: set `layout`, `look` or a token. For content it does not have, fill the `extra` slot.
  * @use records list · view · act · status
  * @version-history
+ *   v0.82.0 — 2026-12-25 — The first 100 records of a collection are drawn, and a button shows the next ones (`page`). In a
+ *     table that is short of room (`rowActions` names those that stay on the row) the buttons give way first, and an amount, a day and a choice are never broken.
  *   v0.81.0 — 2026-12-25 — `onPick: 'select'` chooses the record in the view the page's components share, and the
  *     chosen one is marked; a record an AI or an agent wrote says so (`origin: false` leaves it out).
  *   v0.80.0 — 2026-12-25 — `bulk`: several records chosen and acted on at once; `related` for the opened record.
@@ -61,6 +63,7 @@ import { editRecord } from './model-form.js';
 import { addButton } from './fact-parts.js';
 import { bulkBar } from './records-pick.js';
 import { tb } from './model-i18n.js';
+import { moreButton, pageSize, partOf } from './model-more.js';
 import { textOf, valueOf, labelOf, whenOf, markOf, axisOf, dayOf, dayText, fieldUse } from './records-data.js';
 
 const LAYOUTS = ['rows', 'cards', 'timeline', 'table'];
@@ -72,6 +75,10 @@ const UNDO_AGAIN_MS = 1500;
 const TABLE_MIN = 640;
 /** From this width a table stays a table, and its longest words break instead. */
 const TABLE_WIDE = 960;
+/** How many records of a collection are drawn at first. */
+const PAGE = 100;
+/** The types whose words are one piece: a table never breaks them. */
+const WHOLE = ['money', 'number', 'date', 'datetime', 'choice', 'yesno'];
 
 /**
  * One thing a person can do to a record.
@@ -111,7 +118,8 @@ function oneOf(v, allowed, what) {
  * IN A TEST a record is reached by `[data-ak-id="<id>"]` and its action by `[data-ak-act="<action id>"]`.
  * @param {{
  *   target?: string|Element, items?: any[],
- *   from?: any, where?: (rec: any) => boolean, sort?: string|((a: any, b: any) => number), limit?: number, with?: any[],
+ *   rowActions?: string[]|false,
+ *   from?: any, where?: (rec: any) => boolean, sort?: string|((a: any, b: any) => number), limit?: number, page?: number|false, with?: any[],
  *   add?: boolean|string|{ label?: string, title?: string, fields?: any[], values?: any, prepare?: any, onSaved?: (rec: any) => void },
  *   bulk?: boolean|any[], related?: any[],
  *   id?: string|((rec: any) => string),
@@ -131,7 +139,8 @@ function oneOf(v, allowed, what) {
  *   undoMs?: number,
  *   empty?: { title?: string, hint?: string, action?: { label: string, onClick?: () => void } },
  * }} spec  `from` is a collection of the data model, in place of `items`; `where`, `sort` ("due", "-due")
- *   and `limit` choose what is shown of it, and without `fields` the model's types place them. `with` lists
+ *   and `limit` choose what is shown of it; `page` is how many are drawn at first (100, and `false` draws
+ *   them all), with a button for the next ones. Without `fields` the model's types place them. `with` lists
  *   further collections your own places read (`with: [model.loan]`), so a change there draws this again.
  *   `bulk` gives each row a box and names the actions for all the chosen (true: the model's steps and
  *   deleting). `related` is what the opened record lists under itself (detail.js).
@@ -141,7 +150,8 @@ function oneOf(v, allowed, what) {
  *   needs a sign-in, and `fields.state` takes `{ show, tone }`, where `tone(rec)` answers 'ok', 'warn',
  *   'err' or 'quiet'. `mark` is what stands first: 'due' counts the days to the end day; a function
  *   answers `{ text, unit, tone, word }`, or undefined to leave a record to 'due'. With `onPick: 'open'`
- *   the actions 'edit' and 'remove' by name stand in the opened record and not on the row. `today`
+ *   the actions 'edit' and 'remove' by name stand in the opened record and not on the row, and `rowActions`
+ *   names those the row shows (by name or id, `false` for none): a table of many columns has room for few. `today`
  *   (YYYY-MM-DD) fixes the day for a test or a picture
  * @returns {{ el: HTMLElement, set: (patch: Record<string, any>) => void,
  *   uses: () => { data: string|null, places: Record<string, string[]>, fields: string[] },
@@ -163,8 +173,12 @@ export function records(spec) {
   /** The actions a row shows: 'edit' and 'remove' by name are in the opened record, when a press opens it. @returns {any} */
   function onRow(/** @type {any} */ actions) {
     if (given.onPick !== 'open') return actions;
+    if (conf.rowActions === false) return [];
     if (typeof actions === 'function') return function (/** @type {any} */ rec) { return onRow(actions(rec)); };
-    return (actions || []).filter(function (/** @type {any} */ a) { return a !== 'edit' && a !== 'remove'; });
+    return (actions || []).filter(function (/** @type {any} */ a) {
+      if (!Array.isArray(conf.rowActions)) return a !== 'edit' && a !== 'remove';
+      return conf.rowActions.indexOf(typeof a === 'string' ? a : a.id || a.use) >= 0;
+    });
   }
   /** Fill the places, the actions and the press from the data model. */
   function bindModel() {
@@ -194,6 +208,9 @@ export function records(spec) {
   const shown = new Map();
   /** @type {Map<string, string>} a picture's address, once its load() answered */
   const pictures = new Map();
+  /** How many of a collection's records are drawn, and those drawn although they stand further down. */
+  let drawnTo = col ? pageSize(conf.page, PAGE) : Infinity;
+  const kept = new Set();
   let emptyCard = /** @type {any} */ (null);
   let alive = true;
   /** The button that was pressed, so the keyboard's place survives a redraw. */
@@ -204,12 +221,24 @@ export function records(spec) {
   const list = partEl('ul', 'ak-records__list', 'list', { tabindex: '-1' });
   const root = partEl('div', 'ak-root ak-records', 'root', { 'data-ak-data': conf.data || null });
   if (col && conf.add) {
-    root.appendChild(partEl('div', 'ak-records__tools', 'tools')).appendChild(addButton(col, conf.add, { cls: 'ak-btn--primary' }));
+    root.appendChild(partEl('div', 'ak-records__tools', 'tools')).appendChild(addButton(col, conf.add, { cls: 'ak-btn--primary', saved: function (/** @type {any} */ made) {
+      if (made && made.id) { kept.add(String(made.id)); paint(); }
+    } }));
   }
   /** Choosing several at once, for the records of a collection. */
   const bulk = col && conf.bulk ? bulkBar(col, { actions: conf.bulk, listed: function () { return items; }, changed: function () { paint(); } }) : null;
   if (bulk) root.appendChild(bulk.el);
   root.appendChild(well);
+  const more = moreButton(function () {
+    const last = list.lastElementChild;
+    drawnTo += pageSize(conf.page, PAGE);
+    paint();
+    // The keyboard goes on from the first of the new ones.
+    const next = last && last.isConnected ? last.nextElementSibling : null;
+    const to = next && next.querySelector('[data-ak-act]');
+    if (to) /** @type {HTMLElement} */ (to).focus({ preventScroll: true });
+  });
+  root.appendChild(more.el);
   root.appendChild(live);
   const variant = applyVariant(root, conf, VARIANTS);
   if (conf.target) resolve(conf.target).appendChild(root);
@@ -225,9 +254,12 @@ export function records(spec) {
 
   // What the table needs to keep its words whole, measured when it is drawn; and whether they may break.
   let needs = 0;
-  let tight = false;
+  /** 0: as wide as it likes; 1: the buttons stand on several lines; 2: long words may break too. */
+  let tight = 0;
+  /** The arrangement last drawn. A table that does not fit is drawn again at once, and nobody saw where its rows were. */
+  let drawn = '';
   const crowded = function () {
-    return root.getAttribute('data-ak-layout') === 'table' && !tight && well.clientWidth > 0 && well.scrollWidth > well.clientWidth + 1;
+    return root.getAttribute('data-ak-layout') === 'table' && tight < 2 && well.clientWidth > 0 && well.scrollWidth > well.clientWidth + 1;
   };
 
   /** The layout on screen: the one asked for, or rows where a table does not fit. */
@@ -417,7 +449,10 @@ export function records(spec) {
 
   /** The app's items, with the records that left them put back where they stood. */
   function onScreen() {
-    const out = items.slice();
+    const here = col ? chosenId(col) : '';
+    const part = partOf(items, drawnTo, function (rec) { const id = idOf(rec); return id === here || kept.has(id) || moments.has(id); });
+    more.set(part.left);
+    const out = part.rows.slice();
     Array.from(moments.values())
       .filter(function (m) { return gone(idOf(m.rec)) && m.kind !== 'ask' && m.kind !== 'failed'; })
       .sort(function (a, b) { return a.index - b.index; })
@@ -428,18 +463,19 @@ export function records(spec) {
   /** The table's heading row and the column widths, from the places the app declared. */
   function headNode() {
     const f = conf.fields;
-    const least = tight ? 'minmax(7ch, 1fr)' : 'minmax(min-content, 1fr)';
+    const least = tight > 1 ? 'minmax(7ch, 1fr)' : 'minmax(min-content, 1fr)';
+    const wide = function (/** @type {any} */ field) { return field && WHOLE.indexOf(field.type) >= 0 ? 'max-content' : least; };
     const cols = /** @type {[string, string|null, any][]} */ ([
       ['max-content', tb('choose'), !!bulk],
       ['max-content', '', f.picture != null],
       ['max-content', tr('col.mark'), conf.mark !== false && conf.mark !== 'none'],
-      [tight ? 'minmax(9ch, 1.6fr)' : 'minmax(min-content, 1.6fr)', labelOf(f.title) || tr('col.title'), true],
+      [tight > 1 ? 'minmax(9ch, 1.6fr)' : 'minmax(min-content, 1.6fr)', labelOf(f.title) || tr('col.title'), true],
       [least, labelOf(f.person) || tr('col.person'), f.person != null],
       ['max-content', labelOf(f.when) || labelOf(f.end) || tr('col.when'), f.when || f.start || f.end],
     ]);
-    (f.more || []).forEach(function (field) { cols.push([least, labelOf(field) || '', true]); });
+    (f.more || []).forEach(function (field) { cols.push([wide(field), labelOf(field) || '', true]); });
     cols.push(['max-content', labelOf(f.state) || tr('col.state'), f.state != null || hasPart(conf, 'state')]);
-    cols.push(['fit-content(40%)', tr('col.acts'), acts()]);
+    cols.push([tight ? 'fit-content(22%)' : 'fit-content(40%)', tr('col.acts'), acts()]);
     const used = cols.filter(function (c) { return !!c[2]; });
     root.style.setProperty('--ak-records-cols', used.map(function (c) { return c[0]; }).join(' '));
     return el('div', { class: 'ak-records__head', role: 'row' }, used.map(function (c) {
@@ -474,7 +510,7 @@ export function records(spec) {
     if (!held && at && list.contains(at)) held = placeOf(/** @type {HTMLElement} */ (at));
 
     root.setAttribute('data-ak-layout', layout);
-    root.toggleAttribute('data-ak-tight', tight);
+    root.toggleAttribute('data-ak-tight', tight > 1);
     if (conf.look) root.setAttribute('data-ak-look', conf.look); else root.removeAttribute('data-ak-look');
 
     if (emptyCard) { emptyCard.destroy(); emptyCard = null; }
@@ -497,8 +533,10 @@ export function records(spec) {
 
     shown.clear();
     recs.forEach(function (rec) { shown.set(idOf(rec), rec); });
+    const arranged = layout + tight;
     keyedRows(list, recs, {
       key: idOf,
+      move: arranged === drawn,
       build: function (rec) {
         const row = partEl('li', 'ak-records__row', 'row');
         fill(row, rec, layout, axis);
@@ -506,6 +544,7 @@ export function records(spec) {
       },
       update: function (row, rec) { fill(row, rec, layout, axis); },
     });
+    drawn = arranged;
     // The button that adds stands only where a record can be stored.
     const tools = /** @type {HTMLElement|null} */ (root.querySelector(':scope > .ak-records__tools'));
     if (tools) tools.hidden = col.state !== 'ready';
@@ -519,7 +558,7 @@ export function records(spec) {
       });
     }
     if (crowded()) {
-      if (root.clientWidth < TABLE_WIDE) needs = Math.min(well.scrollWidth + 2, TABLE_WIDE); else tight = true;
+      if (root.clientWidth < TABLE_WIDE) needs = Math.min(well.scrollWidth + 2, TABLE_WIDE); else tight += 1;
       paint();
       return;
     }
@@ -527,7 +566,7 @@ export function records(spec) {
   }
 
   /** Drawn again for other records or another place: what fits is measured anew. */
-  function repaint() { needs = 0; tight = false; paint(); }
+  function repaint() { needs = 0; tight = 0; paint(); }
 
   // ── The keyboard's place ──────────────────────────────────────────────────────────────────────
 

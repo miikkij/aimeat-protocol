@@ -7,13 +7,16 @@
  *           readable by the person and their agents. A change goes as a merge patch of the one item,
  *           so two open tabs, or a tab and an AI, do not write over each other.
  *   public  the same record, public: every user keeps their own, and a list reads everybody's.
- *   team    a workspace of an organism: one space per kind, the workspace the app remembers
+ *   team    a workspace of an organism: one space per kind (a row table for a kind with `rows`, in
+ *           model-rows.js), the workspace the app remembers
  *           (AIMEAT.organism.recall, chosen in the kit's workspacePicker). A record goes whole, so each
  *           save names the version it was made on, and is made again on the newest when that has changed.
  *   app     the app's own server code: the calls the app gives to AIMEAT.data.model().
- * @structure mineStore · publicStore · teamStore · appStore: each { list, save, remove, domains }
+ * @structure mineStore · publicStore · teamStore · appStore: each { list, save, remove, domains } · savedByApp
  * @usage const store = mineStore(data, 'lent-items', 'loan'); await store.list();
  * @version-history
+ *   v1.2.0 — 2026-12-25 — savedByApp: a team kind that people read in the workspace and the app's server code saves.
+ *     Read without a page, `data.me` says whose records they are.
  *   v1.1.0 — 2026-12-25 — Security review portion 56: in a public kind a record keeps its maker (a
  *     stranger's record with the same id stands beside it and only the maker saves it); what is known
  *     about a record and the chosen workspace is asked again for the next person on the page; a save that
@@ -39,6 +42,7 @@ import { accountNow } from '../_core/account-change.js';
  * @property {(id: string, rec: any) => Promise<any>} remove
  * @property {() => string[]} domains  the live domains that say a record changed; [] until known
  * @property {() => Record<string, any>} [files]  the storage options a picture of this kind is saved with
+ * @property {() => boolean} [byApp]  whether the app's own server code saves this kind
  * @property {(rec: any) => boolean} [owns]  whether the signed-in person may change the record
  */
 
@@ -181,7 +185,7 @@ export function publicStore(data, app, kind) {
     async list() {
       // The person's own record is read beside the public ones, so they see it also when they made it private.
       const read = await Promise.all([data.list({ prefix: key }), data.discover(key, { limit: 200, includeMine: false })]);
-      const me = myName();
+      const me = data.me || myName();
       const rows = function (/** @type {any[]} */ found) { return found.filter(function (r) { return r.key === key; }); };
       const mine = rows((read[0] && read[0].items) || []).filter(function (r) { return r.visibility === 'public' || !r.owner_gaii || r.owner_gaii === me; });
       const from = new Set(mine.map(function (r) { return r.owner_gaii; }));
@@ -262,15 +266,18 @@ export function teamPlace(organism, app) {
   };
 }
 
-/** @param {any} organism @param {ReturnType<typeof teamPlace>} place @param {string} kind @returns {Store} */
+/** @param {any} organism @param {ReturnType<typeof teamPlace>} place @param {string} kind  the space's name or namespace @returns {Store} */
 export function teamStore(organism, place, kind) {
   /** The records as last read or saved, each with the version it has there. @type {Map<string, { rec: any, version: number|undefined }>} */
   let known = new Map();
   let knownIn = '';
+  /** The space's namespace: a deletion knows a space by that alone, and its name may be another word. */
+  let namespace = kind;
 
   const read = async function () {
     const { place: w, answer } = await place.read();
     const space = (answer.spaces || []).find(function (/** @type {any} */ s) { return s.namespace === kind || s.name === kind; });
+    namespace = (space && space.namespace) || kind;
     known = new Map((space ? space.items : []).map(function (/** @type {any} */ i) {
       // A record that is only a draft has no published version yet.
       return [String(i.id), { rec: Object.assign(withoutRead(i.latest || i.draft), { id: i.id }), version: i.latest ? i.latest._version : 0 }];
@@ -306,7 +313,7 @@ export function teamStore(organism, place, kind) {
       const value = applyPatch(old ? old.rec : { id: id }, patch);
       try {
         // Version 0 is "not there yet"; the node refuses any version but the newest.
-        const done = check(await organism.publishRecords(w.orgId, w.wsId, kind, [{ id: id, value: value }], { [id]: at }), id);
+        const done = check(await organism.publishRecords(w.orgId, w.wsId, namespace, [{ id: id, value: value }], { [id]: at }), id);
         // An unchanged record keeps its version. A wrong guess here costs one more read, never a change.
         if (knownIn === home) known.set(id, { rec: value, version: done.skipped || at === undefined ? at : at + 1 });
         return before;
@@ -327,11 +334,36 @@ export function teamStore(organism, place, kind) {
     },
     async remove(id) {
       const w = await place.where();
-      check(await organism.deleteRecords(w.orgId, w.wsId, kind, [id]), id);
+      if (knownIn !== w.orgId + '/' + w.wsId) await read();
+      check(await organism.deleteRecords(w.orgId, w.wsId, namespace, [id]), id);
       known.delete(id);
     },
     domains: place.domains,
     files: place.files,
+  };
+}
+
+/**
+ * A team kind whose rules the app's server code holds: people read it in the workspace, and a save goes
+ * through what the app gave for the kind, `stores: { deal: { save, remove } }`. The app gives that after the
+ * model is made, so it is asked at each call.
+ * @param {Store} store @param {{ save?: (rec: any, isNew: boolean) => any, remove?: (rec: any) => any, live?: string|string[] }} own
+ * @param {string} kind @returns {Store}
+ */
+export function savedByApp(store, own, kind) {
+  return {
+    list: store.list,
+    files: store.files,
+    byApp: function () { return !!own.save; },
+    get guarded() { return own.save ? undefined : store.guarded; },
+    get whole() { return !own.save && !!store.whole; },
+    async save(id, patch, whole, isNew) { return own.save ? own.save(whole, isNew) : store.save(id, patch, whole, isNew); },
+    async remove(id, rec) {
+      if (own.remove) return own.remove(rec);
+      if (own.save) throw new Error('"' + kind + '" is saved by the app\'s own server code, and the app gave no `remove` for it.');
+      return store.remove(id, rec);
+    },
+    domains: function () { return store.domains().concat(own.live || []); },
   };
 }
 

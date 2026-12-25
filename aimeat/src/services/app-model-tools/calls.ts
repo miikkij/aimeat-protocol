@@ -1,0 +1,210 @@
+/**
+ * @file src/services/app-model-tools/calls.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The calls of AIMEAT.data, AIMEAT.organism and AIMEAT.rows that the stores of a data model
+ *   make (sdk-libs/data/model-stores.js, model-rows.js), answered for an app tool: each one is a request
+ *   to this node's own REST route with the CALLER'S OWN token. So membership, workspace access, the
+ *   permission words, the agent policy, the classification and the version check are the route's, and a
+ *   refusal keeps the route's status, code and message.
+ *
+ *   WHOSE RECORDS. The account behind the caller. An agent asks its person's copy with `owner_scope`, and
+ *   the route says when it may not. An answer that came from one of the agents' own copies of the key is
+ *   not the person's record, so it counts as absent.
+ *
+ *   HELD WORDS. The node leaves out the words of an item it holds from an AI reader. Such an item reads as
+ *   a record without its fields, and saving it whole would erase them, so its id is remembered and every
+ *   write to it is refused here.
+ * @structure ToolCallError · modelCalls(fetchIn, who) → { calls, held, warnings }
+ * @usage const io = modelCalls(fetchIn, { token, me: 'alice@node', agent: true }); nodeModel(block, io.calls, null);
+ * @version-history
+ *   v1.0.0 — 2026-12-25 — Initial.
+ */
+import type { InProcessFetch } from '../request/injector.js';
+import type { ModelCalls } from './lib.js';
+
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** A refusal with the status and the code the caller of the tool gets. */
+export class ToolCallError extends Error {
+  constructor(readonly statusCode: number, readonly code: string, message: string, readonly details?: unknown) { super(message); }
+}
+
+export interface ModelCallsFor {
+  token: string;
+  /** The person's GHII: whose own and public records are read and written. */
+  me: string;
+  /** The caller is an agent or an ecosystem app of that person, not the person or an app they use. */
+  agent: boolean;
+}
+
+export interface ModelIo {
+  calls: ModelCalls;
+  /** Ids of the records whose words are held from this caller. */
+  held: Set<string>;
+  /** What the node said about the content the caller is about to read. */
+  warnings: Set<string>;
+}
+
+const HELD_MESSAGE = 'The words of this record are held from an AI reader until a person has looked at them, so it cannot be read or changed here. The person can release it in the workspace or in their memory.';
+const heldError = () => new ToolCallError(409, 'CONTENT_HELD', HELD_MESSAGE);
+const isHeld = (risk: unknown): boolean => isObject(risk) && !!risk.held;
+
+/** How many values are read at the same time where a list answers keys alone. */
+const READS_AT_ONCE = 6;
+const DISCOVER_MAX = 200;
+
+/** A workspace read as AIMEAT.organism.read() gives it: the published and the draft copy of each record, per space. */
+function spacesOf(data: Json): Array<{ name: string; namespace: string; items: Array<{ id: string; draft: Json | null; latest: Json | null }> }> {
+  const manifest = isObject(data.manifest) ? data.manifest : {};
+  const types = Array.isArray(manifest.objectTypes) ? manifest.objectTypes.filter(isObject) : [];
+  const objects = isObject(data.objects) ? data.objects : {};
+  const drafts = isObject(data.drafts) ? data.drafts : {};
+  const names = new Set([...types.map((t) => String(t.name)), ...Object.keys(objects), ...Object.keys(drafts)]);
+  return [...names].map((name) => {
+    const items = new Map<string, { id: string; draft: Json | null; latest: Json | null }>();
+    const add = (list: unknown, slot: 'draft' | 'latest') => {
+      for (const v of Array.isArray(list) ? list : []) {
+        // A record without an id of its own cannot be named in a write.
+        if (!isObject(v) || typeof v.id !== 'string' || !v.id) continue;
+        const item = items.get(v.id) ?? { id: v.id, draft: null, latest: null };
+        item[slot] ??= v;
+        items.set(v.id, item);
+      }
+    };
+    add(objects[name], 'latest');
+    add(drafts[name], 'draft');
+    const type = types.find((t) => t.name === name);
+    return { name, namespace: typeof type?.namespace === 'string' ? type.namespace : name, items: [...items.values()] };
+  });
+}
+
+export function modelCalls(fetchIn: InProcessFetch, who: ModelCallsFor): ModelIo {
+  const held = new Set<string>();
+  const warnings = new Set<string>();
+  const enc = encodeURIComponent;
+
+  /** One request as the caller. The `data` of the answer, or the route's refusal thrown. */
+  const ask = async (path: string, method = 'GET', body?: Json): Promise<Json> => {
+    const res = await fetchIn(path, {
+      method,
+      headers: { Authorization: `Bearer ${who.token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const answer = await res.json() as { ok?: boolean; data?: unknown; error?: { code?: string; message?: string; details?: unknown } };
+    if (answer.ok === false || !res.ok) {
+      const e = answer.error ?? {};
+      throw new ToolCallError(res.status, e.code ?? 'TOOL_INVOKE_FAILED', e.message ?? 'The node did not answer the request.', e.details);
+    }
+    const data = isObject(answer.data) ? answer.data : {};
+    // Accepted and not done: what was asked waits for a person, so the caller must not read it as stored.
+    if (res.status === 202) {
+      throw new ToolCallError(202, 'WAITS_FOR_APPROVAL', typeof data.next_step === 'string' ? data.next_step : 'Nothing was stored yet: a person has to approve this first.', data);
+    }
+    if (typeof data.content_risk_warning === 'string') warnings.add(data.content_risk_warning);
+    return data;
+  };
+  /** A read that answers null for what is not there. */
+  const orNull = async (path: string): Promise<Json | null> => {
+    try { return await ask(path); } catch (e) {
+      if (e instanceof ToolCallError && e.code === 'NOT_FOUND') return null;
+      throw e;
+    }
+  };
+  const scoped = who.agent ? 'owner_scope=true' : '';
+
+  /** The person's own records under a prefix, and for a person's session those of their agents, with values. */
+  const listMine = async (prefix: string, more = ''): Promise<Json[]> => {
+    const data = await ask(`/v1/memory?prefix=${enc(prefix)}${scoped ? `&${scoped}` : ''}${more}`);
+    return (Array.isArray(data.items) ? data.items : []).filter(isObject);
+  };
+
+  const data = {
+    me: who.me,
+    async getEntry(key: string): Promise<Json | null> {
+      const entry = await orNull(`/v1/memory/${enc(key)}${scoped ? `?${scoped}` : ''}`);
+      if (!entry) return null;
+      if (isHeld(entry.content_risk)) throw heldError();
+      // The read by owner scope falls back to an agent's own copy of the key, and the answer does not say whose it is.
+      if (who.agent && !(await listMine(key, '&include=meta')).some((r) => r.key === key && r.owner_gaii === who.me)) return null;
+      return entry;
+    },
+    patch: (key: string, patch: Json, opts: { ifVersion?: number; visibility?: string } = {}) => ask(`/v1/memory/${enc(key)}`, 'PATCH', {
+      patch,
+      ...(typeof opts.ifVersion === 'number' ? { if_version: opts.ifVersion } : {}),
+      ...(opts.visibility ? { visibility: opts.visibility } : {}),
+      ...(who.agent ? { owner_scope: true } : {}),
+    }),
+    list: async (opts: { prefix: string }) => ({ items: await listMine(opts.prefix) }),
+    /** Other people's public records of one key, with values. */
+    async discover(key: string): Promise<Json[]> {
+      const found = await ask(`/v1/memory/discover?prefix=${enc(key)}&limit=${DISCOVER_MAX}`);
+      const rows = (Array.isArray(found.items) ? found.items : []).filter(isObject).filter((r) => r.key === key && r.owner_gaii !== who.me);
+      const out: Json[] = [];
+      for (let i = 0; i < rows.length; i += READS_AT_ONCE) {
+        const read = await Promise.all(rows.slice(i, i + READS_AT_ONCE).map(async (r) => {
+          const entry = await orNull(`/v1/memory/${enc(String(r.owner_gaii))}/${enc(key)}?soft=1`);
+          return entry && isObject(entry.value) && !isHeld(entry.content_risk) ? { ...r, value: entry.value } : null;
+        }));
+        out.push(...read.filter((r): r is NonNullable<typeof r> => r !== null));
+      }
+      return out;
+    },
+  };
+
+  const workspace = (orgId: string) => `/v1/organisms/${enc(orgId)}/workspace`;
+  const organism = {
+    /** The workspace the person chose in the app. A choice they lost their access to is refused by the read. */
+    async recall(app: string): Promise<{ orgId: string; wsId: string } | null> {
+      const value = (await data.getEntry(`${app}.workspace`).catch((e: unknown) => {
+        // The choice is the person's private record. An agent that works in the workspace needs no right to
+        // read everything private for it: it names the workspace itself.
+        if (!(e instanceof ToolCallError) || e.code !== 'READ_AS_OWNER_REQUIRED') throw e;
+        throw new ToolCallError(409, 'WORKSPACE_NEEDED', 'Say which workspace you mean in `workspace`: { organism_id, ws }. The one the person chose in the app is their private setting, which you may not read. aimeat_organism_list and aimeat_workspace_list give the ids.');
+      }))?.value;
+      return isObject(value) && typeof value.orgId === 'string' && value.orgId && typeof value.wsId === 'string' && value.wsId
+        ? { orgId: value.orgId, wsId: value.wsId } : null;
+    },
+    async read(orgId: string, wsId: string) {
+      const spaces = spacesOf(await ask(`${workspace(orgId)}?ws=${enc(wsId)}`));
+      for (const item of spaces.flatMap((s) => s.items)) {
+        if (isHeld((item.latest ?? item.draft)?._contentRisk)) held.add(item.id);
+      }
+      return { spaces };
+    },
+    publishRecords(orgId: string, wsId: string, namespace: string, records: Array<{ id: string; value: Json }>, expected: Json) {
+      if (records.some((r) => held.has(r.id))) throw heldError();
+      return ask(`${workspace(orgId)}/records/publish`, 'POST', { ws: wsId, namespace, records, expected_versions: expected });
+    },
+    deleteRecords(orgId: string, wsId: string, namespace: string, ids: string[]) {
+      if (ids.some((id) => held.has(id))) throw heldError();
+      return ask(`${workspace(orgId)}/records/delete`, 'POST', { ws: wsId, namespace, ids });
+    },
+  };
+
+  const table = (orgId: string, wsId: string, space: string, part = '') => `${workspace(orgId)}/rows/${enc(space)}${part}?ws=${enc(wsId)}`;
+  const rows = {
+    async read(orgId: string, wsId: string, space: string, opts: { limit?: number; cursor?: string | null; since?: string; changedSince?: string } = {}) {
+      const asked = Object.entries({ limit: opts.limit, cursor: opts.cursor, since: opts.since, changed_since: opts.changedSince })
+        .filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => `&${k}=${enc(String(v))}`).join('');
+      const page = await ask(table(orgId, wsId, space) + asked);
+      for (const r of Array.isArray(page.rows) ? page.rows.filter(isObject) : []) {
+        if (isHeld(r.content_risk)) held.add(String(r.rowId));
+      }
+      return page;
+    },
+    async append(orgId: string, wsId: string, space: string, body: Json, opts: { rowId: string; occurredAt?: string; expectedUpdatedAt?: string | null }) {
+      if (held.has(opts.rowId)) throw heldError();
+      return ask(table(orgId, wsId, space), 'POST', {
+        body, row_id: opts.rowId, ...(opts.occurredAt ? { occurred_at: opts.occurredAt } : {}),
+        ...(opts.expectedUpdatedAt !== undefined ? { expected_updated_at: opts.expectedUpdatedAt } : {}),
+      });
+    },
+    async stats(orgId: string, wsId: string, space: string) {
+      const answer = await ask(table(orgId, wsId, space, '/stats'));
+      return isObject(answer.stats) ? answer.stats : answer;
+    },
+  };
+  return { calls: { data, organism, rows }, held, warnings };
+}

@@ -30,6 +30,9 @@
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.3.0 — 2026-12-25 — A team kind may be kept in a row table (`rows`) or in a space of another name (`space`),
+ *     may hold the documents of a workspace (`documents`), and may be saved by the app's own server code (`stores: { deal: { save } }`).
+ *     A collection works without a page too: the node runs an app's tools through it (model-node.js).
  *   v1.2.1 — 2026-12-25 — An answer the previous person on the page asked for is not shown to the next
  *     one, and the next one does not join a running load() of theirs. The record they chose, what their
  *     acceptances changed and when they read are not the next person's either (security review portion 56).
@@ -41,7 +44,7 @@
  */
 import { id as newId } from '../_core/id.js';
 import { onAccountChange } from '../_core/account-change.js';
-import { readModelBlock, words, fieldsOf, toView, patchBetween, applyPatch, plainText, problemOf, orderOf, dayNow, datedValues, say } from './model-fields.js';
+import { readModelBlock, words, fieldsOf, toView, toStored, patchBetween, applyPatch, plainText, problemOf, orderOf, dayNow, datedValues, withDefaults, say } from './model-fields.js';
 import { ruleContext, nameOnly, inOwnWords } from './model-rules.js';
 import { pictureCare } from './model-pictures.js';
 import { conditionsOf, whereOf, signOf, movesOf } from './model-asks.js';
@@ -49,7 +52,10 @@ import { tallyOf, amountOf } from './model-tally.js';
 import { viewOf } from './model-view.js';
 import { putOrigin, isProposal, originText, check, propose, proposalsOf, changesOf, accept, unaccept, forgetTaken } from './model-origin.js';
 import { troubleOf, saveError } from './model-trouble.js';
-import { StoreWaits, myName, mineStore, publicStore, teamPlace, teamStore, appStore } from './model-stores.js';
+import { StoreWaits, myName, mineStore, publicStore, teamPlace, teamStore, appStore, savedByApp } from './model-stores.js';
+import { rowStore, rowSpace } from './model-rows.js';
+import { appRef } from '../_core/app-ref.js';
+import { pageLang } from '../_core/lang.js';
 
 /** How soon a live event may cause the next read of the same collection. */
 const LIVE_MS = 1500;
@@ -57,7 +63,7 @@ const LIVE_MS = 1500;
 /** An id made by AIMEAT.id(): never a name somebody wrote. */
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-/i;
 
-const ns = () => /** @type {any} */ (window).AIMEAT || {};
+const ns = () => (typeof window === 'undefined' ? {} : /** @type {any} */ (window).AIMEAT || {});
 const signedIn = () => { const a = ns().auth; return !!(a && a.getSession && a.getSession()); };
 
 /** The records of one kind. */
@@ -76,6 +82,8 @@ export class Collection {
     this.readAt = null;
     /** @type {any} */
     this.waiting = null;
+    /** @type {{ lang: string, raw: any, fields: Record<string, import('./model-fields.js').ModelField> }|null} the fields in the page's language */
+    this.known = null;
     /** @type {Map<string, any>} the records as stored */
     this.stored = new Map();
     /** @type {Set<(c: Collection) => void>} */
@@ -107,7 +115,12 @@ export class Collection {
   get label() { return words(this.raw.label); }
 
   /** The fields by name, in the page's language. */
-  get fields() { return fieldsOf(this.raw.fields); }
+  get fields() {
+    const lang = pageLang();
+    // Read for every record drawn or counted, so it is made once per language.
+    if (!this.known || this.known.lang !== lang || this.known.raw !== this.raw.fields) this.known = { lang: lang, raw: this.raw.fields, fields: fieldsOf(this.raw.fields) };
+    return this.known.fields;
+  }
 
   /** The field that names a record. */
   get title() { return this.raw.title || Object.keys(this.raw.fields)[0]; }
@@ -179,6 +192,9 @@ export class Collection {
   /** Whether the signed-in person may change the record; only a public kind holds other people's. @param {any} rec */
   owns(rec) { return this.store.owns ? this.store.owns(rec) : true; }
 
+  /** Whether the app's own server code saves the records, so its rules and its refusals decide. */
+  get byApp() { return this.raw.store === 'app' || !!(this.store.byApp && this.store.byApp()); }
+
   /** One field of a record as a person reads it: a date in their format, a choice's label, a ref's name. @param {any} rec @param {string} field @returns {string} */
   text(rec, field) {
     const raw = this.raw.fields[field];
@@ -191,7 +207,7 @@ export class Collection {
       // A field that was a text before holds the name itself until link() has run.
       return raw.was && v && to.state === 'ready' && !UUID.test(String(v)) ? String(v) : '';
     }
-    return plainText(fieldsOf({ [field]: raw })[field], v);
+    return plainText(this.fields[field], v);
   }
 
   /** The conditions of this kind, in the page's language: `{ id, label, tone, when }`. */
@@ -223,6 +239,9 @@ export class Collection {
 
   /** Values with "today" in a date field and "now" in a datetime field written out, as save() stores them. @param {any} values */
   dated(values) { return datedValues(this.fields, values); }
+
+  /** A new record as it starts: what `values` says, and the `default` of every other field. @param {any} [values] */
+  fresh(values) { return withDefaults(this.fields, values || {}); }
 
   /**
    * The rule a record must pass beside the others. `fn(rec, { before, others, overlap })` answers null
@@ -289,7 +308,7 @@ export class Collection {
     if (before === null) { this.state = 'loading'; this.tell(); }
     const who = myName();
     try {
-      if (!signedIn() && this.raw.store !== 'app') throw new StoreWaits('signedOut', 'Nobody is signed in.');
+      if (!this.model.signedIn() && this.raw.store !== 'app') throw new StoreWaits('signedOut', 'Nobody is signed in.');
       const rows = await this.store.list();
       // Another person signed in meanwhile: this answer is not theirs, so load() asks again as them.
       if (myName() !== who) { this.again = true; return; }
@@ -307,7 +326,8 @@ export class Collection {
       this.error = e;
       if (e instanceof StoreWaits) { this.state = e.state; this.stored = new Map(); }
       else {
-        console.error('[aimeat-data] the records of "' + this.name + '" could not be read:', e);
+        // Without a page the caller gets the error itself, and nobody reads a console.
+        if (typeof window !== 'undefined') console.error('[aimeat-data] the records of "' + this.name + '" could not be read:', e);
         const now = /** @type {any} */ (this.trouble);
         if (before === null || now.kind === 'denied') { this.state = 'failed'; this.stored = new Map(); }
         else if (trouble && trouble.kind === now.kind) return;
@@ -344,7 +364,7 @@ export class Collection {
     const whole = applyPatch(old || {}, change.patch);
     const answer = await this.byServer(this.store.save(id, change.patch, whole, !old));
     // Server code that does not say what it stored may have changed more than was sent, so all is read again.
-    if (this.raw.store === 'app' && !(answer && typeof answer === 'object' && answer.id)) {
+    if (this.byApp && !(answer && typeof answer === 'object' && answer.id)) {
       await this.model.reload();
       return this.get(id) || Object.assign({}, change.next);
     }
@@ -360,7 +380,7 @@ export class Collection {
 
   /** @private What the app's server code refuses is said in the app's words (`refusals`), and a lost connection in the page's language. @template T @param {Promise<T>} work @returns {Promise<T>} */
   async byServer(work) {
-    try { return await work; } catch (e) { throw saveError(this.raw.store === 'app' ? this.model.inOwnWords(e) : e); }
+    try { return await work; } catch (e) { throw saveError(this.byApp ? this.model.inOwnWords(e) : e); }
   }
 
   /**
@@ -370,7 +390,7 @@ export class Collection {
    */
   async run(step) {
     const answer = await this.byServer(Promise.resolve().then(step));
-    if (this.raw.store === 'app' && answer !== false) await this.model.reload();
+    if (this.byApp && answer !== false) await this.model.reload();
     return answer;
   }
 
@@ -380,13 +400,18 @@ export class Collection {
   /** @private The record after the change and the patch that makes it, or a refusal. @param {string} id @param {any} rec @param {any[]} rows @param {any} [by] */
   change(id, rec, rows, by) {
     const old = rows.find(function (r) { return String(r.id) === id; }) || null;
-    const next = Object.assign(old ? toView(old, this.fields) : {}, this.dated(rec), { id: id });
-    if (this.raw.writers) putOrigin(next, old, rows, by);
+    const next = Object.assign(old ? toView(old, this.fields) : {}, old ? this.dated(rec) : this.fresh(this.dated(rec)), { id: id });
+    const kept = toStored(next, this.fields);
+    if (this.raw.writers) {
+      putOrigin(kept, old, rows, by);
+      if (kept.origin) next.origin = kept.origin;
+      else delete next.origin;
+    }
     // A proposal may be incomplete: it is checked when a person accepts it.
     const wrong = isProposal(next) ? null : this.problem(next, rows);
     if (wrong) throw Object.assign(new Error(wrong.message), { code: 'INVALID_RECORD', field: wrong.field });
     // Against the record as stored, so a renamed field is written under its new name and the old one goes.
-    const patch = patchBetween(old || {}, next);
+    const patch = patchBetween(old || {}, kept);
     return { next: next, patch: Object.keys(patch).length ? patch : null };
   }
 
@@ -443,7 +468,7 @@ export class Collection {
       if (!names.has(name)) {
         // The id comes from this record, so two devices that do this together make one and the same.
         const id = raw.to + '-' + r.id;
-        made[id] = to.dated(Object.assign({}, values, { [to.title]: String(v).trim(), id: id }));
+        made[id] = toStored(to.dated(Object.assign({}, values, { [to.title]: String(v).trim(), id: id })), to.fields);
         names.set(name, id);
       }
       mine[r.id] = Object.assign({}, raw.was ? { [raw.was]: null } : {}, { [field]: names.get(name) });
@@ -477,13 +502,13 @@ export class Collection {
     // The owner goes with the key, so a member of the team reads another member's picture by the same value.
     const value = stored.owner_gaii ? stored.owner_gaii + '/' + stored.key : stored.key;
     // A form that is never sent leaves its picture without a record.
-    if (this.raw.store !== 'app') this.model.pictures.unsaved(value);
+    if (!this.byApp) this.model.pictures.unsaved(value);
     return value;
   }
 
   /** @private The pictures a record had and has no more. What the app's server code keeps is its own to clean. @param {any} before @param {any} [after] */
   letGo(before, after) {
-    if (!before || this.raw.store === 'app') return;
+    if (!before || this.byApp) return;
     const had = toView(before, this.fields);
     const has = after ? toView(after, this.fields) : {};
     Object.keys(this.raw.fields).forEach((f) => {
@@ -556,6 +581,9 @@ export class Collection {
 /** @type {any} */
 let made = null;
 
+/** This app as a workspace names it, `owner/filename`; null on a page no node served. */
+const myApp = function () { const r = appRef(); return r && r.owner + '/' + r.filename; };
+
 /** @param {any} data  AIMEAT.data @param {ModelOptions} [opts] */
 export function appModel(data, opts) {
   if (made) { if (opts) made.give(opts); return made.model; }
@@ -570,6 +598,11 @@ export function appModel(data, opts) {
   // The team library is looked up when it is first used, so the page may load it after this one.
   const lazy = /** @type {any} */ (new Proxy({}, { get: function (_, name) { const o = organism(); return typeof o[name] === 'function' ? o[name].bind(o) : o[name]; } }));
   const place = teamPlace(lazy, block.app);
+  const rows = /** @type {any} */ (new Proxy({}, { get: function (_, name) {
+    const r = ns().rows;
+    if (!r) throw new Error('A kind kept in a row table needs /v1/libs/aimeat-rows.js on the page, and "organism:rows" in its aimeat-scopes.');
+    return r[name].bind(r);
+  } }));
   /** The app's one load() answers every kind, so collections that load together share the call. @type {Promise<any>|null} */
   let loading = null;
   /** The person it runs for: the next one on the page starts their own, with nothing of the last answer. */
@@ -634,7 +667,7 @@ export function appModel(data, opts) {
 
   /** Read every collection that something has asked for again. */
   const readAgain = function () { return Promise.all(collections.filter(function (c) { return c.state !== 'idle'; }).map(function (c) { return c.load(); })); };
-  const inner = { app: block.app, pictures: pictureCare(block.app, collections), follow: follow, followStore: followStore, reload: readAgain, inOwnWords: function (/** @type {any} */ e) { return inOwnWords(e, given.refusals); } };
+  const inner = { app: block.app, signedIn: signedIn, pictures: pictureCare(block.app, collections), follow: follow, followStore: followStore, reload: readAgain, inOwnWords: function (/** @type {any} */ e) { return inOwnWords(e, given.refusals); } };
   const lookup = new Proxy(inner, { get: function (t, k) { return k in t ? /** @type {any} */ (t)[k] : model[k]; } });
   names.forEach(function (name) {
     const raw = block.kinds[name];
@@ -643,7 +676,8 @@ export function appModel(data, opts) {
       get remove() { return (given.stores || {})[name]?.remove; }, get live() { return (given.stores || {})[name]?.live; } };
     const store = raw.store === 'mine' ? mineStore(data, block.app, name)
       : raw.store === 'public' ? publicStore(data, block.app, name)
-        : raw.store === 'team' ? teamStore(lazy, place, name) : appStore(all, own, name);
+        : raw.store === 'app' ? appStore(all, own, name)
+          : savedByApp(raw.rows ? rowStore(rows, place, raw.space || name, raw.rows === true ? {} : raw.rows) : teamStore(lazy, place, raw.space || name), own, name);
     const c = new Collection(lookup, name, raw, store);
     collections.push(c);
     model[name] = c;
@@ -695,7 +729,9 @@ export function appModel(data, opts) {
     return {
       app: block.app, kind: block.app, name: words(block.name) || block.app, purpose: block.what,
       objectTypes: names.filter(function (n) { return block.kinds[n].store === 'team'; }).map(function (n) {
-        return { name: n, namespace: n, schemaRef: 'schema:' + n + '@1', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: 'records' };
+        const raw = block.kinds[n];
+        if (raw.rows) return rowSpace(n, raw, myApp());
+        return { name: n, namespace: raw.space || n, schemaRef: 'schema:' + n + '@1', backing: 'memory', writeRole: 'member', cardinality: 'many', versioned: true, mode: raw.documents ? 'document' : 'records' };
       }),
     };
   };

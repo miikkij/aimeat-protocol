@@ -119,6 +119,7 @@ function groupsOf(col, by, rec) {
  * @property {any[]} [rows]  these records instead of those `where` keeps
  * @property {number} [top]  the largest groups; the rest become one, "Other"
  * @property {number} [last]  for a date: this many steps up to now, also the empty ones
+ * @property {number} [next]  for a date: this many steps from now on, for what is to come; with `last` both ways
  * @property {boolean} [empty]  keep the values of a choice that no record has (true)
  */
 
@@ -144,15 +145,17 @@ export function tallyOf(col, opts) {
 
   if (dated) {
     const now = stepKey(dayWord('today'), step);
-    const first = o.last ? stepOn(now, step, 1 - o.last) : null;
+    const bound = !!(o.last || o.next);
+    const first = bound ? stepOn(now, step, o.last ? 1 - o.last : 0) : null;
+    const end = o.next ? stepOn(now, step, o.next - 1) : now;
     const known = rows.map(function (/** @type {any} */ rec) { const d = dayAt(rec[/** @type {string} */ (o.by)]); return d ? { key: stepKey(d, step), rec: rec } : null; })
-      .filter(function (/** @type {any} */ x) { return x && (!first || (x.key >= first && x.key <= now)); });
+      .filter(function (/** @type {any} */ x) { return x && (!first || (x.key >= first && x.key <= end)); });
     const keys = known.map(function (/** @type {any} */ x) { return x.key; }).sort();
     const from = first || keys[0];
-    const to = first ? now : keys[keys.length - 1];
+    const to = first ? end : keys[keys.length - 1];
     const years = !!from && from.slice(0, 4) !== to.slice(0, 4);
     for (let k = from, i = 0; k && k <= to && i < MOST_STEPS; k = stepOn(k, step, 1), i++) put({ key: k, label: stepLabel(k, step, years), tone: null }, null);
-    known.forEach(function (/** @type {any} */ x) { put({ key: x.key, label: stepLabel(x.key, step, years), tone: null }, x.rec); });
+    known.forEach(function (/** @type {any} */ x) { put(made.get(x.key) || { key: x.key, label: stepLabel(x.key, step, years), tone: null }, x.rec); });
   } else {
     if (def && def.type === 'choice') (def.options || []).forEach(function (/** @type {any} */ x) { put({ key: x.value, label: x.label, tone: x.tone || null }, null); });
     rows.forEach(function (/** @type {any} */ rec) { groupsOf(col, o.by, rec).forEach(function (g) { put(g, rec); }); });

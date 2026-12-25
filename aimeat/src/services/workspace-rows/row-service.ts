@@ -29,13 +29,16 @@
  *   group, `createdBy` records who wrote it, and nobody is charged for their colleagues' work.
  * @structure
  *   - RowCaller / RowServiceDeps
- *   - appendRows / readRows / readRow / deleteRow / sweepRows / spaceStats / workspaceRowIndex
- *   - sweepRevisions / listRowRevisions / restoreRowRevision
+ *   - appendRows / readRows / readRow / deleteRow / spaceStats / workspaceRowIndex
+ *   - listRowRevisions / restoreRowRevision
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
  *   2026-12-25 — A row read in a private organism the caller has no relation to answers as in a missing one
  *     (organism/known-to.ts; consumer accounts phase 1, row 7).
+ *   2026-12-25 — appendRows takes `expectedUpdatedAt` on a row: the write goes in only when the row still holds
+ *     that version (null: is not there), compared in the storage step. It answers the updatedAt each row got.
+ *     The retention sweep moved to row-retention.ts (max-file-lines).
  *   2026-12-25 — appendRows and restoreRowRevision plan what they replace from the rows read in the step
  *     of the write, after its lock: of two writers of one row at the same moment, the content of the first
  *     was replaced with no revision and the row could name the wrong first author (F-63d646ffbc, F-9b6bed5acf).
@@ -144,7 +147,6 @@ import { checkOrganismNamespaceAccess, placeStopRefusal } from '../organism/name
 import { decideWorkspaceRead } from '../workspace/access.js';
 import { readWorkspaceManifest, isRowBackedSpace } from '../workspace/meta.js';
 import { emitChange, emitRowsAppended } from '../event-bus.js';
-import { logger } from '../../utils/logger.js';
 import { rowTarget } from '../classification/labels.js';
 import { extensionMarker, fencedSpaceRefusal } from '../fenced-space.js';
 import { standingMeets, writeRoleMessage, writeStandingOf, type SpaceWriteRole } from '../organism/write-role.js';
@@ -154,14 +156,15 @@ import {
   type RowSpace, type RowObjectType,
 } from './row-space.js';
 import {
-  planReplacements, planRestore, lastWriterOf, revisionKeepDays, REVISIONS_PER_ROW, publicRevision, type RowRevisionView,
+  planReplacements, planRestore, lastWriterOf, publicRevision, type RowRevisionView,
 } from './row-revisions.js';
-import { writeWithinQuota, enforceQuota } from './row-quota.js';
+import { writeWithinQuota, enforceQuota, rowsChanged } from './row-quota.js';
+import { sweepRows, sweepRevisions, dropGoneRowRisk } from './row-retention.js';
 export type { RowRevisionView } from './row-revisions.js';
 import { lockedRowSchema, checkRowBodies } from './row-schema.js';
 import { teamDeleteGate } from '../team/action-gate.js';
 import { agentActHold } from '../organism/agent-policy.js';
-import { dropWorkspaceRiskEntry, pruneRowRiskEntries } from '../content/risk-keys.js';
+import { dropWorkspaceRiskEntry } from '../content/risk-keys.js';
 import { withRisk } from '../content/risk-read.js';
 import { markWrittenRows, riskOfRows } from './row-risk.js';
 import { knownOrganism } from '../organism/known-to.js';
@@ -239,6 +242,8 @@ export interface AppendRowsResult {
    * kept as a revision (row-revisions.ts). Empty is the ordinary answer.
    */
   revisionsKept: string[];
+  /** The updatedAt each row got, by rowId: the version its writer names in the next `expectedUpdatedAt`. */
+  updatedAt: Record<string, string>;
 }
 
 export interface ReadRowsResult {
@@ -517,7 +522,7 @@ export interface AppendRowsInput {
   organismId: string;
   wsId: string;
   space: string;
-  rows: Array<{ rowId?: unknown; occurredAt?: unknown; body?: unknown }>;
+  rows: Array<{ rowId?: unknown; occurredAt?: unknown; body?: unknown; expectedUpdatedAt?: unknown }>;
   /** The rows hold content from outside the node, and the caller marks them at the intake point itself. */
   marksAsIntake?: true;
 }
@@ -542,6 +547,8 @@ export async function appendRows(
 
   const now = new Date().toISOString();
   const maxRowBytes = config.wsRowsMaxRowKb * 1024;
+  /** The version each named row must hold, for the rows whose caller said one. */
+  const expected = new Map<string, string | null>();
 
   const records: WorkspaceRowRecord[] = input.rows.map((raw, i) => {
     const body = raw.body;
@@ -561,6 +568,12 @@ export async function appendRows(
       throw new WorkspaceRowError('INVALID_ROW', 400, `rows[${i}].rowId is longer than 200 characters.`);
     }
     const occurredAt = isoOr(raw.occurredAt, `rows[${i}].occurredAt`, now);
+    if (raw.expectedUpdatedAt !== undefined) {
+      if (typeof raw.rowId !== 'string' || !raw.rowId.trim()) {
+        throw new WorkspaceRowError('INVALID_ROW', 400, `rows[${i}] names expected_updated_at, which needs the row_id it is about.`);
+      }
+      expected.set(rowId, raw.expectedUpdatedAt === null ? null : isoOr(raw.expectedUpdatedAt, `rows[${i}].expected_updated_at`, ''));
+    }
     return {
       id: randomUUID(),
       organismId, wsId, namespace: space.namespace, rowId,
@@ -586,6 +599,11 @@ export async function appendRows(
   // person to approve it (coherence review C1, as for publish, reopen and the deletes). The quota is
   // counted again in the write itself, which is what holds under parallel batches.
   await enforceQuota(deps, organismId, wsId, deduped);
+  if (expected.size) {
+    const held = new Map((await storage.getWorkspaceRowsByIds(organismId, wsId, space.namespace, [...expected.keys()])).map(r => [r.rowId, r.updatedAt]));
+    const stale = [...expected].filter(([id, at]) => (held.get(id) ?? null) !== at).map(([id]) => id);
+    if (stale.length) throw rowsChanged(stale);
+  }
   await rowWriteHold(deps, caller, organismId, wsId, { space: space.namespace, rows: input.rows },
     `append ${input.rows.length} row${input.rows.length === 1 ? '' : 's'} to ${space.name}`);
 
@@ -596,7 +614,8 @@ export async function appendRows(
   // that are replaced are read in that step too, so a write that landed just before this one is kept,
   // and replacedAt is taken there: `now` may be from before that write, which the list orders by.
   const replaced = new Set<string>();
-  const revisions = await writeWithinQuota(deps, deduped, existing => planReplacements(existing, caller.identity, deduped, new Date().toISOString(), replaced));
+  const { revisions, updatedAt } = await writeWithinQuota(deps, deduped,
+    existing => planReplacements(existing, caller.identity, deduped, new Date().toISOString(), replaced), expected);
   const revisionsKept = revisions.map(v => v.rowId);
   // The data counts: rows of these sizes were shared into the organism (services/value/data-buffer.ts).
   for (const r of deduped) recordDataWrite({ ownerGaii: caller.identity, principal: caller.identity, kind: 'row', bytes: r.bytes });
@@ -612,64 +631,14 @@ export async function appendRows(
     nodeId: config.nodeId, organismId, wsId, space: space.name, namespace: space.namespace,
     rowIds: deduped.map(r => r.rowId), replacedRowIds: [...replaced], createdBy: caller.identity,
   });
-  return { written: deduped.length, rowIds: deduped.map(r => r.rowId), namespace: space.namespace, pruned, revisionsKept };
+  return {
+    written: deduped.length, rowIds: deduped.map(r => r.rowId), namespace: space.namespace, pruned, revisionsKept,
+    updatedAt: Object.fromEntries(updatedAt),
+  };
 }
 
 /** The quotas (row-quota.ts, moved there on 2026-12-13); a workspace import asks enforceQuota from here. */
 export { enforceQuota } from './row-quota.js';
-
-/**
- * Apply a space's declared retention. Never throws: a sweep that fails must not undo an append that
- * succeeded, the same contract the workspace version prune already keeps.
- */
-export async function sweepRows(
-  deps: RowServiceDeps, organismId: string, wsId: string, space: RowSpace,
-): Promise<number> {
-  const { maxRows, maxDays } = space.retention;
-  if (!maxRows && !maxDays) return 0;
-  let pruned = 0;
-  try {
-    if (maxDays) {
-      // createdAt, not occurredAt: the promise is about how long WE keep a row, so a five-year-old
-      // message ingested today survives its first night.
-      const before = new Date(Date.now() - maxDays * 86_400_000).toISOString();
-      pruned += await deps.storage.deleteWorkspaceRowsBefore(organismId, wsId, space.namespace, before);
-    }
-    if (maxRows) {
-      pruned += await deps.storage.trimWorkspaceRows(organismId, wsId, space.namespace, maxRows);
-    }
-  } catch (err) {
-    logger.warn('workspace-rows: retention sweep failed, rows kept', {
-      organismId, wsId, namespace: space.namespace, error: String(err),
-    });
-  }
-  if (pruned) await dropGoneRowRisk(deps, organismId, wsId, space.namespace);
-  return pruned;
-}
-
-/** The content risk marks of rows that are gone go with them (content/risk-keys.ts). Never throws. */
-async function dropGoneRowRisk(deps: RowServiceDeps, organismId: string, wsId: string, namespace: string): Promise<void> {
-  await pruneRowRiskEntries(deps.storage, deps.config.nodeId, organismId, wsId, namespace,
-    async (ids) => new Set((await deps.storage.getWorkspaceRowsByIds(organismId, wsId, namespace, ids)).map(r => r.rowId)))
-    .catch((err: unknown) => logger.warn('workspace-rows: the risk marks of removed rows were not removed', { organismId, wsId, namespace, error: String(err) }));
-}
-
-/**
- * Age a space's row revisions: older than the space's retention window or 30 days, belonging to a
- * row that is gone, or past the newest 20 of a row. Never throws, for the reason sweepRows does not.
- */
-export async function sweepRevisions(
-  deps: RowServiceDeps, organismId: string, wsId: string, space: RowSpace,
-): Promise<void> {
-  try {
-    const before = new Date(Date.now() - revisionKeepDays(space.retention.maxDays) * 86_400_000).toISOString();
-    await deps.storage.pruneWorkspaceRowRevisions(organismId, wsId, space.namespace, before, REVISIONS_PER_ROW);
-  } catch (err) {
-    logger.warn('workspace-rows: revision sweep failed, revisions kept', {
-      organismId, wsId, namespace: space.namespace, error: String(err),
-    });
-  }
-}
 
 export interface ReadRowsInput {
   organismId: string;

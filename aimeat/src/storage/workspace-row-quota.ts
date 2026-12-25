@@ -15,9 +15,18 @@
  *
  *   THE COUNT IS THE SERVICE'S OLD ONE, unchanged: every row of the call counts as one more row and
  *   its bytes as more bytes, a replacement included, so no caller sees a different answer than before.
- * @structure WorkspaceRowLimits · WorkspaceRowQuotaAnswer · WorkspaceRowReplacementPlan · rowQuotaRefusal
+ *
+ *   THE VERSION OF A ROW IS ITS updatedAt, and it is compared in the same step. A row is replaced
+ *   whole, so two people who changed different fields of one row lost one of the changes. A write may
+ *   name the updatedAt it was made on, or null for a row that must not be there yet, and a row that
+ *   holds another one refuses the whole call. For that the updatedAt of a row must never repeat, so a
+ *   replacement in the same millisecond, or from a clock that is behind, takes the next one.
+ * @structure WorkspaceRowLimits · WorkspaceRowQuotaAnswer · ExpectedRows · WorkspaceRowReplacementPlan ·
+ *   rowQuotaRefusal · rowVersionRefusal · rowsOnTheirNextInstant
  * @usage const refused = rowQuotaRefusal(wsUsage, orgUsage, rows, limits); if (refused) return refused;
  * @version-history
+ *   v1.1.0 — 2026-12-25 — ExpectedRows, rowVersionRefusal and rowsOnTheirNextInstant: a write that names
+ *     the version of the row it was made on.
  *   2026-12-25 — WorkspaceRowReplacementPlan: what an append does to the rows it replaces is planned from
  *     the rows read in the transaction of the write (F-63d646ffbc, F-9b6bed5acf).
  *   v1.0.0 — 2026-12-13 — Initial (F-167076e0a1).
@@ -30,10 +39,17 @@ export interface WorkspaceRowLimits {
   quotaBytes: number;
 }
 
-/** Written, or which ceiling refused with the usage read; nothing is written on a refusal. */
+/**
+ * Written, with the updatedAt each row got; or what refused: a ceiling with the usage read, or the rows
+ * that hold another version than the write names. Nothing is written on a refusal.
+ */
 export type WorkspaceRowQuotaAnswer =
-  | { ok: true }
-  | { ok: false; scope: 'workspace' | 'organism'; usage: WorkspaceRowUsage };
+  | { ok: true; updatedAt?: ReadonlyMap<string, string> }
+  | { ok: false; scope: 'workspace' | 'organism'; usage: WorkspaceRowUsage }
+  | { ok: false; scope: 'version'; rowIds: string[] };
+
+/** The updatedAt each named row must hold for the write to go in; null when it must not be there yet. */
+export type ExpectedRows = ReadonlyMap<string, string | null>;
 
 /**
  * Plans a write from the rows it replaces, as they are stored at the moment of the write: it settles
@@ -46,9 +62,34 @@ export type WorkspaceRowReplacementPlan = (stored: WorkspaceRowRecord[]) => Work
 /** The refusal for `rows` against the usage read in the same transaction, or null when they fit. */
 export function rowQuotaRefusal(
   wsUsage: WorkspaceRowUsage, orgUsage: WorkspaceRowUsage, rows: readonly WorkspaceRowRecord[], limits: WorkspaceRowLimits,
-): Extract<WorkspaceRowQuotaAnswer, { ok: false }> | null {
+): Extract<WorkspaceRowQuotaAnswer, { scope: 'workspace' | 'organism' }> | null {
   if (wsUsage.rows + rows.length > limits.maxRowsPerWorkspace) return { ok: false, scope: 'workspace', usage: wsUsage };
   const adding = rows.reduce((n, r) => n + r.bytes, 0);
   if (orgUsage.bytes + adding > limits.quotaBytes) return { ok: false, scope: 'organism', usage: orgUsage };
   return null;
+}
+
+/** One row's place in a map: two spaces of one import may hold the same rowId. */
+export const rowPlace = (r: Pick<WorkspaceRowRecord, 'namespace' | 'rowId'>): string => `${r.namespace}\u0000${r.rowId}`;
+
+/** The refusal for the rows whose stored updatedAt (`stored`, by rowPlace) is not the expected one, or null. */
+export function rowVersionRefusal(
+  rows: readonly WorkspaceRowRecord[], stored: ReadonlyMap<string, string>, expected: ExpectedRows | undefined,
+): Extract<WorkspaceRowQuotaAnswer, { scope: 'version' }> | null {
+  const rowIds = !expected ? [] : rows
+    .filter((r) => expected.has(r.rowId) && (stored.get(rowPlace(r)) ?? null) !== expected.get(r.rowId)).map((r) => r.rowId);
+  return rowIds.length ? { ok: false, scope: 'version', rowIds } : null;
+}
+
+/** The rows as they are written: each with an updatedAt later than the one it replaces. */
+export function rowsOnTheirNextInstant(rows: readonly WorkspaceRowRecord[], stored: ReadonlyMap<string, string>): WorkspaceRowRecord[] {
+  return rows.map((r) => {
+    const old = stored.get(rowPlace(r));
+    return old && old >= r.updatedAt ? { ...r, updatedAt: new Date(Date.parse(old) + 1).toISOString() } : r;
+  });
+}
+
+/** The answer of a write, which tells each row's version so that its writer can go on from it. */
+export function writtenRows(rows: readonly WorkspaceRowRecord[]): WorkspaceRowQuotaAnswer {
+  return { ok: true, updatedAt: new Map(rows.map((r) => [r.rowId, r.updatedAt])) };
 }

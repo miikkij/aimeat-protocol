@@ -24,6 +24,7 @@
  *           { id: 'in', label: 'Income', kind: 'bar', values: [1200, 1400] },
  *           { id: 'cash', label: 'Cash', kind: 'line', values: [300, 900] } ] } });
  * @version-history
+ *   v0.82.0 — 2026-12-25 — `format(value)` writes the figures and `tick(value)` those of the axis, which makes room for them.
  *   v0.80.0 — 2026-12-25 — `data.room`: the room a horizontal chart keeps at the left for its names.
  *   v0.70.0 — 2026-11-21 — A horizontal chart is as wide as a vertical one and takes 36 units of
  *     height per category (at least 120); it drew into a fixed 300 × 560 box, very tall in a wide column.
@@ -59,6 +60,7 @@ const H_ROWS_MIN = 120;
  *   target?: string|Element, data?: object|null, title?: string,
  *   empty?: { title?: string, hint?: string },
  *   presentation?: 'tile'|'mural',
+ *   format?: (value: number) => string, tick?: (value: number) => string,
  *   kind?: 'axes'|'donut'|'calendar'|'scatter'|'funnel'|'treemap'|'flow'|'radar',
  * }} spec
  * @returns {{ el: HTMLElement, set: (patch: { data: object|null }) => void, destroy: () => void }}
@@ -80,6 +82,9 @@ export function chart(spec) {
       emptyCard = emptyState({ target: root, tone: 'quiet', title: e.title || t('empty'), hint: e.hint || t('emptyHint') });
     },
     title: spec.title,
+    /** A figure in words, and one on the axis, where it is short. */
+    say: (v) => (typeof spec.format === 'function' ? String(spec.format(v)) : fmtTick(v)),
+    tick: (v) => (typeof spec.tick === 'function' ? String(spec.tick(v)) : ctx.say(v)),
   };
 
   function render(data) {
@@ -133,7 +138,7 @@ export function chart(spec) {
     // swapped the two into a 300 × 560 box, which a wide column scaled up to a very tall chart.
     const pad = horizontal
       ? { top: 14, right: 20, bottom: 16, left: data.room || 86 }
-      : PAD;
+      : Object.assign({}, PAD, { left: Math.max(PAD.left, Math.ceil(Math.max(ctx.tick(max).length, ctx.tick(min).length) * 6.4) + 12) });
     const width = W;
     const height = horizontal ? Math.max(H_ROWS_MIN, pad.top + pad.bottom + labels.length * H_ROW) : H;
     const innerAlong = (horizontal ? height - pad.top - pad.bottom : width - pad.left - pad.right);
@@ -156,10 +161,13 @@ export function chart(spec) {
       const tick = horizontal
         ? svg('text', { x: g, y: height - pad.bottom + 14, class: 'ak-chart__tick', 'text-anchor': 'middle' })
         : svg('text', { x: pad.left - 8, y: g + 4, class: 'ak-chart__tick', 'text-anchor': 'end' });
-      tick.textContent = fmtTick(v);
+      tick.textContent = ctx.tick(v);
       node.appendChild(tick);
     }
+    // Months and days that do not fit beside each other are named every second or third; the pointer names each.
+    const each = data.time && !horizontal ? Math.max(1, Math.ceil((Math.max(...labels.map((l) => String(l).length)) * 5.8 + 6) / slot)) : 1;
     labels.forEach((label, i) => {
+      if ((labels.length - 1 - i) % each) return;
       const tx = horizontal
         ? svg('text', { x: pad.left - 10, y: along(i) + slot / 2 + 4, class: 'ak-chart__tick', 'text-anchor': 'end' })
         : svg('text', { x: along(i) + slot / 2, y: height - pad.bottom + 18, class: 'ak-chart__tick', 'text-anchor': 'middle' });
@@ -291,7 +299,7 @@ export function chart(spec) {
           const row = el('div', { class: 'ak-chart__tip-row' }, [
             el('span', { class: 'ak-chart__tip-swatch' }),
             el('span', { text: s.label }),
-            el('b', { text: fmtTick(s.values[i] ?? 0) }),
+            el('b', { text: ctx.say(s.values[i] ?? 0) }),
           ]);
           /** @type {HTMLElement} */ (row.firstChild).style.background = SERIES_VARS[si % SERIES_VARS.length];
           tip.appendChild(row);

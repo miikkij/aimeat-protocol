@@ -19,10 +19,14 @@
  *
  *   formDialog() is a form in a dialog that runs the app's own step instead of storing a record: what a
  *   button asks when it stands on no row.
+ *   A NEW RECORD STARTS WITH THE MODEL'S `default` values, so the person sees them and may change them.
+ *
+ *   A FIELD THAT POINTS AT MANY RECORDS (more than forty) is found by typing (pick-control.js).
  * @structure boundForm(spec) · editRecord(col, rec, opts) · formDialog(spec) · FIELD mapping: toControl(def) · fromControl(def, value)
  * @usage
  *   boundForm({ target, from: loans, fields: ['thing', 'who', 'due'], values: { state: 'out' }, onSaved: close });
  * @version-history
+ *   v0.82.0 — 2026-12-25 — A field's `default`, and a choice among many records is found by typing.
  *   v0.79.0 — 2026-12-25 — `when` of a field, in the model or in `fields`.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
@@ -33,10 +37,11 @@ import { splitDays, joinDays } from './days-control.js';
 import { t } from './i18n.js';
 import { tb } from './model-i18n.js';
 import { holds } from '../_core/condition.js';
+import { MANY } from './pick-control.js';
 
 /** The kit's field type and width for each type of the model. @type {Record<string, { type: string, width?: string }>} */
 const CONTROL = {
-  text: { type: 'text' }, longtext: { type: 'textarea' }, number: { type: 'number', width: 'short' }, money: { type: 'number', width: 'short' },
+  text: { type: 'text' }, longtext: { type: 'textarea' }, markdown: { type: 'textarea' }, number: { type: 'number', width: 'short' }, money: { type: 'number', width: 'short' },
   date: { type: 'date', width: 'date' }, datetime: { type: 'datetime-local', width: 'medium' }, yesno: { type: 'toggle' }, choice: { type: 'select', width: 'medium' },
   person: { type: 'person', width: 'medium' }, picture: { type: 'picture' }, email: { type: 'email', width: 'medium' }, url: { type: 'url', width: 'long' },
   phone: { type: 'tel', width: 'medium' }, list: { type: 'textarea' }, ref: { type: 'select', width: 'medium' },
@@ -140,6 +145,8 @@ function fieldFor(col, asked, rec) {
     console.warn('aimeat-atelier: the form asks for "' + extra.name + '", which ' + col.name + ' does not have. It has: ' + Object.keys(col.fields).join(', '));
     return null;
   }
+  // An amount in another currency than the field's is shown on the record and never asked as if it were this one.
+  if (def.type === 'money' && rec[def.name] && typeof rec[def.name] === 'object') return null;
   const control = CONTROL[def.type] || CONTROL.text;
   const value = toControl(def, rec[def.name] === undefined ? null : rec[def.name]);
   /** @type {any} */
@@ -157,6 +164,7 @@ function fieldFor(col, asked, rec) {
     // A choice nobody has made says so, instead of the first option standing as if it were chosen.
     if (!def.required || value === '') options.unshift({ value: '', label: tb('none') });
     out.options = options;
+    if (def.type === 'ref' && options.length > MANY) out.type = 'pick';
   }
   // The thing that is not in the list yet is made here, without leaving the form.
   if (def.type === 'ref' && extra.add !== false) {
@@ -190,7 +198,7 @@ export function boundForm(spec) {
   const id = spec.rec ? spec.rec.id : spec.id;
   /** What the app gives a new record, with "today" written out so its control shows the day. */
   const given = function () { return col.dated ? col.dated(spec.values || {}) : spec.values || {}; };
-  const held = function () { return (id && col.get(id)) || spec.rec || given(); };
+  const held = function () { return (id && col.get(id)) || spec.rec || (col.fresh ? col.fresh(given()) : given()); };
   const asked = spec.fields || col.formFields || Object.keys(col.fields).filter(function (n) { return !col.fields[n].readonly; });
   const fieldsNow = function () {
     const rec = held();

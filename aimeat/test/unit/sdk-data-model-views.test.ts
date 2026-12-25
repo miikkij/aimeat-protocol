@@ -103,6 +103,12 @@ describe('figures', () => {
         expect(by.map((g: any) => [g.key, g.label, g.value])).toEqual([['todo', 'To do', 1], ['doing', 'Doing', 1], ['done', 'Done', 1]]);
         expect(m.task.tally({ by: 'place' }).groups.find((g: any) => g.key === 'p1')).toMatchObject({ label: 'Shore', value: 2 });
     });
+    it('look ahead with next, and both ways with last', () => {
+        const months = (o: any) => m.task.tally({ by: 'due', step: 'month', ...o }).groups.map((g: any) => [g.key, g.value]);
+        expect(months({ next: 2 })).toEqual([['2026-12-01', 3], ['2027-01-01', 0]]);
+        expect(months({ last: 2, next: 2 })).toEqual([['2026-11-01', 0], ['2026-12-01', 3], ['2027-01-01', 0]]);
+    });
+
     it('leave no month out', () => {
         const by = m.task.tally({ by: 'day', step: 'month', sum: 'price' }).groups;
         expect(by.map((g: any) => [g.key, g.value])).toEqual([['2026-10-01', 0.1], ['2026-11-01', 0], ['2026-12-01', 10.2]]);

@@ -6485,7 +6485,7 @@ components:
             type: object
             properties:
               what: { type: string, description: 'The kind, or kind.field.', example: loan.due }
-              change: { type: string, enum: [added, removed, renamed, type, required, options, when, label, store] }
+              change: { type: string, enum: [added, removed, renamed, type, required, options, when, moves, condition, label, store, space, rows, writers, tools] }
               from: { type: string }
               to: { type: string }
               reaches:
@@ -6497,6 +6497,13 @@ components:
                     description: Lines of the app's own code that read a field of this name, at most 12.
                     items: { type: object, properties: { line: { type: integer }, code: { type: string } } }
                   more_code_lines: { type: integer }
+        tools:
+          type: array
+          items: { type: string }
+          description: >-
+            The app tools the kinds offer (`tools` in the model). A publish writes them into the app's tool
+            manifest, bound to `model:<file>:<kind>:<verb>`, and they run with the caller's own rights.
+          example: [loan_list, loan_save]
         problems: { type: array, items: { type: string }, description: 'What no longer fits together, one sentence each.' }
         note: { type: string }
 
@@ -46535,7 +46542,9 @@ paths:
         alternatives under a repeat or a back reference), stores each tool's pacing in its current field, raises the manifest's version and
         writes it as your public record apps.{app}.tools, which reconciles your EXCHANGE listings. The
         answer names each tool's sku, whether it is priced, its pacing, and what the reconcile listed,
-        delisted or skipped. The same function as the MCP tool `aimeat_app_tools_publish`; the CLI and
+        delisted or skipped. The tools an app's data model offers (`model:` in `action_id`) are written by the
+        app's publish and stay whatever you send; one the model does not offer, or one with a price, is
+        refused with 400 INVALID_TOOL_MANIFEST. The same function as the MCP tool `aimeat_app_tools_publish`; the CLI and
         connector tool call this route. Your own session, or one of your agents holding commerce:sell
         and memory:write; the manifest is always your account's.
       tags: [Commerce]
@@ -70587,8 +70596,10 @@ paths:
         Body is either one row (`{ body, row_id?, occurred_at? }`) or many (`{ rows: [...] }`), up to
         500 per call. `row_id` is optional and makes the append IDEMPOTENT: repeating it REPLACES the
         stored row and keeps its original `created_at`, so re-running an ingest that already arrived
-        updates rather than duplicates. `occurred_at` is when the thing happened in the world and
-        defaults to now; it is the search axis, and it is deliberately not the same as when the row
+        updates rather than duplicates. A replacement writes the whole row, so a caller that changes a
+        row it read names the row's `updated_at` in `expected_updated_at` (null for a row that must not
+        be there yet); a row that holds another version refuses the whole call with 409
+        `VERSION_CONFLICT`. `occurred_at` is when the thing happened in the world and defaults to now; it is the search axis, and it is deliberately not the same as when the row
         was written here, which is what retention keys on.
 
         An APP (a role-'app' session, the token a published app holds in a person's browser) reaches
@@ -70637,6 +70648,7 @@ paths:
                 body: { type: object, description: 'The row, for the single-row form' }
                 row_id: { type: string, description: 'Optional caller id; repeating one replaces that row' }
                 occurred_at: { type: string, description: 'ISO 8601; when it happened in the world. Defaults to now' }
+                expected_updated_at: { type: string, nullable: true, description: 'With row_id: the updated_at the row must still hold; null when it must not be there yet' }
                 rows:
                   type: array
                   maxItems: 500
@@ -70647,8 +70659,10 @@ paths:
                       body: { type: object }
                       row_id: { type: string }
                       occurred_at: { type: string }
+                      expected_updated_at: { type: string, nullable: true }
       responses:
-        '200': { description: '{ written, row_ids, pruned, revisions_kept } — pruned is what the retention sweep removed; revisions_kept names the rows whose earlier content, last written by another writer family, the node kept as a revision (GET .../{rowId}/revisions)' }
+        '409': { description: 'VERSION_CONFLICT — a row changed, appeared or was removed after the caller read it; error.details.rows names them, and nothing was written' }
+        '200': { description: '{ written, row_ids, pruned, revisions_kept, updated_at } — updated_at maps each row_id to the version it got; pruned is what the retention sweep removed; revisions_kept names the rows whose earlier content, last written by another writer family, the node kept as a revision (GET .../{rowId}/revisions)' }
         '400': { description: "No rows, a batch over 500, a malformed row, or a space that is not a row space" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "Not a member, no consent, or the space's writeRole refuses this caller's person: `owner` is the workspace's creator or an organism admin, `admin` an organism admin" }

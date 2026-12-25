@@ -47,6 +47,8 @@
  *   v1.7.3 — 2026-11-01 — A listed tool's `deliversData`, and the node's proposal from its output (plan D5.5).
  *   v1.7.2 — 2026-10-25 — The newsletter row: ctx.email takes one recipient per call within the hourly allowance (secaudit2026oct22, lead 325).
  *   v1.7.1 — 2026-10-18 — The ctx.ai row says the extension reads the answer back, privately.
+ *   v1.8.0 — 2026-12-25 — "What an app tool is": the tools an app's data model offers, with no extension
+ *     (services/app-model-tools/).
  *   v1.7.0 — 2026-10-14 — "What an app tool is": the permission organism:direct lets one agent
  *     write a closed space directly, the list of a closed space is changed only by the person in
  *     person or by such an agent, and an app names its extension on an existing workspace's space
@@ -133,11 +135,17 @@ one.
 ## What an app tool is
 
 An app publishes a tool manifest (\`aimeat_app_tools_publish\`, stored as \`apps.<filename>.tools\`).
-Each tool has a name, a description, the shape of its input and its result, and one of two ways of
+Each tool has a name, a description, the shape of its input and its result, and one of three ways of
 running:
 
 - **An extension's action** (\`action_id: "ext:<extension>:<action>"\`). The node runs it in a
   sandbox and answers with the result.
+- **The app's data model** (\`action_id: "model:<file>:<kind>:<verb>"\`). When the page declares an
+  \`aimeat-model\` block, a kind of it says \`"tools": ["list", "save", "move", "remove", "propose"]\`
+  and the publish writes those tools; no extension is built and nobody writes them by hand. They
+  read and write the app's records with the caller's own rights and check fields, choices and
+  steps. An agent reads a person's private records only after the person allows it. A rule that
+  only the server can keep still needs an extension's action.
 - **A task** (no \`action_id\`). The node has nothing to run for it. It is fulfilled as a task, for
   the agent the tool names or else for the app's owner, and only when it is bought through a
   checkout. A direct call answers \`TOOL_NOT_INVOKABLE\`, for the owner's own agent too. So an

@@ -59,6 +59,7 @@
  *     published (F-7d50e9f90f). Secaudit 2026-12, portion 24.
  *   2026-12-16 — stageAppDraft takes `ifUpdatedAt`: the slot is written only while it holds the draft
  *     the write was made from, else 409 DRAFT_CHANGED (security review portion 23, F-78e98cad49).
+ *   v1.19.0 — 2026-12-25 — A fork offers the app tools its data model declares, under its own name.
  *   v1.18.0 — 2026-12-16 — operatorDeleteApp: the operator's delete of any account's app, moved out of
  *     DELETE /v1/admin/apps/:owner/:filename so aimeat_app_delete with `owner` runs the same function.
  *   v1.17.0 — 2026-12-08 — deleteOwnedApp refuses an organism's app unless the caller is an owner or
@@ -150,6 +151,7 @@ import { publishApp, type PublishAppRefusal, type PublishAppResult } from './pub
 import { decideBundledCrews } from './bundled-crews.js';
 import { storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
 import { provenanceForCopy } from '../ai/provenance-copy.js';
+import { storeModelTools } from '../app-model-tools/store.js';
 import { refreshAppDependencies, forgetDependencies, appRef as depAppRef } from '../dependency-map.js';
 import { managedChangeRefusal } from '../packages/install/package-managed.js';
 import { appDisplayVersionRefusal } from './display-version.js';
@@ -677,6 +679,12 @@ export async function forkApp(
   // The fork's bytes are the source's, so its dependencies are too; the map gets its own row set.
   await refreshAppDependencies(storage, { ownerName: callerOwner, filename: newFilename, versionNumber: 1, mimeType: source.mimeType, data: source.data, manifest: forkedManifest })
     .catch(err => logger.warn('forkApp: dependency map not refreshed', { filename: newFilename, error: String(err) }));
+  if (/html/i.test(source.mimeType)) {
+    const put = await storeModelTools({ storage, config }, { principal: callerGaii, targetGaii: callerGhii, roles: [], scopes: ['app:write'] },
+      { filename: newFilename, html: Buffer.from(source.data).toString('utf8') }, 'fork.app-model-tools')
+      .catch((err: unknown) => ({ code: String(err) }));
+    if (put.code) logger.warn('forkApp: the tools of the data model were not stored', { filename: newFilename, code: put.code });
+  }
 
   // Copy the source screenshot into the fork's bucket so the fork renders with the same catalogue
   // thumbnail. Best-effort: a missing thumbnail is not worth failing a fork over.

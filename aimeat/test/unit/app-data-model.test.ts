@@ -5,6 +5,7 @@
  * @description The data model an app declares in its page: what is refused, what a change is called,
  *   and which component and code line a change reaches (services/app/data-model*.ts).
  * @version-history
+ *   v1.3.0 — 2026-12-25 — What a new record starts with.
  *   v1.2.0 — 2026-12-25 — Who writes a kind, and a bare kind in a list of sources.
  *   v1.1.0 — 2026-12-25 — Conditions, the steps of a choice, and the components that read them.
  *   v1.0.0 — 2026-12-24 — Initial.
@@ -47,6 +48,18 @@ const modelOf = (raw: unknown): AppModel => {
 const changed = (fields: Record<string, unknown>) => block({ loan: { ...loan, fields } });
 
 describe('the declaration', () => {
+    it('takes a default the field can hold, and says what a wrong one should be', () => {
+        const fields = (type: string, value: unknown, more = {}) => changed({ ...loan.fields, x: { type, label: 'X', default: value, ...more } });
+        const problem = (raw: unknown) => { const out = parseAppModel(page(raw)); return out && 'error' in out ? out.error : ''; };
+        const choice = { options: { a: 'A', b: 'B' } };
+        for (const [type, value, more] of [['choice', 'a', choice], ['yesno', false], ['number', 0], ['date', 'today'], ['date', '2026-12-31'], ['datetime', 'now'], ['list', ['a']], ['text', 'x']] as const) {
+            expect(modelOf(fields(type, value, more)).kinds.loan!.fields.x!.default).toEqual(value);
+        }
+        for (const [type, value, more] of [['choice', 'c', choice], ['yesno', 'no'], ['money', '5'], ['date', 'tomorrow'], ['datetime', 'today'], ['list', 'a'], ['text', 1]] as const) {
+            expect(problem(fields(type, value, more))).toContain('fields.x.default');
+        }
+        expect(problem(fields('ref', 'l1', { to: 'loan' }))).toContain('fields.x.default');
+    });
     it('is null without a block and names what is wrong in a bad one', () => {
         expect(parseAppModel('<p>x</p>')).toBeNull();
         const error = (raw: unknown) => { const o = parseAppModel(page(raw)); return o && 'error' in o ? o.error : ''; };
@@ -66,6 +79,46 @@ describe('the declaration', () => {
         expect(mapFromModel(model, '2026-12-24T00:00:00.000Z').held[0]!.why).toBe('Each person keeps their own.');
         const out = parseAppModel(page(block({ loan: { ...loan, why: { fi: 'x'.repeat(501) } } })));
         expect(out && 'error' in out ? out.error : '').toContain('kinds.loan.why');
+    });
+});
+
+describe('a kind kept in a row table of a workspace', () => {
+    const team = (more: Record<string, unknown>) => block({ loan: { ...loan, store: 'team', ...more } });
+    it('says how the table is read, and names what is wrong', () => {
+        expect(modelOf(team({ rows: true })).kinds.loan!.rows).toEqual({});
+        expect(modelOf(team({ rows: false })).kinds.loan).not.toHaveProperty('rows');
+        expect(modelOf(team({ space: 'crm.rows.loan', rows: { by: ['state', 'who'], at: 'due', days: 90 } })).kinds.loan)
+            .toMatchObject({ space: 'crm.rows.loan', rows: { by: ['state', 'who'], at: 'due', days: 90 } });
+        const error = (raw: unknown) => { const o = parseAppModel(page(raw)); return o && 'error' in o ? o.error : ''; };
+        expect(error(block({ loan: { ...loan, rows: true } }))).toContain('kinds.loan.rows is for "store": "team"');
+        expect(error(block({ loan: { ...loan, space: 'x' } }))).toContain('kinds.loan.space is for "store": "team"');
+        expect(error(team({ space: 'a b' }))).toContain('kinds.loan.space');
+        expect(error(team({ rows: { by: ['nope'] } }))).toContain('rows.by');
+        expect(error(team({ rows: { by: ['thing', 'who', 'due', 'state'] } }))).toContain('at most 3');
+        expect(error(team({ rows: { at: 'who' } }))).toContain('rows.at');
+        expect(error(team({ rows: { days: 0 } }))).toContain('rows.days');
+        expect(error(team({ rows: { index: ['who'] } }))).toContain('"index"');
+        expect(modelOf(team({ fields: { ...loan.fields, price: { type: 'money', label: 'Price', minor: true } } })).kinds.loan!.fields.price).toMatchObject({ type: 'money', minor: true });
+        expect(error(team({ fields: { ...loan.fields, price: { type: 'number', label: 'Price', minor: true } } }))).toContain('price.minor');
+    });
+
+    it('may be the documents of the workspace, which have a title and a text', () => {
+        const doc = { title: { type: 'text', label: 'Title' }, markdown: { type: 'markdown', label: 'Text' }, state: { type: 'choice', label: 'State', options: { a: 'A' } } };
+        const of = (more: Record<string, unknown>) => parseAppModel(page(block({ note: { ...loan, title: 'title', store: 'team', documents: true, fields: doc, ...more } })));
+        const error = (more: Record<string, unknown>) => { const o = of(more); return o && 'error' in o ? o.error : ''; };
+        expect(of({})).toMatchObject({ model: { kinds: { note: { documents: true } } } });
+        expect(error({ rows: true })).toContain('not both');
+        expect(error({ store: 'mine' })).toContain('kinds.note.documents is for');
+        expect(error({ fields: { title: doc.title, markdown: { type: 'longtext', label: 'x' } } })).toContain('"markdown"');
+    });
+
+    it('is named in the data map, and a move of the table says that the records stay behind', () => {
+        const row = mapFromModel(modelOf(team({ space: 'crm.rows.loan', rows: true })), '2026-12-25T00:00:00.000Z').held[0]!;
+        expect(row).toMatchObject({ what: 'crm.rows.loan', where: 'organism-rows', shape: 'one-per-thing' });
+        const report = modelReport(page(team({})), page(team({ rows: true })))!;
+        expect(report.changes[0]).toMatchObject({ what: 'loan', change: 'rows' });
+        expect(report.problems.join(' ')).toContain('stay where they were');
+        expect(modelReport(page(team({ rows: true })), page(team({ rows: { by: ['who'] } })))!.problems).toEqual([]);
     });
 });
 

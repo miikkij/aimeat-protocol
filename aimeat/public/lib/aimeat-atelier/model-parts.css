@@ -11,6 +11,7 @@
  *   proposed · meter · action bar · filters · stages · checklist · several at once · what waits · week · board ·
  *   map · graph · a record's own lists
  * @version-history
+ *   v0.82.0 — 2026-12-25 — The button under the first part of a long list; the tones of a card's badge.
  *   v0.81.0 — 2026-12-25 — The line over records that are not new, the chosen record in every part, the origin line and
  *     the changes a proposal would make.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
@@ -100,6 +101,11 @@
 }
 .ak-filters[data-ak-variant='dense'] { --ak-filters-gap: 6px; }
 .ak-filters[data-ak-variant='dense'] .ak-filters__menu { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; flex-basis: 15rem; }
+.ak-filters__fold { display: none; }
+@container (max-width: 33.99rem) {
+  .ak-filters[data-ak-folds] .ak-filters__fold { display: inline-flex; align-items: center; justify-content: center; }
+  .ak-filters[data-ak-folds]:not([data-ak-open]) :is(.ak-filters__menus, .ak-filters__chips) { display: none; }
+}
 @container (max-width: 480px) {
   .ak-filters__menu { flex: 1 1 40%; min-width: 0; }
 }
@@ -217,6 +223,15 @@
 /* ── Board ────────────────────────────────────────────────────────────────────────────────── */
 /* What the model says of a record is words of any length, so they stand under the title and not over it. */
 .ak-bound .ak-kanban__badge { position: static; }
+.ak-kanban__badge--ok { color: var(--ak-ok-text); }
+.ak-kanban__badge--warn { color: var(--ak-warn-text); }
+.ak-kanban__badge--err { color: var(--ak-err-text); }
+.ak-kanban__badge--quiet { color: var(--ak-ink-dim); }
+/* The button that shows the next records of a long list. */
+.ak-more { display: flex; justify-content: center; padding: var(--ak-gap) 0 0; }
+.ak-more[hidden] { display: none; }
+.ak-kanban__colfoot .ak-more { padding: 0; }
+.ak-kanban__colfoot .ak-btn { width: 100%; }
 .ak-kanban__head--quiet { background: var(--ak-surface-2); }
 .ak-kanban__col { transition: opacity var(--ak-motion) var(--ak-ease); }
 /* The columns a lifted card may not go to. */

@@ -7,6 +7,7 @@
  * @usage AIMEAT.atelier.listDetail({ target: '#items', from: model.item, fields: { title: 'name', state: ['late', 'state'] },
  *          actions: ['edit', 'remove'], related: [{ from: model.loan, by: 'item', title: t('loans') }], add: true });
  * @version-history
+ *   v0.82.0 — 2026-12-25 — The first 100 records are listed, and a button shows the next ones (`page`).
  *   v0.81.0 — 2026-12-25 — The opened record is the one chosen in the view, when `from` is one.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
@@ -16,6 +17,11 @@ import { textOf } from './records-data.js';
 import { detail, listsWith } from './detail.js';
 import { records } from './records.js';
 import { addButton } from './fact-parts.js';
+import { tb } from './model-i18n.js';
+import { moreButton, pageSize, partOf } from './model-more.js';
+
+/** How many records are listed at first. */
+const PAGE = 100;
 
 listsWith(records);
 
@@ -23,7 +29,7 @@ listsWith(records);
  * @param {any} spec  listDetail()'s own, with `from`, `where`, `sort` and `limit`. `fields` place the row as in
  *   records() (title, person or note as the second line, state as its badge); `detail` is the spec of
  *   detail() for the opened record, `actions` and `related` its short forms, or `renderDetail(item, body)` with
- *   `item.rec` draws it. `add` offers a new record, and `selected` opens one at first
+ *   `item.rec` draws it. `page` is how many are listed at first (100, `false` for all). `add` offers a new record, and `selected` opens one at first
  * @param {(spec: any) => any} draw  the listDetail that takes `items`
  */
 export function boundListDetail(spec, draw) {
@@ -42,11 +48,18 @@ export function boundListDetail(spec, draw) {
   const shares = typeof col.select === 'function';
   /** @type {string|null} the record that is open */
   let now = null;
+  let drawnTo = pageSize(conf.page, PAGE);
+  /** Those listed although they stand further down: the one just added. */
+  const kept = new Set();
+  const more = moreButton(function () { drawnTo += pageSize(conf.page, PAGE); paint(); });
 
   function rows() {
     const f = boundFields(col, conf.fields);
     const all = col.items({ where: conf.where, sort: conf.sort });
-    return (conf.limit ? all.slice(0, conf.limit) : all).map(function (/** @type {any} */ rec) {
+    const here = now || (shares ? chosenId(col) : '') || (first != null ? String(first) : '');
+    const part = partOf(conf.limit ? all.slice(0, conf.limit) : all, drawnTo, function (/** @type {any} */ rec) { const id = String(rec.id); return id === here || kept.has(id); });
+    more.set(part.left);
+    return part.rows.map(function (/** @type {any} */ rec) {
       const said = f.state && typeof f.state.show === 'function' ? textOf(rec, f.state) : '';
       const tone = said && f.state.tone ? f.state.tone(rec) : null;
       const sub = [textOf(rec, f.person), textOf(rec, f.note)].filter(Boolean)[0] || (f.more || []).map(function (/** @type {any} */ m) { return textOf(rec, m); }).filter(Boolean)[0];
@@ -57,14 +70,17 @@ export function boundListDetail(spec, draw) {
   const tools = el('div', { class: 'ak-records__tools' });
   if (conf.add) {
     tools.appendChild(addButton(col, conf.add, { cls: 'ak-btn--primary', saved: function (/** @type {any} */ made) {
-      if (pane && made && made.id && col.is(made, conf.where)) pane.select(String(made.id));
+      if (!pane || !made || !made.id || !col.is(made, conf.where)) return;
+      kept.add(String(made.id));
+      paint();
+      pane.select(String(made.id));
     } }));
   }
   root.appendChild(tools);
 
   function make() {
     pane = draw(Object.assign({}, conf, {
-      target: root, items: rows(),
+      target: root, items: rows(), detailEmpty: conf.detailEmpty || { title: tb('chooseOne') },
       onSelect: function (/** @type {string|null} */ id) { now = id; if (shares && (id || '') !== chosenId(col)) col.select(id); },
       // The opened record follows its own changes, so the pane is drawn again only for another one.
       detailKey: function (/** @type {any} */ item) { return item.id; },
@@ -74,6 +90,8 @@ export function boundListDetail(spec, draw) {
         open = detail(Object.assign({ actions: conf.actions, related: conf.related }, conf.detail, { target: body, from: col, id: item.id, onGone: function () { if (pane) pane.select(null); } }));
       },
     }));
+    const side = pane.el.querySelector('[data-ak-part="master"]');
+    if (side) side.appendChild(more.el);
     if (first == null && shares) first = chosenId(col) || null;
     if (first != null) { const id = String(first); first = null; pane.select(id); }
   }
@@ -102,11 +120,16 @@ export function boundListDetail(spec, draw) {
     el: root,
     set: function (/** @type {any} */ patch) {
       Object.assign(conf, patch || {});
-      if (patch && 'selected' in patch) { if (pane) pane.select(patch.selected == null ? null : String(patch.selected)); else first = patch.selected; }
+      if (patch && 'selected' in patch) { if (patch.selected != null) kept.add(String(patch.selected)); if (pane) { paint(); pane.select(patch.selected == null ? null : String(patch.selected)); } else first = patch.selected; }
       paint();
     },
     /** Open a record, or none with null. */
-    select: function (/** @type {string|null} */ id) { if (pane) pane.select(id); else first = id; },
+    select: function (/** @type {string|null} */ id) {
+      if (!pane) { first = id; return; }
+      // One further down is listed first, so that the list can mark it.
+      if (id != null) { kept.add(String(id)); paint(); }
+      pane.select(id);
+    },
     destroy: function () { off(); if (waits) waits.destroy(); if (open) open.destroy(); if (pane) pane.destroy(); root.remove(); },
   };
 }

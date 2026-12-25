@@ -54,6 +54,8 @@
  * @fork form Copy .ak-form* and .ak-input* out of data.css and build the fields yourself; you keep the tokens, and you give up the label/hint/error wiring, the announced refusal with focus on the first problem, the submit guard and the range's reading.
  * @use form edit
  * @version-history
+ *   v0.82.0 — 2026-12-25 — The type `pick`: one choice among many, found by typing (pick-control.js). A refused
+ *     form brings the whole first problem into view, its words included.
  *   v0.79.0 — 2026-12-25 — A field's `when`: shown, checked and handed over only while other fields hold
  *     the values it names.
  *   v0.78.0 — 2026-12-24 — The field types person (the people the caller knows) and picture (stored as it
@@ -93,13 +95,15 @@ import { hiddenAmong } from '../_core/condition.js';
 import { schemaFromFields } from './form-check.js';
 import { personControl, pictureControl } from './form-controls.js';
 import { daysControl } from './days-control.js';
+import { pickControl } from './pick-control.js';
 
 /**
  * @typedef {object} FormField
  * @property {string} name
  * @property {string} label
- * @property {'text'|'number'|'range'|'date'|'textarea'|'select'|'checkbox'|'toggle'|'model'|'person'|'picture'|'days'} [type]  or
- *   another type of the browser's own input: email, url, tel, datetime-local
+ * @property {'text'|'number'|'range'|'date'|'textarea'|'select'|'checkbox'|'toggle'|'model'|'person'|'picture'|'days'|'pick'} [type]  or
+ *   another type of the browser's own input: email, url, tel, datetime-local. `pick` is a `select` of many
+ *   options, found by typing
  * @property {string} [capability]  a model field's capability: which models it lists ('text' by
  *   default, or 'vision', 'files', 'image', 'speech', 'transcription', 'embed')
  * @property {(file: File) => Promise<string>} [upload]  a picture field: stores the file and answers the value to keep
@@ -136,6 +140,9 @@ import { daysControl } from './days-control.js';
  * @property {(value: any, field: FormField) => void} [onInput]  every keystroke, every drag
  * @property {(value: any, field: FormField) => void} [onChange]  when the person lets go
  */
+
+/** The controls that are more than one input. @type {Record<string, (field: any, id: string, describedBy: string, values: any) => import('./form-controls.js').Control>} */
+const OWN = { person: personControl, picture: pictureControl, days: daysControl, pick: pickControl };
 
 /** The types whose value is a number rather than the string the DOM hands back. */
 const NUMERIC = ['number', 'range'];
@@ -392,7 +399,11 @@ export function form(spec) {
     }
     if (firstBad) {
       const c = controls.get(firstBad);
-      if (c) /** @type {HTMLElement} */ (c.input).focus();
+      if (c) {
+        /** @type {HTMLElement} */ (c.input).focus();
+        // The focus brings the control into view; the words under it say what is wrong, so they come too.
+        if (typeof c.wrap.scrollIntoView === 'function') c.wrap.scrollIntoView({ block: 'nearest' });
+      }
     }
     return firstBad;
   }
@@ -455,8 +466,8 @@ export function form(spec) {
     let ensure = null;
     /** @type {import('./form-controls.js').Control|null} */
     let own = null;
-    if (type === 'person' || type === 'picture' || type === 'days') {
-      own = type === 'days' ? daysControl(field, id, describedBy, values) : (type === 'person' ? personControl : pictureControl)(field, id, describedBy);
+    if (OWN[type]) {
+      own = OWN[type](field, id, describedBy, values);
       input = own.input;
     } else if (type === 'model') {
       const m = modelControl(field, id, describedBy);
@@ -534,7 +545,7 @@ export function form(spec) {
     input.addEventListener('change', function () {
       refreshReadout(field.name);
       if (field.onChange) field.onChange(valueOf(field.name), field);
-      if (inline || type === 'select' || type === 'model' || type === 'range' || type === 'days') touched.add(field.name);
+      if (inline || type === 'select' || type === 'model' || type === 'range' || type === 'days' || type === 'pick') touched.add(field.name);
       if (touched.has(field.name)) recheck(field.name);
       refreshGates();
     });

@@ -14,6 +14,7 @@
  *   const report = modelReport(previousHtml, nextHtml);
  *   res.json(success(nodeId, { ...modelResponse(staged) }));
  * @version-history
+ *   v1.2.0 — 2026-12-25 — `tools`: the app tools the model offers.
  *   v1.1.0 — 2026-12-25 — A changed condition or step of a choice says which components it reaches.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
@@ -35,6 +36,8 @@ export interface ModelReport {
     /** Kind → how many fields it has and how many component calls use it. */
     kinds: Record<string, { fields: number; components: number }>;
     changes: (ModelChange & { reaches: ModelReach })[];
+    /** The app tools the kinds offer (`tools`), which a publish writes into the app's tool manifest. */
+    tools?: string[];
     problems: string[];
     note?: string;
 }
@@ -107,12 +110,16 @@ export function modelReport(before: string | null, after: string): ModelReport |
         `${c.component}, line ${c.line}: "${u.place}" asks for "${u.field}", which ${c.kind} does not have.`));
     if (isUnread(after, use)) problems.push(UNREAD);
     for (const c of changes) {
+        if (c.change === 'space' || c.change === 'rows' && (c.from === 'null' || c.to === 'null')) {
+            problems.push(`${c.what} is kept in another place now (${c.change}: ${c.from} → ${c.to}). The records stored until now stay where they were and the app no longer reads them: move them, or keep the old place.`);
+        }
         if (c.change === 'removed' && c.what.includes('.')) {
             problems.push(`${c.what} was removed. Stored records keep the old value and nothing shows it; if it has a new name, say so in the new field: "was": "${c.what.split('.')[1]}".`);
         }
     }
+    const tools = Object.entries(now.model.kinds).flatMap(([name, k]) => (k.tools ?? []).map((t) => `${name}_${t}`));
     return {
-        kinds, changes, problems,
+        kinds, changes, ...(tools.length ? { tools } : {}), problems,
         ...(changes.length ? { note: 'Components bound to the model follow it by themselves. Read the code lines under `reaches`: those are the app\'s own and may need the change too.' } : {}),
     };
 }

@@ -17,6 +17,7 @@
  * @structure ATELIER_AI_PATH_SECTION · AI_PATH_SECTION · APP_TOOLS_SECTION · AI_PATH_NONE_META
  * @usage body += ATELIER_AI_PATH_SECTION; atelierPlatformPiece('app-tools', …) answers APP_TOOLS_SECTION.
  * @version-history
+ *   2026-12-25 — The tools of the data model come first: a kind's `tools` needs no extension. Additive.
  *   2026-11-28 — A personal app's tools are judged, never ruled out: the first wording of the entry
  *     below said such an app needs no extension and no app tool, which was too absolute (Jouni,
  *     2026-11-28). The builder judges whether the solution needs them and says which it chose.
@@ -59,7 +60,8 @@ export const AI_PATH_SECTION = '## How the person\'s own AI uses the app: the bu
   + 'Say in the proposal which of the two you chose and why. '
   + 'Keep each record one thing a person opens as a unit, let the app derive totals and states itself, and re-read on the live event, so a write the AI made shows without a reload.\n'
   + '2. **Every other app that keeps data** (other people open it, a group shares the data, or people without an account send it): a small set of app tools for the verbs on the data '
-  + '(one status tool, then list, add, change and remove as the app has them), each backed by an extension action, so a chat AI connected over MCP calls a named action and the app checks it. Platform section `app-tools`.\n'
+  + '(one status tool, then list, add, change and remove as the app has them), each backed by an extension action, so a chat AI connected over MCP calls a named action and the app checks it. Platform section `app-tools`. '
+  + 'An app with a data model gets these without an extension: the kind says `"tools": ["list", "save", "move"]` (part `patterns`). That suits a personal app too.\n'
   + '3. **The app enforces a rule** (a calculation, a limit, money or points, a validation, a permission, a law): the tool is the only writer, and the space is closed so nobody\'s AI bypasses it. This holds for a personal app too.\n'
   + '4. **Several people or agents share the data:** the tools check the version and the rights.\n'
   + '5. **The app produces content** (levels, songs, scenes, worlds): tools to read the schema, validate, simulate and put.\n'
@@ -80,6 +82,8 @@ export const APP_TOOLS_SECTION = '## App tools: an action the person\'s AI or an
   + 'It is the controlled path: a chat AI connected over MCP calls a named action, the app\'s own code checks it on the server, and the AI cannot skip it. '
   + 'Every app that keeps data gets a small set. A personal app (only its owner uses it and the data is in the owner\'s own memory) is judged: '
   + 'a bound skill, a data map and a direct write are enough when the records are plain and no write can leave the app wrong, and it gets tools when the solution needs them (section `ai-path`, way 1).\n\n'
+  + '**Records of the data model need no extension.** When the page has an `aimeat-model` block, a kind says `"tools": ["list", "save", "move", "remove", "propose"]` and the publish makes the tools (part `patterns`, "The data model comes before the code"). '
+  + 'They stay in the manifest whatever `aimeat_app_tools_publish` sends, and a tool of your own with the same name takes the place of one. Build the rest of this section for what they cannot do: a rule the server must keep, several records changed together, an outside service, a calculation.\n\n'
   + '**The action runs in an extension.** Reuse the app\'s extension when it has one (`aimeat_extension_list`); otherwise build one with skill `node:aimeat-extension-builder` (platform section `server-side`). '
   + 'Its `ctx.workspace`, `ctx.memory`, `ctx.files`, `ctx.ai` and `ctx.calendar` do the work, and `ctx.changed` tells the open pages to read again after a write, so the person sees what their AI did.\n\n'
   + '**The manifest names the tools.** `aimeat_app_tools_publish { app_id: "<filename>", tools: [{ name, description, inputSchema, outputSchema, action_id: "ext:<extension>:<action>" }] }`. '

@@ -1,0 +1,173 @@
+/**
+ * @file data/model-rows.js
+ * @description The store of a team kind whose records are the rows of a workspace row table
+ *   (`"store": "team", "rows": true`): the shape for what a group gathers in thousands, where a record
+ *   space reads all of itself on every change. Same calls as the stores of model-stores.js.
+ *
+ *   A row is replaced whole and has no history of its own, which decides three things here:
+ *
+ *     a save       names the version of the row it was made on. When somebody changed the row meanwhile,
+ *                  the newest is read and the change is made again on that, so two people who change
+ *                  different fields of one row both keep their change.
+ *     a read       takes the whole table once, page by page, and after that only what changed since. The
+ *                  number of rows says when one is gone, which no change tells, and then all is read again.
+ *     a deletion   leaves an empty row that says when: an app may never delete a row of a group. What the
+ *                  record held is gone from it, and a deletion taken back writes the record again.
+ * @structure rowStore(rows, place, space, opts): Store
+ * @usage const store = rowStore(AIMEAT.rows, place, 'crm.rows.contact', { at: 'day', days: 90 });
+ * @version-history
+ *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-tietomalli-lukee-ty-tilan-rivitaulut-dokument).
+ */
+import { applyPatch } from './model-fields.js';
+
+/** @typedef {import('./model-stores.js').Store} Store */
+
+const PAGE = 500;
+const TRIES = 5;
+/** A row gets its time before it is stored, so one may appear after a later one was read. */
+const OVERLAP_MS = 60000;
+const DAY_MS = 86400000;
+/** The one field of a row whose record was deleted. */
+const GONE = 'removed_at';
+
+/** @param {any} body */
+const isGone = function (body) { return !!body && typeof body[GONE] === 'string' && Object.keys(body).length === 1; };
+
+/** The moment a day or a time means, or nothing when the field holds none. @param {any} v */
+function instant(v) {
+  const t = typeof v === 'string' && v ? Date.parse(v) : NaN;
+  return isNaN(t) ? undefined : new Date(t).toISOString();
+}
+
+/**
+ * @param {any} rows  AIMEAT.rows
+ * @param {ReturnType<typeof import('./model-stores.js').teamPlace>} place
+ * @param {string} space  the table's name or namespace in the workspace
+ * @param {{ at?: string, days?: number }} opts  `at`: the date field that says when a record happened;
+ *   `days`: only the rows of this many last days are read
+ * @returns {Store}
+ */
+export function rowStore(rows, place, space, opts) {
+  /** Every row as last read or saved, the emptied ones too. @type {Map<string, { rec: any, gone: boolean, hasId: boolean, version: string, at: string }>} */
+  let known = new Map();
+  let knownIn = '';
+  let newest = '';
+
+  /** The records, oldest first, as the other stores give theirs. */
+  const live = function () {
+    return Array.from(known.values()).filter(function (k) { return !k.gone; })
+      .sort(function (a, b) { return a.at < b.at ? -1 : a.at > b.at ? 1 : String(a.rec.id) < String(b.rec.id) ? -1 : 1; })
+      .map(function (k) { return k.rec; });
+  };
+  /** The start of what is read, for a kind that shows only its last days. */
+  const since = function () { return opts.days ? new Date(Date.now() - opts.days * DAY_MS).toISOString() : undefined; };
+
+  /** @param {any} r  a row as the node answers it */
+  const take = function (r) {
+    known.set(r.rowId, { rec: Object.assign({}, r.body, { id: r.rowId }), gone: isGone(r.body), hasId: !!r.body && 'id' in r.body, version: r.updatedAt, at: r.occurredAt });
+    if (r.updatedAt > newest) newest = r.updatedAt;
+  };
+
+  /** @param {{ orgId: string, wsId: string }} w @param {string} [changedSince] */
+  const pages = async function (w, changedSince) {
+    /** @type {string|null|undefined} */
+    let cursor;
+    const found = [];
+    do {
+      const page = await rows.read(w.orgId, w.wsId, space, { limit: PAGE, cursor: cursor, since: since(), changedSince: changedSince });
+      found.push.apply(found, page.rows || []);
+      cursor = page.cursor;
+    } while (cursor);
+    return found;
+  };
+
+  /** @param {boolean} [all] */
+  const read = async function (all) {
+    const w = await place.where();
+    const here = w.orgId + '/' + w.wsId;
+    if (!all && knownIn === here && newest) {
+      const from = new Date(Date.parse(newest) - OVERLAP_MS).toISOString();
+      const answers = await Promise.all([pages(w, from), opts.days ? null : rows.stats(w.orgId, w.wsId, space)]);
+      answers[0].forEach(take);
+      if (opts.days) {
+        const start = since() || '';
+        known.forEach(function (k, id) { if (k.at < start) known.delete(id); });
+        return live();
+      }
+      if (answers[1] && answers[1].rows === known.size) return live();
+    }
+    const found = await pages(w);
+    known = new Map();
+    newest = '';
+    found.forEach(take);
+    knownIn = here;
+    return live();
+  };
+
+  /** Store a row on the version it was read at. @param {{ orgId: string, wsId: string }} w @param {string} id @param {any} rec @param {any} body @param {boolean} gone */
+  const put = async function (w, id, rec, body, gone) {
+    const old = known.get(id);
+    // A row that names no time gets the moment of the write, so a change says again when it happened.
+    const at = (!gone && opts.at && instant(rec[opts.at])) || (old && old.at) || new Date().toISOString();
+    const done = await rows.append(w.orgId, w.wsId, space, body, { rowId: id, occurredAt: at, expectedUpdatedAt: old ? old.version : null });
+    const version = (done.updated_at || {})[id] || '';
+    known.set(id, { rec: rec, gone: gone, hasId: !!old && old.hasId, version: version, at: at });
+    if (version > newest) newest = version;
+  };
+
+  /** Try on what is known, and again on the newest when the row had changed. @template T @param {(w: any) => Promise<T>} step @returns {Promise<T>} */
+  const onNewest = async function (step) {
+    const w = await place.where();
+    if (knownIn !== w.orgId + '/' + w.wsId) await read(true);
+    for (let n = 1; ; n++) {
+      try { return await step(w); } catch (e) {
+        if (/** @type {any} */ (e).code !== 'VERSION_CONFLICT' || n >= TRIES) throw e;
+        // A row deleted for good tells no change, so the last tries read everything.
+        await read(n > 1);
+      }
+    }
+  };
+
+  /** @type {NonNullable<Store['guarded']>} */
+  const guarded = async function (id, make, fresh) {
+    if (fresh) await read();
+    return onNewest(async function (w) {
+      const before = live();
+      const patch = make(before);
+      if (!patch) return before;
+      const old = known.get(id);
+      const rec = applyPatch(old && !old.gone ? old.rec : { id: id }, patch);
+      const body = Object.assign({}, rec);
+      // The row has the id already; it is written into the body only where the table's rows hold it.
+      if (!old || !old.hasId) delete body.id;
+      await put(w, id, rec, body, false);
+      return before;
+    });
+  };
+
+  return {
+    list: function () { return read(); },
+    whole: true,
+    guarded: guarded,
+    async save(id, patch, whole, isNew) {
+      await guarded(id, function (now) { return isNew || now.some(function (r) { return String(r.id) === id; }) ? patch : null; }, false);
+    },
+    async remove(id) {
+      await onNewest(async function (w) {
+        const old = known.get(id);
+        if (!old || old.gone) return;
+        await put(w, id, { id: id }, { [GONE]: new Date().toISOString() }, true);
+      });
+    },
+    domains: place.domains,
+    files: place.files,
+  };
+}
+
+/** The table as the workspace declares it, open to this app. @param {string} name @param {any} raw @param {string|null} app  `owner/filename` */
+export function rowSpace(name, raw, app) {
+  return Object.assign({
+    name: name, namespace: raw.space || name, schemaRef: 'schema:' + name + '@1', backing: 'rows', writeRole: 'member',
+    cardinality: 'many', mode: 'records', indexOn: (raw.rows && raw.rows.by) || [],
+  }, app ? { apps: [app] } : {});
+}
