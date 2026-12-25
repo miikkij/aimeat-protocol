@@ -60,6 +60,7 @@ async function openPage(href: string, o: { meta?: string; asked?: any; session?:
   if (o.meta) { const m = document.createElement('meta'); m.setAttribute('name', 'aimeat-party-link'); m.setAttribute('content', o.meta); document.head.appendChild(m); }
   if (o.asked) localStorage.setItem('aimeat-party-asked:dave/club.html', JSON.stringify(o.asked));
   if (o.session) sessionStorage.setItem('aimeat-party-session', o.session);
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   await import('../../src/static/sdk-libs/parties/index.js');
   await settle();
   return window.AIMEAT.parties;

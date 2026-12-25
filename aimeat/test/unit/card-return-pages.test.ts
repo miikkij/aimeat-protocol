@@ -223,6 +223,7 @@ describe.each([
   });
 
   it('Settings & Controls keeps the card page\'s parameters in the address until the Packages page has read them', async () => {
+    // @ts-expect-error a page's JavaScript module, with no declaration file
     const { syncTabHistory } = await import('../../public/views/profile/landing-page.helpers.js');
     at('/v1/profile?tab=packages&aimeat_checkout=cs-1&stripe_session=st_1&other=x');
     syncTabHistory('packages', true);

@@ -42,6 +42,7 @@ beforeAll(async () => {
   g.window.AIMEAT = {
     auth: { getSession: () => ({ ghii: 'alice@node.test', fetch: async () => ({ ok: true, data: record }) }) },
   };
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   await import('../../src/static/sdk-libs/capabilities/index.js');
   invoke = g.window.AIMEAT.capabilities.invoke;
 });
