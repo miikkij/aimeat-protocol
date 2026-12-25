@@ -52,6 +52,11 @@
  *   doc.set('t', 31);
  *   doc.setLanguage('en');   // …or just let the login pill do it
  * @version-history
+ *   v0.9.0 — 2026-12-25 — A DOCUMENT OF SOMEBODY ELSE ASKS THE READER ONCE before it gives tasks to their
+ *     agents, sends to an address or uses their decision model by itself (permission.js). mount() takes
+ *     `author`, the handle has permission() and withdraw(), and a person's answer that the node did not
+ *     record as a review is said on the row. A trigger's row stops asking a guest to sign in when they
+ *     have signed in (security review portion 57, decisions).
  *   v0.8.2 — 2026-12-25 — SECURITY REVIEW PORTION 57. A binding writes inside its own block only; one
  *     formula and one sample have an end; a move that a machine refused is not shown as made; the gear
  *     of a machine names every recipient; an `after` in the initial state waits its time; and when
@@ -162,7 +167,9 @@ import { createDecisions } from './decide-run.js';
 import { openInward } from './dialog-inward.js';
 import { openOutward } from './dialog-outward.js';
 import { relabelGears } from './gear.js';
+import { say } from './hooks-words.js';
 import { followAccount } from './account.js';
+import { createPermission, recipientKey, DECIDE } from './permission.js';
 import {
   nodeLanguageRefusals, machineLanguageRefusals, templateLanguageRefusals, propLanguageRefusals,
 } from './validate-lang.js';
@@ -170,7 +177,7 @@ import {
   TEXT_KEYS, hasLangMap, localizeLayout, localizeProps, onLanguageChange, preference,
 } from './i18n.js';
 
-const VERSION = '0.8.2';
+const VERSION = '0.9.0';
 
 /** The node types whose rendering this library does itself, when the node names a block. */
 const DRAWN = ['control', 'formula', 'text', 'machine', 'value', 'source', 'trigger', 'decide'];
@@ -255,8 +262,10 @@ function refusalPanel(host, refusals) {
  * @param {string|Element} target
  * @param {any} doc
  * @param {{ onChange?: (e: any) => void, onDelivery?: (e: any) => void, chainBlock?: string,
- *   live?: boolean, language?: string, gears?: boolean, decide?: any, onDecision?: (e: any) => void,
+ *   author?: string, live?: boolean, language?: string, gears?: boolean, decide?: any, onDecision?: (e: any) => void,
  *   hooks?: { transport?: (req: any) => Promise<any>, signedIn?: boolean, extension?: string } }} [opts]
+ *   `author`: the full name of whoever wrote the document, from where the app read it (never from the
+ *   record itself). The reader's own document acts without a question; another person's asks once.
  * @returns {any}
  */
 export function mount(target, doc, opts) {
@@ -330,8 +339,17 @@ export function mount(target, doc, opts) {
     transport: hookOpts.transport, signedIn: hookOpts.signedIn,
     extension: hookOpts.extension, langs: langs,
   });
+  const permission = createPermission({
+    doc: doc, langs: langs, author: options.author,
+    hostSends: !!hookOpts.transport, hostDecides: !!options.decide,
+    onChange: redrawRows,
+  });
+  /** The rows that say whether something will be sent. Nothing in the graph changes with a sign-in. */
+  function redrawRows() {
+    for (const [, view] of views) if (view.kind === 'trigger' || view.kind === 'decide') view.update();
+  }
   const deliveries = createDeliveries({
-    doc: doc, graph: graph, hooks: hooks, langs: langs,
+    doc: doc, graph: graph, hooks: hooks, langs: langs, may: function (key) { return permission.may(key); },
     onDelivery(event) { tellDelivery(event); },
     onChanged(ids) { announce(ids); },
   });
@@ -340,9 +358,10 @@ export function mount(target, doc, opts) {
     onResult(out) { announceResult(out); },
   });
   // A decide node asks the page's own AIMEAT.decide unless the host hands in another (a test).
+  const decideLib = function () { const ns = /** @type {any} */ (window).AIMEAT; return options.decide || (ns && ns.decide) || null; };
   const judge = createDecisions({
-    doc: doc, graph: graph, langs: langs,
-    decide() { const ns = /** @type {any} */ (window).AIMEAT; return options.decide || (ns && ns.decide) || null; },
+    doc: doc, graph: graph, langs: langs, decide: decideLib,
+    may: function (press) { return permission.may(DECIDE, press); },
     onResult(out) { announceResult(out); },
     onDecision(e) {
       if (options.onDecision) options.onDecision(e);
@@ -372,7 +391,9 @@ export function mount(target, doc, opts) {
           const view = renderNodeInto(body, {
             id: id, node: nodes[id], graph: graph, langs: langs, set: apply,
             gear: options.gears === false ? null : openGear,
-            reason: guestReason, resolve: function (nid, choice) { judge.resolve(nid, choice); },
+            reason: silentReason, resolve: function (nid, choice) { judge.resolve(nid, choice); },
+            permission: { refused: isRefused, ask: askAgain },
+            reviewUrl() { const lib = decideLib(); return lib && typeof lib.settingsUrl === 'function' ? lib.settingsUrl() : ''; },
           });
           if (view) views.set(id, view);
         }
@@ -461,10 +482,24 @@ export function mount(target, doc, opts) {
     } catch { /* no CustomEvent on this page */ }
   }
 
-  /** The words a guest sees where a trigger would otherwise be waiting to fire. */
-  function guestReason() {
+  /** The words where a trigger will not fire: for a guest, and for a recipient the reader has not allowed. */
+  function silentReason(id) {
     const state = deliveries.status();
-    return state.signedIn ? '' : String(state.reason || '');
+    if (!state.signedIn) return String(state.reason || '');
+    return isRefused(id) ? say('refusal.NOT_ALLOWED', langs()) : '';
+  }
+
+  /** Who one trigger or decide node reaches. */
+  function recipientOf(id) {
+    const node = nodes[String(id)] || {};
+    return String(node.type) === 'decide' ? DECIDE : recipientKey(node.target);
+  }
+  function isRefused(id) { return permission.refused(recipientOf(id)); }
+
+  /** A person pressed "Give permission" on a row: the question opens again. */
+  function askAgain(id) {
+    if (recipientOf(id) === DECIDE) { judge.ask(String(id), true); return; }
+    permission.may(recipientOf(id), true);
   }
 
   /**
@@ -487,6 +522,9 @@ export function mount(target, doc, opts) {
    * @param {string} nodeId
    */
   function recordChanged(nodeId) {
+    // The reader wrote this recipient themselves, in a dialog that shows it.
+    const saved = nodes[String(nodeId)] || {};
+    if (String(saved.type) === 'trigger') permission.grant(recipientKey(saved.target));
     live.stop();
     live.start();
     announceResult(graph.refresh());
@@ -634,9 +672,11 @@ export function mount(target, doc, opts) {
 
   const stopAccount = followAccount({
     doc: doc, graph: graph, announce: announce,
-    forget() { reading += 1; live.forget(); const emptied = judge.forget(); deliveries.forget(); return emptied; },
+    forget() { reading += 1; live.forget(); permission.forget(); const emptied = judge.forget(); deliveries.forget(); return emptied; },
     read() {
       if (destroyed) return;
+      permission.start();
+      redrawRows();
       // The keys are read once also without `live`, as the mount does.
       readSources();
       if (options.live !== false) live.start();
@@ -648,6 +688,7 @@ export function mount(target, doc, opts) {
   // twice must not tell an inverter twice that nothing happened.
   deliveries.prime();
   judge.prime();
+  permission.start();
   const ready = Promise.resolve()
     .then(readSources)
     .then(function () { return options.live === false ? null : live.start(); })
@@ -679,6 +720,10 @@ export function mount(target, doc, opts) {
 
     /** Whether this document can tell anybody anything, and the words to say when it cannot. */
     hooks() { return deliveries.status(); },
+    /** What the reader allowed this document to do by itself: { own, needs, allowed, refused }. */
+    permission() { return permission.state(); },
+    /** Forget what the reader allowed for this document, so that it asks again. */
+    withdraw() { return permission.withdraw(); },
     /** The last fifty deliveries this mount made, oldest first. */
     deliveries() { return deliveries.list(); },
     /** Send one trigger's message as a sample, marked `test: true`. */
@@ -747,6 +792,7 @@ export function mount(target, doc, opts) {
       stopAccount();
       deliveries.destroy();
       judge.destroy();
+      permission.destroy();
       live.destroy();
       window.removeEventListener('aimeat-live-update', onLive);
       if (chainHandle) chainHandle.destroy();

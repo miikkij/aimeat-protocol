@@ -23,6 +23,8 @@
  * @structure tokens · control row · formula · sentence · machine state · chain · gear · stale ·
  *   trigger · dialogs · refusals · still
  * @version-history
+ *   v0.9.0 -- 2026-12-25 -- The permission question's list, and the button that asks again on a row
+ *     (security review portion 57, decisions).
  *   v0.8.2 -- 2026-11-08 -- The inward dialog's sign-in notice above the program road's call
  *     (secaudit2026nov08b round 15c).
  *   v0.8.1 — 2026-09-19 — The decide row's line that says what was taken out before sending.
@@ -452,6 +454,28 @@
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--ak-living-gap) * 0.5);
+}
+
+/* The button that asks for a permission again, on a trigger's and a decide node's row. */
+.ak-living__allow {
+  align-self: flex-start;
+}
+
+/* The permission question: who the document wants to reach, one line each. */
+.ak-living__ask p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ak-living__ask-list {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.ak-dialog [data-ak-action='allow'][aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* ── The dialogs ───────────────────────────────────────────────────────────────────────── */

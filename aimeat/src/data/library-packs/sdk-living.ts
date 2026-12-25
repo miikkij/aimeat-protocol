@@ -13,6 +13,8 @@
  * @structure LIVING_PACKS: LibraryPack[]
  * @usage Imported by ./sdk.ts (registry assembly). Do not import directly.
  * @version-history
+ *   v1.6.0 - 2026-12-25 - aimeat-living 0.9.0: whose document it is (`author`), the one question another
+ *     person's document asks, d.permission(), d.withdraw() and `triage.review`.
  *   v1.5.5 - 2026-12-14 - The aiDoc gains a calls part: mount, validate, describe, types, chain, read
  *     and the mounted handle, with their arguments and answers. No library changed.
  *   v1.5.4 — 2026-11-15 — The aiDoc says two ways, the mosaic's own update, the same call, the
@@ -63,8 +65,8 @@ export const LIVING_PACKS: LibraryPack[] = [
       '',
       'THE CALLS, WITH THEIR ARGUMENTS AND ANSWERS:',
       '  mount(host, record, { onChange?(e), onDelivery?(e), onDecision?(e), chainBlock?, live? (default true),',
-      '    language?, gears? (default true), decide? }) → d, the mounted handle below. host is an element or a',
-      '    selector. A record validate() refuses does not throw: d.ok is false, d.refusals lists the sentences,',
+      '    language?, gears? (default true), decide?, author? }) → d, the mounted handle below. host is an',
+      '    element or a selector. A record validate() refuses does not throw: d.ok is false, d.refusals lists the sentences,',
       '    and host shows them. onChange receives { changed: [id], values, state }, and language after a',
       '    language change.',
       '  validate(record) → { ok, refusals: [sentence] }, without running the record.',
@@ -81,7 +83,7 @@ export const LIVING_PACKS: LibraryPack[] = [
       '    d.setLanguage(lang or null) → { changed, language } · d.read(id) asks one url source now ·',
       '    d.polled() → [{ id, every }] · d.hooks() · d.deliveries() · d.test(triggerId) · d.onDelivery(cb)',
       '    and d.onRecordChange(cb) → a function that stops listening · d.decide(id) · d.resolve(id, event) ·',
-      '    d.decisions() · d.destroy(). d.ready is a Promise that resolves when the sources were read once;',
+      '    d.decisions() · d.permission() → { own, needs, allowed, refused } · d.withdraw() · d.destroy(). d.ready is a Promise that resolves when the sources were read once;',
       '    d.refusals is what the kit refused after mounting, d.mosaic the arrangement, d.graph the graph.',
       '    The parts below say what each one is for.',
       '',
@@ -241,6 +243,19 @@ export const LIVING_PACKS: LibraryPack[] = [
       'hears each one, and d.onRecordChange(cb) hears a gear editing the record so the app can save it —',
       'this library persists nothing.',
       '',
+      'WHOSE DOCUMENT IT IS. A trigger sends and a decide node asks in the name of the person who READS the',
+      'document. A document they wrote themselves does it without a question. A document of somebody else asks',
+      'them once, in a dialog that names every recipient; Allow is remembered for that document and those',
+      'recipients, and a new recipient asks again. After Not now nothing is sent, the row says so, and its',
+      'button asks again. TELL mount() WHO WROTE IT whenever the app knows: { author: "alice@node" }, the',
+      'writer\'s full name FROM THE PLACE THE RECORD WAS READ FROM (the owner of the memory record, the maker of',
+      'the workspace record), never from a field inside the record, because its writer can write anything there.',
+      'Without `author` the document is the reader\'s own only when their own memory holds the same document',
+      'under its `key`; anything else asks once, also a document that is built into the app. An app that copies',
+      'another person\'s document into the reader\'s memory passes that person as `author`. The answers are the',
+      'reader\'s own record `living.permissions`, which they or their AI can read and delete; an app without',
+      'memory:write keeps them in that browser. d.permission() says what holds, and d.withdraw() forgets it.',
+      '',
       'A JUDGEMENT ABOUT TEXT CAN MOVE THE MACHINE. A `decide` node asks the node\'s decision model',
       '(AIMEAT.decide) closed questions about the text another node holds, and exposes the answers as',
       'fields: `triage.angry` is a probability (yesNo), `triage.next` the option that won (pickOne),',
@@ -253,7 +268,9 @@ export const LIVING_PACKS: LibraryPack[] = [
       'MOVES: the node\'s value is "person", the proposal is in `triage.pending`, and the drawn row gives a',
       'person one button per event the state accepts plus "keep the state"; the press moves the machine',
       'and records the verdict on the decision (confirmed or overridden). d.resolve(id, event) is the same',
-      'answer from code, d.decide(id) asks again now, d.decisions() is the log of this mount.',
+      'answer from code, d.decide(id) asks again now, d.decisions() is the log of this mount. The node takes',
+      'a verdict on a decision that an app asked only from the owner in person: when it refuses, the machine',
+      'still moves, `triage.review` is "refused", and the row says so with a link to where the owner reviews.',
       'IT ASKS WHEN ITS INPUT CHANGES AND THEN STOPS CHANGING, never on mount or on a render: `wait` (ms, default 1500,',
       'floor 300) is how long the text must stay still, and the same text is never asked about twice.',
       'IT NEVER INVENTS AN ANSWER: without aimeat-decide.js on the page, without a session, without a',
@@ -300,6 +317,7 @@ export const LIVING_PACKS: LibraryPack[] = [
       'reporting exactly which nodes changed.',
     ].join('\n'),
     changelog: [
+      { version: '0.9.0', date: '2026-12-25', summary: 'A document that somebody else wrote asks its reader once before it gives tasks to their agents, sends to an address or uses their decision model by itself. Pass { author } to mount() with the writer\'s full name from where the record was read; the reader\'s own documents work as before. d.permission() and d.withdraw() are new, and a verdict the node did not record is said on the decide row (`review`).' },
       { version: '0.8.0', date: '2026-09-19', summary: 'A judgement about text can move the machine. A `decide` node asks the decision model closed questions about another node\'s text when that text changes and then stops changing, never on a render, and exposes the answers as fields a formula or a guard reads. With `machine` and `event` it offers the model only the events the machine accepts in its current state and sends the winner when its confidence reaches the record\'s threshold; below it nothing moves, the proposal waits, and a person decides on the drawn row, with the verdict recorded on the decision. Without the decision library, a session or a key it says why in words and invents no answer. Questions are written in English and `gates` says what the answer decides; both are recorded with every decision, with the thresholds in force.' },
       { version: '0.6.0', date: '2026-09-06', summary: 'The document sends, and receives. A `trigger` node fires when a machine TRANSITIONS — not on every recompute — and sends one message containing the whole state: which document, the time, which machine moved from where to where on which event, every value with its unit and its label in the page\'s language, and every machine\'s state. Its target is an address or one of the owner\'s own agents, and an agent target becomes a task titled with the crossing; a row is sent as its length and a head of 24 unless `include` names it. A `source` gained the inbound direction: a url, a path with brackets, a raw body and an `every` in seconds with a floor of ten, where a read that fails KEEPS the last value and writes the refusal into the node\'s new `stale` output, because a price that dropped to zero for one poll would be a document that lies with a number. Both directions go through the node\'s living-hooks extension as the signed-in caller, so the owner\'s allowlist decides which hosts may be reached and a guest is told in words rather than watching a page do nothing. Every value, control and source now has a gear with an arrow going in and every machine and trigger one with the arrow going out; the dialogs behind them are generated from the record and from describe(), so what is on the screen is the answer this exact node needs rather than a plausible example. Two switches, both the owner\'s and both in the record: `hooks: { enabled }` on the document and `enabled` on each trigger.' },
       { version: '0.5.0', date: '2026-09-06', summary: 'A row is a value, which is the half of a spreadsheet this language did not have. A node may hold a LIST, and every arithmetic and comparison goes down it element by element — `max(0, pv - load)` is a row of surpluses and `sum(load * price)` is the day\'s bill — with a plain number repeating against a list, two lists of different lengths refused with both lengths, and a unit that will not add at element 7 refused saying 7. range(n) builds a row, map(xs, expr) walks one with the element as `x` and its position as `i`, fold and scan walk one keeping `acc`, and scan answers with EVERY accumulator including the one it started from, so 24 hours in gives 25 readings and the flow during an hour is the difference between two of them. index(xs, i) reads a whole position counted from 0, at(xs, t) reads between two and stops at the ends, cumsum and where complete the set, and min/max reduce on one argument and go element-wise on more. The trigonometry and pi arrive with them, in radians, with deg() and rad() as the two conversions. A day of twenty-four hours, a battery simulated hour by hour and a year of irradiation on a tilted plane are three formulas in a record now instead of three hundred nodes. describe("formula").functions answers with the whole vocabulary, generated from the source.' },

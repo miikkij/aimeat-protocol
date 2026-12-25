@@ -25,6 +25,8 @@
  *   const deliveries = createDeliveries({ doc, graph, hooks, langs, onDelivery });
  *   await deliveries.after(graph.set('pv', 5));
  * @version-history
+ *   v0.9.0 — 2026-12-25 — A message of a document that is not the reader's own waits for their permission
+ *     (permission.js; security review portion 57, decisions).
  *   v0.8.2 — 2026-12-25 — forget(): the log ends and the crossings are read again when another account is
  *     on the page (security review portion 57).
  *   v0.6.0 — 2026-09-06 — Initial (the living document, stage 5: hooks).
@@ -35,6 +37,7 @@ import { textOf } from './i18n.js';
 import { buildPayload } from './payload.js';
 import { watchOf } from './nodes/trigger.js';
 import { say, fill } from './hooks-words.js';
+import { recipientKey } from './permission.js';
 
 /** How many deliveries one mount remembers. Enough to see what happened, small enough to hold. */
 export const KEPT = 50;
@@ -60,7 +63,9 @@ function truthy(v) {
 /**
  * The delivery runtime for one mounted document.
  * @param {{ doc: any, graph: any, hooks: any, langs?: () => string[],
- *   onDelivery?: (e: any) => void, onChanged?: (ids: string[]) => void }} spec
+ *   onDelivery?: (e: any) => void, onChanged?: (ids: string[]) => void,
+ *   may?: (key: string) => Promise<'yes'|'no'|'asked'> }} spec  `may` answers whether the document may
+ *   tell this recipient in the reader's name; without it nothing is asked
  * @returns {any}
  */
 export function createDeliveries(spec) {
@@ -133,8 +138,24 @@ export function createDeliveries(spec) {
 
   /** Counts up when the account changes: what is under way belongs to the person who has left. */
   let round = 0;
+  /** Per trigger, the newest message that waits for the reader's permission. */
+  const waits = new Map();
 
-  /** Send one message and remember what came back. */
+  /**
+   * Whether this message may go: 'yes', 'no', or 'drop' for one that nobody waits for any more. The
+   * reader may answer minutes later, and then the newest message goes and the ones before it do not.
+   */
+  async function permitted(id, target, mine) {
+    if (!spec.may) return 'yes';
+    const at = (waits.get(id) || 0) + 1;
+    waits.set(id, at);
+    const answer = await spec.may(recipientKey(target));
+    if (destroyed || mine !== round) return 'drop';
+    if (answer === 'asked' && waits.get(id) !== at) return 'drop';
+    return answer === 'no' ? 'no' : 'yes';
+  }
+
+  /** Send one message and remember what came back. Null when it was not sent and is no news. */
   async function deliver(id, node, transition, isTest) {
     const mine = round;
     const at = new Date().toISOString();
@@ -143,7 +164,12 @@ export function createDeliveries(spec) {
       transition: transition, at: at, test: !!isTest,
     });
     const target = node.target || {};
-    const answer = String(target.kind) === 'agent'
+    // A test send is the reader's own press in the gear's dialog, which shows the recipient.
+    const go = isTest ? 'yes' : await permitted(id, target, mine);
+    if (go === 'drop') return null;
+    const answer = go === 'no'
+      ? { refusal: { code: 'NOT_ALLOWED', message: say('refusal.NOT_ALLOWED', langs()) } }
+      : String(target.kind) === 'agent'
       ? await hooks.task({
         agent: String(target.agent || ''),
         title: taskTitle(transition),
@@ -205,7 +231,8 @@ export function createDeliveries(spec) {
         }
         const transition = transitionFor(entry, transitions);
         if (!transition) continue;
-        out.push(await deliver(entry.id, entry.node, transition, false));
+        const event = await deliver(entry.id, entry.node, transition, false);
+        if (event) out.push(event);
       }
       return out;
     },

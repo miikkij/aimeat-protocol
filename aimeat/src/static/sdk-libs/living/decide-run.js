@@ -36,6 +36,8 @@
  *   judge.prime();
  *   judge.after(graph.set('message', text));
  * @version-history
+ *   v0.9.0 — 2026-12-25 — A document that is not the reader's own asks them before it uses their decision
+ *     model, and a review that the node refuses is said on the row (security review portion 57, decisions).
  *   v0.8.2 — 2026-12-25 — A person's choice that the machine refuses is recorded and shown as "stayed", as
  *     the model's is; forget() drops what was asked for the account before (security review portion 57).
  *   v0.8.1 — 2026-12-23 — A review the node refuses is said in the console (security review portion 42).
@@ -52,6 +54,7 @@ const LOG_SIZE = 50;
  * @param {{ doc: any, graph: any, langs?: () => string[], decide?: () => any, appId?: string,
  *   onResult?: (out: { changed: string[], transitions?: any[] }) => void,
  *   onDecision?: (entry: any) => void,
+ *   may?: (press: boolean) => Promise<'yes'|'no'|'asked'>,
  *   timers?: { set: (fn: () => void, ms: number) => any, clear: (h: any) => void },
  *   now?: () => number }} spec
  */
@@ -179,6 +182,13 @@ export function createDecisions(spec) {
       const why = typeof lib.unavailableReason === 'function' ? lib.unavailableReason() : null;
       return settle(id, { status: 'unavailable', reason: String(why || sayDecide('unavailable', langs())) }, null, 'unavailable');
     }
+
+    // Asked only when there is a model to ask. A person's own press asks again after "Not now".
+    if (spec.may && (await spec.may(!!force)) === 'no') {
+      if (stale()) return null;
+      return settle(id, { status: 'unavailable', reason: sayDecide('notAllowed', langs()) }, null, 'unavailable');
+    }
+    if (stale()) return null;
 
     const questions = questionsOf(node);
     const m = machineOf(node);
@@ -323,6 +333,12 @@ export function createDecisions(spec) {
           // The move stands, and the document's own log below names the person. Whoever asked for a decision
           // does not review it (OWN_DECISION): the owner reviews it on the node's page, at settingsUrl().
           console.warn('[aimeat-living] the review was not recorded on the decision:', decision, (e && (e.code || e.message)) || e);
+          // The row says so, unless a newer decision or another person is there by now.
+          const held = results.get(id);
+          if (destroyed || !held || String(held.decision || '') !== decision) return;
+          const told = Object.assign({}, held, { review: 'refused' });
+          results.set(id, told);
+          report(id, graph.set(id, told));
         });
     }
     remember({

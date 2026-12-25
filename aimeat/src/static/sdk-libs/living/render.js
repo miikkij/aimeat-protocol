@@ -35,6 +35,8 @@
  * @structure controlRow · textView · machineView · valueRow · triggerRow · statesOf · renderNodeInto
  * @usage  import { renderNodeInto } from './render.js';
  * @version-history
+ *   v0.9.0 — 2026-12-25 — A trigger the reader has not allowed says so and has a button that asks again
+ *     (security review portion 57, decisions).
  *   v0.8.0 — 2026-09-19 — A decide node is drawn (render-decide.js): its state, its answers, what it
  *     gates, and the person's buttons when the model was not sure enough. A control of kind `area`
  *     is the kit's textarea, for a message of several lines.
@@ -70,6 +72,7 @@ import { formatNumber, formatParts } from './format.js';
 import { textOf } from './i18n.js';
 import { gearButton } from './gear.js';
 import { decideRow } from './render-decide.js';
+import { say } from './hooks-words.js';
 
 let seq = 0;
 function uid() { seq += 1; return 'ak-living-' + seq; }
@@ -353,17 +356,23 @@ export function valueRow(host, spec) {
  * whether it is on, and when it last spoke. A guest sees the same row with the words that say why
  * it will not fire, rather than a control that silently does nothing.
  * @param {HTMLElement} host
- * @param {{ id: string, label?: string, node: any, at?: string, reason?: string }} spec
+ * @param {{ id: string, label?: string, node: any, at?: string, reason?: string,
+ *   refused?: () => boolean, onAllow?: () => void, langs?: () => string[] }} spec
  */
 export function triggerRow(host, spec) {
   const labelEl = el('span', { class: 'ak-living__note-label', text: spec.label || spec.id });
   const whereEl = el('code', { class: 'ak-living__trigger-target' });
   const whenEl = el('span', { class: 'ak-living__trigger-at' });
   const reasonEl = el('p', { class: 'ak-living__trigger-reason', hidden: true });
+  const allowEl = el('button', {
+    type: 'button', class: 'ak-btn ak-btn--outline ak-living__allow', hidden: true,
+    on: { click: function () { if (spec.onAllow) spec.onAllow(); } },
+  });
   const root = el('div', { class: 'ak-living__trigger', 'data-living-node': spec.id }, [
     labelEl,
     el('span', { class: 'ak-living__trigger-row' }, [whereEl, whenEl]),
     reasonEl,
+    allowEl,
   ]);
   host.appendChild(root);
 
@@ -379,6 +388,8 @@ export function triggerRow(host, spec) {
     const words = String(reason || '');
     reasonEl.textContent = words;
     reasonEl.hidden = !words;
+    allowEl.hidden = !(spec.refused && spec.refused());
+    allowEl.textContent = say('ask.again', spec.langs ? spec.langs() : []);
     root.setAttribute('data-living-on', (def.enabled !== false && !words) ? 'yes' : 'no');
   }
   update(spec.at, spec.reason, spec.node);
@@ -413,7 +424,8 @@ export function statesOf(def) {
  * @param {{ id: string, node: any, graph: any, langs?: () => string[],
  *   set: (id: string, v: any) => void,
  *   gear?: ((id: string, way: 'in'|'out') => void)|null,
- *   reason?: () => string, resolve?: (id: string, choice: string) => void }} spec
+ *   reason?: (id: string) => string, resolve?: (id: string, choice: string) => void,
+ *   permission?: { refused: (id: string) => boolean, ask: (id: string) => void }, reviewUrl?: () => string }} spec
  * @returns {{ el: HTMLElement, update: (...args: any[]) => void, relabel: () => void, kind: string }|null}
  */
 export function renderNodeInto(host, spec) {
@@ -486,9 +498,11 @@ export function renderNodeInto(host, spec) {
     };
   }
   if (node.type === 'trigger') {
-    const reason = function () { return spec.reason ? spec.reason() : ''; };
+    const reason = function () { return spec.reason ? spec.reason(spec.id) : ''; };
     const view = triggerRow(host, {
-      id: spec.id, label: label(), node: node, at: String(value || ''), reason: reason(),
+      id: spec.id, label: label(), node: node, at: String(value || ''), reason: reason(), langs: langs,
+      refused: function () { return !!(spec.permission && spec.permission.refused(spec.id)); },
+      onAllow: function () { if (spec.permission) spec.permission.ask(spec.id); },
     });
     geared(view, 'out');
     return {
@@ -501,6 +515,7 @@ export function renderNodeInto(host, spec) {
   if (node.type === 'decide') {
     const view = decideRow(host, {
       id: spec.id, node: node, graph: graph, label: label, langs: langs, resolve: spec.resolve,
+      permission: spec.permission, reviewUrl: spec.reviewUrl,
     });
     return { el: view.el, update: view.update, relabel: view.relabel, kind: 'decide' };
   }

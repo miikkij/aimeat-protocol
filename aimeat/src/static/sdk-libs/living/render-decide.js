@@ -17,6 +17,8 @@
  * @structure decideRow(host, spec) → { el, update, relabel }
  * @usage  import { decideRow } from './render-decide.js';
  * @version-history
+ *   v0.9.0 — 2026-12-25 — A line and a link when the node did not record the person's answer, and a button
+ *     that asks for the permission again after "Not now" (security review portion 57, decisions).
  *   v0.8.2 — 2026-10-01 — The removed sentence and the two-decimal number moved to
  *     decide/removed-line.js unchanged, so the Atelier kit's decision block says the same sentence
  *     from the same code. The row's output is the same.
@@ -31,7 +33,8 @@ import { removedLine, twoDecimals as num } from '../decide/removed-line.js';
 /**
  * @param {HTMLElement} host
  * @param {{ id: string, node: any, graph: any, label: () => string, langs: () => string[],
- *   resolve?: (id: string, choice: string) => void }} spec
+ *   resolve?: (id: string, choice: string) => void, reviewUrl?: () => string,
+ *   permission?: { refused: (id: string) => boolean, ask: (id: string) => void } }} spec
  */
 export function decideRow(host, spec) {
   const node = spec.node || {};
@@ -42,10 +45,15 @@ export function decideRow(host, spec) {
   const reasonEl = el('p', { class: 'ak-living__decide-reason', hidden: true });
   const answersEl = el('dl', { class: 'ak-living__decide-answers' });
   const personEl = el('div', { class: 'ak-living__decide-person', hidden: true });
+  const reviewEl = el('p', { class: 'ak-living__decide-reason', 'data-living-review': '', hidden: true });
+  const allowEl = el('button', {
+    type: 'button', class: 'ak-btn ak-btn--outline ak-living__allow', hidden: true,
+    on: { click: function () { if (spec.permission) spec.permission.ask(spec.id); } },
+  });
   const removedEl = el('p', { class: 'ak-living__decide-removed', hidden: true });
   const gatesEl = el('p', { class: 'ak-living__decide-gates' });
   const root = el('div', { class: 'ak-living__decide', 'data-living-node': spec.id }, [
-    labelEl, statusEl, reasonEl, answersEl, removedEl, personEl, gatesEl,
+    labelEl, statusEl, reasonEl, allowEl, answersEl, removedEl, personEl, reviewEl, gatesEl,
   ]);
   host.appendChild(root);
 
@@ -57,6 +65,18 @@ export function decideRow(host, spec) {
     const reason = String(f.reason || '');
     reasonEl.textContent = reason;
     reasonEl.hidden = !reason;
+    allowEl.hidden = !(spec.permission && spec.permission.refused(spec.id));
+    allowEl.textContent = sayDecide('allow', langs());
+
+    // THE CHOICE COUNTED, AND THE REVIEW DID NOT. The node refuses a review by the app that asked for the
+    // decision itself, so the decision still waits for the owner on their own page.
+    clear(reviewEl);
+    reviewEl.hidden = String(f.review || '') !== 'refused';
+    if (!reviewEl.hidden) {
+      reviewEl.appendChild(el('span', { text: sayDecide('reviewRefused', langs()) + ' ' }));
+      const href = spec.reviewUrl ? String(spec.reviewUrl() || '') : '';
+      if (href) reviewEl.appendChild(el('a', { href: href, target: '_blank', rel: 'noopener', text: sayDecide('reviewOpen', langs()) }));
+    }
 
     clear(answersEl);
     for (const q of Object.keys(node.questions || {})) {
