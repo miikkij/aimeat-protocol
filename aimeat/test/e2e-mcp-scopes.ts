@@ -5,6 +5,7 @@
  *   the words no wildcard carries, which is the half this file used to leave out.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-scopes
  * @version-history
+ *   2026-12-25 — The second operator comes from the role grant, as on a node whose setup route is closed.
  *   2026-12-15 — Rule 2b: the capability create and update reach tests read the stored rows back, the
  *     refused create and update shown to have stored nothing.
  *   2026-11-15 — Audit L079: the owner holds x first, and the refused MCP write leaves the owner's x unchanged.
@@ -76,7 +77,7 @@ async function json(path: string, opts: RequestInit = {}) {
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
-import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { registerOwner, ownerSignIn, grantOperator } from './helpers/owner-login.js';
 import { TOOL_SCOPES } from '../src/tool-catalog/scopes.js';
 import { SCOPES_OUTSIDE_WILDCARD } from '../src/utils/scope-coverage.js';
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from '../src/tool-catalog/definitions.js';
@@ -341,7 +342,6 @@ await test('An agent granted the exact word DOES see the tool it names', async (
 // node, and sat outside the scope table, so every agent an operator connected was offered all of
 // them. The operator here comes through the admin-password door, which always grants the role, so
 // the arms below do not depend on which owner registered first.
-const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const opName = `scopeop${Date.now()}`;
 let opToken = '';
 let opReader: { gaii: string; key: string } = { gaii: '', key: '' };
@@ -350,13 +350,8 @@ let opAdmin: { gaii: string; key: string } = { gaii: '', key: '' };
 const OPERATOR_TOOLS = CLI_FALLBACK_TOOL_DEFINITIONS.filter(d => d.caller === 'operator').map(d => d.name);
 
 await test("Setup: an operator, an agent holding memory:read only, and one holding operator:admin", async () => {
-    const reg = await json('/v1/admin/setup/register', {
-        method: 'POST', headers: { 'X-Admin-Password': ADMIN_PW }, body: JSON.stringify({ name: opName, password: OWNER_PASSWORD }),
-    });
-    assert(reg.status === 200 && reg.body.owner?.roles?.includes('operator'),
-        `operator ${reg.status}: ${JSON.stringify(reg.body).slice(0, 200)}`);
-    const tk = await ownerSignIn(BASE, opName);
-    opToken = tk.body.data.token;
+    // The suite's first owner is the node's operator and grants the role to a second one.
+    opToken = (await grantOperator(BASE, ownerToken, opName)).token;
     const mk = async (name: string, scopes: string[]) => {
         const r = await json('/v1/agents', {
             method: 'POST',

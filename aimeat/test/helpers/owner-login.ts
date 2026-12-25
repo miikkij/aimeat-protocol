@@ -21,13 +21,14 @@
  *   A guard keeps it this way: test/unit/no-owner-key-sign-in.test.ts refuses a test file that sends
  *   an owner signature to POST /v1/auth/token, except the files named there, which test the
  *   owner-key sign-in itself.
- * @structure OWNER_PASSWORD · OwnerAnswer · ownerSignIn · ownerToken · tokenRoles · RegisteredOwner · setupOperator · registerOwner
+ * @structure OWNER_PASSWORD · OwnerAnswer · ownerSignIn · ownerToken · tokenRoles · RegisteredOwner · setupOperator · registerOwner · grantOperator
  * @usage
  *   import { registerOwner, ownerSignIn, ownerToken, OWNER_PASSWORD } from './helpers/owner-login.js';
  *   const alice = await registerOwner(BASE, `alice${Date.now()}`);      // { name, ghii, token, privateKey, ... }
  *   const tok = await ownerSignIn(BASE, name, 'TheSuitesOwnPw1');        // { status, body } like json()
  *   const token = await ownerToken(BASE, name);                          // the token, or a throw naming why
  * @version-history
+ *   v1.3.0 — 2026-12-25 — grantOperator: a later operator by the role grant, as on a node whose setup route is closed.
  *   v1.2.0 — 2026-11-03 — setupOperator takes an optional setupCode: from 2026-11-02 the admin setup
  *     route asks the first operator of a node with a public base URL for the one-time code.
  *   v1.1.0 — 2026-10-23 — setupOperator: an operator from POST /v1/admin/setup/register with a password,
@@ -203,4 +204,29 @@ export async function registerOwner(
         roles: data.owner.roles ?? [],
         registration,
     };
+}
+
+/**
+ * Make a LATER operator, the way a shipped node does once POST /v1/admin/setup/register is closed
+ * (410 SETUP_CLOSED): an ordinary account (POST /v1/ghii), then an operator already on the node
+ * grants it the role (POST /v1/admin/roles/grant). Signs in again after the grant, so the token
+ * carries the role. Throws when a step is refused or the new token has no operator role.
+ */
+export async function grantOperator(
+    base: string,
+    operatorToken: string,
+    username: string,
+    opts: { password?: string; displayName?: string } = {},
+): Promise<RegisteredOwner> {
+    const made = await registerOwner(base, username, opts);
+    const res = await fetch(`${base}/v1/admin/roles/grant`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${operatorToken}` },
+        body: JSON.stringify({ owner: made.name, role: 'operator' }),
+    });
+    if (res.status !== 200) throw new Error(`grant operator ${username}: ${res.status} ${(await res.text()).slice(0, 300)}`);
+    const token = await ownerToken(base, made.name, made.password);
+    const roles = tokenRoles(token);
+    if (!roles.includes('operator')) throw new Error(`grant operator ${username}: the new session has the roles ${JSON.stringify(roles)}`);
+    return { ...made, token, roles };
 }

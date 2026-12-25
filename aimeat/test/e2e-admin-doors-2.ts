@@ -8,7 +8,8 @@
  *   src/routes/knowledge/admin.ts (import, delete, review). Split from e2e-admin-doors.ts for the
  *   800-line rule; the two share no state and each stands up its own operator.
  * @structure
- *   - Setup: an operator through /v1/admin/setup/register, a plain owner, an agent of the operator
+ *   - Setup: the first operator through /v1/admin/setup/register, a plain owner, an agent of the
+ *     operator; every later operator gets the role from POST /v1/admin/roles/grant
  *   - Section C: admin-monitoring — reads, restore, roles, advisories, earnings, join refusals
  *   - Section D: admin.ts — the admin-password doors, seed-examples, translations, enable
  *   - Section E: knowledge/admin — import, delete, the five review actions
@@ -18,6 +19,8 @@
  * @version-history
  *   2026-12-25 — What setup/token's 410 says is held by e2e-admin-setup-closed alone; the two seed-examples
  *     sign-in tests expect 200, where they took every answer but UNAUTHORIZED.
+ *   v1.4.0 — 2026-12-25 — Runs with the setup route closed, as production does: later operators come from
+ *     the role grant, and the open route's own 400 and 409 answers moved to e2e-setup-code.
  *   v1.3.0 — 2026-10-23 — POST /v1/admin/setup/token answers 410 OWNER_KEY_LOGIN_OFF after the admin
  *     password check, and POST /v1/admin/setup/register refuses a registration without a password
  *     (secaudit2026oct22; Jouni, 2026-10-23).
@@ -29,7 +32,7 @@
  */
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
-import { registerOwner, ownerToken, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { registerOwner, ownerToken, ownerSignIn, tokenRoles, grantOperator, OWNER_PASSWORD } from './helpers/owner-login.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -77,7 +80,7 @@ async function signMsg(privateKeyB64: string, message: string): Promise<string> 
  *
  * /v1/admin/setup/auth, /register and /token share ONE limiter: five requests per sixty seconds,
  * keyed by the caller's `sub` when the request carries a token and by IP when it does not
- * (middleware/rate-limit.ts). This suite makes about twenty of them, so each call says whose bucket
+ * (middleware/rate-limit.ts). This suite makes more than five of them, so each call says whose bucket
  * it spends from. The token is not what these doors authenticate with — the admin password is — so
  * passing one changes nothing but the bucket. Pass '' for the anonymous (per-IP) bucket.
  */
@@ -88,16 +91,15 @@ function pwHeaders(bucketToken: string, password = ADMIN_PW): Record<string, str
     };
 }
 
-/** Register an operator through the admin-password door and return its private key. */
-async function registerOperator(name: string, bucketToken = ''): Promise<string> {
+/** Register the node's first operator through the admin-password door, which closes after it. */
+async function registerFirstOperator(name: string): Promise<void> {
     const { status, body } = await json('/v1/admin/setup/register', {
         method: 'POST',
-        headers: pwHeaders(bucketToken),
+        headers: pwHeaders(''),
         body: JSON.stringify({ name, password: OWNER_PASSWORD }),
     });
     assert(status === 200, `register ${name}: ${status} ${JSON.stringify(body)}`);
     assert(body.owner?.roles?.includes('operator'), `${name} has no operator role`);
-    return body.private_key as string;
 }
 
 // ─── State ───
@@ -127,7 +129,7 @@ console.log('\n=== AIMEAT Admin Doors E2E, part 2 (monitoring + setup + knowledg
 console.log('Setup');
 
 await test('An operator, a plain owner and an agent', async () => {
-    await registerOperator(operatorName);
+    await registerFirstOperator(operatorName);
     operatorToken = await ownerToken(BASE, operatorName);
 
     const plainOwner = await registerOwner(BASE, plainName);
@@ -303,8 +305,7 @@ await test('POST /v1/admin/roles/grant promotes an owner, and the roster says so
 let staleOperatorToken = '';
 
 await test('POST /v1/admin/roles/revoke takes it back off, and the roster says so', async () => {
-    await registerOperator(secondOpName, operatorToken);   // bucket: operator (1/5)
-    staleOperatorToken = await ownerToken(BASE, secondOpName);
+    staleOperatorToken = (await grantOperator(BASE, operatorToken, secondOpName)).token;
 
     const { status, body } = await json('/v1/admin/roles/revoke', op({
         method: 'POST', body: JSON.stringify({ owner: secondOpName, role: 'operator' }),
@@ -549,72 +550,10 @@ await test('GET /v1/admin/setup serves the login page, and the wizard once a ses
     assert(html.includes(NODE_ID), `the node id is substituted into the page`);
 });
 
-await test('POST /v1/admin/setup/register refuses a wrong password, a missing name and a bad name', async () => {
-    // bucket: the agent (1..4 of 5)
-    const wrongPw = await json('/v1/admin/setup/register', {
-        method: 'POST', headers: pwHeaders(agentToken, 'not-the-password'),
-        body: JSON.stringify({ name: `never${stamp}` }),
-    });
-    assert(wrongPw.status === 401, `wrong password → expected 401, got ${wrongPw.status}`);
-
-    const noName = await json('/v1/admin/setup/register', {
-        method: 'POST', headers: pwHeaders(agentToken), body: JSON.stringify({}),
-    });
-    assert(noName.status === 400, `no name → expected 400, got ${noName.status}`);
-
-    const badName = await json('/v1/admin/setup/register', {
-        method: 'POST', headers: pwHeaders(agentToken), body: JSON.stringify({ name: 'NO' }),
-    });
-    assert(badName.status === 400 && badName.body.code === 'INVALID_NAME', `a name outside the shape → expected 400, got ${badName.status}`);
-
-    const taken = await json('/v1/admin/setup/register', {
-        method: 'POST', headers: pwHeaders(agentToken), body: JSON.stringify({ name: operatorName }),
-    });
-    assert(taken.status === 409 && taken.body.code === 'NAME_TAKEN', `an existing name → expected 409, got ${taken.status}`);
-
-    // secaudit2026oct22: the password is required, because the account-key sign-in is gone from
-    // 4.0.0 and an account made here without one had no way to sign in.
-    const noPassword = await json('/v1/admin/setup/register', {
-        method: 'POST', headers: pwHeaders(agentToken), body: JSON.stringify({ name: `nopw${stamp}` }),
-    });
-    assert(noPassword.status === 400 && String(noPassword.body.error ?? '').includes('password'),
-        `no password → expected 400 naming the password, got ${noPassword.status} ${JSON.stringify(noPassword.body)}`);
-
-    const owners = await json('/v1/admin/owners', op());
-    assert(!(owners.body.data.owners as any[]).some(o => o.name === `never${stamp}` || o.name === `nopw${stamp}`),
-        'the refused registration created an account');
-});
-
-await test('POST /v1/admin/setup/register with a weak password → 400, and nothing is written', async () => {
-    // Asserted as a hole first, 2026-09-08: admin.ts created the owner record BEFORE it validated
-    // the password, so this 400 left a half-made account behind with the name taken. "Refuse before
-    // you write." Fixed in admin.ts v1.5.0: the strength check comes first, and a second attempt
-    // with a strong password succeeds under the same name.
-    const weakName = `door2weak${stamp}`;
-    const { status, body } = await json('/v1/admin/setup/register', {   // bucket: operator (2/5)
-        method: 'POST', headers: pwHeaders(operatorToken),
-        body: JSON.stringify({ name: weakName, password: 'short' }),
-    });
-    assert(status === 400 && body.code === 'WEAK_PASSWORD', `expected 400, got ${status}: ${JSON.stringify(body)}`);
-
-    const owners = await json('/v1/admin/owners', op());
-    assert(!(owners.body.data.owners as any[]).some(o => o.name === weakName),
-        'a refused registration leaves no owner behind');
-
-    const again = await json('/v1/admin/setup/register', {              // bucket: operator (3/5)
-        method: 'POST', headers: pwHeaders(operatorToken),
-        body: JSON.stringify({ name: weakName, password: 'AlsoStrong123' }),
-    });
-    assert(again.status === 200 && again.body.owner?.name === weakName,
-        `and the name is still free: expected the registration to succeed, got ${again.status}: ${JSON.stringify(again.body)}`);
-    const listed = await json('/v1/admin/owners', op());
-    assert((listed.body.data.owners as any[]).some(o => o.name === weakName), 'the second registration made the account');
-});
-
 // secaudit2026oct22: the account-key sign-in is gone from this route too. e2e-admin-setup-closed holds
 // what the 410 says and that the password signs the operator in; here, what the route asks first.
 await test('POST /v1/admin/setup/token: a wrong admin password is 401, and a session cookie in its place gets as far as the 410', async () => {
-    const key = await registerOperator(`door2tok${stamp}`, plainToken);       // bucket: plain (1/5)
+    const key = (await grantOperator(BASE, operatorToken, `door2tok${stamp}`)).privateKey;
     const signIn = JSON.stringify({ owner: `door2tok${stamp}`, private_key: key });
 
     // bucket: the revoked second operator (1 of 5): a valid token, which serves only to give this

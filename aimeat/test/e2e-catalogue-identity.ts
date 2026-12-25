@@ -13,6 +13,7 @@
  *   person activates over REST publishes its actions under the same GHII.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=catalogue-identity
  * @version-history
+ *   2026-12-25 — The second operator comes from the role grant, as on a node whose setup route is closed.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the rejected work is read back as cancelled.
  *   v1.4.1 — 2026-10-12 — The service and the action are published with their pacing amount as
@@ -32,13 +33,12 @@
  */
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
-import { registerOwner as registerWithPassword, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { registerOwner as registerWithPassword, grantOperator } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 
 let passed = 0, failed = 0;
 async function test(name: string, fn: () => Promise<void>) {
@@ -298,13 +298,8 @@ await test("An agent activates its person's cortex and the person deactivates it
 
 await test("An operator deactivates another owner's cortex: none of its actions stays published", async () => {
     opName = `catop${ts}`;
-    const reg = await json('/v1/admin/setup/register', {
-        method: 'POST', headers: { 'X-Admin-Password': ADMIN_PW }, body: JSON.stringify({ name: opName, password: OWNER_PASSWORD }),
-    });
-    assert(reg.status === 200 && reg.body.ok === true, `setup/register: ${reg.status} ${JSON.stringify(reg.body)}`);
-    const tok = await ownerSignIn(BASE, opName);
-    assert(tok.body.ok === true, `operator token: ${JSON.stringify(tok.body?.error)}`);
-    opTok = tok.body.data.token as string;
+    // Owner A, the node's first owner, is its operator and grants the role to a second one.
+    opTok = (await grantOperator(BASE, aTok, opName)).token;
 
     const name = `catcortexop${ts}`;
     const actionId = `cortex-${name}-proofread`;

@@ -32,13 +32,16 @@
  *
  *   On a public node whose first operator is made with the admin password (POST /v1/admin/setup/register):
  *   the password alone is refused (SETUP_CODE_REQUIRED) and creates nothing, a wrong code is refused,
- *   the password with the code makes the operator, and the route then answers 410.
+ *   the password with the code makes the operator, and the route then answers 410. While the route is
+ *   open it refuses a wrong password, a missing or malformed name, a missing or weak password and (on
+ *   the node with an owner but no operator) a taken name, writes nothing and leaves the code unspent.
  *
  *   It runs its own six nodes, on the run's backend (test/helpers/own-node-db.ts), on ports 28533
  *   (public, setup), 28538 (public, admin-password setup), 28535 (public, registration), 28536 (public,
  *   no operator), 28534 (loopback) and 28537 (loopback, tunnel on, no operator).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-setup-code
  * @version-history
+ *   2026-12-25 -- The open admin setup route's own 400, 401 and 409 answers, moved from e2e-admin-doors-2.
  *   2026-12-15 -- Rule 2b: after the proxied registration and setup are refused, the node still
  *     needs its setup (GET /v1/setup/status).
  *   2026-11-02 -- A node on 28538: POST /v1/admin/setup/register asks for the setup code (Jouni, 2026-11-02).
@@ -65,6 +68,7 @@ import { fileURLToPath } from 'node:url';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
+import { assert, expectRefusal, finish, test } from './helpers/harness.js';
 import { tokenRoles } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { TunnelClient } from './helpers/tunnel-harness.js';
@@ -81,12 +85,6 @@ const STAMP = Date.now().toString(36).slice(-6);
 // A fixed digit: STAMP is base36 and is sometimes letters only, and the password rule asks for a number.
 const PASSWORD = `Setup-Code-${STAMP}-Pw7!`;
 
-let passed = 0;
-let failed = 0;
-async function test(name: string, fn: () => Promise<void>): Promise<void> {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); } catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 const short = (v: unknown): string => String(JSON.stringify(v)).slice(0, 300);
 
 interface OwnNode { base: string; child: ChildProcess | null; log: string }
@@ -208,7 +206,8 @@ try {
     console.log('\nA node with a public base URL, its first operator made with the admin password');
     // POST /v1/admin/setup/register asked only for the admin password, so whoever held it before the
     // operator existed took the role without the code (IT adoption review; Jouni, 2026-11-02).
-    adm = await startNode(ADMIN_REGISTER_PORT, 'https://adminsetup.example', { AIMEAT_SECURITY_PROFILE: 'public', AIMEAT_LOG_LEVEL: 'warn' });
+    // The three admin-password routes share five requests a minute per address; this node takes ten.
+    adm = await startNode(ADMIN_REGISTER_PORT, 'https://adminsetup.example', { AIMEAT_SECURITY_PROFILE: 'public', AIMEAT_LOG_LEVEL: 'warn', AIMEAT_ADMIN_AUTH_RATE_LIMIT_MAX: '20' });
     const anode = adm;
     const acode = /Setup code: ([0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4})/.exec(anode.log)?.[1] ?? '';
     const adminRegister = (name: string, setupCode?: string) => json(anode, '/v1/admin/setup/register', {
@@ -232,7 +231,32 @@ try {
         assert(r.status === 403 && r.body.error?.code === 'SETUP_CODE_INVALID', `expected SETUP_CODE_INVALID, got ${r.status} ${short(r.body)}`);
     });
 
-    await test('the admin password with the code makes the first operator, and the route then closes', async () => {
+    const adminRegisterRaw = (body: Record<string, unknown>, password = `Setup-Admin-${STAMP}-Pw!`) => json(anode, '/v1/admin/setup/register', {
+        method: 'POST', headers: { 'X-Admin-Password': password }, body: JSON.stringify(body),
+    });
+
+    await test('the open route refuses a wrong admin password, a missing name, a malformed name and a missing password, and creates nothing', async () => {
+        const wrongPw = await adminRegisterRaw({ name: `never${STAMP}`, password: PASSWORD, setupCode: acode }, 'not-the-password');
+        assert(wrongPw.status === 401, `wrong admin password: expected 401, got ${wrongPw.status} ${short(wrongPw.body)}`);
+        const noName = await adminRegisterRaw({ password: PASSWORD, setupCode: acode });
+        assert(noName.status === 400 && noName.body.error === 'name is required', `no name: expected 400, got ${noName.status} ${short(noName.body)}`);
+        expectRefusal(await adminRegisterRaw({ name: 'NO', password: PASSWORD, setupCode: acode }), 400, 'INVALID_NAME');
+        // The account-key sign-in is gone since 4.0.0, so an account without a password could not sign in.
+        const noPassword = await adminRegisterRaw({ name: `nopw${STAMP}`, setupCode: acode });
+        assert(noPassword.status === 400 && String(noPassword.body.error ?? '').includes('password'), `no password: expected 400 naming it, got ${noPassword.status} ${short(noPassword.body)}`);
+        const s = await json(anode, '/v1/setup/status');
+        assert(s.body.data.needsSetup === true, 'a refused registration created an owner');
+    });
+
+    // The owner row was once written before the password was judged, so a weak password left the name
+    // taken. The next test registers the same name with the same code.
+    await test('a weak password is refused, and nothing is written', async () => {
+        expectRefusal(await adminRegisterRaw({ name: `admfirst${STAMP}`, password: 'short', setupCode: acode }), 400, 'WEAK_PASSWORD');
+        const s = await json(anode, '/v1/setup/status');
+        assert(s.body.data.needsSetup === true, 'the refused registration left an owner behind');
+    });
+
+    await test('the admin password with the code makes the first operator under the name the weak password left free, and the route then closes', async () => {
         const r = await adminRegister(`admfirst${STAMP}`, acode);
         assert(r.status === 200 && r.body.ok === true, `expected 200, got ${r.status} ${short(r.body)}`);
         assert(r.body.owner.roles.includes('operator'), `roles: ${short(r.body.owner.roles)}`);
@@ -328,6 +352,15 @@ try {
         assert(/no operator/.test(nnode.log), 'the line does not say the node has no operator');
     });
 
+    await test('the open admin setup route refuses a name that is taken (409 NAME_TAKEN)', async () => {
+        const r = await json(nnode, '/v1/admin/setup/register', {
+            method: 'POST', headers: { 'X-Admin-Password': `Setup-Admin-${STAMP}-Pw!` },
+            body: JSON.stringify({ name: synced, password: `Other-${PASSWORD}`, setupCode: ncode }),
+        });
+        expectRefusal(r, 409, 'NAME_TAKEN');
+    });
+
+    // With the password it had: the refused registration above took over nothing.
     await test('the synced owner signs in without the code and stays a plain owner', async () => {
         const r = await json(nnode, '/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: synced, password: PASSWORD }) });
         assert(r.status === 200, `sign-in ${r.status} ${short(r.body)}`);
@@ -485,5 +518,4 @@ try {
     if (!HAD_ENV && existsSync(PACKAGE_ENV)) unlinkSync(PACKAGE_ENV);
 }
 
-console.log(`\nSetup code E2E: ${passed} passed, ${failed} failed (${passed + failed} total)`);
-if (failed > 0 || passed === 0) process.exit(1);
+finish();

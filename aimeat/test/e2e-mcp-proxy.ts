@@ -36,6 +36,7 @@
  * @version-history
  *   2026-12-25 — A one-hop chain is held to the public tool catalogue, where every answer but 508 passed.
  *   2026-12-25 — Rule 2b: the detached server is absent from the owner's list.
+ *   2026-12-25 — The second operator comes from the role grant, as on a node whose setup route is closed.
  *   2026-12-24 — Security review, item 50.5a: an agent holding operator:admin sets every value of
  *     mcp.capability_use_approval and removes a saved value; both were asserted PERSON_REQUIRED.
  *   2026-12-15 — Rule 2b: the refused personal PATCH of the house server is read back on the operator's
@@ -125,7 +126,7 @@ import { z } from 'zod';
 import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { McpServer } from '@modelcontextprotocol/server';
 import { BROWSER_START, roundCookie, readRoundRow, readRawRow } from './helpers/oauth-round.js';
-import { ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { grantOperator, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { mcpRpc, openSession, type McpSession } from './helpers/mcp-session.js';
 import { expectRefusal } from './helpers/harness.js';
 
@@ -212,9 +213,9 @@ async function agentTokenFor(gaii: string, privKey: string): Promise<string> {
 }
 
 /**
- * An ORDINARY owner, registered through the public door. The two owners phase 0 makes come from the
- * admin setup door, which makes every account it creates an operator, and a fence proven against an
- * operator says nothing about everybody else.
+ * An ORDINARY owner, registered through the public door. The two owners phase 0 makes are both
+ * operators, the first from the admin setup door and the second by the role grant, and a fence proven
+ * against an operator says nothing about everybody else.
  */
 async function plainOwner(prefix: string): Promise<{ name: string; token: string }> {
   const name = `${prefix}${Date.now().toString(36).slice(-6)}`;
@@ -508,14 +509,8 @@ await test('register an agent of that owner, holding mcp:read and mcp:use but NO
   agentToken = await agentTokenFor(agentGaii, body.data.private_key);
 });
 
-await test('register a second owner, for the cross-owner arms', async () => {
-  const { status, body } = await json('/v1/admin/setup/register', {
-    method: 'POST',
-    headers: { 'X-Admin-Password': ADMIN_PW },
-    body: JSON.stringify({ name: strangerName, password: OWNER_PASSWORD }),
-  });
-  assert(status === 200, `status ${status}: ${JSON.stringify(body)}`);
-  strangerToken = await ownerTokenFor(strangerName);
+await test('register a second owner, for the cross-owner arms; the first grants it the operator role', async () => {
+  strangerToken = (await grantOperator(BASE, ownerToken, strangerName)).token;
 });
 
 // ─── Phase 1: attaching ───
