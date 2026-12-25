@@ -196,7 +196,7 @@ import type { PeerInfo } from '../services/federation.js';
 // Every tool group, in one list this file no longer keeps: mcp/register-all.ts.
 import { registerAllServerTools } from './register-all.js';
 import { registerRemoteTools } from './remote-tools.js';
-import { scopeAllowsTool, enforcedScopesForTool } from '../tool-catalog/scopes.js';
+import { scopeAllowsTool, missingScopesForTool } from '../tool-catalog/scopes.js';
 import { withResourceGate } from './resource-gate.js';
 import { toolRegistrar } from './tool-registrar.js';
 import { answerScopeDeniedTools } from './scope-denied-answer.js';
@@ -408,7 +408,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         // Warn-only still refuses a word no wildcard carries, as the tools do (answerScopeDeniedTools
         // below): a resource reads what its read tool reads, so it answers to the same words.
         const resourceAllows = (tool: string) => liveGate(tool)
-            && !enforcedScopesForTool(tool).some((word) => isOutsideWildcard(word) && !scopeIsCovered(scopes, word));
+            && !missingScopesForTool(scopes, tool).some(isOutsideWildcard);
         // A read also counts against its read tool's area rate limit (mcp/area-rate-limit.ts).
         patchable.registerResource = withResourceGate(originalRegisterResource, { allows: resourceAllows, agentGaii: () => agentGaii, storage, roles: authority.roles });
 
@@ -440,7 +440,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         answerScopeDeniedTools(mcp, {
             missingWords: (name) => {
                 if (surfaceTools && !surfaceTools.has(name)) return [];
-                const missing = enforcedScopesForTool(name).filter((word) => !scopeIsCovered(scopes, word));
+                const missing = missingScopesForTool(scopes, name);
                 return enforce ? missing : missing.filter(isOutsideWildcard);
             },
             principal: () => agentGaii,

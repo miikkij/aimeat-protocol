@@ -6,6 +6,8 @@
  *   ToolInputField, AimeatToolDefinition) plus the shared `agentEverywhere` visibility constant.
  *   Consumed by definitions.ts and every extracted definitions/*.ts tool-group module.
  * @version-history
+ *   v1.4.0 — 2026-12-25 — scopeAlternatives: a tool whose actions ask different words is offered to the
+ *     holder of any of them.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   v1.3.0 — 2026-10-13 — scopeEnforcedFrom may name the release per word (ToolScopeEnforcedFrom), so a
  *     tool can defer a word it adds while the word it already had stays enforced.
@@ -83,6 +85,12 @@ export interface AimeatToolDefinition {
      * (../scopes.ts TOOL_SCOPES). Absent: the tool needs no word, or is listed in scope-exempt-tools.ts.
      */
     scope?: ToolScope;
+    /**
+     * Words that also offer the tool, each on its own, when its actions ask different words: a tool
+     * that reads on one word and writes on another is offered to the holder of either. The handler
+     * then asks the word of the action it was called with. Read by missingScopesForTool (../scopes.ts).
+     */
+    scopeAlternatives?: readonly string[];
     /**
      * The release from which `scope` decides whether the tool is offered. Before it the tool is offered
      * without the word and a call without it is counted (GET /v1/stats deprecated_use), as its REST twin

@@ -23,9 +23,10 @@
  *   audience; the person's view `in_audience` and `may_turn_off`, and lists an entry outside their
  *   audience only while they still have a line in it. The accounts route lists the audience only.
  * @structure ACCOUNTS_PAGE_DEFAULT · ACCOUNTS_PAGE_MAX · ServiceCaller · AccessRefusal · AccountState ·
- *   stateOf · policyView · operatorServicesView · operatorServiceAccounts
+ *   stateOf · policyView · operatorViewRefusal · operatorServicesView · operatorServiceAccounts
  * @usage const out = await operatorServicesView({ storage, config }, caller);
  * @version-history
+ *   v1.7.0 — 2026-12-25 — operatorViewRefusal: `view=operator` on both reads answers only the operator.
  *   v1.6.1 — 2026-12-23 — `by` and `reason` of the operator's switch are the operators' to read, not the
  *     service's own agent's (security review portion 49, F-4630ab8f2a).
  *   v1.6.0 — 2026-11-27 — The operator's switch is read back: `by` and `reason` per account in state
@@ -43,7 +44,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { askOperator, type OperatorCaller } from '../operator/principal.js';
+import { askOperator, OPERATOR_AGENT_REFUSAL, type OperatorCaller } from '../operator/principal.js';
 import { nodeColleagues } from '../colleagues.js';
 import { parseGaiiLoose, localAccountOf, isForeignPrincipal } from '../../utils/gaii.js';
 import { OPERATOR_ADMIN_SCOPE, OPERATOR_SERVICE_PROVISION_SCOPE } from '../../utils/scope-coverage.js';
@@ -96,6 +97,17 @@ async function isOperatorReader(storage: Storage, caller: ServiceCaller): Promis
 }
 
 const VISITOR: AccessRefusal = { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Operator services are read by the people of this node.' };
+
+/**
+ * The `view` parameter of the two reads. `operator` asks for the operator's own read and is refused to
+ * anyone else, with the answer aimeat_admin_service_access gives on the node MCP; the tool's CLI
+ * handler sends it. Null when the read goes on, also when the caller did not send it.
+ */
+export async function operatorViewRefusal(deps: Deps, caller: ServiceCaller, view: unknown): Promise<AccessRefusal | null> {
+  if (view === undefined) return null;
+  if (view !== 'operator') return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'view is "operator", or left out.' };
+  return await isOperatorReader(deps.storage, caller) ? null : { ok: false, status: 403, code: 'FORBIDDEN', message: OPERATOR_AGENT_REFUSAL };
+}
 
 /** GET /v1/operator-services: the operator's view of every entry, or a person's own state. */
 export async function operatorServicesView(deps: Deps, caller: ServiceCaller) {

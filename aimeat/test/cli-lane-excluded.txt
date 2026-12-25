@@ -11,4 +11,3 @@ e2e-mcp-caller-kind  Holds which tokens the node MCP admits at the handshake, wh
 e2e-mcp-a1d-limits  Holds that the node MCP counts calls by agent; the routes a CLI handler calls count by address, and the test has one.
 e2e-docsign-trust-path  Checks every file over the route and the tool, and here both share the route's 20 checks a minute; e2e-docsign-validation covers the handler.
 e2e-home-welcome  Reads the welcome section that the node MCP tool adds to the handbook; the CLI handler gives the route's handbook, which has none.
-e2e-anonymous-shared-agent-writes  Reads back every step through an anonymous visitor's own node MCP session, which a CLI handler does not hold.

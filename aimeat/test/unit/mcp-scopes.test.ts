@@ -4,6 +4,7 @@
  *   wildcard-matching semantics (exact / domain:* / global *) that decide which tools the
  *   /v1/mcp surface registers per agent (F1), and the role->scope profile bundles.
  * @version-history
+ *   v1.4.0 -- 2026-12-25 -- A tool may name alternative words, each of which offers it (missingScopesForTool).
  *   v1.3.0 -- 2026-10-05 -- A tool may need several words (requiredScopesForTool); the refinery run
  *     needs the four its route asks (secaudit 2026-10, C3).
  *   v1.2.0 -- 2026-09-24 -- Reading a connected mailbox is connections:read-through; connections:use,
@@ -14,7 +15,9 @@
  *   v1.0.0 -- 2026-05-30 -- MCP audit Phase 3 (F1)
  */
 import { describe, it, expect } from 'vitest';
-import { scopeAllowsTool, requiredScopesForTool, scopesForProfile, MCP_SCOPE_PROFILES } from '../../src/tool-catalog/scopes.js';
+import {
+    scopeAllowsTool, requiredScopesForTool, missingScopesForTool, scopesForProfile, MCP_SCOPE_PROFILES, TOOL_SCOPE_ALTERNATIVES,
+} from '../../src/tool-catalog/scopes.js';
 
 /** The one word a single-word tool needs; undefined for an ungated tool, the words joined with + otherwise. */
 const requiredScopeForTool = (tool: string): string | undefined => requiredScopesForTool(tool).join('+') || undefined;
@@ -119,6 +122,35 @@ describe('a tool whose route asks several words asks all of them', () => {
         expect(scopeAllowsTool(['connections:read-through'], 'aimeat_refinery_run')).toBe(false);
         expect(scopeAllowsTool(['connections:read-through', 'ai:use', 'organism:rows', 'memory:write'], 'aimeat_refinery_run')).toBe(true);
         expect(scopeAllowsTool(['connections:read-through', 'ai:*', 'organism:*', 'memory:*'], 'aimeat_refinery_run')).toBe(true);
+    });
+});
+
+// GET /v1/admin/compliance/reports asks compliance:read and POST /v1/admin/compliance/snapshot asks
+// compliance:write: one tool reaches both, so the holder of either word is offered it.
+describe('a tool whose actions ask different words is offered on either', () => {
+    const TOOL = 'aimeat_compliance_snapshot';
+
+    it('either compliance word offers the snapshot tool, and nothing else does', () => {
+        expect(scopeAllowsTool(['compliance:read'], TOOL)).toBe(true);
+        expect(scopeAllowsTool(['compliance:write'], TOOL)).toBe(true);
+        for (const other of [[], ['*'], ['compliance:*'], ['operator:admin'], ['memory:read']]) expect(scopeAllowsTool(other, TOOL)).toBe(false);
+    });
+
+    it('the word to ask the owner for is the tool\'s own, and none is missing when an alternative is held', () => {
+        expect(missingScopesForTool([], TOOL)).toEqual(['compliance:write']);
+        expect(missingScopesForTool(['compliance:read'], TOOL)).toEqual([]);
+    });
+
+    it('a tool without alternatives still needs its word', () => {
+        expect(missingScopesForTool(['compliance:write'], 'aimeat_compliance_register_read')).toEqual(['compliance:read']);
+        expect(missingScopesForTool(['compliance:read'], 'aimeat_compliance_register_write')).toEqual(['compliance:write']);
+    });
+
+    it('an operator\'s tool takes only alternatives no wildcard carries', () => {
+        const operator = new Set(CLI_FALLBACK_TOOL_DEFINITIONS.filter(d => d.caller === 'operator').map(d => d.name));
+        expect(operator.has(TOOL)).toBe(true);
+        const loose = Object.entries(TOOL_SCOPE_ALTERNATIVES).filter(([name, words]) => operator.has(name) && !words.every(w => isOutsideWildcard(w)));
+        expect(loose).toEqual([]);
     });
 });
 

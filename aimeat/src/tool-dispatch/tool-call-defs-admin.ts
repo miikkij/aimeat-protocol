@@ -9,6 +9,8 @@
  * @structure adminCliTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
+ *   2026-12-25 — aimeat_admin_service_access sends view=operator on list and accounts, so it answers the
+ *     operator only, as the node MCP tool does.
  *   2026-12-25 — aimeat_admin_statistics refuses a half-stated or malformed period, as the node MCP tool does.
  *   2026-12-24 — aimeat_admin_federation_join forwards name (tier home) and end (tier home_account).
  *   2026-12-24 — aimeat_admin_federation_support_set (PUT /v1/federation/peers/:nodeId/support; Jouni, 2026-12-24).
@@ -392,13 +394,15 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
     {
         // → GET /v1/operator-services, GET /v1/operator-services/:id/accounts,
         //   PUT /v1/operator-services/:id/accounts/:account
+        // The tool is the operator's, and the two routes also answer a person and a service's own
+        // agent. view=operator makes the route refuse them, as the node MCP tool does.
         name: 'aimeat_admin_service_access',
         handler: ({ client }, input) => {
             const action = optionalString(input, 'action') ?? 'list';
-            if (action === 'list') return client.get('/v1/operator-services');
+            if (action === 'list') return client.get('/v1/operator-services?view=operator');
             if (action === 'accounts') {
                 return client.get(`/v1/operator-services/${encodeURIComponent(requiredString(input, 'service'))}/accounts${query({
-                    limit: optionalNumber(input, 'limit'), cursor: optionalString(input, 'cursor'),
+                    view: 'operator', limit: optionalNumber(input, 'limit'), cursor: optionalString(input, 'cursor'),
                 })}`);
             }
             if (action === 'account_off' || action === 'account_on') {

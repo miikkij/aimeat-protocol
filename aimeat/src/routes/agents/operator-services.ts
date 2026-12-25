@@ -27,6 +27,8 @@
  * @structure operatorServicesRouter(config, storage)
  * @usage app.use(operatorServicesRouter(config, storage));
  * @version-history
+ *   v1.3.0 — 2026-12-25 — Both reads take `view=operator`, which answers the operator only (403 FORBIDDEN
+ *     to anyone else): the CLI handler of aimeat_admin_service_access sends it.
  *   v1.2.0 — 2026-11-26 — PUT /v1/operator-services/{id}/accounts/{account}: the operator's per-account switch.
  *   v1.1.0 — 2026-11-26 — The operator's reads ask operator:admin, as every operator read tool does; the
  *     accounts route takes operator:admin or operator:service-provision, and operatorServiceAccounts()
@@ -45,7 +47,7 @@ import { callerOf } from '../../middleware/caller.js';
 import { success, error } from '../../middleware/envelope.js';
 import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
 import { OPERATOR_ADMIN_SCOPE, OPERATOR_SERVICE_PROVISION_SCOPE } from '../../utils/scope-coverage.js';
-import { operatorServicesView, operatorServiceAccounts } from '../../services/operator-services/listing.js';
+import { operatorServicesView, operatorServiceAccounts, operatorViewRefusal } from '../../services/operator-services/listing.js';
 import { serviceOffForMe, serviceOnForMe } from '../../services/operator-services/person-switch.js';
 import { setServiceForAccount } from '../../services/operator-services/operator-switch.js';
 
@@ -62,7 +64,10 @@ export function operatorServicesRouter(config: AimeatConfig, storage: Storage): 
   router.get('/v1/operator-services', requireAuth(),
     requireRestScope('agent:read', { orScope: OPERATOR_ADMIN_SCOPE }), async (req, res) => {
       const caller = callerOf(req, config.nodeId, storage);
-      const out = await operatorServicesView(deps, { kind: caller.kind, ...caller.auth });
+      const who = { kind: caller.kind, ...caller.auth };
+      const no = await operatorViewRefusal(deps, who, req.query.view);
+      if (no) { res.status(no.status).json(error(config.nodeId, no.code, no.message)); return; }
+      const out = await operatorServicesView(deps, who);
       if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
       res.json(success(config.nodeId, out.data));
     });
@@ -73,12 +78,15 @@ export function operatorServicesRouter(config: AimeatConfig, storage: Storage): 
   router.get('/v1/operator-services/:id/accounts', requireAuth(),
     requireRestScope(OPERATOR_ADMIN_SCOPE, { orScope: OPERATOR_SERVICE_PROVISION_SCOPE }), async (req, res) => {
       const caller = callerOf(req, config.nodeId, storage);
-      const out = await operatorServiceAccounts(deps, { kind: caller.kind, ...caller.auth }, req.params.id as string,
+      const who = { kind: caller.kind, ...caller.auth };
+      const no = await operatorViewRefusal(deps, who, req.query.view);
+      if (no) { res.status(no.status).json(error(config.nodeId, no.code, no.message)); return; }
+      const out = await operatorServiceAccounts(deps, who, req.params.id as string,
         { limit: req.query.limit, cursor: req.query.cursor });
       if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
       res.json(success(config.nodeId, out.data, out.data.next_cursor ? [{
         description: 'The next page of accounts', method: 'GET',
-        url: `/v1/operator-services/${encodeURIComponent(out.data.service)}/accounts?cursor=${encodeURIComponent(out.data.next_cursor)}`,
+        url: `/v1/operator-services/${encodeURIComponent(out.data.service)}/accounts?cursor=${encodeURIComponent(out.data.next_cursor)}${req.query.view === 'operator' ? '&view=operator' : ''}`,
       }] : []));
     });
 

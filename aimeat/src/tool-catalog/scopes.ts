@@ -25,6 +25,8 @@
  *   import { scopeAllowsTool } from './scopes.js';
  *   if (scopeAllowsTool(agentScopes, 'aimeat_memory_write')) mcp.tool(...)
  * @version-history
+ *   v1.53.0 -- 2026-12-25 -- TOOL_SCOPE_ALTERNATIVES and missingScopesForTool: a tool whose actions ask
+ *     different words is offered to the holder of either (aimeat_compliance_snapshot).
  *   v1.52.0 -- 2026-10-13 -- `scopeEnforcedFrom` may name the release per word: deferredScopesForTool and
  *     enforcedScopesForTool decide word by word. aimeat_app_tool_invoke adds ext:invoke from 4.0.0 and
  *     keeps exchange:write on every release (wish-aimeat-app-tool-invoke-ilmoittaa-vain-exchange-write-vaikka-).
@@ -165,7 +167,7 @@
 import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { getSoftwareVersion, versionAtLeast } from '../utils/version.js';
 import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
-import type { ToolScope, ToolScopeEnforcedFrom } from './definitions/types.js';
+import type { AimeatToolDefinition, ToolScope, ToolScopeEnforcedFrom } from './definitions/types.js';
 
 /**
  * Tool -> required scope, mirroring the REST requireScope() gate for the SAME operation.
@@ -242,6 +244,24 @@ export function enforcedScopesForTool(toolName: string, version: string = getSof
 }
 
 /**
+ * Tool -> the words that also offer it, each on its own (catalog `scopeAlternatives`). Such a tool's
+ * handler asks the word of the action it was called with.
+ */
+export const TOOL_SCOPE_ALTERNATIVES: Record<string, readonly string[]> = Object.fromEntries(
+    (CLI_FALLBACK_TOOL_DEFINITIONS as readonly AimeatToolDefinition[])
+        .filter(d => d.scopeAlternatives !== undefined).map(d => [d.name, d.scopeAlternatives!]),
+);
+
+/**
+ * The enforced words `scopes` does not cover; empty when the tool is offered. A tool with alternatives
+ * misses none as soon as one alternative is covered.
+ */
+export function missingScopesForTool(scopes: readonly string[], toolName: string, version?: string): string[] {
+    if (TOOL_SCOPE_ALTERNATIVES[toolName]?.some((word) => scopeIsCovered(scopes, word))) return [];
+    return enforcedScopesForTool(toolName, version).filter((word) => !scopeIsCovered(scopes, word));
+}
+
+/**
  * Whether an agent holding `scopes` may use `toolName`. The wildcard rule is NOT written out here:
  * it is scopeIsCovered() in utils/scope-coverage.ts, the same function requireScope and the agent
  * permission dialog answer to. Ungated tools (no entry in the static or dynamic map) are allowed.
@@ -254,7 +274,7 @@ export function enforcedScopesForTool(toolName: string, version: string = getSof
  * refused RESERVED_KEY. One rule, one place, so the exception cannot be lost again.
  */
 export function scopeAllowsTool(scopes: string[], toolName: string, version?: string): boolean {
-    return enforcedScopesForTool(toolName, version).every((word) => scopeIsCovered(scopes, word));
+    return missingScopesForTool(scopes, toolName, version).length === 0;
 }
 
 // The role-based scope bundles for provisioning agents live in ./scope-profiles.ts.

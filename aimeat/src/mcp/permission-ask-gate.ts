@@ -35,8 +35,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { VerifiedToken } from '../auth/jwt.js';
-import { enforcedScopesForTool } from '../tool-catalog/scopes.js';
-import { scopeIsCovered } from '../utils/scope-coverage.js';
+import { missingScopesForTool } from '../tool-catalog/scopes.js';
 import { oneClickWords, scopesBehindRecord } from '../services/permission-ask.js';
 import { namesMcpResource } from './oauth-binding.js';
 import { logger } from '../utils/logger.js';
@@ -44,8 +43,7 @@ import { isOwnerInPerson, parseGaiiLoose } from '../utils/gaii.js';
 
 /** The tool is not allowed, and everything it is missing the person can allow with one press. */
 export function askableTool(scopes: readonly string[], name: string): boolean {
-  const missing = enforcedScopesForTool(name).filter((w) => !scopeIsCovered(scopes, w));
-  return oneClickWords(missing);
+  return oneClickWords(missingScopesForTool(scopes, name));
 }
 
 /** An access token this node issued through MCP OAuth: it names the MCP endpoint as its audience. */

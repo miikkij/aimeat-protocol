@@ -117,7 +117,7 @@
         "aimeat/src/services/federation/network/agreement-handover.ts",
         "aimeat/src/services/federation/network/relay-hub.ts"
       ],
-      "digest": "sha256:f9736f3857e76354296c280d"
+      "digest": "sha256:f23a2b1bf102677ae391f557"
     },
     "05-data-protection.md": {
       "reviewedOn": "2026-12-25",
@@ -266,7 +266,7 @@
         "aimeat/src/services/compliance/ai-act-status.ts",
         "aimeat/src/services/config/admin-view.ts"
       ],
-      "digest": "sha256:c408fba1b3322d8443ee4b31"
+      "digest": "sha256:07459f33976c2c5e98cb5cc9"
     },
     "15-operations-runbook.md": {
       "reviewedOn": "2026-12-24",
@@ -483,7 +483,7 @@
       "aimeat/src/services/agent/credential-cut.ts": "d4ea2c99c3778699",
       "aimeat/src/routes/agents-v2/card.ts": "87f843ca22eddc94",
       "aimeat/src/services/operator-services/write-fence.ts": "2b16ffe31991bf2a",
-      "aimeat/src/services/operator-services/listing.ts": "8963f9c5c5742ec6",
+      "aimeat/src/services/operator-services/listing.ts": "aa2b89c45bd12785",
       "aimeat/src/services/operator-services/required.ts": "7b1b11c5ebc18961",
       "aimeat/src/services/operator-services/operator-switch.ts": "71d801e716611368",
       "aimeat/src/services/operator-services/service-key.ts": "87d46b8278d05aa3",
@@ -633,7 +633,7 @@
     },
     "14-compliance-mapping.md": {
       "aimeat/src/services/compliance/derived.ts": "e46a1190ef81526a",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "18babdc21eb5423e",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "e96a1e6671cc5ac9",
       "aimeat/src/services/compliance/ai-act-status.ts": "5d0ae41859d5e20f",
       "aimeat/src/services/config/admin-view.ts": "7b626374b69fe3a8"
     },

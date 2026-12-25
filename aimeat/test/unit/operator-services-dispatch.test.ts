@@ -11,6 +11,7 @@
  *   here.
  * @usage cd aimeat && pnpm exec vitest run test/unit/operator-services-dispatch.test.ts
  * @version-history
+ *   2026-12-25 — list and accounts send view=operator.
  *   v1.0.0 — 2026-11-26 — Initial (operator services phase 2).
  */
 import { describe, it, expect } from 'vitest';
@@ -38,6 +39,16 @@ function run(input: JsonObject): Promise<Sent[]> {
     if (!tool) throw new Error('aimeat_admin_service_access is not in the CLI dispatch table');
     return Promise.resolve(tool.handler(ctx as never, input)).then(() => sent);
 }
+
+describe('aimeat_admin_service_access reads the operator\'s view, so the route refuses anyone else', () => {
+    it('list and accounts both ask view=operator', async () => {
+        expect(await run({ action: 'list' })).toEqual([{ method: 'GET', path: '/v1/operator-services?view=operator', body: undefined }]);
+        const [sent] = await run({ action: 'accounts', service: 'desk-helper', limit: 2, cursor: 'alice' });
+        const url = new URL(sent!.path, 'http://node.test');
+        expect(url.pathname).toBe('/v1/operator-services/desk-helper/accounts');
+        expect(Object.fromEntries(url.searchParams)).toEqual({ view: 'operator', limit: '2', cursor: 'alice' });
+    });
+});
 
 describe('aimeat_admin_service_access switches one account from /local/call', () => {
     it('account_off is a PUT with on: false and the reason', async () => {

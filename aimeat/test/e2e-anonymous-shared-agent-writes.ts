@@ -19,11 +19,14 @@
  *   writes and reads back its own `anonymous.*` record.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-anonymous-shared-agent-writes
  * @version-history
+ *   2026-12-25 — 4b: aimeat_skill_list view=linked refuses the anonymous token, as its route does; the
+ *     read-back after each refusal goes through the shared agent's profile.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 16, F-24dce49ac7 and Remark 13).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
-import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { makeAgent, openSession, callTool, mcpRpc, toolJson, type McpSession } from './helpers/mcp-session.js';
+import { refusedWith } from './helpers/surface.js';
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
 import { sameJson } from './helpers/same-json.js';
 
@@ -55,6 +58,7 @@ let visitorOne: McpSession;
 let visitorTwo: McpSession;
 let tokenOne = '';
 let tokenTwo = '';
+let sharedGaii = '';
 
 const mint = async (): Promise<string> => {
     const r = await json('/v1/auth/anonymous', { method: 'POST' });
@@ -62,11 +66,14 @@ const mint = async (): Promise<string> => {
     return r.body.data.token as string;
 };
 
-/** The shared agent's linked skills, as the second visitor reads them over MCP. */
+/**
+ * The shared agent's linked skills, as the second visitor reads them. The node MCP tool
+ * aimeat_agent_profile names them on both lanes; the route behind its CLI handler does not carry them.
+ */
 const sharedLinks = async (): Promise<string[]> => {
-    const r = await callTool(visitorTwo, 'aimeat_skill_list', { view: 'linked' });
-    assert(!r.isError, `linked view: ${r.text.slice(0, 200)}`);
-    return ((r.data?.links ?? []) as Array<{ ref: string }>).map(l => l.ref);
+    const profile = toolJson(await mcpRpc(visitorTwo, 'tools/call', { name: 'aimeat_agent_profile', arguments: { gaii: sharedGaii } }));
+    assert(Array.isArray(profile?.skills), `the shared agent's profile: ${JSON.stringify(profile).slice(0, 200)}`);
+    return (profile.skills as Array<{ ref: string }>).map(l => l.ref);
 };
 
 /** The shared agent's crew state, as the second visitor reads it over REST. */
@@ -85,6 +92,8 @@ await test('0. setup: an owner with a public skill, a member agent, two anonymou
     member = await openSession(BASE, agent.token, 'e2e-anon-shared-member');
     tokenOne = await mint();
     tokenTwo = await mint();
+    sharedGaii = String(JSON.parse(Buffer.from(tokenTwo.split('.')[1]!, 'base64url').toString()).sub);
+    assert(sharedGaii.startsWith('shared#anonymous@'), `the visitor is the shared agent: ${sharedGaii}`);
     visitorOne = await openSession(BASE, tokenOne, 'e2e-anon-shared-one');
     visitorTwo = await openSession(BASE, tokenTwo, 'e2e-anon-shared-two');
     const got = await callTool(visitorTwo, 'aimeat_skill_get', { ref, manifest_only: true });
@@ -100,14 +109,14 @@ await test('1. REST POST /v1/agents/shared/skills: the anonymous token is refuse
 
 await test('2. MCP aimeat_skill_link: the anonymous token is refused, and the second visitor reads no link', async () => {
     const r = await callTool(visitorOne, 'aimeat_skill_link', { ref });
-    assert(r.isError && /AUTH_REQUIRED/.test(r.text), `MCP link by the anonymous token: ${r.text.slice(0, 200)}`);
+    refusedWith(r, { mcp: 'AUTH_REQUIRED', cli: 'FORBIDDEN' }, 'link by the anonymous token');
     assert(!(await sharedLinks()).includes(ref), 'the second visitor reads no link');
 });
 
 await test('3. MCP aimeat_skill_unlink: the anonymous token is refused, and the links stay as they were', async () => {
     const before = await sharedLinks();
     const r = await callTool(visitorOne, 'aimeat_skill_unlink', { ref });
-    assert(r.isError && /AUTH_REQUIRED/.test(r.text), `MCP unlink by the anonymous token: ${r.text.slice(0, 200)}`);
+    refusedWith(r, { mcp: 'AUTH_REQUIRED', cli: 'FORBIDDEN' }, 'unlink by the anonymous token');
     assert(sameJson(await sharedLinks(), before), 'links unchanged');
 });
 
@@ -120,6 +129,15 @@ await test('4. use kept: a member\'s agent links and unlinks the public skill ov
     assert(!unlinked.isError, `member unlink: ${unlinked.text.slice(0, 200)}`);
     const after = await callTool(member, 'aimeat_skill_list', { view: 'linked' });
     assert(!((after.data?.links ?? []) as Array<{ ref: string }>).some(l => l.ref === ref), 'member link gone');
+});
+
+await test('4b. view=linked: the anonymous token is refused on REST and in the tool alike, and the other views answer', async () => {
+    const rest = await json('/v1/agents/shared/skills/links', { headers: auth(tokenTwo) });
+    assert(rest.status === 403, `REST links: ${rest.status} ${JSON.stringify(rest.body?.error ?? rest.body?.data)}`);
+    const linked = await callTool(visitorTwo, 'aimeat_skill_list', { view: 'linked' });
+    refusedWith(linked, { mcp: 'AUTH_REQUIRED', cli: 'FORBIDDEN' }, 'view=linked by the anonymous token');
+    const listed = await callTool(visitorTwo, 'aimeat_skill_list');
+    assert(!listed.isError && !!listed.text, `the other views still answer a visitor: ${listed.text.slice(0, 200)}`);
 });
 
 await test('5. crew draft of the shared agent: refused on REST and MCP, and the second visitor reads no draft', async () => {

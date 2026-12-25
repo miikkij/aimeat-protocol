@@ -18,12 +18,9 @@
  *   both words. For the owner's own slice (scope "mine"): an agent without wallet:read is refused,
  *   one with it reads its OWNER's slice, the word GET /v1/compliance/report/mine asks.
  *
- *   ONE REGISTRATION FACT THE TABLE SHOWS. aimeat_compliance_snapshot is registered on
- *   compliance:write (catalog), and its handler asks compliance:read for list and read and
- *   compliance:write for save. So over MCP an agent holding only the read word is not offered the
- *   tool, and one holding only the write word may save but not list; listing over MCP takes both
- *   words. The HTTP routes ask the read word alone for the list. Asserted here as it is, so a change
- *   to either half is seen.
+ *   ONE TOOL, TWO WORDS. aimeat_compliance_snapshot is offered to an agent holding compliance:write or
+ *   compliance:read (catalog `scope` and `scopeAlternatives`), and its handler asks the word of the
+ *   action, as the HTTP routes do: compliance:read for list and read, compliance:write for save.
  *
  *   WHAT IT LEAVES BEHIND. The use-case register is written back empty, which is what a fresh node
  *   holds. A snapshot kept by the save test stays: a kept report is an archive and has no delete.
@@ -35,6 +32,8 @@
  *   - Cleanup: the register back to empty
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-compliance-tools
  * @version-history
+ *   2026-12-25 — aimeat_compliance_snapshot is offered to a holder of the read word alone, who lists and
+ *     reads and may not save.
  *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit W27: F17-01).
@@ -217,9 +216,9 @@ console.log('\nThe snapshot shelf');
 
 let savedId = '';
 
-await test('aimeat_compliance_snapshot is not offered to an agent holding only compliance:read, nor to \'*\'', async () => {
+await test('aimeat_compliance_snapshot is not offered to an agent holding neither compliance word, \'*\' included', async () => {
     nodeMcpOnly('it asks which tools a session is offered');
-    for (const [session, label] of [[opRead, 'read word only'], [opStar, "'*' only"], [opNone, 'no word']] as const) {
+    for (const [session, label] of [[opStar, "'*' only"], [opNone, 'no word']] as const) {
         const r = await callTool(session, 'aimeat_compliance_snapshot', { action: 'list' });
         assert(r.isError && !r.offered, `${label}: expected not offered, got ${r.text.slice(0, 200)}`);
     }
@@ -252,6 +251,18 @@ await test('aimeat_compliance_snapshot save: the operator\'s writer keeps one, a
     assert(!read.isError && read.data.id === savedId && read.data.report, `read: ${read.text.slice(0, 300)}`);
     const miss = await callTool(opBoth, 'aimeat_compliance_snapshot', { action: 'read', id: '1999-01' });
     assert(miss.isError && /Nothing is stored/.test(miss.text), `missing id: ${miss.text.slice(0, 200)}`);
+});
+
+await test('aimeat_compliance_snapshot: the read word alone lists and reads the kept report, and its save is refused and keeps nothing', async () => {
+    const list = await callTool(opRead, 'aimeat_compliance_snapshot', { action: 'list' });
+    assert(!list.isError && list.data.reports.some((r: any) => r.id === savedId), `list: ${list.text.slice(0, 300)}`);
+    const read = await callTool(opRead, 'aimeat_compliance_snapshot', { action: 'read', id: savedId });
+    assert(!read.isError && read.data.id === savedId && read.data.report, `read: ${read.text.slice(0, 300)}`);
+    const save = await callTool(opRead, 'aimeat_compliance_snapshot', { action: 'save', since_days: 7 });
+    assertHandlerRefusal(save, 'snapshot save, read word only');
+    assert(/compliance:write/.test(save.text), `the refusal should name the write word: ${save.text.slice(0, 200)}`);
+    const after = await callTool(opRead, 'aimeat_compliance_snapshot', { action: 'list' });
+    assert(sameJson(after.data.reports.map((r: any) => r.id), list.data.reports.map((r: any) => r.id)), 'the refused save kept a report');
 });
 
 await test('Cleanup: the register is written back empty, as a fresh node holds it', async () => {

@@ -24892,6 +24892,8 @@ paths:
       tags: [Identity]
       security:
         - BearerAuth: []
+      parameters:
+        - { name: view, in: query, required: false, schema: { type: string, enum: [operator] }, description: "`operator` asks for the operator's view only: anyone else gets 403 FORBIDDEN instead of their own state" }
       responses:
         '200':
           description: >-
@@ -24912,7 +24914,7 @@ paths:
         '401':
           description: No credential
         '403':
-          description: A session from another node, or a caller holding neither agent:read nor operator:admin
+          description: A session from another node, a caller holding neither agent:read nor operator:admin, or `view=operator` from anyone but the operator
 
   /v1/operator-services/{id}/accounts:
     get:
@@ -24933,6 +24935,7 @@ paths:
         - { name: id, in: path, required: true, schema: { type: string } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 500, default: 100 } }
         - { name: cursor, in: query, required: false, schema: { type: string }, description: The last account name of the page before }
+        - { name: view, in: query, required: false, schema: { type: string, enum: [operator] }, description: "`operator` answers only the operator and an operator's agent holding operator:admin; the service's own agent gets 403 FORBIDDEN" }
       responses:
         '200':
           description: '`{ service, enabled, accounts: [{ account, ghii, state, at, by?, reason? }], next_cursor, total }`. In state operator_off, `at` is when the operator switched it off, `by` who did and `reason` why (at most 300 characters, or null); the three go when the operator switches it on again. `by` and `reason` are in the answer to the operator and an operator''s agent, never in the answer to the service''s own agent.'

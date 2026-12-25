@@ -14,6 +14,8 @@
  *   import { registerSkillsTools } from './skills.js';
  *   registerSkillsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-25 — aimeat_skill_list view=linked refuses the shared anonymous principal with AUTH_REQUIRED,
+ *     as GET /v1/agents/:name/skills/links refuses it.
  *   2026-12-17 — aimeat_skill_publish: a new skill bound to an app opened only to signed-in people or
  *     to one organism takes that audience's level (boundSkillLevel), and visibility_default says so
  *     (decision d of security review portion 23).
@@ -240,6 +242,8 @@ export function registerSkillsTools(
                 // The word GET /v1/agents/:name/skills/links asks; the other views ask none, as their
                 // route does (secaudit 2026-10 follow-up, A4).
                 if (!scopeIsCovered(scopes, 'memory:read')) return toolError('SCOPE_DENIED', 'view=linked needs the memory:read permission, as GET /v1/agents/:name/skills/links does.');
+                // The shared anonymous principal reads no agent's links, as that route refuses it.
+                if (refusesAnonymous) return toolError('AUTH_REQUIRED', ANONYMOUS_PRINCIPAL_REFUSAL);
                 const agentName = agent_name ?? parsed!.agent;
                 const links = await getAgentSkillLinks(storage, config, ownerName, agentName);
                 return ok({ view: 'linked', agent: agentName, links });

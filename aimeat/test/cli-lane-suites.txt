@@ -12,6 +12,7 @@ e2e-ai-tools-inventory
 e2e-anonymous
 e2e-anonymous-member-reads
 e2e-anonymous-shared-agent-self
+e2e-anonymous-shared-agent-writes
 e2e-app-access-request
 e2e-app-domains
 e2e-app-domains-holder

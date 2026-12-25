@@ -17,6 +17,7 @@
  *   word, and a person reading only their own state.
  * @version-history
  *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
+ *     9a2: `view=operator` on the two reads, which the tool's CLI handler sends.
  *   2026-12-15 — Rule 2b: refused setting writes (REST, MCP, a person) read the admin view with no entry;
  *     the provisioned agent and the agent under the freed name read back on their owner's list.
  *   v1.8.0 — 2026-11-27 — 4c: POST /v1/agents/import under a present entry's id is refused 403
@@ -444,19 +445,38 @@ await test('9a. aimeat_admin_service_access: an operator:admin agent reads list 
     // A non-operator's agent holding the operator:admin string is offered the tool and refused by the account check.
     const sx = await openSession(BASE, impAdmin.token, 'osv-tool-fake-admin');
     for (const args of [{ action: 'list' }, { action: 'accounts', service: SVC }]) {
-        const r = await tool(sx, args);
-        // The list route answers a person who is no operator with that person's own view; the tool refuses the call.
-        if (ON_CLI && args.action === 'list') assert(!r.isError && r.data.view === 'person' && !r.text.includes('"counts"'), `non-operator, list: ${r.text.slice(0, 300)}`);
-        else refusedWith(r, { mcp: 'FORBIDDEN', cli: 'ACCESS_DENIED' }, `non-operator with operator:admin, ${args.action}`);
+        refusedWith(await tool(sx, args), 'FORBIDDEN', `non-operator with operator:admin, ${args.action}`);
     }
     // Without operator:admin the tool is not offered: the credential (it reads its accounts on REST) and alice's service agent.
     for (const [who, tok] of [['the credential', cred.token], ['alice\'s service agent', aliceToken]] as const) {
         const s = await openSession(BASE, tok, `osv-tool-${who.length}`);
         const r = await tool(s, { action: 'accounts', service: SVC });
-        // The accounts route answers the credential its own service's accounts, and the CLI handler is that route.
-        if (ON_CLI && tok === cred.token) assert(!r.isError && r.data.service === SVC, `${who} reads its accounts: ${r.text.slice(0, 200)}`);
+        // The CLI handler asks the route for the operator's view, which refuses whoever passed its scope check.
+        if (ON_CLI && tok === cred.token) refusedWith(r, 'FORBIDDEN', who);
         else assert(r.isError && !r.offered, `${who} is not offered it: ${r.text.slice(0, 200)}`);
+        assert(!r.text.includes(B.name), `${who} reads no account: ${r.text.slice(0, 200)}`);
     }
+});
+
+await test('9a2. view=operator on the two reads: the operator and its agent read, anyone else is refused, and without it nothing changes', async () => {
+    const paths = ['/v1/operator-services', `/v1/operator-services/${SVC}/accounts`];
+    const read = (path: string, token: string) => json(path, { headers: auth(token) });
+    for (const path of paths) {
+        for (const [who, tok] of [['the operator', OP.token], ['the operator\'s agent holding operator:admin', opAdmin.token]] as const) {
+            const r = await read(`${path}?view=operator`, tok);
+            assert(r.status === 200 && r.text.includes(path === paths[0] ? '"counts"' : A.name), `${who}, ${path}: ${r.status} ${r.text.slice(0, 200)}`);
+        }
+        for (const [who, tok] of [['a person', A.token], ['a non-operator\'s agent holding operator:admin', impAdmin.token]] as const) {
+            const r = await read(`${path}?view=operator`, tok);
+            assert(r.status === 403 && r.body.error?.code === 'FORBIDDEN' && !r.text.includes(B.name), `${who}, ${path}: ${r.status} ${r.text.slice(0, 200)}`);
+        }
+        const bad = await read(`${path}?view=person`, OP.token);
+        assert(bad.status === 400 && bad.body.error?.code === 'INVALID_INPUT', `an unknown view, ${path}: ${bad.status} ${bad.text.slice(0, 200)}`);
+    }
+    const credView = await read(`${paths[1]}?view=operator`, cred.token);
+    assert(credView.status === 403 && credView.body.error?.code === 'FORBIDDEN', `the credential asks for the operator's view: ${credView.status}`);
+    assert((await read(paths[1]!, cred.token)).status === 200, 'the credential still reads its own service\'s accounts');
+    assert((await read(paths[0]!, A.token)).body.data?.view === 'person', 'a person still reads their own state');
 });
 
 // ── Writing as the person, fenced by the entry's prefixes ──
