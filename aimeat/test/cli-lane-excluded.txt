@@ -6,6 +6,7 @@
 # the open decisions: Platform Development Notes doc-mxn6c4i71pr1, Round 8. A suite moves to
 # cli-lane-suites.txt once it is green in the lane; the reason names its first difference.
 e2e-cli-routes  Compares the CLI handler with the node MCP tool itself: in the lane both sides would run the CLI handler.
+e2e-account-delete  Compares the CLI handler with the node MCP tool itself: in the lane both sides would run the CLI handler.
 e2e-agent-field-adds  MCP-only or answer shape; first difference: task_create: an agent hands rules, verification, todos, resources and a parent task to a same-owner agent: owner reads the task: 404 {"code"
 e2e-agent-policy  MCP-only or answer shape; first difference: t12 at L1 an act that cannot happen is answered and files no approval; a real publish still waits: MCP publish of none-4lvon: NOT_FOUND: No 
 e2e-agent-scope-add  MCP-only or answer shape; first difference: DENIAL: an agent with agent:permissions and without agent:permissions-add cannot add (403 SCOPE_ADDITION_REFUSED, REST and MCP): MCP: PARTLY

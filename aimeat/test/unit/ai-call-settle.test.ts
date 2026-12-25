@@ -13,6 +13,7 @@
  *   are the node's own.
  * @usage cd aimeat && npx vitest run test/unit/ai-call-settle.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-25 — Round 2 runs with the clock at noon: a run that passed midnight was red.
  *   v1.1.0 — 2026-12-22 — Round 2, from the change-prover: a cancelled call is debited by what it holds,
  *     an answer with an HTTP status is no unanswered call, the length a WAV header claims, a usage record
  *     the account broke, and a call answered after its account was erased.
@@ -398,6 +399,9 @@ describe('round 2: the length a sound file\'s header claims', () => {
 
 describe('round 2: the node\'s key is debited whatever the account wrote into its own records', () => {
     const day = new Date().toISOString().slice(0, 10);
+    // The clock stands at noon of that day: a run that passed midnight wrote its record on one day and called on the next.
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${day}T12:00:00.000Z`) }); });
+    afterEach(() => { vi.useRealTimers(); });
     const row = (over: Record<string, unknown>) => ({ date: day, total_cost_usd: 0, total_calls: 1, total_tokens: 0, per_app: {}, updated_at: day, ...over });
     const paid = () => chatAnswer('the answer', { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150, cost: 0.4 }, 'openai/gpt-4o');
     const app = { cost_usd: 0, calls: 0, tokens: 0 };
