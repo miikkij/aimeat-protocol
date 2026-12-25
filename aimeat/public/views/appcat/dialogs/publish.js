@@ -17,7 +17,8 @@
  *     can be pressed again.
  *   - The create flow (from Add, `unlisted`): right after the publish the app is unlisted
  *     (PATCH /v1/apps/{filename} { parked: true }), so a new app lands on the node unlisted, and the
- *     status says so.
+ *     status says so. The dialog says before the press what unlisted means: anyone who knows the
+ *     address can still open the app, unless it gets an access code or a limited Access.
  * @structure PublishDialog({ record, unlisted, onPublished, close })
  * @usage openDialog('publish', { record, unlisted: true })   (the Add dialog)
  *        openDialog('publish', { app, owner, filename, name, description, html })   (the detail's Actions:
@@ -28,6 +29,7 @@
  *   ({ filename, download_url, version_number, versions_url, …, description, parked }) after a publish
  *   (and the unlisting).
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The create flow says who can open an unlisted app, before the publish.
  *   v1.1.1 — 2026-11-20 — The filename field asks for the app's name (placeholder my-app); the node adds `.html`.
  *   v1.1.0 — 2026-09-27 — Parity: the status line is the old page's (.85rem, green while publishing
  *     and when done, coral when refused, 8px under the fields even while empty).
@@ -38,6 +40,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Fields } from '/components/Field.js';
 import { TextField, TextArea } from '/components/TextField.js';
+import { Note } from '/components/Note.js';
 import { Status } from '/views/appcat/dialogs/parts.js';
 import { Action, Loud } from '/components/Action.js';
 import { apiPost, apiPatch } from '/js/api.js';
@@ -169,6 +172,7 @@ export default function PublishDialog(props) {
         placeholder=${x('publish.accessCodePh')} hint=${x('publish.accessCodeHint')}
         showLabel=${x('secret.show')} hideLabel=${x('secret.hide')} />
     <//>
+    ${unlisted ? html`<${Note} kind="caption">${x('publish.unlistedNote')}<//>` : null}
     <${Status} always status=${shown ? { text: shown.text, tone: shown.error ? 'refused' : 'ok' } : null} />
   <//>`;
 }

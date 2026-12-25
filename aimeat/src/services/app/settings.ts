@@ -21,6 +21,8 @@
  *   const out = await applyOwnerSettingsUpdate(storage, config, target, { parked: true });
  *   if ('refusal' in out) return `${out.refusal.code}: ${out.refusal.message}`;
  * @version-history
+ *   v1.1.3 — 2026-12-25 — The answer to `listing: unlisted` says that anyone who knows the address still
+ *     opens the app, and what limits that (consumer accounts phase 1, row 12).
  *   v1.1.2 — 2026-12-24 — Closing an app that anyone could open makes its public data map private.
  *   v1.1.1 — 2026-12-16 — ownerAppSettings, the MCP answer, leaves out `parked`; `listing` says it.
  *   v1.1.0 — 2026-10-18 — A renamed or re-described app meets the detection rules written for apps
@@ -161,7 +163,8 @@ const bad = (message: string): { refusal: AppSettingsRefusal } =>
 const LISTING_NOTES: Record<AppListing, string> = {
     listed: 'App listed. It is in the public catalogue again.',
     community: 'App listed to members. Everyone signed in to this node sees it in the community list; it is hidden from the public catalogue, search engines and other nodes. The link still opens it.',
-    unlisted: 'App unlisted. It is hidden from every list but yours, and stays usable by you. The link still opens it.',
+    unlisted: 'App unlisted. It is hidden from every list but yours, and stays usable by you. The link still opens it.'
+        + ' Unlisted does not close the app: anyone who knows the address opens it, unless open_to or an access code limits who may. Tell the person so.',
 };
 
 /**

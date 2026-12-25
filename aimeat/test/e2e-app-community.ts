@@ -11,6 +11,8 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-app-community
  * @version-history
+ *   v1.1.0 — 2026-12-25 — An unlisted app opens to two strangers who know its address, the tool and the
+ *     answers say so, and the two choices they name close it (consumer accounts phase 1, row 12).
  *   v1.0.0 — 2026-10-12 — Initial (wish-appcat-sovelluksen-n-kyvyys-listed-community-unlisted).
  */
 
@@ -18,6 +20,8 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
+import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
+import { toolsOf } from './helpers/stranger-pairs.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -117,6 +121,39 @@ await test('PATCH { listing: "unlisted" } takes it out of the member listing', a
     assert(status === 200 && body.data?.listing === 'unlisted', `status ${status}, listing ${body.data?.listing}`);
     assert(!(await rowIn(tokenB)), 'B no longer sees an unlisted app');
     assert((await rowIn(tokenA))?.listing === 'unlisted', 'the owner still does');
+});
+
+await test('An unlisted app opens to two strangers who know the address, and the owner is told so, over MCP and REST', async () => {
+    const open = async () => {
+        const signedOut = await fetch(`${BASE}/v1/apps/${ownerA}/${FILE}`);
+        const member = await fetch(`${BASE}/v1/apps/${ownerA}/${FILE}`, as(tokenB));
+        return [signedOut.status, member.status].join();
+    };
+    assert((await open()) === '200,200', `both strangers open it: ${await open()}`);
+
+    const told = /anyone who knows the address opens it, unless open_to or an access code limits who may/;
+    const agentA = await makeAgent(BASE, { name: ownerA, token: tokenA }, ['app:write', 'app:read', 'memory:read']);
+    const mcp = await openSession(BASE, agentA.token);
+    const tool = (await toolsOf(mcp)).find((t) => t.name === 'aimeat_app_manage');
+    const described: string = tool?.inputSchema.properties?.listing?.description ?? '';
+    assert(/there is no private listing: anyone who knows the address opens it/.test(described), `the tool says it where the choice is described: ${described}`);
+    const set = await callTool(mcp, 'aimeat_app_manage', { action: 'settings', filename: FILE, listing: 'unlisted' });
+    assert(!set.isError && told.test(set.text), `the tool's answer says it: ${set.text.slice(0, 400)}`);
+    const rest = await json(`/v1/apps/${FILE}`, as(tokenA, { method: 'PATCH', body: JSON.stringify({ listing: 'unlisted' }) }));
+    assert(told.test(JSON.stringify(rest.body.data)), `the route's answer says it: ${JSON.stringify(rest.body.data).slice(0, 400)}`);
+
+    // Each of the two choices the sentence names closes it, and taking it back opens it again.
+    const patch = async (body: object) => {
+        const r = await json(`/v1/apps/${FILE}`, as(tokenA, { method: 'PATCH', body: JSON.stringify(body) }));
+        assert(r.status === 200, `PATCH ${JSON.stringify(body)}: ${r.status} ${JSON.stringify(r.body.error)}`);
+    };
+    await patch({ access_code: 'closed-42' });
+    assert(!(await open()).includes('200'), `an access code closes it to both: ${await open()}`);
+    await patch({ access_code: null, open_to: 'signed-in' });
+    const [signedOut, member] = (await open()).split(',');
+    assert(signedOut !== '200' && member === '200', `open_to signed-in closes it to a caller signed out: ${signedOut}, ${member}`);
+    await patch({ open_to: 'anyone' });
+    assert((await open()) === '200,200', 'and it opens to both again');
 });
 
 await test('The older { parked: false } lists the app everywhere again', async () => {

@@ -6545,7 +6545,9 @@ components:
           description: >-
             Where the app is listed. `listed`: every catalogue, search and other nodes. `community`:
             only in the catalogue listing of people signed in to this node, and nowhere public.
-            `unlisted`: only in its owner's own list. A link opens the app in all three.
+            `unlisted`: only in its owner's own list. A link opens the app in all three: `unlisted` does
+            not close it, and anyone who knows the address opens it unless `open_to` or an access code
+            limits who may.
         open_to:
           type: string
           description: >-
@@ -53334,7 +53336,9 @@ paths:
                   enum: [listed, community, unlisted]
                   description: >-
                     Where the app is listed: `listed` (everywhere), `community` (only to people signed
-                    in to this node, in the catalogue's community list) or `unlisted` (only you).
+                    in to this node, in the catalogue's community list) or `unlisted` (only in your own
+                    list). None of them closes the app: anyone who knows its address opens it unless
+                    `open_to` or an access code limits who may.
                 open_to:
                   type: string
                   description: >-

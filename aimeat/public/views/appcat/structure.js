@@ -22,6 +22,8 @@
  * @structure AppStructure (default) · StepsSection · SidePanel · LiveLine
  * @usage routed at /v1/appcat/structure by spa.html (and portal.ts spaRoutes).
  * @version-history
+ *   v1.4.1 — 2026-12-25 — The chosen visibility's line stands under the choice: Unlisted says that anyone
+ *     who knows the address can still open the app, and what closes it.
  *   v1.4.0 — 2026-12-24 — The app's data model under the steps: each kind of record, its fields, and the
  *     components that show each field (structure-model.js).
  *   v1.3.1 — 2026-11-28 — The live box is drawn only when the AI has left a line: alone, "The page
@@ -111,6 +113,9 @@ function doorOf(step, ref, navigate) {
   }
 }
 
+/** Where an app may be listed, in the order the page offers it. */
+const LISTINGS = ['listed', 'community', 'unlisted'];
+
 /** The person says who may see the app before it is published: one of the three listings. */
 function VisibilityPick({ s, appRef: ref, onSaved }) {
   const [busy, setBusy] = useState(false);
@@ -120,8 +125,13 @@ function VisibilityPick({ s, appRef: ref, onSaved }) {
     try { onSaved(await writePlan(ref.owner, ref.filename, { choices: { visibility: v ? { value: v } : null } })); } catch (err) { swallowed('structure: visibility', err); }
     setBusy(false);
   };
-  return html`<${Choice} tone="tile" clearable value=${current} disabled=${busy} ariaLabel=${x('structure.step.visibility.name')} onChange=${pick}
-    options=${['listed', 'community', 'unlisted'].map((v) => ({ value: v, label: choiceName('visibility', v), title: x(`structure.visibility.${v}.line`) }))} />`;
+  // The chosen value's line stands under the choice too: that an unlisted app opens to anyone who knows
+  // its address was only in a tooltip, which a phone never shows.
+  return html`<${Stack} gap="medium">
+    <${Choice} tone="tile" clearable value=${current} disabled=${busy} ariaLabel=${x('structure.step.visibility.name')} onChange=${pick}
+      options=${LISTINGS.map((v) => ({ value: v, label: choiceName('visibility', v), title: x(`structure.visibility.${v}.line`) }))} />
+    ${LISTINGS.includes(current) ? html`<${Note} kind="hint">${x(`structure.visibility.${current}.line`)}<//>` : null}
+  <//>`;
 }
 
 function StepsSection({ s, appRef: ref, navigate, onSaved }) {
