@@ -8,6 +8,7 @@
  *   the send-log counter counts in SQL because it is a GATE.
  * @usage Storage interface composes this; providers implement in methods/outbound.ts.
  * @version-history
+ *   2026-12-25 — linkOutboundContact takes an account hold (security review portion 59, F-e8f33f27eb).
  *   2026-12-24 — The three creates take an account hold: nothing is stored for an account erased meanwhile
  *     (../account-hold.ts; security review, items 51.4a and 51.4b).
  *   2026-12-24 — setOutboundOptOut lifts the recipient's own opt-out for the recipient (security review, item 37.1).
@@ -51,8 +52,8 @@ export interface OutboundRepository {
   // earlier would put back an opt-out or a bounce stop made since (security review portion 37).
   /** Write the named card fields. */
   updateOutboundContactCard(id: string, patch: Partial<OutboundContactCard>, at: string): Promise<void>;
-  /** Link the contact to the account that proved the address. */
-  linkOutboundContact(id: string, ghii: string, at: string): Promise<void>;
+  /** Link the contact to the account that proved the address. With `hold`, only while that account stands. */
+  linkOutboundContact(id: string, ghii: string, at: string, hold?: AccountHold<string>): Promise<void>;
   /**
    * Set the opt-out, or lift it. A recipient's opt-out stays the recipient's when the sender sets one
    * too, and each side lifts only its own: the sender the one they made, the recipient (`by`) the one

@@ -10,6 +10,8 @@
  * @structure emailHashOf; ProvisionEmailTakenError; SetupCodeRefusedError; claimOperatorSetupCode; rolesAtWrite; creditWelcomeBonus; ProvisionOwnerOpts / ProvisionedOwner; provisionOwner(storage, config, opts).
  * @usage const { owner, ghii } = await provisionOwner(storage, config, { username, displayName, passwordHash });
  * @version-history
+ *   2026-12-25 — The proven address is linked in address books only while the account it was made for stands
+ *     (security review portion 59, F-e8f33f27eb).
  *   2026-12-23 — createAccountRows writes the first operator of the setup wizard and of the
  *     admin-password registration too: `operator: 'first-only'` refuses with OperatorExistsError,
  *     inside the transaction, when another request made one meanwhile. recordAccountCreated is the
@@ -474,7 +476,7 @@ export async function provisionOwner(
   // into being, so it links address-book entries exactly as the two verification routes do
   // (TARGET-063). Best-effort: provisioning must not fail because a contact could not be linked.
   if (verified) {
-    await promoteContactsForVerifiedEmail(storage, emailHashOf(verified), ghii)
+    await promoteContactsForVerifiedEmail(storage, emailHashOf(verified), ghii, ghiiRecord.createdAt)
       .catch(err => { logger.warn('provisionOwner: contact promotion is best-effort', { error: String(err) }); });
     // An app roster invitation sent to this address becomes a membership (services/app/member-invites.ts).
     await applyAppInvitesForVerifiedEmail(storage, config.nodeId, emailHashOf(verified), ghii)

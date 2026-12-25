@@ -8,6 +8,7 @@
  * @structure outboundMethods — contacts · send log
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-25 — linkOutboundContact takes an account hold (security review portion 59, F-e8f33f27eb).
  *   2026-12-24 — The three creates take an account hold (account-hold.ts). No migration (security review,
  *     items 51.4a and 51.4b).
  *   2026-12-24 — The recipient lifts their own opt-out, and both their acts are stamped (migration 0184; security review, item 37.1).
@@ -158,8 +159,9 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
     }).where('id', '=', id).where('removedAt', 'is', null).execute();
   },
 
-  async linkOutboundContact(this: PostgresKyselyStorage, id: string, ghii: string, at: string): Promise<void> {
-    await this.db.updateTable('OutboundContact').set({ ghii, updatedAt: at }).where('id', '=', id).where('removedAt', 'is', null).execute();
+  async linkOutboundContact(this: PostgresKyselyStorage, id: string, ghii: string, at: string, hold?: AccountHold<string>): Promise<void> {
+    await writeHeld(this, ghii, hold, linked =>
+      this.db.updateTable('OutboundContact').set({ ghii: linked, updatedAt: at }).where('id', '=', id).where('removedAt', 'is', null).execute());
   },
 
   async setOutboundOptOut(this: PostgresKyselyStorage, id: string, change: { optedOut: true; by: OptOutBy } | { optedOut: false; by?: OptOutBy }, at: string): Promise<void> {

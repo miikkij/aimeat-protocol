@@ -28,6 +28,8 @@
  * @version-history
  *   2026-12-26 — An unlisted agent hidden from the caller (visibility.hide_unlisted_agents) is refused as
  *     one that does not exist (agent/known-to.ts).
+ *   2026-12-25 — A saved address is linked only while the account that proved it stands (security review
+ *     portion 59, F-e8f33f27eb).
  *   2026-12-25 — An identity whose account is gone is not saved, a contact the book already has included
  *     (security review, item E2).
  *   2026-12-25 — A contact is accepted only while both accounts stand; one erased meanwhile answers
@@ -763,19 +765,24 @@ export async function resolveContactEmail(storage: Storage, asker: string, email
  * Best-effort by design: this runs on a path a person is waiting on, and a contact that fails to
  * link is a cosmetic loss, while a verification that fails to complete is an account nobody can
  * get into. Callers log and continue.
+ *
+ * @param madeAt when the account that proved the address was made (its profile's createdAt), as the
+ *   caller read it before the binding. Without it the account is read here.
  */
 export async function promoteContactsForVerifiedEmail(
-  storage: Storage, emailHash: string, ghii: string,
+  storage: Storage, emailHash: string, ghii: string, madeAt?: string,
 ): Promise<number> {
   if (!emailHash || !ghii) return 0;
+  const mark = madeAt ?? await accountMark(storage, ghii);
   const pending = await storage.findUnresolvedOutboundContactsByEmailHash(emailHash);
   let linked = 0;
   for (const rec of pending) {
     // The owner's own address book never holds the owner: they reach everything anyway, and a
     // self-row would show up in every picker as somebody to grant access to.
     if (rec.ownerGhii === ghii) continue;
-    // Only the link is written: an unsubscribe made after the read above stays (F-b298e16a4a).
-    await storage.linkOutboundContact(rec.id, ghii, new Date().toISOString());
+    // Only the link is written: an unsubscribe made after the read above stays (F-b298e16a4a). And only while
+    // the account that proved the address stands: a link kept after its erasure names the next holder of the name.
+    await storage.linkOutboundContact(rec.id, ghii, new Date().toISOString(), whileAccountsStand<string>(storage, [{ identity: ghii, mark }]));
     linked++;
     emitChange('messages', rec.ownerGhii);
   }

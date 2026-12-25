@@ -8,6 +8,8 @@
  * @version-history
  *   2026-12-25 — A reset code and an address code are stored only while the account stands (security review
  *     portion 58, C1).
+ *   2026-12-25 — The proven address is linked in address books only while the account it was read for stands
+ *     (security review portion 59, F-e8f33f27eb).
  *   2026-12-24 — A first password set from a session is noted with its time, so it does not confirm the
  *     erasure of the account in that same session (services/owner/erasure-confirmation.ts).
  *   2026-12-25 — /password/reset answers 403 SIGN_IN_AT_HOME, after the right code and before it is spent,
@@ -165,7 +167,7 @@ async function bindProvenAddress(storage: Storage, config: AimeatConfig, ghii: s
         verificationMethod: 'email',
         ...(hasIdentityProviderLink(current) ? {} : { magicLinkEnabled: true }),
     });
-    await promoteContactsForVerifiedEmail(storage, emailHash, ghii)
+    await promoteContactsForVerifiedEmail(storage, emailHash, ghii, current?.createdAt)
         .catch(err => { logger.warn('recovery: contact promotion is best-effort', { error: String(err) }); });
     await applyAppInvitesForVerifiedEmail(storage, config.nodeId, emailHash, ghii)
         .catch(err => { logger.warn('recovery: app invitations are best-effort', { error: String(err) }); });

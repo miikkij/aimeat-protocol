@@ -8,6 +8,8 @@
  * @version-history
  *   2026-12-25 — A new app agent is stored while its account stands (services/account/late-write.ts;
  *     security review portion 58, F-041e263869).
+ *   2026-12-25 — The proven address is linked in address books only while the account it was read for stands
+ *     (security review portion 59, F-e8f33f27eb).
  *   2026-12-25 — The app agent's new key ends the sign-ins of the program that held the old one, through the
  *     shared cut (Jouni, 2026-12-25; security review, decisions of portions 53 and 54).
  *   2026-12-25 — The app agent's new key clears the old key's ML-DSA-65 pin, and its permissions are
@@ -600,7 +602,7 @@ export function registerWebVerifyRoutes(
         // Anyone who wrote this person into their address book before the account existed now has
         // the person, not just the address (TARGET-063). Best-effort: a contact that fails to link
         // is cosmetic, and a verification that fails to finish is an account nobody can get into.
-        await promoteContactsForVerifiedEmail(storage, record.emailHash, ghii)
+        await promoteContactsForVerifiedEmail(storage, record.emailHash, ghii, ghiiBeforeUpdate?.createdAt)
             .catch(err => { logger.warn('verify-email: contact promotion is best-effort', { error: String(err) }); });
         // An invitation to an app's roster sent to this address becomes a membership now
         // (services/app/member-invites.ts). Best-effort for the same reason.

@@ -8,6 +8,7 @@
  * @structure outboundMethods — contacts · send log
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-25 — linkOutboundContact takes an account hold (security review portion 59, F-e8f33f27eb).
  *   2026-12-24 — The three creates take an account hold (account-hold.ts). Mirrors the Postgres provider
  *     (security review, items 51.4a and 51.4b).
  *   2026-12-24 — The recipient lifts their own opt-out, and both their acts are stamped (security review, item 37.1).
@@ -171,8 +172,9 @@ export const outboundMethods: OutboundRepository & ThisType<SqliteStorage> = {
       .run(...params, at, id);
   },
 
-  async linkOutboundContact(this: SqliteStorage, id: string, ghii: string, at: string): Promise<void> {
-    this.db.prepare('UPDATE outbound_contacts SET ghii = ?, updatedAt = ? WHERE id = ? AND removedAt IS NULL').run(ghii, at, id);
+  async linkOutboundContact(this: SqliteStorage, id: string, ghii: string, at: string, hold?: AccountHold<string>): Promise<void> {
+    await writeHeld(this, ghii, hold, linked =>
+      this.db.prepare('UPDATE outbound_contacts SET ghii = ?, updatedAt = ? WHERE id = ? AND removedAt IS NULL').run(linked, at, id));
   },
 
   async setOutboundOptOut(this: SqliteStorage, id: string, change: { optedOut: true; by: OptOutBy } | { optedOut: false; by?: OptOutBy }, at: string): Promise<void> {

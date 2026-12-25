@@ -26,6 +26,8 @@
  * @version-history
  *   2026-12-26 — The row of a sent mail and the return of its daily place are one step, so a mail the
  *     allowance has room for is not refused beside it (daily-limit.ts settle).
+ *   2026-12-25 — A card is stored without its link when the account it resolved to is erased meanwhile
+ *     (security review portion 59, F-e8f33f27eb).
  *   2026-12-24 — A contact, a log row and a provenance record are stored only for the account they were
  *     started for, asked in the write itself, and nothing is taken back by name afterwards; a sender erased
  *     meanwhile is a pseudonym in the company's log (security review, items 51.3, 51.4a and 51.4b).
@@ -117,8 +119,8 @@ import { sendDirectMessage } from '../message/send.js';
 import { emitChange } from '../../services/event-bus.js';
 import { OutboundError, loggedRefusal, sendFailedError } from './outbound-error.js';
 import { accountGone, sendAccounts, type SendAccounts } from './sender-account.js';
-import { accountMark } from '../account/mark.js';
-import { whileAccountStands } from '../account/late-write.js';
+import { accountMark, isSameAccount } from '../account/mark.js';
+import { holdOn, whileAccountStands } from '../account/late-write.js';
 import { attachInvoice } from './invoice-attachment.js';
 import { dailyPlaces, sharedSenderCeiling, type DailyPlaces } from './daily-limit.js';
 import { invoiceMailed } from '../finance/invoice-service.js';
@@ -247,7 +249,13 @@ async function contactFor(storage: Storage, ownerGhii: string, input: ContactInp
   // An unsubscribe and a bounce stop belong to the address in this owner's book, so an address that
   // was removed and is saved again gets them back with its old unsubscribe token (security review
   // portion 37, F-f3b36c806e).
-  const stands = whileAccountStands<OutboundContactRecord>(storage, ownerGhii, mark);
+  const own = whileAccountStands<OutboundContactRecord>(storage, ownerGhii, mark);
+  // The address resolved to an account above. When that account is erased before the card is stored, the card is
+  // stored without the link: a link kept after the erasure would name the next holder of the name.
+  const stands = !identity || !ghii ? own : holdOn<OutboundContactRecord>([ownerGhii, ghii], async row => {
+    const settled = await own.settle(row);
+    return !settled || await isSameAccount(storage, ghii, identity.createdAt) ? settled : { ...settled, ghii: null };
+  });
   const kept = await storage.reviveOutboundContact(record, stands);
   if (kept) return kept;
   let stored: boolean;
@@ -260,7 +268,7 @@ async function contactFor(storage: Storage, ownerGhii: string, input: ContactInp
     throw e;
   }
   if (!stored) throw accountGone();
-  return record;
+  return ghii ? storedContact(storage, record) : record;
 }
 
 /**
