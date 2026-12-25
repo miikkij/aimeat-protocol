@@ -27,7 +27,7 @@
  *   handed, and a gallery draws the images it shows. Everything else is local.
  * @structure the AIMEAT.assets surface, assembled from manifest.js · library.js · upload.js ·
  *   pack.js · sound.js · preview.js (texts.js sits behind library.t, space.js behind library
- *   and upload)
+ *   and upload, photo-place.js behind upload)
  * @usage
  *   <link rel="stylesheet" href="/lib/aimeat-assets.css">
  *   <script src="/v1/libs/aimeat-assets.js"></script>
@@ -35,6 +35,8 @@
  *   await lib.load();
  *   AIMEAT.phaser.preloadPack(this, lib.toPack());
  * @version-history
+ *   2026-12-25 — upload() names in the console a photo that holds the place where it was taken and that
+ *     everybody can read (photo-place.js; security review portion 57, decisions).
  *   v1.4.1 — 2026-12-25 — upload() never puts a file that is not public into the app space (security review portion 57).
  *   v1.4.0 — 2026-12-09 — The app's own space (app space phase 5): save() and upload() write the
  *     space key `assets` and the folder `assets/<kind>/` when the page has AIMEAT.appSpace with an

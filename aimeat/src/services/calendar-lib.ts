@@ -15,6 +15,7 @@
  * @structure CalendarLib · calendarLib()
  * @usage const calendar = await calendarLib(); calendar.toICS(events, { name });
  * @version-history
+ *   2026-12-25 — occurrences() takes a time limit, maxMs, and its clock (security review portion 57, decisions).
  *   v1.0.0 — 2026-10-13 — Extracted from services/calendar-feed.ts (the loader, unchanged), with the
  *     interface widened to the functions an extension is given.
  */
@@ -26,7 +27,7 @@ import { logger } from '../utils/logger.js';
 /** What the node uses of the calendar library. Shapes are the library's own (sdk-libs/calendar). */
 export interface CalendarLib {
   normalize(event: unknown): unknown;
-  occurrences(events: unknown[], options: { from: string; to: string; limit?: number; maxIterations?: number }): unknown[];
+  occurrences(events: unknown[], options: { from: string; to: string; limit?: number; maxIterations?: number; maxMs?: number; now?: () => number }): unknown[];
   freeSlots(busy: unknown[], options: { from: string; to: string; minMinutes?: number; windows?: unknown[] }): unknown[];
   toInstant(local: string, timeZone?: string): string;
   fromInstant(instant: string, timeZone?: string): string;

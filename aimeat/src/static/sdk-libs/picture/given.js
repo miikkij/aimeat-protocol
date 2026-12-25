@@ -9,13 +9,16 @@
  *
  *   WHAT IS STORED AS IT IS, because a canvas would lose it or cannot draw it: an SVG, a GIF, a moving
  *   WebP, PNG or AVIF, a file that is no picture, and a picture this browser cannot decode (a HEIC
- *   photo outside Safari). The last one may carry a location, so the console says so, and the answer
- *   of store() says `encoded: false` for each of them.
- * @structure encodeGiven(blob) → { blob, encoded, width?, height? }
- * @usage const ready = await encodeGiven(file); storage.upload(ready.blob, …);
+ *   photo outside Safari). The last one may carry a location, so the console says so, it is stored only
+ *   as private, and as public it is refused. The answer of store() says `encoded: false` for each of them.
+ * @structure encodeGiven(blob, visibility) → { blob, encoded, width?, height? }
+ * @usage const ready = await encodeGiven(file, 'private'); storage.upload(ready.blob, …);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A photo this browser cannot read is refused when it would be public (security
+ *     review portion 57, decisions).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 57).
  */
+import { pictureError } from './errors.js';
 import { shrink, madeByShrink } from './shrink.js';
 
 /** The longest side of a picture encoded here: a 4096 px square is the largest canvas every browser draws. */
@@ -70,11 +73,13 @@ async function stillPicture(blob) {
 
 /**
  * The bytes to store for a picture the app gave: the blob itself when shrink() made it or when it is
- * stored as it is, and otherwise the picture encoded again, with no metadata.
+ * stored as it is, and otherwise the picture encoded again, with no metadata. A photo this browser
+ * cannot decode is stored as it is when it stays private, and throws DECODE_FAILED when it would be public.
  * @param {Blob} blob
+ * @param {'private'|'public'} visibility  the level the picture is stored at
  * @returns {Promise<{ blob: Blob, encoded: boolean, width?: number, height?: number }>}
  */
-export async function encodeGiven(blob) {
+export async function encodeGiven(blob, visibility) {
   if (madeByShrink(blob)) return { blob, encoded: true };
   const type = await stillPicture(blob);
   if (!type) return { blob, encoded: false };
@@ -86,6 +91,9 @@ export async function encodeGiven(blob) {
     return { blob: r.blob, encoded: true, width: r.width, height: r.height };
   } catch (e) {
     if (/** @type {any} */ (e).code !== 'DECODE_FAILED') throw e;
+    if (visibility === 'public') {
+      throw pictureError('This browser cannot read the picture (' + type + '), so AIMEAT.picture.store cannot remove the location data in it, and nothing is stored. Store it with visibility: \'private\', or with keepOriginal: true to make the file public as it is, any location in it included', 'DECODE_FAILED', e);
+    }
     console.warn('[aimeat-picture] This browser cannot read the picture (' + type + '), so it is stored as it is, with any location data in it.');
     return { blob, encoded: false };
   }

@@ -1,7 +1,10 @@
 /**
  * @file print/content.js
  * @description Safe printable DOM from HTML, Markdown, elements and structured document/table/card/calendar blocks.
- * @version-history v1.1.0 - 2026-12-24 - The qr block.
+ * @version-history v1.2.0 - 2026-12-25 — A part of the printed element that the screen hides stays off the paper
+ *     (data-print="always" prints it), and a radio button prints its value only when it is chosen
+ *     (security review portion 57, decisions).
+ *   v1.1.0 - 2026-12-24 - The qr block.
  *   v1.0.0 - 2026-09-18 - Initial print content adapters.
  */
 import { qr } from './qr.js';
@@ -15,12 +18,50 @@ export function safeUrl(value) {
   try {const u=new URL(value,document.baseURI);return ['https:','http:','blob:'].includes(u.protocol)||/^data:image\/(png|jpeg|webp|gif);base64,/i.test(value)?u.href:null;}
   catch {return null;}
 }
-/** Copy allowed structure only: no event handlers, scripts, forms, styles, IDs or app chrome. */
-export function copyContent(source,doc) {
+/**
+ * What of an element is on paper. shown: the element and its own text. gone: a part around it, or the
+ * element itself, takes no place on the screen. veiled: the element computes to visibility hidden, but
+ * only because the printed element or a data-print="always" part around it does, and those are printed.
+ * @typedef {{ shown: boolean, gone: boolean, veiled: boolean }} OnPaper
+ */
+/** Content given as HTML text is not on the screen, so nothing of it counts as hidden. */
+const AS_GIVEN={shown:true,gone:false,veiled:false,all:true};
+/**
+ * Whether an element is on paper: the element the app prints (no `above`) and a data-print="always"
+ * part always are, and any other part is when the screen shows it. Each element is asked for its own
+ * computed style, because `display` is not inherited. A browser computes no style for an element
+ * outside the page, so there only the hidden attribute counts.
+ * @param {Element} source
+ * @param {OnPaper|null} above  the state of the element around it
+ * @returns {OnPaper}
+ */
+function onPaper(source,above) {
+  const style=source.ownerDocument?.defaultView?.getComputedStyle(source);
+  const unseen=style?.visibility==='hidden'||style?.visibility==='collapse';
+  if(!above||source.getAttribute('data-print')==='always')return {shown:true,gone:false,veiled:unseen};
+  const gone=above.gone||source.hasAttribute('hidden')||style?.display==='none';
+  const veiled=unseen&&above.veiled;
+  return {shown:!gone&&(!unseen||veiled),gone,veiled};
+}
+/**
+ * Copy allowed structure only: no event handlers, scripts, forms, styles, IDs or app chrome, and no part
+ * that the screen hides inside the printed element.
+ * @param {any} source
+ * @param {Document} doc
+ * @param {OnPaper & { all?: boolean }|null} [above]  the state of the element around it; none for the printed element
+ */
+export function copyContent(source,doc,above=null) {
   if(source.nodeType===3) return doc.createTextNode(source.textContent || '');
   if(source.nodeType!==1) return doc.createDocumentFragment();
   const tag=source.tagName;
   if(DROP.has(tag)||source.hasAttribute('data-print-ignore'))return doc.createDocumentFragment();
+  const state=above?.all?above:onPaper(source,above);
+  if(!state.shown) {
+    // A part inside a hidden one can still be on the screen (visibility: visible) or asked for by the app.
+    const rest=doc.createDocumentFragment();
+    for(const child of source.childNodes)if(child.nodeType===1)rest.appendChild(copyContent(child,doc,state));
+    return rest;
+  }
   if(tag==='CANVAS') {
     const img=element(doc,'img');
     try {img.src=source.toDataURL('image/png');}catch {throw new Error('A canvas could not be printed because its image is cross-origin');}
@@ -28,6 +69,7 @@ export function copyContent(source,doc) {
   }
   if(['INPUT','TEXTAREA','SELECT'].includes(tag)) {
     if(source.type==='password'||source.type==='hidden')return doc.createDocumentFragment();
+    if(source.type==='radio')return element(doc,'span',source.checked?source.value:'');
     return element(doc,'span',source.type==='checkbox'?(source.checked?'✓':''):source.value);
   }
   if(tag==='BUTTON')return doc.createDocumentFragment();
@@ -41,13 +83,13 @@ export function copyContent(source,doc) {
     if(source.getAttribute('data-print-break')==='before')e.setAttribute('data-print-break','before');
     if(source.hasAttribute('data-print-keep'))e.setAttribute('data-print-keep','');
   }
-  for(const child of source.childNodes)e.appendChild(copyContent(child,doc));
+  for(const child of source.childNodes)e.appendChild(copyContent(child,doc,state));
   return e;
 }
 function htmlContent(html,doc) {
   const parsed=new DOMParser().parseFromString(String(html),'text/html');
   const fragment=doc.createDocumentFragment();
-  for(const node of parsed.body.childNodes)fragment.appendChild(copyContent(node,doc));
+  for(const node of parsed.body.childNodes)fragment.appendChild(copyContent(node,doc,AS_GIVEN));
   return fragment;
 }
 function table(block,doc) {

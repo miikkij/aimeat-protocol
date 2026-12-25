@@ -12,6 +12,8 @@
  *     before the engine builds that list; no rule of distinct in-range values reaches it (secaudit2026oct26).
  *   2026-12-25 - Each BYSETPOS position is taken once, and a period costs as many units of the budget as it has
  *     positions: a list of two thousand positions held the caller for minutes (security review portion 57).
+ *   2026-12-25 — occurrences() takes `maxMs` and `now`: a caller can give the expansion a time limit. Without
+ *     `maxMs` nothing changes (security review portion 57, decisions).
  */
 import * as rruleModule from 'rrule';
 // The package is an ES module to the bundler and CommonJS to Node, which finds no named export in
@@ -23,13 +25,16 @@ import { local, zoned, fromInstant, iso, wallMs, wallString, rangeMs } from './t
 /** @typedef {{id:string,title?:string,start:string,end:string,timeZone?:string,allDay?:boolean,rrule?:string,rdates?:string[],exdates?:string[],overrides?:Record<string,any>,description?:string,location?:string,transparent?:boolean,cancelled?:boolean}} CalendarEvent */
 
 /** @param {CalendarEvent} source */
-export function normalize(source) {
+export function normalize(source) { return checked(source, () => {}); }
+
+/** normalize(), with the caller's time check called for each date of the event's lists. */
+function checked(source, inTime) {
   if (!source || !source.id || typeof source.id !== 'string') throw new TypeError('Event id is required');
   const e = {...source, timeZone:source.timeZone || 'UTC',allDay:!!source.allDay};
   e.start = local(e.start,e.allDay); e.end = local(e.end,e.allDay);
   if (wallMs(e.end) < wallMs(e.start) || (e.allDay && e.end===e.start)) throw new RangeError('Event end must follow start (all-day end is exclusive)');
   zoned(e.start,e.timeZone); zoned(e.end,e.timeZone);
-  for (const v of [...(e.rdates || []),...(e.exdates || []),...Object.keys(e.overrides || {})]) local(v,e.allDay);
+  for (const v of [...(e.rdates || []),...(e.exdates || []),...Object.keys(e.overrides || {})]) { inTime(); local(v,e.allDay); }
   return e;
 }
 
@@ -106,16 +111,40 @@ function lastPeriod(freq, interval, startWall, endWall) {
 }
 
 /**
+ * The time check of one call: throws once `maxMs` has passed on the caller's clock. A call without
+ * `maxMs` has no time limit and its check does nothing, which is how a page uses this library.
+ * @param {{maxMs?: number, now?: () => number}} options
+ * @returns {{ inTime: () => void, limited: boolean }}
+ */
+function timeCheck({ maxMs, now = Date.now }) {
+  if (maxMs === undefined) return { inTime() {}, limited: false };
+  if (typeof maxMs !== 'number' || !(maxMs > 0)) throw new RangeError('Invalid expansion limits');
+  const end = now() + maxMs;
+  return { limited: true, inTime() { if (now() > end) throw new RangeError('The expansion took longer than ' + maxMs / 1000 + ' seconds; ask for fewer events or a shorter range, or start the series later'); } };
+}
+
+/**
+ * Check the time at each date the engine works out. rrule 2.8.1 compares every date with `until` before
+ * anything else, the dates before the series starts too, which it never yields: a yearly rule with many
+ * times a day passes over up to a year of them inside one period, outside every count here.
+ */
+function checkEachDate(rule, inTime) {
+  const until = rule.options.until, at = until.getTime();
+  Object.defineProperty(until, 'valueOf', { value() { inTime(); return at; } });
+}
+
+/**
  * Count the engine's periods. rrule 2.8.1 reads options.interval once when it starts and twice per
  * period (the loop's interval check and DateTime.add); calendar.test.ts pins that count.
  */
-function meterPeriods(rule, last, budget) {
+function meterPeriods(rule, last, budget, inTime) {
   const interval = rule.options.interval;
   const cost = Math.max(1, asList(rule.options.bysetpos).length);
   let reads = 0;
   Object.defineProperty(rule.options, 'interval', {
     configurable: true,
     get() {
+      inTime();
       budget.used += cost;
       if (budget.used > budget.max) throw new RangeError('Recurrence iteration limit exceeded; shorten the series');
       if (((++reads - 1) >> 1) > last) throw PAST_END;
@@ -124,9 +153,15 @@ function meterPeriods(rule, last, budget) {
   });
 }
 
-/** @param {CalendarEvent[]} events @param {{from:string,to:string,limit?:number,maxIterations?:number}} options */
+/**
+ * maxMs: the longest the call may take, for a caller whose thread serves others too (an extension's call on
+ * the node); past it the call is refused. now: the clock it reads. Without maxMs there is no time limit.
+ * @param {CalendarEvent[]} events
+ * @param {{from:string,to:string,limit?:number,maxIterations?:number,maxMs?:number,now?:()=>number}} options
+ */
 export function occurrences(events, options) {
   const bounds = rangeMs(options);
+  const { inTime, limited } = timeCheck(options);
   const limit = options.limit ?? 10000, maxIterations = options.maxIterations ?? 100000;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100000 || !Number.isInteger(maxIterations) || maxIterations < 1 || maxIterations > 1000000) throw new RangeError('Invalid expansion limits');
   if (!Array.isArray(events) || events.length > 10000) throw new RangeError('At most 10000 event series per query');
@@ -134,16 +169,18 @@ export function occurrences(events, options) {
   let iterations = 0;
   const engine = { used: 0, max: maxIterations * ENGINE_FACTOR * 2 };
   for (const source of events) {
-    const e = normalize(source);
+    inTime();
+    const e = checked(source, inTime);
     if (ids.has(e.id)) throw new RangeError('Duplicate event id: ' + e.id);
     ids.add(e.id);
     if (e.cancelled) continue;
     const duration = wallMs(e.end) - wallMs(e.start);
-    const excluded = new Set((e.exdates || []).map(x=>local(x,e.allDay)));
-    const overrides = new Map(Object.entries(e.overrides || {}).map(([k,v])=>[local(k,e.allDay),v]));
+    const listed = x => { inTime(); return local(x,e.allDay); };
+    const excluded = new Set((e.exdates || []).map(listed));
+    const overrides = new Map(Object.entries(e.overrides || {}).map(([k,v])=>[listed(k),v]));
     const seen = new Set();
     function add(start, patch = null) {
-      start = local(start,e.allDay);
+      start = listed(start);
       if (seen.has(start)) return;
       seen.add(start);
       if (!patch && (excluded.has(start) || overrides.has(start))) return;
@@ -181,7 +218,8 @@ export function occurrences(events, options) {
       const timeset = ['byhour','byminute','bysecond'].reduce((n, k) => n * Math.max(1, asList(opts[k]).length), 1);
       if (timeset > MAX_TIMESET) throw new RangeError('Recurrence iteration limit exceeded; shorten the series');
       const rule = new RRule({...opts,dtstart:new Date(startWall),until:new Date(endWall)});
-      meterPeriods(rule, lastPeriod(opts.freq, rule.options.interval, startWall, endWall), engine);
+      meterPeriods(rule, lastPeriod(opts.freq, rule.options.interval, startWall, endWall), engine, inTime);
+      if (limited) checkEachDate(rule, inTime);
       try { rule.all(date => {
         // A step a lifted sub-daily limit excludes: the engine's own work, so it counts as a period.
         if (limits.some(([k, s]) => !s.has(UTC_PART[k](date)))) {

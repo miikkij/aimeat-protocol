@@ -26,6 +26,8 @@
  *   lib.add('images', 'hero', { file: put.url, w: 32, h: 40, bytes: put.bytes });
  *   await lib.save();
  * @version-history
+ *   2026-12-25 — A JPEG that holds the place where it was taken, stored where everybody can read it, is
+ *     named in the console; the bytes are not changed (security review portion 57, decisions).
  *   2026-12-25 — A visibility other than public is kept: the app space's assets folder is public, so such a
  *     file goes to the person's own storage at the level that was named (security review portion 57).
  *   v1.3.0 — 2026-12-09 — upload() stores the file in the app's own space at assets/<kind>/<file>
@@ -42,6 +44,7 @@
  */
 import { refuse } from './manifest.js';
 import { usableSpace, signedIn, fallsBack, spacePath, toBlob } from './space.js';
+import { holdsPlace } from './photo-place.js';
 
 /** The storage library, when the page loaded one. */
 function storageLib() {
@@ -91,6 +94,19 @@ function warnNotPublic(key, level) {
 }
 
 /**
+ * Say, once a photo is stored where everybody can read it, that it holds the place where it was taken.
+ * The file itself is stored as it was given.
+ * @param {any} file
+ * @param {string} key  what the file is called when it has no name of its own
+ */
+async function warnPlace(file, key) {
+  if (!(await holdsPlace(file))) return;
+  console.warn('[aimeat-assets] "' + ((file && file.name) || key) + '" is a photo that holds the place '
+    + 'where it was taken, and everybody can read it now. upload() keeps a file as it is; '
+    + 'AIMEAT.picture.store() (aimeat-picture.js) removes the place from a photo before it stores it.');
+}
+
+/**
  * @typedef {object} UploadOptions
  * @property {string} [app]         the app this file belongs to, used to name it in storage
  * @property {string} [key]         the storage key, when the app names it itself
@@ -101,7 +117,8 @@ function warnNotPublic(key, level) {
  */
 
 /**
- * Upload one file and get back the address to write into the manifest.
+ * Upload one file and get back the address to write into the manifest. The bytes are stored as given,
+ * the place in a photo included; a JPEG that has one and that everybody can read is named in the console.
  *
  * @param {File|Blob|string} file    a File, a Blob, or base64 text
  * @param {UploadOptions} [opts]
@@ -117,6 +134,7 @@ export async function upload(file, opts) {
     const blob = toBlob(file, mimeType);
     try {
       await space.upload(path, blob, mimeType ? { mimeType: mimeType } : undefined);
+      await warnPlace(file, path);
       // The space serves a public file with five minutes of cache, like /v1/pub, so the address
       // carries this write's stamp: a re-upload under the same path reaches players at once.
       return {
@@ -151,6 +169,8 @@ export async function upload(file, opts) {
   });
   const stored = written && written.visibility;
   if (!named && stored && stored !== 'public') warnNotPublic(key, stored);
+  // An answer without a level is an older node's, which stored the file at the level named or as public.
+  if ((stored || named || 'public') === 'public') await warnPlace(file, key);
 
   const owner = written && (written.owner_gaii || written.ownerGaii);
   // The VERSIONED address first. /v1/pub answers with five minutes of browser freshness and a

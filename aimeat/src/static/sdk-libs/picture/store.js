@@ -8,6 +8,8 @@
  * @structure store(blob, opts) · defaultKey(type, name) · extOf(type) · today() · newId()
  * @usage const s = await AIMEAT.picture.store(r.blob); // s.key, s.url
  * @version-history
+ *   v1.2.0 — 2026-12-25 — A photo this browser cannot read is not stored as public without keepOriginal
+ *     (security review portion 57, decisions).
  *   v1.1.0 — 2026-12-25 — A picture shrink() did not make is encoded again before it is stored;
  *     keepOriginal stores the bytes given, and the answer says `encoded` (security review portion 57).
  *   v1.0.0 — 2026-12-20 — Initial (wish-kirjasto-kuvan-ottoon-pienennykseen-ja-tallennukseen).
@@ -91,8 +93,10 @@ export function defaultKey(type, name) {
  * own size and in its own type, which removes its location data; an SVG, a GIF, a moving picture and
  * a picture this browser cannot read are sent as they are, and the answer says encoded: false.
  *
- * Throws an Error with code STORAGE_NOT_LOADED when the page has not loaded aimeat-storage, and
- * ENCODE_FAILED when the browser cannot encode the picture again; nothing is stored then. An upload
+ * Throws an Error with code STORAGE_NOT_LOADED when the page has not loaded aimeat-storage,
+ * DECODE_FAILED when this browser cannot read a photo that would be public (store it as private, or
+ * with keepOriginal: true), and ENCODE_FAILED when the browser cannot encode the picture again;
+ * nothing is stored then. An upload
  * the node refuses throws the error of AIMEAT.storage.upload (its message, code and status).
  * @param {Blob|{ blob: Blob, width?: number, height?: number }} blob
  * @param {StoreOptions} [opts]
@@ -108,11 +112,11 @@ export async function store(blob, opts) {
   const source = isBlob(blob) ? blob : (given && given.blob);
   if (!isBlob(source)) throw new TypeError('AIMEAT.picture.store needs a Blob or the result of shrink()');
   const o = opts || {};
+  const visibility = o.visibility === 'public' ? 'public' : 'private';
   /** @type {{ blob: Blob, encoded: boolean, width?: number, height?: number }} */
-  const ready = o.keepOriginal === true ? { blob: source, encoded: madeByShrink(source) } : await encodeGiven(source);
+  const ready = o.keepOriginal === true ? { blob: source, encoded: madeByShrink(source) } : await encodeGiven(source, visibility);
   const data = ready.blob;
   const key = typeof o.key === 'string' && o.key ? o.key : defaultKey(data.type, o.name);
-  const visibility = o.visibility === 'public' ? 'public' : 'private';
   const stored = (await storage.upload(data, { key, visibility, mime_type: data.type || undefined })) || {};
   const finalKey = typeof stored.key === 'string' && stored.key ? stored.key : key;
   const url = stored.versioned_url || stored.embed_url || (typeof storage.publicUrl === 'function' ? storage.publicUrl(finalKey) : '');

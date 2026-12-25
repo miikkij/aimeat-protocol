@@ -18,19 +18,26 @@
  *
  *   BOUNDED ON THE HOST. The work runs outside the sandbox's own limits, so each call takes at
  *   most CALENDAR_HOST_LIMITS of input and of expansion, tighter than the library's own ceilings.
+ *   Expanding repeat rules also has a time limit, because its cost depends on the rules and not only on
+ *   how many there are, and the node serves nobody else on that thread meanwhile.
  *
  *   A REFUSAL IS THROWN INTO THE SCRIPT as `CALENDAR: <the library's own message>`: a local time
  *   that does not exist in the zone, an end before a start, a malformed rule, a range too large.
  * @structure CALENDAR_HOST_LIMITS · buildExtensionCalendar()
  * @usage ctx.calendar = buildExtensionCalendar();
  * @version-history
+ *   v1.1.0 — 2026-12-25 — occurrences() has a time limit, expandMs (security review portion 57, decisions).
  *   v1.0.0 — 2026-10-13 — Initial (the October agents plan, brief 11).
  */
 import type { ExtensionCtx } from './runtime.js';
 import { calendarLib, type CalendarLib } from '../calendar-lib.js';
 
-/** The most one host call takes: event series, occurrences or busy intervals, and characters of ICS text. */
-export const CALENDAR_HOST_LIMITS = { events: 2000, occurrences: 5000, icsChars: 1_000_000 } as const;
+/**
+ * The most one host call takes: event series, occurrences or busy intervals, characters of ICS text, and
+ * milliseconds of expanding repeat rules. Measured on 2026-12-25: 2000 weekly series over two weeks (4000
+ * occurrences) take about 1 s, and the longest expansion the library's own counts let through about 7 s.
+ */
+export const CALENDAR_HOST_LIMITS = { events: 2000, occurrences: 5000, icsChars: 1_000_000, expandMs: 10_000 } as const;
 
 const PREFIX = 'CALENDAR: ';
 function refuse(message: string): never { throw new Error(PREFIX + message); }
@@ -47,8 +54,11 @@ function text(value: unknown, what: string): string {
 }
 const object = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {});
 
-/** The calendar host calls. See the file header. */
-export function buildExtensionCalendar(): NonNullable<ExtensionCtx['calendar']> {
+/**
+ * The calendar host calls. See the file header.
+ * @param now the clock of the time limit, in milliseconds; a test gives its own
+ */
+export function buildExtensionCalendar(now: () => number = () => performance.now()): NonNullable<ExtensionCtx['calendar']> {
   // The library throws RangeError and TypeError with a sentence a person can act on; the script
   // gets that sentence under one prefix it can test for. A refusal made here already carries it.
   const run = async <T>(fn: (lib: CalendarLib) => T): Promise<T> => {
@@ -64,6 +74,7 @@ export function buildExtensionCalendar(): NonNullable<ExtensionCtx['calendar']> 
       const asked = typeof o.limit === 'number' && Number.isFinite(o.limit) && o.limit >= 1 ? Math.floor(o.limit) : CALENDAR_HOST_LIMITS.occurrences;
       return lib.occurrences(list(events, 'event series', CALENDAR_HOST_LIMITS.events), {
         from: text(o.from, 'from'), to: text(o.to, 'to'), limit: Math.min(asked, CALENDAR_HOST_LIMITS.occurrences),
+        maxMs: CALENDAR_HOST_LIMITS.expandMs, now,
       });
     }),
     freeSlots: (busy, options) => run((lib) => {

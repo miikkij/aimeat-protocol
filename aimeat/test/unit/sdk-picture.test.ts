@@ -9,6 +9,8 @@
  *   the size drawn, the steps tried, the type chosen and the exact bytes sent to storage.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-picture.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-25 — A photo the browser cannot read is not stored as public (security review
+ *     portion 57, decisions).
  *   v1.1.0 — 2026-12-25 — store() given a picture shrink() did not make: encoded again, or stored as it
  *     is where that would lose it or where the app asks for it (security review portion 57).
  *   v1.0.0 — 2026-12-20 — Initial (wish-kirjasto-kuvan-ottoon-pienennykseen-ja-tallennukseen).
@@ -386,6 +388,43 @@ describe('store with a picture that shrink() did not make', () => {
     expect(await ST.store(heic)).toMatchObject({ bytes: 5000, encoded: false });
     expect(uploads[0].data).toBe(heic);
     expect(warn.mock.calls[0][0]).toContain('location');
+  });
+
+  it('refuses to store a photo the browser cannot read as public, and names the two ways on', async () => {
+    freshRig();
+    undecodable();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const uploads = storageStub();
+    for (const type of ['image/heic', 'image/jpeg']) {
+      const err = await ST.store(photoOf(type), { visibility: 'public' }).catch((e: any) => e);
+      expect(err, type).toBeInstanceOf(Error);
+      expect(err.code).toBe('DECODE_FAILED');
+      expect(err.message).toContain("visibility: 'private'");
+      expect(err.message).toContain('keepOriginal: true');
+    }
+    expect(uploads).toHaveLength(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('stores such a photo as private, and as public when the app keeps the original', async () => {
+    freshRig();
+    undecodable();
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const uploads = storageStub();
+    const heic = photoOf('image/heic');
+    for (const o of [undefined, { visibility: 'private' }, { visibility: 'public', keepOriginal: true }]) {
+      expect((await ST.store(heic, o as any)).encoded).toBe(false);
+    }
+    expect(uploads.map((u) => [u.data === heic, u.opts.visibility])).toEqual([[true, 'private'], [true, 'private'], [true, 'public']]);
+  });
+
+  it('stores a drawing and a file that is no picture as public as before', async () => {
+    freshRig();
+    undecodable();
+    const uploads = storageStub();
+    const files = [new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'logo.svg', { type: 'image/svg+xml' }), fileOf('image/gif'), fileOf('application/pdf')];
+    for (const f of files) expect((await ST.store(f, { visibility: 'public' })).encoded).toBe(false);
+    expect(uploads.map((u) => u.opts.visibility)).toEqual(['public', 'public', 'public']);
   });
 
   it('stores a file that is no picture as it is', async () => {

@@ -13,6 +13,8 @@
  *   renderToString/renderRich; the loaders of the rich pipeline's scripts; live memory embeds; attach('md', …).
  * @usage <script src="/v1/libs/aimeat-markdown.js"></script>  AIMEAT.md.render(md, '#out')
  * @version-history
+ *   2026-12-25 — A fence of four marks or more names its language as one of three does, so a live memory
+ *     block in it is one; the node's own parser read it so (security review portion 57, decisions).
  *   v1.4.3 — 2026-12-23 — A link in text is underlined, and a code block takes the keyboard focus (WCAG 1.4.1, 2.1.1).
  *   v1.4.2 — 2026-12-23 — The words of a live memory block in Finnish and Spanish, in the page's
  *     language (memory-words.js); the approved English wording.
@@ -213,7 +215,7 @@ function isDivider(line) {
 }
 function fenceInfo(line) {
   var t = line.replace(/^\s+/, ''), ch = t.charAt(0);
-  if ((ch === BT || ch === '~') && t.slice(0, 3) === ch + ch + ch) return { marker: ch, lang: t.slice(3).trim().toLowerCase() };
+  if ((ch === BT || ch === '~') && t.slice(0, 3) === ch + ch + ch) return { marker: ch, lang: t.replace(/^(`+|~+)/, '').trim().toLowerCase() };
   return null;
 }
 function isFenceLine(line) { return fenceInfo(line) !== null; }
