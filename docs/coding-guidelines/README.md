@@ -42,12 +42,10 @@ from its claim with `AIMEAT_E2E_PORT=<port> pnpm test:env:init --force`).
 While developing, run only the suites of the area the change reaches. When the work
 looks done, run `pnpm check:fast` once, after the last commit, with
 `pnpm test:changed` beside it. Then run `pnpm ready` from
-`aimeat/`: it runs, on this machine, the checks `check:fast` skipped and the unit and E2E
-suites the change reaches (on PostgreSQL, and on SQLite too only for a change under
-`src/storage/`), and puts the commits on `main` when they are green. What it picks is in
-[testing requirements](testing-requirements.md). A green
-`pnpm ready` is what "done" needs; do not wait for GitHub CI, and never run `pnpm gate`
-or a sweep beside it. The nightly runs the full sweep. `CLAUDE.md` (Git) is the source
+`aimeat/`: it rebases onto `main`, runs only what you have not seen green, and takes the
+commits to `main` at once, with no E2E run ([testing requirements](testing-requirements.md)).
+Do not wait for GitHub CI, which tests `main` after the push; read it once at the end and fix
+what is red from your commits. The nightly runs the full sweep. `CLAUDE.md` (Git) is the source
 of this rule.
 
 The actual checks are defined in

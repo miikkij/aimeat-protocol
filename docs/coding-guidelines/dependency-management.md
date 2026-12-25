@@ -146,10 +146,10 @@ what a vulnerability feed matches on, so the licence work is what made the scan 
 - **By hand, when you want to look:** `pnpm outdated` for the list, `pnpm update` for everything the
   ranges already allow, `pnpm add <pkg>@latest` for a deliberate major.
 - **After any of them:** `pnpm check:licenses && pnpm gen:notices`, then `pnpm check:fast` once and
-  `pnpm ready` (CLAUDE.md, "Git, sessions and coordination"). For a change to the dependencies
-  `pnpm ready` runs three suites on PostgreSQL, and CI's guard tier on both backends follows on `main`
-  (`aimeat/scripts/lib/ready-reach.ts`); `pnpm gate --postgres` gives a local picture of the guard
-  tier on the production backend before that, never beside `pnpm ready`. A dependency bump is a
+  `pnpm ready` (CLAUDE.md, "Git, sessions and coordination"). `pnpm ready`
+  runs no E2E suite, and CI's guard tier on both backends follows on `main`; for a dependency the
+  server runs on, `pnpm gate --postgres` gives a local picture of the guard tier on the production
+  backend before that. A dependency bump is a
   change to what users run.
 - **And record it.** A security update, a runtime update or an accepted advisory goes into the
   Security register on aimeat.io (organism AIMEAT SECURITY, workspace `ws-mvkjtfqtfgn`) with the app

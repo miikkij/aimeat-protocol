@@ -13,9 +13,8 @@
 # work is twenty commits and a few pushes, and a check that costs minutes on each of them turns a
 # thirty-minute change into a day. So the hook keeps what is warm and fast — about twenty seconds —
 # and the rest moves to the end of a piece of work: `pnpm check:fast` once, then `pnpm ready`, which
-# runs what the change reaches (on SQLite, and on PostgreSQL too for a change under src/storage/)
-# and puts the commits on main (CLAUDE.md, Git, since
-# 2026-11-15). `pnpm gate` is the same picture as a local look, never run beside `pnpm ready`:
+# puts the commits on main at once, with no E2E run (CLAUDE.md, Git, since 2026-12-25).
+# `pnpm gate` is a local look, never run beside `pnpm ready`:
 #
 #     pnpm gate          the read-only gates and the five program-reading gates, then only what the
 #                        change reaches: the unit tests whose imports touch a changed file, an E2E

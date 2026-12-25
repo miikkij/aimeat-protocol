@@ -2,12 +2,15 @@
  * @file scripts/ready.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Finished work reaches main fast, after the tests the change reaches are green on it, and
- *   the run happens on this machine: the checks the session did not run, the unit files and the E2E
- *   suites the change reaches (on PostgreSQL, and on SQLite too for a change under src/storage/), and
- *   nothing for words no suite quotes.
- *   When it is green, the commits go to main, and main is the only ref this pushes. When it is red it
- *   says what is red and stops; main is not touched.
+ * @description Finished work goes to main at once (Jouni, 2026-12-25): a plain `pnpm ready` rebases the
+ *   session's commits onto main in the session's own worktree, runs only what the session has not run
+ *   on them, and pushes (scripts/lib/ready-direct.ts). There is no queue and no E2E run. CI tests main
+ *   after the push and the nightly runs the full sweep. Red, or a conflict: it says what, and main is
+ *   not touched. Main is the only ref this pushes.
+ *
+ *   THE REST OF THIS HEADER IS THE BATCH, which was every run until 2026-12-25 and is now only
+ *   `--full` and `--no-merge`: the runs that test on this machine, one at a time, in a worktree of
+ *   their own.
  *
  *   WHY ON THIS MACHINE. From 2026-11-15 to 2026-11-22 the sweep ran on GitHub, which runs only what
  *   is pushed there, so every run put a ready/<session> branch on the public repository for half an
@@ -84,12 +87,13 @@
  *   AFTER IT LANDS. The commits on main are the session's commits rebased, so they have new ids. The
  *   session's own worktree is rebased onto main by its pnpm ready, which leaves it at main.
  * @usage
- *   cd aimeat && AIMEAT_SESSION=cc-alice-x pnpm ready         # wait for a batch: check, test, sweep, push main
- *   cd aimeat && pnpm ready --no-merge                         # test this session's commits alone, push nothing
- *   cd aimeat && pnpm ready --no-checks                        # skip the static checks (when every session of the batch asks)
- *   cd aimeat && pnpm ready --full                             # the full sweep even for a text change
- *   cd aimeat && pnpm ready --fresh                            # run every step, also one green on this tree
- *   cd aimeat && pnpm ready --workers=6                        # the sweep's lanes by hand (1 to 16), when this run drives
+ *   cd aimeat && AIMEAT_SESSION=cc-alice-x pnpm ready         # rebase, run what the session has not run, push main
+ *   cd aimeat && pnpm ready --main-red=check:locales           # main fails this check without these commits: do not stop on it
+ *   cd aimeat && pnpm ready --fresh                            # run check:fast and test:changed also when they were green
+ *   cd aimeat && pnpm ready --no-merge                         # the batch: test this session's commits alone, push nothing
+ *   cd aimeat && pnpm ready --full                             # the batch: the full sweep, then the push
+ *   cd aimeat && pnpm ready --full --no-checks                 # the batch without the static checks
+ *   cd aimeat && pnpm ready --full --workers=6                 # the sweep's lanes by hand (1 to 16)
  *
  *   HOW MUCH OF THE SWEEP. A candidate that reaches code runs its own unit files, at most UNIT_CAP
  *   others of those it reaches, the closest ones (scripts/lib/unit-use.ts; Jouni, 2026-12-24), and the
@@ -104,6 +108,8 @@
  *   changed since it was green on this machine, in this run or in a session's own
  *   (scripts/lib/unit-green.ts; Jouni, 2026-12-23). --fresh and --full skip none, and CI runs them all.
  * @version-history
+ *   v5.0.0 — 2026-12-25 — A plain run takes the commits to main at once: no queue, no batch, no E2E run
+ *     (scripts/lib/ready-direct.ts). The batch stays for --full and --no-merge.
  *   v4.1.0 — 2026-12-25 — The first run is short too: one suite for each thing the change touches, none the
  *     session saw green already, and ten unit files beside the change's own.
  *   v4.0.0 — 2026-12-25 — After a red only what was red runs again, also after a rebase, an early stop and
@@ -161,6 +167,7 @@ import { releaseMachineLock, tryWholeRunLock } from './lib/machine-lock.js';
 import { MAX_BATCH, runBatch } from './lib/ready-batch.js';
 import { postgresLaneNote, postgresLanes, postgresMaxConnections, sweepLanes } from './lib/ready-lanes.js';
 import { rebaseKeepingDerived, scriptRunners } from './lib/ready-derived.js';
+import { bringDirect } from './lib/ready-direct.js';
 import { againAfterRed, writeLastRun } from './lib/ready-last-run.js';
 import { readyQueue, type QueueEntry, type ReadyQueue, type Verdict } from './lib/ready-queue.js';
 import type { RedRecord } from './lib/ready-left.js';
@@ -256,6 +263,35 @@ function followMain(head: string): void {
     }
 }
 
+/** A plain run: the session's commits go to main from its own worktree, now (scripts/lib/ready-direct.ts). */
+function direct(session: string, stateDir: string): void {
+    const node = (script: string, args: string[] = [], env: Record<string, string> = {}): number | null =>
+        spawnSync(process.execPath, ['--import', 'tsx', script, ...args], { cwd: process.cwd(), stdio: 'inherit', env: { ...process.env, ...env } }).status;
+    const say = (line: string): void => console.log(`[ready] ${line}`);
+    const fresh = process.argv.includes('--fresh');
+    const quiet = scriptRunners((script, args) => spawnSync(process.execPath, ['--import', 'tsx', script, ...args], { cwd: process.cwd(), stdio: 'ignore' }).status);
+    const started = Date.now();
+    const result = bringDirect({
+        git, say,
+        // A rebase that wants an editor gets one that says yes.
+        rebase: () => rebaseKeepingDerived({ git: (...a) => git('-c', 'core.editor=true', ...a), ...quiet }, ['rebase', '-q', 'origin/main']),
+        // The few checks after a rebase take no turn on the machine: they are seconds each.
+        checks: only => (only ? node('scripts/check-fast.ts', [`--only=${only.join(',')}`], { AIMEAT_CHECK_FAST_NO_LOCK: '1' }) : node('scripts/check-fast.ts', fresh ? ['--fresh'] : [])),
+        units: () => node('scripts/test-changed.ts', fresh ? ['--fresh'] : []),
+        typecheck: () => {
+            say('the type check');
+            return spawnSync(process.execPath, [path.join('node_modules', 'typescript', 'bin', 'tsc'), '--noEmit', '--incremental', '--tsBuildInfoFile', 'node_modules/.cache/tsc/backend.tsbuildinfo'], { cwd: process.cwd(), stdio: 'inherit' }).status;
+        },
+        push: sha => spawnSync('git', ['push', 'origin', `${sha}:refs/heads/main`], { cwd: process.cwd(), stdio: 'inherit' }).status,
+        wasGreen: (kind, tree) => !fresh && existsSync(path.join(stateDir, kind, `${tree}.json`)),
+        mainRed: process.argv.find(a => a.startsWith('--main-red='))?.slice('--main-red='.length).split(',').filter(Boolean),
+    });
+    if (!result.ok) refuse(result.reason);
+    // What an earlier batch left red is done with: these commits are on main.
+    writeLastRun(stateDir, session, null);
+    say(`on main: ${short(result.main)}, in ${Math.max(1, Math.round((Date.now() - started) / 60_000))} min. CI runs there now: go on with the next work, and fix what CI finds red in your commits.`);
+}
+
 async function main(): Promise<void> {
     const flag = (name: string): boolean => process.argv.includes(name);
     const session = process.env.AIMEAT_SESSION?.trim();
@@ -269,6 +305,7 @@ async function main(): Promise<void> {
 
     const commonDir = path.resolve(git('rev-parse', '--git-common-dir'));
     const stateDir = path.join(commonDir, 'aimeat-ready');
+    if (!flag('--full') && !flag('--no-merge')) { direct(session!, stateDir); return; }
     const queue = readyQueue(stateDir);
     // The commit stays reachable while it waits, whatever the session does with its HEAD meanwhile.
     const ref = `refs/aimeat-ready/${session}`;

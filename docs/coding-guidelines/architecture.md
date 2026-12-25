@@ -298,7 +298,7 @@ aimeat-protocol/                  pnpm workspace (root package.json proxies to a
 └── docs/                         specification, guides, coding-guidelines/
 ```
 
-The pre-commit hook (`.githooks/pre-commit`) runs `pnpm lint`, `pnpm typecheck`, `pnpm typecheck:frontend`, `pnpm typecheck:sdk` and `pnpm check:silent-catch -- --strict --staged`, plus `pnpm check:notices` when `THIRD-PARTY-NOTICES.md` is staged. Everything slower runs when a piece of work is finished: `pnpm check:fast` once, then `pnpm ready`, which tests what the change reaches and puts the commits on `main` (CLAUDE.md, "Git, sessions and coordination"; [testing requirements](testing-requirements.md)).
+The pre-commit hook (`.githooks/pre-commit`) runs `pnpm lint`, `pnpm typecheck`, `pnpm typecheck:frontend`, `pnpm typecheck:sdk` and `pnpm check:silent-catch -- --strict --staged`, plus `pnpm check:notices` when `THIRD-PARTY-NOTICES.md` is staged. Everything slower runs when a piece of work is finished: `pnpm check:fast` once, then `pnpm ready`, which puts the commits on `main` at once; CI tests `main` after the push (CLAUDE.md, "Git, sessions and coordination"; [testing requirements](testing-requirements.md)).
 
 ### Backend (`aimeat/src/`)
 

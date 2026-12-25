@@ -112,7 +112,7 @@ pnpm test:changed
 pnpm ready
 ```
 
-This is the finishing order of CLAUDE.md, "Git, sessions and coordination". `pnpm check:fast` runs the static checks above. Because the change is under `src/storage/`, `pnpm ready` runs the E2E suites it picks on PostgreSQL as well as on SQLite: for a provider method file (`providers/<p>/methods/`), the suites that reach the code calling the methods the change touched; for another file under `src/storage/`, the suites that executed the changed function in the last nightly, or three suites when most suites execute it, with CI's guard tier on both backends following on `main` (`aimeat/scripts/lib/ready-reach.ts`). `pnpm gate` (a storage change adds its PostgreSQL legs by itself) is a local picture before that, never the last step and never beside `pnpm ready`. The full E2E sweep runs nightly and with `pnpm ready --full`; see [testing-requirements.md](testing-requirements.md).
+This is the finishing order of CLAUDE.md, "Git, sessions and coordination". `pnpm check:fast` runs the static checks above. `pnpm ready` runs no E2E suite: it takes the commits to `main` at once, and CI's guard tier runs there on both backends. So the suites above, on both backends, are what proves a storage change before `main`. `pnpm gate` (a storage change adds its PostgreSQL legs by itself) is a local picture, never the last step. The full E2E sweep runs nightly and with `pnpm ready --full`; see [testing-requirements.md](testing-requirements.md).
 
 ---
 
@@ -259,7 +259,7 @@ What proves a storage change, from fastest to slowest:
 | `pnpm check:migration-hashes` | an edited migration, or a new one without its hash line |
 | `test/unit/storage-conformance.test.ts`, `test/unit/storage-conformance-lists.test.ts` | the two providers returning different results, or the same rows in a different order, for the same scenario |
 | `--test=<suite>` on both `.env.test.*` files | the feature's own behaviour on each backend |
-| `pnpm ready` | the checks `check:fast` skipped, the unit files and the E2E suites the change reaches, on both backends for a change under `src/storage/`, before the commits reach `main` (Step 6 above) |
+| `pnpm ready` | rebases, runs what the session has not seen green of `check:fast` and `test:changed`, and takes the commits to `main`; no E2E suite (Step 6 above) |
 | `pnpm gate` | a local picture: the checks and unit files the change reaches, plus the guard tier on both backends for a storage change (`--postgres` forces the PostgreSQL legs for any change); never the last step |
 
 **Both backends must pass.** If either fails after a schema change, the change is incomplete.

@@ -127,12 +127,11 @@ pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci
 `<suite>` is a file name from `aimeat/test/` with or without the `e2e-` prefix, for example
 `--test=agent-onboarding`. Without `--test=` the runner starts every suite.
 
-When the work looks done, commit it and run `pnpm check:fast` once. Then run `pnpm ready` from
-`aimeat/`: it runs the checks `check:fast` skipped and the unit and E2E suites the change reaches
-(on PostgreSQL, and on SQLite too only for a change under `src/storage/`), on this machine, and puts
-the commits on `main` when they are green. A green `pnpm ready` is what
-"done" needs; do not wait for GitHub CI, and never run `pnpm gate` or a sweep beside it. The
-nightly runs the full sweep. `CLAUDE.md` (Git) is the source of this rule; see also
+When the work looks done, commit it and run `pnpm check:fast` once, with `pnpm test:changed` beside
+it. Then run `pnpm ready` from `aimeat/`: it rebases onto `main`, runs only what you have not seen
+green, and takes the commits to `main` at once. It runs no E2E suite, so run your area's suites
+before it. Do not wait for GitHub CI, which tests `main` after the push; read it once at the end and
+fix what is red from your commits. The nightly runs the full sweep. `CLAUDE.md` (Git) is the source of this rule; see also
 [testing requirements](testing-requirements.md).
 
 ## Find the implementation

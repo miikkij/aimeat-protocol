@@ -65,10 +65,10 @@ then one push: no step of a plan is pushed alone or waits for a run or for CI. T
 2. When it looks done: `git add` new files, commit, then `pnpm check:fast` once with
    `pnpm test:changed` beside it, and search the tests for each string
    you rewrote. Red: fix every red line and run it again: it runs only what was red.
-3. `pnpm ready` from `aimeat/`. It decides what runs, tests every waiting session's commits
-   together, and pushes to `main` when green. Red: fix it and run it again: it runs
-   only what was red and what never ran. Never `--fresh` or `--full`. Go on working meanwhile;
-   only a sweep or `pnpm gate` never runs beside it. Read CI's result once, at the end.
+3. `pnpm ready` from `aimeat/`. It rebases, runs only what you have not seen green, and pushes to
+   `main` at once: no queue, no E2E run. Do not edit the worktree in those minutes. Red: fix it and
+   run it again. Never `--fresh` or `--full`. CI tests `main` after the push: read it once, at the
+   end, and fix what is red from your commits.
 
 ## When to stop
 
@@ -76,8 +76,7 @@ If you try honestly and a limit still does not hold, stop and report the exact n
 work around it.
 
 - `pnpm check:fast` red after the one round of fixes: stop, report every red line.
-- `pnpm ready` refuses twice for the same suite: stop, report the suite, the failing assertion and
-  the log path it printed.
+- `pnpm ready` refuses twice for the same check or test: stop, report it with its red lines.
 - Never make a check pass by changing what it measures: a baseline or ratchet file under
   `aimeat/security/`, an `ALLOWED` map in a gate script, a ceiling in
   `aimeat/scripts/check-instructions.ts`, a skipped or weakened test. Re-seeding a ratchet forgives

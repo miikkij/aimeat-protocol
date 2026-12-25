@@ -771,7 +771,7 @@
       "note": "Most of it is about records on the node and Lifecycle Central; the code it makes claims about is the ODPS descriptor and its completeness list (which fields a validator reports missing), the known-gaps rule, and the decision_record call it shares with agent note-writer. Its frontmatter also carries a review-by date."
     },
     "project:aimeat-coherence-review": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/services/caller-context.ts",
         "aimeat/src/utils/gaii.ts",
@@ -780,7 +780,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:5229389419d0b3c922fac1f2",
+      "digest": "sha256:2fa2253a5d3392ceacfa3ae0",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -1356,7 +1356,7 @@
       "aimeat/src/services/record-cas.ts": "329b9c92255af1a4",
       "aimeat/src/utils/scope-coverage.ts": "97b539208a91fec2",
       "aimeat/.dependency-cruiser.cjs": "ee9f5402abfea572",
-      ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "d9d9d0ec747c0343"
+      ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "3ca215c4424d8733"
     },
     "node:aimeat-msc-applications": {
       "aimeat/src/services/appdev/microservices.ts": "e5c78db3c67626fe",

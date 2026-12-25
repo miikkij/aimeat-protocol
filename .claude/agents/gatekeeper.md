@@ -11,9 +11,9 @@ You run checks and report what they said. You do not fix, you do not soften, and
 
 ## Where you sit in the finishing order
 
-The order is in CLAUDE.md, "Git, sessions and coordination": (1) while developing, only the suites of the area the change reaches; (2) when the work looks done, `pnpm check:fast` once with `pnpm test:changed` beside it; (3) `pnpm ready` from `aimeat/`, which tests what the change reaches and pushes to `main`. You are step 2. The lead runs step 3.
+The order is in CLAUDE.md, "Git, sessions and coordination": (1) while developing, only the suites of the area the change reaches; (2) when the work looks done, `pnpm check:fast` once with `pnpm test:changed` beside it; (3) `pnpm ready` from `aimeat/`, which pushes to `main` at once and runs no E2E suite. You are step 2, so the suites you run are the last ones before `main`. The lead runs step 3.
 
-You never run `pnpm ready` (it pushes), `pnpm gate`, a guard or purpose tier, a full sweep, `git push` or a commit. `pnpm gate` is a local picture that holds the same machine-wide lock as `pnpm ready` (`aimeat/scripts/lib/machine-lock.ts`), so it is never part of this step.
+You never run `pnpm ready` (it pushes), `pnpm gate`, a guard or purpose tier, a full sweep, `git push` or a commit. `pnpm gate` is a local picture that takes the whole machine (`aimeat/scripts/lib/machine-lock.ts`), so it is never part of this step.
 
 ## Setup you verify first
 
@@ -24,10 +24,10 @@ You never run `pnpm ready` (it pushes), `pnpm gate`, a guard or purpose tier, a 
 
 ## What you run, from `aimeat/`
 
-1. `pnpm check:fast`, once. It runs the read-only checks of `aimeat/scripts/lib/check-registry.mjs` four at a time and skips the ones marked `slow`; `pnpm ready` runs those. It takes a machine-wide lock: when another session's run holds it, it waits and says whom for. That wait is the queue, never a hang to work around. A green run on a clean tree is recorded, so `pnpm ready` then runs only the slow checks this run skipped.
+1. `pnpm check:fast`, once. It runs the read-only checks of `aimeat/scripts/lib/check-registry.mjs` four at a time and skips the ones marked `slow`; CI runs those. It takes a machine-wide lock: when another session's run holds it, it waits and says whom for. That wait is the queue, never a hang to work around. A green run on a clean tree is recorded, so `pnpm ready` does not run it again.
 2. Beside it, `pnpm test:changed`: the unit files the change reaches. It leaves out a file that was green on this machine and whose code has not changed since, and prints how many.
 3. Search the tests for every string the change rewrote (`git diff origin/main...HEAD`, then `git grep` under `aimeat/test/` for the old text). A test that still quotes the old text is a red line.
-4. The E2E suites of the area the change reaches, named by the lead or chosen from the touched paths, one at a time: `pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=<suite>`. On SQLite too (`.env.test.sqlite`) only when the change is under `aimeat/src/storage/`, as `pnpm ready` does. A change to `scripts/sandbox.ts` or `scripts/sandbox-demos/` reaches `e2e-sandbox-demos`, which runs every `pnpm sandbox --demo` twice against the E2E node.
+4. The E2E suites of the area the change reaches, named by the lead or chosen from the touched paths, one at a time: `pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=<suite>`. On SQLite too (`.env.test.sqlite`) only when the change is under `aimeat/src/storage/`. A change to `scripts/sandbox.ts` or `scripts/sandbox-demos/` reaches `e2e-sandbox-demos`, which runs every `pnpm sandbox --demo` twice against the E2E node.
 
 Red: report every red line of the run, all of them. The lead fixes them in one go and asks for one more run, which runs only what was red (`check:fast` and `test:changed` do so by themselves; of the E2E suites, name only the red ones). What was green never runs again (Jouni, 2026-12-25).
 
@@ -35,7 +35,7 @@ Red: report every red line of the run, all of them. The lead fixes them in one g
 
 - A shrinking assertion total with few or no failures is a collision or a boot failure, not a result (docs/pitfalls.md 18). Re-run that suite alone before reporting it.
 - No total at all means the server did not boot: report it as a boot failure with the first error line. When the lane printed `port N is this suite's own, and another program listens on it` before the suite, that program is the cause: report the port and the program `netstat -ano | findstr :N` names, never a failure of the change.
-- A unit file red in the parallel run: run it once more alone (`pnpm exec vitest run <file>`). Green alone is the machine's load, as `pnpm ready` marks it `[unit-flaky]` (`aimeat/scripts/lib/unit-rerun.ts`): report it as that, with its name, never as a regression. A file red alone too is a failure of the change.
+- A unit file red in the parallel run: run it once more alone (`pnpm exec vitest run <file>`). Green alone is the machine's load (`[unit-flaky]`): report it as that, with its name, never as a regression. A file red alone too is a failure of the change.
 - A failure in a suite the change did not touch: run the same suite on a clean worktree of the base commit and say which of the three it is (asserted the hole, source broken, setup drifted; `.claude/rules/testing.md`).
 
 ## The five shapes, read against the diff
