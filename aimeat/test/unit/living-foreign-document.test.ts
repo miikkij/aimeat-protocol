@@ -18,15 +18,25 @@ import { describe, it, expect, afterEach } from 'vitest';
 };
 (globalThis as unknown as { location: unknown }).location = { protocol: 'file:', origin: '' };
 
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 const { createGraph } = await import('../../src/static/sdk-libs/living/graph.js');
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 const { planBindings, composeBlock } = await import('../../src/static/sdk-libs/living/bindings.js');
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 const { setPath } = await import('../../src/static/sdk-libs/living/nodes/binding.js');
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 const { shapeFor, digPath } = await import('../../src/static/sdk-libs/living/json-path.js');
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 const { parse } = await import('../../src/static/sdk-libs/living/formula-parse.js');
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 const { evaluate } = await import('../../src/static/sdk-libs/living/formula-eval.js');
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 const { createDecisions } = await import('../../src/static/sdk-libs/living/decide-run.js');
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 const { createDeliveries } = await import('../../src/static/sdk-libs/living/deliver.js');
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 const { outwardShape } = await import('../../src/static/sdk-libs/living/hooks-shapes.js');
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 const { validate } = await import('../../src/static/sdk-libs/living/index.js');
 
 type Any = Record<string, any>;
@@ -224,13 +234,14 @@ describe('the readings of one account do not stay for the next one', () => {
   }
 
   it('empties what was read when another person signs in, keeps what was typed and tells nobody', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { followAccount } = await import('../../src/static/sdk-libs/living/account.js');
     const p = page();
     const drawn: string[][] = [];
     const calls: string[] = [];
     const stop = followAccount({
       doc: p.doc, graph: p.graph, announce: (c: string[]) => drawn.push(c),
-      forget: () => calls.push('forget'), read: () => calls.push('read'),
+      forget: () => { calls.push('forget'); return []; }, read: () => calls.push('read'),
     });
     p.graph.set('typed', 7);
     p.graph.set('salary', 50);

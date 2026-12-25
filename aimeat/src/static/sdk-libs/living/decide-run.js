@@ -359,8 +359,10 @@ export function createDecisions(spec) {
     /**
      * Another account is on the page: a question that waits or is under way is dropped, and so is the
      * log. Nothing is asked for it; the next change of the text asks as usual.
+     * @returns {string[]} the ids that changed, for the screen
      */
     forget() {
+      const changed = [];
       for (const [, h] of waiting) timers.clear(h);
       waiting.clear();
       for (const id of ids) {
@@ -368,9 +370,10 @@ export function createDecisions(spec) {
         last.set(id, keyOf(stateOf(nodes[id])));
         if (!results.has(id) && String(graph.valueOf(id) || '') !== 'asking') continue;
         results.delete(id);
-        graph.set(id, { status: '' });
+        changed.push(...graph.set(id, { status: '' }).changed);
       }
       log.length = 0;
+      return changed;
     },
 
     /** The last fifty decisions this mount made or a person made, oldest first. */

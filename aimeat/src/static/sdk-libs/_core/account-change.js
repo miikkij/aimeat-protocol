@@ -65,11 +65,18 @@ export function accountNow() {
  */
 export function onPersonChange(fn) {
   let who = accountNow();
-  return onAccountChange(function () {
+  let stopped = false;
+  const check = function () {
     const next = accountNow();
-    if (next === who) return;
+    if (stopped || next === who) return;
     const left = who;
     who = next;
     fn(next, left);
-  });
+  };
+  const stop = onAccountChange(check);
+  // aimeat-auth is not here yet: a sign-in before the late subscription was not heard, so look once then.
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function' && document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', check, { once: true });
+  }
+  return function () { stopped = true; stop(); };
 }

@@ -20,8 +20,9 @@ import { onPersonChange } from '../_core/account-change.js';
 
 /**
  * Follow the account for one mounted document.
- * @param {{ doc: any, graph: any, announce: (changed: string[]) => void, forget: () => void,
- *   read: () => void }} spec  `forget` drops what is under way, `read` reads the sources again
+ * @param {{ doc: any, graph: any, announce: (changed: string[]) => void, forget: () => string[],
+ *   read: () => void }} spec  `forget` drops what is under way and answers the ids it emptied, `read`
+ *   reads the sources again
  * @returns {() => void} stop
  */
 export function followAccount(spec) {
@@ -37,7 +38,7 @@ export function followAccount(spec) {
         note(spec.graph.set(id, node.value == null ? null : node.value));
         if (node.url) note(spec.graph.setField(id, 'stale', ''));
       }
-      spec.forget();
+      note({ changed: spec.forget() });
       spec.announce(changed);
     }
     spec.read();

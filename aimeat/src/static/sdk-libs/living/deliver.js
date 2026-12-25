@@ -131,8 +131,12 @@ export function createDeliveries(spec) {
     return 'Living document: ' + title + ', ' + transition.from + ' → ' + transition.to;
   }
 
+  /** Counts up when the account changes: what is under way belongs to the person who has left. */
+  let round = 0;
+
   /** Send one message and remember what came back. */
   async function deliver(id, node, transition, isTest) {
+    const mine = round;
     const at = new Date().toISOString();
     const body = buildPayload({
       doc: doc, graph: graph, langs: langs, triggerId: id, trigger: node,
@@ -166,6 +170,8 @@ export function createDeliveries(spec) {
       refusal: answer.refusal ? hooks.words(answer.refusal) : '',
       transition: transition,
     };
+    // The answer came after another person signed in: it is not in their log and changes nothing of theirs.
+    if (mine !== round) return event;
     log.push(event);
     while (log.length > KEPT) log.shift();
     if (spec.onDelivery) spec.onDelivery(event);
@@ -188,7 +194,10 @@ export function createDeliveries(spec) {
       if (destroyed) return [];
       const transitions = (result && result.transitions) || [];
       const out = [];
+      const mine = round;
       for (const entry of triggers()) {
+        // One message at a time: the next one is not sent in the name of a person who came meanwhile.
+        if (mine !== round) break;
         if (entry.node.enabled === false || !masterOn()) {
           // The switches are still read on a crossing watch, so its edge is not remembered as
           // having fired while the trigger was off.
@@ -238,8 +247,11 @@ export function createDeliveries(spec) {
       }
     },
 
-    /** Another account is on the page: the log was the last one's, and the crossings stand where they stand now. */
-    forget() { log.length = 0; this.prime(); },
+    /**
+     * Another account is on the page: the log was the last one's, what was still to be sent is not
+     * sent, and the crossings stand where they stand now.
+     */
+    forget() { round++; log.length = 0; this.prime(); },
 
     /** The deliveries this mount has made, oldest first. */
     list() { return log.slice(); },

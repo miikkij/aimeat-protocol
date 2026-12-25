@@ -634,11 +634,12 @@ export function mount(target, doc, opts) {
 
   const stopAccount = followAccount({
     doc: doc, graph: graph, announce: announce,
-    forget() { reading += 1; live.forget(); judge.forget(); deliveries.forget(); },
+    forget() { reading += 1; live.forget(); const emptied = judge.forget(); deliveries.forget(); return emptied; },
     read() {
-      if (options.live === false || destroyed) return;
+      if (destroyed) return;
+      // The keys are read once also without `live`, as the mount does.
       readSources();
-      live.start();
+      if (options.live !== false) live.start();
     },
   });
 

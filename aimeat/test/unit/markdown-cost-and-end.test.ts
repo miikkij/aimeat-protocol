@@ -165,6 +165,7 @@ async function library(): Promise<any> {
       fetch: () => { const who = reader!; return new Promise(ok => { reads.push({ who, answer: () => ok({ ok: true, data: { value: 'kept by ' + who } }) }); }); },
     } : null),
   };
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   await import('../../src/static/sdk-libs/markdown/index.js');
   return g.AIMEAT.md;
 }

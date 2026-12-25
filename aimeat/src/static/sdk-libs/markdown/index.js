@@ -23,7 +23,7 @@
  *     paragraph branch always takes one: a heading with such a character was read for ever. The cost of
  *     a table line, of marks that never close, of citations() and of quotes inside quotes follows the
  *     text's length, and marks and quotes nest to a depth. Live blocks load four at a time and the
- *     first 50 by themselves; when another person signs in, or the person signs out, each is read again.
+ *     first 50 by themselves; when another person signs in, or the person signs out, those are read again.
  *     A code block goes on over an empty line, as renderRich() and the node's own pages draw it.
  *   v1.4.0 — 2026-12-20 — render(text, target, opts), renderToString(text, opts) and
  *     renderRich(text, target, opts) take { wikiLinks: resolve }: each [[Page]] and [[Page|Label]]
@@ -582,11 +582,11 @@ function renderOneEmbed(preEl, auto) {
       setBody(buildMemBody(spec, value));
     } catch (e) { if (mine === round) note(w.failed + ' (' + ((e && e.message) || '?') + ')', true); }
   }
-  function again() { round++; note(w.loading); liveTurn(load); }
+  // A block that waits for its button holds nothing of anybody's, so it goes on waiting for it.
+  function again() { round++; note(w.loading); liveReload.set(box, again); liveTurn(load); }
   refresh.addEventListener('click', again);
-  liveReload.set(box, again);
   preEl.replaceWith(box);
-  if (auto) liveTurn(load); else note(w.waiting);
+  if (auto) again(); else note(w.waiting);
 }
 function renderMemoryEmbeds(container) {
   container.querySelectorAll('pre.md-mem-src').forEach(function (p, n) { renderOneEmbed(p, n < LIVE_AUTO); });
