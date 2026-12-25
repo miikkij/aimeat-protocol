@@ -13,21 +13,20 @@ on:
 permissions:
   contents: read
 
-# FOUR JOBS, SIDE BY SIDE. Until 2026-09-05 this was one job that ran everything in a row and took
-# 82 minutes, most of it the two full E2E sweeps, which were advisory (continue-on-error) and so
+# JOBS SIDE BY SIDE, listed under `jobs:` below. Until 2026-09-05 this was one job that ran
+# everything in a row and took 82 minutes, most of it the two full E2E sweeps, which were advisory (continue-on-error) and so
 # decided nothing while deciding the wall clock. The sweeps now run nightly and on demand in
-# e2e-full.yml, with an issue opened when one is red; what runs after every push is four jobs, each
-# in its own job so the clock is the longest of them rather than their sum, and so a red run names
-# itself in the job list. Since 2026-12-20 the unit job and each guard tier run as three shards, and
-# the CodeQL measurement has a job of its own beside the checks job; since 2026-12-21 the unit files
-# with a PostgreSQL half have one too (unit-postgres), and the type checks and the build have one
-# (build), so thirteen jobs show.
+# e2e-full.yml, with an issue opened when one is red; what runs after every push has a job for each
+# part, so the clock is the longest of them rather than their sum, and a red run names itself in the
+# job list. The unit suite and each guard tier run as shards (since 2026-12-20). The CodeQL
+# measurement (field-reach), the unit files with a PostgreSQL half (unit-postgres), the type checks
+# with the build (build) and the purpose tier on each backend have jobs of their own.
 #
 # CI BLOCKS NO PUSH. Work goes straight to main, so this runs after the commit has landed. It was red
 # for 236 runs in a row from 2026-10-02, across a release, and nobody was told (QA audit 2026-10-16,
-# P2-01, P8-01). So its state is read back where people look: the session-start hook and `pnpm gate`
-# print it (aimeat/scripts/ci-state.mjs), the pre-push hook wants a named reason for a push on top of
-# a red run, and a release tag waits for a green run of its own commit (scripts/release-ready.mjs).
+# P2-01, P8-01). So its state is read back where people look: the session-start hook
+# and the pre-push hook print it (aimeat/scripts/ci-state.mjs), and a release tag waits for a green
+# run of its own commit (scripts/release-ready.mjs). A red run stops no push (since 2026-12-25).
 jobs:
   # The static gates: what the pre-commit hook runs, uncached and over the whole tree. The hook
   # exists to fail fast on a developer's machine; `--no-verify` walks straight past it, and this is
@@ -155,6 +154,15 @@ jobs:
         working-directory: aimeat
         run: pnpm install --frozen-lockfile
 
+      # The measurement depends on src/, the query pack and the CLI's version, and its folder is named
+      # after a hash of all three (field-reach-facts.ts treeKey), so a cached one is read only for the
+      # same tree. A push that leaves src/ alone, about one in six, then skips its 14 to 18 minutes.
+      - name: The measurement of an unchanged src/
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: aimeat/node_modules/.cache/field-reach/
+          key: field-reach-${{ hashFiles('aimeat/src/**', 'aimeat/scripts/inventory/codeql/**', 'aimeat/scripts/inventory/field-reach-facts.ts') }}
+
       - name: Field reach facts, measured with the CodeQL CLI (field-reach:measure)
         working-directory: aimeat
         env:
@@ -176,19 +184,20 @@ jobs:
         working-directory: aimeat
         run: pnpm check:fast --only=check:field-reach
 
-  # THREE UNIT JOBS, SIDE BY SIDE. Until 2026-12-20 this was one job. It grew from 17-22 minutes in
-  # mid-December to 23-29 and was cut at its 30-minute limit on two commits in a row with no test red,
-  # so the clock is now the longest of three shards: `--shard=i/3` gives each job a third of the
-  # files, and the three together run every file once.
+  # THE UNIT SUITE IN SHARDS, SIDE BY SIDE. Until 2026-12-20 this was one job. It grew from 17-22
+  # minutes in mid-December to 23-29 and was cut at its 30-minute limit on two commits in a row with no
+  # test red, so the clock is now the longest shard: `--shard=i/5` gives each job a fifth of the
+  # files, and the shards together run every file once. Three shards until 2026-12-25: one of them took
+  # 17 to 22 minutes and set the length of the whole run.
   unit:
-    name: unit (${{ matrix.shard }}/3)
+    name: unit (${{ matrix.shard }}/5)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       # A red shard does not cancel the others: every red file is named in one run.
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -208,16 +217,15 @@ jobs:
         working-directory: aimeat
         run: pnpm install --frozen-lockfile
 
-      # The whole suite. `pnpm gate` runs only the files reachable from what changed (vitest
-      # --changed) and the whole suite only with --full; this job's three shards and the nightly 4.0.0 run are where
-      # it runs whole on Linux, the production operating system (QA audit P4-01).
+      # The whole suite. A session runs only the files its change reaches (pnpm test:changed); this
+      # job's shards are where it runs whole on Linux, the production operating system (QA audit P4-01).
       # Four workers: vitest.config.ts caps workers at 0.375 per core for a developer machine shared
       # by several sessions, which gives this 4-core runner 2 and left half of it idle (2026-12-21).
       - name: Unit tests (vitest)
         working-directory: aimeat
         env:
           AIMEAT_VITEST_WORKERS: '4'
-        run: pnpm test --shard=${{ matrix.shard }}/3
+        run: pnpm test --shard=${{ matrix.shard }}/5
 
   # THE GUARD TIER BLOCKS. 146 suites, chosen on one question: does a failure here mean a
   # principal can reach money, an identity, or another account's data that they must not? One more
@@ -233,7 +241,7 @@ jobs:
   # every time somebody adds an assertion to a guard suite — which this repo asks people to do
   # freely. It was written down for one day, 2026-09-04, and needed correcting twice within it.
   # No continue-on-error — a red run here is a hole, and pushing on top of it is the thing this repo
-  # spent August discovering it had been doing; the pre-push hook now asks for the reason.
+  # spent August discovering it had been doing; the pre-push hook prints a red run and stops no push.
   # THREE SHARDS PER BACKEND since 2026-12-20, when each backend took 23-24 minutes: `--shard=i/3`
   # gives each job a third of the suites by their measured time (test/run-e2e-plan.ts shardOf, the
   # split the nightly sweep uses), and the three together run every guard suite once.
@@ -371,6 +379,133 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # THE PURPOSE TIER BLOCKS TOO, on both backends. The guard tier proves that a refusal holds; this one
+  # proves that what AIMEAT is for still works, on the same production settings: a failure here is a
+  # designed use gone. The list is PURPOSE_SUITES in test/run-e2e-ci.ts, and a skipped test in it is
+  # red. Until 2026-12-25 only `pnpm gate` ran it, so no automatic run did.
+  purpose-sqlite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+          cache-dependency-path: aimeat/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: aimeat
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare E2E env file (from the committed example)
+        working-directory: aimeat
+        run: cp .env.test.sqlite.example .env.test.sqlite
+
+      # The E2E ports sit inside Linux's ephemeral range; see the same step in e2e-full.yml.
+      - name: Reserve the E2E port range
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=40000-40999
+
+      - name: E2E purpose tier (SQLite) — blocking
+        working-directory: aimeat
+        run: pnpm test:e2e:purpose:sqlite
+
+      # The node's own output for each red suite (the runner keeps it under test-results/e2e-node/
+      # and prints its tail under the suite): a 500 or a crash leaves a stack here (QA audit P1-07).
+      - name: Keep the node logs of the red suites
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-node-logs-purpose-sqlite
+          path: aimeat/test-results/e2e-node/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  purpose-postgres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: appuser
+          POSTGRES_PASSWORD: devpassword123
+          POSTGRES_DB: aimeat_kysely_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+          cache-dependency-path: aimeat/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: aimeat
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare E2E env file (from the committed example)
+        working-directory: aimeat
+        run: cp .env.test.postgres-kysely.example .env.test.postgres-kysely
+
+      # The E2E ports sit inside Linux's ephemeral range; see the same step in e2e-full.yml.
+      - name: Reserve the E2E port range
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=40000-40999
+
+      # The lane nodes and a suite's own nodes can ask for more than the image's 100 connections;
+      # see the same step in e2e-full.yml. The database is thrown away with the job, so it waits for
+      # no disk flush either (fsync, synchronous_commit, full_page_writes off, since 2026-12-21): every
+      # suite's node start writes its seeds in hundreds of small commits.
+      - name: Raise the PostgreSQL connection limit and skip the disk flushes
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -c "ALTER SYSTEM SET max_connections = 300"
+          for s in "fsync = off" "synchronous_commit = off" "full_page_writes = off"; do
+            docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -c "ALTER SYSTEM SET $s"
+          done
+          docker restart "$PG_CONTAINER"
+          for i in $(seq 1 30); do docker exec "$PG_CONTAINER" pg_isready -U appuser -d aimeat_kysely_e2e && break; sleep 1; done
+          test "$(docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -tAc 'SHOW max_connections')" = 300
+          test "$(docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -tAc 'SHOW fsync')" = off
+
+      # The runner's lanes 1–3 each create a sibling database (aimeat_kysely_e2e_w1 …) beside the
+      # service's; POSTGRES_USER is the superuser here, so CREATE DATABASE is allowed.
+      - name: E2E purpose tier (PostgreSQL + Kysely) — blocking
+        working-directory: aimeat
+        run: pnpm test:e2e:purpose:postgres-kysely
+
+      # The node's own output for each red suite (the runner keeps it under test-results/e2e-node/
+      # and prints its tail under the suite): a 500 or a crash leaves a stack here (QA audit P1-07).
+      - name: Keep the node logs of the red suites
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-node-logs-purpose-postgres
+          path: aimeat/test-results/e2e-node/
+          if-no-files-found: ignore
+          retention-days: 14
+
   # THE UNIT FILES WITH A POSTGRESQL HALF, in a job of their own with a Postgres service: the unit
   # shards have none. Until 2026-12-21 this was a step of guards-postgres shard 1, which then took
   # 15.9 minutes while shards 2 and 3 took 7. One job, no matrix, so they run once per push. Four files
@@ -423,7 +558,7 @@ jobs:
           test "$(docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -tAc 'SHOW fsync')" = off
 
       # Every unit file with a PostgreSQL half (the list is derived from the files: every
-      # test/unit/*.test.ts that reads DATABASE_URL), refusing both a missing URL and a failed
+      # *.test.ts under test/unit/ that reads DATABASE_URL), refusing both a missing URL and a failed
       # connection instead of accepting a SQLite-only result. It named storage-conformance.test.ts
       # alone until 2026-10-16, and the Postgres half of fifteen other files, two of them regression
       # tests for production incidents, ran nowhere.
