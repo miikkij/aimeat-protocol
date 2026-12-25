@@ -19,6 +19,8 @@
  *   question is written; a question that then fails to close gives its reservation back.
  * @structure closeQuestion · rewardFor
  * @version-history
+ *   v1.1.1 — 2026-12-25 — A route is closed as it was read, so an answer given at the same moment stays
+ *     (security review portion 59, F-7ec191378d and F-a9ee8e54c3).
  *   v1.1.0 — 2026-12-12 — The monthly and pair caps are reserved in the helper's reward book with one
  *     conditional write, so questions solved at the same moment cannot pass them (unit review 2026-12-10,
  *     F-d1877eaee8).
@@ -153,7 +155,7 @@ export async function closeQuestion(deps: HelpDeps, caller: CallerContext, quest
       return refuse(409, 'CHANGED', 'The question changed a moment ago. Read it again and retry.');
     }
     for (const r of routes.filter(x => x.outcome === 'pending')) {
-      await deps.storage.updateHelpRoute({ ...r, outcome: 'closed', outcomeAt: now });
+      await deps.storage.updateHelpRoute({ ...r, outcome: 'closed', outcomeAt: now }, r);
       await sendStatusLine(deps, q, r, 'help.msg.cancelled');
     }
     emitHelpChange(q.ownerGhii, ...routes.map(r => r.helperGhii));
@@ -188,7 +190,7 @@ export async function closeQuestion(deps: HelpDeps, caller: CallerContext, quest
   }
   if (solving && reward > 0) await credit(deps, solving.helperGhii, next, reward);
   for (const r of routes) {
-    if (r.outcome === 'pending') await deps.storage.updateHelpRoute({ ...r, outcome: 'closed', outcomeAt: now });
+    if (r.outcome === 'pending') await deps.storage.updateHelpRoute({ ...r, outcome: 'closed', outcomeAt: now }, r);
     if (r.outcome === 'answered' || r.outcome === 'pending') {
       const mine = solving && r.id === solving.id;
       await sendStatusLine(deps, next, r, mine && reward > 0 ? 'help.msg.solvedReward' : 'help.msg.solved', { morsels: reward });

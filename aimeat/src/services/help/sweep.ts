@@ -15,6 +15,8 @@
  *     asked whether to keep it.
  * @structure runHelpSweep
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A route is ended only while it still waits, so an answer that comes during the round
+ *     stays (security review portion 59, F-7ec191378d).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import { notify } from '../notify.js';
@@ -36,10 +38,11 @@ export async function runHelpSweep(deps: HelpDeps, nowDate: Date = new Date()): 
   for (const r of await storage.listPendingHelpRoutes(addHours(now, -config.helpRerouteHours), { limit: 500 })) {
     const q = await storage.getHelpQuestion(r.questionId);
     if (!q || (q.state !== 'open' && q.state !== 'answered')) {
-      await storage.updateHelpRoute({ ...r, outcome: 'closed', outcomeAt: now });
+      await storage.updateHelpRoute({ ...r, outcome: 'closed', outcomeAt: now }, r);
       continue;
     }
-    await storage.updateHelpRoute({ ...r, outcome: 'timeout', outcomeAt: now });
+    // Not written when the helper answered, passed or referred since the list was read: nobody else is asked then.
+    if (!(await storage.updateHelpRoute({ ...r, outcome: 'timeout', outcomeAt: now }, r))) continue;
     if (q.state === 'answered') continue;
     if (await routeOnward(deps, q)) { out.rerouted++; continue; }
     const pending = (await storage.listHelpRoutes(q.id)).some(x => x.outcome === 'pending');
@@ -77,7 +80,7 @@ export async function runHelpSweep(deps: HelpDeps, nowDate: Date = new Date()): 
     out.expired++;
     const routes = await storage.listHelpRoutes(q.id);
     for (const r of routes.filter(x => x.outcome === 'pending')) {
-      await storage.updateHelpRoute({ ...r, outcome: 'closed', outcomeAt: now });
+      await storage.updateHelpRoute({ ...r, outcome: 'closed', outcomeAt: now }, r);
       await sendStatusLine(deps, q, r, 'help.msg.expired').catch(err => logger.warn('help: expiry line not sent', { error: String(err) }));
     }
     await notify(storage, q.ownerGhii, {

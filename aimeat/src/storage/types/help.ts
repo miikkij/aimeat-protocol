@@ -27,6 +27,8 @@
  * @structure HelpAudience · HelpAiMode · HelpParticipantRecord · HelpQuestionState · HelpAttachment · HelpQuestionRecord ·
  *   HelpRouteOutcome · HelpDraft · HelpRouteRecord · HelpListOptions · HelpQuestionFilter · HelpRepository
  * @version-history
+ *   v1.0.1 — 2026-12-25 — updateHelpRoute takes the outcome the caller read and says whether it wrote
+ *     (security review portion 59, F-7ec191378d and F-a9ee8e54c3).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 
@@ -200,8 +202,12 @@ export interface HelpRepository {
   listHelpQuestionsDue(states: HelpQuestionState[], before: string, opts?: HelpListOptions): Promise<HelpQuestionRecord[]>;
 
   addHelpRoute(route: HelpRouteRecord): Promise<void>;
-  /** Replace one route by id. */
-  updateHelpRoute(route: HelpRouteRecord): Promise<void>;
+  /**
+   * Replace one route by id. A writer that read the route first names what it read as `read`, and the
+   * write happens only while the stored route still has that outcome, so an old copy does not
+   * replace an answer. False when nothing was written.
+   */
+  updateHelpRoute(route: HelpRouteRecord, read?: Pick<HelpRouteRecord, 'outcome' | 'outcomeAt'>): Promise<boolean>;
   /** The routes of one question, oldest first, at most `opts.limit` (200 by default, 1000 at most). */
   listHelpRoutes(questionId: string, opts?: HelpListOptions): Promise<HelpRouteRecord[]>;
   /** The routes that sent questions to this helper, newest first. */

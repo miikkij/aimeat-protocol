@@ -10,6 +10,8 @@
  * @structure helpMethods · toParticipant · toQuestion · toRoute · listLimit · parse helpers
  * @usage Object.assign(SqliteStorage.prototype, helpMethods) in ../index.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — updateHelpRoute writes on the outcome the caller read (security review portion 59,
+ *     F-7ec191378d and F-a9ee8e54c3).
  *   v1.0.0 — 2026-11-14 — Initial
  */
 import type Database from 'better-sqlite3';
@@ -254,13 +256,13 @@ export const helpMethods = {
     ).run(routeParams(route));
   },
 
-  async updateHelpRoute(this: Db, route: HelpRouteRecord): Promise<void> {
-    this.db.prepare(
+  async updateHelpRoute(this: Db, route: HelpRouteRecord, read?: Pick<HelpRouteRecord, 'outcome' | 'outcomeAt'>): Promise<boolean> {
+    return this.db.prepare(
       `UPDATE help_routes SET conversationId = @conversationId, outcome = @outcome, outcomeAt = @outcomeAt,
          referredTo = @referredTo, draft = @draft, answer = @answer, answeredByAi = @answeredByAi,
          keepAllowed = @keepAllowed
-       WHERE id = @id`,
-    ).run(routeParams(route));
+       WHERE id = @id${read ? ' AND outcome = @readOutcome AND outcomeAt IS @readOutcomeAt' : ''}`,
+    ).run({ ...routeParams(route), ...(read ? { readOutcome: read.outcome, readOutcomeAt: read.outcomeAt ?? null } : {}) }).changes > 0;
   },
 
   async listHelpRoutes(this: Db, questionId: string, opts?: HelpListOptions): Promise<HelpRouteRecord[]> {

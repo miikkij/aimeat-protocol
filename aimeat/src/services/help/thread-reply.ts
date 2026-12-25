@@ -9,6 +9,8 @@
  *   the two in one file made an import cycle.
  * @structure updateQuestion · recordAnswer · holdAsDraft · noteThreadReply
  * @version-history
+ *   v1.1.1 — 2026-12-25 — A draft is kept only while the route is as it was read (security review portion 59,
+ *     F-a9ee8e54c3).
  *   v1.1.0 — 2026-12-12 — Only the helper in person answers in the thread freely; an agent's, an app's
  *     or an automation's message in their name counts only as the helper's AI level allows (help:answer,
  *     not `off`, a draft outside the auto topics), as on the answer route; the draft write moved here
@@ -39,6 +41,8 @@ export async function updateQuestion(deps: HelpDeps, id: string, change: (q: Hel
 /** Mark the route answered and the question answered (first answer wins `answeredBy`). */
 export async function recordAnswer(deps: HelpDeps, q: HelpQuestionRecord, route: HelpRouteRecord, answer: string, byAi: boolean, keepAllowed: boolean): Promise<void> {
   const now = new Date().toISOString();
+  // Without a condition: the answer has been sent to the asker already, so it stands on the route
+  // whatever else happened to the route meanwhile (a sweep that ended it for lateness).
   await deps.storage.updateHelpRoute({ ...route, outcome: 'answered', outcomeAt: now, draft: null, answer, answeredByAi: byAi, keepAllowed });
   // The first answer names the question's helper; a second helper's answer stays on its own route.
   await updateQuestion(deps, q.id, cur => (cur.state === 'open'
@@ -47,9 +51,10 @@ export async function recordAnswer(deps: HelpDeps, q: HelpQuestionRecord, route:
   emitHelpChange(q.ownerGhii, route.helperGhii);
 }
 
-/** Keep an AI's answer as a draft the helper approves, and tell the helper it waits. */
-export async function holdAsDraft(deps: HelpDeps, q: HelpQuestionRecord, route: HelpRouteRecord, answer: string, by: string): Promise<void> {
-  await deps.storage.updateHelpRoute({ ...route, draft: { answer, by, at: new Date().toISOString() } });
+/** Keep an AI's answer as a draft the helper approves, and tell the helper it waits. False when the route
+ *  got another outcome since `route` was read: then no draft is kept and nobody is told of one. */
+export async function holdAsDraft(deps: HelpDeps, q: HelpQuestionRecord, route: HelpRouteRecord, answer: string, by: string): Promise<boolean> {
+  if (!(await deps.storage.updateHelpRoute({ ...route, draft: { answer, by, at: new Date().toISOString() } }, route))) return false;
   await notify(deps.storage, route.helperGhii, {
     type: 'help_draft', title: `A draft answer waits for you: ${q.subject}`,
     body: 'Your AI wrote a draft. Read it and send it, change it, or write your own.',
@@ -57,6 +62,7 @@ export async function holdAsDraft(deps: HelpDeps, q: HelpQuestionRecord, route: 
     i18n: { key: 'help_draft', vars: { subject: q.subject } },
   });
   emitHelpChange(route.helperGhii);
+  return true;
 }
 
 /**

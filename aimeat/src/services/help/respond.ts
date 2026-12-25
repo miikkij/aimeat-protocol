@@ -19,6 +19,8 @@
  *   thread that belongs to a question (services/message/send.ts).
  * @structure routeOnward · respondToQuestion
  * @version-history
+ *   v1.2.1 — 2026-12-25 — A pass, a referral and a draft are stored only while the route is as it was read
+ *     (409 ALREADY_DONE otherwise), so none replaces an answer (security review portion 59, F-a9ee8e54c3).
  *   v1.2.0 — 2026-12-24 — An agent holding help:decide approves a draft, passes and refers; one without it is
  *     answered with the permission ask (security review, item 50.5f; Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-12 — agentMaySend moved to rules.ts and the draft write to thread-reply.ts
@@ -39,6 +41,9 @@ import { agentMaySend, refuse, text, MAX_ANSWER, type HelpDeps, type HelpResult 
 
 type Action = 'answer' | 'approve' | 'pass' | 'refer' | 'confirm_kept';
 const ACTIONS: readonly Action[] = ['answer', 'approve', 'pass', 'refer', 'confirm_kept'];
+
+/** The answer when the route got another outcome between this call's read of it and its write. */
+const changedSince = () => refuse(409, 'ALREADY_DONE', 'This question was answered, passed, referred or closed a moment ago. Read it again.');
 
 /** Send the question to the next helper after a pass, a refusal or a timeout; false when nobody is left. */
 export async function routeOnward(deps: HelpDeps, q: HelpQuestionRecord, named?: string): Promise<boolean> {
@@ -89,7 +94,7 @@ export async function respondToQuestion(deps: HelpDeps, caller: CallerContext, q
     if (agent && p.aiMode !== 'auto' && !decidesForHelper(caller)) return decideRefusal(deps, caller, 'Passing or referring a question while the helper has not let their AI answer on its own');
     const now = new Date().toISOString();
     if (action === 'pass') {
-      await deps.storage.updateHelpRoute({ ...route, outcome: 'passed', outcomeAt: now, draft: null });
+      if (!(await deps.storage.updateHelpRoute({ ...route, outcome: 'passed', outcomeAt: now, draft: null }, route))) return changedSince();
       await routeOnward(deps, q);
       emitHelpChange(me, q.ownerGhii);
       return { ok: true, data: { outcome: 'passed', question_id: q.id, conversation_id } };
@@ -98,9 +103,17 @@ export async function respondToQuestion(deps: HelpDeps, caller: CallerContext, q
     const to = toName ? await deps.storage.getGHIIByOwner(localAccountName(toName)) : null;
     if (!to) return refuse(400, 'INVALID_INPUT', 'to is the member you refer the question to (their account name).');
     if (to.ghii === q.ownerGhii || to.ghii === me) return refuse(400, 'INVALID_INPUT', 'Refer the question to someone other than you or the asker.');
-    const sent = await routeOnward(deps, q, to.ghii);
+    // The route is taken first, so a question answered at this moment is not sent on as well. When the
+    // named member cannot take it, the question waits for this helper again.
+    const referred = { ...route, outcome: 'referred' as const, outcomeAt: now, referredTo: to.ghii, draft: null };
+    if (!(await deps.storage.updateHelpRoute(referred, route))) return changedSince();
+    let sent = false;
+    try {
+      sent = await routeOnward(deps, q, to.ghii);
+    } finally {
+      if (!sent) await deps.storage.updateHelpRoute(route, referred);
+    }
     if (!sent) return refuse(409, 'NOT_A_HELPER', `${to.displayName || to.username} cannot take a question now: they have not chosen to receive questions from this person, are away, or have reached their weekly limit.`);
-    await deps.storage.updateHelpRoute({ ...route, outcome: 'referred', outcomeAt: now, referredTo: to.ghii, draft: null });
     emitHelpChange(me, q.ownerGhii, to.ghii);
     return { ok: true, data: { outcome: 'referred', question_id: q.id, conversation_id } };
   }
@@ -120,7 +133,7 @@ export async function respondToQuestion(deps: HelpDeps, caller: CallerContext, q
     if (p.aiMode === 'off') return refuse(403, 'AI_OFF', 'This helper answers every question themselves. Tell them about the question instead of answering it.');
     // An approval was decided above; any other answer goes by the AI level and its topics.
     if (action !== 'approve' && !agentMaySend(deps, q, p.aiMode, p.autoTopics)) {
-      await holdAsDraft(deps, q, route, answer, caller.principal);
+      if (!(await holdAsDraft(deps, q, route, answer, caller.principal))) return changedSince();
       return { ok: true, data: { outcome: 'drafted', question_id: q.id, conversation_id } };
     }
   }

@@ -12,6 +12,8 @@
  * @structure helpMethods · toParticipant · toQuestion · toRoute · listLimit · parse helpers
  * @usage Object.assign(PostgresKyselyStorage.prototype, helpMethods) in ../index.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — updateHelpRoute writes on the outcome the caller read (security review portion 59,
+ *     F-7ec191378d and F-a9ee8e54c3).
  *   v1.0.0 — 2026-11-14 — Initial
  */
 import type { Kysely } from 'kysely';
@@ -231,13 +233,15 @@ export const helpMethods = {
     await this.db.insertInto('HelpRoute').values({ id: route.id, ...routeColumns(route) }).execute();
   },
 
-  async updateHelpRoute(this: Db, route: HelpRouteRecord): Promise<void> {
+  async updateHelpRoute(this: Db, route: HelpRouteRecord, read?: Pick<HelpRouteRecord, 'outcome' | 'outcomeAt'>): Promise<boolean> {
     // The question, the helper and the time it was sent never change.
     const cols: Partial<ReturnType<typeof routeColumns>> = routeColumns(route);
     delete cols.questionId;
     delete cols.helperGhii;
     delete cols.routedAt;
-    await this.db.updateTable('HelpRoute').set(cols).where('id', '=', route.id).execute();
+    let q = this.db.updateTable('HelpRoute').set(cols).where('id', '=', route.id);
+    if (read) q = q.where('outcome', '=', read.outcome).where('outcomeAt', 'is not distinct from', read.outcomeAt ?? null);
+    return Number((await q.executeTakeFirst()).numUpdatedRows ?? 0) > 0;
   },
 
   async listHelpRoutes(this: Db, questionId: string, opts?: HelpListOptions): Promise<HelpRouteRecord[]> {
