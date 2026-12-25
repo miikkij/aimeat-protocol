@@ -5,13 +5,16 @@
     `<sub>.apps.<domain>` origin embeds this; it asks the apex for a scoped grant token for that
     app and postMessages it back (see app-silent.js). Served with `frame-ancestors *.apps.<domain>`
     (and no X-Frame-Options) so only app origins can frame it.
+    Opened in a window of its own with `?mode=logout` it is the page where a person signs out of the node.
   @version-history
+    v1.3.0 — 2026-12-25 — The script's address names 1.4.0; the viewport, for the sign-out page
+      (security review portion 55).
     v1.2.0 — 2026-12-24 — The script's address names 1.3.0 (security review, item 32.1).
     v1.1.0 — 2026-12-22 — The script's address carries its version: a browser keeps the file for a day, and the
       sign-in library waits for a message the older copy does not send.
     v1.0.0 — 2026-06-20 — Initial (H-2 seamless secure app SSO).
 -->
 <html lang="en">
-<head><meta charset="utf-8"><title>AIMEAT</title></head>
-<body><script src="/app-silent.js?v=1.3.0"></script></body>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AIMEAT</title></head>
+<body><script src="/app-silent.js?v=1.4.0"></script></body>
 </html>

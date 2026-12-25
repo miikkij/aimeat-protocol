@@ -10,10 +10,13 @@
  *   The library had fallen behind: on 2026-11-14 a signed-in person on aimeat.io's front page had
  *   Help, Apps and Settings only (the shell had gained Home, Messages, Agents and Chat on
  *   2026-10-18), and Apps opened /app-catalog.html, the catalogue the shell left for /v1/appcat.
- * @structure PUBLIC_LINKS · SIGNED_IN_LINKS · brandPath(signedIn) · signInTarget(origin, pathname) ·
- *   headerLinks(site, navConfig) · linkShown(link, session)
+ * @structure PUBLIC_LINKS · SIGNED_IN_LINKS · brandPath(signedIn) · nodeHref(path, origin, apex) ·
+ *   signInTarget(origin, pathname, apex) · headerLinks(site, navConfig) · linkShown(link, session)
  * @usage import { headerLinks, linkShown, brandPath, signInTarget } from './nav.js';
  * @version-history
+ *   v1.3.0 — 2026-12-25 — nodeHref: the address of the node's own pages, from the node's configuration;
+ *     signInTarget takes that address too, so a sign-in on an app's own domain stays in the app
+ *     (security review portion 55).
  *   v1.2.0 — 2026-12-11 — Support, after Admin, for a signed-in person on a node with a support server or
  *     a contact address (navConfig.support), opening the Support page /v1/support.
  *   v1.1.0 — 2026-11-15 — signInTarget: a sign-in on the node's front page goes to the home. The
@@ -64,18 +67,48 @@ export function brandPath(signedIn) {
 }
 
 /**
+ * The origin of the node's own pages, or '' when `apex` is no address.
+ * @param {string|undefined} apex the node's address (APEX_URL, _core/config.js)
+ * @returns {string}
+ */
+function originOf(apex) {
+  if (!apex) return '';
+  try { return new URL(String(apex)).origin; } catch (e) {
+    console.warn('[aimeat-header] the node\'s address could not be read:', /** @type {Error} */ (e).message);
+    return '';
+  }
+}
+
+/**
+ * The address of one of the node's own pages, as a page at `origin` links to it: the plain path on the
+ * node itself, and the node's address on every other origin, which is an app on its subdomain or on a
+ * domain of its own. There a relative "/v1/profile" is the app's address, where the node's pages are
+ * not served and the session cookie (host-only on the node) does not go.
+ * @param {string} path
+ * @param {string} origin location.origin
+ * @param {string|undefined} apex the node's address (APEX_URL, _core/config.js)
+ * @returns {string}
+ */
+export function nodeHref(path, origin, apex) {
+  const node = originOf(apex);
+  return !node || origin === node ? path : node + path;
+}
+
+/**
  * Where a fresh sign-in through the bar's login pill goes: the home when the person signed in on
  * the node's front page (GET /, which serves the operator's template), and nowhere on any other
  * page, which stays where the person was. The front page is for people who have not signed in;
- * front-start.js does the same for the static front page. An app origin (`<app>.apps.<apex>`) is
- * excluded, because its "/" is the app. A visitor who arrives already signed in is not moved: the
- * pill's onLogin runs for a sign-in only, never for a restored session.
+ * front-start.js does the same for the static front page. An app origin (`<app>.apps.<apex>` or the
+ * app's own domain) is excluded, because its "/" is the app. A visitor who arrives already signed in
+ * is not moved: the pill's onLogin runs for a sign-in only, never for a restored session.
  * @param {string} origin location.origin
  * @param {string} pathname location.pathname
+ * @param {string} [apex] the node's address (APEX_URL, _core/config.js)
  * @returns {string | null} the path to go to, or null to stay
  */
-export function signInTarget(origin, pathname) {
+export function signInTarget(origin, pathname, apex) {
   if (/^https?:\/\/[^.]+\.apps\./.test(origin)) return null;
+  if (originOf(apex) && origin !== originOf(apex)) return null;
   return pathname === '/' ? '/v1/home' : null;
 }
 

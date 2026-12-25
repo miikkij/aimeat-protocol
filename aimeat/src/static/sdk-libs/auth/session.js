@@ -14,6 +14,17 @@
  *   scheduleAutoRefresh/createSession · refreshOnFocus · the `auth` object.
  * @usage import { auth, api, isAppOrigin, restoreSessionFromAppOrigin } from './session.js';
  * @version-history
+ *   v1.15.1 — 2026-12-25 — session.fetch refuses a path with a `.` or `..` part and one that names another
+ *     host, and sends nothing (_core/node-path.js; security review portion 55).
+ *   v1.15.0 — 2026-12-25 — Security review portion 55. Every place that replaces a token compares the
+ *     person (session-person.js): another person's token ends the old session ('logout' with
+ *     { reason: 'account_changed' }) and starts theirs, and a request that waited rejects with
+ *     ACCOUNT_CHANGED instead of going out in their name. A session the node ended ends in the open
+ *     page ('expired', then 'logout' with { reason: 'session_ended' }), never on a lost connection, a
+ *     429 or a 5xx. After Log out nothing on its way writes a session back, and a late token is revoked.
+ *     The scope repair of session.fetch runs now: it tested an array, which is always true, so it
+ *     never took the new token. Token renewal moved to session-renew.js, requestParentAuth's session
+ *     to parent-session.js.
  *   v1.14.0 — 2026-12-24 — logout() ends this browser's push notifications for the account: the revoke
  *     request names the push address, then the browser drops its subscription (sign-out-device.js;
  *     security review, item 32.1).
@@ -82,23 +93,27 @@
  *   v1.1.0 — 2026-08-07 — logout() clears local state and emits BEFORE the server revoke, so
  *     "signed out" never depends on a network round-trip; PKCE helpers moved to ./pkce.js.
  */
-import { importEd25519Key, storeKey, loadKey, deleteKey, migrateKeysToIndexedDB, sign, save, load, remove, parseJwt, isExpired } from './crypto.js';
+import { importEd25519Key, storeKey, loadKey, deleteKey, migrateKeysToIndexedDB, load, remove, parseJwt, isExpired } from './crypto.js';
+import { persistSession, ownerText, ghiiText, userGestureActive, warnLoginInGesture } from './session-store.js';
 import { NODE_URL, NODE_ID, appDeclaredScopes } from './config.js';
 import { emit, on, off } from './events.js';
 import { mountPill, showLoginModal } from './session-ui.js';
-import { isAppOrigin, appScopeDrift, silentAppToken, apexLogout, requestConsentPopup, reportUngrantableScopes } from './app-origin.js';
+import { isAppOrigin, appScopeDrift, silentAppToken, endNodeSession, apexLogout, openNodeSignOut, requestConsentPopup, reportUngrantableScopes } from './app-origin.js';
 import { passkeySupported, passkeySignIn, passkeyAdd } from './passkey.js';
 import { api, authApi, sessionHeaders } from './http.js';
+import { nodeAddress } from '../_core/node-path.js';
 import { onLoginWhileOpen } from './on-login.js';
-import { parentAuth } from './app-frame.js';
+import { parentSession } from './parent-session.js';
 import { hasSessionHint } from './session-hint.js';
 import { forgetLastIdentity, offlineIdentity } from './last-identity.js';
 import { generatedPassword } from './generated-password.js';
-import { refreshFailure, sessionRefused, RENEW_RETRY_MS } from './refresh-failure.js';
+import { sessionRefused, RENEW_RETRY_MS } from './refresh-failure.js';
 import { noteConsentAsk, clearConsentAsk, pendingConsent } from './consent-ask.js';
-import { visibleGrant } from './sign-in-notice.js';
+import { visibleGrant, showNotice } from './sign-in-notice.js';
 import { notifyLink } from './notify-link.js';
-import { thisDevice, revokeWithDevice } from './sign-out-device.js';
+import { thisDevice, revokeWithDevice, revokeLate } from './sign-out-device.js';
+import { samePerson, accountChanged, signedOutMeanwhile, ACCOUNT_CHANGED } from './session-person.js';
+import { freshToken } from './session-renew.js';
 
 // The app-origin helpers moved to ./app-origin.js on 2026-09-04 (pure extraction, 800-line ceiling).
 // Re-exported from here because pill.js and the SDK's consumers import them from './session.js'.
@@ -109,8 +124,13 @@ export { isAppOrigin, apexLogout, requestConsentPopup };
 /** @type {any} */ let refreshTimer = null;
 /** @type {any} */ let ownerRefreshInFlight = null; // shared promise so concurrent owner refreshes don't each rotate
 /** @type {any} */ let _appOriginLoginInFlight = null, _bridgeAnswer = null, _appOriginAsking = false; // the run, its bridge answer, whether a press asked
-/** @type {any} */ let focusRefreshInFlight = null;
-/** @type {any} */ let loginInFlight = null; // one stored-session restore shared by overlapping login() calls
+/** @type {any} */ let focusRefreshInFlight = null, loginInFlight = null; // the second: one stored-session restore shared by overlapping login() calls
+/** @type {any} */ let restoring = null; // the stored session a restore is renewing; it is not the page's session yet
+/** @type {Promise<void>|null} */ let signingOut = null; // the requests of a Log out; a restore waits for them
+let ends = 0; // sessions this page ended, for any reason: a renewal compares it with the number it started at
+let logOuts = 0; // presses of Log out: a sign-in or a restore compares it with the number it started at
+let accessRemoved = false; // the running logout() follows the removal of this app's access (manageGrant)
+let deniedAt = 0; // when a refused call last made the page ask whether the session still holds
 
 // ── API helpers ──
 //
@@ -119,29 +139,133 @@ export { isAppOrigin, apexLogout, requestConsentPopup };
 // so every existing `import { api } from './session.js'` keeps working.
 export { api, authApi };
 
-// ── Session persistence ──
+// What the browser keeps of a session is written in ./session-store.js.
+export { persistSession };
 
-// Persist non-secret session metadata (+ short-lived access token) to localStorage.
-// The long-lived refresh token is an httpOnly cookie and is never readable here.
-export function persistSession(session) {
-  save('session', {
-    owner: session.owner, gaii: session.gaii, ghii: session.ghii,
-    jwt: session.jwt, publicKey: session.publicKey, roles: session.roles,
-    displayName: session.displayName || '',
-    federated: session.federated || false,
-    homeNode: session.homeNode || '',
-    homeUrl: session.homeUrl || '',
-    // H-2 app-origin grant session metadata (drives the consent gear on the login pill).
-    _appOrigin: session._appOrigin || false,
-    _app: session._app || null,
-    _own: session._own || false,
+// ── One person's session starts and ends (session-person.js) ──
+
+/**
+ * Drop the session in this page: its timer, its waiting renewal, what the browser stored of it. The
+ * caller announces it. After an account change the running restore goes on, because it is what
+ * brought the new person.
+ * @param {boolean} changed another person signs in instead
+ */
+function dropSession(changed) {
+  ends += 1;
+  if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
+  ownerRefreshInFlight = null;
+  focusRefreshInFlight = null;
+  deniedAt = 0;
+  if (!changed) { _appOriginLoginInFlight = null; _bridgeAnswer = null; _appOriginAsking = false; loginInFlight = null; }
+  currentSession = null;
+  remove('session');
+  remove('owner_key');
+  forgetLastIdentity();   // before the event: a sign-out leaves nobody to open an offline copy for
+}
+
+/** Make `session` the page's session. Another person's session, open or stored, ends first. */
+function install(session, restored) {
+  const before = currentSession || load('session');
+  if (before && before !== session && !samePerson(before, session.jwt)) {
+    dropSession(true);
+    void deleteKey('agent_key');
+    if (!session._cryptoKey) void deleteKey('owner_key');
+    emit('logout', { reason: 'account_changed' });
+  }
+  persistSession(session);
+  currentSession = session;
+  scheduleAutoRefresh(session);
+  emit('login', session, { restored: !!restored });
+  return session;
+}
+
+/** The node ended the session (its own refusal, never a lost connection): it ends in this page too. */
+function endedByNode(message) {
+  dropSession(false);
+  void deleteKey('agent_key');
+  void deleteKey('owner_key');
+  // The reason tells a listener why; 'logout' is what every library clears its caches on.
+  emit('expired', { reason: 'refresh_failed', error: message });
+  emit('logout', { reason: 'session_ended' });
+}
+
+/** A token that arrived after the end of the session it belongs to is ended at the node, not kept. */
+function dropLate(jwt) {
+  const now = currentSession ? parseJwt(currentSession.jwt) : null;
+  // The open session of the same sign-in stays: only a token of the ended one is revoked.
+  if (now && samePerson(currentSession, jwt) && now.jti === (parseJwt(jwt) || {}).jti) return;
+  void revokeLate(jwt, !currentSession);
+}
+
+/** A Log out pressed a moment ago has its requests under way: a restore waits, or it would find the old cookie. */
+function afterSignOut() {
+  return signingOut ? Promise.race([signingOut, new Promise((resolve) => { setTimeout(resolve, 3000); })]) : null;
+}
+
+/** The session a token of this node opens, or null for a token that names nobody. */
+function sessionOfToken(token, displayName) {
+  const payload = parseJwt(token) || {};
+  const ownerName = payload.owner || payload.sub;
+  if (!ownerName) return null;
+  return createSession({
+    owner: ownerName,
+    ghii: String(ownerName).indexOf('@') >= 0 ? ownerName : (ownerName + '@' + NODE_ID),
+    gaii: null, jwt: token, roles: payload.roles || [], displayName: displayName || '',
   });
+}
+
+/**
+ * Take a renewed token into `session`. Another person's token never enters it: that person's own
+ * session starts in the page, and the caller's request ends with ACCOUNT_CHANGED.
+ * @param {any} session
+ * @param {{ token: string, displayName?: string, app?: string|null, own?: boolean }} fresh
+ * @param {number} began the value of `ends` when the token was asked for
+ */
+function adopt(session, fresh, began) {
+  if (began !== ends) { dropLate(fresh.token); throw signedOutMeanwhile(); }
+  const live = currentSession || (restoring === session ? session : null);
+  if (live && !samePerson(live, fresh.token)) {
+    if (live._appOrigin) _buildAppSession(fresh.token, fresh.app || live._app, !!fresh.own, fresh.displayName, true);
+    else { const next = sessionOfToken(fresh.token, fresh.displayName); if (next) install(next, true); }
+  }
+  if (!samePerson(session, fresh.token)) throw accountChanged();
+  session.jwt = fresh.token;
+  session.roles = (parseJwt(session.jwt) || {}).roles || session.roles || [];
+  if (session !== live) return session;   // an object the page no longer uses: nothing of it is stored
+  // The node answers the display name with a renewal, so the pill stays current without a new sign-in.
+  const renamed = typeof fresh.displayName === 'string' && fresh.displayName !== session.displayName;
+  if (renamed) session.displayName = fresh.displayName;
+  persistSession(session);
+  scheduleAutoRefresh(session);
+  if (renamed && session._appOrigin) emit('session-updated', session);
+  return session;
+}
+
+/** Ask for the next token and take it in. The node's refusal ends the page's session. */
+async function renew(session) {
+  const began = ends;
+  let fresh;
+  try { fresh = await freshToken(session); }
+  catch (e) {
+    if (began === ends && session === currentSession && sessionRefused(e)) endedByNode(/** @type {Error} */ (e).message);
+    throw e;
+  }
+  return adopt(session, fresh, began);
+}
+
+/** The node refused a call's token before its time: ask once a minute at most whether the session still holds. */
+function askWhetherItHolds(session) {
+  if (session !== currentSession || Date.now() - deniedAt < 60000) return;
+  deniedAt = Date.now();
+  session.refresh().catch((e) => { console.warn('[aimeat-auth] The node refused this session\'s token:', e && e.message); });
 }
 
 // Restore a session purely from the httpOnly refresh cookie, with NO local metadata. Makes the app
 // boot "logged in" when a cookie exists but localStorage is empty. Returns null when no usable cookie.
 export async function restoreSessionFromCookie() {
   try {
+    if (signingOut) await afterSignOut();
+    const began = logOuts;
     const data = await api('/v1/auth/refresh', {
       method: 'POST',
       credentials: 'include',
@@ -149,22 +273,9 @@ export async function restoreSessionFromCookie() {
     });
     const token = data && data.data && data.data.token;
     if (!token) return null;
-    const payload = parseJwt(token) || {};
-    const ownerName = payload.owner || payload.sub;
-    if (!ownerName) return null;
-    const session = createSession({
-      owner: ownerName,
-      ghii: String(ownerName).indexOf('@') >= 0 ? ownerName : (ownerName + '@' + NODE_ID),
-      gaii: null,
-      jwt: token,
-      roles: payload.roles || [],
-      displayName: '',
-    });
-    persistSession(session);
-    currentSession = session;
-    scheduleAutoRefresh(session);
-    emit('login', session, { restored: true });
-    return session;
+    if (began !== logOuts) { dropLate(token); return currentSession; }
+    const session = sessionOfToken(token, '');
+    return session ? install(session, true) : null;
   } catch (e) {
     // No usable cookie is the ordinary answer (the refresh route refuses with a code, which api()
     // keeps on the error), and a signed-out boot is right for it. A failure without a code (the
@@ -177,23 +288,13 @@ export async function restoreSessionFromCookie() {
 // Build + install an app-origin session from a freshly issued grant access token. `restored` is the
 // road for the 'login' event (on-login.js): true when no click asked for this session.
 export function _buildAppSession(accessToken, appId, own, displayName, restored) {
-  var payload = parseJwt(accessToken) || {};
-  var ownerName = payload.owner || payload.sub;
-  if (!ownerName) return null;
-  var session = createSession({
-    owner: ownerName,
-    ghii: String(ownerName).indexOf('@') >= 0 ? ownerName : (ownerName + '@' + NODE_ID),
-    gaii: null, jwt: accessToken, roles: payload.roles || [], displayName: displayName || '',
-  });
+  var session = sessionOfToken(accessToken, displayName);
+  if (!session) return null;
   session._appOrigin = true;
   session._app = appId || null;
   session._own = !!own;
   clearConsentAsk();
-  persistSession(session);
-  currentSession = session;
-  scheduleAutoRefresh(session);
-  emit('login', session, { restored: !!restored });
-  return session;
+  return install(session, restored);
 }
 
 // Shared in-flight promise so concurrent callers reuse a single silent bridge instead of two iframes.
@@ -204,9 +305,18 @@ export function restoreSessionFromAppOrigin(interactive, prompt) {
   var silent = interactive && !_appOriginAsking ? _appOriginLoginInFlight : null;
   if (_appOriginLoginInFlight && !silent) return _appOriginLoginInFlight;
   _appOriginAsking = !!interactive;
+  var began = logOuts;
+  /** A grant that arrives after a Log out signs nobody in: it is ended at the node. */
+  var late = function (/** @type {any} */ given) {
+    if (began === logOuts) return false;
+    if (given && given.access_token) dropLate(given.access_token);
+    return true;
+  };
   var run = _appOriginLoginInFlight = (async function () {
+    if (signingOut) await afterSignOut();
     if (silent && await silent) return currentSession;
     var r = _bridgeAnswer = silent ? _bridgeAnswer : await silentAppToken();
+    if (late(r)) return currentSession;
     var grant = (r && r.ok && r.access_token) ? r : null;
     // invalid_scope → the page's <meta name="aimeat-scopes"> names a word this node cannot grant,
     // and the node refuses the WHOLE list for it: the visible authorize answers 400 INVALID_SCOPE
@@ -216,6 +326,7 @@ export function restoreSessionFromAppOrigin(interactive, prompt) {
     // Every other answer, no answer included, takes the visible road on a user gesture: the node's
     // window, or a bar that says why there is none (sign-in-notice.js).
     if (!grant && interactive) grant = await visibleGrant(r, prompt, installGrant);
+    if (late(grant)) return currentSession;
     // A click asked for it (signIn) → a sign-in; nobody did (login() on boot, the pill) → a restore.
     return grant ? installGrant(grant, !interactive) : null;
   })();
@@ -244,6 +355,7 @@ export function scheduleAutoRefresh(session, soonMs) {
       scheduleAutoRefresh(session); // Schedule next refresh
     } catch (e) {
       console.warn('[aimeat-auth] Auto-refresh failed:', e.message);
+      if (session !== currentSession) return; // the refusal, or another person, ended it (renew, adopt)
       // No answer about the session, and its token still valid: ask again (refresh-failure.js).
       if (!sessionRefused(e) && !isExpired(session.jwt)) { scheduleAutoRefresh(session, RENEW_RETRY_MS); return; }
       emit('expired', { reason: 'refresh_failed', error: e.message });
@@ -253,17 +365,8 @@ export function scheduleAutoRefresh(session, soonMs) {
 
 export function createSession(data) {
   const jwtPayload = data.jwt ? parseJwt(data.jwt) : null;
-  // owner MUST be a string (or null): downstream code calls owner.split (identicon avatar). Coerce here.
-  let ownerVal = data.owner;
-  if (ownerVal != null && typeof ownerVal !== 'string') {
-    ownerVal = (typeof ownerVal === 'object' && typeof ownerVal.name === 'string') ? ownerVal.name : String(ownerVal);
-  }
-  // ghii MUST be a string (or null): downstream calls ghii.split('@'). Some writers persisted the whole
-  // ghii object; extract the string at the one funnel every path goes through.
-  let ghiiVal = data.ghii;
-  if (ghiiVal != null && typeof ghiiVal !== 'string') {
-    ghiiVal = (typeof ghiiVal === 'object' && typeof ghiiVal.ghii === 'string') ? ghiiVal.ghii : String(ghiiVal);
-  }
+  const ownerVal = ownerText(data.owner);
+  const ghiiVal = ghiiText(data.ghii);
   const session = /** @type {Record<string, any>} */ ({
     ghii: ghiiVal || null,
     owner: ownerVal,
@@ -285,11 +388,10 @@ export function createSession(data) {
     // envelope with ok:false is a refused call (401, 403, 429, 5xx), never an empty result, and a read
     // that was refused is never the basis of a write (AIMEAT.data.get() resolves null only for
     // NOT_FOUND and throws for the rest). An answer that is not JSON rejects from resp.json().
+    // A path with a `.` or `..` part, or one that names another host, rejects and is not sent (node-path.js).
     async fetch(path, opts = {}) {
-      if (isExpired(session.jwt)) {
-        await session.refresh();
-      }
-      const url = NODE_URL + path;
+      const url = nodeAddress(path, NODE_URL);
+      if (isExpired(session.jwt)) await session.refresh();
       // Merged by header NAME (http.js sessionHeaders): an object spread let a lower-case
       // content-type become a second header and the route received an empty body.
       const headers = sessionHeaders(opts.headers, session.jwt, opts.body);
@@ -301,11 +403,13 @@ export function createSession(data) {
         var missing = appScopeDrift(session);
         if (missing.length) {
           session._scopeHealTried = true;
+          var began = ends;
           var t = await silentAppToken();
-          if (t && t.ok && t.access_token && !appScopeDrift({ _appOrigin: true, jwt: t.access_token })) {
-            session.jwt = t.access_token;
-            persistSession(session);
-            scheduleAutoRefresh(session);
+          var token = (t && t.ok && t.access_token) || '';
+          if (token && (!samePerson(session, token) || !appScopeDrift({ _appOrigin: true, jwt: token }).length)) {
+            // Another person's token, or one that came after a sign-out: the call is not repeated.
+            try { adopt(session, { token: token, displayName: t.display_name || undefined, app: t.app, own: t.own }, began); }
+            catch (e) { console.warn('[aimeat-auth] The refused call was not repeated:', e && /** @type {Error} */ (e).message); return resp.json(); }
             var retryHeaders = new Headers(headers);
             retryHeaders.set('Authorization', 'Bearer ' + session.jwt);
             var retry = await fetch(url, { ...opts, headers: retryHeaders });
@@ -314,7 +418,11 @@ export function createSession(data) {
           emit('scopes-stale', { app: session._app || null, missing: missing });
         }
       }
-      return resp.json();
+      if (resp.status !== 401) return resp.json();
+      // AUTH_REQUIRED on a request with a token is the node's word for a token that was ended early.
+      const refusal = await resp.json();
+      if (refusal && refusal.error && refusal.error.code === 'AUTH_REQUIRED') askWhetherItHolds(session);
+      return refusal;
     },
 
     // Notify the signed-in owner (header bell + browser push if subscribed).
@@ -325,79 +433,21 @@ export function createSession(data) {
       });
     },
 
-    // Get a fresh access token. Owner sessions use the httpOnly refresh cookie; agent sessions
-    // re-sign with their IndexedDB key. Concurrent owner refreshes share one in-flight request.
+    // Get a fresh access token of the same person (session-renew.js). A token of another person never
+    // enters this object: that person's own session starts, and this rejects with ACCOUNT_CHANGED, so
+    // a request that waited for it is not sent. The node's own refusal ends the session in the page.
+    // Concurrent owner refreshes share one in-flight request (the cookie rotates).
     async refresh() {
-      // App-origin sessions re-mint via the silent bridge (the apex cookie isn't reachable here).
-      if (session._appOrigin) {
-        var t = await silentAppToken();
-        if (!t || !t.access_token) throw new Error('App session expired — the owner is not logged in on the node.');
-        session.jwt = t.access_token;
-        session.roles = (parseJwt(session.jwt) || {}).roles || session.roles || [];
-        // The silent bridge answers the owner's display name; adopt it as the owner-session refresh
-        // below does, so a session that started without one gets it on its next refresh, and tell
-        // the login pill ('session-updated' re-renders it).
-        var nameChanged = typeof t.display_name === 'string' && t.display_name && t.display_name !== session.displayName;
-        if (nameChanged) session.displayName = t.display_name;
-        persistSession(session);
-        scheduleAutoRefresh(session);
-        if (nameChanged) emit('session-updated', session);
-        return session;
+      if (session._appOrigin || session.federated || session.gaii) return renew(session);
+      const run = ownerRefreshInFlight || (ownerRefreshInFlight = renew(session));
+      let done;
+      try { done = await run; }
+      finally { if (ownerRefreshInFlight === run) ownerRefreshInFlight = null; }
+      if (done !== session) {
+        if (!samePerson(session, done.jwt)) throw accountChanged();
+        session.jwt = done.jwt;
       }
-      // Federated sessions can't self-refresh yet — user must re-login.
-      if (session.federated) {
-        throw new Error('Federated session expired. Please log in again.');
-      }
-
-      if (session.gaii) {
-        // Agent session — legacy key-signing refresh.
-        const key = session._cryptoKey || await loadKey('agent_key');
-        if (!key) throw new Error('Cannot refresh — no signing key found in IndexedDB');
-        const timestamp = new Date().toISOString();
-        const signature = await sign(key, session.gaii + timestamp);
-        const d2 = await api('/v1/auth/token', {
-          method: 'POST',
-          body: JSON.stringify({ gaii: session.gaii, timestamp, signature }),
-        });
-        session.jwt = d2.data.token;
-        session.roles = (parseJwt(session.jwt) || {}).roles || session.roles || [];
-        persistSession(session);
-        scheduleAutoRefresh(session);
-        return session;
-      }
-
-      // Owner session — httpOnly refresh-cookie rotation (single-flight).
-      if (ownerRefreshInFlight) return ownerRefreshInFlight;
-      ownerRefreshInFlight = (async () => {
-        const resp = await fetch(NODE_URL + '/v1/auth/refresh', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json', 'X-AIMEAT-Refresh': '1' },
-        });
-        let data2 = null;
-        let unreadable = null;
-        // An answer with no JSON body (a proxy's error page) is a failed refresh; the throw below
-        // says so and carries the parse error as its cause.
-        try { data2 = await resp.json(); } catch (e) { unreadable = e; }
-        if (!resp.ok || !data2 || data2.ok === false) throw refreshFailure(resp, data2, unreadable);
-        session.jwt = data2.data.token;
-        session.roles = (parseJwt(session.jwt) || {}).roles || session.roles || [];
-        // The refreshed token is AUTHORITATIVE for identity. If it is for a different owner than the
-        // persisted session, adopt the owner + GHII from the token (else a stale identity shows).
-        var freshClaims = parseJwt(session.jwt) || {};
-        if (freshClaims.owner && freshClaims.owner !== session.owner) {
-          session.owner = freshClaims.owner;
-          if (freshClaims.node) session.ghii = freshClaims.owner + '@' + freshClaims.node;
-          session.identity = session.gaii || session.ghii || null;
-        }
-        // Adopt the fresh display name the server returns so the pill stays current without a re-login.
-        if (typeof data2.data.display_name === 'string') session.displayName = data2.data.display_name;
-        persistSession(session);
-        scheduleAutoRefresh(session);
-        return session;
-      })();
-      try { return await ownerRefreshInFlight; }
-      finally { ownerRefreshInFlight = null; }
+      return done;
     },
 
     // Check if session is valid
@@ -422,8 +472,8 @@ export function refreshOnFocus() {
     .then(() => { emit('refreshed', session); })
     .catch((e) => {
       console.warn('[aimeat-auth] Focus refresh failed:', e.message);
-      // Only declare the session dead if the token had actually expired.
-      if (wasExpired) emit('expired', { reason: 'refresh_failed', error: e.message });
+      // Only declare the session dead if the token had actually expired, and nothing ended it already.
+      if (wasExpired && session === currentSession) emit('expired', { reason: 'refresh_failed', error: e.message });
     })
     .finally(() => { focusRefreshInFlight = null; });
 }
@@ -431,10 +481,12 @@ export function refreshOnFocus() {
 /**
  * A login answered; make it the session. Shared by the password door and the passkey door, so a
  * session built one way cannot drift from one built the other — the server already answers both
- * with the same body, and this is the half that reads it.
+ * with the same body, and this is the half that reads it. `began` is `logOuts` from when the sign-in
+ * was sent: an answer that comes after a Log out signs nobody in.
  */
-async function sessionFromLogin(data) {
+async function sessionFromLogin(data, began = logOuts) {
   const d = data.data;
+  if (began !== logOuts) { dropLate(d.token); throw signedOutMeanwhile(); }
 
   // Federated logins may still return an owner key pair; store it if present (harmless).
   let ownerCryptoKey = null;
@@ -460,12 +512,7 @@ async function sessionFromLogin(data) {
   // Expose them once on the returned session (NOT persisted) so the entry surface can show them.
   if (d.key_credentials) session._keyCredentials = d.key_credentials;
 
-  persistSession(session);
-
-  currentSession = session;
-  scheduleAutoRefresh(session);
-  emit('login', session, { restored: false });
-  return session;
+  return install(session, false);
 }
 
 /**
@@ -475,6 +522,10 @@ async function sessionFromLogin(data) {
  * @param {string} [username] Restore only if the stored session is this owner's.
  */
 async function restoreStoredSession(username) {
+  if (signingOut) await afterSignOut();
+  const began = ends, open = currentSession;
+  /** The page signed out, or somebody signed in, while this restore ran. */
+  const overtaken = () => began !== ends || currentSession !== open;
   const stored = load('session');
   // No local metadata — but an httpOnly refresh cookie may exist. Restore from the cookie alone, when
   // the node's hint cookie says this browser was given one; a visitor who never signed in asks nothing,
@@ -495,11 +546,14 @@ async function restoreStoredSession(username) {
 
   // Owner-local sessions ALWAYS refresh on boot (the httpOnly cookie is the source of truth).
   const isOwnerLocal = !session.federated && !session.gaii;
-  if (isOwnerLocal || isExpired(session.jwt)) {
+  if (!overtaken() && (isOwnerLocal || isExpired(session.jwt))) {
+    restoring = session;
     try {
       await session.refresh();
     } catch (e) {
       const msg = e && /** @type {Error} */ (e).message;
+      // The cookie signs another person in: adopt() has started their session.
+      if (/** @type {any} */ (e)?.code === ACCOUNT_CHANGED || overtaken()) return currentSession;
       // No answer about the session (a deploy's 502, a rate limit, the network): the stored session
       // stays. With a token still valid the page is signed in and the renewal is asked again; without
       // one it boots signed out, and the next load tries again (refresh-failure.js).
@@ -511,34 +565,16 @@ async function restoreStoredSession(username) {
         emit('login', session, { restored: true });
         return session;
       }
-      remove('session');
-      // The same reason the auto-refresh gives, so a listener can tell why the session ended.
-      emit('expired', { reason: 'refresh_failed', error: msg });
+      endedByNode(msg);
       return null;
+    } finally {
+      if (restoring === session) restoring = null;
     }
   }
-
-  currentSession = session;
-  scheduleAutoRefresh(session);
-  emit('login', session, { restored: true });
-  return session;
+  return overtaken() ? currentSession : install(session, true);
 }
 
 // ── Public API ──
-
-/** Whether the page runs inside a person's click or key press (the User Activation API). */
-function userGestureActive() {
-  const ua = typeof navigator !== 'undefined' ? /** @type {any} */ (navigator).userActivation : null;
-  return !!(ua && ua.isActive);
-}
-
-let loginGestureWarned = false;
-function warnLoginInGesture() {
-  if (loginGestureWarned) return;
-  loginGestureWarned = true;
-  console.warn('[aimeat-auth] AIMEAT.auth.login() was called from a click and found no session to restore, so nothing opened. '
-    + 'login() only restores a session; call AIMEAT.auth.signIn() from your Sign In button to sign the person in.');
-}
 
 export const auth = {
   nodeUrl: NODE_URL,
@@ -611,9 +647,9 @@ export const auth = {
     // second holding the stale token (the owner refresh is single-flight and hands its result to the
     // FIRST object only) and two 'login' events for one sign-in.
     if (!loginInFlight) {
-      loginInFlight = (async () => {
-        try { return await restoreStoredSession(); } finally { loginInFlight = null; }
-      })();
+      const run = loginInFlight = restoreStoredSession();
+      const done = () => { if (loginInFlight === run) loginInFlight = null; };
+      run.then(done, done);
     }
     return loginInFlight;
   },
@@ -673,13 +709,14 @@ export const auth = {
 
     // Owner sessions refresh via the httpOnly cookie, so no signing key is needed. credentials:'include'
     // lets the server set the refresh cookie.
+    const began = logOuts;
     const data = await api('/v1/ghii/login', {
       method: 'POST',
       credentials: 'include',
       body: JSON.stringify(body),
     });
 
-    return sessionFromLogin(data);
+    return sessionFromLogin(data, began);
   },
 
   /**
@@ -692,8 +729,9 @@ export const auth = {
    * treat as "they changed their mind" rather than as a failure to show in red.
    */
   async signInWithPasskey(username) {
+    const began = logOuts;
     const data = await passkeySignIn(username);
-    return sessionFromLogin(data);
+    return sessionFromLogin(data, began);
   },
 
   /** The answer of POST /v1/ghii/login/two-step/finish is a sign-in answer: the session it carries. */
@@ -745,26 +783,38 @@ export const auth = {
    * subscriber reading getSession() meanwhile still saw the old session, which is how the header
    * kept the bell and "Me" next to a "Sign In" button (2026-08-07). Revoke + apex logout are
    * best-effort cleanup that runs after the UI already shows the truth.
+   * What was still on its way (a renewal, a restore, a sign-in) writes no session back: its token is
+   * ended at the node when it arrives, and a restore asked meanwhile waits for these requests.
    */
   async logout() {
-    if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
-    ownerRefreshInFlight = null;
-    const jwt = currentSession?.jwt;
+    // A page that has not restored its session yet still signs the stored one out.
+    const jwt = (currentSession || load('session'))?.jwt;
     const onAppOrigin = isAppOrigin();
-    currentSession = null;
-    remove('session');
-    remove('owner_key');
-    forgetLastIdentity();   // before the event: a sign-out leaves nobody to open an offline copy for
+    logOuts += 1;
+    let done = () => {};
+    const mine = signingOut = new Promise((resolve) => { done = () => resolve(undefined); });
+    dropSession(false);
     emit('logout');
-    const asked = thisDevice();   // read beside the key deletes, so the revoke waits no longer for it
-    // SECURITY: Delete CryptoKeys from IndexedDB
-    await deleteKey('agent_key');
-    await deleteKey('owner_key');
-    // Revoke the session and clear the httpOnly refresh cookie server-side, this browser's push device included.
-    await revokeWithDevice(jwt, await asked);
-    // On an app origin, end the apex session too so EXIT sticks across the whole family.
-    if (onAppOrigin) {
-      try { await apexLogout(); } catch (e) { console.warn('[aimeat-auth] Sign-out on the node address failed:', e && /** @type {Error} */ (e).message); }
+    try {
+      const asked = thisDevice();   // read beside the key deletes, so the revoke waits no longer for it
+      // SECURITY: Delete CryptoKeys from IndexedDB
+      await deleteKey('agent_key');
+      await deleteKey('owner_key');
+      const device = await asked;
+      // On an app origin, end the apex session too so EXIT sticks across the whole family. It goes
+      // first, because the app's token is the proof that this person is signed in here; the revoke
+      // below ends that token, and waits no more than three seconds for the bridge.
+      const apex = onAppOrigin ? endNodeSession(jwt).catch((e) => { console.warn('[aimeat-auth] Sign-out on the node address failed:', e && e.message); }) : null;
+      if (apex) await Promise.race([apex, new Promise((resolve) => { setTimeout(resolve, 3000); })]);
+      // Revoke the session and clear the httpOnly refresh cookie server-side, this browser's push device included.
+      await revokeWithDevice(jwt, device);
+      const left = await apex;
+      // The node ends its session on this app's token alone; without a live one the person presses there.
+      if (left && left.error === 'confirm' && jwt && !accessRemoved && !currentSession) showNotice('still', openNodeSignOut);
+    } finally {
+      accessRemoved = false;
+      done();
+      if (signingOut === mine) signingOut = null;
     }
   },
 
@@ -774,8 +824,11 @@ export const auth = {
   async manageGrant() {
     const s = currentSession || load('session');
     if (!s || !s._app) return null;
+    const began = logOuts;
     const res = await requestConsentPopup(s._app, appDeclaredScopes(), true);
-    if (res && res.revoked) { await auth.logout(); return { revoked: true }; }
+    // The access of this app is removed, and nobody asked to leave the node: no bar about the node.
+    if (res && res.revoked) { accessRemoved = true; await auth.logout(); return { revoked: true }; }
+    if (res && res.access_token && began !== logOuts) { dropLate(res.access_token); return null; }
     if (res && res.access_token) return _buildAppSession(res.access_token, res.app || s._app, res.own != null ? !!res.own : s._own, undefined, false);
     return null;
   },
@@ -814,44 +867,12 @@ export const auth = {
    */
   requestParentAuth(timeout = 3000) {
     if (window === window.parent) return Promise.resolve(null);
-    // The waiting, the secret and the port are app-frame.js parentAuth (secaudit 2026-10, WEB-1).
-    return parentAuth(timeout).then((answer) => {
-        if (!answer) return null;
-        const jwt = answer.jwt;
-        const effectiveNodeUrl = answer.nodeUrl || NODE_URL;
-
-        const session = /** @type {Record<string, any>} */ ({
-          jwt,
-          nodeUrl: effectiveNodeUrl,
-          owner: null,
-          gaii: null,
-          ghii: null,
-          identity: null,
-          get valid() { return jwt && !isExpired(jwt); },
-          async fetch(path, opts = {}) {
-            const url = effectiveNodeUrl + path;
-            const headers = sessionHeaders(opts.headers, jwt, opts.body);
-            const resp = await fetch(url, { ...opts, headers });
-            return resp.json();
-          },
-          async notify(title, opts = {}) {
-            return session.fetch('/v1/notifications', {
-              method: 'POST',
-              body: JSON.stringify({ title, body: opts.body, link: notifyLink(opts.link, session), type: opts.type }),
-            });
-          },
-        });
-
-        const payload = parseJwt(jwt);
-        if (payload) {
-          session.gaii = payload.sub || null;
-          session.owner = payload.owner || null;
-          session.identity = session.gaii || session.ghii || null;
-        }
-
-        currentSession = session;
-        emit('login', session, { restored: true });   // handed over by the embedding page
-        return session;
+    return parentSession(timeout).then((session) => {
+      if (!session) return null;
+      if (currentSession && !samePerson(currentSession, session.jwt)) { dropSession(true); emit('logout', { reason: 'account_changed' }); }
+      currentSession = session;
+      emit('login', session, { restored: true });   // handed over by the embedding page
+      return session;
     });
   },
 

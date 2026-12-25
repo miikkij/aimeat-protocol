@@ -28,6 +28,9 @@
  *   showAuthErrorIn(i, code)
  * @usage import { readAuthError, readAuthStep, showAuthErrorIn } from './auth-error.js';
  * @version-history
+ *   v1.8.0 — 2026-12-25 — A return path that starts with two slashes once its dot parts are removed is
+ *     refused, and readFederatedFragment() answers the sign-in's one-time state beside the path
+ *     (security review portion 55).
  *   v1.7.1 — 2026-12-16 — A federated sign-in's `back` is kept only when the browser reads it as a
  *     path on this origin (localPath): `/\other.example` passed the old two-character check and sent
  *     the person to another site after the sign-in (CodeQL 1881, 1882).
@@ -94,7 +97,9 @@ export function readFederatedStart() {
  * `back` as a path on this origin (path, query and fragment), or `fallback` when it is not one. The
  * address is read the way the browser reads it: a check of the first two characters admitted
  * `/\other.example`, which a browser reads as `//other.example`, another site (CodeQL
- * js/client-side-unvalidated-url-redirection 1881 and js/xss 1882).
+ * js/client-side-unvalidated-url-redirection 1881 and js/xss 1882). The answer is checked too: the
+ * reading removes dot parts, so `/.//other.example` comes out as `//other.example`. The node's twin of
+ * this rule is isSameOriginPath (src/utils/same-origin-path.ts).
  * @param {string} back
  * @param {string} fallback
  * @returns {string}
@@ -102,14 +107,34 @@ export function readFederatedStart() {
 export function localPath(back, fallback) {
   if (typeof back !== 'string' || back.charAt(0) !== '/' || !URL.canParse(back, location.origin)) return fallback;
   var url = new URL(back, location.origin);
-  if (url.origin !== location.origin) return fallback;
+  if (url.origin !== location.origin || url.pathname.slice(0, 2) === '//') return fallback;
   return url.pathname + url.search + url.hash;
+}
+
+/**
+ * The return path without the one-time state the start route put on it (`fed_state`, the node's
+ * middleware/federated-sign-in-state.ts), and that state, '' when there is none in its shape. The
+ * rest of the path is left as it is written.
+ * @param {string} back A path localPath() answered.
+ * @returns {{ back: string, state: string }}
+ */
+function takeState(back) {
+  var hashAt = back.indexOf('#');
+  var head = hashAt < 0 ? back : back.slice(0, hashAt);
+  var m = /([?&])fed_state=([^&]*)(&?)/.exec(head);
+  if (!m) return { back: back, state: '' };
+  var join = m[1] === '?' ? (m[3] ? '?' : '') : m[3];
+  return {
+    back: head.slice(0, m.index) + join + head.slice(m.index + m[0].length) + (hashAt < 0 ? '' : back.slice(hashAt)),
+    state: /^[A-Za-z0-9_-]{16,64}$/.test(m[2]) ? m[2] : '',
+  };
 }
 
 /**
  * The attestation a home node sent back (`#fed=<base64url text>&sig=<signature>&back=<path>`),
  * removed from the address; null when there is none. The fragment never reaches a server's log.
- * @returns {{ attestation: string, signature: string, back: string } | null}
+ * `state` is the one-time state of a sign-in this browser started, '' for one it did not.
+ * @returns {{ attestation: string, signature: string, back: string, state: string } | null}
  */
 export function readFederatedFragment() {
   if (!/^#fed=/.test(location.hash || '')) return null;
@@ -124,10 +149,12 @@ export function readFederatedFragment() {
     var bin = atob(b64);
     var bytes = new Uint8Array(bin.length);
     for (var n = 0; n < bin.length; n++) bytes[n] = bin.charCodeAt(n);
+    var returned = takeState(localPath(params.get('back') || '', '/'));
     return {
       attestation: new TextDecoder().decode(bytes),
       signature: sig,
-      back: localPath(params.get('back') || '', '/'),
+      back: returned.back,
+      state: returned.state,
     };
   } catch (e) {
     // A mangled address: no sign-in happens, and the console says why.

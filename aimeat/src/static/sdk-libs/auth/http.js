@@ -13,6 +13,8 @@
  * @structure api(path, opts) · authApi(path, jwt, opts) · sessionHeaders(given, jwt, body)
  * @usage import { api } from './http.js';
  * @version-history
+ *   v1.2.1 — 2026-12-25 — A path with a `.` or `..` part, or one that names another host, is refused and
+ *     not sent (_core/node-path.js; security review portion 55).
  *   v1.2.0 — 2026-11-10 — The thrown error carries the HTTP status, so the sign-in dialog can tell
  *     "no route to that node" (400) from "that node did not answer" (502/504).
  *   v1.1.0 — 2026-09-13 — sessionHeaders: the one header merge behind every session's fetch, by name
@@ -21,9 +23,10 @@
  *   v1.0.0 — 2026-09-04 — Extracted verbatim from auth/session.js.
  */
 import { NODE_URL } from './config.js';
+import { nodeAddress } from '../_core/node-path.js';
 
 export async function api(path, opts = {}) {
-  const url = NODE_URL + path;
+  const url = nodeAddress(path, NODE_URL);
   const headers = { 'Content-Type': 'application/json', ...opts.headers };
   const resp = await fetch(url, { ...opts, headers });
   const data = await resp.json();

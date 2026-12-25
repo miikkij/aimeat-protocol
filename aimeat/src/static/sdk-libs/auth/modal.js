@@ -14,6 +14,9 @@
  *   openEmailCompletion (modal-email-step.js), showView, capture/restoreInputs, keep/resumeView }.
  * @usage import { showLoginModal } from './modal.js';
  * @version-history
+ *   v1.40.0 — 2026-12-25 — opts.federatedReturn opens the press of a sign-in from the person's home node
+ *     that this browser did not start (modal-federated-return.js), and the emailed link's press is told
+ *     who is signed in now (security review portion 55).
  *   v1.39.0 — 2026-12-22 — opts.notice: a sentence that stays on every step of the dialog. The window an app
  *     signs in with says there that the code that asks is not the app's published version.
  *   v1.38.0 — 2026-12-22 — A screen reader reads the dialog's errors and progress lines (modal-speech.js),
@@ -170,6 +173,7 @@ import { keyCredentialsViewHtml, wireKeyCredentialsStep } from './modal-key-cred
 import { codeKeyViewHtml, wireCodeKeyStep } from './modal-code-key.js';
 import { heldLoginLink, linkConfirmViewHtml, wireLinkConfirmStep } from './modal-link-confirm.js';
 import { federatedStartViewHtml, wireFederatedStartStep } from './modal-federated.js';
+import { federatedReturnViewHtml, wireFederatedReturnStep } from './modal-federated-return.js';
 import { wireEmailStep } from './modal-email-step.js';
 import { keepView, resumeView } from './modal-view-keep.js';
 import { bandOpenHtml, bandCloseHtml, bandCss } from './modal-band.js';
@@ -209,7 +213,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
   // button (the signed-in-only node's sign-in page, the pill) returns to the link's press instead of
   // starting a new sign-in. A caller that opens a step of its own keeps it.
   if (!opts.loginLink && !opts.authError && !opts.secondFactorLink && !opts.twoStepSetup && !opts.keyCredentials
-    && !opts.federatedStart && opts.tab !== 'register') {
+    && !opts.federatedStart && !opts.federatedReturn && opts.tab !== 'register') {
     var heldLink = heldLoginLink();
     if (heldLink) opts.loginLink = heldLink;
   }
@@ -280,7 +284,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     var press = document.getElementById('aimeat-link-confirm-view');
     if (away && press && press.style.display !== 'none' && steps['link-confirm'] && steps['link-confirm'].keep()) {
       opts.loginLink = steps['link-confirm'].keep();
-      return !!modal.querySelector('button:disabled');
+      return !steps['link-confirm'].waiting() && !!modal.querySelector('button:disabled');
     }
     // The emailed-link step a linkFirst dialog opened by itself is not "away": it is redrawn in the
     // page's words and opened again, once (v27 P1; it stayed English on a Finnish page).
@@ -481,6 +485,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       // The press that spends an emailed link the node checked (modal-link-confirm.js).
       + linkConfirmViewHtml(i)
       + federatedStartViewHtml(i)
+      + federatedReturnViewHtml(i)
       // Second-factor sub-view (hidden) — opened when the login answers TOTP_REQUIRED.
       + totpViewHtml(i, field)
       // Two-step enrolment (hidden): the operator requires two-step sign-in (modal-two-step.js).
@@ -584,11 +589,12 @@ export function showLoginModal(opts, renderBtn, onClosed) {
       var ll = document.getElementById('aimeat-login-link-view'); if (ll) ll.style.display = view === 'login-link' ? '' : 'none';
       document.getElementById('aimeat-link-confirm-view').style.display = view === 'link-confirm' ? '' : 'none';
       document.getElementById('aimeat-fed-start-view').style.display = view === 'fed-start' ? '' : 'none';
+      document.getElementById('aimeat-fed-return-view').style.display = view === 'fed-return' ? '' : 'none';
       document.getElementById('aimeat-code-key-view').style.display = view === 'code-key' ? '' : 'none';
       // The code step, the two-step enrolment, the sign-in details, the link's press, the federated
       // confirm and the two recovery views carry their own heading, so "Welcome back." and the tabs
       // leave while they are open.
-      var step = view === 'totp' || view === 'two-step' || view === 'key' || view === 'code-key' || view === 'link-confirm' || view === 'fed-start' || view === 'forgot-pw' || view === 'forgot-user';
+      var step = view === 'totp' || view === 'two-step' || view === 'key' || view === 'code-key' || view === 'link-confirm' || view === 'fed-start' || view === 'fed-return' || view === 'forgot-pw' || view === 'forgot-user';
       modal.querySelectorAll('.aimeat-headline, .aimeat-line, .aimeat-tabs').forEach(function (el) { /** @type {any} */ (el).style.display = step ? 'none' : ''; });
     }
 
@@ -619,7 +625,12 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     // A new link sent ends the old link's refusal: a redraw no longer shows its reason.
     var linkStep = wireLoginLinkStep({ i: i, api: api, showView: showView, redirect: opts.redirect, openFirst: linkFirst && tab === 'signin' ? opts : null, onSent: function () { opts.authError = null; } });
     // An emailed link the node checked and did not spend: one press posts it (modal-link-confirm.js).
-    var linkConfirm = wireLinkConfirmStep({ i: i, showView: showView });
+    // Both presses below name the account, and say when this browser is signed in as somebody else.
+    var current = function () { var cs = /** @type {any} */ (typeof auth.getSession === 'function' ? auth.getSession() : null); return (cs && cs.ghii) || null; };
+    // A sign-in from the person's home node that this browser did not start (modal-federated-return.js).
+    var fedReturn = wireFederatedReturnStep({ i: i, showView: showView, current: current, post: opts.postFederated, done: opts.onFederated, onCancel: function () { modal.remove(); renderBtn(); } });
+    if (opts.federatedReturn) { var returned = opts.federatedReturn; opts.federatedReturn = null; fedReturn.open(returned); }
+    var linkConfirm = wireLinkConfirmStep({ i: i, showView: showView, current: current });
     if (opts.loginLink) { var checkedLink = opts.loginLink; opts.loginLink = null; linkConfirm.open(checkedLink); }
     // Another node asks this one to vouch for the person (modal-federated.js): the question at once
     // when they are signed in here, otherwise after the sign-in (finishLogin).
@@ -720,7 +731,7 @@ export function showLoginModal(opts, renderBtn, onClosed) {
 
     // The steps of this drawing, by view name, for the language switch (modal-view-keep.js).
     steps = {
-      key: keyStep, 'code-key': codeKey, 'two-step': twoStep, totp: totpStep, 'login-link': linkStep, 'link-confirm': linkConfirm, 'fed-start': fedStart, email: emailStep,
+      key: keyStep, 'code-key': codeKey, 'two-step': twoStep, totp: totpStep, 'login-link': linkStep, 'link-confirm': linkConfirm, 'fed-start': fedStart, 'fed-return': fedReturn, email: emailStep,
       'forgot-pw': recovery.forgotPw, 'forgot-user': recovery.forgotUser,
     };
 

@@ -26,6 +26,9 @@
  *   if (AIMEAT.iam.can('analyse')) showTab();            // hint
  *   await AIMEAT.iam.guard('bid', () => runScoring());   // asks the server
  * @version-history
+ *   v1.6.1 — 2026-12-25 — people() answers a person of another node with the full identity
+ *     (node-roster.js), and membership.finish() reads a checkout that is no longer open again and says
+ *     how it ended (membership.js; security review portion 55).
  *   v1.6.0 — 2026-12-19 — init() with neither `app` nor `ext` uses the page's own id, which the node
  *     writes into every app it serves: init({ roles }) is enough. An app had to work out its own
  *     `owner/file.html`, and nothing said how.
@@ -50,7 +53,7 @@
  *     helpers, against the six live extensions unchanged.
  */
 import { makeSession } from '../_core/session.js';
-import { resolveNodeUrl } from '../_core/config.js';
+import { resolveNodeUrl, NODE_ID } from '../_core/config.js';
 import { attach } from '../_core/namespace.js';
 import { appRef } from '../_core/app-ref.js';
 import { detectDialect, callCheck, callAdmin, callRequest, callVocabulary } from './dialect.js';
@@ -577,7 +580,7 @@ const iam = {
    * @param {string} [q]
    */
   people(q) {
-    return nodePeople(authFetch, q);
+    return nodePeople(authFetch, q, NODE_ID);
   },
 
   /**

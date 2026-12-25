@@ -19,7 +19,8 @@
  *     app's own send function when the node can be reached (queue.js).
  *
  *   EVERYTHING HERE IS KEPT PER ACCOUNT, AND THE APP ENDS IT. A copy and a queue are named by the
- *   account they belong to, so two people on one browser never read each other's. The library
+ *   account they belong to, so two people on one browser never read each other's, and a waiting change
+ *   is sent only while the person who made it is signed in. The library
  *   deletes nothing by itself: on sign-out the app calls forget(account), unless changes still wait
  *   and it wants them sent at the next sign-in. A copy says how old it is (copy.kept(key)), which is
  *   how an app shows that what is on the screen is from before the connection was lost.
@@ -40,11 +41,14 @@
  *   q.push({ record: 'p1', change });  q.on(() => paint(q.state()));
  *   AIMEAT.auth.on('offline', (who) => openCopyOf(who.owner));      // the node gives no answer
  * @version-history
+ *   v1.1.0 — 2026-12-25 — queue(): a change is kept with the person who made it and goes out only while that
+ *     person is signed in; two tabs share one list and one of them sends (security review portion 55).
  *   v1.0.1 — 2026-11-11 — shell.enable() names only this origin's parts to the worker, which keeps
  *     nothing else (app-sw-offline.js v1.0.1).
  *   v1.0.0 — 2026-11-10 — Initial (wish-teht-v-t-todoist-kind-task-app-on-aimeat-with-agents-app-too).
  */
 import { attach, namespace } from '../_core/namespace.js';
+import { onAccountChange } from '../_core/account-change.js';
 import { openStore } from './store.js';
 import { createQueue } from './queue.js';
 
@@ -229,18 +233,61 @@ function copy(name, account) {
   };
 }
 
+/** The person signed in now, or null. */
+function signedIn() {
+  const auth = namespace().auth;
+  return auth && typeof auth.getSession === 'function' ? auth.getSession() : null;
+}
+/** Whether the name is this person's, as the account name or as the GHII. */
+function named(person, name) { return !!person && !!name && (name === person.owner || name === person.ghii); }
+
+/**
+ * One tab of this app sends at a time, where the browser has locks. Where it has none, the kept list
+ * is still read again right before each send.
+ * @param {string} name
+ * @param {() => Promise<any>} run
+ */
+function oneTab(name, run) {
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : null;
+  return locks && typeof locks.request === 'function' ? locks.request(name, run) : run();
+}
+
 /**
  * The changes of one account that wait for the node. See queue.js for what send must answer.
+ *
+ * A CHANGE GOES OUT AS THE PERSON WHO MADE IT. It is kept with the person who was signed in, or whom
+ * identity() named, when it was made, and it waits while anybody else is signed in or nobody is. It
+ * goes out by itself when its own person signs in. A change made by a visitor (nobody signed in and
+ * nobody named) goes out as before. A change kept before the person was written down goes out only
+ * while the queue's account is the signed-in person's own name, or nobody is signed in.
  * @param {{ name: string, account: string, send: (batch: any[]) => (boolean | Promise<boolean>),
  *   group?: (entry: any) => string, retryMs?: number }} spec
  */
 function queue(spec) {
   const key = prefixOf(spec.name, spec.account) + 'queue';
+  const account = String(spec.account);
+  const nameOf = function (person) { return person ? String(person.ghii || person.owner || '') : ''; };
+  // Whose queue this is: the person at its start, else the first one who signs in under its account. A
+  // change made after their session ended is still theirs.
+  let whose = nameOf(signedIn() || identity());
   const q = createQueue({
-    load: function () { return store().get('queue', key).then(function (row) { return row ? row.value : null; }); },
+    load: function () { return store().read('queue', key); },
     save: function (state) { return store().put('queue', key, state); },
+    update: function (change) { return store().update('queue', key, change); },
+    lock: function (run) { return oneTab('aimeat-offline-queue\n' + key, run); },
+    by: function () { return nameOf(signedIn() || identity()) || whose; },
+    may: function (entry) {
+      const now = signedIn();
+      if (entry.by) return named(now, entry.by);
+      return !now || entry.by === '' || named(now, account);
+    },
     send: spec.send, group: spec.group, retryMs: spec.retryMs,
     online: function () { return navigator.onLine !== false; },
+  });
+  const unfollow = onAccountChange(function () {
+    const now = signedIn();
+    if (!whose && named(now, account)) whose = nameOf(now);
+    q.flush();
   });
   const up = function () { q.networkChanged(true); };
   const down = function () { q.networkChanged(false); };
@@ -250,6 +297,7 @@ function queue(spec) {
   q.destroy = function () {
     window.removeEventListener('online', up);
     window.removeEventListener('offline', down);
+    unfollow();
     destroy();
   };
   return q;

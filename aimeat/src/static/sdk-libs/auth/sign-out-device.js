@@ -10,10 +10,13 @@
  *
  *   On a page outside the node's own address and its subdomains the subscription may be the site's own,
  *   so there it is dropped only when the node says it ended the device.
- * @structure thisDevice · leaveDevice · revokeWithDevice
+ * @structure onNodeSite · thisDevice · leaveDevice · revokeWithDevice · revokeLate
  * @usage
  *   await revokeWithDevice(jwt, await thisDevice());
  * @version-history
+ *   v1.1.0 — 2026-12-25 — revokeLate(jwt, alone): a token that arrives after the sign-out is ended at the
+ *     node; the sign-out request outlives the page (keepalive); onNodeSite is exported (security review
+ *     portion 55).
  *   v1.0.0 — 2026-12-24 — Initial (security review, item 32.1).
  */
 import { APEX_URL, NODE_URL } from './config.js';
@@ -34,7 +37,7 @@ function inTime(promise, none) {
 }
 
 /** True on the node's own address and on a subdomain of it, where a push subscription is the node's. */
-function onNodeSite() {
+export function onNodeSite() {
   try {
     const node = new URL(APEX_URL).hostname;
     return location.hostname === node || location.hostname.endsWith('.' + node);
@@ -80,8 +83,9 @@ export async function leaveDevice(device, ended) {
 export async function revokeWithDevice(jwt, device) {
   let ended = null;
   try {
+    // keepalive: the page may go right after a Log out, and the isolated frame is replaced by one for nobody.
     const res = await fetch(NODE_URL + '/v1/auth/revoke', {
-      method: 'POST', credentials: 'include',
+      method: 'POST', credentials: 'include', keepalive: true,
       headers: { 'Content-Type': 'application/json', ...(jwt ? { 'Authorization': 'Bearer ' + jwt } : {}) },
       ...(device ? { body: JSON.stringify({ push_endpoint: device.endpoint }) } : {}),
     });
@@ -90,4 +94,23 @@ export async function revokeWithDevice(jwt, device) {
     console.warn('[aimeat-auth] Sign-out could not reach the node; the server session may still be open:', e && /** @type {Error} */ (e).message);
   }
   await leaveDevice(device, ended);
+}
+
+/**
+ * End a token that arrived after the sign-out. A renewal that was under way may have set a new sign-in
+ * cookie too, so the cookie goes with the request while nobody is signed in (`alone`); once somebody
+ * has signed in again the cookie is theirs and stays out of it.
+ * @param {string} jwt
+ * @param {boolean} alone nobody is signed in in this page now
+ * @returns {Promise<void>}
+ */
+export async function revokeLate(jwt, alone) {
+  try {
+    await fetch(NODE_URL + '/v1/auth/revoke', {
+      method: 'POST', credentials: alone ? 'include' : 'omit',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + jwt },
+    });
+  } catch (e) {
+    console.warn('[aimeat-auth] A token that arrived after the sign-out could not be ended at the node; it ends by itself within the hour:', e && /** @type {Error} */ (e).message);
+  }
 }

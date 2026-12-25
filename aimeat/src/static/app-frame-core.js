@@ -19,7 +19,10 @@
  *   silentGrant(app, scope, opts) · consentWindow(app, scope, manage, redirectUri, onBlocked)
  * @usage import { silentGrant, consentWindow, frameSecret, bootName, fromFrame, FRAME_BOOT } from './app-frame-core.js';
  * @version-history
- *   v1.5.0 — 2026-12-24 — signOutOfNode: the sign-out of app-frame.js and app-silent.js, which also ends
+ *   v1.6.0 — 2026-12-25 — signOutOfNode({ jwt, forApp }) says whether the node ended the session, sends the
+ *     app's proof for the bridge, and removes the session, keys and private copies this address keeps
+ *     (security review portion 55).
+ *   v1.5.0— 2026-12-24 — signOutOfNode: the sign-out of app-frame.js and app-silent.js, which also ends
  *     this browser's push notifications for the account (security review, item 32.1).
  *   v1.4.0 — 2026-12-22 — consentWindow takes { node, unpublished, keep, lang }, for the page that holds an app
  *     on the shared app host and for a draft in the frame, and says when the node gave no grant.
@@ -59,8 +62,15 @@ export function pkce() {
  * unless the node says another account uses it. The node's own pages do the same through the sign-in
  * library (sdk-libs/auth/sign-out-device.js). A service worker that does not answer in 1.5 seconds is
  * not waited for.
+ *
+ * `forApp` is what the bridge knows of the app that asks (`{ origin, token }`): the node then ends the
+ * session only when the same person is signed in to that app, and answers `error: 'confirm'` when not.
+ * `jwt` is the page's own access token, ended with the session.
+ * @param {{ jwt?: string, forApp?: { origin: string, token: string } }} [opts]
+ * @returns {Promise<{ ok: boolean, error?: string }>}
  */
-export function signOutOfNode() {
+export function signOutOfNode(opts) {
+  var jwt = opts && opts.jwt, forApp = opts && opts.forApp;
   var read = navigator.serviceWorker
     ? navigator.serviceWorker.getRegistration('/').then(function (r) { return r && r.pushManager ? r.pushManager.getSubscription() : null; })
     : Promise.resolve(null);
@@ -68,17 +78,65 @@ export function signOutOfNode() {
   return Promise.race([read, late()])
     .catch(function (e) { console.warn('[aimeat] this browser\'s notifications could not be read:', e && e.message); return null; })
     .then(function (device) {
+      var body = {};
+      if (device) body.push_endpoint = device.endpoint;
+      if (forApp) body.for_app = forApp;
       return fetch('/v1/auth/revoke', {
-        method: 'POST', credentials: 'include', cache: 'no-store', headers: { 'Content-Type': 'application/json' },
-        body: device ? JSON.stringify({ push_endpoint: device.endpoint }) : undefined,
-      }).then(function (r) {
-        if (!device) return null;
-        // Waited for, within the same limit: an app removes the bridge's frame once it is answered.
-        return Promise.race([late(), r.json()
-          .then(function (j) { return j && j.data && j.data.push_device_ended === false ? false : device.unsubscribe(); })
-          .catch(function (e) { console.warn('[aimeat] this browser\'s notifications could not be switched off:', e && e.message); })]);
+        method: 'POST', credentials: 'include', cache: 'no-store',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, jwt ? { Authorization: 'Bearer ' + jwt } : {}),
+        body: device || forApp ? JSON.stringify(body) : undefined,
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || j.ok === false) return { ok: false, error: 'failed' };
+        var data = j.data || {};
+        if (data.revoked === false) return { ok: false, error: 'confirm' };
+        var done = { ok: true };
+        return clearSignedInState().then(function () {
+          if (!device || data.push_device_ended === false) return done;
+          // Waited for, within the same limit: an app removes the bridge's frame once it is answered.
+          return Promise.race([late(), Promise.resolve(device.unsubscribe())
+            .catch(function (e) { console.warn('[aimeat] this browser\'s notifications could not be switched off:', e && e.message); })])
+            .then(function () { return done; });
+        });
       });
     });
+}
+
+/**
+ * Remove what this address keeps of the person who signed out, as the sign-in library does in a page
+ * of the node (sdk-libs/auth/session.js logout, public/js/services/auth.js clearPrivateCopies): the
+ * session, the keys, the last identity and the private copies. An open page of the node reads its
+ * session here, and the next person at this browser opens those pages.
+ * @returns {Promise<void>}
+ */
+export function clearSignedInState() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      ['aimeat_session', 'aimeat_owner_key', 'aimeat_last_identity'].forEach(function (k) { localStorage.removeItem(k); });
+      var copies = [];
+      for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('aimeat.private.') === 0) copies.push(k); }
+      copies.forEach(function (c) { localStorage.removeItem(c); });
+    }
+  } catch (e) { console.warn('[aimeat] the stored session could not be removed:', e && e.message); }
+  return new Promise(function (resolve) {
+    if (typeof indexedDB === 'undefined' || !indexedDB) { resolve(); return; }
+    // Not waited for longer than this: another tab can hold the database.
+    setTimeout(resolve, 1000);
+    var failed = function (e) { console.warn('[aimeat] the stored keys could not be removed:', e && e.message); resolve(); };
+    try {
+      var open = indexedDB.open('aimeat_keys', 1);
+      open.onupgradeneeded = function () { open.result.createObjectStore('cryptokeys'); };
+      open.onerror = function () { failed(open.error); };
+      open.onsuccess = function () {
+        try {
+          var db = open.result, tx = db.transaction('cryptokeys', 'readwrite');
+          tx.objectStore('cryptokeys').delete('agent_key');
+          tx.objectStore('cryptokeys').delete('owner_key');
+          tx.oncomplete = function () { db.close(); resolve(); };
+          tx.onerror = function () { db.close(); failed(tx.error); };
+        } catch (e) { failed(e); }
+      };
+    } catch (e) { failed(e); }
+  });
 }
 
 /** What a frame may hold of a grant answer: all of it but the refresh token, which stays with the page. */

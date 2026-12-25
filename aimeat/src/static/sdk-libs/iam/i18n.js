@@ -10,6 +10,7 @@
  * @structure STRINGS · t(lang, key, vars) · pickLang(explicit)
  * @usage import { t, pickLang } from './i18n.js';
  * @version-history
+ *   2026-12-25 — buyCompleting: a paid purchase that is still being completed (security review portion 55).
  *   2026-12-23 — The approved vocabulary in the three languages.
  *   v1.2.1 — 2026-11-01 — Spanish second read: "Personas registradas sin cuenta", "aplicación"
  *     for app, "detenida" to agree with "persona" (WP10a).
@@ -81,6 +82,7 @@ export const STRINGS = {
     buyDone: 'You are a member until {d}.',
     buyGuestDone: 'The membership is paid. Open the message sent to your email address to continue.',
     buyCancelled: 'The payment was cancelled. Nothing was charged.',
+    buyCompleting: 'Your payment is being completed. Open this page again in a moment to see your membership.',
     paidRenews: 'paid until {d}, renews',
     paidEnds: 'paid until {d}, renewal stopped',
     notOwner: 'Only the owner manages members.',
@@ -168,6 +170,7 @@ export const STRINGS = {
     buyDone: 'Olet jäsen {d} asti.',
     buyGuestDone: 'Jäsenyys on maksettu. Jatka avaamalla sähköpostiisi tullut viesti.',
     buyCancelled: 'Maksu peruttiin. Mitään ei veloitettu.',
+    buyCompleting: 'Maksuasi viimeistellään. Avaa sivu hetken päästä uudelleen, niin näet jäsenyytesi.',
     paidRenews: 'maksettu {d} asti, uusinta päällä',
     paidEnds: 'maksettu {d} asti, uusinta peruttu',
     notOwner: 'Vain omistaja hallinnoi jäseniä.',
@@ -255,6 +258,7 @@ export const STRINGS = {
     buyDone: 'Eres miembro hasta el {d}.',
     buyGuestDone: 'La membresía está pagada. Abre el mensaje que llegó a tu correo para continuar.',
     buyCancelled: 'Se canceló el pago. No se cobró nada.',
+    buyCompleting: 'Tu pago se está completando. Abre esta página de nuevo en un momento para ver tu membresía.',
     paidRenews: 'pagado hasta el {d}, se renueva',
     paidEnds: 'pagado hasta el {d}, renovación detenida',
     notOwner: 'Solo el propietario administra a los miembros.',

@@ -16,6 +16,8 @@
  * @structure NOTICE_WORDS · hideNotice() · showNotice(kind, onOpen) · visibleGrant(answer, prompt, install)
  * @usage const grant = await visibleGrant(bridgeAnswer, 'create', (late) => _buildAppSession(...));
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The bar after a Log out that the node asks the person to confirm in its own window
+ *     (security review portion 55).
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import { APEX_URL } from './config.js';
@@ -30,6 +32,7 @@ export var NOTICE_WORDS = {
     address: 'You cannot sign in on this page. Open the app again from the App Catalog of {node}.',
     scope: 'You cannot sign in to this app. It asks for a permission that {node} does not have. Tell the maker of the app.',
     open: 'Open the window', again: 'Try again', close: 'Close',
+    still: 'You are signed out of this app. You are still signed in to {node}.', leave: 'Sign out of {node}',
   },
   fi: {
     blocked: 'Selaimesi esti kirjautumisikkunan.',
@@ -37,6 +40,7 @@ export var NOTICE_WORDS = {
     address: 'Tällä sivulla ei voi kirjautua. Avaa sovellus uudelleen palvelimen {node} sovelluskatalogista.',
     scope: 'Tähän sovellukseen ei voi kirjautua. Se pyytää oikeutta, jota palvelimella {node} ei ole. Kerro siitä sovelluksen tekijälle.',
     open: 'Avaa ikkuna', again: 'Yritä uudelleen', close: 'Sulje',
+    still: 'Olet kirjautunut ulos tästä sovelluksesta. Olet yhä kirjautuneena palvelimelle {node}.', leave: 'Kirjaudu ulos palvelimelta {node}',
   },
   es: {
     blocked: 'Tu navegador bloqueó la ventana de acceso.',
@@ -44,6 +48,7 @@ export var NOTICE_WORDS = {
     address: 'En esta página no se puede iniciar sesión. Abre la aplicación de nuevo desde el catálogo de aplicaciones de {node}.',
     scope: 'No se puede iniciar sesión en esta aplicación. Pide un permiso que {node} no tiene. Avisa a quien la hizo.',
     open: 'Abrir la ventana', again: 'Intentar de nuevo', close: 'Cerrar',
+    still: 'Has cerrado la sesión en esta aplicación, pero sigue abierta en {node}.', leave: 'Cerrar sesión en {node}',
   },
 };
 
@@ -70,7 +75,8 @@ function button(text, loud, onPress) {
 /**
  * Show one bar at the top of the page, in the reader's language. `onOpen` adds the button that opens
  * the sign-in window; the browser lets it open because it runs inside that press.
- * @param {'blocked'|'failed'|'address'|'scope'} kind
+ * 'still' is the bar after a Log out that ended the app's own session and not the node's.
+ * @param {'blocked'|'failed'|'address'|'scope'|'still'} kind
  * @param {() => void} [onOpen]
  */
 export function showNotice(kind, onOpen) {
@@ -87,7 +93,8 @@ export function showNotice(kind, onOpen) {
   var text = document.createElement('span');
   text.textContent = words[kind].replace('{node}', node);
   next.appendChild(text);
-  if (onOpen) next.appendChild(button(kind === 'failed' ? words.again : words.open, true, function () { hideNotice(); onOpen(); }));
+  var press = kind === 'failed' ? words.again : kind === 'still' ? words.leave.replace('{node}', node) : words.open;
+  if (onOpen) next.appendChild(button(press, true, function () { hideNotice(); onOpen(); }));
   next.appendChild(button(words.close, false, hideNotice));
   (document.body || document.documentElement).appendChild(next);
   bar = next;

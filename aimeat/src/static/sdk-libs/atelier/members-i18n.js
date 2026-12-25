@@ -8,6 +8,7 @@
  *   import { tm } from './members-i18n.js';
  *   tm('members.title');
  * @version-history
+ *   2026-12-25 — join.completing: a paid membership that is still being completed (security review portion 55).
  *   2026-12-23 — The approved vocabulary in the three languages (organism is now "shared place").
  *   v0.74.0 — 2026-12-11 — The person picker's words (picker.*): the list's two headings, the email
  *     invitation row, and the notes for nobody found, nobody to suggest, more rows and loading.
@@ -66,6 +67,7 @@ const STRINGS = {
     'join.buyLine': '{role}: {price} for {days} days.',
     'join.buyRenews': 'It renews by itself, and you can stop the renewal in your wallet at any time.',
     'join.buyOnce': 'One payment, no renewal.',
+    'join.completing': 'Your payment is being completed. Open this page again in a moment to see your membership.',
     'join.buySeller': 'You can buy a membership. Sold by {seller}; you pay on Stripe\'s own page.',
     'access.title': 'This part is for members',
     'access.intro': 'You can ask the owner to let you in.',
@@ -196,6 +198,7 @@ const STRINGS = {
     'join.buyLine': '{role}: {price}, {days} päivää.',
     'join.buyRenews': 'Jäsenyys uusiutuu itsestään. Voit lopettaa uusinnan lompakossa milloin tahansa.',
     'join.buyOnce': 'Kertamaksu, ei uusintaa.',
+    'join.completing': 'Maksuasi viimeistellään. Avaa sivu hetken päästä uudelleen, niin näet jäsenyytesi.',
     'join.buySeller': 'Voit ostaa jäsenyyden. Myyjä on {seller}, ja maksat Stripen omalla sivulla.',
     'access.title': 'Tämä osa on jäsenille',
     'access.intro': 'Voit pyytää omistajalta pääsyä.',
@@ -326,6 +329,7 @@ const STRINGS = {
     'join.buyLine': '{role}: {price} por {days} días.',
     'join.buyRenews': 'Se renueva sola, y puedes detener la renovación en tu billetera cuando quieras.',
     'join.buyOnce': 'Un solo pago, sin renovación.',
+    'join.completing': 'Tu pago se está completando. Abre esta página de nuevo en un momento para ver tu membresía.',
     'join.buySeller': 'Puedes comprar una membresía. La vende {seller}; pagas en la propia página de Stripe.',
     'access.title': 'Esta parte es para miembros',
     'access.intro': 'Puedes pedirle acceso al propietario.',

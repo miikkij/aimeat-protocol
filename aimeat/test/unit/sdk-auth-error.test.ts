@@ -5,6 +5,8 @@
  *   code off the address, so a reload does not repeat it, and gives the sentence the sign-in dialog
  *   shows; a value that is not a code in our shape is shown as the general message, never echoed.
  * @version-history
+ *   2026-12-25 — localPath() refuses a path that starts with two slashes once its dot parts are removed
+ *     (security review portion 55).
  *   2026-12-16 — A federated sign-in's return address stays on this node (CodeQL 1881, 1882).
  *   2026-11-02 — readAuthStep() knows two_step_setup, and readTwoStepToken() reads its fragment.
  *   2026-10-24 — SECOND_FACTOR_EXPIRED says to sign in again, for every way the code step starts (secaudit2026oct22).
@@ -124,5 +126,30 @@ describe('the return address of a federated sign-in', () => {
             at('https://node.test/');
             expect(localPath(back, '/'), back).toBe('/');
         }
+    });
+
+    // Security review portion 55: the dot part is gone after the parse, and two slashes were left in front.
+    it('never answers a path that starts with two slashes once its dot parts are removed', async () => {
+        const { readFederatedFragment, readFederatedStart, localPath } = await lib();
+        for (const back of ['/.//other.example', '/x/..//other.example', '/%2e//other.example']) {
+            at(`https://node.test/?auth_step=federated_signin#fed=${fed}&sig=s1&back=${encodeURIComponent(back)}`);
+            expect(readFederatedFragment()?.back, back).toBe('/');
+            at(`https://node.test/?audience=other-node&back=${encodeURIComponent(back)}`);
+            expect(readFederatedStart()?.back, back).toBe('');
+            at('https://node.test/');
+            expect(localPath(back, '/'), back).toBe('/');
+        }
+        expect(localPath('/a/../b?x=1#c', '/')).toBe('/b?x=1#c');
+    });
+
+    it('takes the sign-in\'s one-time state off the return path, and leaves the rest of the path', async () => {
+        const { readFederatedFragment } = await lib();
+        const state = 'A'.repeat(22);
+        at(`https://node.test/?auth_step=federated_signin#fed=${fed}&sig=s1&back=${encodeURIComponent(`/apps/shop?tab=2&fed_state=${state}#top`)}`);
+        expect(readFederatedFragment()).toMatchObject({ back: '/apps/shop?tab=2#top', state });
+        at(`https://node.test/?auth_step=federated_signin#fed=${fed}&sig=s1&back=${encodeURIComponent(`/apps/shop?fed_state=${state}`)}`);
+        expect(readFederatedFragment()).toMatchObject({ back: '/apps/shop', state });
+        at(`https://node.test/?auth_step=federated_signin#fed=${fed}&sig=s1&back=${encodeURIComponent('/apps/shop?fed_state=<b>')}`);
+        expect(readFederatedFragment()).toMatchObject({ back: '/apps/shop', state: '' });
     });
 });

@@ -10,6 +10,8 @@
  *   return paid(opts, { key: ['ai-embed', opts.app_id, text], what: 'Make embeddings' },
  *     () => postJson('/v1/ai/embed', body, 'Embedding failed'));
  * @version-history
+ *   v1.5.0 - 2026-12-25 - The budget of an answer is remembered for the account that made the call only
+ *     (security review portion 55).
  *   v1.4.0 - 2026-11-21 - A /v1/ai/complete request that never came back (it threw, or the node
  *     answered a *TIMEOUT code) carries `jobHint` naming AIMEAT.ai.job, once in the console too.
  *   v1.3.0 - 2026-11-21 - markCap(): an answer the call's own max_tokens cut says so, with
@@ -23,7 +25,7 @@
  */
 import { makeSession } from '../_core/session.js';
 const { authFetch } = makeSession('aimeat-ai.js');
-import { once, keyOf, confirmSpend, noteBudget, cancelledError } from '../_core/spend.js';
+import { once, keyOf, confirmSpend, noteBudget, spender, cancelledError } from '../_core/spend.js';
 
 /**
  * Mark an answer the app's own `max_tokens` cut. The cap is sent as given; what changes is that a
@@ -117,6 +119,7 @@ function withJobHint(path, e) {
  */
 export async function postJson(path, body, fallback) {
   let r;
+  const payer = spender();
   try {
     r = await authFetch(path, { method: 'POST', body: JSON.stringify(body) });
   } catch (e) {
@@ -126,7 +129,7 @@ export async function postJson(path, body, fallback) {
     const err = aiError(r, fallback);
     throw /TIMEOUT/.test(String(err.code)) ? withJobHint(path, err) : err;
   }
-  if (r.data) noteSpent(r.data.budget);
+  if (r.data) noteSpent(r.data.budget, payer);
   return withProvenance(r);
 }
 
@@ -135,10 +138,11 @@ export async function postJson(path, body, fallback) {
  * AI power was spent: the `aimeat-ai-used` window event, on which the sign-in pill reads its bolt
  * again (auth/ai-state.js). An event the page hears, never a timer.
  * @param {any} budget
+ * @param {any} [payer]  the session the call was made with
  */
-export function noteSpent(budget) {
+export function noteSpent(budget, payer) {
   if (!budget) return;
-  noteBudget(budget);
+  noteBudget(budget, payer);
   if (typeof window !== 'undefined' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('aimeat-ai-used'));
 }
 

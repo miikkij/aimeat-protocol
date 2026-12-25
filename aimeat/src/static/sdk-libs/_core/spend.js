@@ -7,13 +7,16 @@
  *   `confirmSpend()` shows a theme-aware modal that states what is about to be spent and on what,
  *   with a short arming delay so a double-click cannot travel through it. State lives on
  *   window.AIMEAT.__spend so aimeat-ai and aimeat-agents share one in-flight map and one
- *   "don't ask again" memory regardless of which bundle loaded first.
- * @structure state() · keyOf() · once/isBusy/forget · noteBudget/lastBudget · confirmSpend ·
- *   cancelledError() · the `spend` surface attached as AIMEAT.spend.
+ *   "don't ask again" memory regardless of which bundle loaded first. All of it belongs to the account
+ *   that is signed in: followAccount() starts it anew for the next one.
+ * @structure state() · followAccount · spender · keyOf() · once/isBusy/forget · noteBudget/lastBudget ·
+ *   confirmSpend · cancelledError() · the `spend` surface attached as AIMEAT.spend.
  * @usage import { once, keyOf, confirmSpend } from '../_core/spend.js';
  *   return once(keyOf(['ai', prompt]), run);          // one click = one call
  *   if (!await confirmSpend({ what: 'Summarise 200 rows' })) return;
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The remembered answers, the kept results, the running calls and the budget belong to
+ *     one account, and an account change closes an open dialog as a cancel (security review portion 55).
  *   v1.1.0 — 2026-12-23 — The confirm dialog in Spanish, its language from _core/lang.js, and the
  *     approved vocabulary.
  *   v1.0.1 — 2026-11-21 — esc() is the shared escape (_core/escape.js).
@@ -23,14 +26,17 @@
 import { namespace, attach } from './namespace.js';
 import { escapeHtml } from './escape.js';
 import { pageLang } from './lang.js';
+import { onAccountChange } from './account-change.js';
 
 /** Milliseconds the confirm button stays disabled, so a double-click cannot reach it. */
 const ARM_MS = 400;
 
 /**
- * The cross-bundle spend state on window.AIMEAT.
+ * The cross-bundle spend state on window.AIMEAT. `who` is the account it belongs to ('' for nobody),
+ * `asking` closes the confirm dialogs that are open, and `watched` is true once a bundle follows the
+ * account changes for all of them.
  * @returns {{ inflight: Map<string, Promise<any>>, settled: Map<string, { v: any, t: number }>,
- *   remembered: Record<string, boolean>, budget: any }}
+ *   remembered: Record<string, boolean>, budget: any, who?: string, asking?: Set<() => void>, watched?: boolean }}
  */
 function state() {
   const ns = namespace();
@@ -38,6 +44,36 @@ function state() {
     ns.__spend = { inflight: new Map(), settled: new Map(), remembered: {}, budget: null };
   }
   return ns.__spend;
+}
+
+/** The account a session belongs to, '' for none. */
+function accountOf(session) { return session ? String(session.ghii || session.owner || '') : ''; }
+
+/** The session signed in now, for noteBudget; null when nobody is or the sign-in library is not here. */
+export function spender() {
+  const auth = typeof window !== 'undefined' && window.AIMEAT && window.AIMEAT.auth;
+  return auth && typeof auth.getSession === 'function' ? auth.getSession() : null;
+}
+
+/**
+ * One account's spending is not the next one's. When the person changes, the "don't ask again"
+ * answers, the kept results, the running calls and the budget start empty, and an open confirm dialog
+ * is a cancel. The same person's sign-in again changes nothing. A call that began before anybody was
+ * signed in (it opened the sign-in itself) stays the one running call.
+ */
+function followAccount() {
+  const s = state();
+  const who = accountOf(spender());
+  if (s.who === undefined) s.who = who;
+  if (who === s.who) return;
+  const before = s.who;
+  s.who = who;
+  s.budget = null;
+  if (!before) return;
+  s.inflight = new Map();
+  s.settled = new Map();
+  s.remembered = {};
+  for (const close of Array.from(s.asking || [])) close();
 }
 
 /**
@@ -68,24 +104,25 @@ export function keyOf(parts) {
  * @returns {Promise<T>}
  */
 export function once(key, fn, opts) {
-  const s = state();
+  // The maps of the account that calls: a result that arrives after an account change stays in them.
+  const { inflight, settled } = state();
   const ttl = (opts && opts.ttlMs) || 0;
-  const running = s.inflight.get(key);
+  const running = inflight.get(key);
   if (running) return running;
   if (ttl > 0) {
-    const done = s.settled.get(key);
+    const done = settled.get(key);
     if (done && (Date.now() - done.t) < ttl) return Promise.resolve(done.v);
-    if (done) s.settled.delete(key);
+    if (done) settled.delete(key);
   }
   const p = Promise.resolve().then(fn).then(
     (v) => {
-      s.inflight.delete(key);
-      if (ttl > 0) s.settled.set(key, { v, t: Date.now() });
+      inflight.delete(key);
+      if (ttl > 0) settled.set(key, { v, t: Date.now() });
       return v;
     },
-    (e) => { s.inflight.delete(key); throw e; },
+    (e) => { inflight.delete(key); throw e; },
   );
-  s.inflight.set(key, p);
+  inflight.set(key, p);
   return p;
 }
 
@@ -95,8 +132,14 @@ export function isBusy(key) { return state().inflight.has(key); }
 /** Drop a settled result so the next call runs for real (a deliberate "run it again"). */
 export function forget(key) { state().settled.delete(key); }
 
-/** Remember the budget block the node returned, so a later confirm can show what is left. */
-export function noteBudget(b) { if (b) state().budget = b; }
+/**
+ * Remember the budget block the node returned, so a later confirm can show what is left. `session` is
+ * the one the call was made with: a budget that arrives when another account is signed in is dropped.
+ */
+export function noteBudget(b, session) {
+  if (!b || (session && accountOf(session) !== accountOf(spender()))) return;
+  state().budget = b;
+}
 
 /** The last budget block seen from an AI call, or null. */
 export function lastBudget() { return state().budget; }
@@ -198,7 +241,10 @@ function ensureStyles() {
 export function confirmSpend(opts) {
   const o = opts || {};
   const s = state();
-  if (o.remember && s.remembered[o.remember]) return Promise.resolve(true);
+  // The answers of the account that is asked; an account change starts new ones and closes this dialog.
+  const remembered = s.remembered;
+  const asking = s.asking || (s.asking = new Set());
+  if (o.remember && remembered[o.remember]) return Promise.resolve(true);
   if (typeof document === 'undefined' || !document.body) return Promise.resolve(true);
 
   const t = STRINGS[lang()] || STRINGS.en;
@@ -243,11 +289,14 @@ export function confirmSpend(opts) {
     function finish(answer) {
       if (settled) return;
       settled = true;
-      if (answer && o.remember && rem && rem.checked) s.remembered[o.remember] = true;
+      asking.delete(stop);
+      if (answer && o.remember && rem && rem.checked) remembered[o.remember] = true;
       try { dlg.close(); } catch { /* not open */ }
       dlg.remove();
       resolve(answer);
     }
+    const stop = () => finish(false);
+    asking.add(stop);
     cancel.addEventListener('click', () => finish(false));
     ok.addEventListener('click', () => finish(true));
     // Esc and the backdrop are a cancel, never a spend.
@@ -278,4 +327,11 @@ export const spend = {
 };
 
 /** Mount AIMEAT.spend. Idempotent across bundles: they all share window.AIMEAT.__spend. */
-export function attachSpend() { attach('spend', spend); }
+export function attachSpend() {
+  attach('spend', spend);
+  const s = state();
+  if (s.watched) return;
+  s.watched = true;
+  s.who = accountOf(spender());
+  onAccountChange(followAccount);
+}

@@ -9,9 +9,12 @@
  * @structure api(path, opts) · authApi(path, jwt, opts)
  * @usage import { api, authApi } from '../_core/http.js';
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A path with a `.` or `..` part, or one that names another host, is refused and
+ *     not sent (node-path.js; security review portion 55).
  *   v1.0.0 — 2026-07-19 — Initial: extracted from the per-lib inline fetch helpers (SDK-libs migration Phase 0).
  */
 import { NODE_URL } from './config.js';
+import { nodeAddress } from './node-path.js';
 
 /**
  * An Error carrying the envelope's machine-readable code + details.
@@ -25,7 +28,7 @@ import { NODE_URL } from './config.js';
  * @returns {Promise<any>}              The full parsed envelope (`{ ok, data, error, … }`).
  */
 export async function api(path, opts = {}) {
-  const url = NODE_URL + path;
+  const url = nodeAddress(path, NODE_URL);
   const headers = { 'Content-Type': 'application/json', ...opts.headers };
   const resp = await fetch(url, { ...opts, headers });
   const data = await resp.json();

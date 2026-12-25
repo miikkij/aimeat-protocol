@@ -10,6 +10,9 @@
  * @usage
  *   app.use(authRouter(config, storage));
  * @version-history
+ *   2026-12-25 — POST /v1/auth/revoke takes `for_app` from the sign-out bridge: an app ends the browser's
+ *     session only when the same person is signed in to it, else the answer is `revoked: false` with
+ *     `reason: app_not_signed_in` (services/app/sign-out-proof.ts; security review portion 55).
  *   2026-12-25 — POST /v1/auth/token refuses an agent whose ML-DSA-65 key is pinned (401
  *     PQ_SIGNATURE_REQUIRED), and asks that and the move through agentKeySignIn
  *     (services/agent/key-sign-in.ts), the rule all three agent key sign-ins share (security review portion 53, F-b486fc7b04).
@@ -143,6 +146,7 @@ import { getStats } from '../services/stats.js';
 import { requiredAgentRefusal } from '../services/operator-services/required.js';
 import { agentKeySignIn } from '../services/agent/key-sign-in.js';
 import { requestMadeByThisOrigin } from '../middleware/own-origin-request.js';
+import { signOutProofOwner } from '../services/app/sign-out-proof.js';
 import { endDevicesAtSignOut, endDevicesOfSessions, signedOutBearer } from '../services/notifications/sign-out-devices.js';
 import { logger } from '../utils/logger.js';
 
@@ -693,8 +697,16 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
     // carried the SameSite=Strict cookie and signed the visitor out (lead routes/auth.ts:674). The SPA,
     // the app-origin logout bridge (/app-silent.html?mode=logout) and the isolated frame's host page
     // are this origin; a bearer sent with the request is still revoked below, from any origin.
-    const rt = requestMadeByThisOrigin(req, config.baseUrl) ? readRefreshCookie(req, config) : null;
-    const session = rt ? await storage.getSessionByRefreshHash(hashToken(rt)) : null;
+    const cookie = requestMadeByThisOrigin(req, config.baseUrl) ? readRefreshCookie(req, config) : null;
+    const open = cookie ? await storage.getSessionByRefreshHash(hashToken(cookie)) : null;
+    // The bridge acts for the app that frames it (`for_app`), and any page of the app address families
+    // may frame it. The cookie session ends only for an app this same person is signed in to, shown by
+    // the app's own token; the bridge then offers the person a page of the node to confirm on. A
+    // sent `for_app` that proves nothing refuses, whatever its shape (F-04c681c119).
+    const forApp = (req.body as { for_app?: unknown } | undefined)?.for_app;
+    const notTheirs = !!open && forApp !== undefined && await signOutProofOwner(config, storage, forApp) !== open.owner;
+    const rt = notTheirs ? null : cookie;
+    const session = notTheirs ? null : open;
     const authHeader = req.headers.authorization;
     const bearer = authHeader?.startsWith('Bearer ') && req.auth && !req.auth.anonymous ? req.auth : null;
 
@@ -723,7 +735,8 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
     }
 
     res.json(success(config.nodeId, {
-      revoked: true,
+      revoked: !notTheirs,
+      ...(notTheirs ? { reason: 'app_not_signed_in' } : {}),
       ...(pushEndpoint === undefined ? {} : { push_device_ended: deviceEnded }),
     }, [
       { description: 'Get a new token', method: 'POST', url: '/v1/auth/token' },

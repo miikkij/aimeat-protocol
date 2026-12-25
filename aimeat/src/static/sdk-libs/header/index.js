@@ -14,6 +14,8 @@
  *   The links themselves are data in ./nav.js.
  * @usage <div id="aimeat-header"></div><script src="/v1/libs/aimeat-header.js"></script>
  * @version-history
+ *   v1.8.3 — 2026-12-25 — The links go to the node also from an app on its own domain: the node's address
+ *     comes from its configuration, not from the app's address (security review portion 55).
  *   v1.8.2 — 2026-12-23 — The wordmark link's only text for a screen reader is a hidden AIMEAT. NVDA in
  *     Firefox read the image's name and the drawn AIME♥AT inside it.
  *   v1.8.1 — 2026-12-22 — The name AIMEAT is on an image inside the wordmark link. On the link itself it
@@ -56,7 +58,8 @@
  *   v1.0.0 — 2026-07-19 — Migrated from src/routes/lib-header.ts (SDK-libs migration Phase 1).
  */
 import { readLang as resolveLang, writeLang } from '../_core/lang.js';
-import { headerLinks, linkShown, brandPath, signInTarget } from './nav.js';
+import { APEX_URL } from '../_core/config.js';
+import { headerLinks, linkShown, brandPath, signInTarget, nodeHref as nodePage } from './nav.js';
 import { addSkipLink, SKIP_LABELS } from './skip-link.js';
 
 if (!window.__AIMEAT_HEADER_MOUNTED__) {
@@ -174,16 +177,9 @@ function main() {
     return obj;
   }
 
-  /**
-   * Where the node's own pages live. On an app origin (`<app>.apps.<apex>`) a relative "/v1/profile"
-   * resolves to the APP's subdomain, which is not where the portal, the profile or the help pages
-   * are served — and the session cookie is host-only on the apex, so such a link lands the user on
-   * a logged-out copy of a page that does not belong to the app. Every node link is therefore
-   * absolute to the apex, while an apex page keeps its plain relative links.
-   */
+  /** One of the node's own pages, as this page links to it (nav.js nodeHref). */
   function nodeHref(path) {
-    var m = /^(https?:\/\/)[^.]+\.apps\.(.+)$/.exec(location.origin);
-    return m ? m[1] + m[2] + path : path;
+    return nodePage(path, location.origin, APEX_URL);
   }
 
   function buildMarkup(t, links) {
@@ -370,7 +366,7 @@ function main() {
             // A sign-in on the node's front page goes to the home (nav.js signInTarget); on any
             // other page the bar redraws for the session and the person stays.
             onLogin: function () {
-              var target = signInTarget(location.origin, location.pathname);
+              var target = signInTarget(location.origin, location.pathname, APEX_URL);
               if (target) { location.assign(target); return; }
               window.dispatchEvent(new Event('aimeat-auth-change'));
             },

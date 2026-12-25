@@ -13,6 +13,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-storage.js"></script>
  *   await AIMEAT.storage.upload(file); await AIMEAT.storage.download('key');
  * @version-history
+ *   v1.6.1 — 2026-12-25 — A key or an address with a `.` or `..` part is refused with an error that says
+ *     so, and nothing is sent (security review portion 55).
  *   v1.6.0 — 2026-11-26 — upload(File|Blob) sends the raw bytes in one PUT to a presigned upload
  *     address instead of base64 in JSON: the JSON was a third larger, and past about 3.1 MB of file
  *     the node answered 500 (a 3.5 MB zip was lost). It answers the same fields as before. A failed
@@ -41,6 +43,10 @@ import { NODE_URL } from '../_core/config.js';
 import { makeSession } from '../_core/session.js';
 const { getSession, authFetch } = makeSession('aimeat-storage.js');
 import { attach } from '../_core/namespace.js';
+import { namedPath } from '../_core/node-path.js';
+
+/** The path of one file of the signed-in person. The key `.` or `..` is refused with an error (_core/node-path.js). */
+const keyPath = (key) => namedPath('/v1/storage/' + encodeURIComponent(key));
 
 /**
  * The group or workspace a file is shared with, in the node's field names. A 'group' file names its
@@ -167,7 +173,7 @@ const storage = {
   async download(key) {
     const session = getSession();
     const jwt = session.jwt;
-    const r = await fetch(NODE_URL + '/v1/storage/' + encodeURIComponent(key), {
+    const r = await fetch(NODE_URL + keyPath(key), {
       headers: { 'Authorization': 'Bearer ' + jwt },
     });
     if (!r.ok) throw new Error('Download failed: ' + r.status);
@@ -177,7 +183,7 @@ const storage = {
   // Get a direct URL for embedding (e.g. in <img src="">)
   // Note: requires auth header, so only works with public files or session.fetch
   publicUrl(key) {
-    return NODE_URL + '/v1/storage/' + encodeURIComponent(key);
+    return NODE_URL + keyPath(key);
   },
 
   /**
@@ -224,6 +230,8 @@ const storage = {
 
     // Not an AIMEAT file address at all: a picture on somebody's own site, left exactly as written.
     if (path.indexOf('/v1/pub/') !== 0) return value;
+    // A key a colleague wrote with a ".." part would ask for another address with this person's token.
+    namedPath(path);
 
     // A file on ANOTHER AIMEAT node. Ours to link to, not ours to sign: this node has no such file
     // and would answer 404 for an address that works.
@@ -253,7 +261,7 @@ const storage = {
   async metadata(key) {
     const session = getSession();
     const jwt = session.jwt;
-    const r = await fetch(NODE_URL + '/v1/storage/' + encodeURIComponent(key), {
+    const r = await fetch(NODE_URL + keyPath(key), {
       method: 'HEAD',
       headers: { 'Authorization': 'Bearer ' + jwt },
     });
@@ -268,7 +276,7 @@ const storage = {
 
   // Delete a file
   async delete(key) {
-    const res = await authFetch('/v1/storage/' + encodeURIComponent(key), { method: 'DELETE' });
+    const res = await authFetch(keyPath(key), { method: 'DELETE' });
     if (!res.ok) throw new Error(res.error?.message || 'Delete failed');
     return res.data;
   },

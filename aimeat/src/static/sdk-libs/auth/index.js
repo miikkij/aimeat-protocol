@@ -10,6 +10,8 @@
  *   listeners; attach('auth', auth) + version.
  * @usage <script src="/v1/libs/aimeat-auth.js"></script>  const s = await AIMEAT.auth.login();
  * @version-history
+ *   v1.16.0 — 2026-12-25 — A sign-in from the person's home node that this browser did not start, and an
+ *     emailed sign-in link, wait for a press that names the account (security review portion 55).
  *   v1.15.0 — 2026-12-24 — On a phone the account button, Sign in and their panel's controls are at
  *     least 44px (theme.js); the bundle version moves.
  *   v1.14.0 — 2026-12-22 — A press on Sign In in an app never ends with nothing on the screen
@@ -75,6 +77,7 @@ import { maybeShowGoogleSignup } from './signup.js';
 import { readAuthError, readAuthStep, readTwoStepToken, readLoginLinkFragment, readFederatedStart, readFederatedFragment } from './auth-error.js';
 import { api } from './http.js';
 import { FED_PENDING_KEY, keepPendingFederatedStart, takePendingFederatedStart } from './modal-federated.js';
+import { finishFederatedReturn } from './modal-federated-return.js';
 import { showLoginModal } from './modal.js';
 import { currentModalLang, loadModalI18n } from './i18n.js';
 import { attach } from '../_core/namespace.js';
@@ -118,8 +121,9 @@ function maybeShowAuthError() {
   // spends it, because a mail scanner fetches the link too (modal-link-confirm.js).
   var checkedLink = step === 'login_link' ? readLoginLinkFragment() : null;
   if (checkedLink) {
-    loadModalI18n(currentModalLang()).then(function (i18n) {
-      showLoginModal({ i18n: i18n || {}, loginLink: checkedLink }, function () {});
+    // Restored first, so the step can say when this browser is signed in as somebody else.
+    Promise.all([loadModalI18n(currentModalLang()), restoredOrNone()]).then(function (got) {
+      showLoginModal({ i18n: got[0] || {}, loginLink: checkedLink }, function () {});
     });
   }
   // Another node asks this one, the person's home, to vouch for them (modal-federated.js): the
@@ -153,18 +157,41 @@ function resumeFederatedStart() {
   });
 }
 
-/** Hand the home node's attestation to this node and adopt the visitor session it answers. */
+/** The restored session, or null: a restore that fails must not keep the press from being asked. */
+function restoredOrNone() {
+  return auth._restore().catch(function (e) {
+    console.warn('[aimeat-auth] The session could not be restored before the sign-in step:', e && e.message);
+    return null;
+  });
+}
+
+/**
+ * Hand the home node's attestation to this node and adopt the visitor session it answers: at once for
+ * a sign-in this browser started, after a press that names the account for any other
+ * (modal-federated-return.js).
+ */
 function finishFederatedSignIn(fed) {
-  api('/v1/ghii/login/federated', {
-    method: 'POST', credentials: 'include',
-    body: JSON.stringify({ attestation: fed.attestation, signature: fed.signature }),
-  }).then(function (data) {
+  function post(body) {
+    return api('/v1/ghii/login/federated', { method: 'POST', credentials: 'include', body: JSON.stringify(body) });
+  }
+  function done(data) {
     auth.adoptLoginAnswer(data);
     location.replace(fed.back || '/');
-  }).catch(function (e) {
-    loadModalI18n(currentModalLang()).then(function (i18n) {
-      showLoginModal({ i18n: i18n || {}, authError: (e && e.code) || 'UNKNOWN' }, function () {});
-    });
+  }
+  finishFederatedReturn(fed, {
+    post: post,
+    done: done,
+    // The session is restored first, so the step can say who this browser is signed in as now.
+    ask: function () {
+      Promise.all([loadModalI18n(currentModalLang()), restoredOrNone()]).then(function (got) {
+        showLoginModal({ i18n: got[0] || {}, federatedReturn: fed, postFederated: post, onFederated: done }, function () {});
+      });
+    },
+    fail: function (e) {
+      loadModalI18n(currentModalLang()).then(function (i18n) {
+        showLoginModal({ i18n: i18n || {}, authError: (e && e.code) || 'UNKNOWN' }, function () {});
+      });
+    },
   });
 }
 

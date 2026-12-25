@@ -8,6 +8,7 @@
  *   the browser's service worker does (security review, item 32.1).
  * @usage cd aimeat && pnpm exec vitest run test/unit/sign-out-of-node.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The app's proof, the node's no, and what the address keeps (security review portion 55).
  *   v1.0.0 — 2026-12-24 — Initial (security review, item 32.1).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -64,5 +65,34 @@ describe('signOutOfNode', () => {
     await vi.advanceTimersByTimeAsync(1500);
     await done;
     expect(order).toEqual(['revoke']);
+  });
+
+  /** A browser store that lists its keys, as localStorage does. */
+  function keeps(entries: Record<string, string>): Map<string, string> {
+    const map = new Map(Object.entries(entries));
+    vi.stubGlobal('localStorage', {
+      get length() { return map.size; }, key: (i: number) => [...map.keys()][i] ?? null,
+      getItem: (k: string) => map.get(k) ?? null, setItem: (k: string, v: string) => { map.set(k, v); }, removeItem: (k: string) => { map.delete(k); },
+    });
+    return map;
+  }
+  const HERS = { aimeat_session: '{"jwt":"a"}', aimeat_owner_key: 'k', aimeat_last_identity: '{"owner":"alice"}', 'aimeat.private.inbox-overview.alice@n1': '[]', 'aimeat-lang': 'fi' };
+
+  it('hands the node the app\'s proof, and removes what this address kept of the person', async () => {
+    const kept = keeps(HERS);
+    browser(undefined, null);
+    const proof = { origin: 'https://x.apps.node.test', token: 't' };
+    expect(await signOutOfNode({ forApp: proof })).toEqual({ ok: true });
+    expect(sent?.body).toEqual({ for_app: proof });
+    expect([...kept.keys()]).toEqual(['aimeat-lang']);
+  });
+
+  it('changes nothing in the browser when the node ended no session', async () => {
+    const kept = keeps(HERS);
+    browser(subscribed(), null);
+    vi.stubGlobal('fetch', async () => ({ json: async () => ({ ok: true, data: { revoked: false, reason: 'app_not_signed_in' } }) }));
+    expect(await signOutOfNode({ forApp: { origin: 'https://y.apps.node.test', token: '' } })).toEqual({ ok: false, error: 'confirm' });
+    expect(kept.size).toBe(5);
+    expect(order).toEqual([]);
   });
 });

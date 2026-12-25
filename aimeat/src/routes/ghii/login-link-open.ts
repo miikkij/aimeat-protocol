@@ -27,6 +27,8 @@
  *   the account's first sign-in, and the person got "this link has already been used". Scanners
  *   fetch; they do not post a form, so the spend waits for the person's press.
  * @version-history
+ *   2026-12-25 — The GET answers the link's account as JSON to a request that accepts JSON and no HTML,
+ *     so the page that asks for the press names the account (security review portion 55).
  *   2026-12-15 — A link for an account whose home is another node redirects with
  *     ?auth_error=SIGN_IN_AT_HOME and opens no session (services/owner/session.ts refuseSignIn; coherence C1).
  *   2026-12-15 — "TOTP armed" is asked with twoStepArmed (services/passkeys.ts), the one test, not written inline (coherence R13).
@@ -58,6 +60,7 @@ import { startLinkSecondFactor, registerLoginLinkSecondFactorRoute } from './log
 import { twoStepCovers } from '../../services/sign-in-policy.js';
 import { twoStepArmed } from '../../services/passkeys.js';
 import { twoStepSetupRedirect } from './login-two-step.js';
+import { error, success } from '../../middleware/envelope.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
 import { logger } from '../../utils/logger.js';
@@ -76,8 +79,18 @@ export function registerLoginLinkOpenRoute(router: Router, config: AimeatConfig,
         res.set('Cache-Control', 'no-store');
         res.set('Referrer-Policy', 'no-referrer');
         const token = typeof req.query.token === 'string' ? req.query.token : '';
+        // The page that asks for the press also asks here which account the link signs in to. It asks
+        // the node, because anybody can write the page's address with a name of their own choice in it.
+        const accept = req.get('accept') ?? '';
+        const wantsJson = accept.includes('application/json') && !accept.includes('text/html');
+        res.vary('Accept');
         try {
             const checked = await checkLoginLink(storage, config, token);
+            if (wantsJson) {
+                if (checked.ok) res.json(success(config.nodeId, { account: checked.account }));
+                else res.status(400).json(error(config.nodeId, checked.code, 'This sign-in link does not sign anybody in: it is used, expired or not valid for its account.'));
+                return;
+            }
             if (!checked.ok) { failTo(res, checked.code); return; }
             const back = typeof req.query.redirect === 'string' && req.query.redirect ? `&back=${encodeURIComponent(req.query.redirect)}` : '';
             res.redirect(`${config.baseUrl}/?auth_step=login_link#login_link=${encodeURIComponent(token)}${back}`);

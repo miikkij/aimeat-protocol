@@ -35,6 +35,8 @@
  *   through the SDK's formatter; an unknown code keeps the node's own sentence (members-shared.js
  *   refusal).
  * @version-history
+ *   2026-12-25 — joinRequest says when a paid membership is still being completed, and offers no second
+ *     purchase meanwhile (security review portion 55).
  *   v0.76.1 — 2026-12-20 — joinRequest and accessState take `roleLabels` ({ role: text | { en, fi, es } }):
  *     the price row of a role for sale and "You are a member, as …" name the role in the page's
  *     language. Before, they showed the stored name (customer) in a Finnish page too. members()
@@ -109,6 +111,11 @@ export function joinRequest(spec) {
     if (iam.membership) {
       try {
         const back = await iam.membership.finish();
+        if (back && back.completing) {
+          status.textContent = tm('join.completing');
+          root.appendChild(status);
+          return;
+        }
         if (back && back.member) await iam.refresh();
       } catch (e) {
         status.textContent = tm('members.failed', { why: refusal(e) || String(e) });

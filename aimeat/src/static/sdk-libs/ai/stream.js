@@ -11,6 +11,8 @@
  * @usage const r = await AIMEAT.ai.stream({ app_id, prompt, onText: (d, all) => (el.textContent = all) });
  *   const s = await AIMEAT.ai.speak({ app_id, input: 'Hello' }); new Audio(URL.createObjectURL(s.blob)).play();
  * @version-history
+ *   v1.4.1 - 2026-12-25 - The budget of a stream is remembered for the account that opened it only
+ *     (security review portion 55).
  *   v1.4.0 - 2026-11-21 - A reply the call's own max_tokens cut carries `truncated`, `capped_at` and a
  *     `warning` naming the cap (call.js markCap); the cap is sent as before.
  *   v1.3.0 - 2026-11-07 - A finished stream notes its budget through noteSpent, so the sign-in pill's bolt follows it.
@@ -23,6 +25,9 @@ import { getSession } from '../_core/session.js';
 import { NODE_URL } from '../_core/config.js';
 import { aiError, paid, postJson, noteSpent, markCap } from './call.js';
 import { capabilities, priceEstimate } from './capabilities.js';
+
+/** The session each stream was opened with: its budget belongs to that account. @type {WeakMap<Response, any>} */
+const madeWith = new WeakMap();
 
 /**
  * POST a JSON body and return the streaming Response. A refused call answers with a JSON envelope
@@ -50,6 +55,7 @@ async function postStream(path, body, signal) {
     throw aiError(envelope, 'The AI stream failed (HTTP ' + response.status + ')');
   }
   if (!response.body) throw aiError(null, 'The AI stream returned no body');
+  madeWith.set(response, session);
   return response;
 }
 
@@ -76,7 +82,7 @@ async function* ndjson(response) {
         if (!line.trim()) continue;
         const event = JSON.parse(line);
         if (event.type === 'error') throw aiError({ error: { code: event.code, message: event.message, details: event.details } }, 'The AI stream failed');
-        if (event.type === 'done') { done = true; if (event.budget) noteSpent(event.budget); }
+        if (event.type === 'done') { done = true; if (event.budget) noteSpent(event.budget, madeWith.get(response)); }
         yield event;
       }
       if (chunk.done) break;

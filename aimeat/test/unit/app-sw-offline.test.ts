@@ -7,6 +7,7 @@
  *   then refused (the node's cookie notice, loaded from the node's own address, did not start),
  *   and an answer that arrived after the kept copy was deleted created the copy again.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A redirect to the code form counts as closed (security review portion 55).
  *   v1.0.0 — 2026-11-11 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -21,13 +22,13 @@ const SHELL = 'aimeat-app-shell-v1';
 const ASKS = '<html><head><meta name="aimeat-offline" content="shell"></head><body></body></html>';
 const ASKS_NO_MORE = '<html><head></head><body></body></html>';
 
-type Answer = { status: number; type: string; body: string };
+type Answer = { status: number; type: string; body: string; redirected?: boolean };
 type Pending = { url: string; resolve: (a: Answer) => void; reject: (e: Error) => void };
 
 /** An answer as the browser holds it: once its body went to the page, it cannot be cloned or read. */
 function response(a: Answer) {
     const self = {
-        status: a.status, type: a.type, used: false,
+        status: a.status, type: a.type, redirected: !!a.redirected, used: false,
         /** What the answer holds, for the test to read whatever happened to the body. */
         holds: a.body,
         headers: { get: () => null },
@@ -161,6 +162,34 @@ describe('the worker of an app that opens with no connection', () => {
         w.answer(APP + '/lib/kit.css', { status: 200, type: 'basic', body: 'a{}' });
         await settle();
         expect(w.stores.has(SHELL)).toBe(false);
+    });
+
+    it('a redirect in place of the document (the code form) removes the kept one; a lost connection keeps it', async () => {
+        const w = scope({ kept: true });
+        await settle();
+        const offline = w.fetch(request(APP + '/', 'document', 'navigate'));
+        await settle();
+        w.pending.splice(0, 1)[0].reject(new Error('Failed to fetch'));
+        expect(((await offline) as any).holds).toBe(ASKS);
+        expect(w.stores.get(SHELL)!.has(APP + '/')).toBe(true);
+        w.stores.get(SHELL)!.set(APP + '/', response({ status: 200, type: 'basic', body: ASKS }));
+        // What a worker gets for a navigation that the node redirects: an opaque answer with status 0.
+        const answered = w.fetch(request(APP + '/', 'document', 'navigate'));
+        await settle();
+        w.answer(APP + '/', { status: 0, type: 'opaqueredirect', body: '' });
+        expect(((await answered) as any).type).toBe('opaqueredirect');
+        await settle();
+        expect(w.stores.get(SHELL)!.has(APP + '/')).toBe(false);
+    });
+
+    it('does not keep the page a redirect led to as the app’s document', async () => {
+        const w = scope({ kept: true });
+        await settle();
+        const done = w.message({ type: 'aimeat-shell-keep', urls: [APP + '/'] });
+        await settle();
+        w.answer(APP + '/', { status: 200, type: 'basic', body: '<form>code</form>', redirected: true });
+        expect(await done).toEqual({ ok: true, kept: 0 });
+        expect(w.stores.get(SHELL)!.has(APP + '/')).toBe(false);
     });
 
     it('keeps only addresses of the app’s own origin when the page names its parts', async () => {

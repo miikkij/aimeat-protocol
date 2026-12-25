@@ -11,6 +11,7 @@
  *     - a frame document with no boot data asks for a new frame and stops the document.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-frame-secret.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A document opened outside a frame reads no boot data (security review portion 55).
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, WEB-1).
  */
 import { describe, it, expect } from 'vitest';
@@ -110,5 +111,11 @@ describe('the frame support script', () => {
         expect(posted).toHaveLength(0);
         expect(stopped()).toBe(false);
         expect(win.__AIMEAT_FRAME__.host).toBe(false);
+    });
+    it('opened outside a frame, the window\'s name gives the app nothing: whoever opened the window chose it', () => {
+        const { win, posted } = runShim(boot, false);
+        expect(win.localStorage.getItem('aimeat_session')).toBeNull();
+        expect(win.__AIMEAT_FRAME__).toMatchObject({ host: false, secret: '' });
+        expect(posted).toHaveLength(0);
     });
 });

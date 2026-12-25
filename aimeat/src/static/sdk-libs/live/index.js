@@ -14,6 +14,11 @@
  *   // A public workspace's records, also for a visitor who is not signed in:
  *   AIMEAT.live.subscribe(['workspace:<organismId>/<ws>'], () => reloadRecords());
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The stream follows the signed-in person: a sign-in opens it at once and replaces
+ *     a visitor's stream, and a sign-out closes it. A tab with no ticket gives up the lock instead of
+ *     holding it with no stream, and a tab with a visitor's stream hands over to a tab of the address that
+ *     is signed in (`signed` on the shared channel). Until then the first change after a sign-in could
+ *     come two minutes late, or not at all (security review portion 55).
  *   v1.2.1 — 2026-12-14 — The stream (GET /v1/events) and a visitor's ticket open at the node's
  *     address (NODE_URL: the aimeat-node meta tag, else the page's origin), where aimeat-auth minted
  *     the session's ticket. A path of the page's own origin missed the node for an app served
@@ -44,13 +49,15 @@ import { makeSession } from '../_core/session.js';
 const { getSession } = makeSession('aimeat-live.js');
 import { attach } from '../_core/namespace.js';
 import { NODE_URL } from '../_core/config.js';
+import { onAccountChange } from '../_core/account-change.js';
 
+var FIRST_RECONNECT_DELAY = 5000;
 var es = null;
 var subscribers = [];              // { domains: Set<string>|null, fn }  (null = all)
 var debounceTimer = null;
 var refCount = 0;
 var reconnectTimer = null;
-var reconnectDelay = 5000;
+var reconnectDelay = FIRST_RECONNECT_DELAY;
 var everOpened = false;
 var MAX_RECONNECT_DELAY = 120000;
 var DEBOUNCE_MS = 1000;            // match server COALESCE_MS
@@ -60,9 +67,16 @@ var hadHiddenUpdate = false;
 // Multi-tab sharing
 var started = false;
 var isLeader = false;
+var inLine = false;                // this tab waits for the lock or holds it
 var bc = null;
 var leaderRelease = null;
 var leaderAbort = null;
+
+// Whose stream it is
+var openRun = 0;                   // the newest _open(); an older one that comes back opens nothing
+var opening = false;               // that _open() waits for its ticket
+var openedAs = null;               // who the ticket was asked for: an identity, or '' for a visitor
+var noTicket = false;              // the last ask gave none: nobody signed in and nothing to follow, or a refusal
 
 function connect() {
   refCount++;
@@ -81,8 +95,17 @@ function startShared() {
     if (m.type === 'domains') ingestDomains(m.domains);
     // The leading tab opens the one stream, so it follows the workspaces every tab of the origin names.
     else if (m.type === 'follow' && isLeader && Array.isArray(m.workspaces)) followFromTab(m.workspaces);
-    else if (m.type === 'follow?' && !isLeader) announceFollowed();
+    else if (m.type === 'follow?' && !isLeader) { announceFollowed(); announceSigned(); }
+    else if (m.type === 'signed' && isLeader && leaderRelease && !signedInSession()) stepAside();
   };
+  requestLead();
+}
+
+/** Get in line for the lock that makes a tab the one with the stream. A tab in line stays where it is. */
+function requestLead() {
+  if (inLine) return;
+  inLine = true;
+  noTicket = false;
   leaderAbort = new AbortController();
   var abort = leaderAbort;
   // Aborted while queued (disconnect) is the ordinary refusal. Any other is a page the browser gives
@@ -94,7 +117,66 @@ function startShared() {
       return new Promise(function (release) { leaderRelease = release; becomeLeader(); });
     }).catch(refused);
   } catch { refused(); }
+  announceSigned();
 }
+
+/** Give the lock back: the next tab in line leads. A tab that shares with no other holds none and goes on. */
+function giveUpLead() {
+  if (!leaderRelease) return;
+  var release = leaderRelease;
+  leaderRelease = null;
+  isLeader = false;
+  inLine = false;
+  release();
+}
+
+/** This tab has a visitor's stream and another tab in line is signed in: that tab leads, this one waits. */
+function stepAside() {
+  closeStream();
+  giveUpLead();
+  requestLead();
+}
+
+/** A tab in line whose person is signed in says so: a leading tab with nobody signed in hands over to it. */
+function announceSigned() {
+  if (inLine && !isLeader && signedInSession()) postToTabs({ type: 'signed' });
+}
+
+function closeStream() {
+  openRun++;                       // a ticket under way opens nothing any more
+  opening = false;
+  if (es) { es.close(); es = null; }
+}
+
+/** What may be opened changed (the person, or a first workspace to follow): open now, with the first delay again. */
+function openNow() {
+  clearTimeout(reconnectTimer);
+  reconnectDelay = FIRST_RECONNECT_DELAY;
+  closeStream();
+  tryOpen();
+}
+
+/** Open the stream from the leading tab; any other tab gets in line for the lead. */
+function tryOpen() {
+  if (refCount === 0) return;
+  if (isLeader) _open();
+  else requestLead();
+}
+
+/** Who a stream would be opened for: the person's identity, or '' for a visitor. */
+function whoNow() {
+  var s = signedInSession();
+  return s ? String(s.ghii || s.owner || 'signed-in') : '';
+}
+
+/** A sign-in, a sign-out or another person: the stream is theirs from now on. */
+function onPerson() {
+  if (refCount === 0) return;
+  if ((es || opening) && openedAs === whoNow()) return;
+  if (inLine && !isLeader) { announceSigned(); return; }
+  openNow();
+}
+onAccountChange(onPerson);
 
 function becomeLeader() {
   if (isLeader) return;
@@ -181,26 +263,38 @@ async function ticketFor(workspaces) {
 }
 
 async function _open() {
+  var run = ++openRun;
+  opening = true;
+  noTicket = false;
+  openedAs = whoNow();
   try {
     var workspaces = followedWorkspaces();
     openedFor = workspaces.join(',');
     var ticket = await ticketFor(workspaces);
-    if (!ticket) { scheduleReconnect(); return; }
+    // Another person, another tab's lead or the last subscriber's end came while the ticket was on its way.
+    if (run !== openRun) return;
+    opening = false;
+    // Nothing to open here: another tab of the address may have something, so this one does not hold the lock.
+    if (!ticket) { noTicket = true; giveUpLead(); scheduleReconnect(); return; }
     // The node's address, where the session minted the ticket: an app on another origin reaches it too.
     es = new EventSource(NODE_URL + '/v1/events?ticket=' + encodeURIComponent(ticket));
     es.onopen = function () {
-      reconnectDelay = 5000;
+      reconnectDelay = FIRST_RECONNECT_DELAY;
       if (everOpened) { ingestDomains(null); relay(null); }   // reconnect catch-up: reconcile all
       everOpened = true;
     };
     es.onmessage = function (event) {
-      reconnectDelay = 5000;
+      reconnectDelay = FIRST_RECONNECT_DELAY;
       var domains = null;
       try { var p = JSON.parse(event.data); if (Array.isArray(p.domains)) domains = p.domains; } catch { /* non-JSON keep-alive frame */ }
       ingestDomains(domains); relay(domains);
     };
     es.onerror = function () { if (es) { es.close(); es = null; } scheduleReconnect(); };
-  } catch { scheduleReconnect(); }
+  } catch {
+    if (run !== openRun) return;
+    opening = false;
+    scheduleReconnect();
+  }
 }
 
 function ingestDomains(domains) {
@@ -233,8 +327,8 @@ function dispatch(dset) {
 
 function scheduleReconnect() {
   clearTimeout(reconnectTimer);
-  if (refCount > 0 && isLeader) {
-    reconnectTimer = setTimeout(function () { if (refCount > 0) _open(); }, reconnectDelay);
+  if (refCount > 0 && (isLeader || !inLine)) {
+    reconnectTimer = setTimeout(tryOpen, reconnectDelay);
     reconnectDelay = Math.min(reconnectDelay * 2, MAX_RECONNECT_DELAY);
   }
 }
@@ -249,13 +343,13 @@ function disconnect() {
   refCount = Math.max(0, refCount - 1);
   if (refCount === 0) {
     started = false;
-    if (es) { es.close(); es = null; }
+    closeStream();
     if (leaderAbort) { try { leaderAbort.abort(); } catch { /* already aborted */ } leaderAbort = null; }
     if (leaderRelease) { try { leaderRelease(); } catch { /* already released */ } leaderRelease = null; }
-    isLeader = false;
+    isLeader = false; inLine = false; noTicket = false;
     if (bc) { try { bc.close(); } catch { /* already closed */ } bc = null; }
     clearTimeout(debounceTimer); clearTimeout(reconnectTimer);
-    reconnectDelay = 5000; everOpened = false; pendingDomains = new Set(); hadHiddenUpdate = false;
+    reconnectDelay = FIRST_RECONNECT_DELAY; everOpened = false; pendingDomains = new Set(); hadHiddenUpdate = false;
     tabFollowed = new Set(); openedFor = '';
   }
 }
@@ -377,6 +471,8 @@ function subscribe(domains, fn, opts) {
   // A workspace the stream did not follow yet needs a ticket that names it: the leading tab opens the
   // stream again, and any other tab tells the leading one.
   if (isLeader && es && followedWorkspaces().join(',') !== openedFor) { es.close(); es = null; _open(); }
+  // The first workspace to follow gives a visitor something to open.
+  else if (noTicket && ownFollowedWorkspaces().length) openNow();
   else if (!isLeader) announceFollowed();
   return function () {
     active = false;

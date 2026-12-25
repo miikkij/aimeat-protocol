@@ -13,6 +13,8 @@
  * @structure publicFetch(url, init) · knownSignedInOnly()
  * @usage import { publicFetch } from '../_core/public-fetch.js'; const r = await publicFetch(NODE_URL + '/v1/commerce/feed');
  * @version-history
+ *   v1.4.1 — 2026-12-25 — An address with a `.` or `..` part is refused and not sent: the session may go
+ *     along, and the browser would ask for another address (node-path.js; security review portion 55).
  *   v1.4.0 — 2026-12-16 — `opts.mayBeOpen` for a route the node may keep open on a signed-in-only
  *     node (the intake library's form routes): the request is always sent and never waits for a
  *     sign-in, so an internet-opened app's visitor still submits, and a signed-in member's request
@@ -34,6 +36,8 @@
  *     from its first read.
  *   v1.0.0 — 2026-10-19 — Initial.
  */
+
+import { namedPath } from './node-path.js';
 
 /** Learned from the node's own answer: it refuses a read without a session. */
 let signedInOnly = false;
@@ -135,6 +139,7 @@ function withSession(init, jwt) {
  * @returns {Promise<Response>}
  */
 export async function publicFetch(url, init = {}, opts = {}) {
+  namedPath(url);
   const known = knownSignedInOnly();
   const early = known ? (opts.mayBeOpen ? sessionJwt() : await sessionSoon(SESSION_WAIT_MS)) : null;
   // Known to need a session and none came: the node would refuse the read, so it is not sent.

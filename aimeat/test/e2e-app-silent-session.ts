@@ -22,6 +22,9 @@
  *   node's cookie".
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-silent-session
  * @version-history
+ *   2026-12-25 — The sign-out bridge ends the node's session only for an app the same person is signed in
+ *     to (F-04c681c119; security review portion 55). On the old source it failed at "the session is
+ *     still open after an app with no token asked".
  *   2026-12-24 — An app the operator hid gives another person no new token through the bridge or a
  *     refresh, still signs its owner in, and works again when it is shown (F-aee8b8cc30).
  *   2026-12-21 — The node runs with AIMEAT_APP_ORIGIN_SIGN_IN_REFUSE=false: the refusal is on by
@@ -194,6 +197,54 @@ try {
         assert(navigated.status === 200 && !!navigated.cookie && navigated.cookie !== own.cookie,
             `the navigation's sign-in sets the node's cookie: ${navigated.status} ${JSON.stringify(navigated.setCookies)}`);
         assert(await refreshOwner(navigated.cookie!) === bn, 'the new cookie signs B in');
+    });
+
+    /** The sign-out bridge's request: the node's own page, framed by the app at `origin`, which gave it `token`. */
+    const bridgeSignOut = async (cookie: string, forApp?: unknown) => {
+        const res = await fetch(`${OWN}/v1/auth/revoke`, { method: 'POST', headers: { 'Content-Type': 'application/json',
+            'X-Forwarded-Proto': 'https', 'Sec-Fetch-Site': 'same-origin', Cookie: `__Host-aimeat_rt=${encodeURIComponent(cookie)}` },
+        body: JSON.stringify(forApp === undefined ? {} : { for_app: forApp }) });
+        return { status: res.status, data: (await res.json() as any).data, cleared: setCookies(res).some(c => /^__Host-aimeat_rt=;/.test(c)) };
+    };
+
+    await test('the sign-out bridge ends the session only for an app this same person is signed in to', async () => {
+        const session = (await httpsLogin(a, null, null)).cookie!;
+        const own = await silent(ORIGIN_A, 'memory:read', session);
+        const others = await silent(ORIGIN_B, 'memory:read', (await httpsLogin(bn, null, null)).cookie!);
+        assert(own.ok === true && others.ok === true && tokenOwner(others.access_token) === bn, `two live app tokens: ${shownSilent(own)} ${shownSilent(others)}`);
+        // A token the person ended (Log out in another window of the app).
+        const ended = await silent(ORIGIN_A, 'memory:read', session);
+        const gone = await fetch(`${OWN}/v1/auth/revoke`, { method: 'POST', headers: { Authorization: `Bearer ${ended.access_token}` } });
+        assert(gone.status === 200 && (await gone.json() as any).data.revoked === true, 'the app token is ended');
+        const refusedPairs: Array<[string, unknown]> = [
+            ['an app whose token has ended', { origin: ORIGIN_A, token: ended.access_token }],
+            ['an app with no token', { origin: ORIGIN_B }],
+            ['a value of another shape', 'app'],
+            ['an app where another person is signed in', { origin: ORIGIN_B, token: others.access_token }],
+            ['the token of the app at another address', { origin: ORIGIN_B, token: own.access_token }],
+            ['an address the node serves no app at', { origin: `https://nobody.${APP_HOST}`, token: own.access_token }],
+            ['a token nobody signed', { origin: ORIGIN_A, token: `${own.access_token.slice(0, -4)}AAAA` }],
+        ];
+        for (const [who, forApp] of refusedPairs) {
+            const r = await bridgeSignOut(session, forApp);
+            assert(r.status === 200 && r.data.revoked === false && r.data.reason === 'app_not_signed_in' && !r.cleared, `${who}: ${r.status} ${JSON.stringify(r.data)}`);
+            // Read back: the silent bridge still finds A signed in on the node.
+            const still = await silent(ORIGIN_A, 'memory:read', session);
+            assert(still.ok === true && tokenOwner(still.access_token) === a, `the session is still open after ${who} asked: ${shownSilent(still)}`);
+        }
+
+        // USE: the same person's Log out in the app ends the node's session, with nothing more to answer.
+        const live = await silent(ORIGIN_A, 'memory:read', session);
+        const out = await bridgeSignOut(session, { origin: ORIGIN_A, token: live.access_token });
+        assert(out.status === 200 && out.data.revoked === true && out.cleared, `the app's own sign-out: ${out.status} ${JSON.stringify(out.data)}`);
+        assert(await refreshOwner(session) === null, 'the session has ended');
+        const after = await silent(ORIGIN_A, 'memory:read', session);
+        assert(after.ok === false && after.error === 'login_required', `the bridge after the sign-out: ${shownSilent(after)}`);
+
+        // USE: the node's own page signs out with no app named, as before.
+        const page = (await httpsLogin(a, null, null)).cookie!;
+        const plain = await bridgeSignOut(page);
+        assert(plain.data.revoked === true && await refreshOwner(page) === null, `the node's own sign-out: ${JSON.stringify(plain.data)}`);
     });
 
     await test('an app the operator hid gives another person no new token, keeps its owner, and works again when shown', async () => {

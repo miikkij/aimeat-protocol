@@ -25,6 +25,9 @@
  * @structure mountMemberAdmin(iam, target, opts) · mountJoinPanel(iam, target, opts)
  * @usage AIMEAT.iam.MemberAdmin({ target: '#members', appId: 'me/app.html', sections: [...] })
  * @version-history
+ *   v1.2.1 — 2026-12-25 — The use, the free access and the paid contract of a person of another node are
+ *     counted on their own row, not on this node's account with the same name; the join panel says when a paid
+ *     purchase is still being completed (security review portion 55).
  *   v1.2.0 — 2026-11-01 — On the node roster, the people registered to the app without an account
  *     have their own section (panel-parties.js): the signup setting, each person's role, stop, resume
  *     and remove. They are no longer counted among the approved account holders (WP9d).
@@ -42,8 +45,12 @@ import { el, injectPanelStyle, fmtDate } from './dom.js';
 import { t, pickLang } from './i18n.js';
 import { partiesSection, isAppPartyRow } from './panel-parties.js';
 import { money as fmtMoney } from '../_core/format.js';
+import { accountName } from '../_core/account-name.js';
 
 const MODES = ['open', 'members-only', 'invite-only'];
+
+/** The key one person has in every list of the panel: their account name, or their full identity when they are of another node. */
+const personKey = (id) => accountName(String(id || '').toLowerCase());
 
 /**
  * @typedef {Object} PanelOpts
@@ -87,7 +94,7 @@ export function mountMemberAdmin(iam, opts) {
       for (const g of rows) {
         // The view names these consumer_gaii / state / carried_units; reading `consumer`/`status`
         // finds nothing and makes a working sync look like a broken one.
-        const who = String(g.consumer_gaii || g.consumer || '').toLowerCase().split('@')[0].split('#').pop();
+        const who = personKey(g.consumer_gaii || g.consumer);
         if (!who) continue;
         byConsumer[who] = byConsumer[who] || { carried: 0, total: 0, calls: 0, units: 0, unit: '' };
         byConsumer[who].total += 1;
@@ -116,8 +123,7 @@ export function mountMemberAdmin(iam, opts) {
    * something to say: a member who has not called yet should read as new, not as a zero.
    */
   function usageCell(id) {
-    const key = String(id).toLowerCase().split('@')[0].split('#').pop();
-    const g = grants[key];
+    const g = grants[personKey(id)];
     if (!g || !g.calls) return null;
     // Morsels carried are pacing, never a price; money is micro-units in its currency.
     const cost = g.unit === 'morsels' ? `pacing ${g.units} ${g.units === 1 ? 'morsel' : 'morsels'}` : `${(g.units / 1000000).toFixed(2)} ${g.unit}`;
@@ -125,8 +131,7 @@ export function mountMemberAdmin(iam, opts) {
   }
 
   function grantCell(id) {
-    const key = String(id).toLowerCase().split('@')[0].split('#').pop();
-    const g = grants[key];
+    const g = grants[personKey(id)];
     if (!g || !g.total) return null;
     const done = g.carried === g.total;
     return el('span', {
@@ -227,8 +232,8 @@ export function mountMemberAdmin(iam, opts) {
     }
 
     // ── who is waiting: real requests where the shape has them, the visitor log where it does not ──
-    const payingIds = new Set(paying.map((p) => String(p.id).toLowerCase().split('@')[0]));
-    const pending = collectPending(state).filter((p) => !payingIds.has(String(p.id).toLowerCase().split('@')[0]));
+    const payingIds = new Set(paying.map((p) => personKey(p.id)));
+    const pending = collectPending(state).filter((p) => !payingIds.has(personKey(p.id)));
     // A gate with no request action cannot have a queue; there, turning up IS the application, and
     // the guests below are the only list. Everywhere else the two are shown apart.
     const isPassive = !state || !state.requests;
@@ -268,7 +273,7 @@ export function mountMemberAdmin(iam, opts) {
     // ── who merely turned up ──
     // On an app nobody has joined yet this is the only group with anything in it: the roster says who
     // the owner already said yes to, and this says who is there to say yes TO.
-    const guests = collectSeen(state).filter((g) => !payingIds.has(String(g.id).toLowerCase().split('@')[0]));
+    const guests = collectSeen(state).filter((g) => !payingIds.has(personKey(g.id)));
     const gBody = [el('h3', { cls: cls('aim-iam-h'), text: S('seenTitle') })];
     if (!guests.length) gBody.push(el('p', { cls: cls('aim-iam-empty'), text: S('seenNone') }));
     for (const g of guests) {
@@ -470,6 +475,8 @@ async function mountBuy(iam, host, lang, S, cls) {
   if (done && done.error) say.textContent = S('failedWith', { why: done.error.message });
   else if (done && done.cancelled) say.textContent = S('buyCancelled');
   else if (done && done.guest) say.textContent = S('buyGuestDone');
+  // Paid and being completed by another request: say it, and offer no second purchase meanwhile.
+  if (done && done.completing) { say.textContent = S('buyCompleting'); host.appendChild(say); return; }
   if (done && done.member) await iam.refresh().catch((e) => { console.debug('aimeat-iam: standing not read after the purchase', e); });
   const st = await iam.membership.status();
   const mine = st.me && st.me.member;

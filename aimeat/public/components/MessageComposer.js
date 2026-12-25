@@ -12,7 +12,7 @@
  *   css/components/composer.css (.poster-composer--message and its parts).
  *
  *   What it keeps, every one from main's views/profile/inbox-tab/components.js Composer:
- *   - the draft saved per conversation (`draftKey`, localStorage, debounced), restored on return and
+ *   - the draft saved per person and conversation (`draftKey`, localStorage, debounced), restored on return and
  *     cleared on send; a suggested reply given as `initialText` wins over a saved draft;
  *   - the thin line that grows with its words up to a ceiling, the way every chat works;
  *   - ⤢ swaps in the Toast UI editor (Markdown and WYSIWYG, loaded only when asked), ⤡ swaps back, and
@@ -27,6 +27,7 @@
  *          sending=${sending} onSend=${(recipient, markdown, files, reset) => …} draftKey=${'aimeat.inbox.draft.' + convId} />`
  *   Remount it (a `key` per conversation) so a draft never leaks between threads.
  * @version-history
+ *   2026-12-25 — A draft is kept for the person who wrote it (js/person-copies.js; security review portion 55).
  *   2026-12-12 — `placeholder`: a page may say what the field takes ("Write a task"); without it the
  *     field reads as before.
  *   2026-11-27 — The bigger-editor tool draws the expand and shrink Glyph marks instead of ⤢ ⤡.
@@ -53,6 +54,7 @@ import { VoiceRecorder } from '/components/VoiceRecorder.js';
 import { Loud, Glyph } from '/components/Action.js';
 import { fmtClock, VoicePlayer } from '/components/MessageFile.js';
 import { swallowed } from '/js/swallowed.js';
+import { ownKey } from '/js/person-copies.js';
 import { sanitizeEditorHtml } from '/js/editor-html-sanitizer.js';
 
 const html = htm.bind(h);
@@ -92,10 +94,12 @@ export function bigEditorHeight() {
 
 /* Owns its own draft + file state; calls onSend(recipient, markdown, files, reset). */
 export function MessageComposer({
-  recipient, sendLabel, sending, onSend, initialText = '', draftKey = '', focusNonce = 0,
+  recipient, sendLabel, sending, onSend, initialText = '', draftKey: draftName = '', focusNonce = 0,
   voiceMaxSeconds = 300, placeholder,
 }) {
   const hint = placeholder || t('inbox.bodyPlaceholder');
+  // The draft belongs to the person who writes it, also when the save comes after they signed out.
+  const [draftKey] = useState(() => ownKey(draftName));
   // Restore an in-progress draft for this conversation/compose (localStorage), or the passed initialText.
   const readDraft = () => { try { return draftKey ? (localStorage.getItem(draftKey) || '') : ''; } catch { return ''; } };   // eslint-disable-line aimeat/no-silent-catch -- a browser API refusing here IS the answer
   const seeded = initialText || readDraft();   // an explicit suggested reply wins; else restore a draft

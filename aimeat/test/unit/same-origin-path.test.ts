@@ -12,6 +12,8 @@
  *   route-level arms live with their routes (account-events.test.ts, e2e-mcp-proxy.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/same-origin-path.test.ts
  * @version-history
+ *   v1.3.0 — 2026-12-25 — A path that starts with two slashes once its dot parts are removed (security
+ *     review portion 55).
  *   v1.2.0 — 2026-11-27 — hasDotSegment, and the tool dispatch client that asks it before it sends
  *     (secaudit2026nov26).
  *   v1.1.0 — 2026-11-10 — withQueryParam: a parameter lands before the fragment.
@@ -82,6 +84,16 @@ describe('isSameOriginPath and safeRedirectPath', () => {
     for (const raw of ['/x\\..\\evil', '/spa.html#a\\b', '/a\u0000b', '/a\u007fb', '/a\u001bb']) {
       expect(isSameOriginPath(raw), JSON.stringify(raw)).toBe(false);
     }
+  });
+
+  it('refuse a path that starts with two slashes once a browser has removed its dot parts (security review portion 55)', () => {
+    for (const raw of ['/.//other.example', '/x/..//other.example', '/%2e//other.example', '/./%2E%2e//other.example/a?b=1']) {
+      expect(new URL(raw, 'https://node.test').pathname.startsWith('//'), raw).toBe(true);
+      expect(isSameOriginPath(raw), raw).toBe(false);
+      expect(safeRedirectPath(raw), raw).toBe('/');
+    }
+    // A dot part or an empty part that leaves one leading slash is still a path of this node.
+    for (const raw of ['/a//b', '/a/../b', '/./b', '/b?next=/.//x', '/b#/.//x']) expect(isSameOriginPath(raw), raw).toBe(true);
   });
 
   it('answer with the fallback the caller names', () => {

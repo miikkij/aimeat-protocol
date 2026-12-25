@@ -30,12 +30,15 @@
  *   const stop = board.onChange(() => redraw());                       // with aimeat-live.js loaded
  *   AIMEAT.appSpace.onChange(ch => reload(ch), { kind: 'keys', prefix: 'levels.' }); // keys or files
  * @version-history
+ *   v1.2.1 — 2026-12-25 — A file path, a key or a row id with a `.` or `..` part is refused with an error
+ *     that says so, and nothing is sent (security review portion 55).
  *   v1.2.0 — 2026-12-09 — onChange(fn, { kind, prefix }): hear a key or a file of the space written or
  *     deleted, by its kind, side and key or path (app space phase 5).
  *   v1.1.0 — 2026-12-08 — rows(space): append, list, top, remove and onChange for a row space (app space phase 2).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { NODE_URL } from '../_core/config.js';
+import { namedPath } from '../_core/node-path.js';
 import { appRef } from '../_core/app-ref.js';
 import { publicFetch } from '../_core/public-fetch.js';
 import { attach } from '../_core/namespace.js';
@@ -54,8 +57,9 @@ function appId() {
   return ref.stableId;
 }
 
-const path = (rest) => '/v1/apps/' + encodeURIComponent(appId()) + '/space' + rest;
-const filePath = (p) => String(p).split('/').map(encodeURIComponent).join('/');
+/** A path of the space. A key, a file path or a row id with a `.` or `..` part is refused with an error (_core/node-path.js). */
+const path = (rest) => namedPath('/v1/apps/' + encodeURIComponent(appId()) + '/space' + rest);
+const filePath = (p) => namedPath(String(p).split('/').map(encodeURIComponent).join('/'));
 
 function fail(res, fallback) {
   // The node's own sentence and its code: a refusal (DRAFT_ONLY, QUOTA_EXCEEDED, SECRET_IN_VALUE) is
@@ -127,6 +131,8 @@ const appSpace = {
   async upload(p, blob, opts) {
     const s = session();
     if (!s) throw Object.assign(new Error('Writing in the app space needs a sign-in.'), { code: 'AUTH_REQUIRED' });
+    // The path goes in the body here: checked as fileUrl() and removeFile() check it, so no file gets a name they refuse.
+    filePath(p);
     const type = (opts && opts.mimeType) || (blob && blob.type) || 'application/octet-stream';
     const res = await s.fetch(path('/upload-url'), { method: 'POST', body: JSON.stringify({ path: p, mime_type: type }) });
     if (!res || !res.ok) fail(res, 'Failed to start the upload');

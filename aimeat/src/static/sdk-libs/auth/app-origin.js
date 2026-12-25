@@ -11,10 +11,12 @@
  *   module that imports isAppOrigin, apexLogout or requestConsentPopup from './session.js' is
  *   untouched.
  *
- * @structure isAppOrigin · appScopeDrift · silentAppToken · apexLogout · requestConsentPopup ·
- *   reportUngrantableScopes
+ * @structure isAppOrigin · appScopeDrift · silentAppToken · endNodeSession · apexLogout · openNodeSignOut ·
+ *   requestConsentPopup · reportUngrantableScopes
  * @usage import { isAppOrigin, silentAppToken } from './app-origin.js';
  * @version-history
+ *   v1.7.0 — 2026-12-25 — The sign-out hands the bridge the app's token, which the node asks for before it ends
+ *     the session, and says when the person has to confirm in the node's window (security review portion 55).
  *   v1.6.0 — 2026-12-22 — The silent sign-in and the sign-out share askBridge, which stops waiting when the
  *     browser refused the bridge frame. requestConsentPopup works without an app name and says why it gave
  *     no grant (`tell`), for the bar in sign-in-notice.js. An opaque page with no frame page asks no bridge.
@@ -35,7 +37,9 @@
  *   v1.0.0 — 2026-09-04 — Extracted verbatim from auth/session.js (lines 109-234).
  */
 import { APEX_URL, appDeclaredScopes } from './config.js';
-import { parseJwt } from './crypto.js';
+import { parseJwt, isExpired } from './crypto.js';
+import { personOf } from './session-person.js';
+import { revokeLate } from './sign-out-device.js';
 import { emit } from './events.js';
 import { b64url, pkce } from './pkce.js';
 import { inIsolatedFrame, withoutFramePage, askFrameHost } from './app-frame.js';
@@ -69,9 +73,10 @@ export function appScopeDrift(session) {
  * lets a press open a window. A bridge that did say it is there gets the whole eight seconds.
  * @param {string} query  the bridge page's query string
  * @param {string} type  the message that carries the answer
+ * @param {object} [told]  sent to the bridge, and to no other address, when it says it is there
  * @returns {Promise<any>}
  */
-function askBridge(query, type) {
+function askBridge(query, type, told) {
   return new Promise(function (resolve) {
     var apexOrigin;
     try { apexOrigin = new URL(APEX_URL).origin; } catch { resolve(null); return; }
@@ -88,7 +93,11 @@ function askBridge(query, type) {
     function onMsg(e) {
       if (e.origin !== apexOrigin) return;
       var d = e.data || {};
-      if (d.type === 'aimeat_app_bridge') { there = true; return; }
+      if (d.type === 'aimeat_app_bridge') {
+        there = true;
+        if (told && iframe && iframe.contentWindow && e.source === iframe.contentWindow) iframe.contentWindow.postMessage(told, apexOrigin);
+        return;
+      }
       if (d.type !== type) return;
       finish(d.result || null);
     }
@@ -128,11 +137,39 @@ export function reportUngrantableScopes(r) {
   } catch { /* no console */ }
 }
 
-// End the shared apex session from an APP ORIGIN (frames the same-site apex bridge in ?mode=logout).
-export function apexLogout() {
-  if (inIsolatedFrame()) return askFrameHost('logout', {}, 8000).then(function (r) { return !!(r && r.ok); });
-  if (withoutFramePage()) return Promise.resolve(false);
-  return askBridge('mode=logout', 'aimeat_app_logout').then(function (r) { return !!(r && r.ok); });
+/**
+ * End the shared apex session from an APP ORIGIN (frames the same-site apex bridge in ?mode=logout).
+ * `jwt` is the token this app holds: the node ends the session only for an app the same person is signed
+ * in to (app-silent.js). A token that has run out while the page was open is replaced first, by the
+ * grant the node still gives this person. `error: 'confirm'` says the node wants the person's own press.
+ * @param {string} [jwt]
+ * @returns {Promise<{ ok: boolean, error?: string }|null>} null when nothing answered
+ */
+export async function endNodeSession(jwt) {
+  if (inIsolatedFrame()) return askFrameHost('logout', {}, 8000);
+  if (withoutFramePage()) return null;
+  var token = jwt || '', fresh = '';
+  if (token && isExpired(token)) {
+    var again = await silentAppToken();
+    fresh = (again && again.ok && again.access_token) || '';
+    // Another person's session on the node is not this page's to end.
+    if (fresh && personOf(fresh) === personOf(token)) token = fresh;
+  }
+  try {
+    return await askBridge('mode=logout', 'aimeat_app_logout', { type: 'aimeat_app_logout_proof', token: token });
+  } finally {
+    if (fresh) void revokeLate(fresh, false);
+  }
+}
+
+/** endNodeSession, as the yes or no this function has always answered. */
+export function apexLogout(jwt) {
+  return endNodeSession(jwt).then(function (r) { return !!(r && r.ok); });
+}
+
+/** Open the node's own sign-out page in a window, inside a press. */
+export function openNodeSignOut() {
+  window.open(new URL(APEX_URL).origin + '/app-silent.html?mode=logout&lang=' + encodeURIComponent(appLang()), 'aimeat_sign_out', 'width=560,height=520');
 }
 
 // ── App-grant consent popup (H-2, PKCE code flow; b64url/pkce live in ./pkce.js) ──

@@ -20,6 +20,8 @@
  *   The verify endpoint answers only a peer inside the password-relay window (config/federation.ts
  *   passwordRelayAllowed); every other peer gets 403 PASSWORD_RELAY_CLOSED before a password is read.
  * @version-history
+ *   2026-12-25 — The attest route's `back` is checked with isSameOriginPath, the one rule for a return
+ *     path (security review portion 55).
  *   2026-12-20 — A comment only: the verify endpoint closes to every peer from 4.9.0, not 4.8.0
  *     (config/federation.ts PASSWORD_RELAY_REMOVED_IN).
  *   2026-12-14 — The attestation carries the person's persistent identifier (federation phase 4, 4.1).
@@ -80,6 +82,7 @@ import { sign } from '../auth/keypair.js';
 import { signedMessageRefusalOnNode, audienceRefusal, pinnedRefusal, federationPeerProofPin } from '../services/signed-node-request.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { logger } from '../utils/logger.js';
+import { isSameOriginPath } from '../utils/same-origin-path.js';
 import { passwordSignInRefusal, passwordWayInRefusal, twoStepCovers, TWO_STEP_SETUP_REQUIRED } from '../services/sign-in-policy.js';
 import { twoStepArmed } from '../services/passkeys.js';
 
@@ -289,7 +292,7 @@ export function federationAuthRouter(config: AimeatConfig, storage: Storage, pee
                 return;
             }
             // A path on the peer, never an address: the peer's own address comes from its peer record.
-            if (back !== undefined && (typeof back !== 'string' || back.length > 512 || !back.startsWith('/') || back.startsWith('//') || back.includes('\\'))) {
+            if (back !== undefined && (!isSameOriginPath(back) || back.length > 512)) {
                 res.status(400).json(error(config.nodeId, 'VALIDATION_ERROR', 'back must be a path on that node, starting with one slash.'));
                 return;
             }

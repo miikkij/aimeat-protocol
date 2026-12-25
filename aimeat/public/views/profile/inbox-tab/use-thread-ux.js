@@ -10,6 +10,7 @@
  *   Extracted from inbox-tab.js to satisfy max-file-lines.
  * @usage import { useThreadAutoScroll, useMobileComposerKeyboard } from './inbox-tab/use-thread-ux.js';
  * @version-history
+ *   v1.12.0 — 2026-12-25 — The sent broadcasts are kept per person (security review portion 55).
  *   v1.11.0 — 2026-10-19 — The open phone pane is pinned to the visible area (js/visual-viewport.js,
  *     --vv-top / --vv-height) instead of top 0 plus a measured --conversation-avail, which iOS left
  *     behind the keyboard: a reply from a notification could not see its own input. The measurement
@@ -50,18 +51,20 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { resolveThreadAttachmentUrls } from './helpers.js';
 import { attachmentUrl } from '/js/services/messages.js';
 import { trackVisualViewport } from '/js/visual-viewport.js';
+import { readOwn, writeOwn } from '/js/person-copies.js';
 
 const LINK_PREVIEWS_KEY = 'aimeat.inbox.linkPreviews';
 const BC_STORE = 'aimeat.inbox.broadcasts';
 
-/** Recent broadcasts/polls the user sent — tracked in localStorage so results stay re-accessible.
+/** Recent broadcasts/polls the user sent — tracked in localStorage so results stay re-accessible, per
+ *  person (js/person-copies.js).
  *  Moved here from inbox-tab.js (max-file-lines). */
 export function useRecentBroadcasts() {
   const [recentBroadcasts, setRecentBroadcasts] = useState([]);
-  useEffect(() => { try { setRecentBroadcasts(JSON.parse(localStorage.getItem(BC_STORE) || '[]')); } catch { /* none */ } }, []);   // eslint-disable-line aimeat/no-silent-catch -- none
+  useEffect(() => { try { setRecentBroadcasts(JSON.parse(readOwn(BC_STORE) || '[]')); } catch { /* none */ } }, []);   // eslint-disable-line aimeat/no-silent-catch -- none
   const trackBroadcast = (entry) => setRecentBroadcasts(prev => {
     const next = [entry, ...prev.filter(b => b.id !== entry.id)].slice(0, 30);
-    try { localStorage.setItem(BC_STORE, JSON.stringify(next)); } catch { /* quota */ }   // eslint-disable-line aimeat/no-silent-catch -- quota
+    writeOwn(BC_STORE, JSON.stringify(next));
     return next;
   });
   return { recentBroadcasts, trackBroadcast };

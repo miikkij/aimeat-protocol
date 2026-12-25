@@ -20,12 +20,14 @@
  *   visitor to sign in) are accepted as a return address. None of them approves or installs anything
  *   without a press by the signed-in person, so a crafted link gets no further than a link to the page itself.
  *
- *   No imports: the standalone connect pages load this file with no importmap, and the unit test
- *   loads it in node. The SPA passes its auth service in.
+ *   No static imports: the standalone connect pages load this file with no importmap, and the unit test
+ *   loads it in node. The SPA passes its auth service in; the sign-out module is loaded at the press.
  * @structure signInAddress(path, lang) · signInReturnTarget(search, origin) · refreshedSession() ·
  *   useAnotherAccount(jwt, path, lang) · startSignInReturn(deps)
  * @usage import { signInAddress, refreshedSession } from '/js/sign-in-return.js';
  * @version-history
+ *   v1.4.0 — 2026-12-25 — "Use another account" signs out as Log out does: this browser's notifications, the
+ *     keys and the private copies go too (security review portion 55).
  *   2026-12-24 — The page that connects a home account (/v1/home-computers/account).
  *   v1.3.0 — 2026-12-24 — The page that allows a home computer to join is a return address.
  *   v1.2.0 — 2026-12-23 — The page that allows a computer to back up the account is a return address.
@@ -44,6 +46,8 @@ const RETURN_PATHS = ['/v1/oauth/consent', '/v1/agents/verify', '/v1/backup-comp
 /** Marks a forward in this tab, so a connect page that cannot read the session cannot cause a loop. */
 const SENT_KEY = 'aimeat_sign_in_return_sent';
 const BOUNCE_MS = 30_000;
+/** Served from src/static, outside this page tree, so its address is a variable the bundler leaves alone. */
+const FRAME_CORE = '/app-frame-core.js';
 
 /**
  * Where a connect page sends a person with no session.
@@ -103,14 +107,23 @@ export async function refreshedSession() {
 }
 
 /**
- * End this browser's session and go to the front page to sign in with another account, returning to
- * the same connect page. The refresh cookie goes first: the front page reads it at boot.
+ * Sign out as Log out does, with what these pages can load: the module the isolated app frame signs
+ * out with. It ends the session and this browser's notifications at the node, and removes the stored
+ * session, the keys, the last identity and the private copies, also when the node gives no answer.
  * @param {string} jwt
- * @param {string} path the connect page's own path and query
- * @param {string} [lang]
  * @returns {Promise<void>}
  */
-export async function useAnotherAccount(jwt, path, lang) {
+async function signOutHere(jwt) {
+  const core = await import(/* @vite-ignore */ FRAME_CORE);
+  const answer = await core.signOutOfNode({ jwt }).catch((err) => {
+    console.warn('[aimeat] signing out could not reach the node:', err);
+    return null;
+  });
+  if (!answer?.ok) await core.clearSignedInState();
+}
+
+/** The sign-out of a page that could not load the module: the session and the stored copy of it. */
+async function signOutPlain(jwt) {
   try {
     await fetch('/v1/auth/revoke', {
       method: 'POST',
@@ -121,9 +134,26 @@ export async function useAnotherAccount(jwt, path, lang) {
     console.warn('[aimeat] signing out could not reach the node:', err);
   }
   try {
-    localStorage.removeItem('aimeat_session');
+    for (const key of ['aimeat_session', 'aimeat_owner_key', 'aimeat_last_identity']) localStorage.removeItem(key);
   } catch (err) {
     console.warn('[aimeat] the stored session could not be removed:', err);
+  }
+}
+
+/**
+ * End this browser's session and go to the front page to sign in with another account, returning to
+ * the same connect page. The refresh cookie goes first: the front page reads it at boot.
+ * @param {string} jwt
+ * @param {string} path the connect page's own path and query
+ * @param {string} [lang]
+ * @returns {Promise<void>}
+ */
+export async function useAnotherAccount(jwt, path, lang) {
+  try {
+    await signOutHere(jwt);
+  } catch (err) {
+    console.warn('[aimeat] the sign-out module could not be loaded:', err);
+    await signOutPlain(jwt);
   }
   location.replace(signInAddress(path, lang));
 }

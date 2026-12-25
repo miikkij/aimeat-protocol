@@ -30,6 +30,7 @@
  *   - state(session)   — is THIS browser subscribed, read locally: no prompt, no registration
  *   - urlBase64ToUint8Array — the base64url VAPID key as the applicationServerKey bytes
  *   - unsupported / unusable / nodeRefusal / refuse — the four ways an answer comes back refused
+ *   - personOf / heldBy / holdFor / keepToOnePerson — whose device this browser is
  * @usage
  *   <meta name="aimeat-scopes" content="memory:read memory:write push:receive">
  *   <script src="/v1/libs/aimeat-auth.js"></script>
@@ -39,13 +40,21 @@
  *   if (!on.ok) showNotice(on.reason);
  *   const now = await AIMEAT.push.state(session);   // { ok: true, enabled: true, ... }
  *   await AIMEAT.push.disable(session);
+ *
+ *   A DEVICE IS ONE PERSON'S. The browser keeps who turned the notifications on. When another person
+ *   signs in to the app, the subscription is dropped, so the notifications of the one before do not
+ *   appear for the next one, and state() answers for the person who is signed in. What a browser
+ *   held before this was kept belongs to the person who is signed in when the app is next opened.
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The device belongs to the person who turned it on: another person's sign-in drops
+ *     it, and state() and enable() answer for the signed-in person (security review portion 55).
  *   v1.1.0 — 2026-11-10 — enable() leaves /sw-offline.js in place when the aimeat-offline library
  *     registered it at this scope: that worker handles push too, and registering /sw.js over it
  *     took the app's kept copy away.
  *   v1.0.0 — 2026-09-15 — Initial: the browser half of push on a published app's own origin.
  */
-import { attach } from '../_core/namespace.js';
+import { attach, namespace } from '../_core/namespace.js';
+import { onAccountChange } from '../_core/account-change.js';
 
 /** The worker this library registers. The node serves it on the app origin; see src/static/app-sw.js. */
 const SW_PATH = '/sw.js';
@@ -159,10 +168,11 @@ function sameKey(sub, bytes) {
 /** Drop a local subscription we created but could not register. Failure here changes nothing. */
 async function rollBack(sub) {
   try {
-    await sub.unsubscribe();
+    return (await sub.unsubscribe()) !== false;
   } catch {
     // The browser kept a subscription the node never accepted. It receives nothing, because the
     // node has no row for it, so there is nothing to report and nothing to retry.
+    return false;
   }
 }
 
@@ -178,16 +188,78 @@ async function currentSubscription(known) {
   if (!registration) {
     try {
       registration = (await navigator.serviceWorker.getRegistration(SW_SCOPE)) || null;
-    } catch {
+    } catch (err) {
+      console.warn('[aimeat-push] this browser did not say whether the app has a worker:', say(err));
       return null;
     }
   }
   if (!registration) return null;
   try {
     return (await registration.pushManager.getSubscription()) || null;
-  } catch {
+  } catch (err) {
+    console.warn('[aimeat-push] this browser did not say whether it has a subscription:', say(err));
     return null;
   }
+}
+
+/** Whose the subscription of this browser is: { endpoint, person } in this origin's localStorage. */
+const HOLDER_KEY = 'aimeat.push.holder';
+
+/** The account a session belongs to, or of the one signed in now; '' for nobody. */
+function personOf(session) {
+  const auth = namespace().auth;
+  const s = session || (auth && typeof auth.getSession === 'function' ? auth.getSession() : null);
+  return s ? String(s.ghii || s.owner || '') : '';
+}
+
+/** Who turned this subscription on; '' when it is not written down. */
+function heldBy(sub) {
+  try {
+    const row = JSON.parse(localStorage.getItem(HOLDER_KEY) || 'null');
+    return row && row.endpoint === sub.endpoint && typeof row.person === 'string' ? row.person : '';
+  } catch (err) {
+    console.warn('[aimeat-push] whose this device is could not be read:', say(err));
+    return '';
+  }
+}
+
+/** Write down whose this subscription is; without a subscription, forget it. */
+function holdFor(sub, person) {
+  try {
+    if (sub && person) localStorage.setItem(HOLDER_KEY, JSON.stringify({ endpoint: sub.endpoint, person: person }));
+    else localStorage.removeItem(HOLDER_KEY);
+  } catch (err) {
+    console.warn('[aimeat-push] whose this device is could not be kept:', say(err));
+  }
+}
+
+/**
+ * This browser's subscription as the given person may use it. One that another person turned on is
+ * dropped: the browser gives it up, and the node forgets it when its next send is refused. One that
+ * names nobody is from before the name was kept, and becomes this person's.
+ * @param {PushSubscription|null} sub
+ * @param {string} person
+ * @returns {Promise<PushSubscription|null>}
+ */
+async function ownOf(sub, person) {
+  if (!sub || !person) return sub;
+  const holder = heldBy(sub);
+  if (holder && holder !== person) {
+    // Kept by the browser after all: it stays written down as the other person's.
+    if (await rollBack(sub)) holdFor(null, '');
+    return null;
+  }
+  if (!holder) holdFor(sub, person);
+  return sub;
+}
+
+/** The last check of whose the device is; enable() and state() wait for it. @type {Promise<any>} */
+let checked = Promise.resolve();
+/** At load and at each sign-in: the device stays only when it is the signed-in person's. */
+function keepToOnePerson() {
+  if (unsupported()) return;
+  checked = checked.then(async function () { await ownOf(await currentSubscription(), personOf(null)); })
+    .catch(function (err) { console.warn('[aimeat-push] this device could not be checked:', say(err)); });
 }
 
 /**
@@ -266,7 +338,9 @@ async function enable(session) {
   }
   const bytes = urlBase64ToUint8Array(vapidKey);
 
-  let sub = await currentSubscription(registration);
+  await checked;
+  const person = personOf(session);
+  let sub = await ownOf(await currentSubscription(registration), person);
   if (sub && !sameKey(sub, bytes)) {
     await rollBack(sub);   // Made against a key this node no longer sends with.
     sub = null;
@@ -306,6 +380,7 @@ async function enable(session) {
     return nodeRefusal(res, 'The node would not register this device for notifications.');
   }
 
+  holdFor(sub, person);
   const registered = res.data ? res.data.subscription : null;
   return { ok: true, enabled: true, endpoint: sub.endpoint, app: registered ? (registered.app || null) : null };
 }
@@ -348,11 +423,14 @@ async function disable(session) {
     return refuse('UNSUBSCRIBE_FAILED',
       'The node has stopped sending to this device, but the browser would not release its subscription: ' + say(err));
   }
+  holdFor(null, '');
   return { ok: true, enabled: false, endpoint: sub.endpoint };
 }
 
 /**
- * Whether THIS browser is subscribed right now.
+ * Whether THIS browser is subscribed right now, for the person who is signed in. A device that another
+ * person turned on is not theirs: enabled is false, and the device is dropped. With nobody signed in
+ * the answer is the browser's own.
  *
  * Reads only what the browser already holds: no permission prompt, no worker registration, no call
  * to the node. Safe to run on every page load, which is what a settings toggle needs.
@@ -370,7 +448,8 @@ async function state(session) {
   const blocked = unsupported();
   if (blocked) return blocked;
 
-  const sub = await currentSubscription();
+  await checked;
+  const sub = await ownOf(await currentSubscription(), personOf(session));
   return {
     ok: true,
     enabled: !!sub,
@@ -381,3 +460,5 @@ async function state(session) {
 }
 
 attach('push', { enable, disable, state, urlBase64ToUint8Array });
+onAccountChange(keepToOnePerson);
+keepToOnePerson();

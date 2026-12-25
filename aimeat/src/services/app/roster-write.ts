@@ -10,6 +10,8 @@
  * @structure setCarryPlan · setMember · removeRosterMember
  * @usage const out = await setMember(storage, config, caller, { owner, filename }, req.body);
  * @version-history
+ *   2026-12-25 — An approval and a removal that name a person of another node by their home GHII reach
+ *     their member account here when they have one (rosterAccountOf; security review portion 55).
  *   2026-12-24 — An invitation by email is refused while the usage watch blocks the account's mail sending,
  *     for a person in their own session too (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-23 — A removal leaves an invitation that somebody pays for at that moment (security review portion 43).
@@ -55,12 +57,26 @@ import { rosterContext, rosterBucketOf, rosterAudit, type MembersCtx, type Roste
 import { MANAGER_ROLE_MSG, type AppRef } from './roster-ops.js';
 import { done, refuse, type AppOpOutcome } from './op-outcome.js';
 import { setPartyMember } from '../app-parties/owner.js';
+import { findMemberAccount } from '../federation/member-account/lookup.js';
 import { mailHeld, mailRefusalStatus, takeInviteEmailOnNode } from '../account/limits.js';
 import { nodeContext } from '../node/context.js';
 import type { AccountTurnTaken } from '../mail-gate.js';
 
 const forbidden = (message: string) => refuse(403, 'FORBIDDEN', message);
 const bad = (message: string, code = 'INVALID_INPUT') => refuse(400, code, message);
+
+/**
+ * The roster account of the person `principal` names. A person of another node who has a member
+ * account here signs in as that account, so a row under their home GHII would never be theirs; the
+ * organism invitation resolves the name the same way (services/invitations.ts). One without a member
+ * account is a visitor and keeps the home GHII, which is what their session carries.
+ */
+async function rosterAccountOf(storage: Storage, principal: string): Promise<string> {
+  const account = accountOf(principal);
+  if (!account.includes('@') || account.startsWith('party:')) return account;
+  const member = await findMemberAccount(storage, account);
+  return member ? accountOf(member.ownerName) : account;
+}
 
 /**
  * PUT .../members/plan: what each role is CARRIED on. Owner only.
@@ -249,7 +265,7 @@ export async function setMember(
     return out;
   }
   const email = typeof b.email === 'string' ? b.email.trim() : '';
-  let account = typeof b.account === 'string' ? accountOf(b.account) : '';
+  let account = typeof b.account === 'string' ? await rosterAccountOf(storage, b.account) : '';
   const role = typeof b.role === 'string' && b.role.trim() ? b.role.trim() : '';
   if (email && account) return bad('Give account or email, not both.');
   if ((!account && !email) || !role) return bad('account (or email) and role are required');
@@ -340,7 +356,9 @@ export async function removeRosterMember(
   const c = await rosterContext(storage, config, caller, ref.owner, ref.filename);
   if (!c.ok) return c;
   if (!c.canManage) return forbidden('Only the app owner, or a member who manages its roster, removes its members');
-  const account = accountOf(rawAccount);
+  // A row kept under the name as given is removed by it, also when the person got a member account later.
+  const given = accountOf(rawAccount);
+  const account = await getMemberRow(storage, c.appId, given) ? given : await rosterAccountOf(storage, given);
   if (!c.isOwner && isManagerRole(c.plan, (await getMemberRow(storage, c.appId, account))?.role)) return forbidden(MANAGER_ROLE_MSG);
   // Taking the role away takes the access with it, every grant under the app whatever the row listed
   // (member-end.ts). Leaving the grants behind would mean a removed member keeps calling free and the

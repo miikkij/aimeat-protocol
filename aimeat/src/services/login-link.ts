@@ -33,6 +33,7 @@
  *   sendLoginLink() · sendWelcomeLink() · sendRegistrationAttemptNotice() · checkLoginLink() ·
  *   redeemLoginLink()
  * @version-history
+ *   2026-12-25 — checkLoginLink answers the account a good link signs in to (security review portion 55).
  *   2026-12-15 — redeemLoginLink's SIGN_IN_AT_HOME carries the home node, so the JSON link endpoint
  *     names the server to sign in on.
  *   2026-12-15 — redeemLoginLink and checkLoginLink answer SIGN_IN_AT_HOME, before the spend, for an
@@ -299,11 +300,13 @@ const CHECK_ONLY: BeforeSpend = async () => ({ status: 200, code: 'CHECK_ONLY', 
  * Every check redeemLoginLink() makes, and no spend: true when a POST of this token would sign in
  * now. GET /v1/ghii/magic-link/open answers a refused link at once with it, and leaves a good one
  * for the person's own press, because a mail scanner fetches the link before the person does.
+ * `account` is the full name of the account the link signs in to, for the page that asks for the press.
  */
 export async function checkLoginLink(storage: Storage, config: AimeatConfig, token: string):
-    Promise<{ ok: true } | { ok: false; code: 'INVALID_TOKEN' | 'EXPIRED' | 'ACCOUNT_DISABLED' | 'SIGN_IN_AT_HOME' }> {
-    const r = await redeemLoginLink(storage, config, token, CHECK_ONLY);
-    if (r.ok || r.code === 'REFUSED_BEFORE_SPEND') return { ok: true };
+    Promise<{ ok: true; account: string } | { ok: false; code: 'INVALID_TOKEN' | 'EXPIRED' | 'ACCOUNT_DISABLED' | 'SIGN_IN_AT_HOME' }> {
+    let account = '';
+    const r = await redeemLoginLink(storage, config, token, async (ghii, linkId) => { account = ghii.ghii; return CHECK_ONLY(ghii, linkId); });
+    if (r.ok || r.code === 'REFUSED_BEFORE_SPEND') return { ok: true, account };
     return { ok: false, code: r.code };
 }
 

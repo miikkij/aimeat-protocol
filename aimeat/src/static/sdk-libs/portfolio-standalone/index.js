@@ -14,12 +14,20 @@
  * @usage Served at GET /v1/libs/portfolio-standalone.js; injected (with aimeat-auth.js + a memory:read
  *   scopes meta) by the portfolio-origin serve route in subdomains.ts.
  * @version-history
+ *   v1.0.1 — 2026-12-25 — Each read carries the token the session holds then; the copy kept from the
+ *     sign-in was dead after the first renewal and stopped every later read (security review portion 55).
  *   v1.0.0 — 2026-07-19 — Migrated from src/routes/lib-portfolio-standalone.ts (SDK-libs migration Phase 1).
  */
 import { APEX_URL } from '../_core/config.js';
 
 var APEX = APEX_URL;
-var jwt = null;
+
+/** The session's token at this moment, or null. Never kept: a renewal and a sign-out change it. */
+function token() {
+  var auth = window.AIMEAT && window.AIMEAT.auth;
+  var s = auth && typeof auth.getSession === 'function' ? auth.getSession() : null;
+  return (s && s.jwt) || null;
+}
 
 function post(msg) {
   try { window.postMessage(msg, window.location.origin); } catch { /* opaque origin — cannot happen here */ }
@@ -45,6 +53,7 @@ window.addEventListener('message', function (e) {
     });
   };
   if (typeof d.gaii !== 'string' || typeof d.key !== 'string') { reply(false, null); return; }
+  var jwt = token();
   fetch(APEX + '/v1/memory/' + encodeURIComponent(d.gaii) + '/' + encodeURIComponent(d.key),
     jwt ? { headers: { Authorization: 'Bearer ' + jwt } } : undefined)
     .then(function (r) { return r.json().then(function (j) { return { r: r, j: j }; }); })
@@ -61,17 +70,10 @@ window.addEventListener('message', function (e) {
 function boot() {
   var auth = window.AIMEAT && window.AIMEAT.auth;
   if (!auth || typeof auth.login !== 'function') { announce(false); return; }
-  Promise.resolve(auth.login()).then(function (session) {
-    jwt = session && session.jwt ? session.jwt : null;
-    announce(!!jwt);
-  }).catch(function () { announce(false); });
+  Promise.resolve(auth.login()).then(function () { announce(!!token()); }).catch(function () { announce(false); });
   if (typeof auth.on === 'function') {
-    auth.on('login', function () {
-      var s = typeof auth.getSession === 'function' ? auth.getSession() : null;
-      jwt = (s && s.jwt) || null;
-      announce(!!jwt);
-    });
-    auth.on('logout', function () { jwt = null; announce(false); });
+    auth.on('login', function () { announce(!!token()); });
+    auth.on('logout', function () { announce(false); });
   }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

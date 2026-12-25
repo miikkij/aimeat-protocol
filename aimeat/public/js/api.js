@@ -14,6 +14,10 @@
  *   - parseJwtPayload/sleep: internal helpers (unverified JWT expiry check, backoff delay)
  *
  * @version-history
+ *   v1.12.0 -- 2026-12-25 -- A request goes out, and out again after a 401, only as the person it was made
+ *     for: when another person has signed in meanwhile it throws ACCOUNT_CHANGED or keeps the 401.
+ *     hasDotSegment reads a path without its tabs, line breaks and a space at its end, as the browser
+ *     does (security review portion 55).
  *   v1.10.1 -- 2026-12-22 -- A saved AI key that is held is said in its own shared words (refusalWordCode).
  *   v1.11.0 -- 2026-12-22 -- A write refused for a full quota throws with the page's own words and figures
  *     (quotaFullText in refusal-words.js, from error.details.quota).
@@ -45,6 +49,11 @@
 import { getSession } from '/js/services/auth.js';
 import { swallowed } from '/js/swallowed.js';
 import { SHELL_PATHS, ACCOUNT_PATHS, primedAnswer, dropPrimed } from '/js/shell-prime.js';
+
+/** Whose session it is: the full identity, else the account name; '' for no session. */
+function personOf(s) {
+  return s ? String(s.ghii || s.owner || '') : '';
+}
 
 /**
  * Make an authenticated API call.
@@ -90,7 +99,11 @@ async function isSettingRefusal(resp) {
  * (secaudit2026nov26).
  */
 export function hasDotSegment(path) {
-  const text = String(path);
+  // The parser first removes every tab and line break, and a space or a control character at the end.
+  const kept = String(path).replace(/[\t\n\r]/g, '');
+  let last = kept.length;
+  while (last > 0 && kept.charCodeAt(last - 1) <= 32) last--;
+  const text = kept.slice(0, last);
   const end = text.search(/[?#]/);
   const head = end < 0 ? text : text.slice(0, end);
   return head.split(/[/\\]/).some((segment) => {
@@ -143,10 +156,15 @@ export async function api(path, opts = {}) {
         if (payload?.exp && Date.now() / 1000 > payload.exp - 60) {
           await session.refresh();
         }
-      } catch (e) { console.warn('JWT parse/refresh failed, proceeding:', e.message); }
+      } catch (e) {
+        // Another person is signed in now, or this one signed out: the request was theirs, so it ends here.
+        if (e.code === 'ACCOUNT_CHANGED' || e.code === 'SIGNED_OUT') throw e;
+        console.warn('JWT parse/refresh failed, proceeding:', e.message);
+      }
     }
     headers.set('Authorization', 'Bearer ' + session.jwt);
   }
+  const sentAs = personOf(session);
 
   // Per-call timeout override (ms) — default 30s; long-running calls (e.g. AI completion on a
   // slow model) pass a larger value. Don't raise the global default — failed normal calls would hang.
@@ -163,10 +181,10 @@ export async function api(path, opts = {}) {
     try {
       let resp = await fetch(path, { ...opts, method, headers, signal: controller.signal });
 
-      // On 401, try refreshing token once and retry
+      // On 401, try refreshing token once and retry, as the same person only
       if (resp.status === 401 && !refreshed) {
         const live = getSession();
-        if (live?.refresh) {
+        if (live?.refresh && (!sentAs || personOf(live) === sentAs)) {
           refreshed = true;
           let renewed = false;
           try {

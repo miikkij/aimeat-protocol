@@ -15,9 +15,15 @@
  *   'home-attestation' (auth/credential-strategies-node.ts), which checks the attestation, and
  *   answers with the same visitor session the password relay answered with. An API client that
  *   signed in on its home node posts here directly with what POST /v1/federation/auth/attest gave it.
+ *   A browser's POST also says that this browser started the sign-in (`state`) or that the person
+ *   pressed to go on (`confirmed`); without either it is refused 409 SIGN_IN_NOT_CONFIRMED
+ *   (middleware/federated-sign-in-state.ts).
  * @structure registerFederatedLoginRoutes(router, config, storage, peers)
  * @usage registerFederatedLoginRoutes(router, config, storage, peers) from routes/ghii.ts
  * @version-history
+ *   v1.4.0 — 2026-12-25 — A browser's sign-in needs this browser's own start or the person's press; the
+ *     return path is checked with the one shared rule, and a refusal's code is written before the
+ *     path's fragment (security review portion 55).
  *   2026-12-16 — A person of a node whose role names its calls gets their member account but no session here, CALLS_ONLY (federation phase D.2).
  *   v1.3.0 — 2026-12-14 — The attestation's persistent identifier is checked against the person's log
  *     (sent as `person_log` or asked from the home) before the member account is found by it (federation
@@ -47,7 +53,9 @@ import { visitorSession } from '../../services/federation/home-attestation.js';
 import { passwordRelayAllowed } from '../../config/federation.js';
 import { acceptCredential, credentialOf } from '../../auth/credential-strategies.js';
 import { validateBody } from '../../models/schemas.js';
+import { signInStartedHere, withSignInState } from '../../middleware/federated-sign-in-state.js';
 import { logger } from '../../utils/logger.js';
+import { safeRedirectPath, withQueryParam } from '../../utils/same-origin-path.js';
 import { z } from 'zod';
 import { roleCallsFor } from '../../services/federation/network/role-calls.js';
 
@@ -59,13 +67,15 @@ const FederatedLoginBody = z.object({
   person_log: z.object({ id: z.string().max(64), entries: z.array(z.object({
     text: z.string().max(16384), signature: z.string().max(512), signer: z.enum(['home', 'move']), possession: z.string().max(512).optional(),
   }).strict()).min(1).max(64) }).strict().optional(),
+  /** The one-time state the start route put on the return path, posted by the page that reads it there. */
+  state: z.string().max(64).optional(),
+  /** The person pressed to go on, on a page that named the account and the home node. */
+  confirmed: z.boolean().optional(),
 }).strict();
 
 /** A path on this node to return to, or '/'. Never an address: a full URL would send the person away. */
 function safeBack(value: unknown): string {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 512) return '/';
-  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/';
-  return value;
+  return typeof value === 'string' && value.length <= 512 ? safeRedirectPath(value) : '/';
 }
 
 export function registerFederatedLoginRoutes(
@@ -76,7 +86,7 @@ export function registerFederatedLoginRoutes(
   router.get('/v1/ghii/login/federated/start', (req, res) => {
     const home = typeof req.query.home === 'string' ? req.query.home : '';
     const back = safeBack(req.query.back);
-    const refuse = (code: string) => res.redirect(`${base}${back}${back.includes('?') ? '&' : '?'}auth_error=${code}`);
+    const refuse = (code: string) => res.redirect(`${base}${withQueryParam(back, 'auth_error', code)}`);
     if (config.federationAuthPolicy === 'disabled') { refuse('FEDERATION_AUTH_DISABLED'); return; }
     const peer = peers?.get(home);
     if (!peer || peer.status !== 'active') { refuse('FEDERATION_UNREACHABLE'); return; }
@@ -92,7 +102,10 @@ export function registerFederatedLoginRoutes(
     const target = new URL('/', peer.url.replace(/\/+$/, '') + '/');
     target.searchParams.set('auth_step', 'federated_start');
     target.searchParams.set('audience', config.nodeId);
-    if (back !== '/') target.searchParams.set('back', back);
+    // This browser's one-time state rides on the return path (middleware/federated-sign-in-state.ts).
+    const returnTo = withSignInState(req, res, back);
+    if (returnTo !== '/') target.searchParams.set('back', returnTo);
+    res.set('Cache-Control', 'no-store');
     res.redirect(target.toString());
   });
 
@@ -100,6 +113,8 @@ export function registerFederatedLoginRoutes(
     loginTarpit(config),
     rateLimit(() => ({ max: config.loginRateLimitMax, windowMs: config.loginRateLimitWindowMs })),
     validateBody(FederatedLoginBody, config.nodeId),
+    // Before the attestation is read, so a refusal here leaves it unused for the person's press.
+    signInStartedHere(config),
     // The attestation is the credential: verified, for this node, unexpired and taken once, before
     // anything is minted (services/federation/home-attestation.ts homeAttestationRefusal).
     acceptCredential('home-attestation', { config, peers }),

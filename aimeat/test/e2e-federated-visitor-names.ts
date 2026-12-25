@@ -19,6 +19,8 @@
  *   peer door before the visitors sign in.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-visitor-names
  * @version-history
+ *   2026-12-25 — A role in an app given to a visitor's full identity is the visitor's, and one given to
+ *     the bare name is the local account's (security review portion 55).
  *   2026-12-15 — Rule 2b: the organism record is read after the visitors' refused writes and the
  *     owner's write, and holds the owner's value.
  *   2026-11-06 — A visitor is refused DELETE /v1/workflows/:id as PUT refuses it (decision 13a of
@@ -317,6 +319,31 @@ async function run() {
         }
         const own = await json(`/v1/apps/${namesake}/${filename}/screenshot`, as(alice.token, { method: 'POST', body: JSON.stringify({}) }));
         assert(own.status === 400, `positive control: the owner reaches her own app and meets the body check: ${own.status} ${JSON.stringify(own.body?.error).slice(0, 200)}`);
+    });
+
+    // The member screens of the served libraries offer a person of another node by the full identity
+    // and one of this node by the bare name; the roster keeps the two apart.
+    await test('A role in an app reaches the person it names: the full identity is the visitor, the bare name the local account', async () => {
+        const filename = `vn-roster-${stamp}.html`;
+        const app = await json('/v1/apps', as(operator.token, { method: 'POST', body: JSON.stringify({
+            filename, name: 'An app with members', description: 'For the roster', category: 'utility',
+            content: Buffer.from('<!DOCTYPE html><html><body>roster</body></html>').toString('base64'),
+        }) }));
+        assert(app.status === 201, `setup: the operator's app: ${app.status} ${JSON.stringify(app.body?.error)}`);
+        const roster = `/v1/apps/${operatorName}/${filename}/members`;
+        const roleOf = async (token: string) => {
+            const r = await json(`${roster}/me`, as(token));
+            assert(r.status === 200, `me: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            return r.body.data.member?.role ?? null;
+        };
+        const visitor = `${namesake}@${homeNodeId}`;
+        const give = await json(roster, as(operator.token, { method: 'POST', body: JSON.stringify({ account: visitor, role: 'editor' }) }));
+        assert(give.status === 201 && give.body.data.member.owner === visitor, `approve the visitor: ${give.status} ${JSON.stringify(give.body?.data?.member ?? give.body?.error)}`);
+        assert(await roleOf(visitorToken) === 'editor', 'the visitor holds the role');
+        assert(await roleOf(alice.token) === null, 'the local account with the same name holds no role');
+        const local = await json(roster, as(operator.token, { method: 'POST', body: JSON.stringify({ account: namesake, role: 'reader' }) }));
+        assert(local.status === 201 && local.body.data.member.owner === namesake, `approve the local account: ${local.status} ${JSON.stringify(local.body?.error)}`);
+        assert(await roleOf(alice.token) === 'reader' && await roleOf(visitorToken) === 'editor', 'each holds their own role');
     });
 
     await test('The owner\'s priced extension is free to her, and charged to a visitor named like her', async () => {

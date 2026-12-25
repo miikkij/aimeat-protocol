@@ -27,6 +27,8 @@
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-member-account
  * @version-history
+ *   2026-12-25 — A role in an app given to the home GHII is the member account's, and is taken away by it
+ *     (security review portion 55).
  *   v1.2.0 — 2026-12-23 — Removing H counts the member accounts, and closes them when asked, over MCP (security review portion 46).
  *   v1.1.2 — 2026-12-21 — The newcomer's account is made between the former account and now, not a
  *     minute ahead: H refuses a person log older than the account holding its name since dd261c43ff,
@@ -228,6 +230,36 @@ try {
         assert(refused.status === 404 && refused.body.error?.code === 'NO_MEMBER_ACCOUNT', `never signed in on V: ${refused.status} ${JSON.stringify(refused.body)}`);
         const members = await V.json(`/v1/organisms/${orgId}/members`, { headers: auth(V.ownerToken) });
         assert(!JSON.stringify(members.body.data?.members ?? []).includes(`${other.name}@`), 'the refused add made no member');
+    });
+
+    await test('a role in an app given to the person by their home GHII is the member account\'s, and is taken away by it', async () => {
+        const filename = `memroster-${stamp}.html`;
+        const made = await V.json('/v1/apps', {
+            method: 'POST', headers: auth(V.ownerToken),
+            body: JSON.stringify({ filename, name: 'Roster probe', description: 'An app with members', category: 'utility', content: Buffer.from('<!DOCTYPE html><html><body>roster</body></html>').toString('base64') }),
+        });
+        assert(made.status === 201, `publish: ${made.status} ${JSON.stringify(made.body?.error)}`);
+        const roster = `/v1/apps/${claims(V.ownerToken).sub}/${filename}/members`;
+        const signedIn = await signInThroughHome();
+        assert(signedIn.status === 200, `sign-in: ${signedIn.status}`);
+        const standing = async () => {
+            const me = await V.json(`${roster}/me`, { headers: auth(signedIn.body.data.token) });
+            assert(me.status === 200, `me: ${me.status} ${JSON.stringify(me.body?.error)}`);
+            return me.body.data.member;
+        };
+        const give = await V.json(roster, { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ account: personGhii, role: 'editor' }) });
+        assert(give.status === 201, `approve by the home GHII: ${give.status} ${JSON.stringify(give.body?.error)}`);
+        assert(give.body.data.member.owner === memberName, `the row is the member account's: ${JSON.stringify(give.body.data.member)}`);
+        assert((await standing())?.role === 'editor', `the person holds the role in their own session: ${JSON.stringify(await standing())}`);
+        const take = await V.json(`${roster}/${encodeURIComponent(personGhii)}`, { method: 'DELETE', headers: auth(V.ownerToken) });
+        assert(take.status === 200, `remove by the home GHII: ${take.status} ${JSON.stringify(take.body?.error)}`);
+        assert((await standing()) === null, 'the role is gone from the person\'s session');
+        // Somebody of H who has no account here is taken as given, and is removed by the same name.
+        const guest = `carol${stamp}@${H_ID}`;
+        const given = await V.json(roster, { method: 'POST', headers: auth(V.ownerToken), body: JSON.stringify({ account: guest, role: 'editor' }) });
+        assert(given.status === 201 && given.body.data.member.owner === guest, `stored whole: ${given.status} ${JSON.stringify(given.body?.data?.member ?? given.body?.error)}`);
+        const gone = await V.json(`${roster}/${encodeURIComponent(guest)}`, { method: 'DELETE', headers: auth(V.ownerToken) });
+        assert(gone.status === 200, `removed whole: ${gone.status} ${JSON.stringify(gone.body?.error)}`);
     });
 
     await test('with the setting off, the same sign-in answers the visitor session it always did', async () => {

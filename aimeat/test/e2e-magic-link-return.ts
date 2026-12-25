@@ -27,6 +27,7 @@
  *   it (default 28030, with the SMTP sink one port above).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=magic-link-return
  * @version-history
+ *   2026-12-25 — The link's GET names its account to a request that accepts JSON (security review portion 55).
  *   2026-12-22 — The pair is 28030 and 28031: its SMTP sink was on 28455, the node of e2e-sign-in-policy.
  *   2026-12-01 — A link is opened by its GET and the person's press: a fetch (a mail scanner) spends
  *     nothing, and a press from another site is refused.
@@ -401,6 +402,20 @@ async function run() {
         }
         const r = await open(link);
         assert(r.status === 302 && r.location === `${BASE}/v1/profile` && r.session, `the press must sign in: ${r.status} ${r.location}`);
+    });
+
+    // Security review portion 55: the dialog names the account before the press, and asks the node for
+    // it, because the address of the page can be written by anybody.
+    await test('the page that asks for the press can ask which account the link signs in to; the link stays unspent', async () => {
+        const link = await askLink(email, '/v1/profile');
+        const asked = await fetch(link, { redirect: 'manual', headers: { ...asClient(), Accept: 'application/json' } });
+        const body = asked.headers.get('content-type')?.includes('json') ? await asked.json() as any : null;
+        assert(asked.status === 200 && body?.data?.account === `${userName}@${NODE_ID}`, `the account: ${asked.status} ${JSON.stringify(body)}`);
+        const r = await open(link);
+        assert(r.status === 302 && r.session, `the press still signs in: ${r.status} ${r.location}`);
+        const used = await fetch(link, { redirect: 'manual', headers: { ...asClient(), Accept: 'application/json' } });
+        const refused = await used.json() as any;
+        assert(used.status === 400 && refused.error?.code === 'INVALID_TOKEN' && !refused.data, `a used link names nobody: ${used.status} ${JSON.stringify(refused)}`);
     });
 
     await test('a press posted from another site is refused and leaves the link for the person', async () => {

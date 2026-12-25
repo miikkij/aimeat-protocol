@@ -25,9 +25,14 @@
  *     - GET /v1/ghii/login/federated/start sends the browser to H's front page with the step, V's
  *       node id and the path back, and refuses with `?auth_error=` what it cannot start.
  *
+ *     - From a page, V takes an attestation only for a sign-in this browser started (the one-time state
+ *       of the start route) or after the person's press; a client that is no browser sends neither.
+ *
  *   The two nodes follow the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-sign-in-at-home
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The sign-in of a page needs the browser's own start or a press, and a return
+ *     path that ends on another site is refused (security review portion 55).
  *   v1.0.0 — 2026-12-13 — Initial (decision 2026-12-13, P5).
  */
 import type { Server } from 'node:http';
@@ -287,6 +292,63 @@ try {
         assert(where.origin === new URL(H.baseUrl).origin && where.pathname === '/', `to H's front page: ${where}`);
         assert(where.searchParams.get('auth_step') === 'federated_start' && where.searchParams.get('audience') === V_ID, `step: ${where}`);
         assert(where.searchParams.get('back') === '/v1/home?tab=x', `back: ${where}`);
+    });
+
+    // ─── In a browser: a sign-in this browser started, or a press (security review portion 55) ───
+    /** What V's own page sends: a browser sets both headers on every POST, and page script cannot change them. */
+    const pageHeaders = (cookie = '') => ({ Origin: V.baseUrl, 'Sec-Fetch-Site': 'same-origin', ...(cookie ? { Cookie: cookie } : {}) });
+    const fromPage = (body: Record<string, unknown>, cookie = '') =>
+        V.json('/v1/ghii/login/federated', { method: 'POST', headers: pageHeaders(cookie), body: JSON.stringify(body) });
+    /** The start as V's own page makes it: the state it put on the return path, and the cookie it set. */
+    const startFromPage = async (back: string, site = 'same-origin') => {
+        const r = await fetch(`${V.baseUrl}/v1/ghii/login/federated/start?home=${H_ID}&back=${encodeURIComponent(back)}`, {
+            redirect: 'manual', headers: { 'Sec-Fetch-Site': site },
+        });
+        const sent = new URL(r.headers.get('location') ?? '').searchParams.get('back') ?? '';
+        const set = r.headers.getSetCookie();
+        return { status: r.status, back: sent, state: new URL(sent || '/', V.baseUrl).searchParams.get('fed_state') ?? '', set, cookie: (set[0] ?? '').split(';')[0] };
+    };
+
+    await test('from a page, V refuses an attestation that this browser did not ask for and nobody confirmed: 409 SIGN_IN_NOT_CONFIRMED, and the attestation is not used up', async () => {
+        const f = await forged({});
+        const r = await fromPage(f);
+        assert(r.status === 409 && r.body.error?.code === 'SIGN_IN_NOT_CONFIRMED', `no state, no press: ${r.status} ${JSON.stringify(r.body)}`);
+        assert(!r.body?.data?.token, 'no session in the refusal');
+        const pressed = await fromPage({ ...f, confirmed: true });
+        assert(pressed.status === 200 && claims(pressed.body.data.token).sub === `${personName}@${H_ID}`, `after the press: ${pressed.status} ${JSON.stringify(pressed.body?.error)}`);
+    });
+
+    await test('from a page, a sign-in that this browser started goes through with no press, once', async () => {
+        const s = await startFromPage('/v1/home?tab=x#top');
+        assert(s.status === 302 && s.state.length >= 20 && s.back === `/v1/home?tab=x&fed_state=${s.state}#top`, `start: ${JSON.stringify(s)}`);
+        assert(s.set.length === 1 && /HttpOnly/i.test(s.set[0]) && /SameSite=Lax/i.test(s.set[0]), `the cookie: ${JSON.stringify(s.set)}`);
+        // H hands the return path on as it got it, state included, so a home on an older release works too.
+        const a = await attest({ audience: V_ID, back: s.back });
+        assert(a.status === 200, `attest: ${a.status} ${JSON.stringify(a.body?.error)}`);
+        assert(new URLSearchParams(String(a.body.data.continue_url).split('#')[1]).get('back') === s.back, `continue_url: ${a.body.data.continue_url}`);
+        const body = { attestation: a.body.data.attestation, signature: a.body.data.signature, state: s.state };
+        const elsewhere = await fromPage(body);
+        assert(elsewhere.status === 409 && elsewhere.body.error?.code === 'SIGN_IN_NOT_CONFIRMED', `another browser with the state: ${elsewhere.status} ${JSON.stringify(elsewhere.body)}`);
+        const done = await fetch(`${V.baseUrl}/v1/ghii/login/federated`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...pageHeaders(s.cookie) }, body: JSON.stringify(body) });
+        assert(done.status === 200, `the browser that started: ${done.status} ${await done.text()}`);
+        assert(done.headers.getSetCookie().some(c => c.startsWith(s.cookie.split('=')[0]) && /Expires=Thu, 01 Jan 1970/i.test(c)), `the state is taken once: ${JSON.stringify(done.headers.getSetCookie())}`);
+    });
+
+    await test('a start that another site or a link in a message made sets no state, so its return asks for the press', async () => {
+        for (const site of ['cross-site', 'same-site', 'none']) {
+            const s = await startFromPage('/v1/home', site);
+            assert(s.status === 302 && s.back === '/v1/home' && s.set.length === 0, `${site}: ${JSON.stringify(s)}`);
+        }
+        // Too long to carry a state and still be a return path the home node takes: no state either.
+        const long = await startFromPage(`/${'a'.repeat(500)}`);
+        assert(long.status === 302 && long.state === '' && long.set.length === 0, `a long path: ${JSON.stringify(long)}`);
+    });
+
+    await test('neither the start route nor H\'s attest route takes a return path that ends on another site once its dot parts are removed', async () => {
+        const s = await startFromPage('/.//evil.example');
+        assert(s.status === 302 && s.back.startsWith('/?fed_state='), `start: ${JSON.stringify(s)}`);
+        const r = await attest({ audience: V_ID, back: '/.//evil.example' });
+        assert(r.status === 400 && r.body.error?.code === 'VALIDATION_ERROR', `attest: ${r.status} ${JSON.stringify(r.body)}`);
     });
 
     await test('the start route refuses an unknown home node and keeps a return address on V', async () => {

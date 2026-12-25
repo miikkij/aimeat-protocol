@@ -607,6 +607,7 @@
       "/js/hooks.js": "/js/hooks.js",
       "/js/load-state.js": "/js/load-state.js",
       "/js/recents.js": "/js/recents.js",
+      "/js/person-copies.js": "/js/person-copies.js",
       "/js/menu-find.js": "/js/menu-find.js",
       "/js/open-item.js": "/js/open-item.js",
       "/js/intake.js": "/js/intake.js",
@@ -1281,6 +1282,9 @@
     import { initThemeSystem, setTheme } from '/js/theme.js';
     import { siteLink, signInFirst, signedInOnly, customerNode, devLinksShown } from '/js/site.js';
     import { getSession, onAuthChange, showLoginModal } from '/js/services/auth.js';
+    // Loaded here and not first by the page that needs it: what this browser kept before its keys named
+    // a person is settled at the load, before anybody else can sign in.
+    import '/js/person-copies.js';
     import { startSignInReturn } from '/js/sign-in-return.js';
     import { loadMarginPattern } from '/js/margin-pattern.js';
     import { applyHelpHover, helpHoverOf } from '/js/help-hover.js';
@@ -1288,7 +1292,7 @@
     import { NotificationBell, openNotificationLink } from '/components/NotificationBell.js';
     import { Mark } from '/components/Mark.js';
     import { useWaiting } from '/views/home/waiting-data.js';
-    import { isRunnableActionEndpoint } from '/js/services/notifications.js';
+    import { isRunnableActionEndpoint, thisBrowserSubscription } from '/js/services/notifications.js';
     import { apiGet } from '/js/api.js';
     import { pageOwnsTitle } from '/js/page-identity.js';
     import { OpenItemsButton } from '/components/OpenItemsButton.js';
@@ -2424,25 +2428,27 @@
       loadThemeChoice();
       window.addEventListener('aimeat-auth-change', () => { loadThemeChoice(); });
 
-      // Listen for session expiry — show notification and trigger re-login
+      // A renewal failed: try the restore once more. A session the node has ended also ends here, with
+      // the library's 'logout', which every page follows through onAuthChange.
       if (window.AIMEAT?.auth?.on) {
         window.AIMEAT.auth.on('expired', () => {
           console.warn('[aimeat] Session expired — attempting re-login');
           window.dispatchEvent(new Event('aimeat-auth-change'));
-          // Try silent re-login from stored credentials
-          if (window.AIMEAT.auth.login) {
-            restoreSession().then(session => {
-              if (session) {
-                window.dispatchEvent(new Event('aimeat-auth-change'));
-              } else {
-                // Show login UI if silent re-login fails
-                window.dispatchEvent(new CustomEvent('aimeat-session-expired'));
-              }
-            }).catch(() => {
-              window.dispatchEvent(new CustomEvent('aimeat-session-expired'));
-            });
-          }
+          restoreSession()
+            .then(() => window.dispatchEvent(new Event('aimeat-auth-change')))
+            .catch((err) => console.warn('[aimeat] The session could not be restored:', err?.message));
         });
+        // The browser's sign-in is another person's now (they signed in in another tab): the page is
+        // read again as them, so nothing of the first person stays on the screen.
+        let changed = false;
+        window.AIMEAT.auth.on('logout', (why) => { changed = why?.reason === 'account_changed'; });
+        window.AIMEAT.auth.on('login', (_session, how) => {
+          if (changed && how?.restored) location.reload();
+          changed = false;
+          // Notifications another person turned on in this browser do not go on under this sign-in.
+          thisBrowserSubscription({ register: false });
+        });
+        thisBrowserSubscription({ register: false });
       }
 
       // Mount Preact app

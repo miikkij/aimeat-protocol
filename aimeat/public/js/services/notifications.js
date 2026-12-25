@@ -10,6 +10,8 @@
  *   the page may run with the owner's session (isRunnableActionEndpoint).
  * @usage import * as notif from '/js/services/notifications.js';
  * @version-history
+ *   2026-12-25 — This browser's push subscription belongs to the person who turned it on; another person's
+ *     page drops it and does not register it to them (security review portion 55).
  *   2026-12-24 — The parts of a profile that the operator cleared are named in the reader's language (readerVars).
  *   2026-12-23 — The question about a handover of a network whose size is not known shares the explanation of the one
  *     whose size is (HELP_ALIAS; security review portion 47).
@@ -44,6 +46,7 @@
  *   v1.0.0 — 2026-08-30 — Initial (design canvas "AIMEAT Ilmoitusten sivu", direction A).
  */
 import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
+import { getGhii } from '/js/services/auth.js';
 import { t } from '/js/i18n.js';
 import { swallowed } from '/js/swallowed.js';
 import { date as fmtDate, time as fmtTime, money as fmtMoney } from '/js/format.js';
@@ -73,12 +76,39 @@ export const testPush = () => apiPost('/v1/push/test', {});
 export async function vapidKey() { const r = await apiGet('/v1/push/vapid-key'); return r?.data?.vapidPublicKey ?? null; }
 export const revokeAppGrant = (grantId) => apiDelete(`/v1/app-grants/${encodeURIComponent(grantId)}`);
 
-/** The push subscription this browser holds, if any (and re-registers it so the node keeps it). */
+/**
+ * Whose this browser's push subscription is: { endpoint, person }, the record the served library
+ * aimeat-push keeps on an app's own origin (src/static/sdk-libs/push/index.js).
+ */
+const PUSH_HOLDER = 'aimeat.push.holder';
+function pushHolder(endpoint) {
+  try {
+    const row = JSON.parse(localStorage.getItem(PUSH_HOLDER) || 'null');
+    return row?.endpoint === endpoint ? row.person : null;
+  } catch (err) { swallowed('notifications: push holder', err); return null; }
+}
+function holdPush(endpoint) {
+  try {
+    if (endpoint) localStorage.setItem(PUSH_HOLDER, JSON.stringify({ endpoint, person: getGhii() }));
+    else localStorage.removeItem(PUSH_HOLDER);
+  } catch (err) { swallowed('notifications: push holder', err); }
+}
+
+/**
+ * The push subscription this browser holds for the signed-in person, if any (and re-registers it so
+ * the node keeps it). One that another person turned on is dropped, never registered to this one.
+ */
 export async function thisBrowserSubscription({ register = true } = {}) {
   if (!('serviceWorker' in navigator)) return null;
   try {
     const reg = await navigator.serviceWorker.getRegistration('/sw.js');
     const sub = reg ? await reg.pushManager.getSubscription() : null;
+    const holder = sub ? pushHolder(sub.endpoint) : null;
+    if (holder && getGhii() && holder !== getGhii()) {
+      if (await sub.unsubscribe()) holdPush(null);
+      return null;
+    }
+    if (sub && !holder && getGhii()) holdPush(sub.endpoint);
     if (sub && register) {
       const j = sub.toJSON();
       await apiPost('/v1/push/subscribe', { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } });
@@ -102,6 +132,7 @@ export async function subscribeThisBrowser() {
   const j = sub.toJSON();
   const r = await apiPost('/v1/push/subscribe', { endpoint: j.endpoint, keys: { p256dh: j.keys.p256dh, auth: j.keys.auth } });
   if (r?.ok === false) throw Object.assign(new Error(r.error?.message || 'subscribe failed'), { code: 'FAILED' });
+  holdPush(sub.endpoint);
   return sub;
 }
 
@@ -110,7 +141,7 @@ export async function unsubscribeThisBrowser() {
   try {
     const reg = await navigator.serviceWorker.getRegistration('/sw.js');
     const sub = reg ? await reg.pushManager.getSubscription() : null;
-    if (sub) { endpoint = sub.endpoint; await sub.unsubscribe(); }
+    if (sub) { endpoint = sub.endpoint; await sub.unsubscribe(); holdPush(null); }
   } catch (err) { swallowed('notifications: unsubscribe', err); }
   return endpoint ? removeDevice(endpoint) : apiDelete('/v1/push/subscribe');
 }

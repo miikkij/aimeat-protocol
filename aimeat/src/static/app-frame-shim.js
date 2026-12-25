@@ -22,6 +22,7 @@
  *   new frame and stops, so the app never runs without its storage.
  *   The leading comment block is removed before the script is served (utils/app-frame-assets.ts).
  * @version-history
+ *   v1.4.0 — 2026-12-25 — The boot data is read only inside a frame (security review portion 55).
  *   v1.3.0 — 2026-12-22 — A document with no frame page (withFrameShim standalone) runs on without one.
  *   v1.2.0 — 2026-10-05 — Secaudit 2026-10, WEB-1: the secret, window.name cleared at once, the
  *     request for a new frame when there is no boot data.
@@ -37,14 +38,16 @@
   var PREFIX = 'aimeat-frame:';
   // Characters per storage area, the ceiling app-frame.js keeps for the same data.
   var LIMIT = 1000000;
+  var framed = window.parent !== window;
   var boot = null;
+  // Only a frame has a page of the node around it that named it. The name of a window belongs to
+  // whichever page opened it, and what it says is not this app's storage.
   try {
-    if (typeof window.name === 'string' && window.name.indexOf(PREFIX) === 0) boot = JSON.parse(window.name.slice(PREFIX.length));
+    if (framed && typeof window.name === 'string' && window.name.indexOf(PREFIX) === 0) boot = JSON.parse(window.name.slice(PREFIX.length));
   } catch (e) { boot = null; }
   // Read once, then gone: a later document of this frame must not find the storage or the secret here.
   try { if (typeof window.name === 'string' && window.name.indexOf(PREFIX) === 0) window.name = ''; } catch (e) { /* nothing to clear */ }
   var secret = boot && typeof boot.secret === 'string' ? boot.secret : '';
-  var framed = window.parent !== window;
   var hasHost = !!(boot && boot.v === 1 && secret) && framed;
   // The origin of the page around the frame, where it listens. It says so in the boot data; an older
   // page did not, and then it is the address this document was served from (a preview written into

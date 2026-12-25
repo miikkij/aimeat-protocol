@@ -16,6 +16,7 @@
  *   render(false);
  *   resumeView(steps, kept);      // after it, with the steps of the new drawing
  * @version-history
+ *   v1.4.0 -- 2026-12-25 -- The press of a federated return (modal-federated-return.js) is kept too.
  *   v1.3.0 -- 2026-12-21 -- The code key step (modal-code-key.js) is kept too.
  *   v1.2.0 -- 2026-12-13 -- The federated sign-in's confirm step (modal-federated.js) is kept too.
  *   v1.1.0 -- 2026-12-01 -- The emailed link's press step (modal-link-confirm.js) is kept too.
@@ -33,6 +34,7 @@ var VIEWS = {
   'login-link': 'aimeat-login-link-view',
   'link-confirm': 'aimeat-link-confirm-view',
   'fed-start': 'aimeat-fed-start-view',
+  'fed-return': 'aimeat-fed-return-view',
   'code-key': 'aimeat-code-key-view',
 };
 

@@ -17,8 +17,9 @@
  *   the page loads with a plain GET FROM THE APP'S OWN ORIGIN: the page's own parts. Nothing the
  *   page asks for with fetch() or XHR is kept or answered, and no request that carries an
  *   Authorization or Range header, so no record, no API answer and no file behind a session is
- *   ever in the copy. The copy holds the app's code and its public pictures, which anyone with the
- *   app's address can read from the node.
+ *   ever in the copy. The copy holds the app's code and pictures as the node gave them to this browser.
+ *   For an open app that is what anyone with its address can read. An app that asks for a code keeps
+ *   its page here too, in the browser of a person who gave the code, until the node says no.
  *
  *   A FILE OF ANOTHER ORIGIN IS NEVER TOUCHED: not answered, not kept. The node's cookie notice is
  *   loaded from the node's own address, and an app may load a library from a CDN; the browser
@@ -30,7 +31,8 @@
  *   THE NODE'S ANSWER ALWAYS WINS. Every kept request goes to the network first, and the kept copy
  *   answers only when the network gives none (for the document, also when it gives none within four
  *   seconds). While the node can be reached, the bytes are the node's, as without this worker. An
- *   answer that says the app is gone or closed (401, 403, 404, 410) removes the kept document.
+ *   answer that says the app is gone or closed (401, 403, 404, 410) removes the kept document, and so
+ *   does a redirect: the node sends a browser without the app's code to the code form that way.
  *
  *   IT IS A CLASSIC WORKER, like /sw.js: no import, no export, no module syntax.
  * @structure
@@ -43,6 +45,8 @@
  * @usage Served at /sw-offline.js on a published app's own origin (server-bootstrap/static-files.ts).
  *   Registered by /v1/libs/aimeat-offline.js: AIMEAT.offline.shell.enable().
  * @version-history
+ *   v1.0.2 — 2026-12-25 — A redirect in place of the document removes the kept one, and is never kept as
+ *     it; the header says what a copy of an app with a code holds (security review portion 55).
  *   v1.0.1 — 2026-11-11 — A file of another origin is left to the browser, and an answer that
  *     arrives after the kept copy was deleted no longer creates it again. Until now the worker
  *     answered another origin's script, stylesheet and font; its own content security policy
@@ -132,7 +136,8 @@ function keep(key, request, response) {
 
 /** The document answered by the node: keep it while the page still asks, drop everything when it stopped. */
 async function afterDocument(key, request, response) {
-  if (response.status === 401 || response.status === 403 || response.status === 404 || response.status === 410) {
+  // A navigation is fetched with redirect: 'manual', so a redirect arrives as an opaque answer.
+  if (response.type === 'opaqueredirect' || [401, 403, 404, 410].indexOf(response.status) >= 0) {
     const cache = await caches.open(SHELL);
     await cache.delete(key);
     return;
@@ -206,6 +211,7 @@ async function warm(urls) {
     const request = new Request(url.href, { cache: 'no-cache', credentials: 'same-origin' });
     try {
       const response = await fetch(request);
+      if (url.pathname === '/' && response.redirected) { await cache.delete(new Request(url.origin + '/')); continue; }
       if (response.status !== 200) continue;
       await cache.put(url.pathname === '/' ? new Request(url.origin + '/') : request, response);
       keptNow += 1;

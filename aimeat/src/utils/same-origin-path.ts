@@ -27,6 +27,10 @@
  * @usage res.redirect(safeRedirectPath(returnUrl, '/profile#access'));
  *        if (hasDotSegment(path)) refuse();
  * @version-history
+ *   v1.3.0 — 2026-12-25 — A path that starts with two slashes once its dot parts are removed is refused,
+ *     and the two federated sign-in routes ask this function in place of their own test. hasDotSegment
+ *     reads a path as a URL parser does, without its tabs, line breaks and a space at its end (security
+ *     review portion 55).
  *   v1.2.0 — 2026-11-27 — isDotSegment and hasDotSegment: a path whose URL parsing would remove a
  *     segment is not the path its builder named (secaudit2026nov26, aimeat_invoke and file-open).
  *   v1.1.0 — 2026-11-10 — withQueryParam: adds a query parameter before the fragment. A return
@@ -38,8 +42,9 @@
  */
 
 /**
- * True when `raw` is a path of this node: it starts with exactly one slash, and it holds no
- * backslash and no control character anywhere, since no path of this node has either.
+ * True when `raw` is a path of this node: it starts with exactly one slash, as written and once a
+ * parser has removed its dot parts, and it holds no backslash and no control character anywhere,
+ * since no path of this node has either.
  */
 export function isSameOriginPath(raw: unknown): raw is string {
   if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//')) return false;
@@ -48,7 +53,9 @@ export function isSameOriginPath(raw: unknown): raw is string {
     // 0x5C is the backslash; below 0x20, and 0x7F, are the control characters.
     if (c === 0x5c || c < 0x20 || c === 0x7f) return false;
   }
-  return true;
+  // `/.//other.example` is a path of this node, and it becomes `//other.example`, another site, for
+  // a reader that takes the parsed pathname: the parser has removed the dot part.
+  return URL.canParse(raw, 'http://node.invalid') && !new URL(raw, 'http://node.invalid').pathname.startsWith('//');
 }
 
 /**
@@ -74,8 +81,13 @@ export function isDotSegment(segment: string): boolean {
  * http(s) URL.
  */
 export function hasDotSegment(path: string): boolean {
-  const end = path.search(/[?#]/);
-  const head = end < 0 ? path : path.slice(0, end);
+  // A URL parser first removes every tab and line break, and a space or a control character at the end.
+  const kept = path.replace(/[\t\n\r]/g, '');
+  let last = kept.length;
+  while (last > 0 && kept.charCodeAt(last - 1) <= 32) last--;
+  const text = kept.slice(0, last);
+  const end = text.search(/[?#]/);
+  const head = end < 0 ? text : text.slice(0, end);
   return head.split(/[/\\]/).some(isDotSegment);
 }
 

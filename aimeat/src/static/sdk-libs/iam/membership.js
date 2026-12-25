@@ -18,8 +18,11 @@
  *   await AIMEAT.iam.init({ app: 'alice/club.html' });
  *   const s = await AIMEAT.iam.membership.status();   // { for_sale: [{ role, amount, currency, days, renews }], me }
  *   await AIMEAT.iam.membership.buy('member');           // sends the person to the card page
- *   const done = await AIMEAT.iam.membership.finish(); // on the return page: null, { cancelled }, or { member, guest }
+ *   const done = await AIMEAT.iam.membership.finish(); // on the return page: null, { cancelled }, { guest }, { member } or { member: false, completing }
  * @version-history
+ *   v1.0.2 — 2026-12-25 — finish() reads a checkout that is not open and answers what it holds: a member
+ *     only when it was completed; a cancelled or lapsed one was reported as a membership (security review
+ *     portion 55).
  *   v1.0.1 — 2026-12-01 — finish() leaves a product purchase's return (ap_...) to AIMEAT.commerce.finishPurchase().
  *   v1.0.0 — 2026-11-27 — Initial (wish-sovelluksen-j-senyyden-voi-myyd-maksu-uusinta-ja-p-ttyminen-).
  */
@@ -111,8 +114,10 @@ export function makeMembership(appOf, call, signedIn) {
     /**
      * On the page the card page returned to: complete the purchase. Resolves with null when this page
      * was not opened by a card page, { cancelled: true } when the person gave up, { member: true } for
-     * a signed-in purchase, and { guest: true, message } for a purchase made without an account (the
-     * next step is in the person's email).
+     * a signed-in purchase, { member: false, completing: true } while another request completes that
+     * purchase (status() shows the membership a moment later), and { guest: true, message } for a
+     * purchase made without an account (the next step is in the person's email). A purchase that did not
+     * go through throws the node's refusal, with its `code`.
      */
     async finish() {
       const q = new URLSearchParams(window.location.search);
@@ -132,8 +137,16 @@ export function makeMembership(appOf, call, signedIn) {
       }
       const res = await call('/v1/commerce/checkout-sessions/' + encodeURIComponent(id) + '/complete', {
         method: 'POST', body: JSON.stringify({ payment: { handler: 'com.stripe.checkout', instrument: cs } }) });
-      if (!res.ok && !(res.error && res.error.code === 'SESSION_NOT_OPEN')) throw refusal(res, 'The card payment could not be completed');
-      return { member: true };
+      if (res.ok) return { member: true };
+      if (res.error && res.error.code === 'SESSION_NOT_OPEN') {
+        // The node may have completed it from Stripe's own notice, may be completing it now, or it was
+        // cancelled or lapsed: the checkout says which. Only a completed one made a member.
+        const now = await call('/v1/commerce/checkout-sessions/' + encodeURIComponent(id));
+        const state = now && now.ok && now.data && now.data.session && now.data.session.status;
+        if (state === 'completed') return { member: true };
+        if (state === 'completing') return { member: false, completing: true };
+      }
+      throw refusal(res, 'The card payment could not be completed');
     },
 
     /** Stop the renewal of the caller's membership as `role`; the paid period runs to its end. */

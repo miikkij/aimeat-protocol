@@ -10,8 +10,8 @@
  *     - consent: the visible grant flow (PKCE, the node's consent page in a window of its own) for
  *       another person's app, or for a person who is not signed in;
  *     - sign-out of the node, which the frame cannot reach;
- *     - the app's localStorage and sessionStorage, kept here per app, so an app written for plain
- *       browser storage keeps its data between visits (app-frame-shim.js is the frame's half);
+ *     - the app's localStorage and sessionStorage, kept here per app and person, so an app written for
+ *       plain browser storage keeps its data between visits (app-frame-shim.js is the frame's half);
  *     - the page title.
  *   The node's session never leaves this page. The frame gets the app's grant and the app's own data.
  *
@@ -34,6 +34,11 @@
  *   app-frame-core.js, shared with the App Catalog's preview.
  * @usage Served at /app-frame.js as a module; referenced by app-frame.html.
  * @version-history
+ *   v1.6.0 — 2026-12-25 — Security review portion 55. An app's data has the person's name in its key: another
+ *     person who signs in gets a new frame with their own, a sign-out leaves a frame for nobody, and the
+ *     same person finds their data again. Data from before goes once to the person the library's record in
+ *     it names; data that names nobody stays the area of nobody. The library's session is written on
+ *     neither address. A renewal that got no answer from the node keeps the grant.
  *   2026-12-24 — A sign-out from the frame also ends this browser's push notifications for the account
  *     (app-frame-core.js signOutOfNode; security review, item 32.1).
  *   2026-12-23 — The bar's button names what it opens, in English and Spanish as in Finnish.
@@ -94,23 +99,90 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
   var FOLLOW = ['aimeat-lang', 'aimeat-theme', 'aimeat-palette'];
   // On the shared app host the key carries the account behind the name too (inline-frame.ts, `holder`).
   var kept = app + (named.aimeatHolder ? '|' + named.aimeatHolder : '');
-  // The library's stored session, access token included (sdk-libs/auth/session.js persistSession). On the
-  // shared app host it is not written to the browser: the library asks this page again on every load and
-  // drops what it stored, so the copy has no use there, and that origin keeps every such app's data.
-  var NOT_KEPT = node ? 'aimeat_session' : '';
+  // The library's stored session, access token included (sdk-libs/auth/session.js persistSession). It is
+  // never written to the browser here: the library asks this page again on every load, so the copy has no
+  // use, and this origin keeps the data of every app that opens on it.
+  var NOT_KEPT = 'aimeat_session';
+  var AREA = { ls: 'aimeat_frame_ls:', ss: 'aimeat_frame_ss:' };
+  var GUEST = 'aimeat_frame_guest:';
 
   document.title = file;
 
-  // ── The app's storage, kept on this page per app ──
+  // ── Whose data it is ──
+  // An area belongs to one person: its key ends with `|p:<ghii>`. An area with no name is what the app
+  // keeps while nobody is signed in to it.
+  /** The full name in a token, or '' when it cannot be read. */
+  function personOf(token) {
+    if (!token) return '';
+    try {
+      var part = String(token).split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      var claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(part), function (c) { return c.charCodeAt(0); })));
+      var name = typeof claims.owner === 'string' ? claims.owner : '';
+      if (name.indexOf('@') > 0) return name;
+      if (typeof claims.sub === 'string' && claims.sub.indexOf('@') > 0 && claims.sub.indexOf('#') < 0) return claims.sub;
+      return name && typeof claims.node === 'string' && claims.node ? name + '@' + claims.node : '';
+    } catch (e) {
+      // Not a token this page reads: nobody is named.
+      console.warn('[aimeat] whose a sign-in is could not be read:', e && e.message);
+      return '';
+    }
+  }
+  /** The person a stored session or a stored identity of the library names, or ''. */
+  function personIn(text) {
+    if (typeof text !== 'string') return '';
+    try {
+      var kept = JSON.parse(text);
+      var full = kept && (typeof kept.ghii === 'string' ? kept.ghii : kept.ghii && kept.ghii.ghii);
+      return typeof full === 'string' && full.indexOf('@') > 0 ? full : personOf(kept && kept.jwt);
+    } catch (e) {
+      // Not the library's record.
+      console.warn('[aimeat] whose the stored sign-in is could not be read:', e && e.message);
+      return '';
+    }
+  }
+
+  // ── The app's storage, kept on this page per app and person ──
   function readArea(store, key) {
     var out = Object.create(null);
     try {
       var v = JSON.parse(store.getItem(key) || '{}');
       if (v && typeof v === 'object' && !Array.isArray(v)) {
-        Object.keys(v).forEach(function (k) { if (typeof v[k] === 'string' && k !== NOT_KEPT) out[k] = v[k]; });
+        Object.keys(v).forEach(function (k) { if (typeof v[k] === 'string') out[k] = v[k]; });
       }
     } catch (e) { /* no storage, or not ours: start empty */ }
     return out;
+  }
+  function filled(map) { return Object.keys(map).length > 0; }
+
+  /**
+   * Areas from before the data had a name, of every app this address keeps: one that holds the library's
+   * session or last identity goes to that person, once, and the session itself is removed. One that
+   * names nobody stays the area of nobody, and no person who signs in gets it.
+   */
+  function nameOldAreas() {
+    var ls = local(), ss = session();
+    if (!ls) return;
+    var keys = [];
+    if (typeof ls.key === 'function' && typeof ls.length === 'number') {
+      for (var i = 0; i < ls.length; i++) keys.push(String(ls.key(i)));
+    } else keys = [AREA.ls + kept, AREA.ls + kept + '|draft'];
+    keys.forEach(function (key) {
+      if (key.indexOf(AREA.ls) !== 0 || key.indexOf('|p:') >= 0) return;
+      var map = readArea(ls, key), at = key.slice(AREA.ls.length);
+      var who = personIn(map[NOT_KEPT]) || personIn(map.aimeat_last_identity);
+      if (!who && !(NOT_KEPT in map)) return;
+      delete map[NOT_KEPT];
+      try {
+        if (!who) { ls.setItem(key, written(map)); return; }
+        // Removed first: the browser's room may not hold both.
+        ls.removeItem(key);
+        if (ls.getItem(key + '|p:' + who) === null) ls.setItem(key + '|p:' + who, written(map));
+        var tab = ss ? ss.getItem(AREA.ss + at) : null;
+        if (tab === null) return;
+        ss.removeItem(AREA.ss + at);
+        if (ss.getItem(AREA.ss + at + '|p:' + who) === null) ss.setItem(AREA.ss + at + '|p:' + who, tab);
+      } catch (e) { console.warn('[aimeat] an app\'s stored data could not be moved to its person:', e && e.message); }
+    });
   }
   function sizeOf(map) {
     var n = 0;
@@ -119,10 +191,17 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
   }
   function local() { try { return window.localStorage; } catch (e) { return null; } }
   function session() { try { return window.sessionStorage; } catch (e) { return null; } }
-  /** What an area is written as: all of it but the library's session on the shared app host. */
+  function storeOf(area) { return area === 'ls' ? local() : session(); }
+  /** What an area is written as: all of it but the library's session. */
   function written(map) {
-    return JSON.stringify(map, function (k, v) { return NOT_KEPT && k === NOT_KEPT ? undefined : v; });
+    return JSON.stringify(map, function (k, v) { return k === NOT_KEPT ? undefined : v; });
   }
+
+  nameOldAreas();
+  // The person whose area the frame has, '' for nobody. On the node's own address the node's pages keep
+  // the session here, so the person is known before the app asks; the shared app host has no session.
+  var person = '';
+  try { if (!node && local()) person = personIn(local().getItem(NOT_KEPT)); } catch (e) { console.warn('[aimeat] the stored sign-in could not be read:', e && e.message); }
 
   // The published app and its draft are two sides, and neither gets what the other holds: somebody else may
   // have written the draft. A side is its storage keys, the app's data and the grant given in the window.
@@ -131,15 +210,25 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
   function sideOf(draft) {
     var name = draft ? 'draft' : 'live';
     if (!sides[name]) {
-      var at = kept + (draft ? '|draft' : '');
-      var ls = local() ? readArea(local(), 'aimeat_frame_ls:' + at) : Object.create(null);
-      var ss = session() ? readArea(session(), 'aimeat_frame_ss:' + at) : Object.create(null);
-      sides[name] = {
-        unpublished: draft, keys: { ls: 'aimeat_frame_ls:' + at, ss: 'aimeat_frame_ss:' + at },
-        areas: { ls: ls, ss: ss }, sizes: { ls: sizeOf(ls), ss: sizeOf(ss) },
+      var s = {
+        unpublished: draft, at: kept + (draft ? '|draft' : ''), keys: {}, areas: {}, sizes: {},
+        // Nobody's area: what it held when this page opened it, and whether it was made since the data has
+        // names, so that no person's data can be in it (`guest`). See adopt.
+        opened: {}, guest: {},
         // The grant the person gave in the window, on the shared app host (renewed below).
         given: null, changed: false,
       };
+      ['ls', 'ss'].forEach(function (area) {
+        var store = storeOf(area);
+        s.keys[area] = AREA[area] + s.at + (person ? '|p:' + person : '');
+        s.areas[area] = store ? readArea(store, s.keys[area]) : Object.create(null);
+        s.sizes[area] = sizeOf(s.areas[area]);
+        if (person) return;
+        s.opened[area] = Object.assign(Object.create(null), s.areas[area]);
+        s.guest[area] = false;
+        try { s.guest[area] = !filled(s.areas[area]) || (!!store && store.getItem(GUEST + s.at) === '1'); } catch (e) { console.warn('[aimeat] whose an app\'s stored data is could not be read:', e && e.message); }
+      });
+      sides[name] = s;
     }
     return sides[name];
   }
@@ -170,7 +259,9 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
   }
 
   /** A new frame at `target`, with a new secret. The old frame, and whatever document it holds, goes. */
+  var shown = null;
   function build(target) {
+    shown = target;
     secret = frameSecret();
     side = sideOf(target.unpublished);
     var next = document.createElement('iframe');
@@ -210,16 +301,96 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
       var s = sides[name];
       if (!s.changed) return;
       s.changed = false;
-      try { if (ls) ls.setItem(s.keys.ls, written(s.areas.ls)); } catch (e) {
+      try {
+        if (ls) { ls.setItem(s.keys.ls, written(s.areas.ls)); if (s.guest.ls) ls.setItem(GUEST + s.at, '1'); }
+      } catch (e) {
         try { console.warn('[aimeat] this browser has no room left for the app\'s data; it is kept until the page closes.'); } catch (e2) { /* no console */ }
       }
-      try { if (ss) ss.setItem(s.keys.ss, written(s.areas.ss)); } catch (e) { /* the same, for this tab */ }
+      try {
+        if (ss) { ss.setItem(s.keys.ss, written(s.areas.ss)); if (s.guest.ss) ss.setItem(GUEST + s.at, '1'); }
+      } catch (e) { /* the same, for this tab */ }
     });
     // The frame's name is never written here: a later document of the frame could read it. A reload
     // inside the frame asks for a new frame instead (rebuild), which starts from what the app wrote.
   }
   function schedule() { if (!flushTimer) flushTimer = setTimeout(flush, 250); }
-  window.addEventListener('pagehide', function () { if (flushTimer) { clearTimeout(flushTimer); flush(); } });
+  function flushNow() { if (flushTimer) { clearTimeout(flushTimer); flush(); } }
+  window.addEventListener('pagehide', flushNow);
+
+  // ── Another person signs in, or the person signs out ──
+  /** True when `who` has data of their own for this side of the app. */
+  function hasOwn(s, who) {
+    return ['ls', 'ss'].some(function (area) {
+      return !!storeOf(area) && filled(readArea(storeOf(area), AREA[area] + s.at + '|p:' + who));
+    });
+  }
+  /**
+   * `who` signed in where nobody was, and has nothing kept here: the page goes on, and what the app
+   * keeps becomes theirs. An area this version made holds only what was done with nobody signed in, so all
+   * of it goes along. An older one can be another person's: they get what was written since the page
+   * opened, and the rest stays nobody's.
+   */
+  function adopt(s, who) {
+    ['ls', 'ss'].forEach(function (area) {
+      var map = s.areas[area], before = s.opened[area], store = storeOf(area), old = s.keys[area], rest = Object.create(null);
+      if (!s.guest[area]) {
+        var mine = Object.create(null);
+        Object.keys(map).forEach(function (k) {
+          if (k in before) rest[k] = before[k];
+          if (map[k] !== before[k]) mine[k] = map[k];
+        });
+        s.areas[area] = mine;
+        s.sizes[area] = sizeOf(mine);
+      }
+      s.keys[area] = AREA[area] + s.at + '|p:' + who;
+      try {
+        if (!store) return;
+        if (s.guest[area]) { store.removeItem(old); store.removeItem(GUEST + s.at); } else store.setItem(old, written(rest));
+      } catch (e) { console.warn('[aimeat] the app\'s data from before the sign-in could not be put aside:', e && e.message); }
+    });
+    s.guest = {}; s.opened = {};
+    s.changed = true;
+    schedule();
+  }
+
+  var leaving = null;
+  // Sign-outs so far: a grant asked before one is not a sign-in after it.
+  var signOuts = 0;
+  /**
+   * The app asked for a grant and it is `who`'s. True when the frame was built anew with their own data;
+   * the document that asked is gone then and gets no answer, and the new one asks by itself.
+   */
+  function settle(who, asker) {
+    if (!who) return false;
+    if (leaving) { clearTimeout(leaving); leaving = null; }
+    if (who === person) return false;
+    flushNow();
+    var nobody = !person;
+    person = who;
+    sides = {};
+    if (nobody && asker === side && !hasOwn(side, who)) {
+      sides[side.unpublished ? 'draft' : 'live'] = side;
+      adopt(side, who);
+      return false;
+    }
+    var given = asker.given, draft = asker.unpublished;
+    build(shown);
+    sideOf(draft).given = given;
+    return true;
+  }
+  /** After a sign-out the next person at this page gets nothing of this one: a new frame, for nobody. */
+  function leave() {
+    signOuts += 1;
+    if (!person || leaving) return;
+    // The library in the frame hears the answer and ends its token first.
+    leaving = setTimeout(function () {
+      leaving = null;
+      flushNow();
+      person = '';
+      sides = {};
+      build(shown);
+    }, 1000);
+  }
 
   function onStore(d) {
     // The constant, never the message's own value, indexes `areas`.
@@ -257,7 +428,7 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
     if (!port) return;
     try { port.postMessage(message); } catch (err) { /* the asking document is gone */ }
   }
-  function reply(e, id, op, result) { send(e, { type: 'aimeat_frame_res', id: id, op: op, result: result === undefined ? null : result }); }
+  function reply(e, id, op, result) { if (result !== REBUILT) send(e, { type: 'aimeat_frame_res', id: id, op: op, result: result === undefined ? null : result }); }
 
   /**
    * The visible grant flow for this page's app (app-frame-core.js). The redirect is this page's own
@@ -267,15 +438,20 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
   function consent(scope, manage, prompt, lang) {
     var redirect = node ? location.origin + '/' + encodeURIComponent(owner) + '/' + encodeURIComponent(file) : location.origin + location.pathname;
     // The side that asked keeps the grant, whichever one the frame is on when the person has decided.
-    var asker = side;
+    var asker = side, began = signOuts;
     return consentWindow(app, scope, manage, redirect, function (onOpen, onLater) { showBar(onOpen, onLater, lang); }, prompt,
-      { node: node, unpublished: asker.unpublished, lang: lang, keep: node ? function (data) { asker.given = data; } : undefined });
+      { node: node, unpublished: asker.unpublished, lang: lang, keep: node ? function (data) { asker.given = data; } : undefined })
+      .then(function (r) { return r && r.access_token && began === signOuts && settle(personOf(r.access_token), asker) ? REBUILT : r; });
   }
+  /** Stands for an answer nobody waits for any more: the frame that asked has been replaced (settle). */
+  var REBUILT = {};
 
   /**
    * The grant the person gave in the window, on the shared app host. The node's session cookie does not
    * reach this address, so no grant comes without the person here; the one they gave is renewed with its
-   * refresh token, which stays on this page and is gone when the page closes. Each side has its own.
+   * refresh token, which stays on this page and is gone when the page closes. Each side has its own. Only
+   * the node's own refusal ends the grant: a lost connection, a rate limit or a node that restarts
+   * answers `failed`, and the next request tries again.
    */
   function renewed(asker) {
     var was = asker.given;
@@ -283,9 +459,19 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.assign({ grant_type: 'refresh_token', refresh_token: was.refresh_token }, asker.unpublished ? { bytes: 'unpublished' } : {})),
     })
-      .then(function (r) { return r.json(); })
-      .then(function (j) {
-        if (!j || !j.ok || !j.data || !j.data.access_token) { asker.given = null; return null; }
+      .then(function (r) { return r.json().then(function (j) { return { status: r.status, j: j }; }); })
+      .then(function (a) {
+        var j = a.j;
+        if (!j || !j.ok || !j.data || !j.data.access_token) {
+          var code = j && j.error && j.error.code;
+          if (!code || code === 'RATE_LIMITED' || a.status === 429 || a.status >= 500) return { ok: false, error: 'failed' };
+          // Another request renewed it meanwhile: that grant counts, and this refusal was for the old one.
+          if (asker.given && asker.given !== was) return Object.assign({ ok: true }, forFrame(asker.given));
+          asker.given = null;
+          return null;
+        }
+        // Signed out while the answer was on its way: the grant is not taken back.
+        if (!asker.given) return { ok: false, error: 'login_required' };
         asker.given = Object.assign({}, was, j.data);
         return Object.assign({ ok: true }, forFrame(asker.given));
       })
@@ -294,15 +480,28 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
 
   /** The app's own grant with no window: renewed on the shared app host, asked of the node elsewhere. */
   function grant(scope) {
-    var opts = { unpublished: side.unpublished };
-    if (!side.given) return silentGrant(app, scope, opts);
-    return renewed(side).then(function (r) { return r || silentGrant(app, scope, opts); });
+    var opts = { unpublished: side.unpublished }, asker = side, began = signOuts;
+    var got = side.given ? renewed(side).then(function (r) { return r || silentGrant(app, scope, opts); }) : silentGrant(app, scope, opts);
+    return got.then(function (r) {
+      if (r && r.ok && began === signOuts && settle(personOf(r.access_token), asker)) return REBUILT;
+      if (r && r.error === 'login_required') forgetEnded();
+      return r;
+    });
+  }
+  /** The node has no session in this browser. A stored one that has run out would name its person at the next open. */
+  function forgetEnded() {
+    if (node || !person) return;
+    try {
+      var text = local().getItem(NOT_KEPT), jwt = text ? JSON.parse(text).jwt : '';
+      if (!jwt || JSON.parse(atob(jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).exp * 1000 > Date.now()) return;
+      local().removeItem(NOT_KEPT);
+    } catch (e) { console.warn('[aimeat] the ended session could not be removed:', e && e.message); }
   }
 
   function signOut() {
     // The node's session is on the node's own address, which this page cannot sign out of.
     side.given = null;
-    if (node) return Promise.resolve({ ok: false, error: 'other_address' });
+    if (node) { leave(); return Promise.resolve({ ok: false, error: 'other_address' }); }
     // A person ends the node's session from an app with a click, and a click in the frame activates
     // this page too. An app that asks with no click just before is refused, which is what stops an app
     // signing its visitors out of the node on load. A browser without navigator.userActivation is not
@@ -310,7 +509,7 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
     var ua = navigator.userActivation;
     if (ua && !ua.isActive) return Promise.resolve({ ok: false, error: 'no_gesture' });
     return signOutOfNode()
-      .then(function () { return { ok: true }; })
+      .then(function (r) { if (r.ok) leave(); return r; })
       .catch(function () { return { ok: false }; });
   }
 
@@ -369,6 +568,7 @@ import { silentGrant, consentWindow, forFrame, frameSecret, bootName as nameFor,
     if (d.type === 'aimeat-request-auth') {
       // The older sandbox request (AIMEAT.auth.requestParentAuth): the app's own grant, never a session.
       grant('').then(function (r) {
+        if (r === REBUILT) return;
         send(e, { type: 'aimeat-auth', jwt: r && r.ok ? r.access_token : null, nodeUrl: node || location.origin });
       });
       return;

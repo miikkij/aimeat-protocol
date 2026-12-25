@@ -13,6 +13,9 @@
  * @structure nodeMe · nodeState · nodeAssign · nodeRevoke · nodeRequest
  * @usage AIMEAT.iam.init({ app: 'alice/app.html' })
  * @version-history
+ *   v1.3.2 — 2026-12-25 — nodePeople answers a person of another node by the full identity
+ *     (bob@other-node); the bare name gave the role to this node's account of that name (security
+ *     review portion 55).
  *   v1.3.1 — 2026-12-11 — nodePeople keeps the address book's people without an account: the node
  *     answers them as kind 'mail', which the filter did not name, so they never reached a picker.
  *   v1.3.0 — 2026-11-01 — nodeMe carries `kind` and `identity`: a person registered to the app answers
@@ -29,6 +32,7 @@
  *     reporting it as recorded.
  *   v1.0.0 — 2026-07-30 — Initial (TARGET-055 phase 2).
  */
+import { accountName } from '../_core/account-name.js';
 
 /** `owner/file.html` → the roster path prefix. */
 function base(appId) {
@@ -205,9 +209,10 @@ export async function nodeAudit(call, appId, opts) {
  * the owner adds somebody. Needs the scope word contacts:read on the app's token.
  * @param {(path: string, opts?: RequestInit) => Promise<any>} call
  * @param {string} [q]  part of a name or an address
+ * @param {string} [node]  this node's id; without it every name is taken as an account of this node
  * @returns {Promise<Array<{ account: string|null, displayName: string|null, email: string|null }>|{ ok: false, error: any }>}
  */
-export async function nodePeople(call, q) {
+export async function nodePeople(call, q, node) {
   const d = await un(call('/v1/contacts' + (q ? '?q=' + encodeURIComponent(q) : '')));
   if (d && d.ok === false) return d;
   const rows = (d && d.contacts) || [];
@@ -217,8 +222,9 @@ export async function nodePeople(call, q) {
     .filter(function (r) { return r && (r.kind === 'owner' || r.kind === 'person' || r.kind === 'ghii' || r.kind === 'mail'); })
     .map(function (r) {
       const id = String(r.contact_id || '');
-      // An account here is name@node; a saved person without one has only what the owner wrote.
-      const account = id.indexOf('@') > 0 && id.indexOf('#') === -1 ? id.slice(0, id.lastIndexOf('@')) : null;
+      // An account of this node is its bare name; a person of another node is the full identity, which
+      // the roster takes as given. A saved person without an account has only what the owner wrote.
+      const account = id.indexOf('@') > 0 && id.indexOf('#') === -1 ? accountName(id, node || '') : null;
       return { account: account, displayName: r.display_name || r.saved_name || null, email: r.email || null };
     });
   people.sort(function (a, b) { return (a.account ? 0 : 1) - (b.account ? 0 : 1); });

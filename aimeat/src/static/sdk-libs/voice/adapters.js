@@ -4,6 +4,8 @@
  * @structure request, events, nodeAdapters
  * @usage nodeAdapters(config, emit).complete(messages, { signal })
  * @version-history
+ *   v1.1.3 - 2026-12-25 - The budget of an answer is remembered for the account that asked only (security
+ *     review portion 55).
  *   v1.1.2 - 2026-11-15 - The comment in speak() says the voice too is the node's choice when left out:
  *     the defaults now hold voice '' as well (config.js v1.1.0). No code change.
  *   v1.1.1 - 2026-11-15 - speak() leaves an empty tts.model or tts.voice out of the request: POST
@@ -15,6 +17,9 @@
 import { getSession } from '../_core/session.js';
 import { NODE_URL } from '../_core/config.js';
 import { noteBudget } from '../_core/spend.js';
+
+/** The session each answer was asked with: its budget belongs to that account. @type {WeakMap<Response, any>} */
+const madeWith = new WeakMap();
 
 /** @param {any} body @param {string} path @param {AbortSignal} signal */
 async function request(body, path, signal) {
@@ -29,6 +34,7 @@ async function request(body, path, signal) {
       code: envelope.error?.code || 'PROVIDER_ERROR', status: response.status, details: envelope.error?.details,
     });
   }
+  madeWith.set(response, session);
   return response;
 }
 /** @param {Response} response @param {(event:any) => void} emit */
@@ -45,7 +51,7 @@ async function* events(response, emit) {
         if (!line.trim()) continue;
         const event = JSON.parse(line);
         if (event.type === 'error') throw Object.assign(new Error(event.message), { code: event.code, details: event.details });
-        if (event.type === 'done') { done = true; if (event.budget) noteBudget(event.budget); emit(event); }
+        if (event.type === 'done') { done = true; if (event.budget) noteBudget(event.budget, madeWith.get(response)); emit(event); }
         yield event;
       }
       if (chunk.done) break;
@@ -63,7 +69,7 @@ export function nodeAdapters(config, emit) {
         model: config.stt.model || undefined, language: config.stt.language || config.language.split('-')[0],
         temperature: config.stt.temperature, app_id: config.appId }, '/v1/ai/transcribe', signal);
       const envelope = await response.json();
-      if (envelope.data?.budget) noteBudget(envelope.data.budget);
+      if (envelope.data?.budget) noteBudget(envelope.data.budget, madeWith.get(response));
       emit({ type: 'usage', stage: 'stt', ...envelope.data });
       return envelope.data.text;
     },
