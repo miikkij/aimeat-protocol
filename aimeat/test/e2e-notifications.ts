@@ -104,8 +104,17 @@ await test('5. Agent token WITHOUT notifications:send scope → 403', async () =
     const r = await json('/v1/notifications', { method: 'POST', headers: auth(plainAgentToken), body: JSON.stringify({ title: 'sneaky' }) });
     assert(r.status === 403, `expected 403 SCOPE_DENIED, got ${r.status}: ${JSON.stringify(r.body.error)}`);
     expectRefusal(r, 403, 'SCOPE_DENIED');
-    const list = await json('/v1/notifications?limit=200', { headers: auth(A.token) });
-    assert(list.status === 200 && !(list.body.data.notifications as any[]).some(n => String(n.title).includes('sneaky')), 'the refused notification reached the owner');
+    // The node asks the owner about the missing permission after it answered the agent. That notice is
+    // waited for here: landing later, it would be a new unread one in the middle of test 7.
+    let bell: any[] = [];
+    for (const until = Date.now() + 15_000; Date.now() < until; await new Promise(done => setTimeout(done, 100))) {
+        const list = await json('/v1/notifications?limit=200', { headers: auth(A.token) });
+        assert(list.status === 200, `list ${list.status}`);
+        bell = list.body.data.notifications;
+        if (bell.some(n => n.type === 'agent_permission_ask')) break;
+    }
+    assert(bell.some(n => n.type === 'agent_permission_ask'), 'the owner is asked about the permission the agent lacked');
+    assert(!bell.some(n => String(n.title).includes('sneaky')), 'the refused notification reached the owner');
 });
 
 await test('6. Unauthenticated → 401', async () => {
@@ -117,7 +126,8 @@ await test('7. Mark all read clears the unread count', async () => {
     const r = await json('/v1/notifications/read', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ all: true }) });
     assert(r.status === 200 && r.body.data.marked >= 1, `read ${r.status}, marked ${r.body?.data?.marked}`);
     const list = await json('/v1/notifications', { headers: auth(A.token) });
-    assert(list.body.data.unread === 0, `unread should be 0, got ${list.body.data.unread}`);
+    const left = (list.body.data.notifications as any[]).filter(n => !n.read).map(n => `${n.type} "${n.title}" ${n.createdAt}`);
+    assert(list.body.data.unread === 0, `unread should be 0, got ${list.body.data.unread}, marked ${r.body.data.marked}, at ${new Date().toISOString()}: ${left.join('; ')}`);
 });
 
 await test('8. SECURITY: a client-supplied actions field is rejected (400)', async () => {
