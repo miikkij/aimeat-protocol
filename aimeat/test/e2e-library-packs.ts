@@ -10,6 +10,7 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=library-packs).
  * @version-history
+ *   2026-12-25 - The bundles are held to lines per kB, not to a size that every new feature passes.
  *   2026-12-24 - aimeat-data holds the data model (50 kB, 90 kB without minifying), and aimeat-print
  *     1.1.0 makes QR codes.
  *   2026-12-20 - aimeat-datafile: served, found by a need, a CSV written and read back with a problem
@@ -213,11 +214,14 @@ await test('a served library is kept by the browser and re-read only when it cha
 // The bundles ship without spacing and with shortened syntax since 2026-12-19
 // (scripts/build-sdk-libs.ts). A bundle rebuilt without that is almost half again as large, and
 // nothing else would notice. The names are kept, so a console error still names the library function.
+// Lines per kB tell the two builds apart whatever the size: minified, a bundle has under one line per
+// ten kB; with its spacing it has over twenty lines per kB. A ceiling in kB went red when a library grew.
 await test('the served bundles ship without spacing, and keep their names', async () => {
-  for (const [lib, ceilingKb] of [['aimeat-atelier', 1150], ['aimeat-auth', 240], ['aimeat-data', 56]] as const) {
+  for (const lib of ['aimeat-atelier', 'aimeat-auth', 'aimeat-data']) {
     const src = await (await fetch(`${BASE}/v1/libs/${lib}.js`)).text();
     const kb = Math.round(Buffer.byteLength(src, 'utf8') / 1024);
-    assert(kb <= ceilingKb, `${lib} is ${kb} kB, over ${ceilingKb} kB: was it built without minifyWhitespace?`);
+    const lines = src.split('\n').length;
+    assert(kb > 20 && lines < kb, `${lib} has ${lines} lines in ${kb} kB: was it built without minifyWhitespace?`);
   }
   const data = await (await fetch(`${BASE}/v1/libs/aimeat-data.js`)).text();
   assert(/function \w{4,}\(/.test(data) && data.includes('authFetch'), 'the function names are kept in the bundle');

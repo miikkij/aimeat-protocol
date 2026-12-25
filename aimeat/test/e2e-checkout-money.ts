@@ -15,6 +15,7 @@
  *       is refused (services/quota/purchase-records.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=checkout-money
  * @version-history
+ *   v1.2.1 — 2026-12-25 — The refusal's details are read as the CLI gives them too (the CLI lane was red).
  *   v1.2.0 — 2026-12-25 — A line item that states the price the buyer read (security review portion 56).
  *   v1.1.0 — 2026-12-22 — A purchase of an account whose memory is full.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34).
@@ -160,7 +161,9 @@ await test('a price the buyer did not read is refused with both prices, on REST,
     assert(/2\.00 EUR/.test(over.body.error.message) && /6\.00 EUR/.test(over.body.error.message), `the words: ${over.body.error.message}`);
     const agent = await callTool(mcp, 'aimeat_checkout_open', { items: [read(TOOL_PRICE)] });
     assert(agent.isError && agent.text.startsWith('PRICE_CHANGED: '), `MCP: ${agent.text.slice(0, 300)}`);
-    assert(both(JSON.parse(agent.text.slice(agent.text.indexOf('\n') + 1)) as Body, 3 * TOOL_PRICE), `MCP names both: ${agent.text}`);
+    // The details follow the sentence: on a new line on MCP, after a space on the CLI lane.
+    const said = agent.text.indexOf('{');
+    assert(said > 0 && both(JSON.parse(agent.text.slice(said)) as Body, 3 * TOOL_PRICE), `MCP names both: ${agent.text}`);
     expectRefusal(await call(`/v1/commerce/checkout-sessions/${id}`, { token: buyer.token, method: 'PATCH', body: { items: [read(TOOL_PRICE), paidCall()] } }), 409, 'PRICE_CHANGED');
     const mine = await readBack(id);
     assert(mine.status === 'open' && mine.items.length === 1 && mine.total === TOOL_PRICE, `the open checkout is as it was: ${JSON.stringify(mine).slice(0, 300)}`);
