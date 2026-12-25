@@ -34,6 +34,9 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-25 — appendRows and restoreRowRevision plan what they replace from the rows read in the step
+ *     of the write, after its lock: of two writers of one row at the same moment, the content of the first
+ *     was replaced with no revision and the row could name the wrong first author (F-63d646ffbc, F-9b6bed5acf).
  *   2026-12-23 — A row that a member, an app or an extension writes, and a revision put back, is checked
  *     for content risks as a shared document and a comment are: only receivers, bookings and the refinery
  *     asked for it, so a workspace that holds marked writes held no row of a member (security review portion 41).
@@ -149,7 +152,7 @@ import {
   type RowSpace, type RowObjectType,
 } from './row-space.js';
 import {
-  planReplacements, lastWriterOf, revisionOf, revisionKeepDays, REVISIONS_PER_ROW, publicRevision, type RowRevisionView,
+  planReplacements, planRestore, lastWriterOf, revisionKeepDays, REVISIONS_PER_ROW, publicRevision, type RowRevisionView,
 } from './row-revisions.js';
 import { writeWithinQuota, enforceQuota } from './row-quota.js';
 export type { RowRevisionView } from './row-revisions.js';
@@ -585,10 +588,10 @@ export async function appendRows(
   // A row this call replaces keeps its content as a revision when its last writer is of another
   // family, and keeps its first author (row-revisions.ts, ruled 2026-10-22). 5 and 6: the quotas are
   // counted in the same step as the write of the rows and those revisions, so parallel batches
-  // cannot pass them together, and a refusal writes nothing (row-quota.ts, F-167076e0a1).
+  // cannot pass them together, and a refusal writes nothing (row-quota.ts, F-167076e0a1). The rows
+  // that are replaced are read in that step too, so a write that landed just before this one is kept.
   const replaced = new Set<string>();
-  const revisions = await planReplacements(storage, caller.identity, deduped, now, replaced);
-  await writeWithinQuota(deps, deduped, revisions);
+  const revisions = await writeWithinQuota(deps, deduped, existing => planReplacements(existing, caller.identity, deduped, now, replaced));
   const revisionsKept = revisions.map(v => v.rowId);
   // The data counts: rows of these sizes were shared into the organism (services/value/data-buffer.ts).
   for (const r of deduped) recordDataWrite({ ownerGaii: caller.identity, principal: caller.identity, kind: 'row', bytes: r.bytes });
@@ -845,13 +848,13 @@ export async function restoreRowRevision(
   // the schema changed is refused rather than put back past it (row-schema.ts).
   const schema = await lockedRowSchema(storage, organismId, wsId, space.namespace);
   if (schema) checkRowBodies(schema, space.name, [rev.body]);
-  const [current] = await storage.getWorkspaceRowsByIds(organismId, wsId, space.namespace, [rowId]);
   const now = new Date().toISOString();
+  // As the row is when none is stored; the write settles it against the stored one below.
   const record: WorkspaceRowRecord = {
-    id: current?.id ?? rev.id, organismId, wsId, namespace: space.namespace, rowId,
+    id: rev.id, organismId, wsId, namespace: space.namespace, rowId,
     ...columnsForBody(space, rev.body),
-    occurredAt: rev.occurredAt, createdAt: current?.createdAt ?? now, updatedAt: now,
-    createdBy: current?.createdBy ?? rev.createdBy, updatedBy: caller.identity,
+    occurredAt: rev.occurredAt, createdAt: now, updatedAt: now,
+    createdBy: rev.createdBy, updatedBy: caller.identity,
     body: rev.body, bytes: rev.bytes,
   };
   // Every refusal first (the revision, the schema, the quota), then the agent policy, so a restore
@@ -859,15 +862,16 @@ export async function restoreRowRevision(
   // same step as the write (row-quota.ts, F-167076e0a1).
   await enforceQuota(deps, organismId, wsId, [record]);
   await rowWriteHold(deps, caller, organismId, wsId, { space: space.namespace, rowId, revisionId }, `restore row ${rowId} in ${space.name} to an earlier revision`);
-  await writeWithinQuota(deps, [record], current ? [revisionOf(current, caller.identity, now)] : []);
+  // The content the restore replaces is the one stored at the write, read in that same step.
+  const revisionKept = (await writeWithinQuota(deps, [record], ([current]) => planRestore(current, caller.identity, record, now))).length > 0;
   markWrittenRows(deps, caller, { organismId, wsId, namespace: space.namespace }, [record]);
   await sweepRevisions(deps, organismId, wsId, space);
   emitChange('organisms', undefined);
   emitRowsAppended({
     nodeId: config.nodeId, organismId, wsId, space: space.name, namespace: space.namespace,
-    rowIds: [rowId], replacedRowIds: current ? [rowId] : [], createdBy: caller.identity,
+    rowIds: [rowId], replacedRowIds: revisionKept ? [rowId] : [], createdBy: caller.identity,
   });
-  return { rowId, restored: revisionId, revisionKept: !!current };
+  return { rowId, restored: revisionId, revisionKept };
 }
 
 export async function spaceStats(

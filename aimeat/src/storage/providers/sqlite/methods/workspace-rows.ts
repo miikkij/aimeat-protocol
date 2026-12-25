@@ -7,6 +7,8 @@
  * @structure workspaceRowMethods
  * @usage Object.assign(SqliteStorage.prototype, workspaceRowMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — appendWorkspaceRowsWithinQuota reads the rows it replaces in the transaction of the
+ *     write and plans the revisions from them (F-63d646ffbc, F-9b6bed5acf).
  *   2026-12-13 — appendWorkspaceRowsWithinQuota: the quota count and the write in one transaction (F-167076e0a1).
  *   2026-11-20 — aggregateWorkspaceRows (repos/workspace-row-aggregate.ts): an organism's own measure.
  *   v1.3.0 — 2026-11-11 — deleteWorkspaceRowsOf (the workspace delete route and the organism delete).
@@ -28,7 +30,9 @@ import * as repo from '../repos/workspace-rows.js';
 import * as revisionRepo from '../repos/workspace-row-revisions.js';
 import { aggregateRows } from '../repos/workspace-row-aggregate.js';
 import type { WorkspaceRowAggregateQuery, WorkspaceRowAggregate } from '../../../types/workspace-rows.js';
-import { rowQuotaRefusal, type WorkspaceRowLimits, type WorkspaceRowQuotaAnswer } from '../../../workspace-row-quota.js';
+import {
+  rowQuotaRefusal, type WorkspaceRowLimits, type WorkspaceRowQuotaAnswer, type WorkspaceRowReplacementPlan,
+} from '../../../workspace-row-quota.js';
 
 export const workspaceRowMethods = {
   async aggregateWorkspaceRows(this: SqliteStorage, query: WorkspaceRowAggregateQuery): Promise<WorkspaceRowAggregate[]> {
@@ -38,16 +42,19 @@ export const workspaceRowMethods = {
     return repo.appendWorkspaceRows(this.db, rows);
   },
   async appendWorkspaceRowsWithinQuota(
-    this: SqliteStorage, rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[], limits: WorkspaceRowLimits,
+    this: SqliteStorage, rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[] | WorkspaceRowReplacementPlan, limits: WorkspaceRowLimits,
   ): Promise<WorkspaceRowQuotaAnswer> {
     if (!rows.length) return { ok: true };
     const { organismId, wsId } = rows[0];
-    // One synchronous transaction: nothing else runs on this connection between the count and the write.
+    // One synchronous transaction: nothing else runs on this connection between the count, the read of
+    // the rows that are replaced, and the write.
     return this.db.transaction((): WorkspaceRowQuotaAnswer => {
       const refused = rowQuotaRefusal(
         repo.workspaceRowUsage(this.db, { organismId, wsId }), repo.workspaceRowUsage(this.db, { organismId }), rows, limits);
       if (refused) return refused;
-      revisionRepo.appendWorkspaceRowRevisions(this.db, revisions);
+      const kept = typeof revisions === 'function'
+        ? revisions(repo.getWorkspaceRowsByIds(this.db, organismId, wsId, rows[0].namespace, rows.map(r => r.rowId))) : revisions;
+      revisionRepo.appendWorkspaceRowRevisions(this.db, kept);
       repo.appendWorkspaceRows(this.db, rows);
       return { ok: true };
     })();

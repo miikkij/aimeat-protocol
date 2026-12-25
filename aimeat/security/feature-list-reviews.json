@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/app-join.ts"
       ],
-      "digest": "sha256:6b5cfdbc6182dc06f5d58b7b"
+      "digest": "sha256:5e68f008c468887898dbe9dc"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-25",
@@ -1009,11 +1009,11 @@
       "aimeat/src/services/workspace/share-input.ts": "704c313c49d49621",
       "aimeat/src/services/organism/approvals.ts": "1496e355ec83fe8d",
       "aimeat/src/tool-catalog/definitions/organism-approvals.ts": "5644a92e75ef5b49",
-      "aimeat/src/services/workspace-rows/row-quota.ts": "82a2c74bebc0d262",
-      "aimeat/src/services/workspace-rows/row-revisions.ts": "1a4b65426b012b66",
+      "aimeat/src/services/workspace-rows/row-quota.ts": "0d3840d573e39a53",
+      "aimeat/src/services/workspace-rows/row-revisions.ts": "d3124c97d7f603e1",
       "aimeat/src/services/workspace-rows/row-risk.ts": "2fb50cc84c36d2aa",
       "aimeat/src/services/workspace-rows/row-schema.ts": "c8a64f7c54e77b0d",
-      "aimeat/src/services/workspace-rows/row-service.ts": "eca6a7c77e8b9a10",
+      "aimeat/src/services/workspace-rows/row-service.ts": "3fe6878e537fb9f1",
       "aimeat/src/services/workspace-rows/row-space.ts": "bbcfc29e1cc0a741",
       "aimeat/src/services/knowledge/audience.ts": "8c94baddaa15ed72",
       "aimeat/src/services/knowledge/link-owner-keep.ts": "822037c470099c01",

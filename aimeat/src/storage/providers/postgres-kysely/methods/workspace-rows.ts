@@ -17,6 +17,10 @@
  *   deleteWorkspaceRowsOf (a deleted workspace's or organism's rows and revisions)
  * @usage Object.assign(PostgresKyselyStorage.prototype, workspaceRowMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — appendWorkspaceRowsWithinQuota reads the rows it replaces after its lock and plans the
+ *     revisions from them (F-63d646ffbc, F-9b6bed5acf). aggregateWorkspaceRows: an index column of more
+ *     than 308 characters is no number, and a sum or average of finite numbers never raises; one such
+ *     row made the whole measure fail (F-dacb94f481).
  *   2026-12-13 — appendWorkspaceRowsWithinQuota: the quota count and the write in one transaction,
  *     after an advisory lock on the organism (F-167076e0a1).
  *   2026-12-13 — pruneWorkspaceRowRevisions keeps the newest revision of each writer ("updatedBy") of a
@@ -44,7 +48,9 @@ import {
   WORKSPACE_ROW_FIELD, WORKSPACE_ROW_MEDIAN_CAP,
   type WorkspaceRowAggregateQuery, type WorkspaceRowAggregate,
 } from '../../../types/workspace-rows.js';
-import { rowQuotaRefusal, type WorkspaceRowLimits, type WorkspaceRowQuotaAnswer } from '../../../workspace-row-quota.js';
+import {
+  rowQuotaRefusal, type WorkspaceRowLimits, type WorkspaceRowQuotaAnswer, type WorkspaceRowReplacementPlan,
+} from '../../../workspace-row-quota.js';
 
 /** The SQL that reads a field as text: an index column by name, a body path by #>> and a parameter. */
 function fieldText(field: string) {
@@ -53,11 +59,16 @@ function fieldText(field: string) {
   return sql`("body" #>> ${field.split('.')}::text[])`;
 }
 
-/** The SQL that reads a field as a number, or NULL when it is not a number. */
+/**
+ * The SQL that reads a field as a number, or NULL when it is not a number. An index column is a text a
+ * writer chose, and the cast raises for the whole statement on a value outside double precision (22003):
+ * at most 308 characters of digits are always inside it, and a longer text is no number. A body number
+ * was a JavaScript number when it was written, so it is always inside.
+ */
 function fieldNumber(field: string) {
   if (!WORKSPACE_ROW_FIELD.test(field)) throw new Error(`INVALID_FIELD: ${field}`);
   if (/^k[123]$/.test(field)) {
-    return sql`CASE WHEN ${sql.ref(field)} ~ '^-?[0-9]+([.][0-9]+)?$' THEN ${sql.ref(field)}::double precision END`;
+    return sql`CASE WHEN length(${sql.ref(field)}) <= 308 AND ${sql.ref(field)} ~ '^-?[0-9]+([.][0-9]+)?$' THEN ${sql.ref(field)}::double precision END`;
   }
   const path = field.split('.');
   return sql`CASE WHEN jsonb_typeof("body" #> ${path}::text[]) = 'number' THEN ("body" #>> ${path}::text[])::double precision END`;
@@ -157,7 +168,7 @@ export const workspaceRowMethods = {
   },
 
   async appendWorkspaceRowsWithinQuota(
-    this: PostgresKyselyStorage, rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[], limits: WorkspaceRowLimits,
+    this: PostgresKyselyStorage, rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[] | WorkspaceRowReplacementPlan, limits: WorkspaceRowLimits,
   ): Promise<WorkspaceRowQuotaAnswer> {
     if (!rows.length) return { ok: true };
     const { organismId, wsId } = rows[0];
@@ -168,7 +179,10 @@ export const workspaceRowMethods = {
       const refused = rowQuotaRefusal(
         await this.workspaceRowUsage({ organismId, wsId }), await this.workspaceRowUsage({ organismId }), rows, limits);
       if (refused) return refused;
-      await this.appendWorkspaceRowRevisions(revisions);
+      // The rows this write replaces, read after the lock: the append before it is in them.
+      const kept = typeof revisions === 'function'
+        ? revisions(await this.getWorkspaceRowsByIds(organismId, wsId, rows[0].namespace, rows.map(r => r.rowId))) : revisions;
+      await this.appendWorkspaceRowRevisions(kept);
       // In statements of 500 rows: a workspace import writes a whole bundle in this one step, and one
       // statement of thousands of rows passes PostgreSQL's limit of bound parameters.
       for (let i = 0; i < rows.length; i += 500) await this.appendWorkspaceRows(rows.slice(i, i + 500));
@@ -299,7 +313,23 @@ export const workspaceRowMethods = {
         .sort((a, b) => String(a[0] ?? '').localeCompare(String(b[0] ?? '')))
         .map(([p, g]) => ({ period: p, value: medianOf(g.values.sort((x, y) => x - y)), rows: g.rows }));
     }
-    const fn = { sum: sql`SUM`, avg: sql`AVG`, min: sql`MIN`, max: sql`MAX` }[q.op];
+    if (q.op === 'sum' || q.op === 'avg') {
+      // SUM and AVG raise when the total (AVG: also its squares) passes double precision, which two body
+      // numbers near 1e308 do. The numbers past 1e290 are added scaled down by a power of two, so no
+      // addition can raise, and the total is put together here. Every other number is added as before.
+      const res = await sql<{ period: string | null; low: number | null; high: number | null; n: string; rows: string }>`
+        SELECT ${grouped ? sql`"period"` : sql`NULL::text`} AS "period", SUM("v") FILTER (WHERE abs("v") <= 1e290) AS "low",
+          SUM("v" / ${2 ** 100}::double precision) FILTER (WHERE abs("v") > 1e290) AS "high",
+          COUNT("v")::bigint AS "n", COUNT(*)::bigint AS "rows"
+        FROM (SELECT ${period} AS "period", ${num} AS "v" FROM "WorkspaceRow" WHERE ${where}) AS "numbers"
+        ${grouped ? sql`GROUP BY 1 ORDER BY 1` : sql``}`.execute(this.db);
+      return res.rows.map(r => {
+        const n = Number(r.n);
+        const total = Number(r.low ?? 0) + Number(r.high ?? 0) * 2 ** 100;
+        return { period: r.period ?? null, value: n === 0 ? null : q.op === 'avg' ? total / n : total, rows: Number(r.rows) };
+      });
+    }
+    const fn = { min: sql`MIN`, max: sql`MAX` }[q.op];
     const res = await sql<{ period: string | null; v: string | number | null; rows: string }>`
       SELECT ${period} AS "period", ${fn}(${num}) AS "v", COUNT(*)::bigint AS "rows" FROM "WorkspaceRow" WHERE ${where}
       ${grouped ? sql`GROUP BY 1 ORDER BY 1` : sql``}`.execute(this.db);

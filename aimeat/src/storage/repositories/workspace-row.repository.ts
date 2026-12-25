@@ -28,6 +28,8 @@
  *   - deleteWorkspaceRowsOf(org, ws?)         -- a deleted workspace's or organism's rows and revisions
  * @usage import type { WorkspaceRowRepository } from './repositories/workspace-row.repository.js';
  * @version-history
+ *   2026-12-25 — appendWorkspaceRowsWithinQuota takes a planning function in place of a finished list of
+ *     revisions, called with the rows as read in the write's own transaction (F-63d646ffbc, F-9b6bed5acf).
  *   2026-12-13 — appendWorkspaceRowsWithinQuota: the quota check and the write of an append as one
  *     step, so parallel batches cannot pass the quota together (F-167076e0a1).
  *   2026-12-13 — pruneWorkspaceRowRevisions keeps the newest revision of each writer of a row past the
@@ -51,7 +53,7 @@ import type {
   WorkspaceRowScope,
   WorkspaceRowRevision,
 } from '../interface.js';
-import type { WorkspaceRowLimits, WorkspaceRowQuotaAnswer } from '../workspace-row-quota.js';
+import type { WorkspaceRowLimits, WorkspaceRowQuotaAnswer, WorkspaceRowReplacementPlan } from '../workspace-row-quota.js';
 
 export interface WorkspaceRowRepository {
   /**
@@ -68,9 +70,13 @@ export interface WorkspaceRowRepository {
    * workspace) are written only when `rows` fits under both limits (storage/workspace-row-quota.ts).
    * Parallel appends to the same organism are serialised, so each reads what the one before left.
    * A refusal names the limit and the usage read, and writes nothing.
+   *
+   * A writer that may replace stored rows passes a planning function as `revisions`, with `rows` all of
+   * one namespace: it is called with the stored rows of the same rowIds, read in this same step, so a
+   * write that landed just before is seen (F-63d646ffbc). A list is for rows that replace nothing.
    */
   appendWorkspaceRowsWithinQuota(
-    rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[], limits: WorkspaceRowLimits,
+    rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[] | WorkspaceRowReplacementPlan, limits: WorkspaceRowLimits,
   ): Promise<WorkspaceRowQuotaAnswer>;
 
   getWorkspaceRow(

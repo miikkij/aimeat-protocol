@@ -22,9 +22,13 @@
  *   `eco:app#alice@node` are one family, because an owner's agents and apps act for the owner
  *   (ruling 3), and an app grant writes as the owner GHII anyway. An extension writes as
  *   `ext:<name>`, and that name is its family: a name belongs to one installer at a time on a node.
- * @structure writerFamily · settleReplacements · planReplacements · revisionKeepDays · REVISIONS_PER_ROW · RowRevisionView · publicRevision
+ * @structure writerFamily · settleReplacements · planReplacements · planRestore · revisionKeepDays · REVISIONS_PER_ROW · RowRevisionView · publicRevision
  * @usage const kept = await settleReplacements(storage, caller.identity, records, now);
  * @version-history
+ *   2026-12-25 — planReplacements is synchronous and takes the stored rows, which storage reads in the
+ *     step of the write: planned from an earlier read, a write that landed in between was replaced with
+ *     no revision and lost its first author (F-63d646ffbc, F-9b6bed5acf). settleReplacements reads them itself.
+ *     planRestore: the same step for a restore (row-service.ts restoreRowRevision).
  *   2026-12-13 — planReplacements: settleReplacements without the write, for appendRows, which writes
  *     the revisions with the rows inside the quota step (F-167076e0a1). settleReplacements unchanged.
  *   2026-12-13 — REVISIONS_PER_ROW names the writer's newest revision the cap keeps (F-58720ed061).
@@ -116,22 +120,23 @@ export function publicRevision(v: WorkspaceRowRevision): RowRevisionView {
 export async function settleReplacements(
   storage: Storage, writer: string, records: WorkspaceRowRecord[], at: string, replaced?: Set<string>,
 ): Promise<string[]> {
-  const revisions = await planReplacements(storage, writer, records, at, replaced);
+  if (!records.length) return [];
+  const { organismId, wsId, namespace } = records[0];
+  const existing = await storage.getWorkspaceRowsByIds(organismId, wsId, namespace, records.map(r => r.rowId));
+  const revisions = planReplacements(existing, writer, records, at, replaced);
   await storage.appendWorkspaceRowRevisions(revisions);
   return revisions.map(v => v.rowId);
 }
 
 /**
- * settleReplacements without the write: the revisions to keep, for a caller that writes them with
- * the rows in one step (row-quota.ts writeWithinQuota, F-167076e0a1). Mutates `records` the same way.
+ * settleReplacements without the read and the write: the revisions to keep of `existing`, the rows as
+ * storage read them in the step that writes `records` and these revisions (row-quota.ts writeWithinQuota,
+ * F-167076e0a1, F-63d646ffbc). Mutates `records` the same way.
  */
-export async function planReplacements(
-  storage: Storage, writer: string, records: WorkspaceRowRecord[], at: string, replaced?: Set<string>,
-): Promise<WorkspaceRowRevision[]> {
+export function planReplacements(
+  existing: WorkspaceRowRecord[], writer: string, records: WorkspaceRowRecord[], at: string, replaced?: Set<string>,
+): WorkspaceRowRevision[] {
   for (const r of records) r.updatedBy = writer;
-  if (!records.length) return [];
-  const { organismId, wsId, namespace } = records[0];
-  const existing = await storage.getWorkspaceRowsByIds(organismId, wsId, namespace, records.map(r => r.rowId));
   // The caller's set takes every row id that was there before this write, whoever wrote it: the
   // rows event says which of its rows are new, so a row sent twice starts no second workflow run.
   if (replaced) for (const o of existing) replaced.add(o.rowId);
@@ -146,4 +151,16 @@ export async function planReplacements(
     if (writerFamily(lastWriterOf(old)) !== family) revisions.push(revisionOf(old, writer, at));
   }
   return revisions;
+}
+
+/**
+ * The same for a restore: the content it replaces is kept whoever wrote it, and `record` takes the
+ * stored row's first author. The stored row keeps its own id and createdAt in the write (ON CONFLICT).
+ */
+export function planRestore(
+  current: WorkspaceRowRecord | undefined, writer: string, record: WorkspaceRowRecord, at: string,
+): WorkspaceRowRevision[] {
+  if (!current) return [];
+  record.createdBy = current.createdBy;
+  return [revisionOf(current, writer, at)];
 }

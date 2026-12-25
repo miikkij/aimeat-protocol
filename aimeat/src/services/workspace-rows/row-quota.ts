@@ -16,10 +16,13 @@
  * @structure enforceQuota · writeWithinQuota
  * @usage await writeWithinQuota(deps, rows, revisions);
  * @version-history
+ *   2026-12-25 — writeWithinQuota passes a planning function through to storage, which calls it with the
+ *     rows read in the step of the write (F-63d646ffbc, F-9b6bed5acf).
  *   v1.0.0 — 2026-12-13 — Initial: enforceQuota moved from row-service.ts; writeWithinQuota (F-167076e0a1).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, WorkspaceRowRecord, WorkspaceRowRevision, WorkspaceRowUsage } from '../../storage/interface.js';
+import type { WorkspaceRowReplacementPlan } from '../../storage/workspace-row-quota.js';
 import { WorkspaceRowError } from './row-space.js';
 
 interface QuotaDeps { storage: Storage; config: AimeatConfig }
@@ -58,14 +61,19 @@ export async function enforceQuota(
 /**
  * Write `rows` (all of one organism and workspace) and the `revisions` they keep, only when the rows
  * fit under both quotas, counted in the same step as the write. Throws QUOTA_EXCEEDED, having
- * written nothing, when they do not.
+ * written nothing, when they do not. A write that may replace stored rows passes a planning function,
+ * called with those rows as read in that same step, when the quotas have passed. Answers the revisions
+ * that were written.
  */
 export async function writeWithinQuota(
-  deps: QuotaDeps, rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[],
-): Promise<void> {
+  deps: QuotaDeps, rows: WorkspaceRowRecord[], revisions: WorkspaceRowRevision[] | WorkspaceRowReplacementPlan,
+): Promise<WorkspaceRowRevision[]> {
   const { storage, config } = deps;
-  const answer = await storage.appendWorkspaceRowsWithinQuota(rows, revisions, {
+  let kept = Array.isArray(revisions) ? revisions : [];
+  const plan = Array.isArray(revisions) ? revisions : (stored: WorkspaceRowRecord[]) => (kept = revisions(stored));
+  const answer = await storage.appendWorkspaceRowsWithinQuota(rows, plan, {
     maxRowsPerWorkspace: config.wsRowsMaxPerWorkspace, quotaBytes: config.wsRowsQuotaMb * 1024 * 1024,
   });
   if (!answer.ok) throw quotaRefusal(config, answer.scope, answer.usage);
+  return kept;
 }
