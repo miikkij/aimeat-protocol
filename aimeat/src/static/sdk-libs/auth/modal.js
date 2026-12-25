@@ -17,6 +17,8 @@
  *   v1.40.0 — 2026-12-25 — opts.federatedReturn opens the press of a sign-in from the person's home node
  *     that this browser did not start (modal-federated-return.js), and the emailed link's press is told
  *     who is signed in now; a refused link opens the form for a new one (security review portion 55).
+ *   v1.39.1 — 2026-12-25 — A refusal on the screen (a wrong password, a name that is too short) stays when
+ *     the dictionary arrives after it; the redraw wiped the words and the press looked unanswered.
  *   v1.39.0 — 2026-12-22 — opts.notice: a sentence that stays on every step of the dialog. The window an app
  *     signs in with says there that the code that asks is not the app's published version.
  *   v1.38.0 — 2026-12-22 — A screen reader reads the dialog's errors and progress lines (modal-speech.js),
@@ -276,6 +278,8 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     });
   }
 
+  /** What the sign-in form's error line said when it was drawn. */ var drawnReason = '';
+
   /** True when the person has left the two tabs for a step, or a button is waiting on a request. */
   function busyOrAway() {
     var body = document.getElementById('aimeat-modal-body'), away = !!body && body.style.display === 'none';
@@ -296,6 +300,18 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     modal.innerHTML = buildModalInner(i, lang, anim, tab);
     wireModal();
     if (opts.authError) showAuthErrorIn(i, opts.authError);
+    drawnReason = lineText('aimeat-error');
+  }
+
+  /** The words an error line shows now, '' when it is hidden or not in the drawing. */
+  function lineText(/** @type {string} */ id) {
+    var el = document.getElementById(id);
+    return el && el.style.display === 'block' ? el.textContent || '' : '';
+  }
+  /** True when a press was refused and its words stand on the form. The reason the dialog opened with
+   *  (opts.authError) is not one: every drawing shows it again. */
+  function refusalShown() {
+    return !!lineText('aimeat-reg-error') || lineText('aimeat-error') !== drawnReason;
   }
 
   document.body.appendChild(modal);
@@ -323,8 +339,9 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     // person back to the form while the request's answer opened the code step in the new, hidden copy:
     // a sign-up whose POST /v1/ghii answered 201 showed no code field (3 of 11 finished on 2026-10-05;
     // the dictionary fetch is uncached and can arrive seconds late). Once a step is open or a button is
-    // working, the new strings wait for the next redraw.
-    if (busyOrAway()) return;
+    // working, the new strings wait for the next redraw. So they do under a refusal: the new drawing
+    // has empty error lines, and the person saw a press with no answer.
+    if (busyOrAway() || refusalShown()) return;
     var vals = captureInputs();
     render(false);
     restoreInputs(vals);

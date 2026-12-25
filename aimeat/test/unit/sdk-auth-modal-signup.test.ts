@@ -12,6 +12,7 @@
  *   sign-ups finished.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-auth-modal-signup.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A refusal on the screen stays when the late dictionary arrives after it.
  *   v1.0.0 — 2026-10-05 — Initial. The four sign-up cases failed on the modal before the change; the
  *     dictionary-before-press case passes on both and holds the redraw the fix keeps.
  */
@@ -142,6 +143,46 @@ beforeEach(() => {
   calls = [];
   h.dict = null;
   h.auth = { loginWithPassword: vi.fn(async () => ({})), signInWithPasskey: vi.fn() };
+});
+
+describe('A refusal and the late dictionary', () => {
+  it('keeps the words of a wrong password when the dictionary arrives after the answer', async () => {
+    h.auth.loginWithPassword = vi.fn(async () => { throw apiError('AUTH_REQUIRED', 'Invalid username or password'); });
+    modalEl = null;
+    showLoginModal({ i18n: {} }, () => {});
+    $('aimeat-username').value = 'bob';
+    $('aimeat-password').value = 'not-the-password';
+    $('aimeat-go-btn').click();
+    await settle();
+    expect($('aimeat-error').textContent).toBe('That username or email and password do not match an account here.');
+
+    h.dict!.resolve({ signInOnlyBtn: 'Kirjaudu' });
+    await settle();
+    expect($('aimeat-error').textContent).toBe('That username or email and password do not match an account here.');
+    expect($('aimeat-error').style.display).toBe('block');
+  });
+
+  it('keeps the words of a refused new account the same way', async () => {
+    h.api = () => new Promise(() => {});
+    modalEl = null;
+    showLoginModal({ tab: 'register', i18n: {} }, () => {});
+    $('aimeat-reg-username').value = 'ab';
+    $('aimeat-reg-btn').click();
+    h.dict!.resolve({ createAccountBtn: 'Luo tili' });
+    await settle();
+    expect($('aimeat-reg-error').textContent).toBe('Username must be at least 3 characters');
+  });
+
+  it('still draws the reason a dialog opened with in the words of the dictionary', async () => {
+    modalEl = null;
+    showLoginModal({ authError: 'link_expired', i18n: {} }, () => {});
+    const first = $('aimeat-error');
+    expect(first.style.display).toBe('block');
+    h.dict!.resolve({ signInOnlyBtn: 'Kirjaudu' });
+    await settle();
+    expect($('aimeat-error')).not.toBe(first);
+    expect($('aimeat-error').style.display).toBe('block');
+  });
 });
 
 describe('Create account under the email gate', () => {
