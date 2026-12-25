@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Shared types + input-coercion helpers for the connect-call REST tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 -- inputError: an input a handler refuses itself answers INVALID_INPUT, as the node MCP does; it
+ *     answered a sentence with no code.
  *   2026-12-14 -- optionalString, optionalNumber, optionalBoolean, optionalRecord and optionalArray refuse
  *     a given value of the wrong type (INVALID_INPUT) instead of reading it as left out, as the node
  *     MCP tools' schemas do (CLI ↔ MCP parity run).
@@ -48,9 +50,14 @@ export function paging(input: JsonObject): { limit?: number; offset?: number } {
     return { limit: optionalNumber(input, 'limit'), offset: optionalNumber(input, 'offset') };
 }
 
+/** The caller's input does not fit the tool: the code every surface answers for it, and what to change. */
+export function inputError(message: string): Error {
+    return new Error(message.startsWith('INVALID_INPUT: ') ? message : `INVALID_INPUT: ${message}`);
+}
+
 export function requiredString(input: JsonObject, key: string): string {
     const value = input[key];
-    if (typeof value !== 'string' || value.trim() === '') throw new Error(`Missing required string field: ${key}`);
+    if (typeof value !== 'string' || value.trim() === '') throw inputError(`Missing required string field: ${key}`);
     return value;
 }
 
@@ -98,7 +105,7 @@ export function optionalBoolean(input: JsonObject, key: string): boolean | undef
 }
 
 export function requiredValue(input: JsonObject, key: string): unknown {
-    if (!(key in input)) throw new Error(`Missing required field: ${key}`);
+    if (!(key in input)) throw inputError(`Missing required field: ${key}`);
     return input[key];
 }
 
@@ -116,7 +123,7 @@ export function requiredRecord(input: JsonObject, key: string): JsonObject {
         const parsed = JSON.parse(value) as unknown;
         if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) return parsed as JsonObject;
     }
-    throw new Error(`Missing required object field: ${key}`);
+    throw inputError(`Missing required object field: ${key}`);
 }
 
 export function optionalArray(input: JsonObject, key: string): unknown[] | undefined {
@@ -129,7 +136,7 @@ export function optionalArray(input: JsonObject, key: string): unknown[] | undef
 export function requiredArray(input: JsonObject, key: string): unknown[] {
     const value = input[key];
     if (Array.isArray(value)) return value;
-    throw new Error(`Missing required array field: ${key}`);
+    throw inputError(`Missing required array field: ${key}`);
 }
 
 export function query(params: Record<string, string | number | boolean | undefined>): string {

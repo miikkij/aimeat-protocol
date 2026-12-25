@@ -9,6 +9,7 @@
  * @structure adminCliTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { adminCliTools } from './tool-call-defs-admin.js';
  * @version-history
+ *   2026-12-25 — aimeat_admin_statistics refuses a half-stated or malformed period, as the node MCP tool does.
  *   2026-12-24 — aimeat_admin_federation_join forwards name (tier home) and end (tier home_account).
  *   2026-12-24 — aimeat_admin_federation_support_set (PUT /v1/federation/peers/:nodeId/support; Jouni, 2026-12-24).
  *   2026-12-23 — aimeat_admin_app_errors_review (POST /v1/admin/app-errors/review with owner, app and until).
@@ -67,8 +68,9 @@
  *     aimeat_admin_cors_set (the two PUT cors routes, chosen by the `#` in `who`).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, requiredValue, optionalString, optionalNumber, optionalBoolean, optionalArray, query } from './tool-call-helpers.js';
+import { inputError, requiredString, requiredValue, optionalString, optionalNumber, optionalBoolean, optionalArray, query } from './tool-call-helpers.js';
 import { USAGE_REPORT_PARAMS } from '../models/tool-input-vocabulary.js';
+import { statsPeriodRefusal } from '../utils/stats-period.js';
 
 export const adminCliTools: ConnectCliToolDefinition[] = [
     {
@@ -252,11 +254,16 @@ export const adminCliTools: ConnectCliToolDefinition[] = [
     },
     {
         // THE THIRD SURFACE forwards both dates, and forwards them TOGETHER. The route uses them
-        // only as a pair, so dropping one here would answer the node's whole life under a period's
-        // label — the exact silence this file's wrapper exists to prevent.
+        // only as a pair and answers the node's whole life for one alone, so a half-stated period is
+        // refused here with the node MCP tool's own check.
         name: 'aimeat_admin_statistics',
-        handler: ({ client }, input) => client.get(
-            `/v1/stats${query({ from: optionalString(input, 'from'), to: optionalString(input, 'to') })}`),
+        handler: ({ client }, input) => {
+            const from = optionalString(input, 'from');
+            const to = optionalString(input, 'to');
+            const no = statsPeriodRefusal(from, to);
+            if (no) throw inputError(no);
+            return client.get(`/v1/stats${query({ from, to })}`);
+        },
     },
     {
         // THE THIRD SURFACE forwards `limit`; the route caps it and says when there were more records.

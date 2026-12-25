@@ -83,7 +83,7 @@
  *   v1.0.0 -- 2026-07-13 -- Extracted from tool-call.ts (max-file-lines)
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { query, requiredString, optionalString, optionalNumber, optionalBoolean, requiredArray, optionalArray, optionalRecord, PAGING_INPUT, paging } from './tool-call-helpers.js';
+import { inputError, query, requiredString, optionalString, optionalNumber, optionalBoolean, requiredArray, optionalArray, optionalRecord, PAGING_INPUT, paging } from './tool-call-helpers.js';
 import type { ApiResponse } from './api-client.js';
 import { defineAppIam } from '../services/iam/define-app-iam.js';
 import type { LevelDef } from '../services/iam/model.js';
@@ -144,15 +144,15 @@ export const appTools: ConnectCliToolDefinition[] = [
             const direction = requiredString(input, 'direction');
             if (direction === 'export') {
                 const ws = optionalString(input, 'ws');
-                if (!ws) throw new Error("direction='export' needs a ws.");
+                if (!ws) throw inputError("direction='export' needs a ws.");
                 return client.get(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/export${query({ ws, format: 'base64' })}`);
             }
             if (direction === 'import') {
                 const zip = optionalString(input, 'zip_base64');
-                if (!zip) throw new Error("direction='import' needs zip_base64.");
+                if (!zip) throw inputError("direction='import' needs zip_base64.");
                 return client.post(`/v1/organisms/${encodeURIComponent(orgId)}/workspace/import`, { zip_base64: zip });
             }
-            throw new Error("direction must be 'export' or 'import'.");
+            throw inputError("direction must be 'export' or 'import'.");
         },
     },
     {

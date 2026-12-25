@@ -23,7 +23,7 @@
  *     presigned), as the node MCP tool answers one; it refused the call.
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { query, requiredString, optionalString, optionalBoolean } from './tool-call-helpers.js';
+import { inputError, query, requiredString, optionalString, optionalBoolean } from './tool-call-helpers.js';
 
 /** The agent a link tool acts on: the same-owner agent named in agent_name, else the caller. The
  *  route checks that the name belongs to the caller's owner. */
@@ -100,10 +100,10 @@ export const skillTools: ConnectCliToolDefinition[] = [
                 if (user) return client.get(`/v1/skills/${encodeURIComponent(user[2])}${query({ scope: 'user', owner: user[1], ...files })}`);
                 const ws = ref.match(/^ws:([A-Za-z0-9-]+)\/([A-Za-z0-9-]+)\/([a-z0-9-]+(?:@\d+\.\d+\.\d+)?)$/);
                 if (ws) return client.get(`/v1/skills/${encodeURIComponent(ws[3])}${query({ scope: 'workspace', organism: ws[1], ws: ws[2], ...files })}`);
-                throw new Error(`Not a valid skill ref: ${ref}`);
+                throw inputError(`Not a valid skill ref: ${ref}`);
             }
             const name = optionalString(input, 'name');
-            if (!name) throw new Error('Provide ref or name');
+            if (!name) throw inputError('Provide ref or name');
             return client.get(`/v1/skills/${encodeURIComponent(name)}${query(files)}`);
         },
     },

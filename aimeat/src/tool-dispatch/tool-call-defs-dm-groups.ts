@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-10-21 — Initial (wish-ryhm-keskustelu-viestit-puolelle).
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { optionalArray, optionalBoolean, requiredString, withProvenanceFields } from './tool-call-helpers.js';
+import { inputError, optionalArray, optionalBoolean, requiredString, withProvenanceFields } from './tool-call-helpers.js';
 
 const groupPath = (input: Record<string, unknown>, tail = '') =>
   `/v1/messages/groups/${encodeURIComponent(requiredString(input, 'conversation_id'))}${tail}`;
@@ -29,7 +29,7 @@ export const dmGroupCliTools: ConnectCliToolDefinition[] = [
     name: 'aimeat_dm_group_create',
     handler: ({ client }, input) => {
       const members = optionalArray(input, 'members');
-      if (!members) throw new Error('Missing required array field: members');
+      if (!members) throw inputError('Missing required array field: members');
       const body: JsonObject = { members, subject: requiredString(input, 'subject'), body: requiredString(input, 'body') };
       return client.post('/v1/messages/groups', withProvenanceFields(withAsOwner(body, input), input));
     },
@@ -64,7 +64,7 @@ export const dmGroupCliTools: ConnectCliToolDefinition[] = [
     name: 'aimeat_dm_group_answer',
     handler: ({ client }, input) => {
       const accept = optionalBoolean(input, 'accept');
-      if (accept === undefined) throw new Error('Missing required boolean field: accept');
+      if (accept === undefined) throw inputError('Missing required boolean field: accept');
       return client.post(groupPath(input, '/invitation'), withAsOwner({ accept }, input));
     },
   },

@@ -8,6 +8,7 @@
  * @structure workflowTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { workflowTools } from './tool-call-defs-workflows.js';
  * @version-history
+ *   2026-12-25 -- aimeat_workflow_get's health names the tool that holds the metrics, as on the node MCP.
  *   2026-12-23 -- aimeat_workflow_publish forwards draft_version and draft_at, and aimeat_workflow_get answers a refused
  *     read with its code and reason; it answered an error with no text (security review portion 40, F-7bcc39bd37, F-37fd79ebfb).
  *   2026-12-09 -- aimeat_workflow_check and aimeat_workflow_health, proxies over GET /v1/workflows/:id/check and
@@ -47,7 +48,7 @@
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
 import type { ApiResponse } from './api-client.js';
-import { requiredString, optionalString, optionalArray, requiredRecord, optionalRecord, optionalNumber, optionalBoolean } from './tool-call-helpers.js';
+import { inputError, requiredString, optionalString, optionalArray, requiredRecord, optionalRecord, optionalNumber, optionalBoolean } from './tool-call-helpers.js';
 
 /** The workflow id as a path segment. */
 const wfId = (input: JsonObject): string => encodeURIComponent(requiredString(input, 'id'));
@@ -55,7 +56,7 @@ const wfId = (input: JsonObject): string => encodeURIComponent(requiredString(in
 /** A required whole number, refused by name when it is missing. */
 function requiredNumber(input: JsonObject, key: string): number {
     const n = optionalNumber(input, key);
-    if (n === undefined) throw new Error(`Missing required number field: ${key}`);
+    if (n === undefined) throw inputError(`Missing required number field: ${key}`);
     return n;
 }
 
@@ -143,7 +144,7 @@ export const workflowTools: ConnectCliToolDefinition[] = [
             return { ok: def.ok, data: {
                 definition: def.data ?? def, ...(typeof version === 'number' ? { version } : {}),
                 blueprint: bp.ok === false ? null : (bp.data ?? null), recentRuns,
-                health: health.ok === false ? null : (health.data ?? null),
+                health: health.ok === false || !health.data ? null : { ...(health.data as object), metrics_in: 'aimeat_workflow_health' },
             } } as ApiResponse;
         },
     },

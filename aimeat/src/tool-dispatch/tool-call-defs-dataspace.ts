@@ -9,7 +9,7 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D8.3).
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { requiredString, optionalString } from './tool-call-helpers.js';
+import { inputError, requiredString, optionalString } from './tool-call-helpers.js';
 
 export const dataspaceCliTools: ConnectCliToolDefinition[] = [
     {
@@ -36,7 +36,7 @@ export const dataspaceCliTools: ConnectCliToolDefinition[] = [
                     const reason = optionalString(input, 'reason');
                     return client.post(`${path}/decline`, reason !== undefined ? { reason } : {});
                 }
-                default: throw new Error('action is one of list, get, approve, decline, settings');
+                default: throw inputError('action is one of list, get, approve, decline, settings');
             }
         },
     },

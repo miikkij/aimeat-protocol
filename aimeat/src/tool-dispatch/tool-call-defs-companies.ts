@@ -34,7 +34,7 @@
  *   v1.0.0 — 2026-10-12 — Moved from the connector MCP modules (wish: every MCP tool on aimeat connect serve).
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { query, requiredString, optionalString, optionalNumber, optionalBoolean, withProvenanceFields } from './tool-call-helpers.js';
+import { inputError, query, requiredString, optionalString, optionalNumber, optionalBoolean, withProvenanceFields } from './tool-call-helpers.js';
 
 /** Wire name → the record field the GET returns, for the merge in aimeat_company_update. */
 const RECORD_FIELD: Record<string, string> = {
@@ -116,7 +116,7 @@ export const companyCliTools: ConnectCliToolDefinition[] = [
                     case 'signatories_show':
                     case 'signatories_hide': return client.put(`/v1/companies/${id}/signatories/visibility`, { shown: input.action === 'signatories_show' });
                     case 'statement': return client.post(`/v1/companies/${id}/statement`, input.include_signatories === true ? { include_signatories: true } : {});
-                    default: throw new Error('action is verify, signatories_propose, signatories_discard, signatories_show, signatories_hide or statement.');
+                    default: throw inputError('action is verify, signatories_propose, signatories_discard, signatories_show, signatories_hide or statement.');
                 }
             };
             const fieldsSent = input.name !== undefined || Object.keys(sentFields(input)).length > 0;

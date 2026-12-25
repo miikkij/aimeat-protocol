@@ -17,7 +17,7 @@
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 #5, wish-peppol-verkkolasku-chatista).
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalNumber, optionalBoolean, query } from './tool-call-helpers.js';
+import { inputError, requiredString, optionalString, optionalNumber, optionalBoolean, query } from './tool-call-helpers.js';
 import { FINANCE_INVOICE_ACTION_NAMES, FINANCE_REPORT_NAMES, FINANCE_VOUCHER_ACTION_NAMES } from '../tool-catalog/definitions/finance.js';
 
 /** The draft body POST and PATCH /v1/finance/invoices take: only the fields the caller sent. */
@@ -91,7 +91,7 @@ export const financeCliTools: ConnectCliToolDefinition[] = [
                     case 'delete': return client.delete(`/v1/finance/quotes/${id()}`);
                     case 'send': return client.post(`/v1/finance/quotes/${id()}/send`, shownDraft(input));
                     case 'deliver': return client.post(`/v1/finance/quotes/${id()}/mail`, {});
-                    default: throw new Error(`With kind "quote", action is one of list, get, draft, update, delete, send, deliver, to_invoice.`);
+                    default: throw inputError(`With kind "quote", action is one of list, get, draft, update, delete, send, deliver, to_invoice.`);
                 }
             }
             switch (action) {
@@ -122,7 +122,7 @@ export const financeCliTools: ConnectCliToolDefinition[] = [
                     return client.post(`/v1/finance/invoices/${id()}/mark-paid`, paidAt ? { paid_at: paidAt } : {});
                 }
                 case 'credit_note': return client.post(`/v1/finance/invoices/${id()}/credit-note`, {});
-                default: throw new Error(`action is one of ${FINANCE_INVOICE_ACTION_NAMES.join(', ')}.`);
+                default: throw inputError(`action is one of ${FINANCE_INVOICE_ACTION_NAMES.join(', ')}.`);
             }
         },
     },
@@ -145,7 +145,7 @@ export const financeCliTools: ConnectCliToolDefinition[] = [
                 })}`);
                 case 'voucher': return client.get(`/v1/finance/vouchers/${encodeURIComponent(requiredString(input, 'id'))}${query({ owner })}`);
                 case 'vat_codes': return client.get(`/v1/finance/vat-codes${query({ date: optionalString(input, 'date') })}`);
-                default: throw new Error(`report is one of ${FINANCE_REPORT_NAMES.join(', ')}.`);
+                default: throw inputError(`report is one of ${FINANCE_REPORT_NAMES.join(', ')}.`);
             }
         },
     },
@@ -158,7 +158,7 @@ export const financeCliTools: ConnectCliToolDefinition[] = [
                 case 'book': return client.post('/v1/finance/vouchers', voucherBody(input));
                 case 'attach': return client.post(`/v1/finance/vouchers/${encodeURIComponent(requiredString(input, 'id'))}/attachments`, { keys: input.files });
                 case 'reverse': return client.post(`/v1/finance/vouchers/${encodeURIComponent(requiredString(input, 'id'))}/reverse`, { reason: requiredString(input, 'reason') });
-                default: throw new Error(`action is one of ${FINANCE_VOUCHER_ACTION_NAMES.join(', ')}.`);
+                default: throw inputError(`action is one of ${FINANCE_VOUCHER_ACTION_NAMES.join(', ')}.`);
             }
         },
     },

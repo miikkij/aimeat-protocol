@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvmr4i2wdk0p, D1.5).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, optionalNumber, optionalRecord, query } from './tool-call-helpers.js';
+import { inputError, requiredString, optionalString, optionalBoolean, optionalNumber, optionalRecord, query } from './tool-call-helpers.js';
 
 const BASE = '/v1/compliance/agreements';
 
@@ -47,7 +47,7 @@ export const complianceAgreementCliTools: ConnectCliToolDefinition[] = [
         case 'end': { const choice = optionalString(input, 'choice'); return client.post(`${at()}/end`, { ...(choice ? { choice } : {}), ...(reason ? { reason } : {}) }); }
         case 'deletion_done': { const note = optionalString(input, 'note'); return client.post(`${at()}/deletion-done`, note ? { note } : {}); }
         case 'breach_notice': return client.post(`${BASE}/breach-notice`, body);
-        default: throw new Error(`action is one of list, mine, get, gaps, document, create, update, new_version, send, notice, object, signed_copy, confirm, end, deletion_done, breach_notice.`);
+        default: throw inputError(`action is one of list, mine, get, gaps, document, create, update, new_version, send, notice, object, signed_copy, confirm, end, deletion_done, breach_notice.`);
       }
     },
   },

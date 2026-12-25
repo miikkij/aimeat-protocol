@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 -- aimeat_message_history answers a page oldest first, as its description says.
  *   2026-12-25 -- aimeat_operator_agent_configure forwards purchase_limit (security review, item E2.4).
  *   2026-12-25 -- aimeat_task_start and aimeat_agent_task_start_set move to tool-call-defs-agent-standing.ts,
  *     where they take their new parameters (security review, items E1.4 and E1.5; max-file-lines).
@@ -102,7 +103,7 @@ import { agentCrewCliTools } from './tool-call-defs-agent-crew.js';
 import { agentStandingCliTools } from './tool-call-defs-agent-standing.js';
 import { agentV2CliTools } from './tool-call-defs-agent-v2.js';
 import { agentProposeCliTools } from './tool-call-defs-agent-propose.js';
-import { query, optionalString, requiredString, optionalArray, requiredArray, optionalRecord, optionalNumber, optionalBoolean, taskTodoPayload, withProvenanceFields } from './tool-call-helpers.js';
+import { inputError, query, optionalString, requiredString, optionalArray, requiredArray, optionalRecord, optionalNumber, optionalBoolean, taskTodoPayload, withProvenanceFields } from './tool-call-helpers.js';
 import { organizePatchBody } from './tool-call-helpers-organize.js';
 import { handbookTierPath } from './handbook-path.js';
 
@@ -272,7 +273,7 @@ export const agentTools: ConnectCliToolDefinition[] = [
         },
         handler: ({ client }, input) => {
             const target = optionalString(input, 'target_agent_name');
-            if (!target) throw new Error('target_agent_name is required');
+            if (!target) throw inputError('target_agent_name is required');
             return client.patch(`/v1/agents/${encodeURIComponent(target)}/tags`, {
                 tags: optionalArray(input, 'tags') ?? [],
             });
@@ -382,7 +383,7 @@ export const agentTools: ConnectCliToolDefinition[] = [
         },
         handler: ({ client }, input) => {
             const target = optionalString(input, 'target_agent_name');
-            if (!target) throw new Error('target_agent_name is required');
+            if (!target) throw inputError('target_agent_name is required');
             return client.patch(`/v1/agents/${encodeURIComponent(target)}/console-url`, {
                 console_url: optionalString(input, 'console_url') ?? '',
             });
@@ -422,7 +423,7 @@ export const agentTools: ConnectCliToolDefinition[] = [
         },
         handler: ({ client, agentPath }, input) => {
             const content = optionalString(input, 'content') ?? optionalString(input, 'body');
-            if (!content) throw new Error('Missing required field: content');
+            if (!content) throw inputError('Missing required field: content');
             return client.post(`/v1/agents/${agentPath}/messages`, withProvenanceFields({
                 content,
                 direction: 'outbound',
@@ -499,7 +500,7 @@ export const agentTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_dm_ask',
         handler: ({ client }, input) => {
             const questions = optionalArray(input, 'questions');
-            if (!questions) throw new Error('Missing required array field: questions');
+            if (!questions) throw inputError('Missing required array field: questions');
             const submitLabel = optionalString(input, 'submit_label');
             const body: JsonObject = {
                 to: requiredString(input, 'to'),
@@ -782,10 +783,16 @@ export const agentTools: ConnectCliToolDefinition[] = [
             page: { type: 'number', description: 'Page number (default 1).' },
             per_page: { type: 'number', description: 'Messages per page (default 20, max 100).' },
         },
-        handler: ({ client, agentPath }, input) => client.get(`/v1/agents/${agentPath}/messages${query({
-            thread_id: optionalString(input, 'thread_id'), page: optionalNumber(input, 'page'), per_page: optionalNumber(input, 'per_page'),
-            direction: optionalString(input, 'direction'),
-        })}`),
+        handler: async ({ client, agentPath }, input) => {
+            const r = await client.get(`/v1/agents/${agentPath}/messages${query({
+                thread_id: optionalString(input, 'thread_id'), page: optionalNumber(input, 'page'), per_page: optionalNumber(input, 'per_page'),
+                direction: optionalString(input, 'direction'),
+            })}`);
+            // The route answers the newest first; this tool promises the order the conversation was in.
+            const data = r.data as { messages?: Array<{ createdAt?: string }> } | undefined;
+            if (r.ok === false || !Array.isArray(data?.messages)) return r;
+            return { ...r, data: { ...data, messages: [...data.messages].sort((a, b) => Date.parse(a.createdAt ?? '') - Date.parse(b.createdAt ?? '')) } };
+        },
     },
     {
         // Send a federated DM AS THE OWNER (consented delegation) through POST /v1/messages/as-owner, the

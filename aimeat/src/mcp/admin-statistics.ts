@@ -26,6 +26,7 @@
  * @structure registerAdminStatisticsTools(mcp, storage, config, getAgentGaii, scopes) — three reads.
  * @usage registerAdminStatisticsTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-25 — The check of the period moved to utils/stats-period.ts, which the CLI dispatch asks too.
  *   2026-12-23 — aimeat_admin_usage with an owner writes the operator's audit row, as the route does
  *     (security review portion 45, F-1639105c76).
  *   2026-12-23 — aimeat_admin_app_errors_review: the operator's agent marks an app's errors as looked at (services/app/error-review.ts).
@@ -55,14 +56,13 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { readUsageSummary } from '../services/usage/usage-summary.js';
 import { USAGE_REPORT_PARAMS } from '../models/tool-input-vocabulary.js';
 import { toolError } from './tool-error.js';
+import { statsPeriodRefusal } from '../utils/stats-period.js';
 import { NODE_LIMIT, nodeAppErrorsOverview } from '../services/app/error-overview.js';
 
 import { reviewAppErrors } from '../services/app/error-review.js';
 
 const text = (payload: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(payload) }] });
 const refuse = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
-
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export function registerAdminStatisticsTools(
   mcp: McpServer,
@@ -84,18 +84,8 @@ export function registerAdminStatisticsTools(
       const stats = getStats();
       if (!stats) return refuse('The counters are not running on this node yet.');
 
-      // A malformed date would be compared as a string against the day keys and silently match
-      // nothing, which reads back as "the period was quiet" rather than as a mistake.
-      for (const [label, value] of [['from', from], ['to', to]] as const) {
-        if (value !== undefined && !ISO_DAY.test(value)) {
-          return refuse(`\`${label}\` must be a day as YYYY-MM-DD; got "${value}".`);
-        }
-      }
-      // Both or neither, and say which happened rather than quietly answering the other question.
-      if ((from === undefined) !== (to === undefined)) {
-        return refuse('Give both `from` and `to` for a period, or neither for the whole life of this node. One alone would answer a different question than the one asked.');
-      }
-      if (from && to && from > to) return refuse(`\`from\` (${from}) is after \`to\` (${to}).`);
+      const no = statsPeriodRefusal(from, to);
+      if (no) return refuse(no);
 
       const range = from && to ? { from, to } : undefined;
       return text(await buildStatsSnapshot(config, storage, stats, range));
@@ -138,15 +128,8 @@ export function registerAdminStatisticsTools(
         return result.ok ? text(result.data) : toolError(result.code, result.message);
       }
 
-      for (const [label, value] of [['from', from], ['to', to]] as const) {
-        if (value !== undefined && !ISO_DAY.test(value)) {
-          return refuse(`\`${label}\` must be a day as YYYY-MM-DD; got "${value}".`);
-        }
-      }
-      if ((from === undefined) !== (to === undefined)) {
-        return refuse('Give both `from` and `to` for a period, or neither for the trailing thirty days.');
-      }
-      if (from && to && from > to) return refuse(`\`from\` (${from}) is after \`to\` (${to}).`);
+      const no = statsPeriodRefusal(from, to, 'the trailing thirty days.');
+      if (no) return refuse(no);
 
       return text(await buildUsagePage(config, storage, {
         ...(from && to ? { from, to } : {}),

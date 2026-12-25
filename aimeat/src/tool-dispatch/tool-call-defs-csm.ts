@@ -14,7 +14,7 @@
  *   v1.0.0 — 2026-11-07 — Initial (CSM owner prefix, visibility, versions, csm:write, draft; Jouni, 2026-11-07).
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { requiredString, query } from './tool-call-helpers.js';
+import { inputError, requiredString, query } from './tool-call-helpers.js';
 import { checkCsmInput } from '../tool-catalog/definitions/csm.js';
 
 /** The fields of input that go into the body under their own names, when present. */
@@ -49,7 +49,7 @@ export const csmCliTools: ConnectCliToolDefinition[] = [
                 case 'lock_get': return client.get(lockPath());
                 case 'lock_set': return client.put(lockPath(), pick(input, ['schema', 'apply_to', 'schema_mode', 'semantic_context']));
                 case 'lock_remove': return client.delete(`${lockPath()}${query({ apply_to: typeof input.apply_to === 'string' ? input.apply_to : undefined })}`);
-                default: throw new Error('action is one of list, get, versions, templates, from_sample, create, update, set_visibility, delete, lock_get, lock_set, lock_remove');
+                default: throw inputError('action is one of list, get, versions, templates, from_sample, create, update, set_visibility, delete, lock_get, lock_set, lock_remove');
             }
         },
     },

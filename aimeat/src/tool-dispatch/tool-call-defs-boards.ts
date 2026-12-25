@@ -24,7 +24,7 @@
  *     that had been sitting apart from the rest (board_read, board_post) join them here.
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { query, requiredString, optionalString, optionalNumber, optionalBoolean, optionalArray, optionalRecord, requiredRecord, withProvenanceFields } from './tool-call-helpers.js';
+import { inputError, query, requiredString, optionalString, optionalNumber, optionalBoolean, optionalArray, optionalRecord, requiredRecord, withProvenanceFields } from './tool-call-helpers.js';
 import { isOneBoardChange, ONE_BOARD_CHANGE } from '../tool-catalog/definitions/boards.js';
 
 export const boardTools: ConnectCliToolDefinition[] = [
@@ -81,7 +81,7 @@ export const boardTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_board_rules_set',
         handler: ({ client }, input) => {
             const board = `/v1/boards/${encodeURIComponent(requiredString(input, 'board_id'))}`;
-            if (!isOneBoardChange(input)) throw new Error(ONE_BOARD_CHANGE);
+            if (!isOneBoardChange(input)) throw inputError(ONE_BOARD_CHANGE);
             const postId = optionalString(input, 'remove_post_id');
             if (postId) return client.delete(`${board}/posts/${encodeURIComponent(postId)}`);
             const visibility = optionalString(input, 'visibility');

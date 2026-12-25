@@ -14,7 +14,7 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D2, D3.4).
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { requiredString, optionalString } from './tool-call-helpers.js';
+import { inputError, requiredString, optionalString } from './tool-call-helpers.js';
 
 const SHARE_FIELDS = ['name', 'recipient', 'package', 'purpose', 'days', 'expires', 'kind', 'display_name', 'contact', 'pinned_version', 'allow_url_key', 'terms_required', 'new_key', 'email', 'locale'] as const;
 const LINK_FIELDS = ['share', 'email', 'locale'] as const;
@@ -49,7 +49,7 @@ export const partyCliTools: ConnectCliToolDefinition[] = [
                 case 'key_delete': return client.delete(`${path}/keys/${encodeURIComponent(requiredString(input, 'key_id'))}`);
                 case 'reads': return client.get(`${path}/reads`);
                 case 'send_link': return client.post(`${path}/invite`, pick(LINK_FIELDS));
-                default: throw new Error('action is one of share, send_link, create, list, get, update, stop, resume, delete, key_create, key_delete, reads');
+                default: throw inputError('action is one of share, send_link, create, list, get, update, stop, resume, delete, key_create, key_delete, reads');
             }
         },
     },

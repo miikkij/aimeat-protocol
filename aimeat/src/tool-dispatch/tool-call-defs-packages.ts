@@ -66,7 +66,7 @@
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
 import { PACKAGE_CONFIG_PARAM, GRANT_APPS_PARAM, DEPENDENCY_INSTANCES_PARAM } from '../tool-catalog/definitions/packages.js';
 import {
-    query, requiredString, optionalString, optionalBoolean, optionalArray, optionalRecord, requiredArray,
+    inputError, query, requiredString, optionalString, optionalBoolean, optionalArray, optionalRecord, requiredArray,
 } from './tool-call-helpers.js';
 
 export const packageTools: ConnectCliToolDefinition[] = [
@@ -343,11 +343,11 @@ export const packageTools: ConnectCliToolDefinition[] = [
             const dryRun = optionalBoolean(input, 'dry_run');
             if (setId !== undefined) {
                 if (optionalBoolean(input, 'clear_examples') === true && remove !== true) return client.post(`/v1/set-installs/${encodeURIComponent(setId)}/clear-examples`, {});
-                if (remove !== true) throw new Error('With set_id, pass clear_examples: true or remove: true (run a removal with dry_run: true first).');
+                if (remove !== true) throw inputError('With set_id, pass clear_examples: true or remove: true (run a removal with dry_run: true first).');
                 return client.delete(`/v1/set-installs/${encodeURIComponent(setId)}${query({ dry_run: dryRun === true ? 'true' : undefined })}`);
             }
             if (remove === true) {
-                if (dryRun === true) throw new Error('dry_run is for a set install (set_id).');
+                if (dryRun === true) throw inputError('dry_run is for a set install (set_id).');
                 return client.delete(`/v1/instances/${encodeURIComponent(requiredString(input, 'instance_id'))}?removeComponents=true`);
             }
             const body: JsonObject = {};

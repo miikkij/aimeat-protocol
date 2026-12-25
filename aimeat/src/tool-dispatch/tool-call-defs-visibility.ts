@@ -15,7 +15,7 @@
  *   v1.0.0 -- 2026-10-08 -- Initial, for AI visibility (layer A).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { optionalNumber, optionalBoolean, requiredValue } from './tool-call-helpers.js';
+import { inputError, optionalNumber, optionalBoolean, requiredValue } from './tool-call-helpers.js';
 
 export const visibilityCliTools: ConnectCliToolDefinition[] = [
   {
@@ -47,14 +47,14 @@ export const visibilityCliTools: ConnectCliToolDefinition[] = [
       for (const key of ['enabled', 'answer_test']) {
         if (!(key in input)) continue;
         const value = optionalBoolean(input, key);
-        if (value === undefined) throw new Error(`${key} must be true or false`);
+        if (value === undefined) throw inputError(`${key} must be true or false`);
         body[key] = value;
       }
       for (const key of ['clarity_project_id', 'ga4_measurement_id', 'answer_test_company']) {
         if (key in input) body[key] = input[key] === null ? null : String(requiredValue(input, key));
       }
       const run = 'answer_test_run' in input ? optionalBoolean(input, 'answer_test_run') : false;
-      if (run === undefined) throw new Error('answer_test_run must be true or false');
+      if (run === undefined) throw inputError('answer_test_run must be true or false');
       // → POST /v1/visibility/answer-test/run, after the settings when both are given.
       if (run && Object.keys(body).length === 0) return client.post('/v1/visibility/answer-test/run', {});
       const settings = await client.put('/v1/visibility/settings', body);
@@ -81,7 +81,7 @@ export const visibilityCliTools: ConnectCliToolDefinition[] = [
       const body: Record<string, unknown> = {};
       if ('enabled' in input) {
         const enabled = optionalBoolean(input, 'enabled');
-        if (enabled === undefined) throw new Error('enabled must be true or false');
+        if (enabled === undefined) throw inputError('enabled must be true or false');
         body.enabled = enabled;
       }
       for (const key of ['brand', 'return_policy_label', 'store_url', 'stripe_profile_id', 'country']) {
@@ -91,7 +91,7 @@ export const visibilityCliTools: ConnectCliToolDefinition[] = [
       if ('feeds' in input) body.feeds = requiredValue(input, 'feeds');
       if ('product_links' in input) body.product_links = requiredValue(input, 'product_links');
       const sync = 'stripe_sync' in input ? String(requiredValue(input, 'stripe_sync')) : null;
-      if (sync !== null && sync !== 'send' && sync !== 'check') throw new Error('stripe_sync must be "send" or "check"');
+      if (sync !== null && sync !== 'send' && sync !== 'check') throw inputError('stripe_sync must be "send" or "check"');
       if (Object.keys(body).length) {
         const put = await client.put('/v1/visibility/feed', body);
         if (!sync) return put;
@@ -132,7 +132,7 @@ export const visibilityCliTools: ConnectCliToolDefinition[] = [
       for (const key of ['app_enabled', 'fixer']) {
         if (!(key in input)) continue;
         const v = optionalBoolean(input, key);
-        if (v === undefined) throw new Error(`${key} must be true or false`);
+        if (v === undefined) throw inputError(`${key} must be true or false`);
         body[key] = v;
       }
       return client.put('/v1/visibility/behaviour/settings', body);

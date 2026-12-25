@@ -27,7 +27,7 @@
  *     /v1/compliance/catalog, /draft, /gaps and /docs/<kind> with the scope (plan doc-mvlftkh9zmc9, C7.1).
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { query, requiredString, optionalString, optionalNumber, optionalBoolean, optionalRecord, requiredRecord } from './tool-call-helpers.js';
+import { inputError, query, requiredString, optionalString, optionalNumber, optionalBoolean, optionalRecord, requiredRecord } from './tool-call-helpers.js';
 import { COMPLIANCE_DOC_KINDS } from '../tool-catalog/definitions/compliance.js';
 
 /**
@@ -41,7 +41,7 @@ function compliancePart(input: JsonObject, allowDraft = false): 'draft' | 'useca
     const part = requiredString(input, 'part');
     const allowed = allowDraft ? ['draft', 'usecases', 'questionnaire'] : ['usecases', 'questionnaire'];
     if (!allowed.includes(part)) {
-        throw new Error(`part has to be one of ${allowed.map(a => `"${a}"`).join(', ')}, not "${part}"`);
+        throw inputError(`part has to be one of ${allowed.map(a => `"${a}"`).join(', ')}, not "${part}"`);
     }
     return part as 'draft' | 'usecases' | 'questionnaire';
 }
@@ -89,7 +89,7 @@ export const complianceCliTools: ConnectCliToolDefinition[] = [
                 }
                 if (exp === 'cancel') return client.delete(`${base}/current`);
                 if (exp === 'status') return client.get(`${base}/current`);
-                throw new Error('approvals_export is start, status or cancel.');
+                throw inputError('approvals_export is start, status or cancel.');
             }
             const scope = optionalString(input, 'scope');
             const path = scope === 'node' ? '/v1/admin/compliance/report' : '/v1/compliance/report/mine';
@@ -132,7 +132,7 @@ export const complianceCliTools: ConnectCliToolDefinition[] = [
                 const itemId = optionalString(input, 'item_id');
                 const set = optionalRecord(input, 'set');
                 if (itemId !== undefined || set !== undefined) {
-                    if (!itemId) throw new Error('item_id names the entry that set changes');
+                    if (!itemId) throw inputError('item_id names the entry that set changes');
                     return client.patch(`/v1/compliance/docs/${kind}/${encodeURIComponent(itemId)}${q}`, { set: set ?? {} });
                 }
                 return client.put(`/v1/compliance/docs/${kind}${q}`, requiredRecord(input, 'value'));
@@ -141,8 +141,8 @@ export const complianceCliTools: ConnectCliToolDefinition[] = [
             const ucItem = optionalString(input, 'item_id');
             const ucSet = optionalRecord(input, 'set');
             if (ucItem !== undefined || ucSet !== undefined) {
-                if (!ucItem) throw new Error('item_id names the use case that set changes');
-                if (compliancePart(input) !== 'usecases') throw new Error('item_id with set changes one use case (part "usecases"); the question set is written whole with value');
+                if (!ucItem) throw inputError('item_id names the use case that set changes');
+                if (compliancePart(input) !== 'usecases') throw inputError('item_id with set changes one use case (part "usecases"); the question set is written whole with value');
                 return client.patch(
                     `/v1/admin/compliance/usecases/${encodeURIComponent(ucItem)}${optionalBoolean(input, 'dry_run') ? '?dry_run=true' : ''}`,
                     { set: ucSet ?? {} },

@@ -19,7 +19,7 @@
  *   v1.0.0 — 2026-10-12 — Moved from the connector MCP module (wish: every MCP tool on aimeat connect serve).
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, withProvenanceFields } from './tool-call-helpers.js';
+import { inputError, requiredString, optionalString, withProvenanceFields } from './tool-call-helpers.js';
 
 export const exchangeRunCliTools: ConnectCliToolDefinition[] = [
     {
@@ -84,7 +84,7 @@ export const exchangeRunCliTools: ConnectCliToolDefinition[] = [
             if (decision === 'accept') return client.post(`/v1/exchange/proposals/${id}/accept`, {});
             if (decision === 'decline') return client.post(`/v1/exchange/proposals/${id}/decline`, {});
             if (decision === 'withdraw') return client.post(`/v1/exchange/proposals/${id}/withdraw`, {});
-            throw new Error('decision must be accept, decline or withdraw');
+            throw inputError('decision must be accept, decline or withdraw');
         },
     },
 ];

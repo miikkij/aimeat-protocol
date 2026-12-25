@@ -17,7 +17,7 @@
  *     /v1/datamap/apps/:owner/:filename/agents/:agent.
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, requiredRecord } from './tool-call-helpers.js';
+import { inputError, requiredString, optionalString, optionalBoolean, requiredRecord } from './tool-call-helpers.js';
 
 export const dataMapCliTools: ConnectCliToolDefinition[] = [
     {
@@ -29,7 +29,7 @@ export const dataMapCliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => {
             const app = requiredString(input, 'app');
             const slash = app.indexOf('/');
-            if (slash <= 0) throw new Error('Name the app as "owner/name", e.g. "alice/shop".');
+            if (slash <= 0) throw inputError('Name the app as "owner/name", e.g. "alice/shop".');
             return client.get(`/v1/datamap/apps/${encodeURIComponent(app.slice(0, slash))}`
                 + `/${encodeURIComponent(app.slice(slash + 1))}`);
         },
@@ -39,7 +39,7 @@ export const dataMapCliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => {
             const app = requiredString(input, 'app');
             const slash = app.indexOf('/');
-            if (slash <= 0) throw new Error('Name the app as "owner/name", e.g. "alice/shop".');
+            if (slash <= 0) throw inputError('Name the app as "owner/name", e.g. "alice/shop".');
             return client.put(`/v1/datamap/apps/${encodeURIComponent(app.slice(0, slash))}`
                 + `/${encodeURIComponent(app.slice(slash + 1))}`, requiredRecord(input, 'data_map'));
         },
@@ -49,7 +49,7 @@ export const dataMapCliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => {
             const app = requiredString(input, 'app');
             const slash = app.indexOf('/');
-            if (slash <= 0) throw new Error('Name the app as "owner/name", e.g. "alice/shop".');
+            if (slash <= 0) throw inputError('Name the app as "owner/name", e.g. "alice/shop".');
             const holds = optionalString(input, 'holds');
             return client.put(`/v1/datamap/apps/${encodeURIComponent(app.slice(0, slash))}/${encodeURIComponent(app.slice(slash + 1))}`
                 + `/agents/${encodeURIComponent(requiredString(input, 'target_agent_name'))}`,
@@ -61,7 +61,7 @@ export const dataMapCliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => {
             const app = requiredString(input, 'app');
             const slash = app.indexOf('/');
-            if (slash <= 0) throw new Error('Name the app as "owner/name", e.g. "alice/shop".');
+            if (slash <= 0) throw inputError('Name the app as "owner/name", e.g. "alice/shop".');
             return client.delete(`/v1/datamap/apps/${encodeURIComponent(app.slice(0, slash))}/${encodeURIComponent(app.slice(slash + 1))}`
                 + `/agents/${encodeURIComponent(requiredString(input, 'target_agent_name'))}`);
         },

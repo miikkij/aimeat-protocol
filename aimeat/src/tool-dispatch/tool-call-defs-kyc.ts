@@ -14,7 +14,7 @@
  *   v1.0.0 — 2026-11-19 — Initial (wish-kyc-aml-aimeatiin-suunnitelma-ja-design).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, optionalRecord, optionalArray, query } from './tool-call-helpers.js';
+import { inputError, requiredString, optionalString, optionalBoolean, optionalRecord, optionalArray, query } from './tool-call-helpers.js';
 import { KYC_CUSTOMER_ACTION_NAMES, KYC_SETTINGS_ACTION_NAMES } from '../tool-catalog/definitions/kyc.js';
 
 /** The organism's KYC base path; the id is caller text landing in a path segment, so it is encoded. */
@@ -44,7 +44,7 @@ export const kycCliTools: ConnectCliToolDefinition[] = [
                     return client.post(`${card()}/end`, withNote(endedAt ? { ended_at: endedAt } : {}));
                 }
                 case 'link': return client.post(`${card()}/link`, {});
-                default: throw new Error(`action is one of ${KYC_CUSTOMER_ACTION_NAMES.join(', ')}.`);
+                default: throw inputError(`action is one of ${KYC_CUSTOMER_ACTION_NAMES.join(', ')}.`);
             }
         },
     },
@@ -71,7 +71,7 @@ export const kycCliTools: ConnectCliToolDefinition[] = [
             if (action === 'read') return client.get(at);
             if (action === 'risk_assessment') return client.get(`${org}/risk-assessment`);
             if (action === 'dpia_draft') return client.get(`${org}/dpia-draft`);
-            if (action !== 'update') throw new Error(`action is one of ${KYC_SETTINGS_ACTION_NAMES.join(', ')}.`);
+            if (action !== 'update') throw inputError(`action is one of ${KYC_SETTINGS_ACTION_NAMES.join(', ')}.`);
             const body: Record<string, unknown> = {};
             for (const key of ['staff', 'officers', 'highRiskCountries'] as const) {
                 const list = optionalArray(input, key);

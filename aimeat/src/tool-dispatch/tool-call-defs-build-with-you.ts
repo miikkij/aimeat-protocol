@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-11-01 — Initial ("Rakennamme kanssasi").
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { optionalString, query } from './tool-call-helpers.js';
+import { inputError, optionalString, query } from './tool-call-helpers.js';
 
 const BASE = '/v1/build-with-you';
 
@@ -47,7 +47,7 @@ export const buildWithYouCliTools: ConnectCliToolDefinition[] = [
       const exp = optionalString(input, 'export');
       if (exp !== undefined) {
         const organism = optionalString(input, 'organism_id');
-        if (optionalString(input, 'reach') === 'organism' && !organism) throw new Error('With reach "organism", organism_id names the organism.');
+        if (optionalString(input, 'reach') === 'organism' && !organism) throw inputError('With reach "organism", organism_id names the organism.');
         const base = optionalString(input, 'reach') === 'organism'
           ? `/v1/organisms/${encodeURIComponent(organism as string)}/approvals-export`
           : `/v1/owners/${encodeURIComponent(config.owner)}/approvals-export`;
@@ -64,7 +64,7 @@ export const buildWithYouCliTools: ConnectCliToolDefinition[] = [
         }
         if (exp === 'cancel') return client.delete(`${base}/current`);
         if (exp === 'status') return client.get(`${base}/current`);
-        throw new Error('export is start, status or cancel.');
+        throw inputError('export is start, status or cancel.');
       }
       const limit = typeof input.limit === 'number' ? String(input.limit) : undefined;
       return client.get(`${BASE}/trail${query({

@@ -27,7 +27,7 @@
  *   v1.0.0 -- 2026-09-06 -- Initial. The owner's secrets vault on the fleet door.
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { optionalString, requiredString } from './tool-call-helpers.js';
+import { inputError, optionalString, requiredString } from './tool-call-helpers.js';
 
 export const secretTools: ConnectCliToolDefinition[] = [
     {
@@ -51,7 +51,7 @@ export const secretTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_secret_host_set',
         // An empty host removes the address: PATCH reads null as "remove".
         handler: ({ client }, input) => {
-            if (typeof input.host !== 'string') throw new Error('Missing required string field: host');
+            if (typeof input.host !== 'string') throw inputError('Missing required string field: host');
             const host = input.host.trim();
             return client.patch(
                 `/v1/secrets/${encodeURIComponent(requiredString(input, 'name'))}`,
@@ -73,7 +73,7 @@ export const secretTools: ConnectCliToolDefinition[] = [
             if (action === 'read') return client.get(`/v1/secrets/${name}/approval?${new URLSearchParams({ extension, host }).toString()}`);
             if (action === 'allow') return client.post(`/v1/secrets/${name}/approvals`, question);
             if (action === 'decline') return client.post(`/v1/secrets/${name}/approvals/decline`, question);
-            if (action !== 'withdraw') throw new Error('action must be read, allow, decline or withdraw');
+            if (action !== 'withdraw') throw inputError('action must be read, allow, decline or withdraw');
             const q = new URLSearchParams({ extension, installer: requiredString(input, 'installer'), host });
             return client.delete(`/v1/secrets/${name}/approvals?${q.toString()}`);
         },
@@ -89,7 +89,7 @@ export const secretTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_secret_host_ask',
         handler: ({ client }, input) => {
             if (input.on === undefined) return client.get('/v1/ghii/me/secret-host-ask');
-            if (typeof input.on !== 'boolean') throw new Error('on must be true or false');
+            if (typeof input.on !== 'boolean') throw inputError('on must be true or false');
             return client.put('/v1/ghii/me/secret-host-ask', { on: input.on });
         },
     },

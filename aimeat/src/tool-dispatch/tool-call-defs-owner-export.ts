@@ -10,7 +10,7 @@
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { optionalString } from './tool-call-helpers.js';
+import { inputError, optionalString } from './tool-call-helpers.js';
 
 export const ownerExportCliTools: ConnectCliToolDefinition[] = [
   {
@@ -26,7 +26,7 @@ export const ownerExportCliTools: ConnectCliToolDefinition[] = [
       if (action === 'status') return client.get(`/v1/owners/${owner}/exports/current`);
       if (action === 'cancel') return client.delete(`/v1/owners/${owner}/exports/current`);
       if (action === 'computers') return client.get('/v1/backup-computers');
-      throw new Error('action is plan, start, status, cancel or computers.');
+      throw inputError('action is plan, start, status, cancel or computers.');
     },
   },
 ];

@@ -11,7 +11,7 @@
  *   v1.0.0 -- 2026-11-19 -- Initial.
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { requiredString, optionalString, query } from './tool-call-helpers.js';
+import { inputError, requiredString, optionalString, query } from './tool-call-helpers.js';
 
 export const siteTemplateCliTools: ConnectCliToolDefinition[] = [
     {
@@ -27,7 +27,7 @@ export const siteTemplateCliTools: ConnectCliToolDefinition[] = [
             }
             if (action === 'delete') return client.delete(`/v1/site/template${query({ lang })}`);
             if (action === 'get') return client.get(`/v1/site/template${query({ lang })}`);
-            throw new Error('action must be "get", "set" or "delete".');
+            throw inputError('action must be "get", "set" or "delete".');
         },
     },
 ];

@@ -8,6 +8,11 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-25 -- aimeat_knowledge_list lists the packages of the caller's owner (knowledge-list.ts). It listed the
+ *     public catalogue, so an agent did not find its owner's own packages.
+ *   2026-12-25 -- The two surface layout tools moved to tool-call-defs-surface-layout.ts (max-file-lines).
+ *   2026-12-25 -- aimeat_datapackage_export: format url answers the resource's address, schema and recipes and refuses a
+ *     search, csv answers CSV, and a window says when it is not the whole table, as the node MCP tool.
  *   2026-12-25 -- aimeat_admin_agents: action "anchor" posts to /v1/admin/owners/:name/connector-anchor and
  *     "move_to_key" to /v1/admin/owners/:name/agents/migrate (security review, item E2.5).
  *   2026-12-24 -- aimeat_admin_owner_disable: actions profile and clear_profile, over /v1/admin/ghii/:ghii/profile
@@ -105,8 +110,11 @@
  *   v1.0.0 -- 2026-07-13 -- Extracted from tool-call.ts (max-file-lines)
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { query, requiredString, optionalString, requiredValue, optionalNumber, optionalBoolean, optionalArray, optionalRecord, requiredRecord, withProvenanceFields } from './tool-call-helpers.js';
+import { inputError, query, requiredString, optionalString, requiredValue, optionalNumber, optionalBoolean, optionalArray, optionalRecord, requiredRecord, withProvenanceFields } from './tool-call-helpers.js';
+import { datapackageWindow, type DatapackagePage } from './datapackage-window.js';
+import { KNOWLEDGE_MANIFESTS, knowledgePackages } from './knowledge-list.js';
 import { dataMapCliTools } from './tool-call-defs-data-map.js';
+import { surfaceLayoutCliTools } from './tool-call-defs-surface-layout.js';
 import { adminAccountCliTools } from './tool-call-defs-admin-accounts.js';
 import { appFeedbackCliTools } from './tool-call-defs-app-feedback.js';
 import { memoryWriteMode } from '../utils/memory-write-mode.js';
@@ -374,28 +382,33 @@ export const coreTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_datapackage_export',
         // Default 'url' answers with the permanent address rather than the rows, so the common case
         // costs one small response instead of a table pulled through a model context.
-        handler: ({ client }, input) => {
+        handler: async ({ client }, input) => {
             const ref = requiredString(input, 'ref');
             const m = /^pkg:([^/@]+)\/([^@]+)(?:@(sha256:[a-f0-9]{64}))?$/.exec(ref);
-            if (!m) throw new Error('ref must look like "pkg:owner/name" or "pkg:owner/name@sha256:..."');
+            if (!m) throw inputError('ref must look like "pkg:owner/name" or "pkg:owner/name@sha256:..."');
             const [, owner, name, version] = m;
             const format = optionalString(input, 'format') ?? 'url';
             const base = `/v1/datapackages/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`;
-            if (format === 'url') return client.get(base + (version ? `?version=${encodeURIComponent(version)}` : ''));
+            const resource = encodeURIComponent(requiredString(input, 'resource'));
+            const search = {
+                from: optionalString(input, 'from'), to: optionalString(input, 'to'),
+                filter: optionalString(input, 'filter'), orderby: optionalString(input, 'orderby'),
+            };
+            // The address, the schema and the recipes; a search beside it is the route's to refuse.
+            if (format === 'url') return client.get(`${base}/rows/${resource}${query({ format, version, ...search })}`);
             // limit, offset and select are read by GET .../rows/:resource and were dropped here. A
             // fleet caller asking for a window of a large table got whatever the default is, and a
             // column projection was ignored while the call answered ok.
             const select = optionalArray(input, 'select')?.filter((c): c is string => typeof c === 'string');
-            return client.get(`${base}/rows/${encodeURIComponent(requiredString(input, 'resource'))}${query({
+            const page = await client.get(`${base}/rows/${resource}${query({
                 version,
                 limit: optionalNumber(input, 'limit'),
                 offset: optionalNumber(input, 'offset'),
                 select: select?.length ? select.join(',') : undefined,
-                from: optionalString(input, 'from'),
-                to: optionalString(input, 'to'),
-                filter: optionalString(input, 'filter'),
-                orderby: optionalString(input, 'orderby'),
+                ...search,
             })}`);
+            // The window in the format that was asked, and whether it is all of the table.
+            return page.ok === false || !page.data ? page : { ...page, data: datapackageWindow(format, page.data as unknown as DatapackagePage) };
         },
     },
     {
@@ -403,7 +416,7 @@ export const coreTools: ConnectCliToolDefinition[] = [
         // A proxy over DELETE /v1/datapackages/{owner}/{name}, which decides who may withdraw.
         handler: ({ client }, input) => {
             const m = /^pkg:([^/@]+)\/([^@]+)(?:@sha256:[a-f0-9]{64})?$/.exec(requiredString(input, 'ref'));
-            if (!m) throw new Error('ref must look like "pkg:owner/name"');
+            if (!m) throw inputError('ref must look like "pkg:owner/name"');
             return client.delete(`/v1/datapackages/${encodeURIComponent(m[1])}/${encodeURIComponent(m[2])}${query({
                 purge: optionalBoolean(input, 'purge') ? 'true' : undefined,
             })}`);
@@ -464,54 +477,7 @@ export const coreTools: ConnectCliToolDefinition[] = [
     // ── Arranging this node's pages. The third door: a fleet daemon calls this dispatch, not the
     // MCP surfaces above it, and a parameter that exists on those two and not here is dropped in
     // silence — the same defect this repo paid for three times in one week.
-    {
-        name: 'aimeat_surface_layout_get',
-        // TWO READS, LIKE BOTH MCP DOORS. The layout on its own is a list of block ids with no way
-        // to learn what a block is or what it takes, so the first write an AI attempts against it is
-        // always a refusal. This door was the bare GET; the vocabulary is the other half of the
-        // answer, and it is what the node MCP inlines and the connector fetches beside it. Item 6.6.
-        handler: async ({ client }, input) => {
-            const surface = encodeURIComponent(requiredString(input, 'surface'));
-            const layout = await client.get(`/v1/site/layout/${surface}`);
-            if (layout.ok === false) return layout;
-            const blocks = await client.get(`/v1/site/blocks?surface=${surface}`);
-            // A REFUSED CATALOGUE IS NOT AN EMPTY ONE. GET /v1/site/blocks is operator-only, so an
-            // ordinary agent cannot read it — and answering `available_blocks: []` would tell that
-            // agent this node serves no blocks, which is a different and false thing. Say which it
-            // is; a layout write it cannot make is better refused with a reason.
-            if (blocks.ok === false) {
-                return {
-                    ...layout,
-                    data: {
-                        ...(layout.data as object),
-                        available_blocks_unavailable: blocks.error?.message
-                            ?? 'The block catalogue is operator-only on this node, so this answer has the layout without the vocabulary to change it.',
-                    },
-                };
-            }
-            return {
-                ...layout,
-                data: {
-                    ...(layout.data as object),
-                    available_blocks: (blocks.data as { blocks?: unknown } | undefined)?.blocks ?? [],
-                },
-            };
-        },
-    },
-    {
-        name: 'aimeat_surface_layout_set',
-        handler: ({ client }, input) => client.put(
-            `/v1/site/layout/${encodeURIComponent(requiredString(input, 'surface'))}`,
-            {
-                v: 1,
-                blocks: input.blocks,
-                ...(typeof input.contents_menu === 'boolean' ? { contentsMenu: input.contents_menu } : {}),
-                ...(input.note ? { meta: { note: input.note } } : {}),
-                ...(input.ai_provenance ? { ai_provenance: input.ai_provenance } : {}),
-                ...(input.ai_provenance_id ? { ai_provenance_id: input.ai_provenance_id } : {}),
-            },
-        ),
-    },
+    ...surfaceLayoutCliTools,
     // ── BR-04: SSO administration + manual account lifecycle. Every handler forwards the whole
     // declared input; ids and names land in path segments through encodeURIComponent only.
     {
@@ -864,7 +830,10 @@ export const coreTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_knowledge_list',
-        handler: ({ client }) => client.get('/v1/catalogue/knowledge'),
+        handler: async ({ client }) => {
+            const listing = await client.get(`/v1/memory${query(KNOWLEDGE_MANIFESTS)}`);
+            return listing.ok === false || !listing.data ? listing : { ...listing, data: knowledgePackages(listing.data as Record<string, unknown>) };
+        },
     },
     {
         // The entries with their values, as aimeat_knowledge_get on the node MCP (services/knowledge/package-read.ts).

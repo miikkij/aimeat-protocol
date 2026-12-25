@@ -20,7 +20,7 @@
  *   v1.0.0 — 2026-09-03 — Extracted from tool-call-defs-agent.ts (max-file-lines).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalNumber, optionalRecord, requiredRecord } from './tool-call-helpers.js';
+import { inputError, requiredString, optionalString, optionalNumber, optionalRecord, requiredRecord } from './tool-call-helpers.js';
 
 export const agentCrewCliTools: ConnectCliToolDefinition[] = [
     // ── Crew definition: thin proxies onto /v1/agents/:name/crew*, the routes the Crew tab and
@@ -60,7 +60,7 @@ export const agentCrewCliTools: ConnectCliToolDefinition[] = [
                 if (!started.ok) return started;
                 id = (started.data as { try_id?: string } | undefined)?.try_id;
             }
-            if (!id) throw new Error('Pass doc and prompt to start a trial, or try_id to keep waiting on one.');
+            if (!id) throw inputError('Pass doc and prompt to start a trial, or try_id to keep waiting on one.');
             const deadline = Date.now() + Math.min(120, optionalNumber(input, 'wait_seconds') ?? 50) * 1000;
             for (;;) {
                 const look = await client.get(`${path}/${encodeURIComponent(id)}`);
@@ -96,7 +96,7 @@ export const agentCrewCliTools: ConnectCliToolDefinition[] = [
             const doc = optionalRecord(input, 'doc');
             if (doc) return client.post(`${base}/publish`, { doc });
             const revision = optionalNumber(input, 'revision');
-            if (revision === undefined) throw new Error('Pass doc to publish a definition, or revision to restore a kept one.');
+            if (revision === undefined) throw inputError('Pass doc to publish a definition, or revision to restore a kept one.');
             return client.post(`${base}/restore`, { revision });
         },
     },

@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, optionalRecord, query } from './tool-call-helpers.js';
+import { inputError, requiredString, optionalString, optionalBoolean, optionalRecord, query } from './tool-call-helpers.js';
 import { GOAL_INPUT_FIELDS, WORK_INPUT_FIELDS } from '../tool-catalog/definitions/goals.js';
 
 const BASE = '/v1/goals';
@@ -48,7 +48,7 @@ export const goalCliTools: ConnectCliToolDefinition[] = [
         case 'delete': return client.delete(at(id()));
         case 'pause': case 'resume': case 'stop': case 'done': case 'renew': case 'start_round': case 'approve': case 'decline':
           return client.post(`${at(id())}/actions/${action}`, reason ? { reason } : {});
-        default: throw new Error('action is one of propose, create, update, preview, pause, resume, stop, done, renew, start_round, attach, approve, decline, delete.');
+        default: throw inputError('action is one of propose, create, update, preview, pause, resume, stop, done, renew, start_round, attach, approve, decline, delete.');
       }
     },
   },
@@ -73,7 +73,7 @@ export const goalCliTools: ConnectCliToolDefinition[] = [
             ...(reason ? { reason } : {}), ...(agent ? { agent } : {}), ...(wants ? { wants } : {}),
           });
         }
-        default: throw new Error('action is one of available, claim, release, add, leave, reroute, reject.');
+        default: throw inputError('action is one of available, claim, release, add, leave, reroute, reject.');
       }
     },
   },

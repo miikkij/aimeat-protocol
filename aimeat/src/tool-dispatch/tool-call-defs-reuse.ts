@@ -14,7 +14,7 @@
  */
 import { REUSE_ACTIONS } from '../tool-catalog/definitions/reuse.js';
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { requiredString } from './tool-call-helpers.js';
+import { inputError, requiredString } from './tool-call-helpers.js';
 
 export const reuseCliTools: ConnectCliToolDefinition[] = [
     {
@@ -23,7 +23,7 @@ export const reuseCliTools: ConnectCliToolDefinition[] = [
         handler: ({ client }, input) => {
             const action = requiredString(input, 'action');
             const spec = REUSE_ACTIONS[action];
-            if (!spec) throw new Error(`action is one of ${Object.keys(REUSE_ACTIONS).join(', ')}`);
+            if (!spec) throw inputError(`action is one of ${Object.keys(REUSE_ACTIONS).join(', ')}`);
             for (const f of spec.required) requiredString(input, f);
             const body: JsonObject = Object.fromEntries([...spec.required, ...spec.optional].filter(f => input[f] !== undefined).map(f => [f, input[f]]));
             const query = (): string => {

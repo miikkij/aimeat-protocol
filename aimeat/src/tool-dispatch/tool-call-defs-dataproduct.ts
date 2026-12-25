@@ -16,7 +16,7 @@
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D9).
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
-import { requiredString } from './tool-call-helpers.js';
+import { inputError, requiredString } from './tool-call-helpers.js';
 
 /** The definition fields PUT /v1/dataproducts/{name} and a draft preview read from the body. */
 const DEFINITION_FIELDS = ['title', 'description', 'keywords', 'license', 'attribution', 'i18n', 'sources', 'combine', 'columns', 'filter', 'aggregate', 'schedule', 'retention', 'content', 'history', 'visibility', 'confirm_personal_public'] as const;
@@ -39,7 +39,7 @@ export const dataProductCliTools: ConnectCliToolDefinition[] = [
                 case 'run': return client.post(`${path}/run`, input.accept_shape_change === true ? { accept_shape_change: true } : {});
                 case 'delete': return client.delete(path);
                 case 'describe': return client.post(`${path}/describe`, { ...body, ...(typeof input.lang === 'string' ? { lang: input.lang } : {}) });
-                default: throw new Error('action is one of define, get, list, shared, preview, run, delete, describe');
+                default: throw inputError('action is one of define, get, list, shared, preview, run, delete, describe');
             }
         },
     },

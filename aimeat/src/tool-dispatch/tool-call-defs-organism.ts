@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Public-memory, organism, workspace and schedule connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — aimeat_workspace_member_grant answers organism_member and invitation, and skipped_creator for the
+ *     workspace's creator, as the node MCP tool; it dropped the first two and called the third a refusal.
  *   2026-12-15 — aimeat_memory_read_public answers a public record only, as the node MCP tool; a members record
  *     the general read admits is refused ACCESS_DENIED (the developer's decision of 2026-12-15).
  *   2026-12-15 — aimeat_schedule_create: an agent_task runs as target_agent, else as the calling agent, as
@@ -63,7 +65,7 @@
  *   v1.0.0 -- 2026-07-13 -- Extracted from tool-call.ts (max-file-lines)
  */
 import type { JsonObject, ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { query, requiredString, optionalString, optionalNumber, optionalArray, optionalBoolean, optionalRecord, requiredArray, coerceObject, wsRoot } from './tool-call-helpers.js';
+import { inputError, query, requiredString, optionalString, optionalNumber, optionalArray, optionalBoolean, optionalRecord, requiredArray, coerceObject, wsRoot } from './tool-call-helpers.js';
 import { shareBodyFromToolInput } from '../services/workspace/share-input.js';
 
 /** location, max_members and member_visibility, under the names POST and PUT /v1/organisms read. */
@@ -381,7 +383,7 @@ export const organismTools: ConnectCliToolDefinition[] = [
             const rowId = optionalString(input, 'row_id');
             const before = optionalString(input, 'before');
             if (!!rowId === !!before) {
-                throw new Error('Pass exactly one of `row_id` (remove that row) or `before` (remove everything created before that ISO timestamp).');
+                throw inputError('Pass exactly one of `row_id` (remove that row) or `before` (remove everything created before that ISO timestamp).');
             }
             return rowId
                 ? client.delete(`/v1/organisms/${org}/workspace/rows/${space}/${encodeURIComponent(rowId)}${query({ ws })}`)
@@ -555,7 +557,7 @@ export const organismTools: ConnectCliToolDefinition[] = [
                 space: input.space, id: input.id, shared: input.shared, access: input.access, password: input.password, until: input.until,
                 ics_key: input.ics_key,
             });
-            if ('error' in built) throw new Error(built.error);
+            if ('error' in built) throw inputError(built.error);
             return client.put(`/v1/organisms/${encodeURIComponent(requiredString(input, 'organism_id'))}/workspace/share${query({ ws: requiredString(input, 'ws') })}`, built.body as JsonObject);
         },
     },
@@ -578,7 +580,7 @@ export const organismTools: ConnectCliToolDefinition[] = [
             const memberChanges = optionalString(input, 'member_changes'); if (memberChanges !== undefined) body.member_changes = memberChanges;
             const agentModel = optionalString(input, 'workflow_agent_model'); if (agentModel !== undefined) body.workflow_agent_model = agentModel;
             if (input.agent_policy !== undefined) body.agent_policy = coerceObject(input.agent_policy) as JsonObject;
-            if (Object.keys(body).length === 0) throw new Error('Provide a name, readme, add_spaces, manifest, schemas, apps, member_changes, workflow_agent_model and/or agent_policy.');
+            if (Object.keys(body).length === 0) throw inputError('Provide a name, readme, add_spaces, manifest, schemas, apps, member_changes, workflow_agent_model and/or agent_policy.');
             // Added after the check above: a version alone changes nothing, so it does not count as a change.
             const expected = optionalNumber(input, 'expected_version'); if (expected !== undefined) body.expected_version = expected;
             return client.put(`/v1/organisms/${encodeURIComponent(requiredString(input, 'organism_id'))}/workspace${query({ ws: requiredString(input, 'ws') })}`, body);
@@ -633,7 +635,7 @@ export const organismTools: ConnectCliToolDefinition[] = [
             if (action === 'list') return client.get(`${orgPath}${query({ ws })}`);
             if (action === 'decide') {
                 const requester = optionalString(input, 'requester');
-                if (!requester) throw new Error("action='decide' needs a requester.");
+                if (!requester) throw inputError("action='decide' needs a requester.");
                 const body: JsonObject = { ws, requester, decision: optionalString(input, 'decision') === 'deny' ? 'deny' : 'approve' };
                 const role = optionalString(input, 'role'); if (role === 'viewer' || role === 'contributor') body.role = role;
                 return client.post(`${orgPath}/decision`, body);
@@ -643,7 +645,7 @@ export const organismTools: ConnectCliToolDefinition[] = [
                 const message = optionalString(input, 'message'); if (message != null) body.message = message;
                 return client.post(orgPath, body);
             }
-            throw new Error("action must be 'request', 'list' or 'decide'.");
+            throw inputError("action must be 'request', 'list' or 'decide'.");
         },
     },
     {
@@ -652,19 +654,31 @@ export const organismTools: ConnectCliToolDefinition[] = [
             const orgId = requiredString(input, 'organism_id');
             const grantee = requiredString(input, 'grantee');
             const role = requiredString(input, 'role');
-            if (role !== 'viewer' && role !== 'contributor') throw new Error("role must be 'viewer' or 'contributor'.");
+            if (role !== 'viewer' && role !== 'contributor') throw inputError("role must be 'viewer' or 'contributor'.");
             const targets = [...new Set([
                 ...(optionalString(input, 'ws') ? [optionalString(input, 'ws') as string] : []),
                 ...(optionalArray(input, 'workspaces') ?? []).filter((w): w is string => typeof w === 'string' && w.trim() !== ''),
             ])];
-            if (!targets.length) throw new Error('Provide `ws` and/or `workspaces`.');
+            if (!targets.length) throw inputError('Provide `ws` and/or `workspaces`.');
             const orgPath = `/v1/organisms/${encodeURIComponent(orgId)}/workspace-access/grant`;
             const results: Array<{ ws: string; status: string; role?: string }> = [];
+            // Where the grantee stands in the organism, from the first grant: the later ones find the
+            // invitation that one sent, and answer it as waiting.
+            let standing: JsonObject = {};
             for (const w of targets) {
                 const r = await client.post(orgPath, { ws: w, grantee, role });
-                results.push(r.ok === false ? { ws: w, status: 'forbidden_or_not_found' } : { ws: w, status: 'granted', role });
+                if (r.ok === false) {
+                    const creator = (r.error?.details as { reason?: string } | undefined)?.reason === 'workspace_creator';
+                    results.push({ ws: w, status: creator ? 'skipped_creator' : 'forbidden_or_not_found' });
+                    continue;
+                }
+                results.push({ ws: w, status: 'granted', role });
+                const said = (r.data ?? {}) as JsonObject;
+                if (!('organism_member' in standing)) {
+                    standing = Object.fromEntries(['organism_member', 'invitation', 'invitation_refusal'].filter(k => k in said).map(k => [k, said[k]]));
+                }
             }
-            const data = { grantee, role, granted: results.filter(r => r.status === 'granted').length, total: targets.length, results };
+            const data = { grantee, role, granted: results.filter(r => r.status === 'granted').length, total: targets.length, results, ...standing };
             // Refused on every workspace is a refusal, not a grant of nothing.
             return results.every(r => r.status === 'forbidden_or_not_found')
                 ? { ok: false, data, error: { code: 'ACCESS_DENIED', message: 'Every workspace refused the grant: the workspace does not exist, or you are neither its creator nor an organism admin.' } }
@@ -680,7 +694,7 @@ export const organismTools: ConnectCliToolDefinition[] = [
                 ...(optionalString(input, 'ws') ? [optionalString(input, 'ws') as string] : []),
                 ...(optionalArray(input, 'workspaces') ?? []).filter((w): w is string => typeof w === 'string' && w.trim() !== ''),
             ])];
-            if (!targets.length) throw new Error('Provide `ws` and/or `workspaces`.');
+            if (!targets.length) throw inputError('Provide `ws` and/or `workspaces`.');
             const orgPath = `/v1/organisms/${encodeURIComponent(orgId)}/workspace-access/revoke`;
             const results: Array<{ ws: string; status: string; revoked?: number }> = [];
             for (const w of targets) {
@@ -732,14 +746,14 @@ export const organismTools: ConnectCliToolDefinition[] = [
             if (action === 'list') return client.get(`${base}${query({ ws: optionalString(input, 'ws'), status: optionalString(input, 'status') })}`);
             if (action === 'decide') {
                 const sid = optionalString(input, 'suggestion_id');
-                if (!sid) throw new Error("action='decide' needs a suggestion_id: list them with action='list'.");
+                if (!sid) throw inputError("action='decide' needs a suggestion_id: list them with action='list'.");
                 const body: JsonObject = {};
                 const decision = optionalString(input, 'decision'); if (decision !== undefined) body.decision = decision;
                 const note = optionalString(input, 'note'); if (note !== undefined) body.note = note;
                 const revision = optionalNumber(input, 'revision'); if (revision !== undefined) body.revision = revision;
                 return client.post(`${base}/${encodeURIComponent(sid)}`, body);
             }
-            throw new Error("action must be 'list' or 'decide'.");
+            throw inputError("action must be 'list' or 'decide'.");
         },
     },
     // NOTE: the organism email-invitation tools (aimeat_organism_invite_email / _invitations_email /

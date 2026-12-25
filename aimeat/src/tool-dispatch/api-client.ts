@@ -66,7 +66,7 @@ import { hasDotSegment } from '../utils/same-origin-path.js';
 export interface ApiResponse {
   ok: boolean;
   data?: unknown;
-  error?: { code: string; message: string };
+  error?: { code: string; message: string; details?: unknown };
   /**
    * The envelope's `meta` slot. It has always ARRIVED — every transport here returns the parsed
    * envelope whole — but it was not in this type, so every `resp.data ?? resp` in a tool handler
