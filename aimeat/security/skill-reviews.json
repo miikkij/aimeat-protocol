@@ -338,12 +338,12 @@
       "digest": "sha256:082977d1c56799fb70ceba04"
     },
     "node:aimeat-phaser-assets": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/assets.js",
         "aimeat/src/static/sdk-libs/assets"
       ],
-      "digest": "sha256:8c91403449303c44d93ea787"
+      "digest": "sha256:7a5865ab5771914d43b804a9"
     },
     "node:aimeat-phaser-saves": {
       "reviewedOn": "2026-12-24",
@@ -395,14 +395,14 @@
       "digest": "sha256:345cf2bfbac63aded6c628e8"
     },
     "node:aimeat-game-sounds": {
-      "reviewedOn": "2026-12-09",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/static/sdk-libs/phaser/audio.js",
         "aimeat/src/static/sdk-libs/phaser/chiptune.js",
         "aimeat/src/static/sdk-libs/phaser/assets.js",
         "aimeat/src/static/sdk-libs/assets/upload.js"
       ],
-      "digest": "sha256:e9448cef2c5917b8763f3838"
+      "digest": "sha256:bd20c50ab24f9415e4537dcb"
     },
     "node:aimeat-phaser-story": {
       "reviewedOn": "2026-12-23",
@@ -528,7 +528,7 @@
       "digest": "sha256:f39d9bc4b28e91b69c7acf43"
     },
     "node:aimeat-msc-applications": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/services/appdev/microservices.ts",
         "aimeat/src/data/library-packs/sdk-embed.ts",
@@ -536,7 +536,7 @@
         "aimeat/src/static/sdk-libs/embed/record.js",
         "aimeat/src/utils/app-csp.ts"
       ],
-      "digest": "sha256:c179eca5992ffb9349e637f6"
+      "digest": "sha256:822cb52cc4e7d8b6e56cb42e"
     },
     "node:aimeat-extension-builder": {
       "reviewedOn": "2026-12-25",
@@ -937,7 +937,7 @@
     },
     "node:aimeat-phaser-assets": {
       "aimeat/src/static/sdk-libs/phaser/assets.js": "96e8e09811fcafa7",
-      "aimeat/src/static/sdk-libs/assets/index.js": "f5207d69dac48340",
+      "aimeat/src/static/sdk-libs/assets/index.js": "688c0f37e098f77a",
       "aimeat/src/static/sdk-libs/assets/library.js": "028c5c38f265a071",
       "aimeat/src/static/sdk-libs/assets/manifest.js": "f3b948370f6b2468",
       "aimeat/src/static/sdk-libs/assets/pack.js": "62c058a2f92d6589",
@@ -945,7 +945,7 @@
       "aimeat/src/static/sdk-libs/assets/sound.js": "27807ae3b0e5256b",
       "aimeat/src/static/sdk-libs/assets/space.js": "355ae774bf600f3e",
       "aimeat/src/static/sdk-libs/assets/texts.js": "5693f84c7d86493d",
-      "aimeat/src/static/sdk-libs/assets/upload.js": "3afe4382fb7a94cc"
+      "aimeat/src/static/sdk-libs/assets/upload.js": "bb68b533208416ad"
     },
     "node:aimeat-phaser-saves": {
       "aimeat/src/static/sdk-libs/phaser/save.js": "4f6055052f5f008e"
@@ -1300,7 +1300,7 @@
       "aimeat/src/static/sdk-libs/phaser/audio.js": "a22dca0175020a5f",
       "aimeat/src/static/sdk-libs/phaser/chiptune.js": "4305c95f9370f982",
       "aimeat/src/static/sdk-libs/phaser/assets.js": "96e8e09811fcafa7",
-      "aimeat/src/static/sdk-libs/assets/upload.js": "3afe4382fb7a94cc"
+      "aimeat/src/static/sdk-libs/assets/upload.js": "bb68b533208416ad"
     },
     "node:aimeat-app-payments": {
       "aimeat/src/services/app/products.ts": "d48a624f31317fc0",
@@ -1371,8 +1371,8 @@
     },
     "node:aimeat-msc-applications": {
       "aimeat/src/services/appdev/microservices.ts": "e5c78db3c67626fe",
-      "aimeat/src/data/library-packs/sdk-embed.ts": "ffa4ea0408b0e99a",
-      "aimeat/src/static/sdk-libs/embed/ops.js": "a7bd1ede095af948",
+      "aimeat/src/data/library-packs/sdk-embed.ts": "9ef36b4025c58fb6",
+      "aimeat/src/static/sdk-libs/embed/ops.js": "868ab66e19070c82",
       "aimeat/src/static/sdk-libs/embed/record.js": "3f8279e463ecec2a",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605"
     },

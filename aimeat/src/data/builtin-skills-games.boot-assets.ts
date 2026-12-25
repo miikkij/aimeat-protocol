@@ -13,6 +13,7 @@
  * @structure PHASER_BOOT_SKILL · PHASER_ASSETS_SKILL
  * @usage import { PHASER_BOOT_SKILL, PHASER_ASSETS_SKILL } from './builtin-skills-games.boot-assets.js';
  * @version-history
+ *   v1.5.3 -- 2026-12-25 -- aimeat-phaser-assets: a private file never goes to the app space.
  *   v1.5.2 -- 2026-12-23 -- aimeat-phaser-boot: the orientation prompt's default texts follow the page's language.
  *   v1.5.1 -- 2026-12-23 -- aimeat-phaser-boot: the full-screen button's default labels follow the page's language.
  *   v1.5.0 -- 2026-12-09 -- aimeat-phaser-assets: with aimeat-app-space.js on the page the manifest and
@@ -531,7 +532,8 @@ const gallery = AIMEAT.assets.preview('#library', lib, { check: true });
   once the data map declares \`assets/\` public. Otherwise it returns the \`/v1/pub/<owner>/<key>\`
   address, which is the anonymous read. Without \`visibility\` the node stores the file at its
   level for an app's upload, which is public unless the operator chose otherwise; pass
-  \`visibility: 'public'\` to be sure. A file that is not stored public is warned about at upload
+  \`visibility: 'public'\` to be sure. \`visibility: 'private'\` always goes to the person's own
+  storage, because everybody reads the space's \`assets/\`. A file that is not stored public is warned about at upload
   time rather than found later as a blank sprite.
 - **\`packAtlas(images, { maxSize, padding, pot, name })\`** packs loose pictures into one sheet
   plus TexturePacker JSON, in the browser, and returns \`{ png, json, sheet }\`. \`src\` may be an

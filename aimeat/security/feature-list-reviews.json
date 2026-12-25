@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:a0f3a48cc6a68b87f2ea5ed7"
+      "digest": "sha256:a7b19975a280301c093b246e"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-25",
@@ -1165,13 +1165,13 @@
       "aimeat/src/data/library-packs/sdk-datafile.ts": "faaeed20733de0e9",
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "0dbd5aa9af94853a",
       "aimeat/src/data/library-packs/sdk-decide.ts": "a47affaac291d02b",
-      "aimeat/src/data/library-packs/sdk-embed.ts": "ffa4ea0408b0e99a",
+      "aimeat/src/data/library-packs/sdk-embed.ts": "9ef36b4025c58fb6",
       "aimeat/src/data/library-packs/sdk-intake-connect.ts": "d193a5ab911657de",
       "aimeat/src/data/library-packs/sdk-labels.ts": "77c786c91fe550c6",
       "aimeat/src/data/library-packs/sdk-living.ts": "5f2f8349bc116812",
       "aimeat/src/data/library-packs/sdk-offline.ts": "8f4602413977450f",
       "aimeat/src/data/library-packs/sdk-parties.ts": "0f757e824fc7295e",
-      "aimeat/src/data/library-packs/sdk-picture.ts": "2dafda3ae87ec37b",
+      "aimeat/src/data/library-packs/sdk-picture.ts": "b8ec776ce0d42135",
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-rows.ts": "1988c835af5b3232",
@@ -1179,7 +1179,7 @@
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
-      "aimeat/src/data/library-packs/sdk.ts": "e0304335ca258b34",
+      "aimeat/src/data/library-packs/sdk.ts": "26c474061f740951",
       "aimeat/src/data/library-packs/translations.ts": "031b7bb201c43537",
       "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
       "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",
