@@ -12,8 +12,6 @@
     "listAppDraftFilenames": "DEBT: AppRepository.listAppDraftFilenames(ownerGaii) returns every match for its scope, with no limit or cursor",
     "listAppGrants": "DEBT: AppGrantRepository.listAppGrants() reads the whole table, with no limit or cursor",
     "listAppGrantsByOwner": "DEBT: AppGrantRepository.listAppGrantsByOwner(owner) returns every match for its scope, with no limit or cursor",
-    "listAppPurchasesByBuyer": "DEBT: AppMarketplaceRepository.listAppPurchasesByBuyer(buyerGaii) returns every match for its scope, with no limit or cursor",
-    "listAppPurchasesBySeller": "DEBT: AppMarketplaceRepository.listAppPurchasesBySeller(sellerGaii) returns every match for its scope, with no limit or cursor",
     "listAppVersions": "DEBT: AppRepository.listAppVersions(ownerGaii, filename) returns every match for its scope, with no limit or cursor",
     "listSingleLicenseVersions": "Cannot grow past the app's own version line: it answers distinct version numbers of one app, one number each, and the version retention keeps that line at apps.version_keep plus the versions it always keeps (services/app/version-retention.ts, 2026-12-20).",
     "listAppVersionSizes": "DEBT: AppRepository.listAppVersionSizes(ownerGaii, filename) returns every match for its scope, with no limit or cursor",

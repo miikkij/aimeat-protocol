@@ -20,6 +20,8 @@
  *
  * @version-history
  *   2026-12-25 — The code for the 3.x receipt mirrors (`price_morsels`, `transaction_fee_morsels`) is gone.
+ *   2026-12-25 — The purchase and sales lists read receipts page by page, without the copy of the app each
+ *     keeps (services/app/purchase-receipts.ts; security review portion 60, F-0346e883b7).
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — The purchase's access code is counted against the request's address
  *     (services/app/access-code.ts; security review portion 22, F-b23b94a075).
@@ -79,6 +81,7 @@ import { publicAppManifest } from '../services/app/public-manifest.js';
 import { appToll } from '../services/app/pacing.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { appPurchaseGate } from '../services/app/purchase-gate.js';
+import { purchaseReceiptsOf } from '../services/app/purchase-receipts.js';
 import { hasLicenseUnderAnyName } from '../services/app/transfer/former-names.js';
 
 export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
@@ -278,7 +281,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
     // GET /v1/app-store/purchases — List buyer's purchases
     router.get('/v1/app-store/purchases', requireAuth(), requireScope('wallet:read'), async (req, res) => {
         const gaii = coordinateOf(req);
-        const purchases = await storage.listAppPurchasesByBuyer(gaii);
+        const purchases = await purchaseReceiptsOf(storage, 'buyer', gaii);
 
         res.json(success(config.nodeId, {
             purchases: purchases.map(p => ({
@@ -335,7 +338,7 @@ export function appStoreRouter(config: AimeatConfig, storage: Storage): Router {
     // GET /v1/app-store/sales — List seller's sales
     router.get('/v1/app-store/sales', requireAuth(), requireScope('wallet:read'), async (req, res) => {
         const gaii = coordinateOf(req);
-        const sales = await storage.listAppPurchasesBySeller(gaii);
+        const sales = await purchaseReceiptsOf(storage, 'seller', gaii);
 
         res.json(success(config.nodeId, {
             sales: sales.map(s => ({

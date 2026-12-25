@@ -6,6 +6,7 @@
  *   purchase receipt a buyer holds for a paid app, plus the license-validity check the fork/download gate
  *   uses. Translated 1:1 from the SQLite/Prisma implementations — appManifest is a jsonb column.
  * @version-history
+ *   2026-12-25 — The two purchase lists read the receipt columns only, one page a call (security review portion 60, F-0346e883b7).
  *   2026-12-20 — listSingleLicenseVersions: the versions bought with a single licence, without the content.
  *   2026-12-17 — hasValidLicense takes purchasedUntil, for a licence under a former name (security review portion 25, F-14919e36d0).
  *   2026-10-15 — hasValidLicense takes the version being served: a single licence covers it only when bought at that version or later (feature-list audit #110).
@@ -15,7 +16,7 @@
  *   v1.0.0 — 2026-07-16 — Phase 5: app-marketplace purchases on Postgres+Kysely.
  */
 import type { Selectable } from 'kysely';
-import type { AppPurchaseRecord } from '../../../interface.js';
+import type { AppPurchasePage, AppPurchaseReceipt, AppPurchaseRecord } from '../../../interface.js';
 import type { AppPurchase } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
@@ -23,17 +24,43 @@ import { normalizeAppManifestPacing } from '../../../app-manifest-pacing.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 
-function toPurchase(r: Selectable<AppPurchase>): AppPurchaseRecord {
+/** The columns a list reads: every one but the copy of the app (appContent, appManifest, appScreenshot). */
+const RECEIPT_COLUMNS = [
+  'transactionId', 'buyerGaii', 'buyerOwner', 'sellerGaii', 'sellerOwner', 'appFilename', 'appName', 'appVersionNumber',
+  'licenseType', 'priceMorsels', 'transactionFeeMorsels', 'purchasedAt', 'signature', 'nodeId', 'nodePublicKey',
+] as const;
+
+function toReceipt(r: Pick<Selectable<AppPurchase>, typeof RECEIPT_COLUMNS[number]>): AppPurchaseReceipt {
   return {
     transactionId: r.transactionId, buyerGaii: r.buyerGaii, buyerOwner: r.buyerOwner,
     sellerGaii: r.sellerGaii, sellerOwner: r.sellerOwner, appFilename: r.appFilename, appName: r.appName,
     appVersionNumber: r.appVersionNumber, licenseType: r.licenseType as AppPurchaseRecord['licenseType'],
     // The 3.x column names hold the pacing amount and its operator share (ruling 2026-10-11).
     tollMorsels: r.priceMorsels, operatorShareMorsels: r.transactionFeeMorsels, purchasedAt: iso(r.purchasedAt),
+    signature: r.signature, nodeId: r.nodeId, nodePublicKey: r.nodePublicKey,
+  };
+}
+
+function toPurchase(r: Selectable<AppPurchase>): AppPurchaseRecord {
+  return {
+    ...toReceipt(r),
     appContent: r.appContent,
     appManifest: normalizeAppManifestPacing((r.appManifest ?? {}) as unknown as AppPurchaseRecord['appManifest']),
-    appScreenshot: r.appScreenshot ?? undefined, signature: r.signature, nodeId: r.nodeId, nodePublicKey: r.nodePublicKey,
+    appScreenshot: r.appScreenshot ?? undefined,
   };
+}
+
+/** One page of the receipts of one side, newest first. */
+async function receiptPage(s: PostgresKyselyStorage, side: 'buyerGaii' | 'sellerGaii', gaii: string, page: AppPurchasePage): Promise<AppPurchaseReceipt[]> {
+  let q = s.db.selectFrom('AppPurchase').select(RECEIPT_COLUMNS).where(side, '=', gaii);
+  if (page.after) {
+    const { purchasedAt, transactionId } = page.after;
+    const at = new Date(purchasedAt);
+    q = q.where(eb => eb.or([eb('purchasedAt', '<', at), eb.and([eb('purchasedAt', '=', at), eb('transactionId', '<', transactionId)])]));
+  }
+  const rows = await q.orderBy('purchasedAt', 'desc').orderBy('transactionId', 'desc')
+    .limit(Math.max(1, Math.min(Math.floor(page.limit), 500))).execute();
+  return rows.map(toReceipt);
 }
 
 export const appPurchaseMethods = {
@@ -53,11 +80,11 @@ export const appPurchaseMethods = {
     const r = await this.db.selectFrom('AppPurchase').selectAll().where('transactionId', '=', transactionId).executeTakeFirst();
     return r ? toPurchase(r) : null;
   },
-  async listAppPurchasesByBuyer(this: PostgresKyselyStorage, buyerGaii: string): Promise<AppPurchaseRecord[]> {
-    return (await this.db.selectFrom('AppPurchase').selectAll().where('buyerGaii', '=', buyerGaii).orderBy('purchasedAt', 'desc').execute()).map(toPurchase);
+  async listAppPurchasesByBuyer(this: PostgresKyselyStorage, buyerGaii: string, page: AppPurchasePage): Promise<AppPurchaseReceipt[]> {
+    return receiptPage(this, 'buyerGaii', buyerGaii, page);
   },
-  async listAppPurchasesBySeller(this: PostgresKyselyStorage, sellerGaii: string): Promise<AppPurchaseRecord[]> {
-    return (await this.db.selectFrom('AppPurchase').selectAll().where('sellerGaii', '=', sellerGaii).orderBy('purchasedAt', 'desc').execute()).map(toPurchase);
+  async listAppPurchasesBySeller(this: PostgresKyselyStorage, sellerGaii: string, page: AppPurchasePage): Promise<AppPurchaseReceipt[]> {
+    return receiptPage(this, 'sellerGaii', sellerGaii, page);
   },
   async hasValidLicense(this: PostgresKyselyStorage, buyerGaii: string, sellerGaii: string, filename: string, licenseType?: 'single' | 'lifetime', versionNumber?: number, purchasedUntil?: string): Promise<boolean> {
     // Only the purchases made by `purchasedUntil`, when given: a licence under a name the app had before a move.

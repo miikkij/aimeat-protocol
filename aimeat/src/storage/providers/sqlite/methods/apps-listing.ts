@@ -8,6 +8,8 @@
  * @structure SUMMARY_COLUMNS (every AppRecord column except `data`) · runAppListing(self, selectClause, opts, deserialize)
  * @usage import { SUMMARY_COLUMNS, runAppListing } from './apps-listing.js';
  * @version-history
+ *   2026-12-25 — The tag filter reads the entries of the manifest's tags list, not the whole manifest, so it
+ *     answers what PostgreSQL answers (security review portion 60, F-f9c1576189).
  *   v1.0.0 — 2026-08-19 — Extracted with the listApps payload fix: a listing no longer reads the
  *     apps' bytes, which is what made the production catalogue a flat 3.5 s request.
  *   v1.1.0 — 2026-10-11 — A morsel is pacing, never a price: every listed manifest goes through
@@ -68,8 +70,9 @@ export async function runAppListing<T extends { manifest: AppManifest }>(
     params.push(opts.category);
   }
   if (opts?.tag) {
-    conditions.push(`a.manifest LIKE ?`);
-    params.push(`%"${opts.tag}"%`);
+    // The entries of the tags list only (the JS twin is manifestHasTag); a manifest without a list has no tag.
+    conditions.push(`json_type(a.manifest, '$.tags') = 'array' AND EXISTS (SELECT 1 FROM json_each(a.manifest, '$.tags') t WHERE t.value = ?)`);
+    params.push(opts.tag);
   }
   if (opts?.q) {
     conditions.push(`(a.filename LIKE ? OR json_extract(a.manifest, '$.name') LIKE ? OR json_extract(a.manifest, '$.description') LIKE ?)`);

@@ -8,6 +8,7 @@
  * @structure appPurchaseMethods
  * @usage Object.assign(SqliteStorage.prototype, appPurchaseMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — The two purchase lists read the receipt columns only, one page a call (security review portion 60, F-0346e883b7).
  *   2026-12-20 — listSingleLicenseVersions: the versions bought with a single licence, without the content.
  *   2026-12-17 — hasValidLicense takes purchasedUntil, for a licence under a former name (security review portion 25, F-14919e36d0).
  *   2026-10-15 — hasValidLicense takes the version being served: a single licence covers it only when bought at that version or later (feature-list audit #110).
@@ -18,9 +19,44 @@
  *     listAppPurchasesBySeller, hasValidLicense, deserializeAppPurchase moved here from apps.ts so the file
  *     mirrors postgres-kysely/methods/app-purchases.ts (secaudit 2026-10, M8).
  */
-import type { AppPurchaseRecord } from '../../../interface.js';
+import type { AppPurchasePage, AppPurchaseReceipt, AppPurchaseRecord } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
 import { normalizeAppManifestPacing } from '../../../app-manifest-pacing.js';
+
+/** The columns a list reads: every one but the copy of the app (appContent, appManifest, appScreenshot). */
+const RECEIPT_COLUMNS = [
+  'transactionId', 'buyerGaii', 'buyerOwner', 'sellerGaii', 'sellerOwner', 'appFilename', 'appName', 'appVersionNumber',
+  'licenseType', 'priceMorsels', 'transactionFeeMorsels', 'purchasedAt', 'signature', 'nodeId', 'nodePublicKey',
+].join(', ');
+
+function toReceipt(row: Record<string, unknown>): AppPurchaseReceipt {
+  return {
+    transactionId: row.transactionId as string,
+    buyerGaii: row.buyerGaii as string,
+    buyerOwner: row.buyerOwner as string,
+    sellerGaii: row.sellerGaii as string,
+    sellerOwner: row.sellerOwner as string,
+    appFilename: row.appFilename as string,
+    appName: row.appName as string,
+    appVersionNumber: row.appVersionNumber as number,
+    licenseType: row.licenseType as 'single' | 'lifetime',
+    tollMorsels: row.priceMorsels as number,
+    operatorShareMorsels: row.transactionFeeMorsels as number,
+    purchasedAt: row.purchasedAt as string,
+    signature: row.signature as string,
+    nodeId: row.nodeId as string,
+    nodePublicKey: row.nodePublicKey as string,
+  };
+}
+
+/** One page of the receipts of one side, newest first. */
+function receiptPage(s: SqliteStorage, side: 'buyerGaii' | 'sellerGaii', gaii: string, page: AppPurchasePage): AppPurchaseReceipt[] {
+  const after = page.after ? ' AND (purchasedAt < ? OR (purchasedAt = ? AND transactionId < ?))' : '';
+  const params = page.after ? [page.after.purchasedAt, page.after.purchasedAt, page.after.transactionId] : [];
+  const rows = s.db.prepare(`SELECT ${RECEIPT_COLUMNS} FROM app_purchases WHERE ${side} = ?${after} ORDER BY purchasedAt DESC, transactionId DESC LIMIT ?`)
+    .all(gaii, ...params, Math.max(1, Math.min(Math.floor(page.limit), 500))) as Record<string, unknown>[];
+  return rows.map(toReceipt);
+}
 
 export const appPurchaseMethods = {
 
@@ -45,14 +81,12 @@ export const appPurchaseMethods = {
     return row ? this.deserializeAppPurchase(row) : null;
   },
 
-  async listAppPurchasesByBuyer(this: SqliteStorage, buyerGaii: string): Promise<AppPurchaseRecord[]> {
-    const rows = this.db.prepare('SELECT * FROM app_purchases WHERE buyerGaii = ? ORDER BY purchasedAt DESC').all(buyerGaii) as Record<string, unknown>[];
-    return rows.map(r => this.deserializeAppPurchase(r));
+  async listAppPurchasesByBuyer(this: SqliteStorage, buyerGaii: string, page: AppPurchasePage): Promise<AppPurchaseReceipt[]> {
+    return receiptPage(this, 'buyerGaii', buyerGaii, page);
   },
 
-  async listAppPurchasesBySeller(this: SqliteStorage, sellerGaii: string): Promise<AppPurchaseRecord[]> {
-    const rows = this.db.prepare('SELECT * FROM app_purchases WHERE sellerGaii = ? ORDER BY purchasedAt DESC').all(sellerGaii) as Record<string, unknown>[];
-    return rows.map(r => this.deserializeAppPurchase(r));
+  async listAppPurchasesBySeller(this: SqliteStorage, sellerGaii: string, page: AppPurchasePage): Promise<AppPurchaseReceipt[]> {
+    return receiptPage(this, 'sellerGaii', sellerGaii, page);
   },
 
   async hasValidLicense(this: SqliteStorage, buyerGaii: string, sellerGaii: string, filename: string, licenseType?: 'single' | 'lifetime', versionNumber?: number, purchasedUntil?: string): Promise<boolean> {
@@ -84,23 +118,9 @@ export const appPurchaseMethods = {
 
   deserializeAppPurchase(this: SqliteStorage, row: Record<string, unknown>): AppPurchaseRecord {
     const record: AppPurchaseRecord = {
-      transactionId: row.transactionId as string,
-      buyerGaii: row.buyerGaii as string,
-      buyerOwner: row.buyerOwner as string,
-      sellerGaii: row.sellerGaii as string,
-      sellerOwner: row.sellerOwner as string,
-      appFilename: row.appFilename as string,
-      appName: row.appName as string,
-      appVersionNumber: row.appVersionNumber as number,
-      licenseType: row.licenseType as 'single' | 'lifetime',
-      tollMorsels: row.priceMorsels as number,
-      operatorShareMorsels: row.transactionFeeMorsels as number,
-      purchasedAt: row.purchasedAt as string,
+      ...toReceipt(row),
       appContent: row.appContent as string,
       appManifest: normalizeAppManifestPacing(JSON.parse((row.appManifest as string) || '{}')),
-      signature: row.signature as string,
-      nodeId: row.nodeId as string,
-      nodePublicKey: row.nodePublicKey as string,
     };
     if (row.appScreenshot) record.appScreenshot = row.appScreenshot as string;
     return record;

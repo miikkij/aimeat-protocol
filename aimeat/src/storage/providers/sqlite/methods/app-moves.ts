@@ -9,6 +9,8 @@
  * @structure appMoveMethods · toIdentity · toFormer
  * @usage Object.assign(SqliteStorage.prototype, appMoveMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — moveAppOwnership refuses a name the new owner has (AppNameTakenError; security review
+ *     portion 60, F-f324b0eba6).
  *   2026-12-22 — moveAppDomains raises each row's version, so a write or removal decided on the row before
  *     the move does not land on the new owner's.
  *   v1.1.0 — 2026-12-08 — Custody 'organism'; listAppsInCustody reads one kind; a row reads its organism.
@@ -16,7 +18,7 @@
  */
 import type Database from 'better-sqlite3';
 import type { AppIdentityRow } from '../../../types/app-identity.js';
-import type { AppFormerName } from '../../../types/app-moves.js';
+import { AppNameTakenError, type AppFormerName } from '../../../types/app-moves.js';
 
 /** Only `db` and `transaction` are used here; importing the storage class from ../index.js would be an import cycle. */
 type Db = { db: Database.Database; transaction<T>(fn: () => Promise<T>): Promise<T> };
@@ -43,6 +45,15 @@ export const appMoveMethods = {
     this: Db, from: { ownerGhii: string; filename: string }, to: { ownerGhii: string; ownerName: string },
   ): Promise<{ versions: number; drafts: number; downloads: number; identity: boolean }> {
     return this.transaction(async () => {
+      if (to.ownerGhii !== from.ownerGhii) {
+        const theirs = this.db.prepare(`SELECT 1 FROM apps WHERE ownerGaii = ? AND filename = ?
+          UNION SELECT 1 FROM app_drafts WHERE ownerGaii = ? AND filename = ?
+          UNION SELECT 1 FROM app_identity WHERE ownerGhii = ? AND filename = ?`)
+          .get(to.ownerGhii, from.filename, to.ownerGhii, from.filename, to.ownerGhii, from.filename);
+        if (theirs) throw new AppNameTakenError(to.ownerGhii, from.filename);
+        // The name is free, so a count under it is left from an app that is gone.
+        this.db.prepare('DELETE FROM app_downloads WHERE ownerGaii = ? AND filename = ?').run(to.ownerGhii, from.filename);
+      }
       const versions = this.db.prepare('UPDATE apps SET ownerGaii = ?, ownerName = ? WHERE ownerGaii = ? AND filename = ?')
         .run(to.ownerGhii, to.ownerName, from.ownerGhii, from.filename).changes;
       const drafts = this.db.prepare('UPDATE app_drafts SET ownerGaii = ?, ownerName = ? WHERE ownerGaii = ? AND filename = ?')

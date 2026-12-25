@@ -17,6 +17,8 @@
  *   const extra = await exportExtraSections(storage, ghii, agentGaiis);
  *   const messages = await exportAgentMessages(storage, agent.gaii);
  * @version-history
+ *   2026-12-25 — The apps taken are read page by page, without the copy each receipt keeps (security review
+ *     portion 60, F-0346e883b7).
  *   2026-12-25 — connectionsOf is exported, for the outside apps' own connections (ecosystem-app-data.ts;
  *     security review, decisions of portions 53 and 54).
  *   2026-11-26 — Moved from routes/owners/ to services/owner-export/ (no Express in it), and the AI
@@ -26,6 +28,7 @@
  *   2026-10-15 — Initial (feature-list audit #160).
  */
 import type { Storage } from '../../storage/interface.js';
+import { purchaseReceiptsOf } from '../app/purchase-receipts.js';
 
 /** Rows read per page from a paged listing. Far above what one account holds in practice. */
 const PAGE = 500;
@@ -77,7 +80,7 @@ async function appPurchases(storage: Storage, buyers: string[]) {
   const seen = new Set<string>();
   const out = [];
   for (const buyer of buyers) {
-    for (const p of await storage.listAppPurchasesByBuyer(buyer)) {
+    for (const p of await purchaseReceiptsOf(storage, 'buyer', buyer)) {
       if (seen.has(p.transactionId)) continue;
       seen.add(p.transactionId);
       out.push({

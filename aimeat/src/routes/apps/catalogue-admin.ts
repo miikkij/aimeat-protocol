@@ -7,6 +7,8 @@
  *   DELETE /v1/admin/apps/:owner/:filename. Extracted from src/routes/apps.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-25 — The step that added the 3.x `priceMorsels` mirror to a listed manifest is gone; the answers are unchanged.
+ *   2026-12-25 — A negative limit or offset of GET /v1/apps and GET /v1/admin/apps is held to the page
+ *     (security review portion 60, F-f9c1576189).
  *   2026-12-24 — A home computer is not asked for its apps.
  *   2026-12-24 — GET /v1/apps answers a repeated `category`, `q` or `tag` with 400 and names it; it answered
  *     500 (Jouni, 2026-12-24).
@@ -81,7 +83,7 @@
  */
 import type { Router } from 'express';
 import { levelName } from '../../services/app/dev-grant.js';
-import { catalogueAppPage } from '../../services/app/catalogue-page.js';
+import { catalogueAppPage, cataloguePageBounds } from '../../services/app/catalogue-page.js';
 import { resolveIdentity, localAccountName, isForeignPrincipal } from '../../utils/gaii.js';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
@@ -156,8 +158,8 @@ export function registerCatalogueAdminRoutes(
             q: req.query.q as string | undefined,
             tag: req.query.tag as string | undefined,
             sort: (req.query.sort as 'newest' | 'popular' | undefined) || 'newest',
-            limit: Math.min(parseInt(req.query.limit as string) || 50, 200),
-            offset: parseInt(req.query.offset as string) || 0,
+            // limit=0 reads as no limit named, as it always has; below that the page holds one app.
+            ...cataloguePageBounds(parseInt(req.query.limit as string) || undefined, parseInt(req.query.offset as string)),
             freeOnly: req.query.free_only === 'true',
             includeCommunity: isMember,
         };
@@ -354,8 +356,8 @@ export function registerCatalogueAdminRoutes(
     // including parked + operator-hidden) for the admin moderation surface. Static
     // path, registered before the parameterized download route below.
     router.get('/v1/admin/apps', requireAuth(), requireOperator(storage), async (req, res) => {
-        const limit = Math.min(parseInt(req.query.limit as string) || 500, 1000);
-        const offset = parseInt(req.query.offset as string) || 0;
+        const limit = Math.min(Math.max(parseInt(req.query.limit as string) || 500, 1), 1000);
+        const offset = Math.max(parseInt(req.query.offset as string) || 0, 0);
         const { apps, total } = await storage.listApps({ adminView: true, limit, offset, sort: 'newest' });
 
         // Per-app metrics in TWO batch queries (was getAppDownloads + countAppForks PER app = 2N, up to

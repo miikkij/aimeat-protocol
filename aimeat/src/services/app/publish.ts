@@ -40,6 +40,8 @@
  *   });
  *   if ('refusal' in out) return res.status(out.refusal.status).json(error(...));
  * @version-history
+ *   2026-12-25 — A first publish reads the name again at the write: an app that arrived under it meanwhile (a
+ *     takeover, another publish) answers 409 APP_CHANGED (security review portion 60, F-f324b0eba6).
  *   2026-12-25 — A version that closes the app makes the owner's own data map private with it.
  *   2026-12-24 — An app's data model (services/app/data-model.ts) is read: one that does not parse is
  *     refused (APP_MODEL_INVALID), the answer says what the version changed in it, and the data map is
@@ -681,14 +683,17 @@ export async function publishApp(
   // or an operator act since then is on the live row and not on that copy. Read again here, the
   // columns and the owner's manifest settings a new version keeps come from this read
   // (publish-carry.ts), and an update whose app left this owner meanwhile (a transfer, a delete) stores
-  // nothing: it would otherwise put a one-version app back under the former name (coherence C4).
-  let gone = false as boolean;
+  // nothing: it would otherwise put a one-version app back under the former name (coherence C4). A first
+  // publish asks the same: an app that took the name meanwhile is not overwritten (F-f324b0eba6).
+  let changed = null as 'left' | 'arrived' | null;
   await storage.transaction(async () => {
     // Under the app's write lock until this transaction commits (storage getAppForWrite): a settings
     // change, a delete or a transfer either committed before this read or runs after the new version
     // row is in and reaches it.
-    const latest = live ? await storage.getAppForWrite(ownerGhii, filename) : null;
-    if (live && !latest) { gone = true; return; }
+    const latest = await storage.getAppForWrite(ownerGhii, filename);
+    // The name's app is another one than the checks above read: it left this owner, or one arrived under a
+    // name that was free (an app taken over, another first publish). This version is neither's.
+    if (!live !== !latest) { changed = live ? 'left' : 'arrived'; return; }
     if (live && latest) {
       carriedOwnerManifest(manifest, latest.manifest, requested.protection);
       Object.assign(exposure, carriedExposure(gated.exposure, live, latest));
@@ -718,7 +723,10 @@ export async function publishApp(
       ...(aiProvenanceId ? { aiProvenanceId } : {}),
     });
   });
-  if (gone) {
+  if (changed === 'arrived') {
+    return { refusal: { status: 409, code: 'APP_CHANGED', message: `An app named ${filename} arrived among ${ownerName}'s apps while this version was being published, so nothing was stored. Read the app, then publish again as its next version or under another name.` } };
+  }
+  if (changed) {
     return { refusal: { status: 409, code: 'APP_CHANGED', message: `${filename} left ${ownerName}'s apps (moved to another owner or deleted) while this version was being published, so nothing was stored. Read the app again before publishing.` } };
   }
 

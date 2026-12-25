@@ -9,6 +9,8 @@
  * @structure appMoveMethods · toIdentity · toFormer
  * @usage Object.assign(PostgresKyselyStorage.prototype, appMoveMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — moveAppOwnership takes the write lock of both names and refuses a name the new owner has
+ *     (AppNameTakenError; security review portion 60, F-f324b0eba6).
  *   2026-12-22 — moveAppDomains raises each row's version, so a write or removal decided on the row before
  *     the move does not land on the new owner's.
  *   2026-12-17 — moveAppOwnership takes the app's write lock first (../helpers.ts lockAppWrites), so a
@@ -20,7 +22,7 @@
 import type { Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import type { AppIdentityRow } from '../../../types/app-identity.js';
-import type { AppFormerName } from '../../../types/app-moves.js';
+import { AppNameTakenError, type AppFormerName } from '../../../types/app-moves.js';
 import { lockAppWrites } from '../helpers.js';
 
 /** Only `db` and `transaction` are used here; importing the storage class from ../index.js would be an import cycle. */
@@ -51,8 +53,19 @@ export const appMoveMethods = {
   ): Promise<{ versions: number; drafts: number; downloads: number; identity: boolean }> {
     return this.transaction(async () => {
       // The app's write lock first: a publish in flight commits its new version before the move
-      // reads the rows, and that version moves with the others (F-34f87f51fd).
-      await lockAppWrites(this.db, from.ownerGhii, from.filename);
+      // reads the rows, and that version moves with the others (F-34f87f51fd). The new owner's lock of
+      // the same name too, always in the same order, so two moves never wait for each other and nothing is
+      // published or drafted under that name between the check and the move (F-f324b0eba6).
+      for (const owner of [...new Set([from.ownerGhii, to.ownerGhii])].sort()) await lockAppWrites(this.db, owner, from.filename);
+      if (to.ownerGhii !== from.ownerGhii) {
+        const theirs = await this.db.selectFrom('App').select('filename').where('ownerGaii', '=', to.ownerGhii).where('filename', '=', from.filename)
+          .union(this.db.selectFrom('AppDraft').select('filename').where('ownerGaii', '=', to.ownerGhii).where('filename', '=', from.filename))
+          .union(this.db.selectFrom('AppIdentity').select('filename').where('ownerGhii', '=', to.ownerGhii).where('filename', '=', from.filename))
+          .executeTakeFirst();
+        if (theirs) throw new AppNameTakenError(to.ownerGhii, from.filename);
+        // The name is free, so a count under it is left from an app that is gone.
+        await this.db.deleteFrom('AppDownload').where('ownerGaii', '=', to.ownerGhii).where('filename', '=', from.filename).execute();
+      }
       const versions = n(await this.db.updateTable('App').set({ ownerGaii: to.ownerGhii, ownerName: to.ownerName })
         .where('ownerGaii', '=', from.ownerGhii).where('filename', '=', from.filename).executeTakeFirst());
       const drafts = n(await this.db.updateTable('AppDraft').set({ ownerGaii: to.ownerGhii, ownerName: to.ownerName })

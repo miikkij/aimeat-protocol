@@ -6,6 +6,8 @@
  *   from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype
  *   merge.
  * @version-history
+ *   2026-12-25 — deleteAppDraft removes the stable id only when neither a version nor a draft is left, in one
+ *     transaction (security review portion 60, F-3153c657f7).
  *   2026-12-24 — listAppPublishes: when an owner's apps were published since a time, in one read.
  *   2026-12-17 — getAppForWrite: getApp, since a transaction here already keeps every other write out
  *     (the PostgreSQL twin takes the app's write lock; F-34f87f51fd).
@@ -648,15 +650,20 @@ export const appMethods = {
   },
 
   async deleteAppDraft(this: SqliteStorage, ownerGaii: string, filename: string, opts?: { ifUpdatedAt?: string }): Promise<boolean> {
-    // Only while the stored draft is the one that was read: a draft saved meanwhile stays.
-    const ifAt = opts?.ifUpdatedAt;
-    const result = typeof ifAt === 'string'
-      ? this.db.prepare('DELETE FROM app_drafts WHERE ownerGaii = ? AND filename = ? AND updatedAt = ?').run(ownerGaii, filename, ifAt)
-      : this.db.prepare('DELETE FROM app_drafts WHERE ownerGaii = ? AND filename = ?').run(ownerGaii, filename);
-    // A draft that was never published takes the stable id its first save gave it.
-    const published = this.db.prepare('SELECT 1 FROM apps WHERE ownerGaii = ? AND filename = ? LIMIT 1').get(ownerGaii, filename);
-    if (!published) this.db.prepare('DELETE FROM app_identity WHERE ownerGhii = ? AND filename = ?').run(ownerGaii, filename);
-    return result.changes > 0;
+    return this.transaction(async () => {
+      // Only while the stored draft is the one that was read: a draft saved meanwhile stays.
+      const ifAt = opts?.ifUpdatedAt;
+      const result = typeof ifAt === 'string'
+        ? this.db.prepare('DELETE FROM app_drafts WHERE ownerGaii = ? AND filename = ? AND updatedAt = ?').run(ownerGaii, filename, ifAt)
+        : this.db.prepare('DELETE FROM app_drafts WHERE ownerGaii = ? AND filename = ?').run(ownerGaii, filename);
+      // A draft that was never published takes the stable id its first save gave it. The id stays while a
+      // version or a newer draft holds it.
+      this.db.prepare(`DELETE FROM app_identity WHERE ownerGhii = ? AND filename = ?
+        AND NOT EXISTS (SELECT 1 FROM apps a WHERE a.ownerGaii = app_identity.ownerGhii AND a.filename = app_identity.filename)
+        AND NOT EXISTS (SELECT 1 FROM app_drafts d WHERE d.ownerGaii = app_identity.ownerGhii AND d.filename = app_identity.filename)`)
+        .run(ownerGaii, filename);
+      return result.changes > 0;
+    });
   },
 
   async listAppDraftFilenames(this: SqliteStorage, ownerGaii: string): Promise<string[]> {

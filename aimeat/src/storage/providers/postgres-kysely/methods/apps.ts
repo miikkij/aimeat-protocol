@@ -10,6 +10,9 @@
  *   AppDownload row keyed (ownerGaii,filename); the data-hygiene sweeps (normalizeAppOwnerNames,
  *   mergeForkedAppBuckets) replicate the Prisma migration logic exactly.
  * @version-history
+ *   2026-12-25 — deleteAppDraft removes the stable id only when neither a version nor a draft is left, in one
+ *     transaction under the app's write lock, which createApp and saveAppDraft now take too (F-3153c657f7).
+ *     The tag filter answers for an app whose manifest has no tags list (F-0bf231ced5). Security review portion 60.
  *   2026-12-24 — listAppPublishes: when an owner's apps were published since a time, in one read.
  *   2026-12-17 — getAppForWrite: the live row read under the app's write lock (../helpers.ts
  *     lockAppWrites), and every writer of the app's rows (deleteApp, the access code, updateAppMeta, the
@@ -60,7 +63,7 @@
  *     (codebase analysis 2026-11-03, item C7).
  */
 import { sql } from 'kysely';
-import { mergeLegal, appListedTo } from '../../../types/apps.js';
+import { mergeLegal, appListedTo, manifestHasTag } from '../../../types/apps.js';
 import { newAppId } from '../../../../utils/app-id.js';
 import type { Selectable } from 'kysely';
 import type {
@@ -189,7 +192,7 @@ async function finishAppListing<T extends AppSummaryRecord>(
 ): Promise<{ apps: T[]; total: number }> {
   let apps = rows;
   if (opts?.category) apps = apps.filter(a => a.manifest.category === opts.category);
-  if (opts?.tag) apps = apps.filter(a => a.manifest.tags.includes(opts.tag!));
+  if (opts?.tag) apps = apps.filter(a => manifestHasTag(a.manifest, opts.tag!));
   if (opts?.q) {
     const query = opts.q.toLowerCase();
     // A stored manifest may lack a name or a description (an older app), and one such row must not stop the search.
@@ -296,71 +299,80 @@ async function writeAppMeta(s: PostgresKyselyStorage, ownerGaii: string, filenam
   return true;
 }
 
+/** The body of saveAppDraft, run under the app's write lock. */
+async function writeAppDraft(s: PostgresKyselyStorage, record: AppDraftRecord, opts?: { ifUpdatedAt?: string | null }): Promise<boolean> {
+  const shared = {
+    ownerName: record.ownerName, manifest: jsonb(record.manifest), mimeType: record.mimeType,
+    size: record.size, data: record.data, updatedAt: new Date(record.updatedAt),
+  };
+  const ifAt = opts?.ifUpdatedAt;
+  if (ifAt === null) {
+    // Only while there is no draft: a draft another writer saved meanwhile stays.
+    const r = await s.db.insertInto('AppDraft')
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .values({ ownerGaii: record.ownerGaii, filename: record.filename, ...shared } as any)
+      .onConflict(oc => oc.columns(['ownerGaii', 'filename']).doNothing()).executeTakeFirst();
+    if (Number(r.numInsertedOrUpdatedRows ?? 0n) === 0) return false;
+  } else if (typeof ifAt === 'string') {
+    // Only while the stored draft is the one that was read.
+    const r = await s.db.updateTable('AppDraft')
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .set(shared as any)
+      .where('ownerGaii', '=', record.ownerGaii).where('filename', '=', record.filename)
+      .where('updatedAt', '=', new Date(ifAt)).executeTakeFirst();
+    if (Number(r.numUpdatedRows ?? 0n) === 0) return false;
+  } else {
+    // Upsert: at most one draft per (ownerGaii, filename); a re-save overwrites it.
+    await s.db.insertInto('AppDraft')
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .values({ ownerGaii: record.ownerGaii, filename: record.filename, ...shared } as any)
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .onConflict(oc => oc.columns(['ownerGaii', 'filename']).doUpdateSet(shared as any)).execute();
+  }
+  // A first draft gets the app's stable id too, so its preview can use the app space before the
+  // first publish; the publish keeps the same id.
+  await s.ensureAppIdentity({
+    ownerGhii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
+    appId: newAppId(), createdAt: new Date().toISOString(),
+  });
+  return true;
+}
+
 export const appMethods = {
   // ── App Catalog ──
   async createApp(this: PostgresKyselyStorage, record: AppRecord): Promise<AppRecord> {
-    await this.db.insertInto('App').values({
-      ownerGaii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
-      versionNumber: record.versionNumber, manifest: jsonb(record.manifest), mimeType: record.mimeType,
-      size: record.size, data: record.data, accessCode: record.accessCode ?? null,
-      parked: record.parked ?? false, community: !!(record.parked && record.community), forkable: record.forkable ?? false,
-      access: record.access ?? null,
-      operatorHidden: record.operatorHidden ?? false, operatorHiddenBy: record.operatorHiddenBy ?? null,
-      operatorHiddenAt: record.operatorHiddenAt ? new Date(record.operatorHiddenAt) : null,
-      operatorHideReason: record.operatorHideReason ?? null, createdAt: new Date(record.createdAt),
-      operatorSeoBlocked: record.operatorSeoBlocked ?? false,
-      operatorSeoBlockedBy: record.operatorSeoBlockedBy ?? null,
-      operatorSeoBlockedAt: record.operatorSeoBlockedAt ? new Date(record.operatorSeoBlockedAt) : null,
-      operatorSeoBlockReason: record.operatorSeoBlockReason ?? null,
-      aiProvenanceId: record.aiProvenanceId ?? null,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any).execute();
-    // Every app has a stable id from its first version on, whoever made it (publish, fork, import):
-    // given here so no creator can forget it, and kept, not replaced, by every later version.
-    await this.ensureAppIdentity({
-      ownerGhii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
-      appId: newAppId(), createdAt: new Date().toISOString(),
+    // The version and its stable id are one write, under the lock deleteAppDraft and a move take.
+    return underAppLock(this, record.ownerGaii, record.filename, async () => {
+      await this.db.insertInto('App').values({
+        ownerGaii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
+        versionNumber: record.versionNumber, manifest: jsonb(record.manifest), mimeType: record.mimeType,
+        size: record.size, data: record.data, accessCode: record.accessCode ?? null,
+        parked: record.parked ?? false, community: !!(record.parked && record.community), forkable: record.forkable ?? false,
+        access: record.access ?? null,
+        operatorHidden: record.operatorHidden ?? false, operatorHiddenBy: record.operatorHiddenBy ?? null,
+        operatorHiddenAt: record.operatorHiddenAt ? new Date(record.operatorHiddenAt) : null,
+        operatorHideReason: record.operatorHideReason ?? null, createdAt: new Date(record.createdAt),
+        operatorSeoBlocked: record.operatorSeoBlocked ?? false,
+        operatorSeoBlockedBy: record.operatorSeoBlockedBy ?? null,
+        operatorSeoBlockedAt: record.operatorSeoBlockedAt ? new Date(record.operatorSeoBlockedAt) : null,
+        operatorSeoBlockReason: record.operatorSeoBlockReason ?? null,
+        aiProvenanceId: record.aiProvenanceId ?? null,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any).execute();
+      // Every app has a stable id from its first version on, whoever made it (publish, fork, import):
+      // given here so no creator can forget it, and kept, not replaced, by every later version.
+      await this.ensureAppIdentity({
+        ownerGhii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
+        appId: newAppId(), createdAt: new Date().toISOString(),
+      });
+      return record;
     });
-    return record;
   },
 
   // ── App drafts (staging slot; one per owner+filename) ──
   async saveAppDraft(this: PostgresKyselyStorage, record: AppDraftRecord, opts?: { ifUpdatedAt?: string | null }): Promise<boolean> {
-    const shared = {
-      ownerName: record.ownerName, manifest: jsonb(record.manifest), mimeType: record.mimeType,
-      size: record.size, data: record.data, updatedAt: new Date(record.updatedAt),
-    };
-    const ifAt = opts?.ifUpdatedAt;
-    if (ifAt === null) {
-      // Only while there is no draft: a draft another writer saved meanwhile stays.
-      const r = await this.db.insertInto('AppDraft')
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .values({ ownerGaii: record.ownerGaii, filename: record.filename, ...shared } as any)
-        .onConflict(oc => oc.columns(['ownerGaii', 'filename']).doNothing()).executeTakeFirst();
-      if (Number(r.numInsertedOrUpdatedRows ?? 0n) === 0) return false;
-    } else if (typeof ifAt === 'string') {
-      // Only while the stored draft is the one that was read.
-      const r = await this.db.updateTable('AppDraft')
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .set(shared as any)
-        .where('ownerGaii', '=', record.ownerGaii).where('filename', '=', record.filename)
-        .where('updatedAt', '=', new Date(ifAt)).executeTakeFirst();
-      if (Number(r.numUpdatedRows ?? 0n) === 0) return false;
-    } else {
-      // Upsert: at most one draft per (ownerGaii, filename); a re-save overwrites it.
-      await this.db.insertInto('AppDraft')
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .values({ ownerGaii: record.ownerGaii, filename: record.filename, ...shared } as any)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .onConflict(oc => oc.columns(['ownerGaii', 'filename']).doUpdateSet(shared as any)).execute();
-    }
-    // A first draft gets the app's stable id too, so its preview can use the app space before the
-    // first publish; the publish keeps the same id.
-    await this.ensureAppIdentity({
-      ownerGhii: record.ownerGaii, ownerName: record.ownerName, filename: record.filename,
-      appId: newAppId(), createdAt: new Date().toISOString(),
-    });
-    return true;
+    // The draft and its stable id are one write, under the lock deleteAppDraft takes.
+    return underAppLock(this, record.ownerGaii, record.filename, () => writeAppDraft(this, record, opts));
   },
 
   async getAppDraft(this: PostgresKyselyStorage, ownerGaii: string, filename: string): Promise<AppDraftRecord | null> {
@@ -369,14 +381,20 @@ export const appMethods = {
   },
 
   async deleteAppDraft(this: PostgresKyselyStorage, ownerGaii: string, filename: string, opts?: { ifUpdatedAt?: string }): Promise<boolean> {
-    let q = this.db.deleteFrom('AppDraft').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename);
-    // Only while the stored draft is the one that was read: a draft saved meanwhile stays.
-    if (typeof opts?.ifUpdatedAt === 'string') q = q.where('updatedAt', '=', new Date(opts.ifUpdatedAt));
-    const r = await q.executeTakeFirst();
-    // A draft that was never published takes the stable id its first save gave it.
-    const published = await this.db.selectFrom('App').select('id').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename).limit(1).executeTakeFirst();
-    if (!published) await this.db.deleteFrom('AppIdentity').where('ownerGhii', '=', ownerGaii).where('filename', '=', filename).execute();
-    return Number(r.numDeletedRows ?? 0) > 0;
+    // Under the app's write lock, which a publish and a draft save hold too: the stable id is removed only
+    // when neither a version nor a draft is left, and neither can arrive between the two statements.
+    return underAppLock(this, ownerGaii, filename, async () => {
+      let q = this.db.deleteFrom('AppDraft').where('ownerGaii', '=', ownerGaii).where('filename', '=', filename);
+      // Only while the stored draft is the one that was read: a draft saved meanwhile stays.
+      if (typeof opts?.ifUpdatedAt === 'string') q = q.where('updatedAt', '=', new Date(opts.ifUpdatedAt));
+      const r = await q.executeTakeFirst();
+      // A draft that was never published takes the stable id its first save gave it.
+      await this.db.deleteFrom('AppIdentity').where('ownerGhii', '=', ownerGaii).where('filename', '=', filename)
+        .where(eb => eb.not(eb.exists(eb.selectFrom('App').select('App.id').where('App.ownerGaii', '=', ownerGaii).where('App.filename', '=', filename))))
+        .where(eb => eb.not(eb.exists(eb.selectFrom('AppDraft').select('AppDraft.filename').where('AppDraft.ownerGaii', '=', ownerGaii).where('AppDraft.filename', '=', filename))))
+        .execute();
+      return Number(r.numDeletedRows ?? 0) > 0;
+    });
   },
 
   async listAppDraftFilenames(this: PostgresKyselyStorage, ownerGaii: string): Promise<string[]> {

@@ -12,6 +12,7 @@
  *   registerAppsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
  *   2026-12-25 — aimeat_app_get's step that added the 3.x `priceMorsels` mirror is gone; the answer is unchanged.
+ *   2026-12-25 — aimeat_app_list takes its page bounds from cataloguePageBounds, which GET /v1/apps takes too.
  *   2026-12-16 — aimeat_app_list lists an app opened to signed-in people or to one organism only to the
  *     readers that audience admits, as GET /v1/apps does (services/app/catalogue-page.ts; decision 2026-12-17).
  *   2026-12-16 — aimeat_app_delete takes `owner`: the operator's agent deletes another account's app whole,
@@ -167,7 +168,7 @@ import {
     publishAppDraft, deleteOwnedApp, operatorDeleteApp,
 } from '../services/app/lifecycle.js';
 import { isSharedApp, levelName } from '../services/app/dev-grant.js';
-import { catalogueAppPage } from '../services/app/catalogue-page.js';
+import { catalogueAppPage, cataloguePageBounds } from '../services/app/catalogue-page.js';
 import { roadmapGate } from '../services/app/roadmap.js';
 import { draftToPublish } from '../services/app/draft-to-publish.js';
 import { draftNoticeFrom, appViewerStanding, readAppNews } from '../services/app/news.js';
@@ -621,8 +622,7 @@ export function registerAppsTools(
             // can see 50, tell me a filter" — which is a tool making its limitation somebody else's
             // problem. The window is the caller's, the total is the truth, and `has_more` says
             // whether another call is worth making.
-            const take = Math.min(Math.max(limit ?? 50, 1), 200);
-            const skip = Math.max(offset ?? 0, 0);
+            const { limit: take, offset: skip } = cataloguePageBounds(limit, offset);
             const session = caller();
             const opts = {
                 category,

@@ -16,6 +16,7 @@
  *   2026-12-25 — AccountHoldRepository: a write that holds its accounts against their erasure
  *     (./account-hold.ts; security review portion 58).
  *   2026-12-25 — Re-exports types/approvals.ts (PendingApprovalRecord, moved out of organisms-federation.ts).
+ *   2026-12-25 — Re-exports types/app-purchases.ts, moved out of types/apps.ts (max-file-lines).
  *   2026-12-25 — ErasedAppRemainsRepository: what removed apps left in accounts erased earlier
  *     (security review, decisions of portions 53 and 54).
  *   2026-12-23 — FederationMoneyPage is exported beside OwnerUsagePage (security review portion 47).
@@ -89,6 +90,7 @@ export * from './types/identity.js';
 export * from './types/auth.js';
 export * from './types/commerce.js';
 export * from './types/apps.js';
+export * from './types/app-purchases.js';
 export * from './types/packages.js';
 export * from './types/organisms-federation.js';
 export * from './types/approvals.js';

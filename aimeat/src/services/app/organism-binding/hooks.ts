@@ -18,6 +18,8 @@
  * @structure interimHolderOf · onResponsibleDeparted · handBoundAppOnErasure · releaseAppsOfOrganism
  * @usage await onResponsibleDeparted({ storage, config }, organism, 'bob');
  * @version-history
+ *   2026-12-25 — A holder who stores an app of the name while the move runs is passed over for the next one
+ *     (moveToInterimHolder; security review portion 60, F-f324b0eba6).
  *   v1.0.1 — 2026-12-23 — The owners and admins read both custody notices in their own language (notices.ts).
  *   2026-12-22 — The move of an erased person's app says so (`formerErased`).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
@@ -28,7 +30,7 @@ import type { AppIdentityRow } from '../../../storage/types/app-identity.js';
 import { logger } from '../../../utils/logger.js';
 import { recordAppAudit } from '../audit.js';
 import { organismOwners } from '../../organism/ownership.js';
-import { moveApp } from '../transfer/service.js';
+import { moveApp, moveOvertaken } from '../transfer/service.js';
 import { BINDING_NOTICES, type ReleaseReason } from './notices.js';
 import { releaseApp, tellManagers } from './service.js';
 
@@ -67,6 +69,26 @@ export async function interimHolderOf(
   return null;
 }
 
+/**
+ * Move an organism's app to its interim holder. A holder who stored an app of that name after being
+ * picked is passed over for the next one, which interimHolderOf finds because it reads the names again.
+ * Null, with nothing moved, when nobody can hold it or the app is no longer where it was read.
+ */
+async function moveToInterimHolder(
+  deps: Deps, organism: OrganismRecord, app: AppIdentityRow, departing: string, by: string, opts: { keepGrants: true; formerErased?: true },
+): Promise<{ holder: { ownerGhii: string; ownerName: string }; failed: string[] } | null> {
+  for (let tries = 0; tries < 5; tries++) {
+    const holder = await interimHolderOf(deps, organism, app.filename, departing);
+    if (!holder) return null;
+    try {
+      return { holder, failed: (await moveApp(deps, app, holder, KEEP_IN_PLACE, by, opts)).failed };
+    } catch (err) {
+      if (!moveOvertaken(err)) throw err;
+    }
+  }
+  return null;
+}
+
 /** The responsible person left the organism or was removed from it: their bound apps go into custody 'organism'. */
 export async function onResponsibleDeparted(deps: Deps, organism: OrganismRecord, departing: string): Promise<number> {
   const gone = departing.toLowerCase();
@@ -92,13 +114,12 @@ export async function handBoundAppOnErasure(deps: Deps, app: AppIdentityRow, era
   if (!app.organismId) return false;
   const organism = await deps.storage.getOrganism(app.organismId);
   if (!organism) return false;
-  const holder = await interimHolderOf(deps, organism, app.filename, erasedName);
-  if (!holder) return false;
-  const result = await moveApp(deps, app, holder, KEEP_IN_PLACE, by, { keepGrants: true, formerErased: true });
+  const moved = await moveToInterimHolder(deps, organism, app, erasedName, by, { keepGrants: true, formerErased: true });
+  if (!moved) return false;
   await deps.storage.setAppCustody(app.appId, 'organism');
-  if (result.failed.length) logger.warn('organism app: a store did not move to the interim holder', { appId: app.appId, failed: result.failed });
+  if (moved.failed.length) logger.warn('organism app: a store did not move to the interim holder', { appId: app.appId, failed: moved.failed });
   await tellManagers(deps, organism, 'app_custody', BINDING_NOTICES.account_deleted,
-    { app: app.filename, place: organism.name || organism.id, holder: holder.ownerName });
+    { app: app.filename, place: organism.name || organism.id, holder: moved.holder.ownerName });
   return true;
 }
 
@@ -113,11 +134,8 @@ export async function releaseAppsOfOrganism(deps: Deps, organism: OrganismRecord
       // A departed person's app passes to the organism's oldest owner first: it must not go back to
       // someone who left the company.
       if (!ownerNames.includes(app.ownerName.toLowerCase())) {
-        const holder = await interimHolderOf(deps, { ...organism, admins: [], members: [] }, app.filename, app.ownerName);
-        if (holder) {
-          await moveApp(deps, app, holder, KEEP_IN_PLACE, by, { keepGrants: true });
-          current = (await deps.storage.getAppIdentity(app.appId)) ?? app;
-        }
+        const moved = await moveToInterimHolder(deps, { ...organism, admins: [], members: [] }, app, app.ownerName, by, { keepGrants: true });
+        if (moved) current = (await deps.storage.getAppIdentity(app.appId)) ?? app;
       }
       await deps.storage.setAppCustody(app.appId, null);
     }

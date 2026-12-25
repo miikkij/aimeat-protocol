@@ -17,9 +17,11 @@
  *   CUSTODY. An app whose owner erased the account without giving it to anyone, and which has users,
  *   moves to an operator account and carries `custody: 'operator'` on its identity until someone is
  *   given it; paid calls, sales and AI use stop while it does.
- * @structure AppFormerName · AppMoveRepository
+ * @structure AppFormerName · AppNameTakenError · AppMoveRepository
  * @usage import type { AppFormerName } from '../storage/interface.js';
  * @version-history
+ *   2026-12-25 — AppNameTakenError: moveAppOwnership asks whether the new owner has the name (security
+ *     review portion 60, F-f324b0eba6).
  *   v1.1.1 — 2026-12-22 — moveAppDomains raises the row's version.
  *   v1.1.0 — 2026-12-08 — Custody 'organism', and listAppsInCustody reads one kind (app space phase 3b).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3).
@@ -36,11 +38,21 @@ export interface AppFormerName {
   movedAt: string;
 }
 
+/** The new owner already has an app or a draft of that file name; nothing was moved. */
+export class AppNameTakenError extends Error {
+  constructor(readonly ownerGhii: string, readonly filename: string) {
+    super(`${ownerGhii} already has an app named ${filename}`);
+    this.name = 'AppNameTakenError';
+  }
+}
+
 export interface AppMoveRepository {
   /**
    * Give every version, the draft slot, the download count and the stable id of one app to another
    * owner, in one transaction. The file name stays. Counts what moved; `identity` false when the app
-   * has no stable id.
+   * has no stable id. Throws AppNameTakenError, with nothing moved, when the new owner has a version, a
+   * draft or a stable id under that name: the question is asked under the write locks of both names, so
+   * no app arrives between it and the move. A download count left under the free name is replaced.
    */
   moveAppOwnership(
     from: { ownerGhii: string; filename: string },

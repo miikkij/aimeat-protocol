@@ -32,13 +32,19 @@
  *   (services/app/record-keys.ts readAuthorAppRecord), so a record moved with its old time to an
  *   older account would be dropped on its first read.
  *
- *   STEP BY STEP. Each step runs in its own savepoint and reports what it did; a failed step is
- *   logged, named in the answer, and the next one runs, as the delete sweep does.
- * @structure MoveCtx · TRANSFER_STEPS · runTransferSteps(ctx)
+ *   STEP BY STEP. The first step moves the app itself, and its failure ends the move: nothing after it
+ *   runs, and the caller's transaction undoes what began, so an app's settings never go to somebody who
+ *   did not get the app. Every later step runs in its own savepoint and reports what it did; a failed one
+ *   is logged, named in the answer, and the next one runs, as the delete sweep does.
+ * @structure MoveCtx · AppGoneError · TRANSFER_STEPS · runTransferSteps(ctx)
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
  *   2026-12-25 — Step 'dependency map': what the app loads and calls is recorded under its new reference.
  *     The rows stayed under the former owner's, and the moved app had none until the next start.
+ *   2026-12-26 — An app with neither a version nor a draft left, because it is being deleted, is gone: the move
+ *     ends (security review portion 60).
+ *   2026-12-25 — A failure of 'versions and identity' ends the move; it was named and the owner's records
+ *     moved without the app (security review portion 60, F-f324b0eba6).
  *   2026-12-24 — The compliance documents that move are the app's own, not every one under its slug
  *     (compliance/docs.ts moveAppDocs; security review portion 52, F-2a071410e1).
  *   2026-12-23 — Step 'AI settings' reads the one list the delete reads too (services/app/ai-settings-names.ts):
@@ -166,10 +172,28 @@ async function rowsOf(storage: Storage, owner: string, key: string, children = f
   return out;
 }
 
-export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => Promise<unknown> }> = [
+/** The app with this stable id is no longer under the name it was read under (moved, renamed or deleted). */
+export class AppGoneError extends Error {
+  constructor(readonly stableId: string) {
+    super(`the app ${stableId} is no longer where the move read it`);
+    this.name = 'AppGoneError';
+  }
+}
+
+/** `endsMove`: a failure of this step ends the whole move instead of being named in the answer. */
+export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run: (c: MoveCtx) => Promise<unknown> }> = [
   // The versions, the draft slot, the download count and the stable id's owner columns, in one
   // transaction. The app's own space keys on the stable id, so it moves with it.
-  { name: 'versions and identity', run: c => c.storage.moveAppOwnership({ ownerGhii: c.from.ownerGhii, filename: c.filename }, c.to) },
+  {
+    name: 'versions and identity', endsMove: true, run: async c => {
+      const moved = await c.storage.moveAppOwnership({ ownerGhii: c.from.ownerGhii, filename: c.filename }, c.to);
+      // An app being deleted has lost its versions and its draft while its stable id is still there: nothing is left to move.
+      if (!moved.versions && !moved.drafts) throw new AppGoneError(c.stableId);
+      // What moved is the app that was offered, not a later one of the same name.
+      if ((await c.storage.getAppIdentity(c.stableId))?.ownerGhii !== c.to.ownerGhii) throw new AppGoneError(c.stableId);
+      return moved;
+    },
+  },
   // The name it had, so a purchase made under it still opens the app (former-names.ts).
   {
     name: 'former name', run: c => c.storage.addAppFormerName({
@@ -398,7 +422,7 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; run: (c: MoveCtx) => 
   },
 ];
 
-/** Run every step; a failed one is named and the next one runs. */
+/** Run every step; a failed one is named and the next one runs, except the one that ends the move, whose error goes to the caller. */
 export async function runTransferSteps(c: MoveCtx): Promise<{ done: Record<string, unknown>; failed: string[] }> {
   const done: Record<string, unknown> = {};
   const failed: string[] = [];
@@ -406,6 +430,7 @@ export async function runTransferSteps(c: MoveCtx): Promise<{ done: Record<strin
     try {
       done[step.name] = await inSavepoint(c.storage, () => step.run(c)) ?? null;
     } catch (err) {
+      if (step.endsMove) throw err;
       failed.push(step.name);
       logger.warn('app transfer: a store was not moved; the next one runs', { step: step.name, app: c.toRef, error: String(err) });
     }

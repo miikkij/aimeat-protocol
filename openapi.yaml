@@ -52427,10 +52427,10 @@ paths:
       parameters:
         - { in: query, name: category, required: false, schema: { type: string } }
         - { in: query, name: q, required: false, schema: { type: string }, description: Search query }
-        - { in: query, name: tag, required: false, schema: { type: string } }
+        - { in: query, name: tag, required: false, schema: { type: string }, description: One entry of the app's tags list, compared exactly }
         - { in: query, name: sort, required: false, schema: { type: string, enum: [newest, popular] } }
-        - { in: query, name: limit, required: false, schema: { type: integer, default: 50, maximum: 200 } }
-        - { in: query, name: offset, required: false, schema: { type: integer, default: 0 } }
+        - { in: query, name: limit, required: false, schema: { type: integer, default: 50, minimum: 1, maximum: 200 }, description: "A number outside the range answers the nearest page size in it, and 0 answers the default" }
+        - { in: query, name: offset, required: false, schema: { type: integer, default: 0, minimum: 0 } }
         - { in: query, name: free_only, required: false, schema: { type: boolean } }
         - { in: query, name: own, required: false, schema: { type: boolean }, description: "Only the caller's own apps. Answers 401 without a session, since nobody anonymous has an own." }
         - { in: query, name: building, required: false, schema: { type: boolean }, description: "Only the apps somebody ELSE asked this caller to help build. A different question from `own`, and deliberately opt-in: an agent iterating its own apps must never quietly start editing another person's. Each row has `building_for` and `dev_level_name`. 401 without a session." }
@@ -52694,7 +52694,7 @@ paths:
                                 items: { $ref: '#/components/schemas/AppArtifactFinding' }
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '409': { description: 'APP_CHANGED — the app was moved to another owner or deleted while this version was being published; nothing was stored.' }
+        '409': { description: 'APP_CHANGED — the app was moved to another owner or deleted while this version was being published, or another app arrived under a name that was free; nothing was stored.' }
         '413': { description: File too large }
         '429': { description: Per-owner app quota exceeded }
 

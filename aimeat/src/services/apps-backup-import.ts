@@ -18,6 +18,13 @@
  *   2026-12-25 — An extension is restored under the name an install by the caller takes: a plain name
  *     another account holds or released becomes `<owner>/<name>` (it was skipped, or stored under the
  *     released name). The extensions are restored before the apps that call them.
+ *   2026-12-26 — A cortex refused because the account is gone frees its reserved place at once (security
+ *     review portion 60).
+ *   2026-12-25 — An app version and a cortex are restored only while the caller's account stands
+ *     (services/account/late-write.ts): one erased while the restore ran answers 410 ACCOUNT_GONE for the
+ *     whole restore, not an entry in errors (security review portion 60).
+ *   2026-12-25 — A restored manifest without a valid tags list is stored with an empty one (security review
+ *     portion 60, F-0bf231ced5).
  *   2026-12-21 — A restored cortex reserves its name with the ceiling's count (install/quotas.ts
  *     `reserve`; security review portion 29, F-5b86eef8f8).
  *   2026-12-19 — A restored cortex whose manifest asks for the node's own shelf of libraries is
@@ -57,10 +64,11 @@ import type { Storage, AppManifest, AppRecord, CortexExtensionRecord } from '../
 import type { AimeatConfig } from '../config.js';
 import { safeUnzip, BACKUP_ZIP_LIMITS, type SafeZipLimits } from './safe-zip.js';
 import { APPS_BACKUP_VERSION } from './apps-backup-export.js';
+import { AccountGoneError, accountsNow, type AccountsNow } from './account/late-write.js';
 import { managedChangeRefusal } from './packages/install/package-managed.js';
 import { parseCortexManifest, validateNamespaceOwnership } from './cortex/manifest.js';
 import { cortexInstallRefusal } from './install/quotas.js';
-import { libsWithoutContent, missingLibsMessage } from './cortex/lifecycle.js';
+import { accountGoneRefusal, libsWithoutContent, missingLibsMessage } from './cortex/lifecycle.js';
 import { managedIntakeForms } from './app/intake-forms.js';
 import { appFilenameCandidates } from './app/app-ref.js';
 import { firstStoreExposure } from './app/publish-gate.js';
@@ -329,7 +337,9 @@ async function uniqueCopyExtPlace(storage: Storage, by: Installer, name: string)
  * the operator's review sets (routes/admin/seo.ts).
  */
 function restoredManifest(manifest: AppManifest, owner: string, live: AppRecord | null): AppManifest {
-  const out: AppManifest = { ...manifest, authorDisplay: owner };
+  // A manifest from an edited or older archive may have no tags list, and every reader expects one.
+  const tags: unknown = manifest.tags;
+  const out: AppManifest = { ...manifest, tags: Array.isArray(tags) ? tags.filter((t): t is string => typeof t === 'string') : [], authorDisplay: owner };
   if (live) {
     if (live.manifest?.seo) out.seo = live.manifest.seo;
     else delete out.seo;
@@ -476,6 +486,7 @@ export async function restoreAppsBackup(
   },
 ): Promise<RestoreSummary> {
   const { owner, ownerGhii, parsed, selections, config } = opts;
+  const accounts = await accountsNow(storage, ownerGhii);
   const summary: RestoreSummary = {
     apps_created: [], apps_appended: [], apps_copied: [], apps_skipped: [],
     versions_restored: 0,
@@ -484,7 +495,7 @@ export async function restoreAppsBackup(
   };
 
   // The extensions first: an app made after its owner's own extension means that one by the plain name.
-  await restoreExtensions(storage, opts, summary);
+  await restoreExtensions(storage, opts, summary, accounts);
 
   const byFilename = new Map(parsed.apps.map(a => [a.filename, a]));
 
@@ -532,7 +543,7 @@ export async function restoreAppsBackup(
               summary.errors.push({ item: sel.filename, message: `The intake form ${d.form} was left out of the restored app: ${d.why}` });
             }
           }
-          await storage.createApp({
+          await accounts.write(() => storage.createApp({
             ownerGaii: ownerGhii,
             ownerName: owner,
             filename,
@@ -543,7 +554,7 @@ export async function restoreAppsBackup(
             data: v.data,
             createdAt: v.createdAt,
             ...state,
-          });
+          }));
           summary.versions_restored++;
         }
       };
@@ -568,12 +579,13 @@ export async function restoreAppsBackup(
         // Backup versions stack on top of the app as it is at the write: read under its write lock
         // (storage getAppForWrite) and stored in the same transaction, so a setting, an operator hide,
         // a delete or a transfer made meanwhile is carried or reaches the new rows (F-34f87f51fd).
-        const stacked = await storage.transaction(async () => {
+        // The account is held before the app's write lock, in the order a publish takes them.
+        const stacked = await storage.transaction(() => accounts.write(async () => {
           const live = await storage.getAppForWrite(ownerGhii, sel.filename);
           if (!live) return false;
           await writeVersions(sel.filename, live.versionNumber, live);
           return true;
-        });
+        }));
         if (!stacked) {
           summary.errors.push({ item: sel.filename, message: 'The app left your apps (moved to another owner or deleted) while the backup was being restored, so no version was stacked on it' });
           continue;
@@ -589,6 +601,7 @@ export async function restoreAppsBackup(
         summary.errors.push({ item: sel.filename, message: `Unknown conflict mode "${String(mode)}"` });
       }
     } catch (e) {
+      if (e instanceof AccountGoneError) throw e;
       summary.errors.push({ item: sel.filename, message: (e as Error).message });
     }
   }
@@ -601,7 +614,9 @@ export async function restoreAppsBackup(
  * (services/component/address.ts placeCortexInstall): a name another account holds is stored as
  * `<owner>/<name>`, where it was skipped. A copy asked for by name is made as before.
  */
-async function restoreExtensions(storage: Storage, opts: Parameters<typeof restoreAppsBackup>[1], summary: RestoreSummary): Promise<void> {
+async function restoreExtensions(
+  storage: Storage, opts: Parameters<typeof restoreAppsBackup>[1], summary: RestoreSummary, accounts: AccountsNow,
+): Promise<void> {
   const { owner, ownerGhii, parsed, config } = opts;
   const by: Installer = { owner, operator: opts.isOperator === true };
   const extByName = new Map(parsed.extensions.map(x => [x.record.name, x]));
@@ -616,12 +631,19 @@ async function restoreExtensions(storage: Storage, opts: Parameters<typeof resto
         // components, and skip the ceiling and the lib size limit (QA audit F10b-01).
         const record = await restoredExtension(storage, config, ext, place.name, owner, parsed.source.owner, opts.isOperator === true);
         if (place.nameSince) record.nameSince = place.nameSince;
-        const stored = await storage.createCortexExtension(record);
-        // As installCortex: the apps that loaded a freed name's earlier library ask first, and a plain
-        // name its holder takes back is no longer released.
-        await noteCortexHolderChange({ storage, config }, stored, ownerGhii);
-        await settleReclaimed(storage, 'cortex', stored.name);
-        for (const [lib, content] of ext.libs) await storage.setCortexLibFile(place.name, lib, content);
+        try {
+          const stored = await accounts.write(() => storage.createCortexExtension(record));
+          // As installCortex: the apps that loaded a freed name's earlier library ask first, and a plain
+          // name its holder takes back is no longer released.
+          await noteCortexHolderChange({ storage, config }, stored, ownerGhii);
+          await settleReclaimed(storage, 'cortex', stored.name);
+          await accounts.write(async () => {
+            for (const [lib, content] of ext.libs) await storage.setCortexLibFile(place.name, lib, content);
+          });
+        } catch (e) {
+          await accountGoneRefusal(e, storage, place.name);   // frees the reserved name, and throws any other error
+          throw e;
+        }
       };
 
       const place = await placeCortexInstall(storage, by, { name: sel.name });
@@ -636,6 +658,7 @@ async function restoreExtensions(storage: Storage, opts: Parameters<typeof resto
         summary.extensions_skipped.push(sel.name);
       }
     } catch (e) {
+      if (e instanceof AccountGoneError) throw e;
       summary.errors.push({ item: sel.name, message: (e as Error).message });
     }
   }

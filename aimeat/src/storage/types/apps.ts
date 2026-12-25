@@ -6,6 +6,8 @@
  * @version-history
  *   2026-12-25 — AppManifest.forkedFrom.namesSince. In the manifest JSON, so no column on either backend.
  *   2026-12-25 — SchemaRecord.account: a lock an ordinary account set governs that account's records.
+ *   2026-12-25 — manifestHasTag (security review portion 60, F-0bf231ced5). AppPurchaseRecord moved to
+ *     types/app-purchases.ts (max-file-lines).
  *   2026-12-24 — AppPublish: one publish of one app, for the statistics of all of an owner's apps.
  *   2026-12-23 — AppMarks gains `analytics`: the owner takes their Clarity or Google Analytics off one
  *     app. In the manifest JSON, so no column on either backend.
@@ -708,6 +710,14 @@ export function appListedTo(app: { access?: string | null; ownerGaii: string }, 
   return true;
 }
 
+/**
+ * True when an app's manifest lists `tag`. A stored manifest may have no tags list (a restored backup
+ * wrote it as it came), and such an app has no tag. The SQLite listing's SQL twin is in apps-listing.ts.
+ */
+export function manifestHasTag(manifest: { tags?: unknown }, tag: string): boolean {
+  return Array.isArray(manifest.tags) && manifest.tags.includes(tag);
+}
+
 // Subdomain → published-app / redirect mapping (operator-managed).
 // kind 'app': target is "owner/filename.html" of a published app.
 // kind 'redirect': target is an absolute http(s) URL.
@@ -739,30 +749,6 @@ export interface SubdomainSiteRecord {
 
 /** Who chose a subdomain label (SubdomainSiteRecord.origin). */
 export type SubdomainSiteOrigin = 'operator' | 'publisher';
-
-// Phase E — App Marketplace purchase receipts (immutable, self-contained)
-export interface AppPurchaseRecord {
-  transactionId: string;          // "mktx_..."
-  buyerGaii: string;
-  buyerOwner: string;
-  sellerGaii: string;
-  sellerOwner: string;
-  appFilename: string;
-  appName: string;                // from manifest at purchase time
-  appVersionNumber: number;
-  licenseType: 'single' | 'lifetime';
-  /** The pacing amount the take moved. Stored in the column `priceMorsels` (the 3.x name). */
-  tollMorsels: number;
-  /** The operator's share of that pacing amount. Stored in the column `transactionFeeMorsels`. */
-  operatorShareMorsels: number;
-  purchasedAt: string;            // ISO timestamp
-  appContent: string;             // base64-encoded full app content
-  appManifest: AppManifest;       // manifest snapshot at purchase time
-  appScreenshot?: string;         // base64-encoded screenshot if any
-  signature: string;              // Ed25519 signature over transaction fields
-  nodeId: string;                 // originating node
-  nodePublicKey: string;          // node public key for verification
-}
 
 // Fork lineage event — one immutable row per fork, the source of truth for fork
 // statistics + the cross-owner lineage graph. Append-only (mirrors app_purchases).

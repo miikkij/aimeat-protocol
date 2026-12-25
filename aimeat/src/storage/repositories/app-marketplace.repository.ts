@@ -11,18 +11,24 @@
  *   - hasValidLicense(): license validity check for a buyer/seller/filename pair
  *
  * @version-history
+ *   2026-12-25 — The two purchase lists answer one page of receipts, without the copy of the app (security review portion 60, F-0346e883b7).
  *   2026-12-20 — listSingleLicenseVersions: the versions the version retention keeps for single licences.
  *   2026-12-17 — hasValidLicense takes purchasedUntil, for a licence under a former name (security review portion 25, F-14919e36d0).
  *   2026-10-15 — hasValidLicense takes the version being served: a single licence covers it only when bought at that version or later (feature-list audit #110).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import type { AppPurchaseRecord } from '../interface.js';
+import type { AppPurchasePage, AppPurchaseReceipt, AppPurchaseRecord } from '../interface.js';
 
 export interface AppMarketplaceRepository {
     createAppPurchase(record: AppPurchaseRecord): Promise<AppPurchaseRecord>;
     getAppPurchase(transactionId: string): Promise<AppPurchaseRecord | null>;
-    listAppPurchasesByBuyer(buyerGaii: string): Promise<AppPurchaseRecord[]>;
-    listAppPurchasesBySeller(sellerGaii: string): Promise<AppPurchaseRecord[]>;
+    /**
+     * One page of the receipts of a buyer, or of a seller, newest first (purchasedAt, then transactionId, both
+     * descending). A row never carries the copy of the app the receipt keeps: that is getAppPurchase. `limit` is
+     * held to 1..500. A caller that owes the person every row reads services/app/purchase-receipts.ts.
+     */
+    listAppPurchasesByBuyer(buyerGaii: string, page: AppPurchasePage): Promise<AppPurchaseReceipt[]>;
+    listAppPurchasesBySeller(sellerGaii: string, page: AppPurchasePage): Promise<AppPurchaseReceipt[]>;
     /**
      * A lifetime licence covers every version. A single one, given versionNumber, covers that version only when bought at it or later.
      * `purchasedUntil` (ISO 8601) counts only purchases made at or before that time: a licence under a name an app had

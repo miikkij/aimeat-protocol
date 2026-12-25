@@ -22,9 +22,12 @@
  *   it (rule 5), and a custody 'organism' ends at the accept. With `keep_organism: false` it moves out:
  *   it is unbound at the accept and its grants are revoked as for any move.
  * @structure offerTransfer · cancelTransfer · declineTransfer · acceptTransfer · listTransfers ·
- *   previewTransfer · moveApp · custodyAccountOf · placeInCustody
+ *   previewTransfer · moveApp · moveOvertaken · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2026-12-25 — An app the recipient stored while they accepted is answered FILENAME_TAKEN, with nothing
+ *     moved and the offer kept; the custody account's likewise ends the hand-on (security review portion
+ *     60, F-f324b0eba6).
  *   2026-12-24 — custodyAccountOf: the account apps.custody_account names must be an active operator
  *     (security review, item 45.2).
  *   2026-12-23 — The oldest operator who takes an app in custody, and the operators told of it, are active
@@ -58,7 +61,8 @@ import { activeOperators, chooseCustodyAccount } from '../../operators.js';
 import { recordAppAudit } from '../audit.js';
 import { changed as domainsChanged } from '../../app-domains/remove-all.js';
 import { sendTransferNotice } from './notices.js';
-import { runTransferSteps } from './steps.js';
+import { AppNameTakenError } from '../../../storage/types/app-moves.js';
+import { AppGoneError, runTransferSteps } from './steps.js';
 import { custodySinceOf } from './sweeps.js';
 import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../organism-binding/gate.js';
 import { removeSettings } from '../organism-binding/records.js';
@@ -214,8 +218,16 @@ export async function declineTransfer(deps: Deps, ask: { caller: CallerContext; 
 }
 
 /**
+ * True for the two ways a move ends because its people changed something meanwhile: the new owner has an
+ * app of that name now, or the app is no longer where it was read. Nothing was moved then. Any other
+ * failure of the first step is the node's own, and the callers let it through.
+ */
+export const moveOvertaken = (err: unknown): err is AppNameTakenError | AppGoneError => err instanceof AppNameTakenError || err instanceof AppGoneError;
+
+/**
  * Run the move of one app to `to`: the steps and the audit entry. `keepGrants` moves the grants with
- * an organism's app that stays in the organism (steps.ts).
+ * an organism's app that stays in the organism (steps.ts). Throws, with nothing moved, when the app
+ * itself could not be moved; moveOvertaken tells the two answers a caller has for that.
  */
 export async function moveApp(
   deps: Deps, app: AppIdentityRow, to: { ownerGhii: string; ownerName: string }, choices: AppTransferChoices, by: string,
@@ -258,9 +270,8 @@ export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; a
     await removeOffer(storage, offer.appId);
     return refuse(409, 'OFFER_STALE', 'The app changed hands or went away after the offer, so the offer is withdrawn.');
   }
-  if (await storage.getAppIdentityByApp(offer.to.ownerGhii, app.filename)) {
-    return refuse(409, 'FILENAME_TAKEN', `You already have an app named ${app.filename}. Rename one of the two, then accept.`);
-  }
+  const taken = () => refuse(409, 'FILENAME_TAKEN', `You already have an app named ${app.filename}. Rename one of the two, then accept.`);
+  if (await storage.getAppIdentityByApp(offer.to.ownerGhii, app.filename)) return taken();
   // An organism's app that stays: still bound there, and the recipient still a member (rule 4).
   if (offer.keepOrganism) {
     const organism = app.organismId === offer.keepOrganism ? await storage.getOrganism(offer.keepOrganism) : null;
@@ -269,7 +280,16 @@ export async function acceptTransfer(deps: Deps, ask: { caller: CallerContext; a
       return refuse(409, 'OFFER_STALE', 'The app left the organism, or you are no longer its member, after the offer; so the offer is withdrawn.');
     }
   }
-  const result = await moveApp(deps, app, offer.to, offer.choices, ask.caller.principal, { keepGrants: !!offer.keepOrganism });
+  let result: Awaited<ReturnType<typeof moveApp>>;
+  try {
+    result = await moveApp(deps, app, offer.to, offer.choices, ask.caller.principal, { keepGrants: !!offer.keepOrganism });
+  } catch (err) {
+    if (!moveOvertaken(err)) throw err;
+    // The app is still the offerer's: the name is taken, and the offer waits. It is not: another accept of
+    // the same offer took it, or it was deleted.
+    if ((await storage.getAppIdentity(app.appId))?.ownerGhii === offer.from.ownerGhii) return taken();
+    return refuse(409, 'OFFER_STALE', 'The app changed hands or went away while you accepted, so this accept moved nothing.');
+  }
   if (app.custody) await storage.setAppCustody(app.appId, null);
   // An organism's app given out of the organism is unbound; its grants were revoked by the move.
   if (app.organismId && !offer.keepOrganism) {
@@ -340,14 +360,17 @@ export async function custodyAccountOf(deps: Deps, erased?: string): Promise<Own
 /**
  * An erased account's app that has users goes to the custody account, marked as in custody; every
  * operator is told, so any of them may give it on. The domains are removed and an opening ended:
- * nobody chose to keep them. Null when the node has no operator account to hold it.
+ * nobody chose to keep them. Null, with nothing moved, when the node has no operator account to hold it
+ * or that account has an app of the name, also one stored while this ran.
  */
 export async function placeInCustody(deps: Deps, app: AppIdentityRow, by: string) {
   const holder = await custodyAccountOf(deps, app.ownerName);
   if (!holder) return null;
   const to = { ownerGhii: `${holder.name}@${deps.config.nodeId}`, ownerName: holder.name };
   if (await deps.storage.getAppIdentityByApp(to.ownerGhii, app.filename)) return null;
-  const result = await moveApp(deps, app, to, DEFAULT_CHOICES, by, { formerErased: true });
+  const result = await moveApp(deps, app, to, DEFAULT_CHOICES, by, { formerErased: true })
+    .catch((err: unknown) => { if (moveOvertaken(err)) return null; throw err; });
+  if (!result) return null;
   await deps.storage.setAppCustody(app.appId, 'operator');
   await recordAppAudit(deps.storage, { ownerGhii: to.ownerGhii, filename: app.filename, by, action: 'app.custody', detail: { app_id: app.appId, from: app.ownerName } });
   for (const o of activeOperators(await deps.storage.listOwners())) {

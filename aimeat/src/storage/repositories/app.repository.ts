@@ -14,6 +14,8 @@
  * @usage Implemented by SqliteStorage / MongoStorage; consumed by routes/apps.ts
  *   and mcp/apps.ts.
  * @version-history
+ *   2026-12-25 — deleteAppDraft keeps the stable id while a version or a draft holds it; createApp and the
+ *     draft slot's writers take the app's write lock (security review portion 60, F-3153c657f7).
  *   2026-12-24 — listAppPublishes: when each app of one owner was published since a time, in one read,
  *     for the statistics of all the owner's apps.
  *   2026-12-17 — getAppForWrite: the live row read under the app's write lock, which every writer of
@@ -85,7 +87,10 @@ export interface AppRepository {
      */
     saveAppDraft(record: AppDraftRecord, opts?: { ifUpdatedAt?: string | null }): Promise<boolean>;
     getAppDraft(ownerGaii: string, filename: string): Promise<AppDraftRecord | null>;
-    /** `ifUpdatedAt`: delete only while the stored draft's `updatedAt` is that time (a promotion of the draft it read). */
+    /**
+     * `ifUpdatedAt`: delete only while the stored draft's `updatedAt` is that time (a promotion of the draft it read).
+     * The app's stable id goes too, but only when neither a version nor a draft is left under the name.
+     */
     deleteAppDraft(ownerGaii: string, filename: string, opts?: { ifUpdatedAt?: string }): Promise<boolean>;
     /**
      * Batch: filenames of EVERY app owned by `ownerGaii` that currently has a draft
@@ -105,7 +110,7 @@ export interface AppRepository {
     /**
      * The latest version row of an app, read by a write that stores a new version on top of it. Call
      * it inside storage.transaction(). On PostgreSQL it first takes the app's write lock, held until
-     * the transaction ends; every writer of the app's rows (deleteApp, updateAppAccessCode,
+     * the transaction ends; every writer of the app's rows (createApp, saveAppDraft, deleteAppDraft, deleteApp, updateAppAccessCode,
      * updateAppMeta, setAppListing, setAppAccess, setAppForkable, setAppOperatorHidden,
      * setAppOperatorSeoBlocked, moveAppOwnership) takes the same lock, so none of them commits between
      * this read and the new version row and then misses that row (F-34f87f51fd). SQLite runs one

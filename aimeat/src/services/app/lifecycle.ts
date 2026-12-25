@@ -43,6 +43,11 @@
  * @version-history
  *   2026-12-25 — A fork of the owner's own app keeps the date its plain extension and cortex names are
  *     judged by (forkedFrom.namesSince).
+ *   2026-12-26 — A fork's own provenance record is stored with the fork, so a refused fork leaves none
+ *     (security review portion 60).
+ *   2026-12-25 — A draft and a fork are stored only while the account they are for stands
+ *     (services/account/late-write.ts, 410 ACCOUNT_GONE; security review portion 60).
+ *   2026-12-25 — discardAppDraft's comment names what keeps the stable id: a version or a newer draft.
  *   2026-12-24 — A saved draft answers what it changed in the app's data model and what the change
  *     reaches (data-model-report.ts).
  *   2026-12-23 — A private app's fork takes its statement from services/ai/provenance-copy.ts, which also
@@ -127,7 +132,7 @@
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type {
-  Storage, AppManifest, AppProtection, AppRecord, AppDraftRecord, AppDraftNotice,
+  Storage, AppManifest, AppProtection, AppRecord, AppDraftRecord, AppDraftNotice, AiProvenanceRecordRow,
 } from '../../storage/interface.js';
 import { parseGAII, localAccountName } from '../../utils/gaii.js';
 import { resolveAppTarget, type AppDevAct } from './dev-grant.js';
@@ -135,6 +140,7 @@ import { logger } from '../../utils/logger.js';
 import { toLocale, type Locale } from '../../i18n.js';
 import { emitChange, emitAppChange } from '../event-bus.js';
 import { isAnnounceable, recordAppActivity } from './announce.js';
+import { accountsNow, type AccountsNow } from '../account/late-write.js';
 import { appQuotaRefusal } from '../install/quotas.js';
 import { lintAppAiDisclosure } from './ai-posture.js';
 import { stripServedMarks, type ServedMarkRemoval } from './serve-marks-strip.js';
@@ -142,7 +148,7 @@ import { modelReport, type ModelReport } from './data-model-report.js';
 import { displayPrefsFor } from '../display-prefs.js';
 import { publishApp, type PublishAppRefusal, type PublishAppResult } from './publish.js';
 import { decideBundledCrews } from './bundled-crews.js';
-import type { DeclaredProvenance } from '../ai/provenance.js';
+import { storeHeldProvenance, type DeclaredProvenance } from '../ai/provenance.js';
 import { provenanceForCopy } from '../ai/provenance-copy.js';
 import { refreshAppDependencies, forgetDependencies, appRef as depAppRef } from '../dependency-map.js';
 import { managedChangeRefusal } from '../packages/install/package-managed.js';
@@ -242,6 +248,8 @@ export interface StageAppDraftInput {
    * again). Absent, the slot is written whatever it holds.
    */
   ifUpdatedAt?: string | null;
+  /** The owner's account, read by a caller that waited before this call (an AI that wrote the draft). Absent: read when this starts. */
+  accounts?: AccountsNow;
 }
 
 export interface StagedAppDraft {
@@ -267,6 +275,7 @@ export async function stageAppDraft(
   storage: Storage, config: AimeatConfig, input: StageAppDraftInput,
 ): Promise<StagedAppDraft | PublishAppRefusal> {
   const { ownerName, ownerGhii, filename, requested } = input;
+  const accounts = input.accounts ?? await accountsNow(storage, ownerGhii);
 
   const badName = appFilenameRefusal(filename);
   if (badName) return badName;
@@ -335,10 +344,10 @@ export async function stageAppDraft(
   // the two drafts apart.
   let updatedAt = new Date().toISOString();
   if (typeof input.ifUpdatedAt === 'string' && updatedAt === input.ifUpdatedAt) updatedAt = new Date(Date.parse(updatedAt) + 1).toISOString();
-  const saved = await storage.saveAppDraft({
+  const saved = await accounts.write(() => storage.saveAppDraft({
     ownerGaii: ownerGhii, ownerName, filename, manifest,
     mimeType, size: data.length, data, updatedAt,
-  }, input.ifUpdatedAt !== undefined ? { ifUpdatedAt: input.ifUpdatedAt } : undefined);
+  }, input.ifUpdatedAt !== undefined ? { ifUpdatedAt: input.ifUpdatedAt } : undefined));
   if (!saved) {
     return { refusal: { status: 409, code: 'DRAFT_CHANGED', message: 'The draft changed while this write ran. Read it again and write from that.' } };
   }
@@ -368,7 +377,8 @@ export async function discardAppDraft(
   const identity = await storage.getAppIdentityByApp(ownerGhii, filename);
   const gone = await storage.deleteAppDraft(ownerGhii, filename);
   // A draft never published takes its stable id with it (storage deleteAppDraft), and the app space
-  // that id named goes too, so nothing is left that no app can reach.
+  // that id named goes too, so nothing is left that no app can reach. An id that a version or a newer
+  // draft holds stays in the store, and its space with it.
   if (identity && !(await storage.getAppIdentity(identity.appId))) await removeAppSpace(storage, identity.appId);
   if (gone) emitDraftChange(ownerGhii, filename);
   return gone;
@@ -503,10 +513,11 @@ export interface ForkedApp {
  * operator-hidden or behind an access code), the fork row would be public and would make that
  * owner's private record resolvable by anyone, principal and notes included, so the fork gets a copy
  * instead: the forker's own record, saying the same level and model about the same bytes, derived
- * from the source's id, and naming the forker rather than the source's writer.
+ * from the source's id, and naming the forker rather than the source's writer. The copy comes back in
+ * `held`, unstored: forkApp stores it with the fork.
  */
 async function forkProvenance(
-  storage: Storage, config: AimeatConfig, source: AppRecord, callerGhii: string,
+  storage: Storage, config: AimeatConfig, source: AppRecord, callerGhii: string, held: AiProvenanceRecordRow[],
 ): Promise<string | undefined> {
   if (!source.aiProvenanceId) return undefined;
   const servedToAnyone = !source.parked && !source.operatorHidden && !source.accessCode;
@@ -515,6 +526,7 @@ async function forkProvenance(
     sourceId: source.aiProvenanceId, principal: callerGhii, content: Buffer.from(source.data), unchanged: true,
     pipeline: 'app.fork', visibility: 'public',
     notes: 'Copied when a private app was forked: the bytes are the source app\'s, and this states what its record said about them.',
+    held,
   });
 }
 
@@ -526,6 +538,7 @@ export async function forkApp(
 ): Promise<ForkedApp | PublishAppRefusal> {
   const { source, callerOwner, callerGhii, callerGaii } = input;
   const sourceFilename = source.filename;
+  const accounts = await accountsNow(storage, callerGhii);
 
   if (!input.newFilename || !APP_FILENAME_RE.test(input.newFilename)) {
     return {
@@ -621,7 +634,8 @@ export async function forkApp(
     ).posture;
   }
 
-  const forkProvenanceId = await forkProvenance(storage, config, source, callerGhii);
+  const provenance: AiProvenanceRecordRow[] = [];
+  const forkProvenanceId = await forkProvenance(storage, config, source, callerGhii, provenance);
 
   // A fork is a new app of the forker's, so it is listed and opened the way a first publish is: the
   // node's new-app defaults (services/app/publish-exposure.ts). No default code: the fork answer has
@@ -632,7 +646,7 @@ export async function forkApp(
   const gated = await firstStoreExposure({ storage, config }, callerGhii, newFilename, { mode: 'explicit', value: undefined }, input.publishGate);
   if ('refusal' in gated) return gated;
   const { exposure } = gated;
-  await storage.createApp({
+  const fork: AppRecord = {
     ownerGaii: callerGhii,
     ownerName: callerOwner,
     filename: newFilename,
@@ -652,6 +666,12 @@ export async function forkApp(
     // it merely copied; a dropped one would read as unstated content that is known to be model-written.
     // From a source nobody else can read, the statement travels as a copy (forkProvenance below).
     ...(forkProvenanceId ? { aiProvenanceId: forkProvenanceId } : {}),
+  };
+  // The record goes in with the fork, or neither does: one stored first stayed under the name of an account
+  // erased meanwhile. A copy of the list, because a lost deadlock runs this again.
+  await accounts.write(async () => {
+    await storage.createApp(fork);
+    await storeHeldProvenance(storage, [...provenance]);
   });
 
   // The fork's bytes are the source's, so its dependencies are too; the map gets its own row set.
@@ -676,7 +696,7 @@ export async function forkApp(
   } catch (err) { logger.warn('forkApp: screenshot copy is non-critical', { error: String(err) }); }
 
   // The append-only fork event — the source of truth for fork stats + lineage.
-  await storage.recordAppFork({
+  await accounts.write(() => storage.recordAppFork({
     id: `fork-${Date.now()}-${randomBytes(4).toString('hex')}`,
     sourceOwnerGaii: source.ownerGaii,
     sourceOwnerName: source.ownerName,
@@ -687,7 +707,7 @@ export async function forkApp(
     childFilename: newFilename,
     forkedByGaii: callerGaii,
     forkedAt: now,
-  });
+  }));
 
   const downloadUrl = `/v1/apps/${encodeURIComponent(callerOwner)}/${encodeURIComponent(newFilename)}`;
 

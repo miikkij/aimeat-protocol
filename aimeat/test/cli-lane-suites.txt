@@ -43,6 +43,7 @@ e2e-ai-use-reach
 e2e-allow-as-you-words
 e2e-app-ai-path
 e2e-app-audience-gates
+e2e-app-catalogue-reads
 e2e-app-code-guesses
 e2e-app-compliance
 e2e-app-errors
