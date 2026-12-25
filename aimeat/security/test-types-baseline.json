@@ -282,7 +282,7 @@
     "test/unit/sdk-audio-sample-only-fallback.test.ts": 1,
     "test/unit/sdk-audio-scheduled.test.ts": 1,
     "test/unit/sdk-auth-error.test.ts": 1,
-    "test/unit/sdk-auth-foreign-address.test.ts": 6,
+    "test/unit/sdk-auth-foreign-address.test.ts": 3,
     "test/unit/sdk-auth-last-identity.test.ts": 6,
     "test/unit/sdk-auth-modal-signup.test.ts": 1,
     "test/unit/sdk-auth-onlogin.test.ts": 2,
