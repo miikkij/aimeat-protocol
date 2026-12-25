@@ -95,7 +95,7 @@ export class Collection {
     this.left = 0;
   }
 
-  /** @private The person who used the page is gone, and what the page noted for them goes too. */
+  /** The person who used the page is gone, and what the page noted for them goes too. Called by the model only. */
   forget() {
     this.left += 1;
     this.error = null;
