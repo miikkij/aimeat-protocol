@@ -93,6 +93,7 @@ e2e-exchange-datapackage
 e2e-federation-home-move
 e2e-federation-key-move
 e2e-federation-two-real-nodes
+e2e-files-connections
 e2e-help
 e2e-home-account
 e2e-home-account-third-server

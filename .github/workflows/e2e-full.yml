@@ -262,10 +262,15 @@ jobs:
   # call made through the tool's CLI dispatch handler instead of the node MCP (AIMEAT_E2E_TOOL_SURFACE=cli,
   # aimeat/test/helpers/cli-surface.ts), so their setup, assertions and read-backs hold the third surface
   # the connector and `aimeat connect call` run. A red suite here is a CLI handler doing something the MCP
-  # tool does not.
+  # tool does not. TWO SHARDS since 2026-12-25: 72 suites joined the lane, and one job would take about
+  # 28 of the 30 minutes a nightly job may take.
   cli-lane:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -302,7 +307,7 @@ jobs:
           AIMEAT_E2E_NO_ANNOTATIONS: '1'
           AIMEAT_E2E_NODE_ENTRY: dist
           AIMEAT_E2E_TOOL_SURFACE_LOG: ${{ runner.temp }}/cli-surface.log
-        run: pnpm test:e2e:cli-lane:sqlite
+        run: pnpm test:e2e:cli-lane:sqlite --shard=${{ matrix.shard }}/2
 
       # A call with no CLI handler falls back to the node MCP, and a lane that lost its setting would
       # make every call there, green and with nothing of the CLI tested. The log has one line per call.

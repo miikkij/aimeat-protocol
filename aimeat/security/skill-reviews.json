@@ -561,7 +561,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:7c1922856ef52993ed2b888b"
+      "digest": "sha256:e40642a671998ca5c0b44b3c"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-24",
@@ -728,7 +728,7 @@
       "note": "The repo copy is the source of node:aimeat-design-language; security/design-language-publish.json and pnpm check:design-language-publish say whether the node holds this text."
     },
     "project:aimeat-frontend-verify": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         "aimeat/scripts/sandbox-machines.ts",
@@ -736,7 +736,7 @@
         "aimeat/src/services/builder/app-prompt.ts",
         "aimeat/scripts/a11y-sweep.ts"
       ],
-      "digest": "sha256:0da757c125dea82d524e5877",
+      "digest": "sha256:a0dadb15f707534e1ea260f3",
       "note": "It sends the check to the sandbox node and to ui:compare; its measuring gate is served to app builders in build-app-prompt.ts and the two are kept in step."
     },
     "project:aimeat-imagery": {
@@ -758,7 +758,7 @@
         ".github/workflows/publish-aimeat-crewai.yml",
         ".github/workflows/release-desktop.yml"
       ],
-      "digest": "sha256:c37ed24578395a8b28fa6ebf",
+      "digest": "sha256:a197bc381a5db0050fd55927",
       "note": "The bump, the release gate and the nightly start it walks through, and the three tag workflows whose triggers, gates and outputs it describes."
     },
     "project:aimeat-library-authoring": {
@@ -768,7 +768,7 @@
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:1f834b776b3e27c632b5e42e"
+      "digest": "sha256:ce2efb3ab42aea43d940927d"
     },
     "project:aimeat-organism-records": {
       "reviewedOn": "2026-12-24",
@@ -791,7 +791,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:2fa2253a5d3392ceacfa3ae0",
+      "digest": "sha256:fba84e59a69b79bfa66d9c80",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -830,12 +830,12 @@
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that ready-direct.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         "aimeat/scripts/a11y-sweep.ts"
       ],
-      "digest": "sha256:461835f35bfaeb19f4718cd9",
+      "digest": "sha256:2d40cfacfaa6b7c8ddb14478",
       "note": "It checks pages on the session's sandbox node; its viewports follow skill aimeat-frontend-verify."
     },
     "agent:change-prover": {
@@ -866,12 +866,12 @@
       "note": "Its verification runs against the shared stub harness; its contract is node:aimeat-subagent-brief, which the lead pastes into the brief."
     },
     "agent:note-writer": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "docs/pitfalls.md",
         ".claude/skills/aimeat-organism-records/SKILL.md"
       ],
-      "digest": "sha256:983219f68e3a90a03e5d3185",
+      "digest": "sha256:905e5dc8ae7df394d86fa667",
       "note": "It writes to the node and to docs/pitfalls.md by the homes CLAUDE.md names. It restates the pitfalls header's rule for a new section, and the workspace ids and decision_record call that aimeat-organism-records also states."
     },
     "agent:ui-conformance": {
@@ -1063,7 +1063,7 @@
       "aimeat/scripts/sandbox-machines.ts": "11ee6d5409f9fb26",
       "aimeat/scripts/ui-compare.ts": "9ed3d0f9992a610d",
       "aimeat/src/services/builder/app-prompt.ts": "e2297c9576e433b2",
-      "aimeat/scripts/a11y-sweep.ts": "d7b09c46581792ac"
+      "aimeat/scripts/a11y-sweep.ts": "db73967f5176ec00"
     },
     "project:aimeat-imagery": {
       "scripts/gen_image.py": "e2435908849b31d3",
@@ -1071,7 +1071,7 @@
     },
     "project:aimeat-library-authoring": {
       "aimeat/scripts/build-sdk-libs.ts": "abf70204f71bf553",
-      ".githooks/pre-commit": "c6b7d3eed5b17ff5",
+      ".githooks/pre-commit": "94ec1da55657aa10",
       "aimeat/src/services/builder/extension-prompt.ts": "b347b17e3b22edd8"
     },
     "project:aimeat-organism-records": {
@@ -1138,7 +1138,7 @@
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
       "aimeat/src/cli/connect/mcp/local-server.ts": "6ecc3c695ff520c8",
       "aimeat/src/routes/organisms/workspace-ops.ts": "4a9cc23e70f3d02b",
-      "aimeat/src/routes/organisms/workspace-access.ts": "8e340e58e442479e",
+      "aimeat/src/routes/organisms/workspace-access.ts": "72a77e1baf24e0af",
       "aimeat/src/services/agent/profile-write.ts": "20974c5a456c8b87",
       "aimeat/src/services/agent/task-rules.ts": "250eebd84b566fe6"
     },
@@ -1269,7 +1269,7 @@
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "d5270b384d7a6288",
-      "aimeat/scripts/a11y-sweep.ts": "d7b09c46581792ac"
+      "aimeat/scripts/a11y-sweep.ts": "db73967f5176ec00"
     },
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "6ab13da1884cdd1a",
@@ -1280,7 +1280,7 @@
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"
     },
     "agent:note-writer": {
-      "docs/pitfalls.md": "298a2b28ebcd30f0",
+      "docs/pitfalls.md": "9348cdc2698385ea",
       ".claude/skills/aimeat-organism-records/SKILL.md": "1cd283ffde624a1d"
     },
     "agent:ui-conformance": {
@@ -1368,7 +1368,7 @@
       "aimeat/src/services/record-cas.ts": "329b9c92255af1a4",
       "aimeat/src/utils/scope-coverage.ts": "97b539208a91fec2",
       "aimeat/.dependency-cruiser.cjs": "ee9f5402abfea572",
-      ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "3ca215c4424d8733"
+      ".claude/skills/security-audit/AIMEAT-PURPOSE.md": "a47ce8b1298526fb"
     },
     "node:aimeat-msc-applications": {
       "aimeat/src/services/appdev/microservices.ts": "e5c78db3c67626fe",
@@ -1378,7 +1378,7 @@
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605"
     },
     "project:aimeat-release": {
-      "aimeat/scripts/release-bump.ts": "2e8a8110306f37fd",
+      "aimeat/scripts/release-bump.ts": "478184d6cde0253e",
       "aimeat/scripts/release-ready.mjs": "cee39dda6daac43a",
       "aimeat/scripts/nightly-preflight.ts": "e69cbeb8aa87518d",
       ".github/workflows/publish-mcp.yml": "5b5f15ac1c7f837d",
