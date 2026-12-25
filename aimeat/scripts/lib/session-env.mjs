@@ -4,8 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Says whether a commit or a push is an agent session's, for every hook rule that holds a
  *   session and never the developer: the 72/600 message limits and the approval line
- *   (check-commit-msg.ts), the refusal on a missing private-terms list (check-private-terms.mjs) and
- *   the refusal of a push on a red CI (ci-state.mjs). The shell hooks ask the same question through
+ *   (check-commit-msg.ts) and the refusal on a missing private-terms list (check-private-terms.mjs). The shell hooks ask the same question through
  *   `.githooks/lib-session.sh`.
  *
  *   WHY TWO MARKERS. Claude Code puts CLAUDECODE=1 into every session's environment and nobody else

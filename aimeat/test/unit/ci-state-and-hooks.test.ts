@@ -2,19 +2,18 @@
  * @file test/unit/ci-state-and-hooks.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What a session is told about main's CI and about its own git hooks, and what a push
- *   on top of a red CI needs. Runs the real scripts against fixture answers of the GitHub API
+ * @description What a session is told about main's CI and about its own git hooks, and that a push
+ *   on top of a red CI goes on. Runs the real scripts against fixture answers of the GitHub API
  *   (AIMEAT_CI_API_FIXTURE), so nothing here reads the network.
  *
  *   1. The session-start hook prints a red CI run, the failed job and the nightly state, and says
  *      "unknown" when GitHub cannot be read and nothing is cached (QA audit P2-01, P4-01, P8-01).
  *   2. The session-start hook says whether core.hooksPath is .githooks (QA audit P2-07).
- *   3. A session's push on a red CI is refused unless it names a reason; a person's push is warned;
- *      an unknown state refuses nothing (QA audit P2-01).
+ *   3. A push on a red CI goes on and names the red run (Jouni, 2026-12-25).
  *   4. A worktree made by the WorktreeCreate hook runs the pre-commit hook on its first commit
  *      (QA audit P2-07).
- *   5. An agent that is not Claude Code is a session when AIMEAT_SESSION is set: its push on a red
- *      CI is refused, its commit is stamped, and a missing private-terms list refuses it
+ *   5. An agent that is not Claude Code is a session when AIMEAT_SESSION is set: its commit is
+ *      stamped, and a missing private-terms list refuses it
  *      (instruction review 2026-11-14, X2).
  * @version-history
  *   v1.0.0 -- 2026-10-16 -- Initial (QA audit W07, W09).
@@ -26,6 +25,7 @@
  *   v1.3.0 -- 2026-11-21 -- The WorktreeCreate hook prints the drive letter in the caller's case.
  *   v1.4.0 -- 2026-12-20 -- A green pnpm ready run (AIMEAT_READY_GREEN) goes on over a red only other
  *     sessions made; the same push outside ready, a red of its own and a nameless commit are refused.
+ *   v2.0.0 -- 2026-12-25 -- A red CI refuses no push: the cases of the named reason are gone.
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -81,7 +81,7 @@ const OFFLINE = fixture('offline', { __offline: true });
 function env(fixtureFile: string, extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     const e: NodeJS.ProcessEnv = { ...process.env, AIMEAT_CI_API_FIXTURE: fixtureFile, AIMEAT_CI_REPO: SLUG,
         AIMEAT_CI_STATE_CACHE: join(scratch, `cache-${Math.random().toString(36).slice(2)}.json`), ...extra };
-    delete e.CLAUDECODE; delete e.AIMEAT_SESSION; delete e.AIMEAT_PROJECT; delete e.AIMEAT_WISH; delete e.AIMEAT_RED_CI_REASON; delete e.AIMEAT_RED_CI_REFUSE; delete e.AIMEAT_CI_STATE;
+    delete e.CLAUDECODE; delete e.AIMEAT_SESSION; delete e.AIMEAT_PROJECT; delete e.AIMEAT_WISH; delete e.AIMEAT_CI_STATE;
     return { ...e, ...extra };
 }
 
@@ -201,102 +201,25 @@ describe('an agent other than Claude Code is a session when AIMEAT_SESSION is se
     });
 });
 
-describe('a push on top of a red CI needs a named reason', { timeout: 90_000 }, () => {
-    const dir = join(scratch, 'push');
-    const git = gitRepo(dir);
-    git('commit', '--allow-empty', '-qm', 'base');
-    git('branch', 'base');
-    git('commit', '--allow-empty', '-qm', 'work without a reason');
-    const push = (fixtureFile: string, extra: Record<string, string> = {}, range = 'base..HEAD') =>
-        spawnSync(process.execPath, [CI_STATE, '--push-check', `--range=${range}`], { cwd: dir, env: env(fixtureFile, extra), encoding: 'utf8' });
+describe('a push on top of a red CI goes on', { timeout: 90_000 }, () => {
+    const push = (fixtureFile: string, extra: Record<string, string> = {}) =>
+        spawnSync(process.execPath, [CI_STATE, '--push-check'], { cwd: scratch, env: env(fixtureFile, extra), encoding: 'utf8' });
 
-    it('refuses a Claude Code session that names none', () => {
-        const r = push(RED, { CLAUDECODE: '1' });
-        expect(r.status).toBe(1);
-        expect(r.stderr).toContain('refused: CI on main is red');
-        expect(r.stderr).toContain('Red-CI:');
-    });
-
-    it('refuses another agent that names its session with AIMEAT_SESSION', () => {
-        const r = push(RED, { AIMEAT_SESSION: 'cx-alice-fix' });
-        expect(r.status).toBe(1);
-        expect(r.stderr).toContain('refused: CI on main is red');
-    });
-
-    it('lets the session go with AIMEAT_RED_CI_REASON, and says the reason', () => {
-        const r = push(RED, { CLAUDECODE: '1', AIMEAT_RED_CI_REASON: 'fixes the unit job' });
-        expect(r.status).toBe(0);
-        expect(r.stderr).toContain('names its reason: fixes the unit job');
-    });
-
-    it('lets the session go with a Red-CI trailer in a pushed commit', () => {
-        git('commit', '--allow-empty', '-qm', 'fix(unit): the red test\n\nRed-CI: this commit fixes the red unit job');
-        const r = push(RED, { CLAUDECODE: '1' });
-        expect(r.status).toBe(0);
-        expect(r.stderr).toContain('this commit fixes the red unit job');
-    });
-
-    it('warns a person and lets the push go; AIMEAT_RED_CI_REFUSE=all refuses a person too', () => {
-        const warned = push(RED, {}, 'base~0..base');
-        expect(warned.status).toBe(0);
-        expect(warned.stderr).toContain('warning: CI on main is red');
-        expect(push(RED, { AIMEAT_RED_CI_REFUSE: 'all' }, 'base~0..base').status).toBe(1);
-    });
-
-    it('refuses nothing when CI is green or its state is unknown', () => {
-        for (const f of [GREEN, OFFLINE]) {
-            const r = push(f, { CLAUDECODE: '1' }, 'base~0..base');
-            expect(r.status).toBe(0);
-            expect(r.stderr).not.toContain('refused');
+    it('names the red run and refuses neither a session nor a person', () => {
+        for (const who of [{ CLAUDECODE: '1' }, { AIMEAT_SESSION: 'cx-alice-fix' }, {}]) {
+            const r = push(RED, who as Record<string, string>);
+            expect(r.status, r.stderr).toBe(0);
+            expect(r.stderr).toContain('the push goes on: CI on main is red');
+            expect(r.stderr).toContain(`https://github.com/${SLUG}/actions/runs/3`);
         }
     });
-});
 
-describe('a green pnpm ready run goes on over a red other sessions made', { timeout: 90_000 }, () => {
-    const dir = join(scratch, 'ready-red');
-    const git = gitRepo(dir);
-    git('commit', '--allow-empty', '-qm', 'green base\n\nSession: cc-carol-old');
-    const greenSha = git('rev-parse', 'HEAD');
-    git('commit', '--allow-empty', '-qm', 'turns CI red\n\nSession: cc-bob-work');
-    const redSha = git('rev-parse', 'HEAD');
-    git('branch', 'onmain');
-    git('commit', '--allow-empty', '-qm', 'alice work\n\nSession: cc-alice-work');
-    const redByBob = fixture('red-by-bob', {
-        [`/repos/${SLUG}/actions/workflows/ci.yml/runs`]: { workflow_runs: [
-            run(12, 'failure', redSha, '2026-12-20T10:00:00Z'),
-            run(11, 'success', greenSha, '2026-12-20T09:00:00Z'),
-        ] },
-        [`/repos/${SLUG}/actions/runs/12/jobs`]: { jobs: [{ name: 'checks', conclusion: 'failure' }] },
-        [`/repos/${SLUG}/actions/workflows/e2e-full.yml/runs`]: { workflow_runs: [] },
-    });
-    const push = (extra: Record<string, string>, range = 'onmain..HEAD') =>
-        spawnSync(process.execPath, [CI_STATE, '--push-check', `--range=${range}`], { cwd: dir, env: env(redByBob, { CLAUDECODE: '1', ...extra }), encoding: 'utf8' });
-
-    it('lets the push of a green ready run go when only another session made the red, and names it', () => {
-        const r = push({ AIMEAT_READY_GREEN: '1' });
-        expect(r.status, r.stderr).toBe(0);
-        expect(r.stderr).toContain('red from commits this push did not make (cc-bob-work)');
-    });
-
-    it('still refuses the same push outside pnpm ready', () => {
-        const r = push({});
-        expect(r.status).toBe(1);
-        expect(r.stderr).toContain('refused: CI on main is red');
-    });
-
-    it('still refuses when the pushing session made the red itself', () => {
-        git('checkout', '-q', '-b', 'bob-again', 'onmain');
-        git('commit', '--allow-empty', '-qm', 'bob more work\n\nSession: cc-bob-work');
-        const r = push({ AIMEAT_READY_GREEN: '1' });
-        expect(r.status).toBe(1);
-        expect(r.stderr).toContain('refused: CI on main is red');
-    });
-
-    it('still refuses a pushed commit with no session name', () => {
-        git('checkout', '-q', '-b', 'nameless', 'onmain');
-        git('commit', '--allow-empty', '-qm', 'no session trailer');
-        const r = push({ AIMEAT_READY_GREEN: '1' });
-        expect(r.status).toBe(1);
+    it('says nothing when CI is green or its state is unknown', () => {
+        for (const f of [GREEN, OFFLINE]) {
+            const r = push(f, { CLAUDECODE: '1' });
+            expect(r.status).toBe(0);
+            expect(r.stderr).toBe('');
+        }
     });
 });
 

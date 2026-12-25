@@ -28,6 +28,12 @@
  *   file or a suite, so it is noted and the stages go on. A session waiting alone has one tip, and
  *   the same holds for it: red again, it is refused; green, the red is noted and the stages go on.
  *
+ *   MAIN'S OWN RED STOPS NOBODY (Jouni, 2026-12-25). When the red shows from the first tip on, the
+ *   stage is asked once more with main itself checked out. When main fails every one of the same
+ *   tests, the red is noted as [main-red] and the stages go on (scripts/lib/ready-main-red.ts). When
+ *   main fails only some of them, the search for the session starts again and counts only the others,
+ *   so the first session is not refused for main's red and a later one's.
+ *
  *   NOTHING HERE STARTS A PROCESS OR KNOWS A PATH. Git, the checkout, the stages and the push come in
  *   as BatchDeps (scripts/lib/ready-train.ts has the real ones), so the whole decision is tested on
  *   small repositories in seconds (test/unit/ready-batch.test.ts).
@@ -36,6 +42,7 @@
  *   const verdicts = await runBatch(deps, queue.waiting().slice(0, MAX_BATCH), batchId);
  *   for (const e of entries) queue.settle(e, verdicts.get(e.id)!);
  * @version-history
+ *   v1.4.0 — 2026-12-25 — A test that main fails too refuses no session (StageResult.onMain).
  *   v1.3.0 — 2026-12-20 — BatchDeps.rebase: the candidate is built through a stop on a computed file
  *     (security/skill-reviews.json, public/data/everything.*), which refused finished work three times in
  *     one session's afternoon (scripts/lib/ready-derived.ts).
@@ -63,6 +70,11 @@ export type StageResult =
         detail: string;
         /** True when the same red shows on the commit checked out now. */
         probe: () => Promise<boolean>;
+        /**
+         * Asked with main checked out: whether main fails every test that was red (`same`), and a
+         * probe that is red only for a test main passes (`beyond`). Absent or null: not compared.
+         */
+        onMain?: () => Promise<{ same: boolean; beyond: () => Promise<boolean> } | null>;
     };
 
 export interface Stage { name: string; run: () => Promise<StageResult> }
@@ -203,6 +215,26 @@ export async function runBatch(deps: BatchDeps, entries: QueueEntry[], batch: st
                 await deps.checkout(t.tip);
                 if (await result.probe()) { blamed = t; break; }
                 if (tips.length > 1) deps.log(`  green with the commits up to ${t.entry.session}.`);
+            }
+            // Red from the first commit on may be main's own red, which stops nobody (header).
+            if (blamed === tips[0] && result.onMain) {
+                deps.log(`${stage.name}: looking whether main (${short(base)}) is red the same way.`);
+                await deps.checkout(base);
+                const main = await result.onMain();
+                if (main && !main.same && tips.length > 1) {
+                    blamed = null;
+                    for (const t of tips) {
+                        await deps.checkout(t.tip);
+                        if (await main.beyond()) { blamed = t; break; }
+                    }
+                }
+                if (main?.same) {
+                    const note = `[main-red] ${stage.name}: main ${short(base)} fails the same tests without these commits (${firstLine(result.detail)}), so they stop nobody. Repair them on main.`;
+                    notes.push(note);
+                    deps.log(note);
+                    blamed = null;
+                    continue;
+                }
             }
             if (blamed) {
                 const before = tips.slice(0, tips.indexOf(blamed)).map(t => t.entry.session);

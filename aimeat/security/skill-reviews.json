@@ -738,7 +738,7 @@
       "note": "The script for repo and marketing pictures, and the node tool an app's pictures come from instead."
     },
     "project:aimeat-release": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/scripts/release-bump.ts",
         "aimeat/scripts/release-ready.mjs",
@@ -747,7 +747,7 @@
         ".github/workflows/publish-aimeat-crewai.yml",
         ".github/workflows/release-desktop.yml"
       ],
-      "digest": "sha256:6f3d3efbec26a9d2768ca61d",
+      "digest": "sha256:c37ed24578395a8b28fa6ebf",
       "note": "The bump, the release gate and the nightly start it walks through, and the three tag workflows whose triggers, gates and outputs it describes."
     },
     "project:aimeat-library-authoring": {
@@ -837,13 +837,13 @@
       "note": "It restarts the session's sandbox with --stop and a plain run, reads .sandbox.json, and names the retention test as the way a unit test reaches both backends."
     },
     "agent:gatekeeper": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/scripts/check-fast.ts",
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:2dd30560f98337f4a5ffa010",
+      "digest": "sha256:1deec54d199c8d22531a2140",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -1261,7 +1261,7 @@
     },
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "a06a7787dcc6d54e",
-      "aimeat/scripts/lib/ready-train.ts": "c8aec315fe47b088",
+      "aimeat/scripts/lib/ready-train.ts": "b739de21196ab84f",
       "aimeat/test/run-e2e-ci.ts": "a88e485fb13c0e66"
     },
     "agent:module-builder": {
@@ -1367,7 +1367,7 @@
     },
     "project:aimeat-release": {
       "aimeat/scripts/release-bump.ts": "2e8a8110306f37fd",
-      "aimeat/scripts/release-ready.mjs": "25cfd7b4175d3d15",
+      "aimeat/scripts/release-ready.mjs": "cee39dda6daac43a",
       "aimeat/scripts/nightly-preflight.ts": "e69cbeb8aa87518d",
       ".github/workflows/publish-mcp.yml": "5b5f15ac1c7f837d",
       ".github/workflows/publish-aimeat-crewai.yml": "50a1cea05d1de5d1",

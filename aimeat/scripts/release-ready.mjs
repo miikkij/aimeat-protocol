@@ -22,8 +22,7 @@
  *
  *   A SECURITY RELEASE MAY GO OUT OVER A RED NIGHTLY, WITH A NAMED REASON (Jouni, 2026-10-16). The
  *   nightly sweep takes two hours and can be red for a cause the release does not touch; a security
- *   fix must not wait for it. The same emergency path the pre-push hook has for a red CI (a
- *   `Red-CI:` trailer or AIMEAT_RED_CI_REASON): the release names its reason, either as a
+ *   fix must not wait for it. The release names its reason, either as a
  *   one-line `Red-Nightly: <reason>` line in the message of the annotated tag on the commit (the release
  *   record keeps it), or in AIMEAT_RELEASE_RED_REASON (the release workflows' `red_reason` input
  *   sets it, and `npm publish` reads it from the shell). With a reason, a nightly run of the commit

@@ -211,8 +211,7 @@ them. `check:imports-tracked` and the `pre-push` checks apply to every commit.
 - **`AIMEAT_SESSION=cc-<owner>-<tag>`** in the shell a session commits from. The
   `prepare-commit-msg` hook stamps `Session: <name>` as a trailer on every commit; the same name
   is on the session's claim record. In a Claude Code session (`CLAUDECODE=1`) a missing variable
-  REFUSES the commit. Any agent that sets it is held to the session rules (72/600, a named reason
-  on a red CI, a refusal when the private-terms list is missing). A person committing from VS Code
+  REFUSES the commit. Any agent that sets it is held to the session rules (72/600, a refusal when the private-terms list is missing). A person committing from VS Code
   or a terminal sets neither and is never asked. A term found on the list refuses everybody.
 - **`AIMEAT_PROJECT=aimeat-protocol`** beside it. The same hook stamps `Project: <name>` when the
   variable is set and the message has no `Project:` line yet. A missing `AIMEAT_PROJECT` refuses
@@ -230,10 +229,8 @@ them. `check:imports-tracked` and the `pre-push` checks apply to every commit.
 - **`pre-push`**, in order: refuses a push that includes a commit of a rewritten history
   (`check-rewritten-history.mjs`, roots in `aimeat/security/rewritten-history.txt`); refuses a
   pushed commit that names a private term (`check-private-terms.mjs --push`); fetches and refuses
-  a push from behind `origin/main` (rebase first); refuses a push on top of a red CI on main
-  without a named reason (`ci-state.mjs --push-check`: a `Red-CI:` trailer or
-  `AIMEAT_RED_CI_REASON`; an agent session is refused, a person's push gets a warning, and a
-  push from a green `pnpm ready` run goes on when only other sessions' commits made the red);
+  a push from behind `origin/main` (rebase first); prints a red CI on main and goes on
+  (`ci-state.mjs --push-check`; a red CI stops no push, Jouni, 2026-12-25);
   lists, for a session, the commits about to go that have no `Session:` trailer; and runs
   `pnpm boot:smoke`, which imports the modules on the server's boot path and refuses when one
   throws at load.

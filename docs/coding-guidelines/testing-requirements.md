@@ -29,7 +29,7 @@ The rule itself is in [CLAUDE.md](../../CLAUDE.md), section "Gates": E2E on both
 
      The unit files with a PostgreSQL half run on PostgreSQL four at a time, each on a database of its own copied from one template (`aimeat/scripts/lib/unit-pg-databases.ts`), as `pnpm test:unit:postgres` and CI run them. The E2E suites run on at most six test nodes at once; `--workers=N` sets another number.
 
-     Green, it pushes the commits to `main`; red, it says what is red and where its log is, and leaves `main` untouched. The full sweep on both backends runs nightly and with `pnpm ready --full`.
+     Green, it pushes the commits to `main`; red, it says what is red and where its log is, and leaves `main` untouched. A test that `main` fails too, at most five files or suites a stage, refuses nobody: the verdict marks it `[main-red]`. After a refusal the next run tests what the session's own change since then reaches and what was red, also after a rebase (Jouni, 2026-12-25). The full sweep on both backends runs nightly and with `pnpm ready --full`.
 
   `pnpm gate` below is a local picture of the guard tier and the coverage-chosen suites. It is never the last step and never runs beside `pnpm ready`.
 - **`pnpm gate`, when you want the local picture.** It adds the PostgreSQL legs by itself for a storage, identity, route, MCP or runner change; `--postgres` forces them for any other. It also runs the suites that executed a changed line of `src/`, chosen from the nightly's per-suite coverage map (`pnpm e2e:nightly coverage` fetches it; it needs `gh auth login`). The full E2E sweep is never a routine step. In this repository it runs every night, and otherwise only when the maintainer asks for it: on GitHub (`pnpm nightly:preflight --dispatch`), where each backend runs in six shards at once, or on this machine with `pnpm ready --full`; on one machine the two backends in a row took about two hours.
@@ -41,7 +41,7 @@ The rule itself is in [CLAUDE.md](../../CLAUDE.md), section "Gates": E2E on both
 
 Both E2E steps in `.github/workflows/ci.yml` had `continue-on-error: true` from the day they were added, so until 2026-08-15 a red suite had never stopped a merge. The full sweep still cannot be that gate: two hours, and the cleanup race in `docs/pitfalls.md` §18 makes it occasionally wrong about suites nobody touched.
 
-So a named tier runs on every push instead. CI runs after the push has landed on main and stops nothing by itself; its state is printed by the session-start hook and `pnpm gate`, and the pre-push hook asks a session for a named reason before it pushes on top of a red run (`Red-CI: <reason>` trailer). `GUARD_SUITES` in `test/run-e2e-ci.ts`, run with `--guards`:
+So a named tier runs on every push instead. CI runs after the push has landed on main and stops nothing by itself; its state is printed by the session-start hook, `pnpm gate` and the pre-push hook, and a red run stops no push (Jouni, 2026-12-25). `GUARD_SUITES` in `test/run-e2e-ci.ts`, run with `--guards`:
 
 ```bash
 pnpm test:e2e:guards:sqlite

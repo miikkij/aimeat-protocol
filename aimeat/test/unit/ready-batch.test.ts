@@ -10,6 +10,7 @@
  *   names is there. So each case states which session brings a red by which file it commits, and the
  *   probe is the same rule read on whatever commit the batch has checked out.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A red main has too refuses nobody, and a red beside it is still refused.
  *   v1.0.0 — 2026-11-23 — Initial.
  */
 import { afterAll, describe, expect, it } from 'vitest';
@@ -18,6 +19,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runBatch, type BatchDeps, type Stage } from '../../scripts/lib/ready-batch.js';
+import { comparedWithMain, nothingNew, type RedTests } from '../../scripts/lib/ready-main-red.js';
 import type { QueueEntry, Verdict } from '../../scripts/lib/ready-queue.js';
 
 const scratch = mkdtempSync(join(tmpdir(), 'aimeat-ready-batch-'));
@@ -113,6 +115,21 @@ function lab(): Lab {
     };
 }
 
+/**
+ * A stage that is red for each file in `tests` that is there, as a suite with several tests is, and that
+ * compares itself with main as the real stages do.
+ */
+const suiteOf = (l: Lab, tests: string[]): Partial<BatchDeps> => {
+    const now = async (): Promise<RedTests> => {
+        const failed = tests.filter(t => existsSync(join(l.repo, t)));
+        return new Map(failed.length ? [['suite', { failed: failed.length, tests: failed }]] : []);
+    };
+    return { plan: async () => [{ name: 'suite', run: async () => {
+        const here = await now();
+        if (here.size === 0) return { ok: true as const };
+        return { ok: false as const, detail: 'suite rule', probe: async () => (await now()).size > 0, onMain: () => comparedWithMain(here, now) };
+    } }] };
+};
 const statusOf = (verdicts: Map<string, Verdict>, entry: QueueEntry): string => verdicts.get(entry.id)?.status ?? 'none';
 const reasonOf = (verdicts: Map<string, Verdict>, entry: QueueEntry): string => {
     const v = verdicts.get(entry.id);
@@ -315,6 +332,39 @@ describe('runBatch', { timeout: 120_000 }, () => {
         }
     });
 
+    it('lands a session over a red main has too, and says so in its verdict', async () => {
+        const l = lab();
+        l.onMain({ 'main-broken.txt': 'x\n' });
+        const alice = l.session('cc-alice-a', { 'alice.txt': 'a\n' });
+        const verdicts = await runBatch(l.deps({}, suiteOf(l, ['main-broken.txt', 'alice-broken.txt'])), [alice], 'batch-1');
+
+        expect(statusOf(verdicts, alice)).toBe('landed');
+        const v = verdicts.get(alice.id);
+        expect(v?.status === 'landed' && v.notes.join('\n')).toContain('[main-red] suite: main ');
+        expect(l.mainFiles()).toEqual(['alice.txt', 'base.txt', 'main-broken.txt']);
+    });
+
+    it('refuses a session that breaks a test of its own beside the one main fails', async () => {
+        const l = lab();
+        l.onMain({ 'main-broken.txt': 'x\n' });
+        const alice = l.session('cc-alice-a', { 'alice-broken.txt': 'a\n' });
+        const verdicts = await runBatch(l.deps({}, suiteOf(l, ['main-broken.txt', 'alice-broken.txt'])), [alice], 'batch-1');
+
+        expect(statusOf(verdicts, alice)).toBe('refused');
+        expect(l.mainFiles()).toEqual(['base.txt', 'main-broken.txt']);
+    });
+
+    it('refuses the session that brought the new red and not the one before it, when main fails a test too', async () => {
+        const l = lab();
+        l.onMain({ 'main-broken.txt': 'x\n' });
+        const alice = l.session('cc-alice-a', { 'alice.txt': 'a\n' });
+        const bob = l.session('cc-bob-b', { 'bob-broken.txt': 'b\n' });
+        const verdicts = await runBatch(l.deps({}, suiteOf(l, ['main-broken.txt', 'bob-broken.txt'])), [alice, bob], 'batch-1');
+
+        expect([alice, bob].map(e => statusOf(verdicts, e))).toEqual(['landed', 'refused']);
+        expect(l.mainFiles()).toEqual(['alice.txt', 'base.txt', 'main-broken.txt']);
+    });
+
     it('builds on main as another machine left it, and keeps that commit under the batch', async () => {
         const l = lab();
         const alice = l.session('cc-alice-a', { 'alice.txt': 'a\n' });
@@ -324,5 +374,19 @@ describe('runBatch', { timeout: 120_000 }, () => {
         // The stage saw main's new file: the candidate was built on today's main, not on the session's base.
         expect(statusOf(verdicts, alice)).toBe('landed');
         expect(l.mainFiles()).toEqual(['alice.txt', 'base.txt', 'elsewhere.txt']);
+    });
+});
+
+describe('nothingNew: is every red here red on main too', () => {
+    const red = (tests: string[], failed = tests.length): RedTests => new Map([['e2e-a', { failed, tests }]]);
+    it('compares the failed lines without ids and times', () => {
+        expect(nothingNew(red(['❌ lists: owner e2e-17f3 missing']), red(['❌ lists: owner e2e-99c1 missing', '❌ other']))).toBe(true);
+        expect(nothingNew(red(['❌ lists: missing']), red(['❌ other: missing']))).toBe(false);
+    });
+    it('answers no when there is nothing to compare', () => {
+        expect(nothingNew(red(['a']), new Map())).toBe(false); // green, or not there, on main
+        expect(nothingNew(red([], 0), red(['a']))).toBe(false); // ended with no failed test: a crash
+        expect(nothingNew(red(['a'], 6), red(['a'], 6))).toBe(false); // the report lists fewer than failed
+        expect(nothingNew(red(['a', 'a']), red(['a']))).toBe(false); // more failures than on main
     });
 });

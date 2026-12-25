@@ -44,6 +44,14 @@
  *   commit that lands was tested whole. A session whose commits do not apply is refused before any
  *   stage runs. The others are not held up by either.
  *
+ *   A TEST THAT IS RED ON MAIN REFUSES NOBODY. A red that main shows without the session's commits is
+ *   named in the verdict with the [main-red] mark, and the commits land (scripts/lib/ready-main-red.ts;
+ *   Jouni, 2026-12-25).
+ *
+ *   AFTER A REFUSAL, ONLY THE FIX AND WHAT WAS RED. The next run compares the session's own change with
+ *   the refused one's, so a rebase onto a newer main keeps what was green
+ *   (scripts/lib/ready-last-run.ts; Jouni, 2026-12-25). `--fresh` starts anew.
+ *
  *   WHAT THE SCREEN SHOWS. One line when a step starts and one when it ends. Everything a step printed
  *   is in the batch's log, whose path a refusal names beside the red step's last lines.
  *
@@ -94,6 +102,8 @@
  *   changed since it was green on this machine, in this run or in a session's own
  *   (scripts/lib/unit-green.ts; Jouni, 2026-12-23). --fresh and --full skip none, and CI runs them all.
  * @version-history
+ *   v3.9.0 — 2026-12-25 — A rebase keeps the green results of a refused run, and a test main fails too
+ *     refuses nobody.
  *   v3.8.1 — 2026-12-24 — A batch keeps the machine while its process lives, also past eight hours.
  *   v3.8.0 — 2026-12-24 — At most 50 unit files beside the change's own, the closest ones; CI runs the rest.
  *   v3.7.0 — 2026-12-23 — Unit files green on the same code are skipped, and a refused run is continued
@@ -314,6 +324,7 @@ async function main(): Promise<void> {
         return;
     }
     console.log(`[ready] on main: ${short(verdict.main)} (${verdict.batch}${verdict.with.length ? `, together with ${verdict.with.join(', ')}` : ''}). CI runs there now.`);
+    if (verdict.notes.some(n => n.startsWith('[main-red]'))) console.log('[ready] A line marked main-red above is broken on main without your commits: its repair is its own work.');
     if (verdict.notes.some(n => /\[(e2e|unit|batch)-flaky\]/.test(n))) console.log('[ready] A line marked flaky above was red once and green when run again: record it as an incident on Lifecycle Central.');
     followMain(head);
 }

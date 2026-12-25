@@ -31,13 +31,17 @@
  *   A RED STAGE'S PROBE is the narrowest command that shows the same red: the checks again; the red
  *   unit files alone; the red suites alone, from a build of the commit checked out. A file or a suite
  *   that does not exist on that commit (a later session of the batch added it) is green there, since
- *   a commit cannot be red for a test it does not have.
+ *   a commit cannot be red for a test it does not have. When the red shows from the first commit on, the
+ *   same files or suites run on main itself, at most MAIN_LOOK of them (scripts/lib/ready-main-red.ts).
  * @structure TrainConfig · ensureTrain() · trainDeps()
  * @usage
  *   const cfg = { commonDir, stateDir, sessionAimeat, lanes, pgLanes, noMerge, logFile, say };
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v1.16.0 — 2026-12-25 — The unit stages and the sweeps answer whether main fails the same tests
+ *     (onMain, scripts/lib/ready-main-red.ts). A run again with no file changed runs only what was red.
+ *     The push names no CI state: a red CI stops no push.
  *   v1.15.0 — 2026-12-24 — A chosen set of unit files runs four at a time and takes no machine lock: a run
  *     of five minutes waited an hour for another session's whole unit run.
  *   v1.14.0 — 2026-12-24 — A unit stage runs the change's own unit files, those the last run was red for
@@ -94,6 +98,7 @@ import path from 'node:path';
 import { flakyLine, readRunResults } from './e2e-run-results.js';
 import type { BatchDeps, Stage, StageResult } from './ready-batch.js';
 import { rebaseKeepingDerived, scriptRunners } from './ready-derived.js';
+import { comparedWithMain, MAIN_LOOK, suiteReds, unitReds, type RedTests } from './ready-main-red.js';
 import { passedStore, type PassedStore } from './ready-passed.js';
 import type { QueueEntry } from './ready-queue.js';
 import { rankSuites } from './ready-reach.js';
@@ -407,7 +412,7 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
     // (`passed` null) skips none. CI and the nightly run every unit file.
     // `pg`: the ones with a PostgreSQL half, run against the batch's server, each file on a database of its
     // own. CI's job for them runs only after the push.
-    const unitStage = (passed: PassedStore | null, o: { all?: boolean; pg?: boolean; changed?: string[]; red?: string[] } = {}): Stage => {
+    const unitStage = (passed: PassedStore | null, o: { all?: boolean; pg?: boolean; changed?: string[]; red?: string[]; redOnly?: boolean } = {}): Stage => {
         const name = o.pg ? 'the unit files with a PostgreSQL half, on PostgreSQL' : 'the unit suite';
         const key = o.pg ? 'pg-unit' : 'unit';
         return { name, run: async (): Promise<StageResult> => {
@@ -421,7 +426,7 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 try {
                     const pgFiles = o.pg ? new Set(postgresUnitFiles(aimeat)) : null;
                     const reach = unitReach().filter(f => !pgFiles || pgFiles.has(f));
-                    const near = closestUnitFiles({ files: reach, changed: o.changed ?? [], graph: importGraph(aimeat), always: o.red ?? [] });
+                    const near = o.redOnly ? { run: reach.filter(f => o.red?.includes(f)), left: [] } : closestUnitFiles({ files: reach, changed: o.changed ?? [], graph: importGraph(aimeat), always: o.red ?? [] });
                     const files = near.run;
                     left = near.left.length;
                     all = reach.length;
@@ -469,6 +474,16 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                     if (here.length === 0) return false;
                     return await runLogged(cfg, `${name}: the red files again, alone`, 'pnpm', ['-s', 'exec', 'vitest', 'run', '--no-file-parallelism', ...here], { cwd: aimeat, env: probeEnv }) !== 0;
                 },
+                onMain: files.length === 0 || files.length > MAIN_LOOK || !report ? undefined : async () => {
+                    const redNow = async (): Promise<RedTests> => {
+                        const there = files.filter(f => existsSync(f));
+                        if (there.length === 0) return new Map();
+                        const out = `test-results/ready-batch/unit-again-${Date.now()}.json`;
+                        await runLogged(cfg, `${name}: the red files, compared with main`, 'pnpm', ['-s', 'exec', 'vitest', 'run', '--no-file-parallelism', '--reporter=default', '--reporter=json', `--outputFile.json=${out}`, ...there], { cwd: aimeat, env: probeEnv });
+                        return unitReds(path.join(aimeat, out));
+                    };
+                    return comparedWithMain(new Map([...unitReds(report!)].filter(([f]) => names.includes(f))), redNow);
+                },
             };
         } };
     };
@@ -488,9 +503,11 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             const args = [script, '--retry-red', '--stop-on-lost-lane', `--workers=${lanes}`, ...suiteArgs(aimeat, resultsArg, suites), `--results-out=${resultsArg}`];
             const status = await timed(cfg, name, () => runLogged(cfg, name, 'pnpm', args, { cwd: aimeat, env }), s => s === 0);
             let red: string[] = [];
+            let redTests: RedTests = new Map();
             const notes: string[] = [];
             try {
                 const read = readRunResults(path.join(aimeat, resultsArg));
+                redTests = suiteReds(read.suites);
                 red = read.suites.filter(s => s.red).map(s => s.name);
                 for (const s of read.suites) if (s.flaky) notes.push(flakyLine(read.dbType, s.name, s.flaky));
             } catch { /* a run that ended before its summary wrote no results: the probe runs it whole */ }
@@ -511,6 +528,17 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                     // batch reads a green probe as a red that did not repeat, and goes on to the push.
                     if (await again(here.slice(0, FIRST_PROBE_SUITES))) return true;
                     return here.length > FIRST_PROBE_SUITES && await again(here.slice(FIRST_PROBE_SUITES));
+                },
+                onMain: red.length === 0 || red.length > MAIN_LOOK ? undefined : async () => {
+                    const redNow = async (): Promise<RedTests> => {
+                        const there = red.filter(s => existsSync(path.join(aimeat, 'test', `${s}.ts`)));
+                        if (there.length === 0) return new Map();
+                        if (!await ensureBuilt()) throw new Error('pnpm build failed');
+                        const out = `${resultsArg}.again-${Date.now()}.json`;
+                        await runLogged(cfg, `${name}: the red suites, compared with main`, 'pnpm', [script, '--retry-red', `--workers=${Math.min(lanes, there.length)}`, ...suiteArgs(aimeat, out, there), `--results-out=${out}`], { cwd: aimeat, env });
+                        return suiteReds(readRunResults(path.join(aimeat, out)).suites);
+                    };
+                    return comparedWithMain(redTests, redNow);
                 },
             };
         },
@@ -560,8 +588,9 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 stages.push(sweepStage(passed, 'the full E2E sweep on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, [], 'postgres:full'));
                 return trackUnrun(stages, cfg.red);
             }
-            // AGAIN AFTER A RED. Every session ran before, was refused, and only added commits since:
-            // what its new commits reach plus what was red, and nothing that was green (Jouni, 2026-11-29).
+            // AGAIN AFTER A RED. Every session ran before and was refused: what its own change since
+            // then reaches plus what was red, and nothing that was green (Jouni, 2026-11-29), after a
+            // rebase too (scripts/lib/ready-last-run.ts; Jouni, 2026-12-25).
             const again = entries.every(e => e.flags.onlyFiles && e.flags.red);
             const red: RedRecord = { checks: [], unit: [], suites: [] };
             for (const e of again ? entries : []) for (const k of ['checks', 'unit', 'suites'] as const) red[k].push(...e.flags.red![k]);
@@ -590,13 +619,14 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
             }
             // Words only, quoted by no suite, checked: nothing it changed can be tested here.
             const textNothing = scope.code.length === 0 && scope.suites.length === 0 && checked && !red.suites.length && !red.unit.length;
-            const unitOf = (pg: boolean): { changed: string[]; red: string[] } => ({
+            const unitOf = (pg: boolean): { changed: string[]; red: string[]; redOnly: boolean } => ({
+                redOnly: only?.length === 0,
                 changed: changedAll.filter(f => f.startsWith('aimeat/')).map(f => f.slice('aimeat/'.length)),
                 red: red.unit.filter(f => f.startsWith('postgres:') === pg).map(f => f.replace(/^postgres:/, '')),
             });
             if (!textNothing) stages.push(unitStage(passed, unitOf(false)));
             // A change to code or tests: its unit files with a PostgreSQL half, on PostgreSQL too.
-            if (!textNothing && scope.code.length > 0 && postgres) stages.push(unitStage(passed, { pg: true, ...unitOf(true) }));
+            if (!textNothing && (scope.code.length > 0 || unitOf(true).red.length > 0) && postgres) stages.push(unitStage(passed, { pg: true, ...unitOf(true) }));
             if (pgSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, pgSuites, `postgres:${pgSuites.join(',')}`));
             if (sqliteSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on SQLite', 'test:e2e:sqlite', cfg.lanes, sqliteSuites, `sqlite:${sqliteSuites.join(',')}`));
             cfg.say([
@@ -628,9 +658,7 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 }
             }
             const from = logSize(cfg);
-            // Every stage was green: a red CI that only other sessions' commits made does not stop the
-            // push (scripts/ci-state.mjs, AIMEAT_READY_GREEN).
-            const status = await timed(cfg, 'the push to main', () => runLogged(cfg, 'the push to main', 'git', ['-C', root, 'push', 'origin', 'HEAD:main'], { cwd: root, env: { AIMEAT_READY_GREEN: '1' } }), s => s === 0);
+            const status = await timed(cfg, 'the push to main', () => runLogged(cfg, 'the push to main', 'git', ['-C', root, 'push', 'origin', 'HEAD:main'], { cwd: root }), s => s === 0);
             if (status !== 0) return { ok: false, reason: `every stage was green, and the push to main was refused (the pre-push hook or the remote):\n${logTail(cfg, from)}` };
             return { ok: true, main: git('rev-parse', 'HEAD') };
         },

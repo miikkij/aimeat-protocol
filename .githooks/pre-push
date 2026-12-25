@@ -11,14 +11,8 @@
 #      its imports resolved only in the author's worktree. `pnpm boot:smoke` imports the boot path
 #      and refuses when a module throws at load.
 #
-#   3. Push on top of a red CI without saying why. CI runs AFTER a push lands on main, so it stops
-#      nothing by itself; it was red for 236 runs in a row from 2026-10-02 and nobody was told (QA
-#      audit 2026-10-16, P2-01, P8-01). scripts/ci-state.mjs reads main's newest finished CI run
-#      from GitHub; when it is red, an agent session's push needs a `Red-CI: <reason>` trailer
-#      or AIMEAT_RED_CI_REASON, and a person's push gets the same message as a warning. Offline,
-#      the state is unknown and nothing is refused. A push from a green `pnpm ready` run
-#      (AIMEAT_READY_GREEN=1) goes on when the red commits carry none of the pushed commits'
-#      Session: names: another session's red stops nobody else's tested work (Jouni, 2026-12-20).
+#   3. Not refused: a push on top of a red CI. scripts/ci-state.mjs prints the red run, and the push
+#      goes on (Jouni, 2026-12-25). Main is often red for a cause no pushed commit made.
 #
 #   4. Push a rewritten history back. Main's history was rewritten on 2026-11-04, and a merge of an
 #      old branch is a fast-forward that GitHub accepts. scripts/check-rewritten-history.mjs refuses
@@ -76,7 +70,7 @@ if [ "$BEHIND" != "0" ]; then
   exit 1
 fi
 
-node "$ROOT/aimeat/scripts/ci-state.mjs" --push-check "--range=refs/remotes/$REMOTE/main..HEAD"
+node "$ROOT/aimeat/scripts/ci-state.mjs" --push-check || true
 
 # One line per commit: hash, a tab, the Session value, a tab, the subject. The earlier odd/even
 # pairing of a two-line format shifted by one whenever the trailers block emitted an extra blank
