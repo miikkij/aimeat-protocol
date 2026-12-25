@@ -7,6 +7,7 @@
  *   control, an anonymous 401 is not a refusal of a second principal, a route is tied to the block
  *   that refuses it, and a tool name in a membership test is not a call.
  * @version-history
+ *   v1.0.4 — 2026-12-25 — A key that ends in `.delete` is no method, and a call beside a path lends it none.
  *   v1.0.3 — 2026-12-21 — The harness's expectRefusal(res, 401|403) counts as a block's refusal.
  *   v1.0.2 — 2026-12-15 — A path under /acp and /ucp is read as a route.
  *   v1.0.1 — 2026-12-13 — A regex .test( call inside a block does not cut it.
@@ -57,6 +58,12 @@ describe('isNegatedStatus', () => {
 describe('route refusals', () => {
     const matchers = routeMatchers(['PUT /v1/flags/{id}', 'GET /v1/flags', 'POST /v1/admin/maintenance', 'GET /v1/flags/{id}']);
 
+    it('reads the method of the call that holds the path, never a word of a key or of the call beside it', () => {
+        const at = (s: string): string[] => [...namedRoutes(s, matchers)];
+        expect(at("await json(`/v1/flags/${encodeURIComponent('kite.put')}`);")).toEqual(['GET /v1/flags/{id}']);
+        expect(at("await json('/v1/flags/kite', { method: 'PUT' });")).toEqual(['PUT /v1/flags/{id}']);
+        expect(at("await Promise.all([json('/v1/flags'), json('/v1/admin/maintenance', { method: 'POST' })]);")).toEqual(['GET /v1/flags', 'POST /v1/admin/maintenance']);
+    });
     it('ties a refusal to the route its block names, with the method of the same statement', () => {
         const block = "await test('x', async () => { const r = await json(`/v1/flags/${id}`, { method: 'PUT', headers: h(t) }); assert(r.status === 403, 'refused'); });";
         expect(refusalIn(block)).toEqual({ s401: false, s403: true });

@@ -23,6 +23,8 @@
  *   that answers an anonymous caller differently rather than refusing, has no refusal to test.
  * @structure authenticatedOperations · routeMatchers · testBlocks · refusalIn · namedRoutes · helperRoutes · refusedRoutes
  * @version-history
+ *   v1.0.6 -- 2026-12-25 -- A method word is `'DELETE'` or `.delete(`: a key that ends in `.delete` is none, and the
+ *     word of the call beside this one in a `Promise.all` is not this path's. A GET was read as that write.
  *   v1.0.5 -- 2026-12-21 -- A block's refusal is also the harness's `expectRefusal(res, 401|403, …)`, as the
  *     suite half reads it: a route refused only through the helper the harness asks for was not credited.
  *   v1.0.4 -- 2026-12-15 -- A path under /acp and /ucp (the two agent checkout protocols) is read as a
@@ -151,7 +153,21 @@ function candidates(matchers: Matcher[], method: string, path: string): Matcher[
     return index.get(`${method} ${path.split('/')[1] ?? ''}`) ?? [];
 }
 
-const METHOD_WORD =/(?:method\s*:\s*['"`]|['"`]|\.)(GET|POST|PUT|PATCH|DELETE|get|post|put|patch|delete)(?:['"`]|\s*\()/g;
+/** `'DELETE'`, or a `.delete(` call. A key that ends in `.delete` before its quote is no method. */
+const METHOD_WORD = /(?:['"`](?=\w+['"`])|\.(?=\w+\s*\())(GET|POST|PUT|PATCH|DELETE|get|post|put|patch|delete)\b/g;
+
+/** The start of a route path in a string. */
+const ROUTE_START = /['"`](?:\$\{[^}]*\})?\/(?:v1|v2|mcp|local|a2a|\.well-known|api|oauth|federation|dsp|acp|ucp)/;
+
+/** Where `text` closes a call that was open before it, or -1. */
+function leavesCallAt(text: string): number {
+    let depth = 0;
+    for (let i = 0; i < text.length; i++) {
+        if (text[i] === '(') depth++;
+        else if (text[i] === ')' && --depth < 0) return i;
+    }
+    return -1;
+}
 
 /** The routes a block names: `METHOD /path` with the path's `${...}` holes kept as one segment. */
 export function namedRoutes(block: string, matchers: Matcher[]): Set<RouteKey> {
@@ -169,8 +185,14 @@ export function namedRoutes(block: string, matchers: Matcher[]): Set<RouteKey> {
         const ahead = block.slice(at, at + 200);
         const aheadCut = ahead.search(/;|\n\s*(?:await|const|let)\b/);
         const aheadPart = aheadCut >= 0 ? ahead.slice(0, aheadCut) : ahead;
-        const words = [...back.matchAll(METHOD_WORD)].map(w => w[1]!.toUpperCase());
-        const aheadWords = [...aheadPart.matchAll(METHOD_WORD)].map(w => w[1]!.toUpperCase());
+        // A word of the call beside this one (`Promise.all([json('/v1/a'), json('/v1/b', { method: 'POST' })])`)
+        // is not this path's: a call closes between them, and the word has a path of its own.
+        const words = [...back.matchAll(METHOD_WORD)]
+            .filter(w => leavesCallAt(back.slice(w.index)) < 0 || !ROUTE_START.test(back.slice(0, w.index))).map(w => w[1]!.toUpperCase());
+        const aheadWords = [...aheadPart.matchAll(METHOD_WORD)].filter(w => {
+            const left = leavesCallAt(aheadPart.slice(0, w.index));
+            return left < 0 || !ROUTE_START.test(aheadPart.slice(left, w.index));
+        }).map(w => w[1]!.toUpperCase());
         const method = words.at(-1) ?? aheadWords[0] ?? 'GET';
         let best: Matcher | undefined;
         for (const mt of candidates(matchers, method, path)) {
