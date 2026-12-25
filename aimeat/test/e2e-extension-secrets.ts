@@ -220,7 +220,7 @@ await test('the key goes to baseUrl and to another path of its origin, and not t
     assert(base.status === 200 && base.body.data?.keySent === true && base.body.data?.preview === 'rows', `baseUrl: ${base.status} ${JSON.stringify(base.body)}`);
     const path = await pull('gamma', `${own.origin.toUpperCase().replace('HTTP', 'http')}/other?x=1`);
     assert(path.status === 200 && path.body.data?.keySent === true, `another path of the origin: ${path.status} ${JSON.stringify(path.body)}`);
-    assert(JSON.stringify(own.got) === JSON.stringify([bearer, bearer]), `both carried the key: ${own.got.length} requests`);
+    assert(own.got.length === 2 && own.got.every(a => a === bearer), `both carried the key: ${own.got.length} requests`);
 
     const away = await pull('gamma', `${other.origin}/data`);
     assert(away.status === 200 && away.body.data?.keySent === false && away.body.data?.preview === 'rows', `another origin: ${away.status} ${JSON.stringify(away.body)}`);

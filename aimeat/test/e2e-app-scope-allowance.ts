@@ -53,7 +53,6 @@ const DEFAULTS = 'memory:read memory:write storage:read storage:write';
 interface Reply { status: number; body: any; headers: Headers }
 const json = jsonAt(BASE);
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
-const refused = (r: Reply) => r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED';
 
 // ── the node, three times ──
 
@@ -160,7 +159,7 @@ const callExt = (access: string) => json('/v1/ext/kwprobe/run', { method: 'POST'
 
     await test('1b. the extension action refuses the app with 403 SCOPE_DENIED', async () => {
         const r = await callExt(oldGrant.access_token);
-        assert(refused(r), `${r.status} ${JSON.stringify(r.body.error)}`);
+        assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `${r.status} ${JSON.stringify(r.body.error)}`);
     });
 
     await stopServer(server);
@@ -223,7 +222,7 @@ const callExt = (access: string) => json('/v1/ext/kwprobe/run', { method: 'POST'
         assert(r.status === 200 && (r.body.data.words ?? []).length === 0, `the new app keeps ${JSON.stringify(r.body.data)}`);
         newGrant = await signIn(token, `${owner.name}/kw-new.html`, DEFAULTS);
         const call = await callExt(newGrant.access_token);
-        assert(refused(call), `${call.status} ${JSON.stringify(call.body.error)}`);
+        assert(call.status === 403 && call.body?.error?.code === 'SCOPE_DENIED', `${call.status} ${JSON.stringify(call.body.error)}`);
     });
 
     await test('2f. the owner removes the kept word, and the old app\'s grant is refused', async () => {
@@ -232,7 +231,7 @@ const callExt = (access: string) => json('/v1/ext/kwprobe/run', { method: 'POST'
         oldGrant = { ...oldGrant, ...(await refresh(oldGrant.refresh_token)) };
         assert(!String(oldGrant.scope).split(' ').includes('ext:invoke'), `after removal: ${oldGrant.scope}`);
         const r = await callExt(oldGrant.access_token);
-        assert(refused(r), `${r.status} ${JSON.stringify(r.body.error)}`);
+        assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `${r.status} ${JSON.stringify(r.body.error)}`);
     });
 
     await stopServer(server);

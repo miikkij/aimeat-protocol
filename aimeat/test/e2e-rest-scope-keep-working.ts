@@ -161,7 +161,6 @@ async function keptEvents(token: string): Promise<any[]> {
     return (r.body.data.events as any[]).filter(e => e.kind === 'scope_words_kept');
 }
 
-const refused = (r: Reply) => r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED';
 /** Past the gate: the route looked for a thing that does not exist, and the answer has no Deprecation header. */
 const pastGate = (r: Reply) => r.status === 404 && r.body?.error?.code === 'NOT_FOUND' && r.headers.get('deprecation') === null;
 
@@ -194,7 +193,7 @@ const probes: Array<{ word: string; call: (token: string) => Promise<Reply> }> =
         const t = await agentToken(veteran);
         for (const p of probes) {
             const r = await p.call(t);
-            assert(refused(r), `${p.word}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `${p.word}: ${r.status} ${JSON.stringify(r.body?.error)}`);
         }
     });
 
@@ -242,7 +241,7 @@ const probes: Array<{ word: string; call: (token: string) => Promise<Reply> }> =
         const t = await agentToken(newcomer);
         for (const p of probes) {
             const r = await p.call(t);
-            assert(refused(r), `${p.word}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED', `${p.word}: ${r.status} ${JSON.stringify(r.body?.error)}`);
         }
     });
 
@@ -251,7 +250,7 @@ const probes: Array<{ word: string; call: (token: string) => Promise<Reply> }> =
         const r = await json('/v1/agents/veteran/scopes', { method: 'PATCH', headers: auth(token), body: JSON.stringify({ scopes: narrowed }) });
         assert(r.status === 200, `narrow ${r.status}: ${JSON.stringify(r.body.error)}`);
         const after = await probes[0].call(await agentToken(veteran));
-        assert(refused(after), `after narrowing: ${after.status}`);
+        assert(after.status === 403 && after.body?.error?.code === 'SCOPE_DENIED', `after narrowing: ${after.status}`);
     });
 
     await stopServer(server);
