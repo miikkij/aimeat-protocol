@@ -1518,9 +1518,10 @@
       "reads": {
         "listAllMemory": 2,
         "getMemory": 2,
-        "listAllMemoryMeta": 1
+        "listAllMemoryMeta": 1,
+        "getMemoryByKeysAnyOwner": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The workspace registry index and a record's archived flag. 2026-12-13 (coherence review C5): setRegistryWorkspaceArchived reads the registry record again after a lost compare-and-swap, to write its entry on the version now stored. 2026-11-08 (secaudit2026nov08 round 14): archivedOwnersUnder reads value-free meta rows of archived records only for their ownerGaii, so an unarchive can ask each holder's memory limits; no value or content leaves the function."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The workspace registry index and a record's archived flag. 2026-12-25 (security review portion 59): archivedRecords reads every holder's copy of a workspace record for its key, holder and archived flag, and answers only which records are archived; no value leaves the function.2026-12-13 (coherence review C5): setRegistryWorkspaceArchived reads the registry record again after a lost compare-and-swap, to write its entry on the version now stored. 2026-11-08 (secaudit2026nov08 round 14): archivedOwnersUnder reads value-free meta rows of archived records only for their ownerGaii, so an unarchive can ask each holder's memory limits; no value or content leaves the function."
     },
     "src/services/attachment-duplication.ts": {
       "reads": {
@@ -5060,12 +5061,6 @@
         "listAllMemory": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Version-row key refs and manifest retention config."
-    },
-    "src/services/workspace/write-guards.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The archived-flag check."
     },
     "src/services/workspace/write-items.ts": {
       "reads": {
