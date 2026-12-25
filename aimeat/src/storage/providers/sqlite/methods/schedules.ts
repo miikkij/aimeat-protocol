@@ -8,6 +8,8 @@
  * @structure scheduleMethods
  * @usage Object.assign(SqliteStorage.prototype, scheduleMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — listExecutionLogs pages as the PostgreSQL twin does (100 by default, limit 0 reads none),
+ *     and an offset with no limit is no longer a syntax error (security review portion 61a).
  *   v1.1.0 — 2026-10-24 — updateScheduledJob writes only the columns it is given, as the Postgres twin
  *     does. It read the whole row, awaited, and wrote the whole row back, so a change another request or
  *     another process committed in between was written over with the old value: the nightly SQLite sweep
@@ -196,8 +198,10 @@ export const scheduleMethods = {
     if (filter?.result) { conditions.push('result = ?'); params.push(filter.result); }
     if (conditions.length > 0) sql += ' WHERE ' + conditions.join(' AND ');
     sql += ' ORDER BY createdAt DESC';
-    if (filter?.limit) { sql += ' LIMIT ?'; params.push(filter.limit); }
-    if (filter?.offset) { sql += ' OFFSET ?'; params.push(filter.offset); }
+    // As the PostgreSQL twin pages: 100 when no limit is given, none for limit 0. SQLite takes OFFSET
+    // only after a LIMIT, so an offset with no limit was a syntax error (security review portion 61a).
+    sql += ' LIMIT ? OFFSET ?';
+    params.push(filter?.limit ?? 100, filter?.offset ?? 0);
     const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
     return rows.map(r => this.deserializeExecutionLog(r));
   },

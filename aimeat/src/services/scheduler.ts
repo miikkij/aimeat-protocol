@@ -9,6 +9,8 @@
  *   lease, process-lease.ts).
  *   Every execution creates an ExecutionLogEntry with timing, result, and memory I/O.
  * @version-history
+ *   2026-12-25 — The write after a run clears the last error and the next fire with null, so PostgreSQL
+ *     no longer shows an old error beside a success (security review portion 61a, coherence C3).
  *   2026-12-23 — Security review portion 40. start() arms every row it can and logs the one it cannot
  *     (F-4f0ef45c8c). A cron fire runs the row as it is stored now, and not one that is gone or off
  *     (fireRow; F-c379ac8462). A job counts as running from before it waits for an extension slot, and
@@ -659,12 +661,15 @@ export class Scheduler {
       } catch (err) { logger.warn('error: non-fatal', { error: String(err) }); }
     }
 
+    // null, not undefined, for a field this run clears (no error, no next fire): the PostgreSQL
+    // provider skips an undefined field and kept the old error beside a success, as autoDisable says.
+    const cleared = null as unknown as undefined;
     await this.storage.updateScheduledJob(job.id, {
       lastRunAt: new Date().toISOString(),
       lastRunResult: result === 'error' ? 'error' : 'success',
-      lastRunError: errorMessage,
+      lastRunError: errorMessage ?? cleared,
       lastRunDurationMs: durationMs,
-      nextRunAt: nextRun ? nextRun.toISOString() : undefined,
+      nextRunAt: nextRun ? nextRun.toISOString() : cleared,
       runCount: newRunCount,
       ...(updatedConstraints ? { constraints: updatedConstraints } : {}),
       updatedAt: new Date().toISOString(),
