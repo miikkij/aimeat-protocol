@@ -58,7 +58,7 @@ async function appStores(s: TestStorage, geai: string, said: string, board: stri
     providerClientId: null, createdAt: at, updatedAt: at,
   });
   await s.upsertPrincipalProviderClient({ id: randomUUID(), provider: 'fake', instance: null, principal: geai, clientId: 'c', clientSecret: 'APP-CLIENT-SECRET', tenant: null, registeredAt: at });
-  await s.setSecret({ ownerGaii: geai, name: 'KEY', ciphertext: 'APP-SECRET-CIPHERTEXT', setAt: at, updatedAt: at, usedBy: {} });
+  await s.setSecret({ ownerGaii: geai, name: 'KEY', ciphertext: 'APP-SECRET-CIPHERTEXT', setAt: at, updatedAt: at, usedBy: {}, hosts: [] });
 }
 
 /** Alice with one connected app and one she removed, and Bob with a connected app of the same name. */

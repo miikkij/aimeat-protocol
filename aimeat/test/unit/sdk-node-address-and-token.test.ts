@@ -11,6 +11,7 @@
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 55).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+// @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
 import * as nav from '../../src/static/sdk-libs/header/nav.js';
 
 const APEX = 'https://node.example';

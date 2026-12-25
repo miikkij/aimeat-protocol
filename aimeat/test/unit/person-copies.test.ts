@@ -28,7 +28,9 @@ beforeEach(() => {
   };
 });
 const seen = () => [...store.values()].join('\n');
+// @ts-expect-error a browser module the node serves as it is, with no declaration file
 const recents = () => import('../../public/js/recents.js');
+// @ts-expect-error a browser module the node serves as it is, with no declaration file
 const copies = () => import('../../public/js/person-copies.js');
 const session = (owner: string) => JSON.stringify({ owner, ghii: `${owner}@n1`, jwt: 'x.y.z' });
 
@@ -99,6 +101,7 @@ describe('an unsent message', () => {
     vi.doMock('preact/hooks', () => ({
       useState: (v: any) => [typeof v === 'function' ? v() : v, () => {}], useRef: (v: any) => ({ current: v }), useEffect: () => {}, useMemo: (f: any) => f(),
     }));
+    // @ts-expect-error a browser module the node serves as it is, with no declaration file
     const { MessageComposer } = await import('../../public/components/MessageComposer.js');
     const tree: any = (MessageComposer as any)({ recipient: 'carol@n1', sendLabel: 'Send', onSend: () => {}, draftKey: 'aimeat.inbox.draft.c1' });
     const find = (n: any): any => {

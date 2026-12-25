@@ -38,6 +38,7 @@ function el(): any {
 }
 
 async function spendLib(): Promise<any> {
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   const mod = await import('../../src/static/sdk-libs/_core/spend.js');
   mod.attachSpend();
   return { ...mod, ...g.window.AIMEAT.spend };

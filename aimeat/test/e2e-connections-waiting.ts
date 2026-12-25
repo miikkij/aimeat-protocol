@@ -142,7 +142,7 @@ try {
     up.xTweets = [];
     const text = cap('A new season starts. Hyvää päivää!');
     const id = await ask(text);
-    assert(up.xTweets.length === 0, 'it went out before the answer');
+    assert(JSON.stringify(up.xTweets) === '[]', 'it went out before the answer');
     assert((await noticesOf(alice.token)).join() === 'connection_post_waiting', `alice's notices: ${await noticesOf(alice.token)}`);
     const home = await get('/v1/home/waiting', alice.token);
     const row = (home.data.data.items as any[]).find((i) => i.kind === 'publish_request' && i.detail === 'connection-post');

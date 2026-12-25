@@ -170,7 +170,7 @@ describe('a post held for the owner of the account', () => {
     await saveFile(BOB, 'a.png', 'another picture');
     const changed = await answer(read);
     expect(changed).toMatchObject({ ok: false, status: 409, code: 'POST_CHANGED' });
-    const now = (changed as { details: { post: WaitingPostView } }).details.post;
+    const now = (changed as unknown as { details: { post: WaitingPostView } }).details.post;
     expect(now.fingerprint).not.toBe(read.fingerprint);
     expect(now.file!.size).toBe('another picture'.length);
     expect(await status(id)).toBe('held');

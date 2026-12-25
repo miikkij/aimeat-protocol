@@ -51,6 +51,7 @@ async function openPage(): Promise<any> {
   vi.resetModules();
   for (const k of Object.keys(heard)) delete heard[k];
   g.window.AIMEAT = { auth: { getSession: () => session, on: (n: string, fn: () => void) => { (heard[n] ??= []).push(fn); } } };
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   await import('../../src/static/sdk-libs/push/index.js');
   return g.window.AIMEAT.push;
 }

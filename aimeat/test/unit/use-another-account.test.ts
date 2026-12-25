@@ -45,6 +45,7 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+// @ts-expect-error a browser module the node serves as it is, with no declaration file
 const press = async () => (await import('../../public/js/sign-in-return.js')).useAnotherAccount('the-token', PATH, 'fi');
 
 describe('Use another account', () => {

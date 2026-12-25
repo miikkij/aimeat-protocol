@@ -74,6 +74,7 @@ async function openPage(): Promise<any> {
     on: (name: string, fn: () => void) => { listeners.push({ name, fn }); },
     off: (name: string, fn: () => void) => { listeners = listeners.filter((l) => l.name !== name || l.fn !== fn); },
   } };
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   await import('../../src/static/sdk-libs/offline/index.js');
   return g.window.AIMEAT.offline;
 }

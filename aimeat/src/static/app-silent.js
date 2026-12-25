@@ -106,11 +106,11 @@
   /** The page in a window of its own: one question, one button, and what happened after the press. */
   function signOutPage() {
     var WORDS = {
-      en: { title: 'Sign out', ask: 'Sign out of {node} in this browser? The apps you opened from {node} sign out too.', press: 'Sign out',
+      en: { title: 'Sign out', ask: 'Sign out of {node} in this browser? An app you have open stays signed in until you reload or close it.', press: 'Sign out',
         done: 'You are signed out of {node}. You can close this window.', failed: 'The sign-out did not finish. Check your connection and try again.' },
-      fi: { title: 'Kirjaudu ulos', ask: 'Haluatko kirjautua ulos palvelimelta {node} tässä selaimessa? Kirjaudut samalla ulos sovelluksista, jotka avasit palvelimelta {node}.', press: 'Kirjaudu ulos',
+      fi: { title: 'Kirjaudu ulos', ask: 'Haluatko kirjautua ulos palvelimelta {node} tässä selaimessa? Sovellus, joka on nyt auki, pysyy kirjautuneena, kunnes lataat sen uudelleen tai suljet sen.', press: 'Kirjaudu ulos',
         done: 'Olet kirjautunut ulos palvelimelta {node}. Voit sulkea tämän ikkunan.', failed: 'Uloskirjautuminen ei onnistunut. Tarkista verkkoyhteys ja yritä uudelleen.' },
-      es: { title: 'Cerrar sesión', ask: '¿Quieres cerrar la sesión de {node} en este navegador? También se cierra en las aplicaciones que abriste desde {node}.', press: 'Cerrar sesión',
+      es: { title: 'Cerrar sesión', ask: '¿Quieres cerrar la sesión de {node} en este navegador? Una aplicación que tienes abierta mantiene su sesión hasta que la recargues o la cierres.', press: 'Cerrar sesión',
         done: 'Has cerrado la sesión de {node}. Ya puedes cerrar esta ventana.', failed: 'No se pudo cerrar la sesión. Comprueba la conexión e inténtalo de nuevo.' },
     };
     var stored = '', dark = false;

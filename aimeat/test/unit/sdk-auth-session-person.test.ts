@@ -115,7 +115,9 @@ beforeAll(async () => {
     }
     return answer(200, { ok: true, data: {} });
   };
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   auth = (await import('../../src/static/sdk-libs/auth/auth.js')).auth;
+  // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   const events = await import('../../src/static/sdk-libs/auth/events.js');
   for (const name of ['login', 'logout', 'expired', 'refreshed']) events.on(name, (data: any) => { heard.push([name, data]); });
 });

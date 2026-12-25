@@ -19,6 +19,7 @@ vi.mock('/js/api.js', () => ({
 }));
 vi.mock('/js/services/auth.js', () => ({ getGhii: () => seen.who }));
 
+// @ts-expect-error a browser module the node serves as it is, with no declaration file
 const notif = await import('../../public/js/services/notifications.js');
 const g = globalThis as any;
 const store = new Map<string, string>();

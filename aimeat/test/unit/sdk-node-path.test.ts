@@ -50,7 +50,9 @@ const PLAIN = ['/v1/a/my.file.png', '/v1/a/...', '/v1/a/.hidden', '/v1/a?next=..
 
 describe('a path is sent as it is written, or not at all', () => {
   it('reads a dot part the way the node and its own pages do', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { hasDotSegment } = await import('../../src/static/sdk-libs/_core/node-path.js');
+    // @ts-expect-error a browser module the node serves as it is, with no declaration file
     const { hasDotSegment: pageRule } = await import('../../public/js/api.js');
     for (const p of DOTTED) {
       expect(hasDotSegment(p), p).toBe(true);
@@ -65,6 +67,7 @@ describe('a path is sent as it is written, or not at all', () => {
   });
 
   it('joins a path to the node, and refuses one that would name another host', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { nodeAddress } = await import('../../src/static/sdk-libs/_core/node-path.js');
     expect(nodeAddress('/v1/a', NODE)).toBe(NODE + '/v1/a');
     expect(nodeAddress('?q=1', NODE)).toBe(NODE + '?q=1');
@@ -75,6 +78,7 @@ describe('a path is sent as it is written, or not at all', () => {
   });
 
   it('on a page whose node address is empty, a path of the page works and another host does not', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { nodeAddress } = await import('../../src/static/sdk-libs/_core/node-path.js');
     expect(nodeAddress('/v1/a', '')).toBe('/v1/a');
     expect(nodeAddress('v1/a', '')).toBe('v1/a');
@@ -97,6 +101,7 @@ describe('the shared requests', () => {
   }
 
   it('publicFetch, which adds the session where the node asks for one, refuses a dotted address', async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { publicFetch } = await import('../../src/static/sdk-libs/_core/public-fetch.js');
     expect((await publicFetch(NODE + '/v1/memory/alice/a.b')).status).toBe(200);
     await expect(publicFetch(NODE + '/v1/memory/alice/..')).rejects.toMatchObject(REFUSED);
@@ -120,12 +125,14 @@ describe('the session', () => {
   it('session.fetch refuses a dotted path and a path to another host, and sends every other', async () => {
     const g = globalThis as any;
     g.localStorage = g.sessionStorage = g.window.localStorage = g.window.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { createSession } = await import('../../src/static/sdk-libs/auth/session.js');
     expect(await refusesForeign(createSession({ owner: 'alice', ghii: 'alice@node-1', jwt }))).toEqual(onlyThePlainOne);
   });
 
   it('so does the session an embedding page hands to an app', async () => {
     vi.doMock('../../src/static/sdk-libs/auth/app-frame.js', () => ({ parentAuth: async () => ({ jwt, nodeUrl: NODE }) }));
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     const { parentSession } = await import('../../src/static/sdk-libs/auth/parent-session.js');
     expect(await refusesForeign(await parentSession(10))).toEqual(onlyThePlainOne);
     vi.doUnmock('../../src/static/sdk-libs/auth/app-frame.js');
@@ -134,6 +141,7 @@ describe('the session', () => {
 
 describe('AIMEAT.appSpace', () => {
   const lib = async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     await import('../../src/static/sdk-libs/app-space/index.js');
     return (globalThis as any).window.AIMEAT.appSpace;
   };
@@ -174,6 +182,7 @@ describe('AIMEAT.appSpace', () => {
 
 describe('AIMEAT.storage', () => {
   const lib = async () => {
+    // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
     await import('../../src/static/sdk-libs/storage/index.js');
     return (globalThis as any).window.AIMEAT.storage;
   };

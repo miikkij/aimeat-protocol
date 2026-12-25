@@ -11,6 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const held = vi.hoisted(() => ({ session: null as any }));
 vi.mock('/js/services/auth.js', () => ({ getSession: () => held.session }));
+// @ts-expect-error a browser module the node serves as it is, with no declaration file
 import { api } from '../../public/js/api.js';
 
 const reply = (status: number) => new Response(JSON.stringify(status < 400
