@@ -7,9 +7,10 @@
  *   HTTP status and the envelope read, the exit code returned. A restore in which any record failed
  *   for a reason other than a duplicate exits non-zero. The call and the refusal's words are the ones
  *   the new commands use too.
- * @structure operatorTokenFrom() · call() · refusal() · runRestore()
+ * @structure operatorTokenFrom() · call() · answerOf() · refusal() · runRestore()
  * @usage const code = await runRestore({ baseUrl, token, inFile }); process.exit(code);
  * @version-history
+ *   v2.0.1 — 2026-12-25 — answerOf() out of call(), for an answer whose body is a file when it goes well.
  *   v2.0.0 — 2026-12-24 — `aimeat backup` is cli/node-backup.ts, a backup of the whole server; this file
  *     keeps the restore of the older JSON files.
  *   v1.0.1 — 2026-12-23 — `aimeat restore` prints `left_out`: the permissions a row came back without
@@ -41,7 +42,11 @@ const ANSWER_MAX_BYTES = 1024 * 1024 * 1024;
 
 export async function call(url: string, init: RequestInit): Promise<Answer> {
   // The operator's own node: the --url they typed, or the node this command started on localhost.
-  const resp = await fetch(url, init);
+  return answerOf(await fetch(url, init));
+}
+
+/** What the node answered, read as its envelope. */
+export async function answerOf(resp: Response): Promise<Answer> {
   const read = await readJsonCapped(resp, ANSWER_MAX_BYTES);
   if (!read.ok) {
     // Not an envelope: refusal() prints the status and these first characters.

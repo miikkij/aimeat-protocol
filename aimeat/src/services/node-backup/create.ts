@@ -10,6 +10,7 @@
  * @structure BackupPhase · BackupSummary · createBackup · verifyBackup
  * @usage const made = await createBackup(config, { path, password, envFile, onProgress });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A backup names the earlier restores behind its data (history.ts).
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { createWriteStream, renameSync, rmSync, statSync } from 'node:fs';
@@ -22,6 +23,7 @@ import { BACKUP_FORMAT, createBackupWriter, deriveBackupKey, newKdf, openBackup,
 import { captureKeyFile, captureSettings } from './settings.js';
 import { nodeStoresRecord, writeFiles } from './files.js';
 import { backupDir, originMark } from './folder.js';
+import { readRestores } from './history.js';
 
 export type BackupPhase = 'database' | 'files' | 'checking';
 
@@ -75,7 +77,10 @@ export async function createBackup(config: AimeatConfig, opts: CreateOptions): P
   const out = createWriteStream(part, { mode: PRIVATE_FILE_MODE });
   const w = createBackupWriter(out, header, key);
   try {
-    await w.entry({ t: 'node', settings: captureSettings(config, opts.env ?? process.env, opts.envFile), key_file: captureKeyFile(config) });
+    await w.entry({
+      t: 'node', settings: captureSettings(config, opts.env ?? process.env, opts.envFile), key_file: captureKeyFile(config),
+      made_at: header.created_at, restores: readRestores(config),
+    });
     const step = (p: { tables_done: number; tables: number }) => progress({ phase: 'database', done: p.tables_done, of: p.tables });
     const at = nodeStoresRecord(config.nodeId);
     const counts = config.storageProvider === 'sqlite'

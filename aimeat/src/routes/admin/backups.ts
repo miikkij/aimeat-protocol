@@ -13,6 +13,7 @@
  * @structure adminBackupsRouter
  * @usage router.use(adminBackupsRouter(config, storage)) in routes/admin.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A file that cannot be used gets one status and code from download, upload and restore.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { Router, raw, type Request, type Response, type NextFunction } from 'express';
@@ -31,14 +32,13 @@ import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { rawBodyBytes } from '../../utils/raw-body.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../../services/event-bus.js';
-import { BackupFileError, readBackupHeader, resealBackup } from '../../services/node-backup/container.js';
+import { BackupFileError, backupFileAnswer, backupPasswordProblem, readBackupHeader, resealBackup, type BackupHeader } from '../../services/node-backup/container.js';
 import { addUploadPart, backupPath, finishUpload, removeBackup, startUpload } from '../../services/node-backup/folder.js';
 import { BACKUPS_DOMAIN, askRestore, backupsView, restartsItself, startBackup } from '../../services/node-backup/desk.js';
 import { operatorTrail } from './operator-trail.js';
 
 /** The largest part of an upload. A proxy in front of the server usually lets 64 MB through, some only 8. */
 export const UPLOAD_PART_BYTES = 4 * 1024 * 1024;
-const MIN_PASSWORD = 8;
 
 const DownloadBody = z.object({ password: boundedText(INPUT_LIMITS.id).optional() });
 /** `confirm` may be missing here: the answer then says which server's name to send. */
@@ -58,6 +58,12 @@ export function adminBackupsRouter(config: AimeatConfig, storage: Storage): Rout
             'A backup holds every person\'s data and the keys that open it, so the operator downloads, brings, restores and removes backups in person, on the Maintenance page or with a token of their own.'));
     };
     const notFound = (res: Response) => res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'There is no such backup in the backup folder.', undefined, undefined, list));
+    /** What is wrong with a file, answered as the restore answers it. Any other error is thrown on. */
+    const unusable = (res: Response, err: unknown) => {
+        if (!(err instanceof BackupFileError)) throw err;
+        const { status, code, message } = backupFileAnswer(err);
+        res.status(status).json(error(config.nodeId, code, message, undefined, undefined, list));
+    };
 
     router.get('/v1/admin/backups', requireAuth(), requireOperator(storage), async (_req, res) => {
         res.json(success(config.nodeId, { ...await backupsView(config), restarts_itself: restartsItself(), upload_part_bytes: UPLOAD_PART_BYTES }));
@@ -76,11 +82,12 @@ export function adminBackupsRouter(config: AimeatConfig, storage: Storage): Rout
         const id = req.params.id as string;
         const path = backupPath(config, id);
         if (!path) { notFound(res); return; }
-        const { header } = await readBackupHeader(path);
+        let header: BackupHeader;
+        try { header = (await readBackupHeader(path)).header; } catch (err) { unusable(res, err); return; }
         const { password } = req.body as z.infer<typeof DownloadBody>;
-        if (!header.encrypted && (password ?? '').length < MIN_PASSWORD) {
-            res.status(400).json(error(config.nodeId, 'PASSWORD_REQUIRED',
-                `The file holds every person's data and the keys that open it. Give a password of at least ${MIN_PASSWORD} characters; the restore asks for it.`));
+        const problem = header.encrypted ? null : backupPasswordProblem(password);
+        if (problem) {
+            res.status(400).json(error(config.nodeId, 'PASSWORD_REQUIRED', problem));
             return;
         }
         trail.node(req.auth!, 'backup', 'download', { backup: id });
@@ -127,10 +134,7 @@ export function adminBackupsRouter(config: AimeatConfig, storage: Storage): Rout
             trail.node(req.auth!, 'backup', 'upload', { backup: id });
             emitChange(BACKUPS_DOMAIN);
             res.status(201).json(success(config.nodeId, { id }, list));
-        } catch (err) {
-            if (!(err instanceof BackupFileError)) throw err;
-            res.status(422).json(error(config.nodeId, err.code, err.message));
-        }
+        } catch (err) { unusable(res, err); }
     });
 
     router.post('/v1/admin/backups/:id/restore', requireAuth(), requireOperator(storage), inPerson, validateBody(RestoreBody, config.nodeId), async (req, res) => {

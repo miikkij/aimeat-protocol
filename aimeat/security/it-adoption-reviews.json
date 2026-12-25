@@ -142,7 +142,8 @@
         "aimeat/src/services/packages/sale/package-place-purchase.ts",
         "aimeat/src/services/packages/sale/package-seller-profile.ts",
         "aimeat/src/services/dataproduct/history.ts",
-        "aimeat/src/services/datapackage/retention.ts"
+        "aimeat/src/services/datapackage/retention.ts",
+        "aimeat/src/services/agent/outbound-secrets.ts"
       ],
       "digest": "sha256:6ee1ac925b34bd076b9cb170"
     },
@@ -220,9 +221,10 @@
         "aimeat/src/services/encryption.ts",
         "docs/operations/database-high-availability.md",
         "aimeat/src/storage/providers/postgres-kysely/read-retry.ts",
-        "aimeat/src/server-bootstrap/bus-relay-start.ts"
+        "aimeat/src/server-bootstrap/bus-relay-start.ts",
+        "aimeat/src/storage/backup/ended-rights.ts"
       ],
-      "digest": "sha256:04d844ee757cb799b633934b"
+      "digest": "sha256:04c2855444f3e0dd5b9ab7a6"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-26",
@@ -467,7 +469,7 @@
       "aimeat/src/services/external-login.ts": "4f71d0808941a7ee",
       "aimeat/src/services/oidc-providers.ts": "edeb36484413fd7c",
       "aimeat/src/routes/scim.ts": "1c59c4908ef9b607",
-      "aimeat/src/routes/saml-login.ts": "782d7589c7fd33a4",
+      "aimeat/src/routes/saml-login.ts": "6f835862608310d8",
       "aimeat/src/config/types-account-security.ts": "898fd01938a22e69",
       "aimeat/src/routes/setup.ts": "bf5996a9cd9807de",
       "aimeat/src/services/sign-in-policy.ts": "8396a2f0d328a108",
@@ -531,7 +533,8 @@
       "aimeat/src/services/packages/sale/package-place-purchase.ts": "ebc8b54204dba37f",
       "aimeat/src/services/packages/sale/package-seller-profile.ts": "172d6c38d06af7b9",
       "aimeat/src/services/dataproduct/history.ts": "2dd526798341fe6d",
-      "aimeat/src/services/datapackage/retention.ts": "d9710391aa856c77"
+      "aimeat/src/services/datapackage/retention.ts": "d9710391aa856c77",
+      "aimeat/src/services/agent/outbound-secrets.ts": "1e158bd681d63840"
     },
     "06-ai-and-models.md": {
       "aimeat/src/services/ai/adapters/audio.ts": "254929d4cb5beacc",
@@ -600,12 +603,13 @@
       "aimeat/src/services/agent/stop-report.ts": "088aa6c579975318"
     },
     "11-backup-recovery.md": {
-      "docs/operations/backup-and-restore.md": "85526d7b869e88e5",
+      "docs/operations/backup-and-restore.md": "7f681bad6cc7d27e",
       "aimeat/src/auth/node-keys.ts": "eeb9a353d038acfa",
       "aimeat/src/services/encryption.ts": "b0a16df9e1d5c2cb",
-      "docs/operations/database-high-availability.md": "7343bad9bc41c61b",
-      "aimeat/src/storage/providers/postgres-kysely/read-retry.ts": "066e9039fff5b4c2",
-      "aimeat/src/server-bootstrap/bus-relay-start.ts": "c755d75e66b08432"
+      "docs/operations/database-high-availability.md": "364da33fcd28ddcc",
+      "aimeat/src/storage/providers/postgres-kysely/read-retry.ts": "67f34a9c35acae12",
+      "aimeat/src/server-bootstrap/bus-relay-start.ts": "c755d75e66b08432",
+      "aimeat/src/storage/backup/ended-rights.ts": "456e9d3ca1a06944"
     },
     "12-updates-releases.md": {
       ".github/SECURITY.md": "3298fcc91e6ba5ee",

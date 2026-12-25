@@ -22,6 +22,8 @@
  *   cd aimeat && pnpm check:runtime-read-targets            # report
  *   cd aimeat && pnpm check:runtime-read-targets --strict   # the CI gate
  * @version-history
+ *   v1.11.0 — 2026-12-26 — One more member, the restore's reading of the rights the present database holds,
+ *     whose tables come from the fixed RIGHTS list, never input.
  *   v1.10.0 — 2026-12-26 — One more member, the replacement of an erased name in who archived, deleted or
  *     invited (Postgres), whose tables come from the fixed DOER_COLUMNS list (security review portion 59).
  *   v1.9.0 — 2026-12-25 — Two more members, the account erasure's search for agents and apps removed earlier
@@ -154,6 +156,12 @@ const ALLOWED: Record<string, string> = {
         'A restore reads the migration ledger it has just written, to refuse a backup from a newer '
         + 'version. The table is the constant LEDGER of the same file (_kysely_migrations), never '
         + 'input; the ledger holds file names. Written 2026-12-24.',
+    'src/storage/backup/rights-db.ts:rows':
+        'A restore reads which rights the present database holds, to keep the ended ones ended. The '
+        + 'tables, columns and conditions come only from the fixed RIGHTS list in '
+        + 'storage/backup/ended-rights.ts, never input, and pass through quoteIdent(); only the operator '
+        + 'restores. Deleted memory rows are read on purpose, because a deleted record is an ended right. '
+        + 'The rows are written back or compared and never shown. Written 2026-12-25.',
 };
 
 export function main(): boolean {

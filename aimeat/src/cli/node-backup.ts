@@ -14,6 +14,8 @@
  * @structure backupHere · restoreHere · backupFrom · restoreTo · isWholeBackup
  * @usage process.exit(await backupHere(config, { file, password, envFile }));
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A short password is refused before a backup over the network and warned about on
+ *     the server; a refused download says the server's reason; a restore says which waiting one it withdrew.
  *   v1.0.1 — 2026-12-25 — A backup folder that cannot be made is said as "Backup not made", not as a stack trace.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
@@ -22,12 +24,12 @@ import { join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { AimeatConfig } from '../config.js';
-import { BackupFileError, readBackupHeader } from '../services/node-backup/container.js';
+import { BackupFileError, backupPasswordProblem, readBackupHeader } from '../services/node-backup/container.js';
 import { createBackup } from '../services/node-backup/create.js';
 import { backupDir, backupFileName } from '../services/node-backup/folder.js';
 import { restoreFromFile } from '../services/node-backup/restore.js';
 import { PRIVATE_FILE_MODE } from '../utils/private-file.js';
-import { TOKEN_HELP, refusal, call, type Answer } from './backup-restore.js';
+import { TOKEN_HELP, answerOf, refusal, call, type Answer } from './backup-restore.js';
 
 export const BACKUP_PASSWORD_ENV = 'AIMEAT_BACKUP_PASSWORD';
 const PASSWORD_HELP = `Give the password with ${BACKUP_PASSWORD_ENV}=<password> or --password <password>.`;
@@ -55,6 +57,9 @@ export async function backupHere(config: AimeatConfig, opts: { file?: string; pa
     console.log(opts.password
       ? '  The restore asks for the password. Without it nobody can open the file.'
       : `  The file has no password and holds the keys of the server. Keep it as you keep the .env file, or make one with a password: ${PASSWORD_HELP}`);
+    // A warning and no refusal: a scheduled backup with a short password goes on being made.
+    const weak = opts.password ? backupPasswordProblem(opts.password) : null;
+    if (weak) console.warn(`  WARNING: the password is short. ${weak}`);
     console.log(`  Put it back with: aimeat restore "${path}"`);
     return 0;
   } catch (err) {
@@ -87,6 +92,7 @@ export async function restoreHere(config: AimeatConfig, opts: { file: string; pa
     if (done.plan.unwritable.length) console.log(`  Set these by hand, a .env file cannot hold their values: ${done.plan.unwritable.join(', ')}`);
     if (done.settings.machine.length) console.log(`  The old server also had these settings of its own machine. Set them here if this server needs them: ${done.settings.machine.join(', ')}`);
     if (done.tables_kept.length) console.log(`  Tables that are not the server's were left as they are: ${done.tables_kept.join(', ')}`);
+    if (done.withdrawn) console.log(`  The restore of ${done.withdrawn} that was asked for on the Maintenance page and waited for the next start is withdrawn. To do it all the same, ask for it again.`);
     console.log('  Start the server: aimeat start');
     return 0;
   } catch (err) {
@@ -128,6 +134,9 @@ const apiOf = (baseUrl: string, token: string): Api => (method, path, body) => c
 export async function backupFrom(opts: { baseUrl: string; token: string; file?: string; password?: string }): Promise<number> {
   if (!opts.token) { console.error(`aimeat backup --url needs an operator token. ${TOKEN_HELP}`); return 1; }
   if (!opts.password) { console.error(`Backup not made: a backup that leaves the server needs a password. ${PASSWORD_HELP}`); return 1; }
+  // Asked before the server makes a backup that its download would then refuse.
+  const weak = backupPasswordProblem(opts.password);
+  if (weak) { console.error(`Backup not made: ${weak}`); return 1; }
   const api = apiOf(opts.baseUrl, opts.token);
   let part: string | null = null;
   try {
@@ -141,7 +150,7 @@ export async function backupFrom(opts: { baseUrl: string; token: string; file?: 
     const resp = await fetch(`${opts.baseUrl}/v1/admin/backups/${encodeURIComponent(id)}/download`, {
       method: 'POST', headers: { Authorization: `Bearer ${opts.token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: opts.password }),
     });
-    if (!resp.ok || !resp.body) { console.error(`Backup made on the server as ${id}, but not downloaded: the server answered HTTP ${resp.status}.`); return 1; }
+    if (!resp.ok || !resp.body) { console.error(`Backup made on the server as ${id}, but not downloaded. ${refusal('The download', await answerOf(resp))}`); return 1; }
     await pipeline(Readable.fromWeb(resp.body as import('node:stream/web').ReadableStream), createWriteStream(part, { mode: PRIVATE_FILE_MODE }));
     renameSync(part, file);
     console.log(`Backup written to ${file} (${size(statSync(file).size)}). It holds the whole server, and the restore asks for the password.`);

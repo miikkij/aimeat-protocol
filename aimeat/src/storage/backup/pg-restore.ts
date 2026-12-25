@@ -16,8 +16,9 @@
  *   trigger that keeps totals must not count the rows of a backup that holds the totals already.
  * @structure RestoreSource · PgRestoreResult · PgRestoreProblem · migrationTables ·
  *   databaseIsEmpty · readBytes · newerThanThisServer · restorePg
- * @usage await restorePg(url, source, { beforeCommit });
+ * @usage await restorePg(url, schema, source, { keep: { nodeId }, beforeCommit });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Every right that ended since the backup stays ended (revocations.ts).
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -27,7 +28,7 @@ import type pg from 'pg';
 import { logger } from '../../utils/logger.js';
 import { connectForBackup, fixTextForm } from './pg-backup.js';
 import { quoteIdent, quoteLiteral, type PgSchema } from './pg-schema.js';
-import { keepRevocationsPg } from './revocations.js';
+import { keepRevocationsPg, type KeepOptions } from './revocations.js';
 
 /** The frames of the database half, from its `postgres` entry on (services/node-backup/container.ts). */
 export type RestoreFrame = { kind: 'entry'; value: Record<string, unknown> & { t: string } } | { kind: 'bytes'; data: Buffer };
@@ -189,8 +190,9 @@ export function newerThanThisServer(ledger: string[]): string | null {
  * when it throws, the database stays as it was.
  */
 export async function restorePg(url: string, schema: PgSchema, source: RestoreSource, opts: {
-  beforeCommit?: () => Promise<void>; onTable?: (name: string, done: number, of: number) => void;
-} = {}): Promise<PgRestoreResult> {
+  /** The node the database is of, and what it has in common with the backup (revocations.ts). */
+  keep: KeepOptions; beforeCommit?: () => Promise<void>; onTable?: (name: string, done: number, of: number) => void;
+}): Promise<PgRestoreResult> {
   const c = await connectForBackup(url);
   try {
     await c.query('BEGIN');
@@ -202,7 +204,7 @@ export async function restorePg(url: string, schema: PgSchema, source: RestoreSo
     await fixTextForm(c);
     const here = (await c.query<{ s: string | null }>('SELECT current_schema() AS s')).rows[0].s;
     if (!here) throw new PgRestoreProblem('The database has no schema this server may write to. Check the database user\'s rights, then restore again.');
-    const revokeAgain = await keepRevocationsPg(c);
+    const revokeAgain = await keepRevocationsPg(c, opts.keep);
     const kept = await dropNodeTables(c, schema);
     await createTables(c, schema, here);
     let tables = 0;

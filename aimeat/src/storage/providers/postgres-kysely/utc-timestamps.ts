@@ -16,9 +16,10 @@
  *   - the session zone is UTC, so CURRENT_TIMESTAMP and now() fill and compare in UTC.
  *   On a host where Node and the database already run in UTC (the usual server setup) nothing that
  *   is stored changes. `timestamptz` columns are unaffected: they carry their offset.
- * @structure UTC_SESSION_OPTIONS · utcTypeParsers · parseZonelessAsUtc · useUtcInputDates
- * @usage new pg.Pool({ ..., options: UTC_SESSION_OPTIONS, types: utcTypeParsers }); useUtcInputDates();
+ * @structure UTC_SESSION_OPTIONS · utcSession · utcTypeParsers · parseZonelessAsUtc · useUtcInputDates
+ * @usage new pg.Pool({ ...utcSession(connectionString), types: utcTypeParsers }); useUtcInputDates();
  * @version-history
+ *   2026-12-25 — utcSession: an address with an `options` parameter no longer turns the UTC setting off.
  *   2026-10-25 — Initial (secaudit2026oct22, the DST fold hour on a non-UTC host).
  */
 import pg from 'pg';
@@ -28,6 +29,19 @@ const TIMESTAMP_OID = 1114;
 
 /** Server options for every pooled connection: the session zone is UTC. */
 export const UTC_SESSION_OPTIONS = '-c TimeZone=UTC';
+
+/**
+ * The address and the server options of a connection whose session zone is UTC. The driver lets an
+ * `options` parameter in the address replace the one it is given beside it, so an address with options
+ * of its own gets both in one value; the server takes the last of two settings of one name.
+ */
+export function utcSession(connectionString: string): { connectionString: string; options: string } {
+  if (!/[?&]options=/.test(connectionString)) return { connectionString, options: UTC_SESSION_OPTIONS };
+  const url = new URL(connectionString);
+  const options = [...url.searchParams.getAll('options'), UTC_SESSION_OPTIONS].join(' ');
+  url.searchParams.set('options', options);
+  return { connectionString: url.toString(), options };
+}
 
 /**
  * A zoneless timestamp as PostgreSQL prints it (`2026-10-25 01:30:00.123`), read as UTC. A value that

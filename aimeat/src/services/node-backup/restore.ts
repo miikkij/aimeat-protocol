@@ -9,11 +9,13 @@
  *   nothing. (2) Everything that could stop the restore is asked. (3) What is on the server now is
  *   copied into the backup folder. (4) The database is loaded beside the present one. (5) The settings
  *   and the key file are written, and only then the loaded database takes the old one's place. A
- *   failure in any step leaves the server as it was. A token this server knows to be revoked stays
- *   revoked (storage/backup/revocations.ts).
+ *   failure in any step leaves the server as it was. What this server knows to be ended (a token, a
+ *   session, a password, an agent, a consent) stays ended (storage/backup/revocations.ts).
  * @structure RestoreError · frameSource · peekRestore · checkRestore · restoreNode · runPendingRestore · restoreFromFile
  * @usage const done = await restoreNode(config, { path, password, envFile, writeEnvTo });
  * @version-history
+ *   v1.1.1 — 2026-12-25 — A restore on the command line withdraws the one that waits for the next start.
+ *   v1.1.0 — 2026-12-25 — Every ended right stays ended, and a waiting restore refuses another file than the checked one.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { rmSync } from 'node:fs';
@@ -28,6 +30,7 @@ import { getSoftwareVersion, versionAtLeast } from '../../utils/version.js';
 import { backupKeyFor, openBackup, readBackupHeader, type BackupFrame, type BackupHeader } from './container.js';
 import { createBackup, verifyBackup } from './create.js';
 import { receiveFiles } from './files.js';
+import { historyWith, noteRestore, readRestores } from './history.js';
 import { backupDir, backupFileName, backupPath, clearPending, isMadeHere, keepNewestSafetyCopies, readPending, writeRestoreNote, type RestoreNote } from './folder.js';
 import { applyKeyFile, applySettings, planSettings, type BackupSettings, type SettingsPlan } from './settings.js';
 
@@ -62,6 +65,10 @@ export interface RestoreCheck {
   key_file: string | null;
   /** This server made the file and nobody changed it. A file from elsewhere can hold anything. */
   made_here: boolean;
+  /** The digest of everything in the file. */
+  digest?: string;
+  /** When the backup was made and the restores behind its data (history.ts). */
+  past: { made_at: string; restores: unknown };
 }
 
 interface CheckInput { path: string; key?: Buffer; envFile: string | null; env: Env }
@@ -70,7 +77,7 @@ interface CheckInput { path: string; key?: Buffer; envFile: string | null; env: 
  * What the first part of the file answers: the password, the storage, the version and the settings this
  * server cannot change by itself. Throws what the operator has to do.
  */
-export async function peekRestore(config: AimeatConfig, opts: CheckInput): Promise<Omit<RestoreCheck, 'made_here'>> {
+export async function peekRestore(config: AimeatConfig, opts: CheckInput): Promise<Omit<RestoreCheck, 'made_here' | 'digest'>> {
   const { header } = await readBackupHeader(opts.path);
   if (config.storageProvider === 'memory') throw new RestoreError('NO_STORAGE', 'This server keeps its data in memory only, so a backup cannot be put back into it. Set AIMEAT_STORAGE to sqlite or postgres-kysely.');
   if (header.storage !== config.storageProvider) {
@@ -91,14 +98,16 @@ export async function peekRestore(config: AimeatConfig, opts: CheckInput): Promi
     if (plan.locked.length > 0) {
       throw new RestoreError('SETTING_LOCKED', `The data of this backup opens only with the server id and the keys it was made with, and this server gets ${plan.locked.join(', ')} from its environment, its start command or its configuration file. Remove ${plan.locked.length === 1 ? 'it' : 'them'} there, or set the value the old server had, then restore.`);
     }
-    return { header, plan, settings, key_file: first.value.key_file as string | null};
+    const past = { made_at: typeof first.value.made_at === 'string' ? first.value.made_at : header.created_at, restores: first.value.restores };
+    return { header, plan, settings, key_file: first.value.key_file as string | null, past };
   } finally { await source.close(); }
 }
 
 /** Everything that is asked before a restore: what peekRestore asks, and that the whole file is there. */
 export async function checkRestore(config: AimeatConfig, opts: CheckInput): Promise<RestoreCheck> {
   const first = await peekRestore(config, opts);
-  return { ...first, made_here: isMadeHere(config, await verifyBackup(opts.path, opts.key)) };
+  const end = await verifyBackup(opts.path, opts.key);
+  return { ...first, made_here: isMadeHere(config, end), digest: end.digest };
 }
 
 export interface RestoreOptions {
@@ -108,6 +117,8 @@ export interface RestoreOptions {
   envFile: string | null;
   /** Where a new .env goes when there is none. */
   writeEnvTo: string;
+  /** The digest of the file the restore was asked and checked for. Another file under its name is refused. */
+  expected?: string;
   env?: Env;
   say?: (line: string) => void;
 }
@@ -133,6 +144,8 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
   say('reading the backup from start to end');
   const check = await checkRestore(config, { path: opts.path, key: opts.key, envFile: opts.envFile, env });
   const { header, plan } = check;
+  const changed = 'The backup file is not the one that was checked when the restore was asked for: its contents have changed since. Look at who can write into the backup folder, then ask for the restore again.';
+  if (opts.expected !== undefined && check.digest !== opts.expected) throw new Error(changed);
   // Named for the operator to look at: what the old machine had set and this one has not.
   const notHere = (names: string[] | undefined) => (check.made_here ? [] : (names ?? []).filter(n => !env[n]));
   const settings: BackupSettings = { ...check.settings, machine: notHere(check.settings.machine), provider: notHere(check.settings.provider) };
@@ -158,6 +171,7 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
     }
   }
 
+  const keep = { nodeId: header.node_id, history: historyWith(readRestores(config), check.past) };
   const undo: Array<() => void> = [];
   const settingsIn = () => {
     undo.push(applyKeyFile(check.key_file, config, header.node_id));
@@ -177,7 +191,12 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
       for (;;) {
         const f = await source.next();
         if (f?.kind !== 'entry') throw new Error('the backup goes on in a form this version does not know');
-        if (f.value.t === 'end') { files.complete(); return; }
+        if (f.value.t === 'end') {
+          // The file was read once to be checked and is read again here.
+          if (f.value.digest !== check.digest) throw new Error(changed);
+          files.complete();
+          return;
+        }
         if (f.value.t !== 'file') throw new Error(`the backup holds something this version does not know: ${f.value.t}`);
         await files.receive(f.value, source);
       }
@@ -186,18 +205,20 @@ export async function restoreNode(config: AimeatConfig, opts: RestoreOptions): P
       const incoming = await receiveSqlite(config.sqlitePath, Number(db.value.size), source);
       try {
         await filesIn();
-        keepRevocationsSqlite(incoming, config.sqlitePath);
+        await keepRevocationsSqlite(incoming, config.sqlitePath, keep);
         settingsIn();
         putSqliteInPlace(incoming, config.sqlitePath);
       } catch (err) { rmSync(incoming, { force: true }); throw err; }
       result = { tables: Number(db.value.tables), rows: Number(db.value.rows), kept_tables: [] };
     } else if (db.value.t === 'postgres') {
       result = await restorePg(config.dbUrl ?? '', db.value.schema as PgSchema, source, {
+        keep,
         beforeCommit: async () => { await filesIn(); settingsIn(); },
       });
     } else throw new Error(`the backup holds a database this version does not know: ${db.value.t}`);
     // The backup is in its place: what fails from here on takes nothing back.
     undo.length = 0;
+    try { noteRestore(config, check.past); } catch (err) { logger.warn('restore: the list of restores was not written, so the next restore may end access made before this one', { error: String(err) }); }
     await keepNewestSafetyCopies(config).catch((err: unknown) => logger.warn('restore: the older copies of what was replaced were not removed', { error: String(err) }));
     return { header, safety_copy: safety, set_aside: aside, tables: result.tables, rows: result.rows, tables_kept: result.kept_tables, env_file: Object.keys(plan.write).length ? opts.envFile ?? opts.writeEnvTo : null, plan, settings };
   } catch (err) {
@@ -220,7 +241,7 @@ const noteOf = (d: RestoreDone, id: string, askedBy: string | null): RestoreNote
 export async function runPendingRestore(config: AimeatConfig, where: { envFile: string | null; writeEnvTo: string }): Promise<boolean> {
   const pending = readPending(config);
   if (!pending) return false;
-  logger.warn(`Restore: ${pending.asked_by} asked for the backup ${pending.id} to be put back`);
+  logger.warn(`Restore: ${pending.asked_by} asked for the backup ${pending.id} to be put back${pending.made_here === false ? '. Another server made that file' : ''}`);
   const failed = (problem: string): RestoreNote => ({
     ok: false, at: new Date().toISOString(), backup: { id: pending.id, node_id: '', created_at: '' }, asked_by: pending.asked_by, safety_copy: null, set_aside: null,
     tables: 0, rows: 0, settings_written: [], env_file: null, settings_kept: [], settings_unwritten: [], machine_settings: [], tables_kept: [], problem,
@@ -232,7 +253,7 @@ export async function runPendingRestore(config: AimeatConfig, where: { envFile: 
   try {
     const path = backupPath(config, pending.id);
     if (!path) throw new Error('the backup file is not in the backup folder any more');
-    const done = await restoreNode(config, { path, key: pending.key ? Buffer.from(pending.key, 'hex') : undefined, ...where });
+    const done = await restoreNode(config, { path, key: pending.key ? Buffer.from(pending.key, 'hex') : undefined, expected: pending.digest, ...where });
     writeRestoreNote(config, noteOf(done, pending.id, pending.asked_by));
     logger.warn(`Restore: done. ${done.tables} tables and ${done.rows} rows are back from ${done.header.created_at}`);
     return true;
@@ -244,10 +265,22 @@ export async function runPendingRestore(config: AimeatConfig, where: { envFile: 
   }
 }
 
-/** For the command line: from a path and a password. */
-export async function restoreFromFile(config: AimeatConfig, opts: Omit<RestoreOptions, 'key'> & { password?: string }): Promise<RestoreDone> {
+/**
+ * For the command line: from a path and a password. A restore that somebody asked for on the page before
+ * and that still waits is withdrawn when this one succeeded: the next start would put it over this one.
+ * `withdrawn` is the backup it named. When this one fails, that one still waits.
+ */
+export async function restoreFromFile(config: AimeatConfig, opts: Omit<RestoreOptions, 'key'> & { password?: string }): Promise<RestoreDone & { withdrawn: string | null }> {
   const { header } = await readBackupHeader(opts.path);
   const done = await restoreNode(config, { ...opts, key: await backupKeyFor(header, opts.password) });
+  let withdrawn: string | null = null;
+  try {
+    withdrawn = readPending(config)?.id ?? null;
+    clearPending(config);
+  } catch (err) {
+    // The data is restored, so this is no failed restore.
+    logger.warn('Restore: a restore asked for on the page before may still wait, and the next start would put it over this one. Remove restore-pending.json from the backup folder before the start.', { error: String(err) });
+  }
   writeRestoreNote(config, noteOf(done, basename(opts.path), null));
-  return done;
+  return { ...done, withdrawn };
 }

@@ -9,11 +9,13 @@
  * @structure
  *   - PoolLimits: the four limits
  *   - POOL_LIMITS: the values the node runs with
+ *   - KEEPALIVE: how a connection to a host that is gone is noticed
  *   - logPoolWaitTimeouts(pool, waitMs): one warn line (at most one per 30 s) with the pool counts
  *     when a caller's wait for a connection timed out
  *   - RequestStatementLimit, applyRequestStatementLimit(pool, poolMs, limit): a separate statement
  *     limit while an HTTP request is being answered (storage.request_statement_ms)
  * @version-history
+ *   2026-12-25 — KEEPALIVE: a database host that disappears without closing its connections is noticed.
  *   2026-11-04 — applyRequestStatementLimit: the request-path statement limit, a setting whose default
  *     is the pool's 120 s, so nothing changes until an operator sets it. No limit here is shortened
  *     (codebase analysis 2026-11-03, item C8).
@@ -48,6 +50,14 @@ export const POOL_LIMITS: PoolLimits = {
   lockMs: 60_000,
   idleInTransactionMs: 300_000,
 };
+
+/**
+ * TCP keepalive for every connection the node holds open: the pool, the event bus's listening
+ * connection and a backup's. The limits above are enforced by the database server, so they end nothing
+ * when its host is gone and the connection was never closed. With this the operating system asks an idle
+ * connection after ten seconds and ends it with an error when nobody answers.
+ */
+export const KEEPALIVE = { keepAlive: true, keepAliveInitialDelayMillis: 10_000 } as const;
 
 /**
  * The statement limit for a statement made while an HTTP request is being answered. The node points

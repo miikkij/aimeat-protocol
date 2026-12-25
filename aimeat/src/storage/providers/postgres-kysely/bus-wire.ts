@@ -20,11 +20,13 @@
  * @structure BUS_CHANNEL · createPgBusWire(pool, connectionString)
  * @usage const wire = createPgBusWire(pool, url); await wire.listen({ message, reconnected });
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The listening connection has TCP keepalive, so a host that is gone is noticed and it connects again.
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, HA stage 2, e2-bus).
  */
 import pg from 'pg';
 import type { BusWire, BusWireHandlers } from '../../bus-wire.js';
-import { UTC_SESSION_OPTIONS } from './utc-timestamps.js';
+import { KEEPALIVE } from './pool-limits.js';
+import { utcSession } from './utc-timestamps.js';
 import { logger } from '../../../utils/logger.js';
 
 /** The NOTIFY channel. An identifier, so it is written into the statements as it is. */
@@ -65,7 +67,7 @@ export function createPgBusWire(pool: pg.Pool, connectionString: string): BusWir
   };
 
   const connect = async (again: boolean): Promise<void> => {
-    const next = new pg.Client({ connectionString, options: UTC_SESSION_OPTIONS });
+    const next = new pg.Client({ ...utcSession(connectionString), ...KEEPALIVE });
     // An ended connection must not end the process (index.ts keeps the pool's the same way).
     next.on('error', (err) => {
       logger.warn('bus: the listening connection ended', { error: String(err) });

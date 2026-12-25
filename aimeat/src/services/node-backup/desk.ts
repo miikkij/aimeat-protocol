@@ -19,6 +19,8 @@
  * @structure BackupsView · backupsView · startBackup · askRestore · DeskAnswer
  * @usage const out = startBackup(config, principal); if (!out.ok) refuse(out);
  * @version-history
+ *   v1.0.3 — 2026-12-25 — What is wrong with a file is answered by container.ts backupFileAnswer.
+ *   v1.0.2 — 2026-12-25 — A restore that waits for the restart names the file that was checked.
  *   v1.0.1 — 2026-12-25 — The page's view reads the backup folder and does not make it.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
@@ -30,7 +32,7 @@ import { getSoftwareVersion } from '../../utils/version.js';
 import { emitChange } from '../event-bus.js';
 import { canRestart, requestRestart } from '../node/lifecycle.js';
 import { SetupCodeGate } from '../setup-code.js';
-import { BackupFileError, backupKeyFor, readBackupHeader } from './container.js';
+import { BackupFileError, backupFileAnswer, backupKeyFor, readBackupHeader } from './container.js';
 import { createBackup, type BackupPhase } from './create.js';
 import { waitingFiles } from './files.js';
 import { backupDir, backupFileName, backupFolder, backupPath, clearLeftovers, listBackups, readPending, readRestoreNote, writePending, type RestoreNote, type StoredBackup } from './folder.js';
@@ -164,7 +166,8 @@ export async function askRestore(config: AimeatConfig, ask: RestoreAsk, accepted
     key = await backupKeyFor(header, ask.password);
     await peekRestore(config, { path, key, envFile: envFile(), env });
   } catch (err) {
-    if (err instanceof BackupFileError || err instanceof RestoreError) return refuse(err.code === 'DAMAGED' || err.code === 'NOT_A_BACKUP' ? 422 : 409, err.code, err.message);
+    if (err instanceof BackupFileError) return { ok: false, ...backupFileAnswer(err) };
+    if (err instanceof RestoreError) return refuse(409, err.code, err.message);
     throw err;
   }
   // Another request may have started a job while this one read.
@@ -176,7 +179,7 @@ export async function askRestore(config: AimeatConfig, ask: RestoreAsk, accepted
       throw new CodeNeeded('Another server made this backup. This server wrote a one-time code into its log. Enter the code to restore the backup.');
     }
     foreignGate.commit();
-    writePending(config, { id: ask.id, key: key?.toString('hex') ?? null, asked_by: ask.asked_by, asked_at: new Date().toISOString() });
+    writePending(config, { id: ask.id, key: key?.toString('hex') ?? null, asked_by: ask.asked_by, asked_at: new Date().toISOString(), digest: check.digest, made_here: check.made_here });
     accepted();
     // The page reads that the restore waits before the server goes.
     setTimeout(() => {

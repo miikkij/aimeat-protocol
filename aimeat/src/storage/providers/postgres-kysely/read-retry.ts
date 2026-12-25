@@ -11,9 +11,9 @@
  *   WHAT IS TRIED AGAIN. A SELECT built with the query builder (its root node is a SelectQueryNode,
  *   with no common table expression that writes), outside a transaction, that failed with:
  *     - a lost connection: SQLSTATE class 08 (connection exception), 57P01 admin_shutdown,
- *       57P02 crash_shutdown, 57P03 cannot_connect_now, a socket reset (ECONNRESET, EPIPE), or the
- *       driver's "Connection terminated". It runs again once on a connection taken from the pool
- *       after the lost one was given back;
+ *       57P02 crash_shutdown, 57P03 cannot_connect_now, a socket reset (ECONNRESET, EPIPE), a host
+ *       that no longer answers (ETIMEDOUT), or the driver's "Connection terminated". It runs again
+ *       once on a connection taken from the pool after the lost one was given back;
  *     - 40001 serialization_failure (also what a standby answers when replay cancels a read). It
  *       runs again once on the same connection, which is sound.
  *   Once only: the second error reaches the caller as it is. A raw `sql` statement is never tried
@@ -33,6 +33,7 @@
  *   dropLostConnections(pool);
  *   new Kysely({ dialect: withReadRetry(new PostgresDialect({ pool }), info => logger.warn(...)) });
  * @version-history
+ *   v1.1.1 — 2026-12-25 — ETIMEDOUT is a lost connection: the pool has TCP keepalive now, and that is how it ends one.
  *   v1.1.0 — 2026-12-22 — lostDeadlock, for a transaction that may run again (security review portion 32).
  *   v1.0.1 — 2026-11-07 — release(false) destroys a lost client too. Kysely 0.29.8 gives every
  *            connection back with release(false), and `??` passed that `false` on, so a client lost
@@ -47,8 +48,8 @@ import type pg from 'pg';
 
 /** SQLSTATEs of a session the server ended (class 08 is matched by its prefix). */
 const LOST_SESSION_CODES: ReadonlySet<string> = new Set(['57P01', '57P02', '57P03']);
-/** Socket errors node raises when the connection is reset under a query. */
-const LOST_SOCKET_CODES: ReadonlySet<string> = new Set(['ECONNRESET', 'EPIPE']);
+/** Socket errors node raises when the connection is reset under a query, or its host no longer answers (pool-limits.ts KEEPALIVE). */
+const LOST_SOCKET_CODES: ReadonlySet<string> = new Set(['ECONNRESET', 'EPIPE', 'ETIMEDOUT']);
 
 /** True when `err` says the connection under the statement is gone. */
 export function lostConnection(err: unknown): boolean {

@@ -23,7 +23,9 @@ made. It is the same file on PostgreSQL and on SQLite, and no other program is n
 **The password.** A backup in the backup folder has no password, as the database and the `.env` beside
 it have none. A backup that leaves the server gets one: the download asks for it, and the file is then
 encrypted (scrypt and AES-256-GCM). `AIMEAT_BACKUP_PASSWORD` or `--password` gives it on the command
-line. Nobody can open the file without the password, so keep it.
+line. A backup that leaves the server needs at least 8 characters. `aimeat backup` on the server makes a
+backup with a shorter password too, and warns about it; a restore takes the password the file was made
+with, whatever its length. Nobody can open the file without the password, so keep it.
 
 **What a restore does.**
 
@@ -38,15 +40,48 @@ line. Nobody can open the file without the password, so keep it.
    database's address, folders) are never moved, and are named when they are missing here.
 
 On the page the node checks the file, restarts by itself and does the rest at the start; the page then
-says how it went. The session you had may be older than the backup's sessions, so you may have to sign
-in again.
+says how it went. You stay signed in, unless your account came after the backup was made. The node puts
+back the file it checked: when another file stands under its name at the restart, it refuses the
+restore, changes nothing and says so on the page. When the node cannot restart itself, the restore waits
+for its next start. An `aimeat restore` that you run meanwhile takes its place: the command says that the
+waiting one is withdrawn.
+
+**What stays ended.** The data goes back to the backup. Access that ended after the backup was made does
+not come back, because the server reads its present database before it replaces it. This holds for every
+account that both the present database and the backup have (the same name, made at the same moment):
+
+| What ended or changed since the backup | After the restore |
+|---|---|
+| A password, a two-step secret, a sign-in address or a lockout | The present one is in force. A person signs in with the password they have now |
+| A passkey or a vault device that was removed | It is not there. A passkey added since stays |
+| A session that was signed out | It stays signed out. A person who is signed in stays signed in |
+| An access token, an app's permission, a connected AI program's sign-in, an ecosystem app | It stays ended, and permissions that were taken away stay away |
+| An agent that was removed or got a new key | The agent and what it wrote are there again. Its old key and its tokens do not work until its owner connects it again |
+| An account the operator stopped, an operator role that was taken away | It stays so. When nobody would be left as an operator, the backup's operators are operators again, and the log says it |
+| A consent, a shared secret, a contact who was blocked or asked for no more mail, a cancelled invitation | It stays ended |
+| A connection to an outside service, a backup computer, a receiver's address, an outside party, a link invitation | A removed one is not in use. An attached MCP server that was removed is there again, switched off |
+| A federation peer, a single sign-on connection | A removed one is not there, and the present keys and permissions are in force |
+
+What comes back, because it is data: who is a member of an organism or a sharing group, what was shared
+with them, who may read a record or a file, the secrets in a person's vault, and an operator's marks on
+content (a hidden app is visible again when the backup is older than the hiding). Look at these after a
+restore, and take away again what must not be there.
+
+A name that was erased and taken again is another account. The earlier account comes back as the backup
+has it, and the later holder's sessions and the tokens of its agents end.
+
+Going back to the copy the restore made (`before-restore-…`) loses nothing that was made in between: the
+server keeps a list of its restores in the backup folder (`restores.json`) and in every backup, and does
+not take what it never had for something that ended.
 
 **A new machine.** Install the node, set the database (`DATABASE_URL`, or `AIMEAT_SQLITE_PATH` for
 SQLite), and run `aimeat restore <file>` before the first start, then `aimeat start`. It is the same
-node: accounts, sessions, agents' tokens and stored secrets work. An access token somebody revoked
-after the backup was made works again too, because an empty machine cannot know of it: revoke it again
-(Profile, **Access**). On a server that already runs, what it knows to be revoked stays revoked. Point the address (DNS) to the new
-machine, and do not run the old one beside it.
+node: accounts, sessions, agents' tokens and stored secrets work. Everything that ended after the backup
+was made works again too, because an empty machine cannot know of it: an access token somebody revoked
+(revoke it again on Profile, **Access**), a password somebody changed, an agent somebody removed. So
+make the backup you move with last, when the old server no longer takes changes. When the old server
+still runs, a restore on it keeps those ended (**What stays ended**, above). Point the address (DNS) to
+the new machine, and do not run the old one beside it.
 
 **In a container** the filled-in settings go to a `.env` file in the working directory, which
 disappears with the container. The page names them; move them to the container's environment.
@@ -54,7 +89,8 @@ disappears with the container. The page names them; move them to the container's
 **A file from another node.** A backup holds database functions and keys, so whoever restores one
 decides what the server runs. The node knows the files it made itself. For any other file it writes a
 one-time code into its own log and asks for it, so a stolen sign-in is not enough. From the server's
-own machine and on the command line no code is asked.
+own machine and on the command line no code is asked. A file that is brought here gets a name of its
+own and never replaces another backup.
 
 **Several processes** (`AIMEAT_NODE_PROCESSES=multiple`): stop every process and use the command.
 
@@ -209,4 +245,5 @@ READ   ops.restore-probe -> HTTP 200 {"note":"restore probe written before the b
   key to their secrets. Keep the two in separate places or encrypt the set.
 - A record a person deleted, or an account a person erased, leaves the node but stays in every older
   backup until that backup is thrown away. Decide how long you keep backups, say it in your privacy
-  notice, and remember it when you restore: a restore brings back what was erased after the backup.
+  notice, and remember it when you restore: a restore brings back what was erased after the backup, and
+  an account that was erased comes back with the password and the access it had then. Erase it again.

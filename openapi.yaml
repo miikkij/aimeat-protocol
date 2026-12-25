@@ -57592,6 +57592,8 @@ paths:
         '400': { description: 'PASSWORD_REQUIRED: no password of at least 8 characters' }
         '403': { description: 'Not the operator, or PERSON_REQUIRED: an agent asked' }
         '404': { description: No such backup }
+        '409': { description: 'NEWER_FORMAT: a newer server made the file' }
+        '422': { description: 'DAMAGED or NOT_A_BACKUP: the first part of the file cannot be read' }
   /v1/admin/backups/{id}/restore:
     post:
       operationId: adminBackupRestore
@@ -57669,7 +57671,8 @@ paths:
         '201': { description: '`{ id }`: the id of the backup' }
         '403': { description: 'Not the operator, or PERSON_REQUIRED: an agent asked' }
         '404': { description: 'NO_SUCH_UPLOAD' }
-        '422': { description: 'NOT_A_BACKUP: the file is not a backup of a node' }
+        '409': { description: 'NEWER_FORMAT: a newer server made the file. It did not join the list' }
+        '422': { description: 'DAMAGED or NOT_A_BACKUP: the file cannot be used. It did not join the list' }
   /v1/admin/encryption/reencrypt:
     get:
       operationId: adminKeyReencryptStatus

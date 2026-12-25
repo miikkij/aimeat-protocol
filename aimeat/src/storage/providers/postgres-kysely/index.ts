@@ -14,6 +14,7 @@
  *   - interface PostgresKyselyStorage extends Storage, PgKyselyInternals (declaration merge)
  *   - Object.assign(prototype, memoryMethods, …future groups)
  * @version-history
+ *   2026-12-25 — The pool has TCP keepalive, and keeps its UTC session when DATABASE_URL has options of its own.
  *   2026-12-25 — accountHoldMethods bound (withAccounts, holdAccountForErasure; security review portion 58).
  *   2026-12-25 — _writeMemoryRow answers null when the row changed after the read (F-3002f45591).
  *   2026-12-25 — erasedAppRemainsMethods bound (security review, decisions of portions 53 and 54; no new table).
@@ -78,8 +79,8 @@
  */
 import { Kysely, PostgresDialect, sql } from 'kysely';
 import pg from 'pg';
-import { POOL_LIMITS, logPoolWaitTimeouts, applyRequestStatementLimit, type PoolLimits, type RequestStatementLimit } from './pool-limits.js';
-import { UTC_SESSION_OPTIONS, useUtcInputDates, utcTypeParsers } from './utc-timestamps.js';
+import { KEEPALIVE, POOL_LIMITS, logPoolWaitTimeouts, applyRequestStatementLimit, type PoolLimits, type RequestStatementLimit } from './pool-limits.js';
+import { useUtcInputDates, utcSession, utcTypeParsers } from './utc-timestamps.js';
 import type { MemoryRecord, Storage } from '../../interface.js';
 import { ChunkedUploadStore } from '../../chunked-upload-store.js';
 import { TransactionBinding } from '../../transaction-binding.js';
@@ -213,8 +214,8 @@ export class PostgresKyselyStorage {
     // on the way out, and in the session.
     useUtcInputDates();
     this.pool = new pg.Pool({
-      connectionString,
-      options: UTC_SESSION_OPTIONS,
+      ...utcSession(connectionString),
+      ...KEEPALIVE,
       types: utcTypeParsers,
       max: limits.maxConnections,
       connectionTimeoutMillis: limits.connectionWaitMs,

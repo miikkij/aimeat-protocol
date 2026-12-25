@@ -17,17 +17,18 @@
  *   writeRestoreNote / readRestoreNote
  * @usage const list = await listBackups(config);
  * @version-history
+ *   v1.2.0 — 2026-12-25 — A waiting restore names the file it was checked with, and an upload never replaces a file.
  *   v1.1.1 — 2026-12-25 — backupFolder: reading the list no longer makes the folder.
  *   v1.1.0 — 2026-12-24 — The path of a backup or an upload is built from the name in the folder's own listing,
  *     never from the text of the request (code scanning alerts 1937 to 1949).
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
-import { existsSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import { ensurePrivateDir, writePrivateFile } from '../../utils/private-file.js';
+import { ensurePrivateDir, PRIVATE_FILE_MODE, writePrivateFile } from '../../utils/private-file.js';
 import { logger } from '../../utils/logger.js';
 import { readBackupHeader } from './container.js';
 
@@ -178,12 +179,26 @@ export async function finishUpload(config: DirConfig, id: string): Promise<strin
   try {
     const { header } = await readBackupHeader(path);
     const made = new Date(header.created_at);
-    const name = backupFileName('uploaded', header.node_id, Number.isNaN(made.getTime()) ? new Date() : made);
-    renameSync(path, join(backupDir(config), name));
+    const name = takeName(config, () => backupFileName('uploaded', header.node_id, Number.isNaN(made.getTime()) ? new Date() : made));
+    const to = join(backupDir(config), name);
+    try { renameSync(path, to); } catch (err) { rmSync(to, { force: true }); throw err; }
     return name;
   } catch (err) {
     rmSync(path, { force: true });
     throw err;
+  }
+}
+
+/** A name no file has: its file is made here, empty, so the rename that follows replaces nothing but that. */
+function takeName(config: DirConfig, draw: () => string): string {
+  for (let tries = 0; ; tries++) {
+    const name = draw();
+    try {
+      closeSync(openSync(join(backupDir(config), name), 'wx', PRIVATE_FILE_MODE));
+      return name;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST' || tries > 100) throw err;
+    }
   }
 }
 
@@ -196,6 +211,10 @@ export interface PendingRestore {
   key: string | null;
   asked_by: string;
   asked_at: string;
+  /** The digest of the file that was checked. One asked for before this was kept has none. */
+  digest?: string;
+  /** This server made that file. */
+  made_here?: boolean;
 }
 
 const PENDING = 'restore-pending.json';

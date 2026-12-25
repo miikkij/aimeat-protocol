@@ -16,9 +16,11 @@
  * @structure BackupSink · StoredElsewhere · DatabaseCounts · ProgressStep · connectForBackup · fixTextForm · writePgBackup
  * @usage const counts = await writePgBackup(url, { owner, key }, sink, onProgress);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The backup's connection has TCP keepalive.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import pg from 'pg';
+import { KEEPALIVE } from '../providers/postgres-kysely/pool-limits.js';
 import { readPgSchema, quoteIdent, type PgTable } from './pg-schema.js';
 
 /** Where the parts of a backup go (services/node-backup/container.ts BackupWriter). */
@@ -58,7 +60,7 @@ const BATCH_ROWS = 500;
  * a large table is not a stalled statement.
  */
 export async function connectForBackup(url: string): Promise<pg.Client> {
-  const client = new pg.Client({ connectionString: url, statement_timeout: 0 });
+  const client = new pg.Client({ connectionString: url, statement_timeout: 0, ...KEEPALIVE });
   // The query that was running rejects with the same error; without a listener it would end the process.
   client.on('error', () => { /* reported by the query it interrupted */ });
   await client.connect();

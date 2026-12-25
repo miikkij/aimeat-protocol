@@ -20,7 +20,8 @@ and it sends no read to a replica. What it does when that address stops answerin
 |---|---|---|
 | A statement is running when the primary goes away | A read built by the node's query builder, outside a transaction, is asked once more on a new connection, and the request answers as if nothing happened when the new primary is already up. Any write, any statement inside a transaction, and any statement written as raw SQL fails, and that request answers 500, as before. The node retries on connection errors (SQLSTATE class 08, 57P01, 57P02, 57P03, a reset socket) and on 40001, once | `aimeat/src/storage/providers/postgres-kysely/read-retry.ts` |
 | A connection was lost | It leaves the pool and is not given to the next request; the pool opens new connections to `DATABASE_URL` as requests need them | `aimeat/src/storage/providers/postgres-kysely/read-retry.ts`, `aimeat/src/storage/providers/postgres-kysely/index.ts` |
-| The database does not answer at all | A request waits at most 15 s for a connection, a statement at most 120 s, then fails. The process keeps running | `aimeat/src/storage/providers/postgres-kysely/pool-limits.ts` |
+| The database server answers slowly or is blocked | A request waits at most 15 s for a connection, a statement at most 120 s, then fails. The 120 s limit is one that the database server keeps, so it needs a server that runs. The process keeps running | `aimeat/src/storage/providers/postgres-kysely/pool-limits.ts` |
+| The database host disappears without closing its connections (power loss, a firewall that drops packets) | The operating system of the node asks an idle connection, or one that waits for an answer, after 10 s of silence (TCP keepalive) and ends it when nothing answers. On Linux that is about 20 s after the loss, and on another system what its own keepalive interval and count say. The statement that waited fails, and a read is asked once more as above. A statement sent into a connection whose host was already gone waits longer: see Limits | `aimeat/src/storage/providers/postgres-kysely/pool-limits.ts` (`KEEPALIVE`) |
 | The event bus between the node's processes lost its connection | The listening connection connects again after 1 s, then 2, 4 and up to 30 s between tries. When it listens again, the process reads the federation peers, the internet openings, maintenance mode and the stored settings again, because a change announced while it was down never arrives | `aimeat/src/storage/providers/postgres-kysely/bus-wire.ts`, `aimeat/src/server-bootstrap/bus-relay-start.ts` |
 | A process starts while another one migrates or seeds | It waits for the boot lock up to 60 s. The lock is a transaction-scoped advisory lock, so it holds behind a connection pooler too | `aimeat/src/storage/providers/postgres-kysely/migrate.ts` |
 
@@ -144,8 +145,13 @@ Run it on a staging copy first, then in a maintenance window on production.
   of hosts.
 - During a failover, writes fail and are not retried by the node. A read is retried once, and only
   a query-builder read outside a transaction.
-- A primary that disappears without closing its connections (a host that loses power behind a
-  firewall that drops packets) leaves the node's statements waiting until their 120 s limit, because
-  the pool does not set TCP keepalive.
+- When a primary disappears without closing its connections (a host that loses power, a firewall that
+  drops packets), a statement the node sends in the seconds before TCP keepalive has noticed it is
+  never received. Keepalive does not run while sent data waits to be acknowledged, and the 120 s limit
+  is the lost server's, so that statement waits until the operating system stops sending it again: on
+  Linux about 15 minutes by default. `net.ipv4.tcp_retries2` on the node's machine sets that time
+  (`sysctl -w net.ipv4.tcp_retries2=8` makes it about 100 seconds, for every connection of the
+  machine). Requests that need a connection meanwhile get new ones, as long as fewer than 20
+  statements wait. The node has no limit of its own on a statement.
 - A transaction-mode connection pooler in `DATABASE_URL` is not supported (see the section above).
 - The project records no failover drill and no timed restore at production size.

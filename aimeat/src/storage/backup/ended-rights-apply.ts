@@ -1,0 +1,243 @@
+/**
+ * @file src/storage/backup/ended-rights-apply.ts
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Carries every ended right of the replaced database into the restored one. A backup holds
+ *   its credentials as they were: without this, a password that was changed because it leaked, a session
+ *   that was signed out and an agent that was removed would all work again after a restore.
+ *
+ *   WHOM THE REPLACED DATABASE SPEAKS ABOUT. An account both have: the same name and the same creation
+ *   time. For it, a right that is ended there, or that is in the backup and no longer there, is ended
+ *   after the restore too, and where a value differs the replaced database's is the one in force. The
+ *   data comes back in every case. An account it does not have is as the backup holds it.
+ *
+ *   THE SAME NAME, ANOTHER ACCOUNT (one erased and its name taken again). A token of the present holder
+ *   carries the name only, so it would act for the earlier holder once that account is back. Its sessions
+ *   go in as revoked, and a token of an agent of that name made before the restore stops working.
+ *
+ *   WHAT THE REPLACED DATABASE NEVER HELD. When an earlier restore took the server back in time, or the
+ *   backup comes from another machine that went on by itself, a right made after the two parted is
+ *   missing in the replaced database because it never came there. It is not ended by that. `RestoreHistory`
+ *   says when they parted (services/node-backup/history.ts).
+ * @structure RestoreHistory · SAME_HISTORY · PresentRights · readPresentRights · applyPresentRights
+ * @usage
+ *   const present = await readPresentRights(db, nodeId);           // before the tables are dropped
+ *   await applyPresentRights(db, nodeId, present, SAME_HISTORY);   // after the backup's rows are in
+ * @version-history
+ *   v1.0.0 — 2026-12-25 — Initial: a restore keeps every ended right ended.
+ */
+import { generateKeyPair } from '../../auth/keypair.js';
+import { localAccountName, runAsNode } from '../../utils/gaii.js';
+import { logger } from '../../utils/logger.js';
+import { isOn, NODE_ITSELF, RIGHTS, whenMs, type Right, type RightContext } from './ended-rights.js';
+import type { RightsDb, Row, Value } from './rights-db.js';
+
+/** What the replaced database and the backup have in common, in milliseconds. */
+export interface RestoreHistory {
+  /** When the backup was made. */
+  madeAt: number;
+  /** The two were one database up to here. Infinity: the backup is of the replaced database itself. */
+  commonUntil: number;
+}
+export const SAME_HISTORY: RestoreHistory = { madeAt: 0, commonUntil: Infinity };
+
+export interface PresentRights {
+  /** Account name to creation time. */
+  accounts: Map<string, number>;
+  /** Per right (PostgreSQL table name): its rows by key. A table that is not there has no entry. */
+  rows: Map<string, Map<string, Row>>;
+}
+
+const keyOf = (right: Right, row: Row): string => JSON.stringify(right.key.map(k => String(row[k])));
+
+async function accountsOf(db: RightsDb): Promise<Map<string, number>> {
+  const cols = await db.columns(['Owner', 'owners'][db.side]);
+  if (!cols.has('name') || !cols.has('createdAt')) return new Map();
+  const rows = await db.rows(['Owner', 'owners'][db.side], ['name', 'createdAt']);
+  return new Map(rows.map(r => [localAccountName(String(r.name)), whenMs(r.createdAt)]));
+}
+
+/** The columns a right is judged by, as far as the table has them. */
+function wanted(right: Right, has: Map<string, unknown>): string[] {
+  if (right.add) return [...has.keys()];
+  // `over` reads the marks of ends beside the columns it writes; asking for these few too is cheaper than naming them twice.
+  const marks = ['status', 'state', 'revoked', 'disabledAt', 'usedAt', 'enabled', 'deletedAt', 'epoch', 'record', 'createdAt'];
+  return [...new Set([...right.key, ...right.accountColumns ?? [], ...right.through ? [right.through.column] : [], ...right.born ? [right.born] : [], ...right.end ?? [], ...right.now ?? [], ...right.since ?? [], ...marks])].filter(c => has.has(c));
+}
+
+/** Read before the present tables go away. */
+export function readPresentRights(db: RightsDb, nodeId: string): Promise<PresentRights> {
+  return runAsNode(nodeId, async () => {
+    const accounts = await accountsOf(db);
+    const rows = new Map<string, Map<string, Row>>();
+    for (const right of RIGHTS) {
+      const table = right.tables[db.side];
+      const cols = await db.columns(table);
+      if (!right.key.every(k => cols.has(k))) continue;
+      rows.set(right.tables[0], new Map((await db.rows(table, wanted(right, cols), right.where)).map(r => [keyOf(right, r), r])));
+    }
+    return { accounts, rows };
+  });
+}
+
+/** same: both databases hold the account. other: the name is another account now. unknown: only the backup has it. */
+type Holder = 'same' | 'other' | 'unknown';
+
+/** Write into the restored database what ended since the backup. Answers how many rights it changed. */
+export function applyPresentRights(db: RightsDb, nodeId: string, present: PresentRights, history: RestoreHistory): Promise<number> {
+  return runAsNode(nodeId, async () => {
+    const restored = await accountsOf(db);
+    const at = new Date().toISOString();
+    const c: RightContext = { db, at, deadKey: async () => (await generateKeyPair()).publicKey };
+    const holderOf = (name: string | null): Holder => {
+      const account = name === NODE_ITSELF ? null : localAccountName(name);
+      // The server's own, and a visitor's from another server: the replaced database speaks when it is of this server at all.
+      if (account === null || account.includes('@')) return [...present.accounts].some(([n, made]) => restored.get(n) === made) ? 'same' : 'unknown';
+      const [here, there] = [present.accounts.get(account), restored.get(account)];
+      if (here === undefined || there === undefined) return 'unknown';
+      return here === there ? 'same' : 'other';
+    };
+    const memo = new Map<string | null, Holder>();
+    const holder = (name: string | null): Holder => {
+      const known = memo.get(name) ?? holderOf(name);
+      memo.set(name, known);
+      return known;
+    };
+    const goesOn = history.madeAt <= history.commonUntil;
+    const state: State = { c, present, history, goesOn, holder, holders: new Map(), changed: 0 };
+    for (const right of RIGHTS) await carry(right, state);
+    await endEarlierHolders(state);
+    if (state.changed) logger.info('restore: rights that ended after the backup was made stay ended', { changed: state.changed });
+    return state.changed;
+  });
+}
+
+interface State {
+  c: RightContext;
+  present: PresentRights;
+  history: RestoreHistory;
+  /** The replaced database lived on from the backup, so its values are the newer ones. */
+  goesOn: boolean;
+  holder(name: string | null): Holder;
+  /** Per right: whose each row of the backup is, for a right that belongs to another one's row. */
+  holders: Map<string, Map<string, Holder>>;
+  changed: number;
+}
+
+const only = (row: Row, cols: Map<string, unknown>): Row => Object.fromEntries(Object.entries(row).filter(([k]) => cols.has(k)));
+const pick = (row: Row, names: string[]): Row => Object.fromEntries(names.filter(n => n in row).map(n => [n, row[n]]));
+const differs = (a: Value | undefined, b: Value) => (a instanceof Buffer && b instanceof Buffer ? !a.equals(b) : a !== b);
+
+async function carry(right: Right, s: State): Promise<void> {
+  const { db } = s.c;
+  const table = right.tables[db.side];
+  const cols = await db.columns(table);
+  const here = s.present.rows.get(right.tables[0]);
+  if (!here || !right.key.every(k => cols.has(k))) return;
+  const rows = await db.rows(table, wanted(right, cols), right.where);
+  const holders = new Map<string, Holder>();
+  s.holders.set(right.tables[0], holders);
+  const parents = right.through ? s.holders.get(right.through.table) : undefined;
+  const holderOfRow = (r: Row): Holder => (right.through ? parents?.get(JSON.stringify([String(r[right.through.column])])) ?? 'unknown' : s.holder(right.account(r)));
+  if (right.tables[0] === 'Ghii') await freeAddresses(right, table, rows, here, holderOfRow, s);
+
+  const seen = new Set<string>();
+  const operators = right.tables[0] === 'Owner' ? rows.filter(isOperator).map(row => ({ row, roles: row.roles })) : [];
+  for (const row of rows) {
+    const id = keyOf(right, row);
+    seen.add(id);
+    const whose = holderOfRow(row);
+    holders.set(id, whose);
+    const now = here.get(id);
+    const over = now !== undefined && (right.over?.(now) ?? false);
+    if (whose !== 'same' && !(over && right.anyAccount)) continue;
+    let set: Row = {};
+    if (now) {
+      const changedLater = (right.since ?? []).some(k => whenMs(now[k]) > s.history.madeAt);
+      const inForce = s.goesOn || changedLater;
+      set = { ...(inForce ? pick(now, right.now ?? []) : {}), ...(over ? pick(now, right.end ?? []) : {}) };
+      if (inForce) right.change?.(row, now, set);
+    } else if (right.gone !== 'keep' && heldOnce(right, row, s)) {
+      if (right.gone === 'delete') { await db.remove(table, pick(row, right.key)); s.changed++; continue; }
+      set = await right.gone(row, s.c);
+    }
+    set = Object.fromEntries(Object.entries(only(set, cols)).filter(([k, v]) => differs(row[k], v)));
+    if (Object.keys(set).length === 0) continue;
+    await db.update(table, pick(row, right.key), set);
+    Object.assign(row, set);
+    s.changed++;
+  }
+  if (operators.length) await keepAnOperator(table, rows, operators, right, s);
+  if (right.add) {
+    for (const [id, row] of here) {
+      if (!seen.has(id) && s.holder(right.account(row)) === 'same' && right.add(row, s.c)) await addRow(table, row, s);
+    }
+  }
+}
+
+/** A right missing in the replaced database was ended there only when that database once held it. */
+function heldOnce(right: Right, row: Row, s: State): boolean {
+  if (s.history.commonUntil === Infinity || !right.born) return true;
+  return !(whenMs(row[right.born]) > s.history.commonUntil);
+}
+
+/** Add a row of the replaced database, unless the backup's table asks for a value that database did not have. */
+async function addRow(table: string, row: Row, s: State): Promise<void> {
+  const cols = await s.c.db.columns(table);
+  const missing = [...cols].filter(([k, d]) => d.required && (row[k] === undefined || row[k] === null));
+  if (missing.length) { logger.warn('restore: a row of the replaced database does not fit the backup\'s table and was left out', { table, columns: missing.map(([k]) => k) }); return; }
+  await s.c.db.insert(table, only(row, cols));
+  s.changed++;
+}
+
+/**
+ * One address belongs to one account. An address the backup gives to somebody else than the replaced
+ * database does goes to the account that has it now, so it is taken off the other one first.
+ */
+async function freeAddresses(right: Right, table: string, rows: Row[], here: Map<string, Row>, holderOfRow: (r: Row) => Holder, s: State): Promise<void> {
+  if (!s.goesOn) return;
+  const cols = await s.c.db.columns(table);
+  if (!cols.has('emailHash')) return;
+  const now = new Map<Value, string>();
+  for (const row of rows) {
+    const mine = here.get(keyOf(right, row));
+    if (mine?.emailHash && holderOfRow(row) === 'same') now.set(mine.emailHash, keyOf(right, row));
+  }
+  for (const row of rows) {
+    const taken = row.emailHash ? now.get(row.emailHash) : undefined;
+    if (taken === undefined || taken === keyOf(right, row)) continue;
+    const off = only({ emailHash: null, emailVerifiedAt: null }, cols);
+    await s.c.db.update(table, pick(row, right.key), off);
+    Object.assign(row, off);
+    s.changed++;
+  }
+}
+
+const isOperator = (r: Row): boolean => /(^|[^\w-])operator($|[^\w-])/.test(String(r.roles ?? '')) && (r.disabledAt === null || r.disabledAt === undefined);
+
+/** An operator role that was taken away stays away, unless nobody would be left to run the server. */
+async function keepAnOperator(table: string, rows: Row[], inBackup: Array<{ row: Row; roles: Value }>, right: Right, s: State): Promise<void> {
+  if (rows.some(isOperator)) return;
+  for (const { row, roles } of inBackup) {
+    if (!isOperator({ ...row, roles })) continue;
+    await s.c.db.update(table, pick(row, right.key), { roles });
+    logger.warn('restore: nobody who runs the server now is in the backup, so an account that was an operator in it is one again', { owner: String(row.name) });
+  }
+}
+
+/** The name is another account now: what the present holder has out there must not open the earlier holder's data. */
+async function endEarlierHolders(s: State): Promise<void> {
+  const { db, at } = s.c;
+  const agents = ['Agent', 'agents'][db.side];
+  if ((await db.columns(agents)).has('credentialsValidAfter')) {
+    for (const row of await db.rows(agents, ['gaii', 'owner'])) {
+      if (s.holder(String(row.owner)) !== 'other') continue;
+      await db.update(agents, { gaii: row.gaii }, { credentialsValidAfter: at });
+      s.changed++;
+    }
+  }
+  for (const row of s.present.rows.get('Session')?.values() ?? []) {
+    if (s.holder(String(row.owner)) !== 'other' || !(whenMs(row.expiresAt) > Date.parse(at)) && !isOn(row.revoked)) continue;
+    await addRow(['Session', 'sessions'][db.side], { ...row, revoked: db.flag(true) }, s);
+  }
+}

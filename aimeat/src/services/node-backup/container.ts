@@ -16,13 +16,14 @@
  *   chunk's number and whether it is the last one are authenticated with it, so a chunk that was
  *   changed, moved, repeated or dropped does not open. `resealBackup` puts a password on a
  *   file that has none, without reading the frames.
- * @structure BACKUP_MAGIC · BACKUP_FORMAT · BackupHeader · BackupFileError · BackupWriter (entry, bytes, end) · createBackupWriter ·
- *   newKdf · deriveBackupKey · readBackupHeader · backupKeyFor · openBackup (async iterator of frames) · resealBackup
+ * @structure BACKUP_MAGIC · BACKUP_FORMAT · BackupHeader · BackupFileError · backupFileAnswer · BackupWriter (entry, bytes, end) · createBackupWriter ·
+ *   backupPasswordProblem · newKdf · deriveBackupKey · readBackupHeader · backupKeyFor · openBackup (async iterator of frames) · resealBackup
  * @usage
  *   const w = createBackupWriter(createWriteStream(path), header, key);
  *   await w.entry({ t: 'table', name }); await w.bytes(chunk); await w.end({ rows });
  *   for await (const f of openBackup(path, key)) { if (f.kind === 'entry') … else … }
  * @version-history
+ *   v1.1.0 — 2026-12-25 — One answer for a file that cannot be used, and one check of the shortest password.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { createReadStream } from 'node:fs';
@@ -72,9 +73,23 @@ export class BackupFileError extends Error {
   }
 }
 
+/** The one HTTP answer for what is wrong with a file: 422 when no request can use it, 409 when another password or a newer server can. */
+export function backupFileAnswer(err: BackupFileError): { status: 409 | 422; code: BackupFileCode; message: string } {
+  return { status: err.code === 'DAMAGED' || err.code === 'NOT_A_BACKUP' ? 422 : 409, code: err.code, message: err.message };
+}
+
 const damaged = (what: string) => new BackupFileError('DAMAGED', `The backup file is damaged or was cut short (${what}). Nothing was changed. Use another copy of the file.`);
 
 // ── The password ─────────────────────────────────────────────────────
+
+/** The shortest password of a backup that leaves the server. A restore takes a file with any password. */
+const MIN_BACKUP_PASSWORD = 8;
+
+/** Why a password is not enough for a backup that leaves the server, or null when it is. */
+export function backupPasswordProblem(password: string | undefined): string | null {
+  return (password ?? '').length >= MIN_BACKUP_PASSWORD ? null
+    : `The file holds every person's data and the keys that open it. Give a password of at least ${MIN_BACKUP_PASSWORD} characters; the restore asks for it.`;
+}
 
 export function newKdf(): BackupKdf {
   return { salt: randomBytes(16).toString('hex'), n: 131072, r: 8, p: 1 };
