@@ -8,9 +8,10 @@
  *   The use kept: the same start with nothing in between, and the owner's own start.
  * @usage cd aimeat && pnpm exec vitest run test/unit/task-start-plan-race.test.ts
  * @version-history
+ *   2026-12-25 — the clock stands still: two writes in one millisecond get two versions, for each writer.
  *   v1.0.0 — 2026-12-25 — Initial (security review, item E1.8, change-prover).
  */
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, people, holdFirst, NODE, now, type TestStorage } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
@@ -24,6 +25,9 @@ requirePostgresWhenAsked('task-start-plan-race');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 const config: AimeatConfig = { ...loadConfig({}).config, nodeId: NODE };
 beforeAll(() => setThisNodeId(NODE));
+// Every write of a test happens in one millisecond, the case a version read from the clock misses.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-25T10:00:00.000Z') }); });
+afterEach(() => { vi.useRealTimers(); });
 
 const HOLDS_SPEND = ['task:write', 'agent:write', 'agent:permissions-add', 'commerce:buy'];
 
@@ -60,6 +64,25 @@ describe.each(names)('%s', (which) => {
     held.restore();
     expect((await read()).status).toBe('queued');
     expect(await start(), 'asked again, it is decided on the new plan').toMatchObject({ ok: false, code: 'OWNER_MUST_START' });
+  });
+
+  it('every write gives the task a later version, also in one millisecond and when it names no version', async () => {
+    const { s, read } = await setup([]);
+    const task = await read();
+    const at = now();
+    const versions = [task.updatedAt];
+    const wrote = async (write: Promise<unknown>) => { expect(await write).toBeTruthy(); versions.push((await read()).updatedAt); };
+    await wrote(s.updateAgentTask(task.id, { title: 'A', updatedAt: at }));
+    await wrote(s.updateAgentTask(task.id, { title: 'B' }));
+    await wrote(s.updateAgentTaskIf(task.id, { status: ['queued'] }, { title: 'C', updatedAt: at }));
+    await wrote(s.updateAgentTaskIf(task.id, { status: ['queued'] }, { title: 'D' }));
+    await wrote(s.completeAgentTaskIfQueued(task.id, at));
+    await wrote(s.updateAgentTask(task.id, { status: 'active', updatedAt: at }));
+    await wrote(s.endAgentTaskUnlessEnded(task.id, 'failed', at));
+    expect(versions).toEqual(versions.map((_, i) => new Date(Date.parse(at) + i).toISOString()));
+    const later = new Date(Date.parse(at) + 60_000).toISOString();
+    expect((await s.updateAgentTask(task.id, { updatedAt: later }))?.updatedAt, 'a later time is stored as given').toBe(later);
+    expect((await s.updateAgentTask(task.id, { title: 'E' }))?.updatedAt, 'the answer is what is stored').toBe((await read()).updatedAt);
   });
 
   it('use kept: with nothing in between it starts, and the owner starts whatever the plan became', async () => {

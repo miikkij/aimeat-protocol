@@ -10,6 +10,8 @@
  *   groups by agent then folds status/doneToday/lastTaskUpdateAt/lastFailedAt, findStalledTasks compares
  *   lastEventAt to a now-threshold. Delete cascades the event log and refuses an 'active' task.
  * @version-history
+ *   2026-12-25 — every write gives the task a later updatedAt than the stored one (laterVersion): two
+ *     writes in one millisecond had one version, and a writer on a version missed the first of them.
  *   2026-12-16 — updateAgentTaskIf: the named fields written only while the task is in a status its
  *     writer read, and at a version when given, in one statement (security review portion 19, C3).
  *     countTaskEventsByAgent: the events of an agent's tasks in one counted query (F-32f1824195).
@@ -35,6 +37,12 @@ import { jsonb } from '../helpers.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | null => (t == null ? null : (t instanceof Date ? t : new Date(t)).toISOString());
+
+/**
+ * The `updatedAt` a write stores: the time given, or one millisecond after the stored time when the
+ * given one is not later. updateAgentTaskIf conditions on it as the task's version.
+ */
+const laterVersion = (at: string | Date) => sql<Date>`greatest(${new Date(at)}, "AgentTask"."updatedAt" + interval '1 millisecond')`;
 
 /** The writable columns of a task row, as the table takes them: the JSON fields as jsonb, an absent field null. */
 function taskColumnValues(t: AgentTaskRecord): Record<string, unknown> {
@@ -188,7 +196,7 @@ export const agentTaskMethods = {
       createdAt: existing.createdAt,
     };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rows = await this.db.updateTable('AgentTask').set(taskColumnValues(merged) as any).where('id', '=', id).returningAll().execute();
+    const rows = await this.db.updateTable('AgentTask').set({ ...taskColumnValues(merged), updatedAt: laterVersion(merged.updatedAt) } as any).where('id', '=', id).returningAll().execute();
     return rows[0] ? toTask(rows[0]) : null;
   },
 
@@ -196,7 +204,7 @@ export const agentTaskMethods = {
     this: PostgresKyselyStorage, id: string, when: { status: readonly string[]; updatedAt?: string }, updates: Partial<AgentTaskRecord>,
   ): Promise<AgentTaskRecord | null> {
     // One statement, conditioned on the status (and the version) the writer read; only the named
-    // fields are written, so a field another writer set meanwhile is kept.
+    // fields are written, so a field another writer set meanwhile is kept, and updatedAt moves on.
     if (when.status.length === 0) return null;
     const existing = await this.getAgentTask(id);
     if (!existing) return null;
@@ -205,7 +213,7 @@ export const agentTaskMethods = {
     if (Object.keys(set).length === 0) return null;
     let q = this.db.updateTable('AgentTask')
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .set(set as any)
+      .set({ ...set, updatedAt: laterVersion(updates.updatedAt ?? existing.updatedAt) } as any)
       .where('id', '=', id)
       .where('status', 'in', [...when.status]);
     if (when.updatedAt !== undefined) q = q.where('updatedAt', '=', new Date(when.updatedAt));
@@ -217,7 +225,7 @@ export const agentTaskMethods = {
     // One statement, conditioned on the stored status: an agent that completes the task at the same
     // moment keeps its result (the read-then-write of updateAgentTask would overwrite it).
     const r = await this.db.updateTable('AgentTask')
-      .set({ status, updatedAt: new Date(updatedAt) })
+      .set({ status, updatedAt: laterVersion(updatedAt) })
       .where('id', '=', id)
       .where('status', 'not in', ['done', 'failed', 'declined'])
       .executeTakeFirst();
@@ -229,7 +237,7 @@ export const agentTaskMethods = {
     // the task for its runtime.
     const when = new Date(at);
     const r = await this.db.updateTable('AgentTask')
-      .set({ status: 'done', completedAt: when, lastEventAt: when, updatedAt: when })
+      .set({ status: 'done', completedAt: when, lastEventAt: when, updatedAt: laterVersion(when) })
       .where('id', '=', id)
       .where('status', '=', 'queued')
       .executeTakeFirst();

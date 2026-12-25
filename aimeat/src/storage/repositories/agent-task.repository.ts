@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Repository interface for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-25 — every write moves a task's updatedAt on, so it names one version of the task.
  *   2026-12-16 — updateAgentTaskIf: a task's fields written only from the status (and version) its writer
  *     read, in one statement (security review portion 19, C3). countTaskEventsByAgent (F-32f1824195).
  *   2026-12-16 — listAgentTasks takes excludeStatus: a stopped agent's own list leaves its queued tasks
@@ -30,6 +31,10 @@ export interface OwnerTaskCounts {
   lastTaskUpdateAt: string | null; lastFailedAt: string | null;
 }
 
+/**
+ * `updatedAt` is a task's version. Every method here that writes a task stores a later one than it had,
+ * the given time or the stored time plus one millisecond, also when the write names no `updatedAt`.
+ */
 export interface AgentTaskRepository {
   createAgentTask(record: AgentTaskRecord): Promise<AgentTaskRecord>;
   getAgentTask(id: string): Promise<AgentTaskRecord | null>;

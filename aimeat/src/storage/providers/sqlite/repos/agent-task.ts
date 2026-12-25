@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description SQLite implementation for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-25 — every write gives the task a later updatedAt than the stored one (LATER_VERSION): two
+ *     writes in one millisecond had one version, and a writer on a version missed the first of them.
  *   2026-12-16 — updateAgentTaskIf: the named fields written only while the task is in a status its
  *     writer read, and at a version when given, in one statement (security review portion 19, C3).
  *     countTaskEventsByAgent: the events of an agent's tasks in one counted query (F-32f1824195).
@@ -27,6 +29,12 @@ import { LIVE_TASK_STATUSES } from '../../../interface.js';
 import type { OwnerTaskCounts } from '../../../repositories/agent-task.repository.js';
 
 // ── Helpers ──
+
+/**
+ * The `updatedAt` a write stores, one parameter: the time given, or one millisecond after the stored
+ * time when the given one is not later. updateAgentTaskIf conditions on it as the task's version.
+ */
+const LATER_VERSION = `updatedAt = MAX(?, COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', updatedAt, '+0.001 seconds'), ''))`;
 
 function deserializeTask(row: Record<string, unknown>): AgentTaskRecord {
   const record: AgentTaskRecord = {
@@ -204,12 +212,12 @@ export function updateAgentTask(
     createdAt: existing.createdAt, // createdAt is immutable
   };
 
-  const cols = taskColumnValues(merged);
+  const { updatedAt, ...cols } = taskColumnValues(merged);
   db.prepare(
-    `UPDATE agent_tasks SET ${Object.keys(cols).map(c => `${c} = ?`).join(', ')} WHERE id = ?`
-  ).run(...Object.values(cols), id);
+    `UPDATE agent_tasks SET ${Object.keys(cols).map(c => `${c} = ?`).join(', ')}, ${LATER_VERSION} WHERE id = ?`
+  ).run(...Object.values(cols), updatedAt, id);
 
-  return merged;
+  return getAgentTask(db, id);
 }
 
 /** The writable columns of a task row, as stored: the JSON fields serialised, an absent field null. */
@@ -240,7 +248,8 @@ function taskColumnValues(t: AgentTaskRecord): Record<string, unknown> {
 /**
  * Write `updates` only while the stored task is in one of `when.status` (and, when given, still
  * carries `when.updatedAt`, the version its writer read), in one statement. Only the named fields are
- * written. The task as stored after the write, or null when the condition no longer held.
+ * written, and `updatedAt`, which every write moves on. The task as stored after the write, or null
+ * when the condition no longer held.
  */
 export function updateAgentTaskIf(
   db: Database.Database,
@@ -250,15 +259,15 @@ export function updateAgentTaskIf(
 ): AgentTaskRecord | null {
   const existing = getAgentTask(db, id);
   if (!existing || when.status.length === 0) return null;
-  const all = taskColumnValues({ ...existing, ...updates });
+  const { updatedAt, ...all } = taskColumnValues({ ...existing, ...updates });
   const cols = Object.keys(all).filter(c => c in updates);
-  if (cols.length === 0) return null;
+  if (cols.length === 0 && updates.updatedAt === undefined) return null;
   const where = [`id = ?`, `status IN (${when.status.map(() => '?').join(', ')})`];
   const params: unknown[] = [id, ...when.status];
   if (when.updatedAt !== undefined) { where.push('updatedAt = ?'); params.push(when.updatedAt); }
   const result = db.prepare(
-    `UPDATE agent_tasks SET ${cols.map(c => `${c} = ?`).join(', ')} WHERE ${where.join(' AND ')}`
-  ).run(...cols.map(c => all[c]), ...params);
+    `UPDATE agent_tasks SET ${[...cols.map(c => `${c} = ?`), LATER_VERSION].join(', ')} WHERE ${where.join(' AND ')}`
+  ).run(...cols.map(c => all[c]), updatedAt, ...params);
   return result.changes > 0 ? getAgentTask(db, id) : null;
 }
 
@@ -268,7 +277,7 @@ export function updateAgentTaskIf(
  */
 export function endAgentTaskUnlessEnded(db: Database.Database, id: string, status: string, updatedAt: string): boolean {
   const result = db.prepare(
-    `UPDATE agent_tasks SET status = ?, updatedAt = ? WHERE id = ? AND status NOT IN ('done', 'failed', 'declined')`
+    `UPDATE agent_tasks SET status = ?, ${LATER_VERSION} WHERE id = ? AND status NOT IN ('done', 'failed', 'declined')`
   ).run(status, updatedAt, id);
   return result.changes > 0;
 }
@@ -279,7 +288,7 @@ export function endAgentTaskUnlessEnded(db: Database.Database, id: string, statu
  */
 export function completeAgentTaskIfQueued(db: Database.Database, id: string, at: string): boolean {
   const result = db.prepare(
-    `UPDATE agent_tasks SET status = 'done', completedAt = ?, lastEventAt = ?, updatedAt = ? WHERE id = ? AND status = 'queued'`
+    `UPDATE agent_tasks SET status = 'done', completedAt = ?, lastEventAt = ?, ${LATER_VERSION} WHERE id = ? AND status = 'queued'`
   ).run(at, at, at, id);
   return result.changes > 0;
 }

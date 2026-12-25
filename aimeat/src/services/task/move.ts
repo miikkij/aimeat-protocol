@@ -22,6 +22,7 @@
  *   const moved = await moveTask(storage, task, { status: 'paused', updatedAt: now });
  *   if (!moved.ok) return res.status(moved.status).json(error(nodeId, moved.code, moved.message));
  * @version-history
+ *   2026-12-25 — the storage gives every write a later version, so moveTaskOnVersion no longer does.
  *   2026-12-25 — moveTask takes `opts.version`: a writer that decided on the plan writes only while the
  *     task is the version it read (security review, item E1.8).
  *   2026-12-16 — moveTaskOnVersion takes a merge that awaits (an agent's PATCH of a plan reads the
@@ -81,10 +82,6 @@ export async function moveTaskOnVersion(
     for (let attempt = 0; attempt < VERSION_RETRIES && current; attempt++) {
         if (!statuses.includes(current.status)) return taskChangedRefusal(task.status, current.status);
         const updates = await merge(current);
-        // The version written differs from the version replaced, also for two writes in one millisecond.
-        if (updates.updatedAt !== undefined && updates.updatedAt <= current.updatedAt) {
-            updates.updatedAt = new Date(Date.parse(current.updatedAt) + 1).toISOString();
-        }
         const moved = await storage.updateAgentTaskIf(current.id, { status: statuses, updatedAt: current.updatedAt }, updates);
         if (moved) return { ok: true, task: moved };
         current = await storage.getAgentTask(task.id);
