@@ -19,6 +19,8 @@
  * @structure agentsMovedHere(log, ghii) · startCopy(deps, move, pairs) · resumeCopies(deps)
  * @usage void startCopy(deps, move, agentsMovedHere(log, move.ghii));
  * @version-history
+ *   2026-12-25 — The person's membership map is merged by node: a node that sent its list during the copy
+ *     kept the whole map of the old home out.
  *   2026-12-25 — The copy stops when the account here was erased, and takes back what it wrote after that
  *     (security review portion 53, change-prover).
  *   v1.0.0 — 2026-12-24 — Moved out of move-new.ts; one copy at a time, resumed after a restart, with an end
@@ -34,6 +36,7 @@ import { memoryCeilings } from '../memory/ceilings.js';
 import { memoryRoom, writeInRoom } from '../quota/room.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
 import { ONBOARDING_KEYS } from '../onboarding/markers.js';
+import { MEMBERSHIPS_KEY, mergeMovedMemberships } from '../federation/member-act/memberships.js';
 import type { PersonLog, PersonLogEntry } from './person-log.js';
 import { storedHomeLog } from './person-store.js';
 import { COPY_STALE_MS, KEPT_BACK_MAX, NOT_MOVED_SHOWN, MoveStoppedError, assertMoving, getMoveIn, listMoveIns, putMoveIn, type KeptBack, type MoveDeps, type MoveIn, type NotMoved, type PeerTold } from './move-store.js';
@@ -179,6 +182,14 @@ async function takeRecord(deps: MoveDeps, move: MoveIn, owner: string, r: Record
   if (refused) {
     logger.warn('A moved record was not taken here', { person: move.ghii, key: r.key, why: refused });
     return 'refused';
+  }
+  // The person's membership map is written by other nodes too, also while this copy runs, so it is merged.
+  if (owner === move.ghii && r.key === MEMBERSHIPS_KEY) {
+    const room = await memoryCeilings({ storage, config }, owner, [{ key: r.key, value: r.value }]);
+    if (!room.ok) return 'refused';
+    await mergeMovedMemberships(storage, owner, r.value, config.nodeId);
+    await assertMoving(storage, move, () => storage.bulkDeleteMemory([{ ownerGaii: owner, key: r.key }]));
+    return null;
   }
   // A record of that key here already: the one here stays, and the one at the old home stays there,
   // unless both say the same, as after a copy that stopped and started again.

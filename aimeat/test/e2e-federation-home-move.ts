@@ -25,6 +25,8 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-home-move
  * @version-history
+ *   2026-12-25 — She confirms after the notice of her team's creation has gone out: the last step passed only
+ *     when that notice was still on its way, and was red on PostgreSQL in the nightly sweep.
  *   2026-12-24 — Her team on H and her AI key stay there and N names the key; her approved backup computer ends (security review portion 53).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
@@ -234,6 +236,9 @@ try {
   });
 
   await test('on H she confirms; H no longer opens her account with her password, and names her new home', async () => {
+    // H sends a change of a membership 1.5 s after it (memberships.ts NOTICE_DELAY_MS). The one of her
+    // team's creation goes out before she confirms, so what N learns of the team comes from the move.
+    await sleep(2_500);
     const c = await H.json('/v1/identity/move/confirm', { method: 'POST', headers: auth(alice.token), body: '{}' });
     assert(c.status === 200 && c.body.data.move.state === 'confirmed', `confirm on H: ${c.status} ${JSON.stringify(c.body).slice(0, 300)}`);
     const login = await H.json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: alice.name, password: OWNER_PASSWORD }) });

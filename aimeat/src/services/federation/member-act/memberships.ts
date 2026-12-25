@@ -20,10 +20,11 @@
  *   list at each sign-in of the member account too); a node that answers that the person has no
  *   member account there is taken off it (forgetMemberNode).
  * @structure MEMBERSHIPS_KEY · MembershipMap · readMemberships() · nodeOfOrganism() · memberNodes() ·
- *   recordMemberships() · recordMembershipsWhile() · sameAccount() · forgetMemberNode() · memberOrganisms() · membershipNoticeRefusal() ·
+ *   recordMemberships() · recordMembershipsWhile() · mergeMovedMemberships() · sameAccount() · forgetMemberNode() · memberOrganisms() · membershipNoticeRefusal() ·
  *   registerMembershipNotices() · sendMembershipNotice() · noticeDepsOf() · tellHomeOf()
  * @usage const node = await nodeOfOrganism(storage, ownerGhii, organismId);
  * @version-history
+ *   2026-12-25 — mergeMovedMemberships: the map of a person who moved here is merged by node.
  *   2026-12-24 — recordMembershipsWhile: a late answer writes nothing for an account that is gone or a connection that ended.
  *   2026-12-24 — The home computers that act in an account hear its changes too (home-link/account-access.ts).
  *   2026-12-23 — An organism stays with the node that holds it on the map when a second node names it too; the
@@ -171,6 +172,28 @@ export async function forgetMemberNode(storage: Storage, ownerGhii: string, node
     if (!Object.hasOwn(cur.nodes, node)) return UNCHANGED;
     const nodes = { ...cur.nodes };
     delete nodes[node];
+    return { nodes: settleClaims(nodes) };
+  }, { tag: 'federation' });
+}
+
+/**
+ * The map the person's old home kept, taken here after a home move (services/identity/move-copy.ts). It is
+ * merged by node, because a node may have told this one its list while the copy ran: an entry that is here
+ * stays, as the newer word, and the old home's map adds the nodes this one does not name. `thisNode` gets no
+ * entry: the person's organisms here are local now. An organism another node holds here goes in as a claim.
+ */
+export async function mergeMovedMemberships(storage: Storage, ownerGhii: string, moved: unknown, thisNode: string): Promise<void> {
+  const from = Object.entries(parseMap(moved).nodes).filter(([node]) => node !== thisNode && /^[a-z0-9][a-z0-9-]*$/.test(node));
+  await updateRecord(storage, ownerGhii, MEMBERSHIPS_KEY, parseMap, cur => {
+    const nodes: MapNodes = { ...cur.nodes };
+    const added = from.filter(([node]) => !Object.hasOwn(nodes, node));
+    if (!added.length) return UNCHANGED;
+    for (const [node, entry] of added) {
+      const all = cleanOrganisms(entry?.organisms);
+      const organisms = all.filter(o => !holderOf(nodes, o.id));
+      const claims = [...all.filter(o => !organisms.includes(o)), ...cleanOrganisms(entry?.claims)];
+      nodes[node] = { organisms, ...(claims.length ? { claims } : {}), updated_at: new Date().toISOString() };
+    }
     return { nodes: settleClaims(nodes) };
   }, { tag: 'federation' });
 }

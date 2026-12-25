@@ -29,6 +29,8 @@
  *   moveRound()
  * @usage const out = await confirmMoveOut(deps, caller.ownerGhii, { request_id });
  * @version-history
+ *   2026-12-25 — The new home gets the list of the person's organisms here once it took the move; it learned
+ *     of them only when a membership happened to change after the confirmation.
  *   2026-12-24 — A shared place's rows and files, secrets and service records stay here; pages go to the present
  *     home and only while the move is under way; a replaced request is named and confirmed by its id; the round
  *     drops a record of another holder of the name (security review portion 53).
@@ -43,6 +45,7 @@ import { emitChange } from '../event-bus.js';
 import { revokeOwnerCredentials } from '../owner/lifecycle.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
+import { noticeDepsOf, sendMembershipNotice } from '../federation/member-act/memberships.js';
 import { PERSON_LOG_KIND, verifyPersonLog, type PersonLogEntry, type SignedLogEntry } from './person-log.js';
 import { appendSignedEntry, homeLogOf, personOfId, storedHomeLog } from './person-store.js';
 import {
@@ -199,8 +202,15 @@ async function tellNewHome(deps: MoveDeps, move: MoveOut, log: unknown): Promise
     .filter(c => isServerLeave(c) && c.recipient.startsWith('node:') && c.recipient !== `node:${move.to.node_id}`)
     .map(c => ({ recipient: c.recipient, scope: c.scope, data_pattern: c.dataPattern, purpose: c.purpose, expires: c.expires }));
   const out = await sendMove(deps, peer, 'move-confirmed', { request_id: move.request_id, person_id: move.person_id, log, agents, morsels, consents });
-  if (!out.ok) logger.warn('The new home did not take the confirmed move; the round tries again', { person: move.ghii, to: move.to.node_id, code: out.code });
-  return out.ok;
+  if (!out.ok) {
+    logger.warn('The new home did not take the confirmed move; the round tries again', { person: move.ghii, to: move.to.node_id, code: out.code });
+    return false;
+  }
+  // The new home learns at once which teams the person is in here, so their AI there reaches them. Sent
+  // after it took the move, because the move is what gives it the person's leave for this node.
+  const notices = noticeDepsOf(deps.storage);
+  if (notices) void sendMembershipNotice(notices, move.ghii);
+  return true;
 }
 
 /** Every active peer gets the person's new log, so their member accounts follow the person. */
