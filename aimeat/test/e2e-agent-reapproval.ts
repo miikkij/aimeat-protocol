@@ -294,7 +294,7 @@ await test('a stranger cannot approve this owner\'s pending request', async () =
         method: 'POST',
         body: JSON.stringify({ device_code: lastDeviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
     });
-    assert(poll.status !== 200, `the stranger's approval issued a token anyway: ${JSON.stringify(poll.body).slice(0, 200)}`);
+    assert(poll.status === 400 && poll.body.error === 'authorization_pending', `the stranger's approval left the code waiting: ${poll.status} ${JSON.stringify(poll.body).slice(0, 200)}`);
 });
 
 await test('an unauthenticated caller cannot approve it either', async () => {

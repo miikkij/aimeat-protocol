@@ -580,7 +580,7 @@ console.log('\nSection D — seeding, redirects, translations, enable');
 // unchanged.
 await test('POST /v1/admin/seed-examples: the operator JWT gets past the gate', async () => {
     const { status, body } = await json('/v1/admin/seed-examples', op({ method: 'POST' }));
-    assert(status === 200,
+    assert(status === 200 && Array.isArray(body.data?.unchanged),
         `an operator JWT must open this door: ${status} ${JSON.stringify(body)}`);
 });
 
@@ -588,7 +588,7 @@ await test('...and the admin password alone opens it too, with no JWT at all', a
     const { status, body } = await json('/v1/admin/seed-examples', {
         method: 'POST', headers: { 'X-Admin-Password': ADMIN_PW },
     });
-    assert(status === 200,
+    assert(status === 200 && Array.isArray(body.data?.unchanged),
         `the admin password must open this door: ${status} ${JSON.stringify(body)}`);
 });
 

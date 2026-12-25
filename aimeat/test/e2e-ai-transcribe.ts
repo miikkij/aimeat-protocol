@@ -32,6 +32,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -147,12 +148,10 @@ await test('An agent WITH ai:use passes the gate and meets the same refusal an o
     method: 'POST', headers: { Authorization: `Bearer ${tok.body.data.token}` },
     body: JSON.stringify({ storage_key: AUDIO_KEY }),
   });
-  assert(r.status !== 403, `an ai:use agent must be past the gate, got 403: ${JSON.stringify(r.body.error)}`);
   // Past the gate the route answers about the WORK, not about permission. Here that is a 404: the
   // storage lookup is keyed to the calling principal, and the fixture was stored by the owner, so
-  // the agent has no such file of its own. 400/402/502 are the other work-level answers.
-  assert([400, 402, 404, 502].includes(r.status),
-    `expected a work-level refusal rather than a permission one, got ${r.status}: ${JSON.stringify(r.body.error)}`);
+  // the agent has no such file of its own.
+  expectRefusal(r, 404, 'NOT_FOUND');
   assert(!JSON.stringify(r.body.error ?? '').includes('ai:use'), `and not the scope refusal: ${JSON.stringify(r.body.error)}`);
 });
 

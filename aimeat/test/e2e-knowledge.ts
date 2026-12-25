@@ -389,7 +389,7 @@ await test('Clone copies PUBLIC entries only — the private one is not carried 
   const carried = await json(`/v1/memory/${encodeURIComponent(`packages/${clonedId}/private-notes`)}`, {
     headers: { Authorization: `Bearer ${agentToken}` },
   });
-  assert(carried.status !== 200,
+  assert(carried.status === 404 && carried.body?.error?.code === 'NOT_FOUND',
     `the clone carried the private entry: ${JSON.stringify(carried.body?.data?.value)}`);
   assert(!JSON.stringify(carried.body ?? {}).includes('Secret stuff'),
     `and its body with it: ${JSON.stringify(carried.body).slice(0, 200)}`);

@@ -48,6 +48,7 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { unzipBuffer } from '../src/services/workspace/import.js';
+import { expectRefusal } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -231,7 +232,7 @@ await test('the control: POST /v1/storage at the app-owned key is refused, for t
         content_type: 'text/html', visibility: 'private',
     });
     const agentTry = await json('/v1/storage', { method: 'POST', headers: bearer(agentToken), body: body('agent') });
-    assert(agentTry.status >= 400, `the storage door let the agent write an app-owned key: ${agentTry.status} ${short(agentTry.body)}`);
+    expectRefusal(agentTry, 403, 'SCOPE_DENIED');
     // The owner holds every word, so this one shows it is the KEY that is fenced, not the permission.
     const ownerTry = await json('/v1/storage', { method: 'POST', headers: bearer(ownerToken), body: body('owner') });
     assert(ownerTry.status === 403, `the storage door let the owner write an app-owned key: ${ownerTry.status} ${short(ownerTry.body)}`);
@@ -320,7 +321,7 @@ await test('nothing is stored at the app-owned key, in either namespace', async 
     // refused; the workspace's own image below proves the same token does read restored files.
     for (const [who, token] of [['the agent', agentToken], ['the owner', ownerToken]] as const) {
         const r = await fetch(`${BASE}/v1/storage/${encodeURIComponent(EVIL_KEY())}`, { headers: bearer(token) });
-        assert(r.status !== 200, `${who} found the planted file at ${EVIL_KEY()}: ${r.status}`);
+        assert(r.status === 404 && (await r.json() as any).error?.code === 'NOT_FOUND', `${who} found the planted file at ${EVIL_KEY()}: ${r.status}`);
     }
     // The restore is held by the person whose agent asked for it (decision of 2026-12-15 on
     // F-2c0686b4f4), so the holder's token is the one that reads the file the restore DID store.
@@ -334,7 +335,7 @@ await test('the record the archive addressed to another organism is private, and
     assert(mine.status === 200, `the record was restored: ${mine.status} ${short(mine.body)}`);
     assert(mine.body.data.visibility === 'private', `stored at ${mine.body.data.visibility}, not private`);
     const theirs = await json(`/v1/memory/${encodeURIComponent(`${ownerName}@${NODE_ID}`)}/${encodeURIComponent(key)}`, { headers: bearer(strangerToken) });
-    assert(theirs.status !== 200, `a member of the named organism read it: ${theirs.status} ${short(theirs.body)}`);
+    expectRefusal(theirs, 404, 'NOT_FOUND');
 });
 
 await test('the record the archive asked to make public is private, because the gate asks the owner', async () => {

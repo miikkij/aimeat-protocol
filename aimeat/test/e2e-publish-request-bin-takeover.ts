@@ -42,6 +42,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -158,7 +159,7 @@ await test('POSITIVE CONTROL: the owner approves an unchanged request, and anyon
     const key = 'pbt.control';
     const id = await askPublic(key, { t: 'approved-content' });
     const before = await anonRead(key);
-    assert(before.status !== 200, `readable before the approval: ${before.status}`);
+    expectRefusal(before, 404, 'NOT_FOUND');
     const d = await approve(id);
     assert(d.status === 200 && d.body.data?.request?.state === 'approved', `approve ${d.status}: ${short(d.body)}`);
     const after = await anonRead(key);
@@ -181,7 +182,7 @@ await test('SECURITY: bin, then write again with expected_version 0: the request
     const d = await approve(id);
     assert(d.status === 409, `the approval of the old request: ${d.status} ${short(d.body)}`);
     const anon = await anonRead(key);
-    assert(anon.status !== 200, `the swapped content went public: ${anon.status} ${short(anon.body)}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
 });
 
 console.log('\nPhase 4: a delete outside the bin service: the content digest refuses it');
@@ -209,7 +210,7 @@ await test('SECURITY: bulk delete, then write again with expected_version 0: the
     const d = await approve(id);
     assert(d.status === 409 && d.body.error?.code === 'OUTDATED', `the approval: ${d.status} ${short(d.body)}`);
     const anon = await anonRead(key);
-    assert(anon.status !== 200, `the swapped content went public: ${anon.status} ${short(anon.body)}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
 });
 
 await test('SECURITY: bulk delete, then PATCH the key back into existence: the approval answers 409 OUTDATED', async () => {
@@ -224,7 +225,7 @@ await test('SECURITY: bulk delete, then PATCH the key back into existence: the a
     const d = await approve(id);
     assert(d.status === 409 && d.body.error?.code === 'OUTDATED', `the approval: ${d.status} ${short(d.body)}`);
     const anon = await anonRead(key);
-    assert(anon.status !== 200, `the swapped content went public: ${anon.status} ${short(anon.body)}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
 });
 
 console.log('\nPhase 5: a knowledge package request binds each entry it names the same way');
@@ -275,7 +276,7 @@ await test('SECURITY: an entry binned through DELETE and written again: the know
     const d = await approve(k.requestId);
     assert(d.status === 409, `the approval of the old request: ${d.status} ${short(d.body)}`);
     const anon = await anonRead(k.entryKey);
-    assert(anon.status !== 200, `the swapped entry went public: ${anon.status} ${short(anon.body)}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
 });
 
 await test('SECURITY: an entry removed through bulk delete and written again: the approval answers 409 OUTDATED', async () => {
@@ -286,7 +287,7 @@ await test('SECURITY: an entry removed through bulk delete and written again: th
     const d = await approve(k.requestId);
     assert(d.status === 409 && d.body.error?.code === 'OUTDATED', `the approval: ${d.status} ${short(d.body)}`);
     const anon = await anonRead(k.entryKey);
-    assert(anon.status !== 200, `the swapped entry went public: ${anon.status} ${short(anon.body)}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
 });
 
 console.log('\nPhase 6: an ask again that moves the request to other content asks the owner again');
@@ -357,7 +358,7 @@ await test('SECURITY: content written after the newest notice without asking aga
     const d = await approve(id);
     assert(d.status === 409 && d.body.error?.code === 'OUTDATED', `the approval: ${d.status} ${short(d.body)}`);
     const anon = await anonRead(key);
-    assert(anon.status !== 200, `the unasked content went public: ${anon.status} ${short(anon.body)}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
 });
 
 console.log(`\n${passed + failed} tests: ${passed} passed, ${failed} failed\n`);

@@ -516,9 +516,8 @@ await test("the operator stores a shared map in the extension's settings", async
     // because it registered first on an empty database. A 403 says the database was not empty —
     // usually two runners sharing test/.test-e2e.db in one worktree. Give the runner its own:
     // AIMEAT_DB_PATH=test/.test-e2e-<session>.db
-    assert(r.status !== 403, `PUT 403 ${JSON.stringify(r.body?.error)} — this owner is not the operator, `
+    assert(r.status === 200, `PUT ${r.status} ${JSON.stringify(r.body?.error)}. A 403 says this owner is not the operator, `
         + 'so the database this suite ran against was not empty. See the comment above.');
-    assert(r.status === 200, `PUT ${r.status}: ${JSON.stringify(r.body?.error)}`);
 });
 
 await test('a name only the shared map holds still resolves, so nobody\'s setup breaks', async () => {

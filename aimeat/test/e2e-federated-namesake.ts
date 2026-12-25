@@ -743,10 +743,10 @@ spec:
             "the visitor was shown the local namesake's private cortex");
 
         const detail = await json(`/v1/cortex/${enc}`, as(cortexToken));
-        assert(detail.status !== 200, `the visitor opened it: ${detail.status} ${JSON.stringify(detail.body?.data ?? null).slice(0, 200)}`);
+        assert(detail.status === 404 && detail.body?.error?.code === 'NOT_FOUND', `the visitor opened it: ${detail.status} ${JSON.stringify(detail.body?.data ?? null).slice(0, 200)}`);
 
         const gone = await json(`/v1/cortex/${enc}`, as(cortexToken, { method: 'DELETE' }));
-        assert(gone.status !== 200 && gone.status !== 204, `the visitor deleted it: ${gone.status}`);
+        assert(gone.status === 403 && gone.body?.error?.code === 'FORBIDDEN', `the visitor deleted it: ${gone.status}`);
         const after = await json('/v1/cortex', as(alice.token));
         assert((after.body.data.extensions as any[]).some(e => e.name === cortexName),
             "the visitor's DELETE removed the namesake's cortex");

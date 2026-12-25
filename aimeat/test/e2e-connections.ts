@@ -1706,8 +1706,7 @@ async function main(): Promise<void> {
       const leaks: string[] = [];
       for (const w of writes) {
         const r = await api(w.path, { method: w.method ?? 'POST', bearer: useOnly, body: w.body });
-        if (r.status !== 403) leaks.push(`${w.label} → ${r.status}`);
-        else if (r.data?.error?.code !== 'SCOPE_DENIED') leaks.push(`${w.label} → 403 but ${r.data?.error?.code}`);
+        if (!(r.status === 403 && r.data?.error?.code === 'SCOPE_DENIED')) leaks.push(`${w.label} → ${r.status} ${r.data?.error?.code}`);
       }
       assert(leaks.length === 0, `an app holding only connections:use got past these doors: ${leaks.join(', ')}`);
 

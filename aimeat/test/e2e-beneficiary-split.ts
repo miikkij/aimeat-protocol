@@ -357,7 +357,7 @@ await test('Refund unwind: a call that fails after payment leaves no beneficiary
   const spendBefore = await contractSpend(consumer.token, EXT, 'fails');
   const alphaBefore = await accrued(alpha.token);
   const r = await invoke(consumer.token, 'fails');
-  assert(r.status >= 400, `the failing action must not report success, got ${r.status}`);
+  assert(r.status === 500 && r.body?.error?.code === 'EXTENSION_ERROR', `the failing action must not report success, got ${r.status}`);
   const spendAfter = await contractSpend(consumer.token, EXT, 'fails');
   assert(spendAfter.spent === spendBefore.spent, `the consumer was refunded in full: the meter moved by ${spendAfter.spent - spendBefore.spent} ${spendAfter.currency}`);
   assert(await accrued(alpha.token) === alphaBefore, 'no share was booked against a call that never delivered');

@@ -23,6 +23,7 @@
  */
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -112,7 +113,8 @@ await test('A range holds only what falls in it, and `limit` refuses in the libr
     const one = await invoke('occurrences', A.token, { events: [WEEKLY], options: { from: '2026-10-19T00:00:00Z', to: '2026-10-20T00:00:00Z' } });
     assert(one.status === 200 && one.body.data.list.length === 1 && one.body.data.list[0].start === '2026-10-19T06:00:00Z', `one in the day: ${JSON.stringify(one.body?.data ?? one.body?.error)}`);
     const over = await invoke('occurrences', A.token, { events: [WEEKLY], options: { from: '2026-10-12T00:00:00Z', to: '2026-11-09T00:00:00Z', limit: 2 } });
-    assert(over.status >= 400 && /CALENDAR: Occurrence limit exceeded/.test(JSON.stringify(over.body)), `over the limit: ${over.status} ${JSON.stringify(over.body?.error)}`);
+    expectRefusal(over, 500, 'EXTENSION_ERROR');
+    assert(/CALENDAR: Occurrence limit exceeded/.test(over.body.error.message), `over the limit: ${over.body.error.message}`);
 });
 
 await test('A local time that does not exist in the zone is refused, and the script can catch it', async () => {
@@ -155,11 +157,14 @@ await test('Events go to an ICS text and back as the same events', async () => {
 await test('The host\'s own bounds refuse a call that is too large, before the library runs', async () => {
     const many = Array.from({ length: 2001 }, (_, i) => ({ id: `e${i}`, start: '2026-10-12T09:00:00', end: '2026-10-12T10:00:00' }));
     const r = await invoke('occurrences', A.token, { events: many, options: { from: '2026-10-12T00:00:00Z', to: '2026-10-13T00:00:00Z' } });
-    assert(r.status >= 400 && /CALENDAR: at most 2000 event series in one call, got 2001/.test(JSON.stringify(r.body)), `2001 series: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    expectRefusal(r, 500, 'EXTENSION_ERROR');
+    assert(/CALENDAR: at most 2000 event series in one call, got 2001/.test(r.body.error.message), `2001 series: ${r.body.error.message}`);
     const notList = await invoke('occurrences', A.token, { events: { id: 'x' }, options: { from: '2026-10-12T00:00:00Z', to: '2026-10-13T00:00:00Z' } });
-    assert(notList.status >= 400 && /CALENDAR: event series must be an array/.test(JSON.stringify(notList.body)), `not a list: ${notList.status} ${JSON.stringify(notList.body?.error)}`);
+    expectRefusal(notList, 500, 'EXTENSION_ERROR');
+    assert(/CALENDAR: event series must be an array/.test(notList.body.error.message), `not a list: ${notList.body.error.message}`);
     const noRange = await invoke('occurrences', A.token, { events: [WEEKLY], options: {} });
-    assert(noRange.status >= 400 && /CALENDAR: from must be a string/.test(JSON.stringify(noRange.body)), `no range: ${noRange.status} ${JSON.stringify(noRange.body?.error)}`);
+    expectRefusal(noRange, 500, 'EXTENSION_ERROR');
+    assert(/CALENDAR: from must be a string/.test(noRange.body.error.message), `no range: ${noRange.body.error.message}`);
 });
 
 // secaudit2026oct22: a sub-daily rule whose BYHOUR the counter never reaches held the recurrence

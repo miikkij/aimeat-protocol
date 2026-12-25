@@ -169,7 +169,7 @@ await test('the roster is NOT readable without a token, which is what moving it 
     assert(anon.status === 401 || anon.status === 403, `anonymous roster read must be refused, got ${anon.status}`);
     // And it is not sitting in a world-readable namespace under some other name either.
     const viaMemory = await json(`/v1/memory/app-member/appmember.${owner.name.toLowerCase()}-roster-demo-html.${member.name.toLowerCase()}`);
-    assert(viaMemory.status !== 200, `the record must not be served by the public memory door, got ${viaMemory.status}`);
+    assert(viaMemory.status === 404 && viaMemory.body?.error?.code === 'NOT_FOUND', `the record must not be served by the public memory door, got ${viaMemory.status}`);
 });
 
 await test('a role change does not re-announce the approval, and keeps the join date', async () => {

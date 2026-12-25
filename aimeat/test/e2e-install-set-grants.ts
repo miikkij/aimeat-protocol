@@ -57,6 +57,7 @@ import { installSetRepositories } from '../src/services/install/set-trust.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { ownerToken, setupOperator, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { openInBrowser } from './helpers/open-sign-in-link.js';
+import { expectRefusal } from './helpers/harness.js';
 
 let passed = 0;
 let failed = 0;
@@ -364,7 +365,8 @@ await test('The node\'s own callers are untouched: no Origin, the apex Origin, a
     const apex = await login({ Origin: BASE });
     assert(reachedRoute(apex), `the apex Origin reaches the password route: ${apex.status} ${JSON.stringify(apex.body.error)}`);
     const acs = await json('/v1/ghii/login/saml/nope/acs', { method: 'POST', headers: { Origin: 'null' }, body: '{}' });
-    assert(acs.body.error?.code !== 'APP_ORIGIN_SIGN_IN', `the SAML form post is not refused here: ${acs.status} ${JSON.stringify(acs.body)}`);
+    // The SAML form post is not refused for its origin; the feature is off on the test node.
+    expectRefusal(acs, 503, 'FEATURE_DISABLED');
 });
 
 await test('With the setting off, the same request from an app is let through (logged only)', async () => {

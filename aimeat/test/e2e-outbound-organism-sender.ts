@@ -23,6 +23,7 @@
 // Run: cd aimeat && pnpm exec tsx test/e2e-outbound-organism-sender.ts
 
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectHiddenFromOther } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -227,7 +228,7 @@ await test("6c. ?company= narrows the log to that company's sends", async () => 
 
   // Somebody else's company id answers 404, the same as everywhere else in the registry.
   const strangers = await json(`/v1/outbound/log?company=${companyId}`, { headers: authed(stranger.token) });
-  assert(strangers.status === 404, `expected 404 for somebody else's company, got ${strangers.status}`);
+  expectHiddenFromOther(strangers, "a stranger's read of the company's send log");
 
   // And with no token at all, the log refuses before it answers anything.
   const anon = await json(`/v1/outbound/log?company=${companyId}`);
@@ -334,7 +335,8 @@ await test('12. everything the picker offers is something the send door accepts'
         subject: 'consistency', body: 'consistency', company_id: c.id,
       }),
     });
-    assert(r.status !== 404 || (r.body.error && r.body.error.message !== 'Company not found'),
+    // Accepted and tried: the company's own mail server does not exist, and the node's email is off.
+    assert(r.status === (c.id === companyId ? 502 : 503) && r.body.error?.code === 'SEND_FAILED',
       `the picker offered ${c.name} and the send door refused it: ${JSON.stringify(r.body)}`);
   }
 });

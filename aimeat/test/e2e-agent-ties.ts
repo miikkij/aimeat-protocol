@@ -30,6 +30,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -517,11 +518,11 @@ console.log('\n=== Agent ties: apps, the workplace, the first run, the build ins
     await test('the workplace record is the node\'s own: no memory route writes it, for an agent in any namespace or for the owner', async () => {
         const record = { key: `agent-workplace.${writer.name}`, value: { spec: 'aimeat.agent-workplace/1', agentName: writer.name, organismId: orgId, workspaceId: WS }, visibility: 'private' };
         const byAgent = await json('/v1/memory', { method: 'POST', headers: auth(writer.token), body: JSON.stringify(record) });
-        assert(byAgent.status >= 400 && byAgent.body.error?.code === 'RESERVED_KEY', `agent, own namespace: ${byAgent.status} ${byAgent.body.error?.code}`);
+        expectRefusal(byAgent, 403, 'RESERVED_KEY');
         const asOwner = await json('/v1/memory', { method: 'POST', headers: auth(writer.token), body: JSON.stringify({ ...record, owner_scope: true }) });
-        assert(asOwner.status >= 400, `agent, the owner's namespace: ${asOwner.status}`);
+        expectRefusal(asOwner, 403, 'RESERVED_KEY');
         const byOwner = await json('/v1/memory', { method: 'POST', headers: authA, body: JSON.stringify(record) });
-        assert(byOwner.status >= 400 && byOwner.body.error?.code === 'RESERVED_KEY', `owner: ${byOwner.status} ${byOwner.body.error?.code}`);
+        expectRefusal(byOwner, 403, 'RESERVED_KEY');
         assert((await worker(a, 'news')).work_goes_to?.workspace_id === WS, 'the place set through the route changed');
     });
 

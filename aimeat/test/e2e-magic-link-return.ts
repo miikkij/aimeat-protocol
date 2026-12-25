@@ -52,6 +52,7 @@ import { registerOwner, ownerToken as passwordToken, OWNER_PASSWORD } from './he
 import { seedPassword } from './helpers/seed-password.js';
 import { openSignInLink } from './helpers/open-sign-in-link.js';
 import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_MAGIC_RETURN_PORT ?? 28030);
 const SMTP_PORT = PORT + 1;
@@ -468,7 +469,7 @@ async function run() {
 
         // Signed out: the refresh endpoint has nothing to refresh, whatever the browser sends.
         const refresh = await json('/v1/auth/refresh', { method: 'POST', headers: { Cookie: ticket, 'X-AIMEAT-Refresh': '1' } });
-        assert(refresh.status !== 200, `the session endpoint must stay signed out, got ${refresh.status}`);
+        expectRefusal(refresh, 401, 'AUTH_REQUIRED');
 
         const url = '/v1/ghii/magic-link/second-factor';
         const wrong = await json(url, { method: 'POST', headers: { Cookie: ticket }, body: JSON.stringify({ totp_code: wrongCode(totpSecret) }) });

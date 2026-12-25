@@ -76,6 +76,7 @@ import { runCleanupCycle } from '../src/services/cache-cleanup.js';
 import { bootNode, setupOperator, addPeer, auth, type NodeState } from './helpers/federation-two-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const RUNNER_BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36);
@@ -703,7 +704,7 @@ try {
         const ke = await H.json('/v1/federation/key-exchange', {
             method: 'POST', body: JSON.stringify({ node_id: H_ID, node_url: 'http://localhost:49969', node_public_key: keys.publicKey, timestamp: new Date().toISOString() }),
         });
-        assert(ke.status !== 200, `key exchange: ${ke.status} ${JSON.stringify(ke.body)}`);
+        expectRefusal(ke, 400, 'SELF_NODE_ID');
         const now = new Date().toISOString();
         const reqId = `peer-req-self-${stamp}`;
         await H.storage.createPeeringRequest({ id: reqId, fromNodeUrl: 'http://localhost:49969', fromNodeId: H_ID, toNodeId: H_ID, targetUrl: 'http://localhost:49969', publicKey: keys.publicKey, message: '', status: 'pending', createdAt: now, updatedAt: now });

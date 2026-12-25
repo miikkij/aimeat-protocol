@@ -23,6 +23,7 @@
  *   2026-10-22 — Initial (secaudit 2026-10, r66).
  */
 import { registerOwner } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const STAMP = Date.now().toString(36).slice(-6);
@@ -147,7 +148,7 @@ await test('the outsider\'s human answer does not reach the workspace; the run k
     const after = await readNote('r1');
     assert(after.length === 1 && after[0].value?.text === 'written by A', `the creator now reads: ${short(after)}`);
     const own = await json(`/v1/memory/${encodeURIComponent(keyOf('r1'))}`, { headers: bearer(C.token) });
-    assert(own.status !== 200, `the outsider holds a copy of the key: ${own.status} ${short(own.body?.data?.value)}`);
+    expectRefusal(own, 403, 'ACCESS_DENIED');
 });
 
 /** `who` installs an extension whose one action returns `{ text }`, and runs a workflow writing it to `key`. */

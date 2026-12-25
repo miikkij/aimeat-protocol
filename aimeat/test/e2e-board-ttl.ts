@@ -101,7 +101,6 @@ async function getToken(identity: string, privKey: string, isAgent: boolean): Pr
 
 // ─── State ───
 const ownerName = `bdowner${Date.now()}`;
-let ownerPrivKey = '';
 let ownerToken = '';
 let agentToken = '';
 let agentPrivKey = '';
@@ -130,7 +129,6 @@ console.log('Setup — Owner & Agents');
 
 await test('Register owner (gets operator role)', async () => {
     const reg = await registerOwner(BASE, ownerName);
-    ownerPrivKey = reg.privateKey;
     ownerToken = reg.token;
 });
 
@@ -832,7 +830,7 @@ spec:
     const activate = await json(`/v1/cortex/${encodeURIComponent(cortexName)}/activate`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}` },
     });
-    assert(activate.status >= 400, `the activation must be refused, got ${activate.status}`);
+    assert(activate.status === 403 && activate.body?.error?.code === 'BOARD_QUOTA', `the activation must be refused, got ${activate.status}`);
 
     // The schema is declared BEFORE the board in the manifest, so on the old order it was locked and
     // stayed locked. Nothing may hold that key pattern now.

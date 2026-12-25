@@ -51,6 +51,7 @@ import { hostRequest, type HostResponse } from './helpers/host-request.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const PORT = process.env.E2E_SEARCH_VISIBILITY_PORT ?? '28531';
 const BASE = `http://localhost:${PORT}`;
@@ -462,7 +463,8 @@ async function main() {
         await test('a value that is not a node address is refused, and nothing changes', async () => {
             const r = await setPrimary('not a url');
             const applied = (r.body.data?.applied ?? []) as unknown[];
-            assert(r.status >= 400 || applied.length === 0, `a bad address was applied: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+            expectRefusal(r, 400, 'INVALID_INPUT');
+            assert(applied.length === 0, `a bad address was applied: ${JSON.stringify(r.body).slice(0, 300)}`);
             const page = await on('apex', '/v1/glossary');
             assert(canonicalOf(page.body) === `${BASE}/v1/glossary`, `canonical ${canonicalOf(page.body)}`);
         });

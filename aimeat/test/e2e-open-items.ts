@@ -23,6 +23,7 @@
  */
 
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -223,7 +224,7 @@ await test("the owner's agent gets a token", async () => {
 
 await test('WITHOUT owner_scope the agent sees its own namespace, and the list is not in it', async () => {
     const r = await json('/v1/memory/open-items.list', auth(agentToken));
-    assert(r.status !== 200, `the agent must not get the owner's record by default, got ${r.status}`);
+    expectRefusal(r, 404, 'NOT_FOUND');
 });
 
 await test('THE GATE: with owner_scope=true the agent CAN read the list record', async () => {
@@ -290,8 +291,7 @@ await test('GATE 0.3: owner_scope does NOT broaden an ecosystem app to the list'
 
 await test('GATE 0.3: nor can it read the list by key', async () => {
     const r = await json('/v1/memory/open-items.list?owner_scope=true', auth(ecoToken));
-    assert(r.status !== 200,
-        `an ecosystem app read the owner's list: ${r.status} ${JSON.stringify(r.body.data)}`);
+    expectRefusal(r, 404, 'NOT_FOUND');
 });
 
 await test('GATE 0.3: and the owner-only route refuses it outright', async () => {
@@ -309,8 +309,7 @@ await test('GATE 0.3: owner_scope is not a way past the data-area fence AT ALL',
     }));
     assert(w.status === 200 || w.status === 201, `owner writes their own key: ${w.status} ${JSON.stringify(w.body.error)}`);
     const r = await json(`/v1/memory/${encodeURIComponent(secret)}?owner_scope=true`, auth(ecoToken));
-    assert(r.status !== 200,
-        `an ecosystem app read an owner key outside its data areas: ${r.status} ${JSON.stringify(r.body.data)}`);
+    expectRefusal(r, 404, 'NOT_FOUND');
 });
 
 console.log('\nPhase 4: closes_when is evaluated on READ, never stored');

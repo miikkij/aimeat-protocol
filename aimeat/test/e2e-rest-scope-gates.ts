@@ -102,7 +102,7 @@ async function assertMissingWord(r: Reply, word: string, before: number, enforce
         assert(after === before, `a refused call is not a deprecated use: rest_scope_missing:${word} went from ${before} to ${after}`);
         return;
     }
-    assert(r.status !== 403, `refused on 3.x: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    assert((r.status === 200 || r.status === 201) && r.body?.ok === true, `refused on 3.x: ${r.status} ${JSON.stringify(r.body?.error)}`);
     assert(deprecated(r), `no Deprecation headers: ${r.headers.get('deprecation')} ${r.headers.get('x-aimeat-removed-in')}`);
     assert(after === before + 1, `rest_scope_missing:${word} went from ${before} to ${after}`);
 }
@@ -136,9 +136,9 @@ async function main(): Promise<void> {
 
         await test(`GET ${path}: an agent with ${word} and the owner get no Deprecation header`, async () => {
             const withWord = await call(path, { headers: auth(wide.token) });
-            assert(withWord.status !== 403 && !deprecated(withWord), `agent with ${word}: ${withWord.status} ${withWord.headers.get('deprecation')}`);
+            assert(withWord.status === 200 && !deprecated(withWord), `agent with ${word}: ${withWord.status} ${withWord.headers.get('deprecation')}`);
             const asOwner = await call(path, { headers: auth(ownerToken) });
-            assert(asOwner.status !== 403 && !deprecated(asOwner), `owner: ${asOwner.status} ${asOwner.headers.get('deprecation')}`);
+            assert(asOwner.status === 200 && !deprecated(asOwner), `owner: ${asOwner.status} ${asOwner.headers.get('deprecation')}`);
         });
     }
 
@@ -146,7 +146,7 @@ async function main(): Promise<void> {
 
     await test('an agent queueing work for itself needs no task:write and gets no Deprecation header', async () => {
         const r = await call('/v1/agents/narrow/tasks', { method: 'POST', headers: auth(narrow.token), body: taskBody });
-        assert(r.status !== 403, `refused: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 201, `refused: ${r.status} ${JSON.stringify(r.body?.error)}`);
         assert(!deprecated(r), 'its own queue is not a deprecated call');
     });
 
@@ -160,7 +160,7 @@ async function main(): Promise<void> {
 
     await test('with task:write the same call carries no Deprecation header', async () => {
         const r = await call('/v1/agents/narrow/tasks', { method: 'POST', headers: auth(wide.token), body: taskBody });
-        assert(r.status !== 403 && !deprecated(r), `${r.status} ${r.headers.get('deprecation')}`);
+        assert(r.status === 200 && !deprecated(r), `${r.status} ${r.headers.get('deprecation')}`);
     });
 
     await test('an agent made after the node ran its one-time grant does not hold packages:read', async () => {

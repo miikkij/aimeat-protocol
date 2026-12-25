@@ -26,6 +26,7 @@
  *     nothing for a listing, and the purchase debited the buyer price + fee in morsels.
  */
 import { registerOwner, ownerToken, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -186,8 +187,8 @@ await test('installs; create-profile refuses without the matching consent and ru
     await newInstance('matching-behaviors', 'hobbies', {});
     const profile = { displayName: 'Seller', interests: ['chess', 'hiking'], city: 'Helsinki' };
     const refused = await call(sellerName, '/v1/ext/matching-behaviors/hobbies/create-profile', profile);
-    assert(refused.status >= 400 && JSON.stringify(refused.body).includes('CONSENT_REQUIRED'),
-        `without consent: ${refused.status} ${JSON.stringify(refused.body.error)}`);
+    expectRefusal(refused, 400, 'EXTENSION_REFUSED');
+    assert(refused.body.error.details?.reason === 'CONSENT_REQUIRED', `without consent: ${JSON.stringify(refused.body.error)}`);
     const consent = await json('/v1/consent', as(sellerName, {
         method: 'POST', body: JSON.stringify({ data_pattern: 'matching.*', recipient: `node:${NODE_ID}`, purpose: 'matching' }),
     }));
@@ -247,11 +248,13 @@ console.log('\nmembership-behaviors');
 await test('installs; create makes a group and join adds a member to it', async () => {
     await install('membership-behaviors');
     const before = await call(buyerName, '/v1/ext/membership-behaviors/join', { organismKey: `org.club${stamp}` });
-    assert(before.status >= 400, `join before the group exists must fail, got ${before.status}`);
+    expectRefusal(before, 500, 'EXTENSION_ERROR');
+    assert(/Organism not found/.test(before.body.error.message), `join before the group exists must fail: ${before.body.error.message}`);
     const created = await call(sellerName, '/v1/ext/membership-behaviors/create', { organismKey: `org.club${stamp}`, name: 'Club' });
     assert(created.status === 200, `create ${created.status}: ${JSON.stringify(created.body.error ?? created.body)}`);
     const again = await call(buyerName, '/v1/ext/membership-behaviors/create', { organismKey: `org.club${stamp}` });
-    assert(again.status >= 400, `a second create with the same key must be refused, got ${again.status}`);
+    expectRefusal(again, 500, 'EXTENSION_ERROR');
+    assert(/already exists/.test(again.body.error.message), `a second create with the same key must be refused: ${again.body.error.message}`);
     const { status, body } = await call(buyerName, '/v1/ext/membership-behaviors/join', { organismKey: `org.club${stamp}` });
     assert(status === 200, `join ${status}: ${JSON.stringify(body.error ?? body)}`);
     const result = body.data.result ?? body.data;

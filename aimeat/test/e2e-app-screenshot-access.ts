@@ -145,8 +145,10 @@ await test('usage: the owner\'s own listing hands an address that loads with no 
 });
 
 await test('usage: the icon stays public for the access-limited app', async () => {
+    const put = await json(`/v1/apps/${owner.name}/${ORG}/icon`, { method: 'POST', token: owner.token, body: JSON.stringify({ icon: PNG }) });
+    assert(put.status === 200, `icon stored: ${put.status} ${short(put.body?.error)}`);
     const r = await shot(`/v1/apps/${owner.name}/${ORG}/icon`);
-    assert(r.status !== 401 && r.status !== 403, `icon: ${short(r)}`);
+    assert(r.status === 200 && r.cache.includes('public'), `icon: ${short(r)}`);
 });
 
 console.log('\nThe setting');

@@ -581,15 +581,14 @@ await test('POST /local/call/:tool — the doors the catalog and the handler spe
   const boardId = (board.body.data?.board?.id ?? board.body.data?.id) as string;
   assert(typeof boardId === 'string' && boardId.length > 0, `no board id in ${JSON.stringify(board.body.data).slice(0, 300)}`);
   // Managing members takes the owner in person, or an agent of the board's owner holding
-  // social:members. The daemon's agent does not hold that word, so the node's 403 (SCOPE_DENIED, or
-  // ACCESS_DENIED) is the reachable proof: a dispatch refusal would have named the parameter instead.
+  // social:members. The daemon's agent does not hold that word, so the node's SCOPE_DENIED is the
+  // reachable proof (the loopback answers every node refusal as 400): a dispatch refusal would have
+  // named the parameter instead.
   const boardMembers = await json(loopbackBase, '/local/call/aimeat_board_members', {
     method: 'POST', body: JSON.stringify({ board_id: boardId, add: [grantee] }),
   });
-  assert(['ACCESS_DENIED', 'SCOPE_DENIED'].includes(boardMembers.body.error?.code) || boardMembers.body.ok !== false,
+  assert(boardMembers.status === 400 && boardMembers.body.error?.code === 'SCOPE_DENIED',
     `board_members: ${boardMembers.status} ${JSON.stringify(boardMembers.body).slice(0, 300)}`);
-  assert(boardMembers.body.error?.code !== 'UNKNOWN_PARAMETER',
-    `board_members was refused by the DISPATCH: ${JSON.stringify(boardMembers.body).slice(0, 300)}`);
 
   // ── join and leave are the creator's own organism, so the node answers ALREADY_MEMBER and
   //    CREATOR_CANNOT_LEAVE. Those are the ROUTE's answers about this organism, which is the proof
@@ -1275,7 +1274,7 @@ await test('A task for one owner\'s concierge reaches that owner and never the o
 
 await test('A bare name that could mean either is refused, and the refusal names both', async () => {
   const r = await json(lb3, '/local/tasks/next?wait=200', { headers: { 'X-Aimeat-Agent': 'concierge' } });
-  assert(r.status >= 400, `expected a refusal, got ${r.status}`);
+  assert(r.status === 400 && r.body?.error?.code === 'UNKNOWN_AGENT', `expected a refusal, got ${r.status}`);
   const said = JSON.stringify(r.body);
   assert(said.includes(acc3a!.ownerName) && said.includes(acc3b!.ownerName),
     `the refusal should name both identities, got ${said.slice(0, 300)}`);

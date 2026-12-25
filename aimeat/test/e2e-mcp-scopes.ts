@@ -599,7 +599,7 @@ await test("The node's own MCP server registry over HTTP takes operator:admin, n
 // QA audit F01c-01: the three write routes of the node registry stand behind the same gate as the
 // read, and no test sent them a refused principal. A plain owner and the operator's agent without
 // operator:admin are refused before anything is read; the operator's agent holding it gets past the
-// gate (an unknown id answers 404, an attach whose address does not answer 502 or 400, never 403).
+// gate (an unknown id answers 404, an attach whose address does not answer 502 UNREACHABLE).
 await test("The node registry's POST, PATCH and DELETE refuse a plain owner and the operator's agent without operator:admin", async () => {
     const reachTok = await agentToken(reach);
     const adminTok = await agentToken(reachAdmin);
@@ -624,10 +624,7 @@ await test("The node registry's POST, PATCH and DELETE refuse a plain owner and 
     const d = await remove(adminTok);
     assert(d.status === 404, `DELETE by the operator's ticked agent: expected 404 past the gate, got ${d.status} ${JSON.stringify(d.body.error)}`);
     const a = await attach(adminTok);
-    assert(a.status !== 403 && a.status !== 401, `POST by the operator's ticked agent was refused at the gate: ${a.status} ${JSON.stringify(a.body.error)}`);
-    if (a.status === 201 && a.body.data?.server?.id) {
-        await json(`/v1/mcp-servers/node/${a.body.data.server.id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${adminTok}` } });
-    }
+    assert(a.status === 502 && a.body.error?.code === 'UNREACHABLE', `POST by the operator's ticked agent: expected 502 UNREACHABLE past the gate, got ${a.status} ${JSON.stringify(a.body.error)}`);
 });
 
 // ── An agent approved with no named list ──

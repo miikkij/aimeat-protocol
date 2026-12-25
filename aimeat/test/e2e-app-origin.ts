@@ -263,7 +263,7 @@ async function main() {
             const own = await onAppOrigin('/', SUB);
             assert(own.status === 200 && own.body.includes('app origin demo'), `the app's own page → ${own.status}`);
             const md = await onAppOrigin('/v1/glossary.md', SUB);
-            assert(md.status !== 301, 'the markdown mirror was redirected; only the HTML pages move');
+            assert(md.status === 200 && md.body.includes('title: Glossary'), `the markdown mirror is served here, only the HTML pages move: ${md.status}`);
         });
 
         await test('app-origin path form ignores non-.html paths (API still reachable)', async () => {
@@ -426,7 +426,7 @@ async function main() {
             // page of the node itself could register one over the node's own.
             const res = await fetch(`${BASE}/sw-offline.js`, { redirect: 'manual' });
             const type = res.headers.get('content-type') ?? '';
-            assert(res.status !== 200 || !type.includes('javascript'), `the apex answered a script: ${res.status} ${type}`);
+            assert(res.status === 404 && !type.includes('javascript'), `the apex answered a script: ${res.status} ${type}`);
         });
 
         await test('the served library that registers it is there', async () => {

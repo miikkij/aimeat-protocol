@@ -34,6 +34,7 @@
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { takeOffAudienceCaps } from './helpers/classification-caps.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now();
@@ -310,7 +311,7 @@ await test('A new agent takes classification.agent_clearance_default; an existin
     const bad = await setStart('Not An Id');
     const view = JSON.stringify((await call('GET', '/v1/admin/config?q=agent_clearance_default', op.token)).body?.data ?? {});
     assert(view.includes('sisainen') && !view.includes('Not An Id'), `a refused start value was stored: ${view.slice(0, 300)}`);
-    assert(bad.status !== 200 || (bad.body?.data?.errors ?? []).length > 0, `a value that is not a classification id is refused: ${bad.status} ${JSON.stringify(bad.body?.data ?? bad.body?.error)}`);
+    expectRefusal(bad, 400, 'INVALID_INPUT');
 });
 
 await test('Cleanup: the start value back to none, the switch off', async () => {

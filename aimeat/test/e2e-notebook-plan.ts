@@ -34,6 +34,7 @@ async function json(path: string, opts: RequestInit = {}) {
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(msg), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -103,8 +104,7 @@ await test('1c. An agent WITH ai:use passes the gate and stops at the missing ke
 
     for (const route of ['/v1/librarian/plan', '/v1/librarian/distribute']) {
         const r = await json(route, { method: 'POST', headers: auth(tok.body.data.token), body: JSON.stringify({ text: 'a note' }) });
-        assert(r.status !== 403, `${route}: an ai:use agent must be past the gate, got 403: ${JSON.stringify(r.body.error)}`);
-        assert(r.status === 400 || r.status === 502, `${route}: expected the no-key answer, got ${r.status}: ${JSON.stringify(r.body.error)}`);
+        expectRefusal(r, 400, 'NO_OPENROUTER_KEY');
     }
 });
 

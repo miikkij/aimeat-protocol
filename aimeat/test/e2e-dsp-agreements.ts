@@ -31,6 +31,7 @@
  */
 import { createServer, type Server } from 'node:http';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
@@ -191,8 +192,8 @@ async function run(): Promise<void> {
 
     await test('The open-offer agreement does not read the private earlier version', async () => {
         const r = await call(`${scopeRead.endpoint}/items${versionQ(v1Scope)}`, { token: scopeRead.token });
-        assert(r.status !== 200, `the private v1 through an open-offer agreement: ${show(r)}`);
-        assert((await call(`/v1/odata/${A.name}/${SC}/items${versionQ(v1Scope)}`)).status !== 200, 'a public reader is refused v1 too');
+        expectRefusal(r, 404, 'NotFound');
+        expectRefusal(await call(`/v1/odata/${A.name}/${SC}/items${versionQ(v1Scope)}`), 404, 'NotFound');
     });
 
     // ── The pin of a share-offer agreement ──
@@ -343,7 +344,7 @@ async function run(): Promise<void> {
         const d = await call(`/v1/dataspace/negotiations/${encodeURIComponent(pidsPR[1]!)}/decline`, { token: A.token, body: {} });
         assert(d.status === 200, `end B: ${show(d)}`);
         const rows = await call(`${readB.endpoint}/items`, { token: readB.token });
-        assert(rows.status !== 200, `refused after the last agreement ended: ${show(rows)}`);
+        expectRefusal(rows, 401, 'INVALID_PARTY_CREDENTIAL');
     });
 
     // ── The process room ──
@@ -403,7 +404,7 @@ async function run(): Promise<void> {
         const p3 = await publish(A.token, SC, 'private', 'third');
         assert(p3.status === 201, `v3 private: ${show(p3)}`);
         const read = await call(`${scopeRead.endpoint}/items`, { token: scopeRead.token });
-        assert(read.status !== 200, `the open-offer agreement reads a private package: ${show(read)}`);
+        expectRefusal(read, 404, 'NotFound');
         const l = await call('/v1/catalogue/knowledge?reach=party&kind=data&limit=50', { token: xToken });
         const names = (l.body.data?.packages ?? []).map((p: Body) => p.datapackage?.name);
         assert(l.status === 200 && !names.includes(SC), `the listing still names the narrowed package: ${show(l)}`);

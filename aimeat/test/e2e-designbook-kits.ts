@@ -95,7 +95,7 @@ await test('Another person, a visitor and the generic public read meet a missing
   const raw = `/v1/memory/${encodeURIComponent(system)}/${encodeURIComponent(`atelier.book.part.${OWN}`)}`;
   for (const headers of [auth(B.token), {}]) {
     const r = await json(raw, { headers });
-    assert(r.status >= 400 && !JSON.stringify(r.body).includes('#1d4ed8'), `the public memory read: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
+    assert(r.status === 403 && r.body.error?.code === 'DESIGN_BOOK_PART' && !JSON.stringify(r.body).includes('#1d4ed8'), `the public memory read: ${r.status} ${JSON.stringify(r.body).slice(0, 200)}`);
   }
 });
 await test('Its proposer lists it, previews it through the list\'s address and takes it', async () => {

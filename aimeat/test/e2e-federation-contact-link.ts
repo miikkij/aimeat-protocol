@@ -500,8 +500,7 @@ await test('R9. An attachment download is MESSAGING, so the door opens — and t
         method: 'POST', headers: { 'x-source-node': C_NODE },
         body: JSON.stringify({ ...payload, signature: await sign(cKeys.privateKey, signed), ...await audienceProof(cKeys.privateKey, signed, V.nodeId) }),
     });
-    assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body)}`);
-    assert(r.body.error?.code !== 'POLICY_DENIED', 'a contact peer is entitled to this door; the relationship is what refuses');
+    assert(r.status === 403 && r.body.error?.code === 'FORBIDDEN', `a contact peer is entitled to this door; the relationship is what refuses, got ${r.status}: ${JSON.stringify(r.body)}`);
     assert(!r.body.data?.download_url, 'no download capability may be issued');
 });
 

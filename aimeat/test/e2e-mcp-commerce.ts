@@ -160,7 +160,6 @@ console.log('\n=== AIMEAT MCP Commerce E2E ===\n');
 
 // ─── Setup: neutral operator-catcher, buyer owner + MCP agents, seller owner (REST side) ───
 
-let op: Awaited<ReturnType<typeof setupOwner>>;
 let buyerOwner: Awaited<ReturnType<typeof setupOwner>>;
 let sellerOwner: Awaited<ReturnType<typeof setupOwner>>;
 const mcp = new McpSession();       // commerce-scoped agent
@@ -169,7 +168,7 @@ let sellerAppRef = '';
 let traderGaii = '', traderKey = ''; // reused for the /v2/mcp/commerce session
 
 await test('Setup: owners + commerce-scoped and narrow MCP agents + seller manifest', async () => {
-    op = await setupOwner('o'); // fresh-DB operator self-heal catcher (fee neutrality)
+    await setupOwner('o'); // fresh-DB operator self-heal catcher (fee neutrality)
     buyerOwner = await setupOwner('b');
     sellerOwner = await setupOwner('s');
 
@@ -255,7 +254,7 @@ await test('4. psp_status is masked; the raw record is private to the owner', as
     assert(!r.text.includes(SECRET), 'status must not leak the secret');
     // Cross-owner public read of the record must not exist (visibility private).
     const pub = await json(`/v1/memory/${encodeURIComponent(`${buyerOwner.name}@${NODE_ID}`)}/commerce.psp`);
-    assert(pub.status !== 200 || !(JSON.stringify(pub.body).includes(SECRET)), 'commerce.psp must not be publicly readable');
+    assert(pub.status === 404 && pub.body.error?.code === 'NOT_FOUND' && !JSON.stringify(pub.body).includes(SECRET), `commerce.psp must not be publicly readable: ${pub.status}`);
 });
 
 await test('4b. The webhook signing secret is stored encrypted beside the key, and psp_status never shows it', async () => {

@@ -46,6 +46,7 @@
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
 import { generateKeyPair } from '../src/auth/keypair.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:28252';
 const stamp = Date.now();
@@ -416,7 +417,7 @@ await test('RISE: a public record whose label rises to Confidential is made priv
     // alice's layer caps Confidential at organism; a personal record has no organism, so it is private.
     assert(await visibilityOf(key) === 'private', 'the record was not lowered');
     const anon = await call('GET', `/v1/memory/${encodeURIComponent(alice.ghii)}/${encodeURIComponent(key)}`);
-    assert(anon.status !== 200, `a stranger still reads it: ${anon.status}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
     let note: Body | undefined;
     for (let i = 0; i < 30 && !note; i++) {
         const n = await call('GET', '/v1/notifications', alice.token);
@@ -461,7 +462,7 @@ await test('RISE on an app: the public files the app keeps in its own namespace 
     assert(l.status === 200 && l.body.data.applied === true, `app label: ${l.status} ${JSON.stringify(l.body?.error ?? l.body?.data)}`);
     let after = await call('GET', pub);
     for (let i = 0; i < 30 && after.status === 200; i++) { await new Promise(r => setTimeout(r, 100)); after = await call('GET', pub); }
-    assert(after.status !== 200, `a stranger still reads the app's file: ${after.status}`);
+    expectRefusal(after, 404, 'NOT_FOUND');
     let note: Body | undefined;
     for (let i = 0; i < 30 && !note; i++) {
         const n = await call('GET', '/v1/notifications', alice.token);

@@ -273,9 +273,14 @@ async function main() {
     }
 
     await test("a '*' agent still gets past every one of them, so nothing existing lost a door", async () => {
-        // Its own organism, because the last door on the list deletes what it is pointed at. Only the
-        // GATE is under test here, so the assertion is "not stopped by the scope"; what the handler
-        // then decides about membership or state is its own business and is covered elsewhere.
+        // Its own organism, because the last door on the list deletes what it is pointed at. Past the
+        // gate every door answers 200 but three, which the state of this organism refuses: the ZIP
+        // holds no organism, its creator cannot leave it, and its creator is a member already.
+        const refusedByState: Record<string, [status: number, code: string]> = {
+            'import a whole organism': [400, 'IMPORT_FAILED'],
+            'leave it': [400, 'CREATOR_CANNOT_LEAVE'],
+            'join it': [409, 'ALREADY_MEMBER'],
+        };
         const o = await json('/v1/organisms', {
             method: 'POST', headers: auth(ownerToken),
             body: JSON.stringify({ name: 'Doomed Org', description: 'x', type: 'project', join_policy: 'open', visibility: 'public' }),
@@ -290,8 +295,9 @@ async function main() {
 
         for (const door of mutationDoors(doomedOrg, w.body.data!.ws as string)) {
             const r = await door.call(wideToken);
-            assert(r.body?.error?.code !== 'SCOPE_DENIED',
-                `a '*' agent was refused the scope on "${door.what}": ${JSON.stringify(r.body?.error)}`);
+            const [status, code] = refusedByState[door.what] ?? [200];
+            assert(r.status === status && r.body?.error?.code === code,
+                `a '*' agent on "${door.what}": expected ${status} ${code ?? ''}, got ${r.status} ${JSON.stringify(r.body?.error)}`);
         }
     });
 
@@ -309,8 +315,8 @@ async function main() {
     const READ_DOORS: Array<{ what: string; path: string }> = [
         { what: 'read the whole workspace', path: `/v1/organisms/${'{org}'}/workspace?ws={ws}` },
         { what: 'read the organism overview', path: '/v1/organisms/{org}/overview' },
-        { what: 'search the organism content', path: '/v1/organisms/{org}/search?q=x' },
-        { what: 'read the comment threads', path: '/v1/organisms/{org}/comments?ws={ws}' },
+        { what: 'search the organism content', path: '/v1/organisms/{org}/search?q=note' },
+        { what: 'read the comment threads', path: '/v1/organisms/{org}/comments?ws={ws}&space=notes.items&instance_id=n1' },
         { what: 'export the whole organism', path: '/v1/organisms/{org}/export' },
         { what: 'read the structure history', path: '/v1/organisms/{org}/structure/history' },
     ];
@@ -329,12 +335,12 @@ async function main() {
 
         await test(`an agent holding organism:read can ${door.what}`, async () => {
             const r = await json(readDoor(door.path), { headers: auth(narrowTokenBefore) });
-            assert(r.status !== 403, `the word did not admit its own holder: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            assert(r.status === 200, `the word did not admit its own holder: ${r.status} ${JSON.stringify(r.body?.error)}`);
         });
 
         await test(`the owner session can still ${door.what}`, async () => {
             const r = await json(readDoor(door.path), { headers: auth(ownerToken) });
-            assert(r.status !== 403, `the account holder was refused their own organism: ${r.status} ${JSON.stringify(r.body?.error)}`);
+            assert(r.status === 200, `the account holder was refused their own organism: ${r.status} ${JSON.stringify(r.body?.error)}`);
         });
     }
 

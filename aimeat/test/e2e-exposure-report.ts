@@ -163,7 +163,7 @@ await test('A\'s report lists every exposed thing at its level', async () => {
 
 await test('Each item says how to close it as a code with its identifiers, and each note has a code, so a page says them in its language', async () => {
     const rep = await report(A.token);
-    const missing = (rep.items as Body[]).filter(i => typeof i.close?.code !== 'string' || typeof i.close.values !== 'object');
+    const missing = (rep.items as Body[]).filter(i => !(typeof i.close?.code === 'string' && typeof i.close.values === 'object'));
     assert(missing.length === 0, `items without a close code: ${JSON.stringify(missing.map(i => `${i.kind}:${i.id}`))}`);
     const share = find(rep, 'workspace_share', `${privateOrg}/${ws}/pages/${docId}`)!;
     assert(share.close.code === 'workspace-page' && share.close.values.tool === 'aimeat_workspace_share' && share.close.values.route.includes(`/v1/organisms/${privateOrg}/workspace/share`), `the share's close: ${JSON.stringify(share.close)}`);

@@ -429,7 +429,7 @@ await test('An app grant approved for memory:read alone cannot browse the direct
     // what the gate costs is a third-party app reading about other people, not anybody's own use.
     for (const path of ['/v1/catalogue/directory', '/v1/ghii/list', '/v1/cortex', '/v1/trusted-issuers']) {
         const r = await json(path, auth(aTok));
-        assert(r.status !== 403, `${path}: the account holder was refused: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert(r.status === 200 && r.body?.ok === true, `${path}: the account holder was refused: ${r.status} ${JSON.stringify(r.body?.error)}`);
     }
 });
 

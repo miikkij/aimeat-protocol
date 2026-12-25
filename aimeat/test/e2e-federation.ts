@@ -1334,7 +1334,7 @@ await test('28. the outbound genesis read needs memory:read, and an agent withou
         method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ key: `${GEN_PREFIX}.open`, target_scope: 'genesis' }),
     });
-    assert(allowed.status !== 403, `owner was refused: ${allowed.status} ${JSON.stringify(allowed.body)}`);
+    assert(allowed.status === 200 && allowed.body.ok === true, `owner was refused: ${allowed.status} ${JSON.stringify(allowed.body)}`);
 });
 
 // ─── A repeated parameter is refused with its name, and with no internal text ───

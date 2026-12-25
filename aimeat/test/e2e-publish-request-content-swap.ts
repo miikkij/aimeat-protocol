@@ -38,6 +38,7 @@ import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const PORT = process.env.E2E_CONTENT_SWAP_PORT ?? '28954';
 const BASE = `http://localhost:${PORT}`;
@@ -159,7 +160,7 @@ await test('SECURITY: a sibling agent deletes the skill and publishes other text
     const d = await approve(id);
     assert(d.status === 409, `the approval of the old request: ${d.status} ${short(d.body)}`);
     const anon = await anonSkill(name);
-    assert(anon.status !== 200, `the swapped skill went public: ${anon.status} ${short(anon.body)}`);
+    expectRefusal(anon, 403, 'FORBIDDEN');
 });
 
 await test('KEPT: the asker republishes the skill while its request waits, asks again, and that request applies', async () => {

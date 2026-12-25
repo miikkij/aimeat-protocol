@@ -23,6 +23,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { mcpRpc, toolNames, type McpSession } from './helpers/mcp-session.js';
+import { expectRefusal } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -222,7 +223,7 @@ async function run() {
             method: 'POST', headers: authR,
             body: JSON.stringify({ capability: 'aimeat_agent_mode_set', input: { target_agent_name: 'nobody-here', mode: 'autonomous' } }),
         });
-        assert(direct.status >= 400, `the direct call is refused, got ${direct.status}`);
+        expectRefusal(direct, 403, 'SCOPE_DENIED');
         assert(viaInvoke.status === direct.status,
             `and invoke gives the same status: expected ${direct.status}, got ${viaInvoke.status}`);
         assert(viaInvoke.body?.error?.code === direct.body?.error?.code,
@@ -244,8 +245,7 @@ async function run() {
         // The equivalence, not just the absence: B is answered the same way through both doors, so
         // invoke is not a second namespace resolution that happens to agree today.
         assert(direct.status === 404, `B has no such record directly, got ${direct.status}`);
-        assert(viaInvoke.status >= 400 || !JSON.stringify(viaInvoke.body ?? {}).includes('prim.note'),
-            `and invoke answers the same emptiness, got ${viaInvoke.status}`);
+        expectRefusal(viaInvoke, 404, 'NOT_FOUND');
 
         // And A still reads their own, so the fence is a fence rather than an outage.
         const mine = await json('/v1/invoke', {

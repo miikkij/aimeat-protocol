@@ -40,6 +40,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -158,7 +159,7 @@ await test('the agent writes a private record of its own', async () => {
     });
     assert(w.status === 201, `write ${w.status}: ${short(w.body)}`);
     const anon = await json(`/v1/memory/${encodeURIComponent(agentGaii)}/${encodeURIComponent(AGENT_KEY)}`);
-    assert(anon.status !== 200, `a private record was readable before any consent: ${anon.status} ${short(anon.body)}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
 });
 
 await test('POST /v1/consent with recipient "*" is refused with PUBLISH_REQUESTED, and nothing is granted', async () => {
@@ -175,7 +176,7 @@ await test('POST /v1/consent with recipient "*" is refused with PUBLISH_REQUESTE
 
 await test('the agent\'s private record is still unreadable to an anonymous caller', async () => {
     const anon = await json(`/v1/memory/${encodeURIComponent(agentGaii)}/${encodeURIComponent(AGENT_KEY)}`);
-    assert(anon.status !== 200, `the refused consent opened the record anyway: ${anon.status} ${short(anon.body)}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
 });
 
 await test('the owner has a waiting request of kind "consent" naming the pattern', async () => {
@@ -217,7 +218,7 @@ await test('a "domain:*" consent on the agent\'s record admits a signed-in owner
         `a signed-in owner of this node did not read through "domain:*": ${signedIn.status} ${short(signedIn.body)}`);
 
     const anon = await json(path);
-    assert(anon.status !== 200, `"domain:*" opened the record to the anonymous reader: ${anon.status} ${short(anon.body)}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
 });
 
 console.log('\nPhase 4 — the owner decides, and the owner in person is unchanged');
@@ -229,7 +230,7 @@ await test('the owner in person grants a "*" consent on their own record, and it
     });
     assert(w.status === 201, `owner write ${w.status}: ${short(w.body)}`);
     const before = await json(`/v1/memory/${encodeURIComponent(ownerGhii)}/${encodeURIComponent(OWNER_KEY)}`);
-    assert(before.status !== 200, `readable before the consent: ${before.status}`);
+    expectRefusal(before, 404, 'NOT_FOUND');
 
     const r = await json('/v1/consent', {
         method: 'POST', headers: bearer(ownerToken),

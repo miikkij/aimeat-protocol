@@ -490,7 +490,7 @@ await test('9e. a refused batch leaves the first item\'s embedded file unscoped'
             ],
         }),
     });
-    assert(b.status >= 400 && b.status < 500, `the batch must be refused: ${b.status} ${JSON.stringify(b.body.error)}`);
+    assert(b.status === 422 && b.body?.error?.code === 'SCHEMA_VALIDATION_FAILED', `the batch must be refused: ${b.status} ${JSON.stringify(b.body.error)}`);
 
     const after = await fetch(`${BASE}/v1/storage/${key}`, { method: 'HEAD', headers: { Authorization: `Bearer ${imgAgentToken}` } });
     assert(after.headers.get('x-aimeat-visibility') === 'private',
@@ -1081,7 +1081,7 @@ await test('45. POST /workspace/drafts writes through the same function, and the
     const bad = await restAs(A.agentToken, `/v1/organisms/${orgId}/workspace/drafts`, {
         method: 'POST', body: JSON.stringify({ ws: WS, space: 'note', id: 'rest-bad', value: { body: 'no title' } }),
     });
-    assert(bad.status >= 400 && bad.status < 500, `a schema-invalid draft answered ${bad.status}`);
+    assert(bad.status === 422 && bad.body?.error?.code === 'SCHEMA_VALIDATION_FAILED', `a schema-invalid draft answered ${bad.status}`);
 });
 
 await test('46. both routes → 403 for another owner\'s organism, 401 without a credential, 400 without ws', async () => {

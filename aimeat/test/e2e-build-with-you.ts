@@ -53,7 +53,7 @@ function assert(cond: boolean, msg: string) {
 async function json(path: string, opts: RequestInit = {}): Promise<{ status: number; body: any; text: string }> {
     const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
     const text = await res.text();
-    let body: any = null;
+    let body: any;
     try { body = JSON.parse(text); } catch { body = { _raw: text }; }
     return { status: res.status, body, text };
 }
@@ -142,7 +142,8 @@ try {
     });
 
     await test('a request without readyWhen is refused, naming the field', async () => {
-        const { readyWhen: _r, ...partial } = spec;
+        const partial: Record<string, unknown> = { ...spec };
+        delete partial.readyWhen;
         const post = await json('/v1/build-with-you/request', bearer(customerToken, { method: 'POST', body: JSON.stringify(partial) }));
         assert(post.status === 400 && post.body.error?.code === 'VALIDATION_ERROR' && post.text.includes('readyWhen'), `post ${post.status} ${post.text}`);
     });
@@ -403,7 +404,7 @@ try {
         const setup = await json('/v1/admin/setup/auth', admin({ method: 'POST', body: '{}' }));
         assert(setup.status === 429, `setup sign-in with the right password: ${setup.status} ${setup.text.slice(0, 300)}`);
         const byJwt = await json('/v1/admin/seed-examples', bearer(operatorToken, { method: 'POST' }));
-        assert(byJwt.body.error?.code !== 'UNAUTHORIZED' && byJwt.status !== 429, `the operator's JWT is not counted: ${byJwt.status} ${byJwt.text.slice(0, 300)}`);
+        assert(byJwt.status === 200 && Array.isArray(byJwt.body.data?.unchanged), `the operator's JWT is not counted: ${byJwt.status} ${byJwt.text.slice(0, 300)}`);
     });
 } finally {
     await setQueue('').catch(() => undefined);

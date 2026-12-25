@@ -183,12 +183,34 @@ const DOORS: Door[] = [
     { what: 'read where the person is signed in', method: 'GET', path: '/v1/auth/sessions' },
     { what: 'sign the person out of one device', method: 'DELETE', path: '/v1/auth/sessions/no-such-session' },
     { what: 'sign the person out of every other device', method: 'DELETE', path: '/v1/auth/sessions/others' },
-    { what: 'sign the person out of every device', method: 'DELETE', path: '/v1/auth/sessions' },
     // The read half of the CORS pair whose write is above. Audit H-7 closed the write and left this,
     // and this is the reconnaissance for the same attack: which web origins already hold
     // credentialed access to the account.
     { what: 'read which web origins may read the account', method: 'GET', path: '/v1/ghii/cors' },
+    // Last: it ends the session the owner's own pass over this table uses.
+    { what: 'sign the person out of every device', method: 'DELETE', path: '/v1/auth/sessions' },
 ];
+/** What each handler answers the account holder past the gate, where that is not 200: the code is
+ *  wrong, no factor is set up, the wallet and bank rails are off on the test node, or the thing the
+ *  door names does not exist. */
+const OWNER_ANSWERS: Record<string, [status: number, code: string]> = {
+    'confirm the recovery address': [400, 'INVALID_CODE'],
+    'activate a second factor': [401, 'INVALID_TOTP'],
+    'remove the second factor': [400, 'TOTP_NOT_ENABLED'],
+    'replace the backup codes': [400, 'TOTP_NOT_ENABLED'],
+    'stamp a wallet identity onto the person': [503, 'FEATURE_DISABLED'],
+    'stamp a bank identity onto the person': [503, 'FEATURE_DISABLED'],
+    'save a finished identity check to the person': [404, 'IDENTITY_CHECK_NOT_FOUND'],
+    'open a wallet verification bound to the person': [503, 'FEATURE_DISABLED'],
+    'open a bank-ID verification bound to the person': [503, 'FEATURE_DISABLED'],
+    'sign the person out of one device': [404, 'NOT_FOUND'],
+};
+/** The same for the owner's PAT: the password was changed before it runs, and a PAT has no sign-in to keep. */
+const PAT_ANSWERS: Record<string, [status: number, code: string]> = {
+    ...OWNER_ANSWERS,
+    'set the password': [401, 'WRONG_PASSWORD'],
+    'sign the person out of every other device': [400, 'NO_SESSION'],
+};
 /** The two destructive doors: refused in Phase 1 with the rest, passed at the end of Phase 4. */
 const DESTRUCTIVE: Door[] = [
     { what: 'delete the identity record', method: 'DELETE', path: '/v1/ghii' },
@@ -342,12 +364,9 @@ async function main() {
     for (const door of DOORS) {
         await test(`the owner can reach "${door.what}"`, async () => {
             const r = await call(door, ownerAToken);
-            // What each door answers depends on the account's state and the node's feature flags —
-            // a 400 for a wrong TOTP code and a 503 for a disabled wallet integration are both the
-            // handler running. The gate is what is under test, so the assertion is that the request
-            // got past it. A 5xx is a broken handler, not a gate that opened, so it fails as well.
-            assert(r.status !== 403, `${door.method} ${door.path}: owner was refused with ${JSON.stringify(r.body)}`);
-            assert(r.status < 500 || r.status === 503, `${door.method} ${door.path}: the handler failed with ${r.status} ${JSON.stringify(r.body?.error)}`);
+            // Past the gate, each door gives its handler's own answer (OWNER_ANSWERS).
+            const [status, code] = OWNER_ANSWERS[door.what] ?? [200];
+            expectAnswer(r, status, `${door.method} ${door.path}`, code);
         });
     }
 
@@ -488,8 +507,8 @@ async function main() {
     for (const door of DOORS) {
         await test(`an owner PAT can ${door.what}`, async () => {
             const r = await call(door, ownerPatToken);
-            assert(r.status !== 403, `${door.method} ${door.path}: the owner's own token was refused with ${JSON.stringify(r.body)}`);
-            assert(r.status < 500 || r.status === 503, `${door.method} ${door.path}: the handler failed with ${r.status} ${JSON.stringify(r.body?.error)}`);
+            const [status, code] = PAT_ANSWERS[door.what] ?? [200];
+            expectAnswer(r, status, `${door.method} ${door.path}`, code);
         });
     }
 

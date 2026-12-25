@@ -1307,7 +1307,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
         assert(done.state === 'done', `state ${done.state}: ${JSON.stringify(done.error)}`);
         assert(done.result_visibility === 'private', `the job says what was stored: ${done.result_visibility}`);
         const anon = await anonRead(gated.gaii, 'aijob.gate.rest');
-        assert(anon.status !== 200, `anyone reads the answer: ${anon.status} ${JSON.stringify(anon.body?.data?.visibility)}`);
+        assert(anon.status === 404 && anon.body?.error?.code === 'NOT_FOUND', `anyone reads the answer: ${anon.status} ${JSON.stringify(anon.body?.data?.visibility)}`);
         const own = await readMemory(gatedAsOwner, 'aijob.gate.rest');
         assert(own.status === 200 && own.body.data.visibility === 'private' && own.body.data.value === STUB_CONTENT,
             `the agent's own read: ${own.status} ${own.body?.data?.visibility}`);
@@ -1325,7 +1325,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
         assert(done.state === 'done', `state ${done.state}: ${JSON.stringify(done.error)}`);
         assert(done.result_visibility === 'private', `the job says what was stored: ${done.result_visibility}`);
         const anon = await anonRead(e.gaii, 'aijob.gate.mcp');
-        assert(anon.status !== 200, `anyone reads the answer: ${anon.status} ${JSON.stringify(anon.body?.data?.visibility)}`);
+        assert(anon.status === 404 && anon.body?.error?.code === 'NOT_FOUND', `anyone reads the answer: ${anon.status} ${JSON.stringify(anon.body?.data?.visibility)}`);
         const own = await readMemory(e, 'aijob.gate.mcp');
         assert(own.status === 200 && own.body.data.visibility === 'private', `the owner's read: ${own.status} ${own.body?.data?.visibility}`);
         assert(done.result_version === own.body.data.version, `result_version ${done.result_version} names the stored version ${own.body.data.version}`);
@@ -1355,7 +1355,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
         assert(typeof v.storage_key === 'string' && v.mime_type === 'image/png' && typeof v.model === 'string', `the record's fields: ${JSON.stringify(v)}`);
         assert(typeof v.url === 'string' && v.url.startsWith('/v1/pub/'), `the url is the address the approval opens: ${v.url}`);
         const before = await anonPicture(v.url);
-        assert(before.status !== 200, `anyone reads the picture before the owner approved: ${before.status}`);
+        assert(before.status === 404 && (await before.json() as any).error?.code === 'NOT_FOUND', `anyone reads the picture before the owner approved: ${before.status}`);
         const own = await fetch(`${BASE}/v1/storage/${v.storage_key}`, { headers: auth(c.token) });
         assert(own.status === 200 && Buffer.from(await own.arrayBuffer()).equals(PNG), `the owner reads the private picture: ${own.status}`);
         const fileReq = await fileRequestFor(v.storage_key);
@@ -1494,7 +1494,7 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
         await sleep(300);
         assert(completionsSeen === seenBefore, 'the provider was called for a refused job');
         const stored = await readMemory(b, key);
-        assert(stored.status !== 200, `the non-member's copy exists: ${stored.status}`);
+        assert(stored.status === 403 && stored.body?.error?.code === 'ACCESS_DENIED', `the non-member's copy exists: ${stored.status}`);
     });
 
     await test('20b. Control: the organism\'s creator lands a job\'s answer at a shared organism key', async () => {

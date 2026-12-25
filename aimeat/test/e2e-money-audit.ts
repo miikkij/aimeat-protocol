@@ -584,7 +584,7 @@ await test('APP GRANT · an app the consumer connected cannot spend a contract i
     const r = await json(`/v1/ext/${EXT}/solo`, { method: 'POST', headers: auth(appToken), body: JSON.stringify({ q: 'hi' }) });
     const after = await contract(consumer.token, cExt, 'solo');
     const moved = cb - await balance(consumer.token);
-    assert(r.status !== 200 || moved === 0,
+    assert(r.status === 403 && r.body?.error?.code === 'SCOPE_DENIED' && moved === 0,
         `an app holding only memory:read reached a priced capability and spent ${moved} morsels of its owner's `
         + `contract (meter ${before.budget.calls} → ${after.budget.calls}). A grant confers scopes, not a call-right.`);
     assert(after.budget.calls === before.budget.calls,
@@ -633,7 +633,7 @@ await test('APP GRANT · without the money permission, a FREE action still answe
 
     // The other half stays true: the PRICED action is still refused for exactly this app.
     const priced = await json(`/v1/ext/${EXT}/solo`, { method: 'POST', headers: auth(appToken), body: JSON.stringify({ q: 'hi' }) });
-    assert(priced.status !== 200,
+    assert(priced.status === 403 && priced.body?.error?.code === 'SCOPE_DENIED',
         `the same app must still be refused the priced capability: ${priced.status} ${JSON.stringify(priced.body?.data ?? priced.body?.error)}`);
 });
 
@@ -752,7 +752,7 @@ await test('REFUND · a script that throws after payment restores both the walle
     const cb = await balance(consumer.token), pb = await balance(provider.token);
     const before = await contract(consumer.token, cExt, 'throws');
     const r = await rawInvoke(consumer.token, 'boom');
-    assert(r.status >= 400, `a throwing script must not report success, got ${r.status}`);
+    assert(r.status === 500 && r.body?.error?.code === 'EXTENSION_ERROR', `a throwing script must not report success, got ${r.status}`);
     const after = await contract(consumer.token, cExt, 'throws');
     assert(await balance(consumer.token) === cb, `consumer refunded in full (moved ${cb - await balance(consumer.token)})`);
     assert(await balance(provider.token) === pb, 'the provider keeps nothing for undelivered work');
@@ -864,7 +864,6 @@ await test('PROJECTION · reconciling twice changes nothing — the source is th
 // charging them is not an approval, and neither is approving someone whose next call gets a 402.
 
 let member: Awaited<ReturnType<typeof setupOwner>>;
-let memberAgent: Awaited<ReturnType<typeof setupAgent>>;
 
 /** The grant the provider is carrying for a consumer, as the provider's own view reports it. */
 async function grantRow(consumerGaii: string, action = 'solo') {
@@ -876,7 +875,7 @@ async function grantRow(consumerGaii: string, action = 'solo') {
 // member is served and pays the pacing; the grant is what makes the provider carry it.
 await test('GRANT · before any approval, an uncontracted member pays the pacing — this is the state being fixed', async () => {
     member = await setupOwner('mem');
-    memberAgent = await setupAgent(member, 'mbot');
+    await setupAgent(member, 'mbot');
     const mb = await balance(member.token);
     const r = await rawInvoke(member.token, 'solo');
     assert(r.status === 200, `a free paced product serves an approved-nowhere caller, got ${r.status}`);

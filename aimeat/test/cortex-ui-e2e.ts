@@ -21,6 +21,7 @@
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { expectRefusal } from './helpers/harness.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -28,15 +29,10 @@ const CORTEX_DIR = join(__dirname, '..', 'public', 'cortex-bundled');
 
 let passed = 0, failed = 0;
 let ownerToken = '';
-let ownerGaii = '';
 
 async function test(name: string, fn: () => Promise<void>) {
   try { await fn(); passed++; console.log(`  ✅ ${name}`); }
   catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-
-function assert(cond: unknown, msg: string): asserts cond {
-  if (!cond) throw new Error(msg);
 }
 
 async function json(path: string, opts?: RequestInit) {
@@ -66,7 +62,6 @@ await test('Register owner', async () => {
     body: JSON.stringify({ username: OWNER_NAME, display_name: 'UI Test Owner', password: OWNER_PASS }),
   });
   if (r.status !== 201) throw new Error(`Expected 201, got ${r.status}: ${JSON.stringify(r.body)}`);
-  ownerGaii = r.body.data?.ghii?.ghii || r.body.data?.gaii;
 });
 
 await test('Login owner', async () => {
@@ -246,8 +241,7 @@ await test('A second owner cannot deactivate or delete a shared pack', async () 
   // answered. A status-only check would keep passing if the guard were removed.
   const layoutBefore = await servedLib('aimeat-ui-layout');
   const deact = await json('/v1/cortex/aimeat-ui-layout/deactivate', { method: 'POST', headers: asOther });
-  assert(deact.status === 403, `deactivate: expected 403, got ${deact.status}: ${JSON.stringify(deact.body)}`);
-  if (deact.body.error?.code !== 'FORBIDDEN') throw new Error(`deactivate: expected FORBIDDEN, got ${deact.body.error?.code}`);
+  expectRefusal(deact, 403, 'FORBIDDEN');
   if (!/not your extension/i.test(String(deact.body.error?.message))) {
     throw new Error(`deactivate: the refusal must be the ownership guard, got "${deact.body.error?.message}"`);
   }
@@ -256,8 +250,7 @@ await test('A second owner cannot deactivate or delete a shared pack', async () 
 
   const navBefore = await servedLib('aimeat-ui-nav');
   const del = await json('/v1/cortex/aimeat-ui-nav', { method: 'DELETE', headers: asOther });
-  assert(del.status === 403, `delete: expected 403, got ${del.status}: ${JSON.stringify(del.body)}`);
-  if (del.body.error?.code !== 'FORBIDDEN') throw new Error(`delete: expected FORBIDDEN, got ${del.body.error?.code}`);
+  expectRefusal(del, 403, 'FORBIDDEN');
   if (!/not your extension/i.test(String(del.body.error?.message))) {
     throw new Error(`delete: the refusal must be the ownership guard, got "${del.body.error?.message}"`);
   }
@@ -290,8 +283,7 @@ await test('...and a second owner cannot switch it back on either', async () => 
   const r = await json('/v1/cortex/aimeat-ui-dialogs/activate', {
     method: 'POST', headers: { Authorization: `Bearer ${otherToken}` },
   });
-  assert(r.status === 403, `activate: expected 403, got ${r.status}: ${JSON.stringify(r.body)}`);
-  if (r.body.error?.code !== 'FORBIDDEN') throw new Error(`activate: expected FORBIDDEN, got ${r.body.error?.code}`);
+  expectRefusal(r, 403, 'FORBIDDEN');
   if (!/not your extension/i.test(String(r.body.error?.message))) {
     throw new Error(`activate: the refusal must be the ownership guard, got "${r.body.error?.message}"`);
   }

@@ -291,7 +291,6 @@ await test('C3. Rung three: neither parser succeeds, so the body is kept verbati
     assert(i.category === 'utility', `the default category: ${i.category}`);
     assert(i.auth_type === 'none', `the default auth type: ${i.auth_type}`);
     assert(i.actions_count === 0, `and no actions: ${i.actions_count}`);
-    assert(body.status !== 400, 'the install is not refused: an unparseable msm is STORED, not rejected');
 });
 
 // ── Part D: the fetch arm, through the status route's hash comparison ─────────

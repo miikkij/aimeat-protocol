@@ -355,7 +355,7 @@ await test('10. Setup: an owner with a private file, and an agent of theirs hold
 
   // The baseline the whole finding rests on: this agent cannot read the file by asking for it.
   const direct = await json(`/v1/pub/${encodeURIComponent(reader.gaii)}/${SECRET_KEY.split('/').map(encodeURIComponent).join('/')}`, { headers: auth(agent.token) });
-  assert(direct.status !== 200, `the agent must not read the owner's private file directly, got ${direct.status}`);
+  assert(direct.status === 404 && direct.body?.error?.code === 'NOT_FOUND', `the agent must not read the owner's private file directly, got ${direct.status}`);
 });
 
 /** What the probe left behind, collected through an attended call on the same extension. */

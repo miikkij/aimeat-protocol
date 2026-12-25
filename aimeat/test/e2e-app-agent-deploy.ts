@@ -572,7 +572,7 @@ async function main() {
         assert(r.body.data.auto_approved !== true && r.body.data.status !== 'approved',
             `a sibling was taken over: ${JSON.stringify(r.body.data)}`);
         const p = await poll(r.body.data.device_code);
-        assert(p.status !== 200 && !p.body.access_token && !p.body.privateKey,
+        assert(p.status === 400 && p.body.error === 'authorization_pending' && !p.body.access_token && !p.body.privateKey,
             `the poll handed out the sibling's credential: ${JSON.stringify(p.body).slice(0, 240)}`);
         await assertSiblingUntouched('explicit scopes');
     });
@@ -586,7 +586,7 @@ async function main() {
         assert(r.body.data.auto_approved !== true && r.body.data.status !== 'approved',
             `silence took the sibling over: ${JSON.stringify(r.body.data)}`);
         const p = await poll(r.body.data.device_code);
-        assert(p.status !== 200 && !p.body.access_token && !p.body.privateKey,
+        assert(p.status === 400 && p.body.error === 'authorization_pending' && !p.body.access_token && !p.body.privateKey,
             `the poll handed out the sibling's credential: ${JSON.stringify(p.body).slice(0, 240)}`);
         await assertSiblingUntouched('no scopes named');
     });

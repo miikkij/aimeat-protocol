@@ -26,6 +26,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const MB = 1024 * 1024;
@@ -125,14 +126,14 @@ await test('gunzip: a 1 MB .xml.gz that inflates to 6 MB is read whole under the
 
 await test('The same guide on the extension without the limit is refused once inflated, naming 4 MB', async () => {
     const r = await invoke(EXT_PLAIN, { file: 'guide.xml.gz' });
-    assert(r.status !== 200, `expected a refusal, got 200: ${JSON.stringify(r.body).slice(0, 200)}`);
+    expectRefusal(r, 500, 'EXTENSION_REFUSED');
     const text = JSON.stringify(r.body);
     assert(/RESPONSE_TOO_LARGE/.test(text) && /4 MB/.test(text) && /once inflated/.test(text), `refusal: ${text.slice(0, 400)}`);
 });
 
 await test('A gzip bomb is refused at the 8 MB ceiling however small it was on the wire', async () => {
     const r = await invoke(EXT_WIDE, { file: 'bomb.xml.gz' });
-    assert(r.status !== 200, `expected a refusal, got 200`);
+    expectRefusal(r, 500, 'EXTENSION_REFUSED');
     const text = JSON.stringify(r.body);
     assert(/RESPONSE_TOO_LARGE/.test(text) && /8 MB/.test(text) && /once inflated/.test(text), `refusal: ${text.slice(0, 400)}`);
 });

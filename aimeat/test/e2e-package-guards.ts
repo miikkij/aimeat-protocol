@@ -131,8 +131,10 @@ await test('Owner A (the first, so the operator), owner B, and an agent of B wit
     aToken = await newOwner(A);
     bToken = await newOwner(B);
     bAgentToken = await newAgent(bToken, B, `guardbot${stamp}`, ['app:write', 'memory:read', 'memory:write']);
-    const me = await json('/v1/me', { headers: authed(aToken) });
-    assert(me.status !== 200 || JSON.stringify(me.body).includes('operator'), `A is the operator: ${JSON.stringify(me.body)}`);
+    const asA = await json('/v1/admin/config', { headers: authed(aToken) });
+    assert(asA.status === 200, `A is the operator: ${asA.status} ${JSON.stringify(asA.body.error)}`);
+    const asB = await json('/v1/admin/config', { headers: authed(bToken) });
+    assert(asB.status === 403, `B is not the operator: ${asB.status} ${JSON.stringify(asB.body.error)}`);
 });
 
 console.log('\nPhase 1 — Memory components');

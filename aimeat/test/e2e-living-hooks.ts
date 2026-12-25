@@ -418,9 +418,8 @@ await test('the operator stores a secret in the extension settings', async () =>
     // the database was not empty — usually two runners sharing test/.test-e2e.db in one worktree,
     // which is the same collision the runner reports as EBUSY when it wins the race instead.
     // Give the runner a database of its own: AIMEAT_DB_PATH=test/.test-e2e-<session>.db
-    assert(r.status !== 403, `PUT 403 ${JSON.stringify(r.body?.error)} — this owner is not the operator, `
+    assert(r.status === 200, `PUT ${r.status} ${JSON.stringify(r.body?.error)}. A 403 says this owner is not the operator, `
         + 'so the database this suite ran against was not empty. See the comment above.');
-    assert(r.status === 200, `PUT ${r.status}: ${JSON.stringify(r.body?.error)}`);
 });
 
 await test('a header naming the secret arrives at the receiver resolved', async () => {

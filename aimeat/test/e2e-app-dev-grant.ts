@@ -486,9 +486,8 @@ await test('a crafted owner segment cannot make somebody else\'s app read as you
         method: 'POST', headers: auth(stranger.token),
         body: JSON.stringify({ screenshot: png, screenshot_mime_type: 'image/png' }),
     });
-    assert(shot.status !== 200, `the crafted segment wrote a screenshot onto ${owner.name}'s app: ${JSON.stringify(shot.body?.data)}`);
-    assert(shot.status === 400 || shot.status === 403 || shot.status === 404,
-        `expected a refusal, got ${shot.status}: ${JSON.stringify(shot.body?.error)}`);
+    assert(shot.status === 404 && shot.body?.error?.code === 'NOT_FOUND',
+        `the crafted segment wrote a screenshot onto ${owner.name}'s app: ${shot.status} ${JSON.stringify(shot.body?.data ?? shot.body?.error)}`);
     const picture = await fetch(`${BASE}/v1/apps/${owner.name}/${APP}/screenshot`);
     assert(picture.status === 404, `the owner's app has a screenshot after both refusals: ${picture.status}`);
 
@@ -498,7 +497,7 @@ await test('a crafted owner segment cannot make somebody else\'s app read as you
         method: 'PUT', headers: auth(stranger.token),
         body: JSON.stringify({ content: html('taken') }),
     });
-    assert(draft.status !== 200 && draft.status !== 201,
+    assert(draft.status === 400 && draft.body?.error?.code === 'INVALID_INPUT',
         `the crafted segment wrote a draft onto ${owner.name}'s app: ${draft.status}`);
     const ownerDraft = await json(`/v1/apps/${owner.name}/${APP}/draft`, { headers: auth(owner.token) });
     const ownerText = Buffer.from(String(ownerDraft.body.data?.content ?? ''), 'base64').toString('utf8');

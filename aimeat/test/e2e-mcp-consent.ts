@@ -53,6 +53,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -423,9 +424,9 @@ await test('6c. an agent\'s wildcard consent does not open the OWNER\'s private 
     assert(!/PUBLISH/.test(text), `the gate is off on this node, so the grant itself should go through: ${text}`);
 
     const anon = await json(url);
-    assert(anon.status !== 200, `an agent's consent opened the owner's private record to anyone: ${anon.status} ${JSON.stringify(anon.body?.data?.value)}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
     const cross = await json(url, { headers: { Authorization: `Bearer ${strangerToken}` } });
-    assert(cross.status !== 200, `an agent's consent opened the owner's private record to another account: ${cross.status} ${JSON.stringify(cross.body?.data?.value)}`);
+    expectRefusal(cross, 404, 'NOT_FOUND');
 
     // The owner still reads their own record, and still sees the agent's consent on their list.
     const mine = await json(url, { headers: { Authorization: `Bearer ${ownerToken}` } });

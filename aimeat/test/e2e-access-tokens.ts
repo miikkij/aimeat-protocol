@@ -407,8 +407,7 @@ async function main() {
     const del = await api(`/v1/access/tokens/${c.data.data.id}`, { method: 'DELETE', bearer: jwtB });
     assert(del.status === 200, `revoke: ${del.status}`);
     const r = await api('/v1/auth/refresh', { bearer: x.data.data.access_token });
-    assert(r.status !== 200, `SECURITY: a revoked PAT's JWT was renewed: ${r.status}`);
-    assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.data?.error)}`);
+    assert(r.status === 403 && r.data?.error?.code === 'FORBIDDEN', `SECURITY: a revoked PAT's JWT was not refused: ${r.status} ${JSON.stringify(r.data?.error)}`);
   });
 
   // An owner session renews with its refresh cookie only (QA audit S1-01): a Bearer refresh of an

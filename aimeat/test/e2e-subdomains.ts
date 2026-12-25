@@ -82,7 +82,6 @@ let opPrivKey = '';
 const opName = `testsubop${Date.now()}`;
 
 let nonOpToken = '';
-let nonOpPrivKey = '';
 const nonOpName = `testsubuser${Date.now()}`;
 
 const APP_FILENAME = 'sub-e2e-app.html';
@@ -112,8 +111,7 @@ await test('Get operator token', async () => {
 });
 
 await test('Register non-operator owner', async () => {
-    const owner = await registerOwner(BASE, nonOpName);
-    nonOpPrivKey = owner.privateKey;
+    await registerOwner(BASE, nonOpName);
 });
 
 await test('Get non-operator token', async () => {
@@ -415,7 +413,7 @@ await test('Redirect mapping → 301 with Location', async () => {
 // header alone (secaudit2026oct22, subdomain-label-from-client-headers).
 await test('X-Subdomain on the apex Host is ignored: no redirect site answers the apex', async () => {
     const onApex = await onSub('/', REDIR_SUB, { Accept: 'application/json' }, REDIR_SUB, `${APEX}:${PORT}`);
-    assert(onApex.status !== 301, `the apex must not answer with the redirect site, got ${onApex.status} ${onApex.headers.get('location')}`);
+    assert(onApex.status === 200, `the apex must not answer with the redirect site, got ${onApex.status} ${onApex.headers.get('location')}`);
     assert(onApex.headers.get('location') !== 'https://example.com/landing', 'no redirect to the site target');
 });
 
@@ -426,7 +424,7 @@ await test('X-Subdomain naming another site than the Host is ignored; the Host l
 
 await test('X-Forwarded-Host does not choose the site', async () => {
     const r = await onSub('/', REDIR_SUB, { Accept: 'application/json', 'X-Forwarded-Host': `${REDIR_SUB}.${APEX}` }, null, `${APEX}:${PORT}`);
-    assert(r.status !== 301, `X-Forwarded-Host must not choose the redirect site, got ${r.status}`);
+    assert(r.status === 200, `X-Forwarded-Host must not choose the redirect site, got ${r.status}`);
 });
 
 await test('PATCH unknown subdomain → 404', async () => {

@@ -840,7 +840,7 @@ async function run(): Promise<void> {
         });
         assert(again.status === 410 && again.body.error?.code === 'INVITE_USED', `a second accept is refused: ${again.status} ${short(again.body)}`);
         const second = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: `edrgv${STAMP}`, password: 'Registered-Door-9x' }) });
-        assert(second.status !== 200, `the refused second accept made no account: ${second.status}`);
+        assert(second.status === 401 && second.body?.error?.code === 'AUTH_REQUIRED', `the refused second accept made no account: ${second.status}`);
     });
 
     await test('a contact invitation names the inviter and carries their message', async () => {

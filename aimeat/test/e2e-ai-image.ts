@@ -130,9 +130,7 @@ await test('Setting an image model moves the refusal on to the missing key', asy
     // With a model but no key, the next gate in the same order is the key. Reaching it proves the
     // model gate passed rather than that nothing happened.
     const { status, body } = await generate({ prompt: 'a red bicycle' });
-    assert(status !== 400 || body.error?.code !== 'NO_IMAGE_MODEL', 'the model gate no longer refuses');
-    assert(['NO_API_KEY', 'INVALID_API_KEY', 'PROVIDER_ERROR', 'QUOTA_EXHAUSTED'].includes(body.error?.code),
-        `a later gate answers, got ${status} ${body.error?.code}`);
+    assert(status === 400 && body.error?.code === 'NO_API_KEY', `the key gate answers, got ${status} ${body.error?.code}`);
 });
 
 await test('Clearing the image model puts the refusal back', async () => {

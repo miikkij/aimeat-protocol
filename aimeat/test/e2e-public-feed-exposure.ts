@@ -46,6 +46,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -307,7 +308,7 @@ await test('the owner writes a public record under the agent and bins it', async
     const d = await json(`/v1/memory/${encodeURIComponent(BIN_KEY)}?owner_scope=true`, { method: 'DELETE', headers: bearer(ownerToken) });
     assert(d.status === 200, `delete ${d.status}: ${short(d.body)}`);
     const after = await anonRead();
-    assert(after.status !== 200, `the binned record is still readable: ${after.status} ${short(after.body)}`);
+    expectRefusal(after, 404, 'NOT_FOUND');
 });
 
 await test('the agent\'s restore is refused, and the record stays unreadable', async () => {
@@ -315,7 +316,7 @@ await test('the agent\'s restore is refused, and the record stays unreadable', a
     assert(r.status === 403, `expected 403, got ${r.status}: ${short(r.body)}`);
     assert(r.body.error?.code === 'PUBLISH_NOT_ALLOWED', `code: ${short(r.body.error)}`);
     const anon = await anonRead();
-    assert(anon.status !== 200, `the refused restore made the record public again: ${anon.status} ${short(anon.body)}`);
+    expectRefusal(anon, 404, 'NOT_FOUND');
 });
 
 await test('the owner in person puts it back, and it is public again', async () => {

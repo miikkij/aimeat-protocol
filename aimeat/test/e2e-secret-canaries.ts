@@ -191,7 +191,7 @@ async function main() {
         };
         const put = await json(`/v1/workflows/${wf}`, { method: 'PUT', headers: auth(owner.token), body: JSON.stringify(def) });
         const text = JSON.stringify(put.body);
-        assert(put.status >= 400 && put.status < 500, `the save must be refused, got ${put.status}`);
+        assert(put.status === 400 && put.body.error?.code === 'WORKFLOW_INVALID', `the save must be refused, got ${put.status}`);
         assert(text.includes('openrouter.apikey') && /reads to decide what it does/.test(text),
             `refused for the credential key, not for something else: ${text.slice(0, 400)}`);
         const read = await json(`/v1/workflows/${wf}`, { headers: auth(owner.token) });

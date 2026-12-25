@@ -28,6 +28,7 @@
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, mcpRpc } from './helpers/mcp-session.js';
 import { sameJson } from './helpers/same-json.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const stamp = Date.now().toString(36);
@@ -234,7 +235,7 @@ await test('fixture: an owner publishes a skill at members and one at public; RE
         assert(r.status === 201 || r.status === 200, `publish ${name}: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data).slice(0, 200)}`);
     }
     const hidden = await json(`/v1/skills/${membersSkill}?scope=user&owner=${ownerA}`, as(anonToken));
-    assert(hidden.status !== 200, `minted token REST get of a members skill: ${hidden.status}`);
+    expectRefusal(hidden, 403, 'FORBIDDEN');
     const shown = await json(`/v1/skills/${publicSkill}?scope=user&owner=${ownerA}`, as(anonToken));
     assert(shown.status === 200, `minted token REST get of a public skill: ${shown.status} ${JSON.stringify(shown.body?.error)}`);
     const anonLib = await json('/v1/skills', as(anonToken));

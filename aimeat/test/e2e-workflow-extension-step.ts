@@ -332,7 +332,7 @@ await test('6b. The host bridge refuses an absent argument instead of writing a 
   // is the tripwire doing its job rather than a regression. Green again because the SOURCE was broken
   // and is fixed (testing rule: which of three a green test was).
   const r = await json(`/v1/ext/${EXT}/sloppy`, { method: 'POST', headers: auth(owner.token), body: '{}' });
-  assert(r.status >= 400, `the action should fail, got ${r.status} ${JSON.stringify(r.body)}`);
+  assert(r.status === 500 && r.body?.error?.code === 'EXTENSION_ERROR', `the action should fail, got ${r.status} ${JSON.stringify(r.body)}`);
   const msg = String(r.body?.error?.message ?? '');
   assert(/ctx\.files\.write: argument 1 is undefined/.test(msg), `the refusal should name the call and the argument, got: ${msg}`);
   // And nothing was written under the key the old bridge would have invented.

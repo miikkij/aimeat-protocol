@@ -24,6 +24,7 @@
  */
 
 import { registerOwner } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const owner = `dtg${Date.now() % 100000}`;
@@ -126,7 +127,7 @@ await test('An approval with NO owner token is refused', async () => {
         method: 'POST',
         body: JSON.stringify({ user_code: userCode, action: 'approve', scopes: ['*'] }),
     });
-    assert(r.status >= 400 && r.status < 500, `approval with no owner token: ${r.status} ${JSON.stringify(r.body)}`);
+    expectRefusal(r, 400, 'INVALID_INPUT');
 });
 
 await test('Owner approves via /v1/agents/verify', async () => {

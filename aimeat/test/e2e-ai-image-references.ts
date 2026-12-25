@@ -397,7 +397,7 @@ async function stopNode(child: ChildProcess): Promise<void> {
             assert(r.body.meta?.provenance?.record?.attestation?.contentHash, 'the picture still has its provenance record');
             assert(typeof d.usage?.cost_usd === 'number', `cost reported: ${JSON.stringify(d.usage)}`);
             const before = await anonPicture(d.url);
-            assert(before.status !== 200, `anyone reads the picture before the owner approved: ${before.status}`);
+            assert(before.status === 404 && (await before.json() as any).error?.code === 'NOT_FOUND', `anyone reads the picture before the owner approved: ${before.status}`);
             const signed = await anonPicture(d.download_url);
             assert(signed.status === 200 && await sameBytes(signed), `the signed download_url loads it now: ${signed.status}`);
             const ok = await approve(pr.request_id);

@@ -35,6 +35,7 @@ import {
 } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const PORT = process.env.E2E_AI_CATALOG_PORT ?? '28440';
 const BASE = `http://localhost:${PORT}`;
@@ -274,7 +275,7 @@ async function setupOwner(label: string): Promise<Owner> {
       // call at about $0.003 and let it through.
       assert((await rules({ poolOrder: 'priority', maxCostPerCallUsd: 0.005 })).status === 200, 'lower ceiling');
       const long = await complete(q, { prompt: 'word '.repeat(40_000) });
-      assert(long.status !== 200, `a long prompt over the ceiling is refused on both: ${long.status} ${JSON.stringify(long.body.data?.route ?? long.body.error)}`);
+      expectRefusal(long, 400, 'AI_CAPABILITY_UNAVAILABLE');
       const short = await complete(q, {});
       assert(short.status === 200 && short.body.data.route.answeredBy.provider === 'z-cheap', `a short one still goes: ${JSON.stringify(short.body.data?.route ?? short.body.error)}`);
     });

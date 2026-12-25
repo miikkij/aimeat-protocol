@@ -143,7 +143,7 @@ async function main() {
             // own gates are the single-use state and the round cookie: an unknown state connects nothing.
             const r = await browser('/v1/connections/callback?state=unknown&code=x');
             assert(!refusedByGate(r), `the gate refused the callback: ${r.status}`);
-            assert(r.status >= 400 && r.ct.includes('text/plain') && !r.body.includes(owner), `callback: ${r.status} ${r.ct} ${r.body.slice(0, 120)}`);
+            assert(r.status === 400 && r.ct.includes('text/plain') && r.body.startsWith('Could not finish connecting') && !r.body.includes(owner), `callback: ${r.status} ${r.ct} ${r.body.slice(0, 120)}`);
         });
 
         await test('an MCP server\'s sign-in redirect back reaches its callback, which answers for itself', async () => {

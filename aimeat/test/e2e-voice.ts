@@ -80,6 +80,7 @@ const peer = createServer(async (req, res) => {
     // A refusal by content, and a refusal of the request: neither is "try again shortly".
     if (said === 'moderate') { res.writeHead(403, { 'Content-Type': 'application/json' }); res.end('{"error":{"message":"Your input was flagged by moderation."}}'); return; }
     if (said === 'permanent') { res.writeHead(404, { 'Content-Type': 'application/json' }); res.end('{"error":{"message":"No endpoints found for this model."}}'); return; }
+    if (!input.stream) { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'Koko vastaus.' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 8, cost: 0.001 } })); return; }
     res.writeHead(200, { 'Content-Type': 'text/event-stream' });
     res.write('data: ' + JSON.stringify({ choices: [{ delta: { content: 'Ensimmäinen lause. ' } }] }) + '\n\n');
     await new Promise(r => setTimeout(r, 30));
@@ -290,7 +291,7 @@ try {
   });
   await test('A different owner cannot spend Alice\'s key or read her usage', async () => {
     const before = providerCalls; const result = await call('/v1/ai/stream', request, bob.token);
-    assert(result.status !== 200, result.text); assert(providerCalls === before, 'cross-owner provider call');
+    assert(result.status === 400 && result.data?.error?.code === 'NO_API_KEY', result.text); assert(providerCalls === before, 'cross-owner provider call');
     const usage = await call('/v1/ai/usage', undefined, bob.token, 'GET'); assert(!usage.text.includes(app), 'Alice usage leaked');
   });
   let appToken = '';
@@ -372,7 +373,7 @@ try {
       const allowed = await set({ app_allowlist: ['voice'] });
       assert(allowed.status === 200, allowed.text);
       const own = await complete({ prompt: 'hello', model: 'reply', app_id: 'voice' });
-      assert(own.status !== 402 && own.status !== 403 && providerCalls > before, `the app's own call was refused: ${own.status} ${own.text}`);
+      assert(own.status === 200 && own.data?.data?.content === 'Koko vastaus.' && providerCalls > before, `the app's own call was refused: ${own.status} ${own.text}`);
     } finally {
       await set({ app_quotas: {}, app_allowlist: null });
     }

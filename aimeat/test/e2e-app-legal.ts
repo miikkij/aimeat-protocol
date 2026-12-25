@@ -271,7 +271,7 @@ await test('Bounds: unknown kind, unknown format, http URL, empty, non-object', 
 await test('The page answers without the app\'s access code', async () => {
     assert((await patchA({ access_code: 'secret1234' })).status === 200, 'code set');
     const app = await fetch(`${BASE}${appPath}?mode=inline`, { redirect: 'manual' });
-    assert(app.status !== 200, `the app itself is gated: ${app.status}`);
+    assert(app.status === 403 && (await app.json() as any).error?.code === 'ACCESS_DENIED', `the app itself is gated: ${app.status}`);
     const p = await page('terms');
     assert(p.status === 200, `terms page open: ${p.status}`);
     assert((await patchA({ access_code: '' })).status === 200, 'code removed');

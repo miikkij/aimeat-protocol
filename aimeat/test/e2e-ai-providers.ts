@@ -54,6 +54,7 @@ import {
 import { ownerSignIn } from './helpers/owner-login.js';
 import { removedOn } from './helpers/node-release.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
+import { expectRefusal } from './helpers/harness.js';
 
 // Its own port, outside the 40251-up range sessions claim; the stub takes an ephemeral one.
 const PORT = process.env.E2E_AI_PROVIDERS_PORT ?? '28439';
@@ -477,7 +478,7 @@ const toolText = (r: any) => String(r?.result?.content?.[0]?.text ?? '');
       const twoBefore = count('p-two');
       stub.queue('chat', providerStatus(403, '{"error":{"message":"Your input was flagged by the moderation system","code":403}}'), at('p-one'));
       const r = await complete(d, {});
-      assert(r.status >= 400, `refused: ${r.status}`);
+      expectRefusal(r, 422, 'CONTENT_REFUSED');
       assert(count('p-two') === twoBefore, 'the second provider was not asked');
       const h = (await json('/v1/ai/providers', { headers: auth(d.token) })).body.data.providers.find((p: any) => p.id === 'p-one');
       assert(h.health.text.status !== 'failing', `a content refusal says nothing about health: ${JSON.stringify(h.health)}`);

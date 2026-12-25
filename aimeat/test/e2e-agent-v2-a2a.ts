@@ -228,7 +228,7 @@ async function foreignRpc(
         body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
     });
     const text = await res.text();
-    let body: any = null;
+    let body: any;
     try { body = text ? JSON.parse(text) : null; } catch { body = { _raw: text }; }
     return { status: res.status, body, result: body?.result, error: body?.error };
 }
@@ -262,7 +262,7 @@ async function rpc(owner: string, agentName: string, token: string, method: stri
         body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
     });
     const text = await res.text();
-    let body: any = null;
+    let body: any;
     try { body = text ? JSON.parse(text) : null; } catch { body = { _raw: text }; }
     return { status: res.status, body, result: body?.result, error: body?.error };
 }
@@ -283,7 +283,6 @@ async function run(): Promise<void> {
     const outsider = await addAgent(b.owner, b.ownerToken, 'a2a-outsider');
 
     let taskId = '';
-    let contextId = '';
 
     // ── 1. Discovery ──────────────────────────────────────────────────────────
 
@@ -331,7 +330,6 @@ async function run(): Promise<void> {
         const task = r.result?.task;
         assert(typeof task?.id === 'string', `a Task with an id, got ${JSON.stringify(r.result).slice(0, 200)}`);
         taskId = task.id;
-        contextId = task.contextId;
         // Nobody has picked it up, which is the state A2A has and MCP does not.
         assert(task.status.state === 'TASK_STATE_SUBMITTED', `expected submitted, got ${task.status.state}`);
         assert(Array.isArray(task.history) && task.history.length === 1,
@@ -1018,10 +1016,10 @@ async function run(): Promise<void> {
         const gaii = `squatted#remote@remote-node-999`;
         const squatter = await makeStranger('squatted', { gaii, jwksHost: 'localhost' });
         const first = await foreignRpc(a.owner, worker.name, squatter, 'SendMessage', hello);
-        assert(first.status !== 401, `the first card is accepted, got ${first.status}/${first.body?.error?.code}`);
+        assert(first.status === 200 && typeof first.body?.result?.task?.id === 'string', `the first card is accepted, got ${first.status}/${first.body?.error?.code}`);
         const genuine = await makeStranger('squatted', { gaii });
         const r = await foreignRpc(a.owner, worker.name, genuine, 'SendMessage', { message: { ...hello.message, messageId: 'squat-2' } });
-        assert(r.status !== 401, `the agent whose key is published on its own host gets in, got ${r.status}/${r.body?.error?.code}`);
+        assert(r.status === 200 && typeof r.body?.result?.task?.id === 'string', `the agent whose key is published on its own host gets in, got ${r.status}/${r.body?.error?.code}`);
         // A coherent re-key on the same host is still a changed key.
         const twin = await rekeyed(genuine);
         const changed = await foreignRpc(a.owner, worker.name, twin, 'GetTask', { id: foreignTaskId });
@@ -1034,9 +1032,9 @@ async function run(): Promise<void> {
         const two = await makeStranger('long-two', { gaii: `${stem}two#remote@remote-node-999` });
         const hello = (id: string) => ({ message: { messageId: id, role: 'ROLE_USER', metadata: { offeringId }, parts: [{ text: 'hi' }] } });
         const r1 = await foreignRpc(a.owner, worker.name, one, 'SendMessage', hello('long-1'));
-        assert(r1.status !== 401, `the first long name gets in, got ${r1.status}/${r1.body?.error?.code}`);
+        assert(r1.status === 200 && typeof r1.body?.result?.task?.id === 'string', `the first long name gets in, got ${r1.status}/${r1.body?.error?.code}`);
         const r2 = await foreignRpc(a.owner, worker.name, two, 'SendMessage', hello('long-2'));
-        assert(r2.status !== 401, `a second long name with the same start is its own party, got ${r2.status}/${r2.body?.error?.code}`);
+        assert(r2.status === 200 && typeof r2.body?.result?.task?.id === 'string', `a second long name with the same start is its own party, got ${r2.status}/${r2.body?.error?.code}`);
     });
 
     // secaudit2026oct26, keyIsPublished:uncapped-body. The JWKS a card names is read under a ceiling.
@@ -1050,7 +1048,7 @@ async function run(): Promise<void> {
         const ok = await foreignRpc(a.owner, worker.name, small, 'SendMessage', {
             message: { messageId: 'small-1', role: 'ROLE_USER', metadata: { offeringId }, parts: [{ text: 'hi' }] },
         });
-        assert(ok.status !== 401, `an ordinary JWKS still verifies, got ${ok.status}/${ok.body?.error?.code}`);
+        assert(ok.status === 200 && typeof ok.body?.result?.task?.id === 'string', `an ordinary JWKS still verifies, got ${ok.status}/${ok.body?.error?.code}`);
     });
 
     // Same finding, second half: work a stranger opened over A2A settles only through its own x402

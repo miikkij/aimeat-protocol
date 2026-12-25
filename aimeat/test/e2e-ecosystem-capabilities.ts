@@ -492,7 +492,7 @@ async function phaseCrossOwner(): Promise<void> {
       assert(create.status === 201, `create ${create.status}: ${JSON.stringify(create.body.error)}`);
       const id = create.body.data.session.id;
       const done = await json(`/v1/commerce/checkout-sessions/${id}/complete`, { method: 'POST', headers: victimAuth, body: JSON.stringify({}) });
-      assert(done.status !== 200, `checkout completed: ${JSON.stringify(done.body.data?.session?.fulfillment)}`);
+      assert(done.status === 502 && done.body.error?.code === 'FULFILLMENT_FAILED', `checkout completed: ${done.status} ${JSON.stringify(done.body.error ?? done.body.data?.session?.fulfillment)}`);
       const back = await json(`/v1/commerce/checkout-sessions/${id}`, { headers: victimAuth });
       assert(back.body.data?.session?.status === 'open', `session ${back.body.data?.session?.status}`);
       assert(framesToV() === 0, `V's app received a frame from the checkout: ${JSON.stringify(vTunnel?.invokes)}`);

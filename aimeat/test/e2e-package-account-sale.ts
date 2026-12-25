@@ -29,6 +29,7 @@
  */
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 let passed = 0, failed = 0;
@@ -191,7 +192,7 @@ await test('5. FAILURE: while on sale the package cannot be made public (PACKAGE
 await test('6. FAILURE: a payment the invoice rail refuses leaves no purchase', async () => {
     const r = await checkout(B.token, group, 'io.aimeat.invoice');
     assert(r.open.status === 201, `open: ${show(r.open)}`);
-    assert(r.done.status >= 400, `completed on the invoice rail: ${show(r.done)}`);
+    expectRefusal(r.done, 422, 'INVOICE_NOT_ACCEPTED');
     const mine = await purchases(B.token);
     assert(!mine.some((p: any) => p.group_id === group && p.entitled), `entitled after a refused payment: ${JSON.stringify(mine)}`);
     const g = await json(`/v1/packages/${encodeURIComponent(group)}`, { headers: auth(B.token) });

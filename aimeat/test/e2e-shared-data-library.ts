@@ -206,7 +206,7 @@ await test('the operator\'s list is in the compliance report; an owner is refuse
     const owner = await call('/v1/admin/compliance/report', { token: A.token });
     assert(owner.status === 403, `an owner: ${show(owner)}`);
     const mine = await call('/v1/compliance/report/mine', { token: A.token });
-    assert(mine.status !== 200 || mine.body.data?.data_intermediation?.shared_data === undefined, 'the owner\'s slice carries no node-wide list');
+    assert(mine.status === 200 && mine.body.data?.data_intermediation?.shared_data === undefined, `the owner's slice carries no node-wide list: ${mine.status}`);
 });
 
 await test('a withdrawn package leaves every list', async () => {

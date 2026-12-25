@@ -504,7 +504,7 @@ async function main() {
                 assert(res.status === 200 && /javascript/.test(res.header('content-type') ?? ''), `${lib} on the app origin: ${res.status} ${res.header('content-type')}`);
             }
             const step = await hostRequest(BASE, '/v1/auth/providers', host, { headers: originHeaders });
-            assert(step.status !== 404, `a sign-in step on the app origin: ${step.status}`);
+            assert(step.status === 200 && JSON.parse(step.body).ok === true, `a sign-in step on the app origin: ${step.status}`);
             // FAILURE: content routes and the origin's own documents stay closed to a stranger there.
             for (const p of ['/v1/apps', `/v1/apps/${owner}/${filename}`, '/llms.txt', '/AGENTS.md']) {
                 const res = await hostRequest(BASE, p, host, { headers: originHeaders });
@@ -717,9 +717,9 @@ async function main() {
             assert(out.status === 200, `sign-out ${out.status}`);
 
             const after = await hostRequest(BASE, a.path, appHost, { headers: { ...appHeaders, Accept: 'text/html', Cookie: a.cookie } });
-            assert(after.status !== 200 && !after.body.includes(APP_TEXT), `the app after sign-out: ${after.status}`);
+            assert(after.status === 302 && (after.header('location') ?? '').includes('/v1/app-open?') && !after.body.includes(APP_TEXT), `the app after sign-out: ${after.status} ${after.header('location')}`);
             const pageAfter = await hostRequest(BASE, p.path, pageHost, { headers: { ...pageHeaders, Accept: 'text/html', Cookie: p.cookie } });
-            assert(pageAfter.status !== 200 && !pageAfter.body.includes('GATE WELCOME PAGE'), `the page after sign-out: ${pageAfter.status}`);
+            assert(pageAfter.status === 302 && (pageAfter.header('location') ?? '').includes('/v1/app-open?') && !pageAfter.body.includes('GATE WELCOME PAGE'), `the page after sign-out: ${pageAfter.status} ${pageAfter.header('location')}`);
             // Only that session's grants end: the owner's other sign-in, still signed in, keeps the app open.
             const open = await json(`/v1/apps/${owner}/${filename}/open`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: '{}' });
             const u = new URL(open.body.data.url);

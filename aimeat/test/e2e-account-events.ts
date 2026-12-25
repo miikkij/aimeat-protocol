@@ -66,7 +66,7 @@ await test('Setup: two owners', async () => {
 await test('GET /v1/account/events returns the record, not another route on the same path', async () => {
     const r = await json('/v1/account/events', { headers: authA() });
     assert(r.status === 200, `expected 200, got ${r.status} (${r.body?.error?.code ?? 'no code'})`);
-    assert(r.body?.error?.code !== 'MISSING_TICKET', 'the SSE stream answered: the path is shadowed');
+    assert(r.body?.ok === true && r.body.error === undefined, `another route answered, such as the SSE stream: ${JSON.stringify(r.body?.error)}`);
     assert(Array.isArray(r.body?.data?.events), 'data.events is not an array');
     assert(typeof r.body?.data?.count === 'number', 'data.count missing');
     assert(typeof r.body?.data?.window === 'number' && r.body.data.window > 0,

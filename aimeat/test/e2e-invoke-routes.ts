@@ -27,6 +27,7 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { expectRefusal } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -201,7 +202,7 @@ async function run() {
     await test('(d) another owner\'s agent gets the route\'s own refusal', async () => {
         const path = `/v1/agents/${encodeURIComponent(withWallet.name)}/telemetry`;
         const rest = await json(path, { headers: auth(stranger.token) });
-        assert(rest.status >= 400, `REST should refuse another owner's agent, got ${rest.status}`);
+        expectRefusal(rest, 403, 'ACCESS_DENIED');
         sameAnswer(rest, await invoke(stranger.token, TELEMETRY, { path: { name: withWallet.name } }), 'cross-owner');
         // And the agent's own owner reads it, so the refusal above is about who asked.
         const own = await invoke(a.token, TELEMETRY, { path: { name: withWallet.name } });

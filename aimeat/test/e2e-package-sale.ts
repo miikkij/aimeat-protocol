@@ -389,7 +389,7 @@ await test('Another buyer on S cannot buy for n1, which the first buyer holds; t
     const otherToken = await signUp(S, `buyer2${ts}`);
     const before = (await grantsOn(kit)).find(x => x.nodeId === n1.node_id);
     const { done } = await buy({ app: kit, input: { node: n1 } }, 'card-ok', 'EUR', otherToken);
-    assert(done.status !== 200 && /another buyer/.test(done.body.error?.message ?? '') && /refunded/i.test(done.body.error?.message ?? ''),
+    assert(done.status === 502 && done.body.error?.code === 'FULFILLMENT_FAILED' && /another buyer/.test(done.body.error.message) && /refunded/i.test(done.body.error.message),
         `refused: ${done.status} ${JSON.stringify(done.body)}`);
     const after = (await grantsOn(kit)).find(x => x.nodeId === n1.node_id);
     assert(sameJson(after, before), `n1's grant is unchanged: ${JSON.stringify(after)}`);

@@ -58,6 +58,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { markEmailVerified } from './helpers/verified-email.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(msg), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -424,7 +425,7 @@ await test('C2b. First-login credential: dash-free, validator-clean; old code di
     assert(typeof codeCred1!.email_sent === 'boolean', 'email_sent is reported');
     // The dash-carrying bootstrap code is now dead; the issued password is the durable login.
     const old = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: codeUser1, password: codeCode1 }) });
-    assert(old.status !== 200, `old code should no longer log in, got ${old.status}`);
+    expectRefusal(old, 401, 'AUTH_REQUIRED');
     const fresh = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: codeUser1, password: pw }) });
     assert(fresh.status === 200, `issued password logs in, got ${fresh.status}: ${JSON.stringify(fresh.body.error)}`);
     // Idempotent: a later login does NOT re-issue credentials.
@@ -489,7 +490,7 @@ await test('C4. A plain member cannot mint a key at all (403), and the refusal m
     const r = await json(`/v1/organisms/${orgId}/invitations/code`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({ email: `qm.${Date.now()}@example.com`, username: u, code: 'EXC80-ABCD-EFGH-JKLM' }) });
     assert(r.status === 403 && r.body.error?.code === 'ACCESS_DENIED', `a plain member minted a key: ${r.status} ${JSON.stringify(r.body?.error)}`);
     const lg = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: u, password: 'EXC80-ABCD-EFGH-JKLM' }) });
-    assert(lg.status !== 200, `the refused key made an account anyway: ${lg.status}`);
+    expectRefusal(lg, 401, 'AUTH_REQUIRED');
     // The owner mints with no quota.
     for (let i = 0; i < 4; i++) {
         const ou = `e2eq${i}${Date.now()}`;
@@ -526,7 +527,7 @@ await test('C5. Cancelling an un-activated key deletes the account', async () =>
     assert(cancel.status === 200 && cancel.body.data.status === 'cancelled', `cancel ${cancel.status}: ${JSON.stringify(cancel.body.error)}`);
     // The provisioned account is gone (login now fails).
     const lg = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: target.u, password: target.c }) });
-    assert(lg.status !== 200, `deleted account should not log in, got ${lg.status}`);
+    expectRefusal(lg, 401, 'AUTH_REQUIRED');
 });
 
 await test('C5b. A member cannot cancel a key somebody else minted', async () => {
@@ -665,7 +666,7 @@ await test('11. The bell notice of an invitation carries nothing a machine of th
     const t = tokenFrom(`${BASE}${noticeLink}`);
     const hijack = await json(`/v1/invitations/${t}/accept`, { method: 'POST', body: JSON.stringify({ username: hijackName, password: 'InvPass1234' }) });
     if (hijack.status === 200) hijackToken = hijack.body.data.token ?? '';
-    assert(hijack.status !== 200, `SECURITY: the bell notice's link made a new account and joined it: ${hijack.status} ${JSON.stringify(hijack.body.data ?? hijack.body.error)}`);
+    expectRefusal(hijack, 404, 'NOT_FOUND');
     const m = await json(`/v1/organisms/${orgId}/members`, { headers: auth(A.token) });
     assert(!(m.body.data.members || []).some((x: any) => x.ghii === hijackName), 'the new account is a member');
 });

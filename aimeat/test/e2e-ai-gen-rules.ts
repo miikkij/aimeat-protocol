@@ -34,6 +34,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { startFakeAiProvider, imageJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { GEN_RULES } from '../src/services/ai/gen-rules.js';
+import { expectRefusal } from './helpers/harness.js';
 
 // Its own port, in the band the suites keep to (scripts/check-suite-ports.ts).
 const PORT = process.env.E2E_AI_GEN_RULES_PORT ?? '29873';
@@ -269,7 +270,7 @@ async function stopNode(child: ChildProcess): Promise<void> {
 
     await test('12. A node setting that names no rule, or no level, is refused and changes nothing', async () => {
       const bad = await setNode('people-artistic=always');
-      assert(bad.status !== 200 || (bad.body.data.errors ?? []).length > 0, `refused: ${bad.status} ${JSON.stringify(bad.body?.data ?? bad.body?.error)}`);
+      expectRefusal(bad, 400, 'INVALID_INPUT');
       const g = await rules(bob.token);
       assert(g.body.data.rules.find((x: any) => x.id === RULE).node === 'required', 'still required');
       const reset = await setNode('');

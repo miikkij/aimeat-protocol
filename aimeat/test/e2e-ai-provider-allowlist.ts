@@ -209,18 +209,10 @@ async function main() {
             assert(w.status === 200 || w.status === 201, `storing the allowed row: ${w.status}`);
 
             const t = await json('/v1/ai/providers/custom/test', { method: 'POST', headers: auth(token), body: JSON.stringify({ capability: 'text' }) });
-            assert(t.body.error?.code !== 'PROVIDER_NOT_ALLOWED',
-                `provider test: an allowed host was refused by the allowlist: ${JSON.stringify(t.body.error)}`);
-            assert(t.status !== 403 && t.status !== 200, `provider test: an allowed host with nothing listening answered ${t.status}: ${JSON.stringify(t.body)}`);
+            assert(t.status === 502 && t.body.error?.code === 'PROVIDER_ERROR', `provider test: an allowed host with nothing listening answered ${t.status}: ${JSON.stringify(t.body)}`);
 
             const r = await json('/v1/openrouter/models', { headers: auth(token) });
-            if (legacyGone) {
-                assert(r.status === 410 && r.body.error?.code === 'GONE', `the model picker's legacy route: expected 410 GONE on 4.0.0, got ${r.status} ${JSON.stringify(r.body?.error)}`);
-                return;
-            }
-            assert(r.body.error?.code !== 'PROVIDER_NOT_ALLOWED',
-                `an allowed host was refused by the allowlist: ${JSON.stringify(r.body.error)}`);
-            assert(r.status !== 403, `an allowed host answered 403: ${JSON.stringify(r.body)}`);
+            assert(r.status === 410 && r.body.error?.code === 'GONE', `the model picker's legacy route: expected 410 GONE, got ${r.status} ${JSON.stringify(r.body?.error)}`);
         });
 
         console.log(`\n=== ${passed} passed, ${failed} failed ===\n`);

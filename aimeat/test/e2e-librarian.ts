@@ -42,6 +42,7 @@ async function json(path: string, opts: RequestInit = {}) {
     return { status: res.status, body };
 }
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 async function setupOwner(label: string) {
     const name = `librarian${label}${Date.now()}`;
     let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'Librarian', password: 'Librarian1234' }) });
@@ -251,8 +252,7 @@ async function connectAgent(ownerToken: string, ownerName: string, agentName: st
 await test('12. plan accepts an ai:use-scoped token (gate passes; fails later only on the missing AI key)', async () => {
     const scoped = await connectAgent(A.token, A.name, 'lib-scoped', ['ai:use']);
     const r = await json('/v1/librarian/plan', { method: 'POST', headers: auth(scoped.token), body: JSON.stringify({ text: 'a note about zub' }) });
-    assert(r.status !== 403, `ai:use token must pass the gate, got 403: ${JSON.stringify(r.body.error)}`);
-    assert(r.body?.error?.code === 'NO_OPENROUTER_KEY', `expected NO_OPENROUTER_KEY past the gate, got ${r.status} ${JSON.stringify(r.body.error)}`);
+    expectRefusal(r, 400, 'NO_OPENROUTER_KEY');
 });
 
 await test('13. plan rejects a token WITHOUT ai:use (403 FORBIDDEN)', async () => {

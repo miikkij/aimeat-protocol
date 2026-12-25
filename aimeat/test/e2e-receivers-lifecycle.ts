@@ -319,7 +319,7 @@ await test('Deactivation: while B is deactivated, B\'s party key and party token
     const tok = await call('/v1/parties/me', { token: partyToken });
     assert(tok.status === 403 && codeOf(tok) === 'ACCOUNT_DISABLED', `token: ${show(tok)}`);
     const mint = await call('/v1/parties/token', { body: { grant_type: 'client_credentials', client_id: `${B.name}/bparty`, client_secret: partyKey } });
-    assert(mint.status !== 200 && mint.body.access_token === undefined, `no new party token: ${show(mint)}`);
+    assert(mint.status === 400 && mint.body.error === 'unauthorized_client' && mint.body.access_token === undefined, `no new party token: ${show(mint)}`);
 });
 
 await test('Deactivation: after the operator reactivates B, the receiver writes again, the record is as it was, and the party reads again', async () => {

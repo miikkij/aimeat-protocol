@@ -167,19 +167,17 @@ await test('The buyer\'s agent can fork the paid app it now holds a licence for'
 // app the person had paid for. Found 2026-09-04 by check:identity-resolution.
 await test('The owner in person can DOWNLOAD the app they bought', async () => {
     const dl = await json(`/v1/apps/${sellerName}/${PAID}`, auth(buyerTok));
-    assert(dl.status !== 402, `the buyer's own purchase must open the paywall, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
-    assert(dl.status === 200, `download: ${dl.status} ${JSON.stringify(dl.body).slice(0, 200)}`);
+    assert(dl.status === 200 && dl.body._raw === '<h1>licensed</h1>', `the buyer's own purchase must open the paywall, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
 });
 
 await test('The buyer\'s AGENT can download the app its owner bought', async () => {
     const dl = await json(`/v1/apps/${sellerName}/${PAID}`, auth(buyerAgent.token));
-    assert(dl.status !== 402, `the owner's licence must open the paywall for their agent, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
-    assert(dl.status === 200, `agent download: ${dl.status} ${JSON.stringify(dl.body).slice(0, 200)}`);
+    assert(dl.status === 200 && dl.body._raw === '<h1>licensed</h1>', `the owner's licence must open the paywall for their agent, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
 });
 
 await test('The SELLER can download their own paid app without buying it', async () => {
     const dl = await json(`/v1/apps/${sellerName}/${PAID}`, auth(sellerTok));
-    assert(dl.status !== 402, `the seller must not be paywalled out of their own app, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
+    assert(dl.status === 200 && dl.body._raw === '<h1>licensed</h1>', `the seller must not be paywalled out of their own app, got ${dl.status}: ${JSON.stringify(dl.body).slice(0, 200)}`);
 });
 
 await test('Someone who has NOT bought it is still refused (402)', async () => {

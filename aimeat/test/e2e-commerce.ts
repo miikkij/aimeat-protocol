@@ -215,11 +215,11 @@ await test('4b. The checkout session record is the node\'s own: the buyer cannot
         method: 'POST', headers: auth(buyer.token),
         body: JSON.stringify({ key, value: { id: sessionId, status: 'open', items: [] }, visibility: 'owner' }),
     });
-    assert(post.status >= 400 && post.body.error?.code === 'RESERVED_KEY', `POST: ${post.status} ${post.body.error?.code}`);
+    assert(post.status === 403 && post.body?.error?.code === 'RESERVED_KEY', `POST: ${post.status} ${post.body.error?.code}`);
     const put = await json(`/v1/memory/${encodeURIComponent(key)}`, {
         method: 'PUT', headers: auth(buyer.token), body: JSON.stringify({ value: { id: sessionId, items: [] }, version: 1 }),
     });
-    assert(put.status >= 400, `PUT: ${put.status} ${put.body.error?.code}`);
+    assert(put.status === 403 && put.body?.error?.code === 'RESERVED_KEY', `PUT: ${put.status} ${put.body.error?.code}`);
     // The buyer in person removes an UNFINISHED session since 2026-11-28 (secaudit2026nov26); test 10b in
     // e2e-commerce-session-removal.ts proves it and the refusal for a completed one. Completed in test 5.
     const still = await json(`/v1/commerce/checkout-sessions/${sessionId}`, { headers: auth(buyer.token) });

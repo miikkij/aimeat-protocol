@@ -47,6 +47,7 @@ async function json(path: string, opts: RequestInit = {}) {
 
 import { ownerSignIn } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
+import { expectRefusal } from './helpers/harness.js';
 async function setupOwner(label: string) {
     const name = `iamext${label}${Date.now()}`;
     let reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: 'IAM Ext', password: 'IamExt1234' }) });
@@ -277,7 +278,7 @@ await test('9. the roster is NOT readable without a token, the capability vocabu
 
     for (const key of ['iam.assignments', 'iam.config']) {
         const r = await anon(key);
-        assert(r.status !== 200, `${key} must not be world-readable, got ${r.status}: ${JSON.stringify(r.body.data)}`);
+        expectRefusal(r, 404, 'NOT_FOUND');
     }
     const roles = await anon('iam.roles');
     assert(roles.status === 200, `iam.roles stays public (no personal data): ${roles.status}`);

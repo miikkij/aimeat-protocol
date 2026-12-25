@@ -922,7 +922,7 @@ await test('45. POST /v1/agents/connect is gone: 404, no private key, and no age
     assert(r.status === 404, `removed connect answered ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`);
     // INVALID_KEY is the removed handler's own answer to an unknown key, so a 404 carrying it means
     // the handler still runs. A removed route reaches the node's unknown-route answer instead.
-    assert(r.body?.error?.code !== 'INVALID_KEY', `the connect handler still answers: ${JSON.stringify(r.body?.error)}`);
+    assert(r.body?.error?.code === 'NOT_FOUND', `the connect handler still answers: ${JSON.stringify(r.body?.error)}`);
     assert(typeof r.body?.data?.private_key !== 'string', 'a removed connect must issue no private key');
     const list = await json('/v1/agents', { headers: auth(A.token) });
     const made = (list.body.data?.agents ?? []).filter((a: any) => a.gaii === `connected#${A.name}@${NODE_ID}`);
@@ -997,7 +997,7 @@ await test('54b. An agent name that is a percent sign after decoding is a 4xx on
     ];
     for (const [path, opts] of calls) {
         const r = await json(path, opts);
-        assert(r.status >= 400 && r.status < 500, `${opts.method ?? 'GET'} ${path} must be a 4xx, got ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`);
+        assert(r.status === 404 && r.body?.error?.code === 'AGENT_NOT_FOUND', `${opts.method ?? 'GET'} ${path}: expected 404 AGENT_NOT_FOUND, got ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`);
     }
 });
 

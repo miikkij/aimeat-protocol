@@ -332,7 +332,7 @@ await test('POST /v1/docsign/validate with a stored file: the minted token is 40
     const anon = await json('/v1/docsign/validate', anonAuth({ method: 'POST', body }));
     assert(anon.status === 401, `minted token: ${anon.status} ${JSON.stringify(anon.body.error)}`);
     const own = await json('/v1/docsign/validate', ownerAuth({ method: 'POST', body: JSON.stringify({ storage_key: 'no-such-file.pdf' }) }));
-    assert(own.status !== 401, `owner is not refused as signed out: ${own.status} ${JSON.stringify(own.body.error)}`);
+    assert(own.status === 404 && own.body?.error?.code === 'NOT_FOUND', `owner is not refused as signed out: ${own.status} ${JSON.stringify(own.body.error)}`);
 });
 
 // ─── Phase 3c: A members file over MCP aimeat_storage_download ───

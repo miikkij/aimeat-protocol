@@ -251,7 +251,7 @@ async function main() {
     const draftBody = { title: 'Towns', sources: [{ kind: 'memory', key: 'dpc.towns' }], columns: [{ source: 'A', from: 'town', description: 'The municipality' }, { source: 'A', from: 'n', type: 'integer' }] };
     await test('describe: with no AI to ask, the refusal names the reason and the settings page', async () => {
         const r = await call(`/v1/dataproducts/${N('draft')}/describe`, { token: A.token, body: { ...draftBody, lang: 'fi' } });
-        assert(r.status >= 400 && r.body.error?.details?.reason && String(r.body.error?.details?.settings_url ?? '').includes('tab=ai'), `no AI: ${show(r)}`);
+        assert(r.status === 400 && r.body.error?.code === 'NO_API_KEY' && r.body.error.details?.reason && String(r.body.error.details.settings_url ?? '').includes('tab=ai'), `no AI: ${show(r)}`);
     });
 
     await test('describe: an agent without ai:use is refused; a session of the other owner reads no definition of A', async () => {

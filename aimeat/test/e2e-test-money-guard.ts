@@ -33,6 +33,7 @@ import { rmSync } from 'node:fs';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const PORT_PUBLIC = process.env.E2E_TMG_PUBLIC_PORT ?? '28486';
 const PORT_LOCAL = process.env.E2E_TMG_LOCAL_PORT ?? '28487';
@@ -198,7 +199,7 @@ try {
     assert(ids.length > 0, 'the profile lists the money handlers');
     assert(!ids.includes('test.money'), `test.money is advertised with the flag off: ${JSON.stringify(ids)}`);
     const done = await buyPackWithTestMoney(off, buyer);
-    assert(done.status !== 200, `a checkout settled through test.money with the flag off: ${JSON.stringify(done.body.data?.session?.status)}`);
+    expectRefusal(done, 422, 'UNKNOWN_PAYMENT_HANDLER');
   });
   await test('with the flag off the Security page has no test money finding', async () => {
     const t = (await overview(off, operator)).body.data?.now?.test_money_handler;

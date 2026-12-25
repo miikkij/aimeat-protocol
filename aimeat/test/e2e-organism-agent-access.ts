@@ -64,6 +64,7 @@ import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.
 import { ownerSignIn } from './helpers/owner-login.js';
 import { createStorage, type StorageProvider } from '../src/storage/storage-factory.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
+import { expectRefusal } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, message: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(message), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -292,7 +293,7 @@ async function run() {
 
     await test('a consent to the organism does not reach an unlisted agent', async () => {
         const s = await readShared(a2.token);
-        assert(s.status !== 200, `an unlisted agent read a record shared with the organism: ${s.status}`);
+        expectRefusal(s, 404, 'NOT_FOUND');
     });
 
     await test('an unlisted agent cannot put itself on the list', async () => {

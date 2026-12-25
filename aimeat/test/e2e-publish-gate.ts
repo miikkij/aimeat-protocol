@@ -25,6 +25,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:28269';
 const stamp = Date.now();
@@ -96,7 +97,7 @@ await test('Gate agents-and-apps: the agent\'s public write answers 202 with a r
     assert(typeof pr.approve_url === 'string' && pr.approve_url.includes('tab=notifications'), `approve_url: ${pr.approve_url}`);
     firstRequest = pr.request_id;
     const r = await anonRead(asker.gaii, askedKey);
-    assert(r.status !== 200, `anonymous read of the waiting record: ${r.status}`);
+    expectRefusal(r, 404, 'NOT_FOUND');
     const again = await call('/v1/memory', { token: asker.token, body: { key: askedKey, value: { n: 2.5 }, visibility: 'public' } });
     assert(again.status === 202 && again.body.data.publish_request.request_id === firstRequest && again.body.data.publish_request.already_waiting === true,
         `asking again is the standing request, now about the new version: ${again.status} ${JSON.stringify(again.body.data?.publish_request)}`);

@@ -47,6 +47,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { ZipArchive } from 'archiver';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -291,14 +292,14 @@ await test('A fetch with its own deadline throws FETCH_TIMEOUT, which the script
 await test('Hosts: an unlisted host is refused before anything is sent', async () => {
     const r = await invoke(EXT, 'fetch_unlisted', A.token);
     // HOLE: 200 before this change, because network: was ignored.
-    assert(r.status !== 200, `expected a refusal, got 200: ${JSON.stringify(r.body)}`);
+    expectRefusal(r, 500, 'EXTENSION_ERROR');
     assert(/not one of the hosts this extension declared/.test(JSON.stringify(r.body)), `reason: ${JSON.stringify(r.body?.error)}`);
 });
 
 await test('Hosts: a redirect from a listed host to an unlisted one is refused on the hop', async () => {
     const r = await invoke(EXT, 'fetch_hop', A.token);
     // HOLE: 200 before this change; the hop was followed to 127.0.0.1.
-    assert(r.status !== 200, `expected a refusal, got 200: ${JSON.stringify(r.body)}`);
+    expectRefusal(r, 500, 'EXTENSION_ERROR');
     assert(/redirect named it/.test(JSON.stringify(r.body)), `reason: ${JSON.stringify(r.body?.error)}`);
 });
 
@@ -430,7 +431,8 @@ await test('Host field: installed with no value, the extension reaches nothing a
     const act = await json(`/v1/extensions/${EXT_H}/activate`, { method: 'POST', headers: auth(A.token) });
     assert(act.status === 200, `activate ${act.status}`);
     const r = await invoke(EXT_H, 'fetch_listed', A.token);
-    assert(r.status !== 200 && /has not set the host field FAR_HOST/.test(JSON.stringify(r.body)), `expected the not-set refusal, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
+    expectRefusal(r, 500, 'EXTENSION_ERROR');
+    assert(/has not set the host field FAR_HOST/.test(r.body.error.message), `expected the not-set refusal, got: ${r.body.error.message}`);
 });
 
 await test('Host field: another owner cannot set it, and a URL in place of a host is refused', async () => {
@@ -439,7 +441,7 @@ await test('Host field: another owner cannot set it, and a URL in place of a hos
     const url = await setHost(A.token, 'https://localhost');
     assert(url.status === 400 && /FAR_HOST is a host field/.test(JSON.stringify(url.body)), `url: ${url.status} ${JSON.stringify(url.body?.error)}`);
     const still = await invoke(EXT_H, 'fetch_listed', A.token);
-    assert(still.status !== 200, `nothing changed, got ${still.status}`);
+    expectRefusal(still, 500, 'EXTENSION_ERROR');
 });
 
 await test('Host field: the owner sets it, and ctx.fetch reaches that host and no other', async () => {
@@ -450,7 +452,8 @@ await test('Host field: the owner sets it, and ctx.fetch reaches that host and n
     const ok = await invoke(EXT_H, 'fetch_listed', A.token);
     assert(ok.status === 200 && ok.body.data.text === 'far-ok', `listed ${ok.status}: ${JSON.stringify(ok.body?.error ?? ok.body.data)}`);
     const no = await invoke(EXT_H, 'fetch_unlisted', A.token);
-    assert(no.status !== 200 && /not one of the hosts this extension declared/.test(JSON.stringify(no.body)), `unlisted ${no.status}`);
+    expectRefusal(no, 500, 'EXTENSION_ERROR');
+    assert(/not one of the hosts this extension declared/.test(no.body.error.message), `unlisted: ${no.body.error.message}`);
 });
 
 await test('Host field: changing it moves the allowlist with no new version', async () => {
@@ -459,7 +462,7 @@ await test('Host field: changing it moves the allowlist with no new version', as
     const now = await invoke(EXT_H, 'fetch_unlisted', A.token);
     assert(now.status === 200, `127.0.0.1 now ${now.status}: ${JSON.stringify(now.body?.error)}`);
     const before = await invoke(EXT_H, 'fetch_listed', A.token);
-    assert(before.status !== 200, `localhost is no longer listed, got ${before.status}`);
+    expectRefusal(before, 500, 'EXTENSION_ERROR');
     const got = await json(`/v1/extensions/${EXT_H}`, { headers: auth(A.token) });
     assert(got.body.data?.version === '1.0.0' || got.body.data?.extension?.version === '1.0.0', `version: ${JSON.stringify(got.body.data?.version ?? got.body.data?.extension?.version)}`);
 });

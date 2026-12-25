@@ -50,6 +50,7 @@ import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
 import { presenceSignString } from '../src/services/presence.js';
 import { TunnelClient } from './helpers/tunnel-harness.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const PORTS = { A: 28761, B: 28762 } as const;
 const NODE_ID = 'aimeat-two-process-bus-001';
@@ -210,7 +211,7 @@ try {
         const removedAt = Date.now();
         let after = await presence();
         while (after.status === 200 && Date.now() - removedAt < 1_000) { await sleep(50); after = await presence(); }
-        assert(after.status !== 200, `B still accepts the removed peer ${Date.now() - removedAt} ms after the removal: ${after.status} ${short(after.body)}`);
+        expectRefusal(after, 403, 'FORBIDDEN');
         const list = await json('B', '/v1/federation/peers', { token: op.token });
         assert(list.status === 200 && !(list.body.data?.peers ?? []).some((p: any) => p.node_id === peerId), `B's peer list still names the peer: ${short(list.body.data?.peers)}`);
     });
@@ -224,7 +225,7 @@ try {
         try {
             let reg = await json('B', '/v1/ghii', { method: 'POST', body: JSON.stringify({ username: `busnew${stamp}`, display_name: 'x', password: 'E2eOwnerPass-2026' }) });
             for (let i = 0; i < 20 && reg.status === 201; i++) { await sleep(100); reg = await json('B', '/v1/ghii', { method: 'POST', body: JSON.stringify({ username: `busnew${stamp}${i}`, display_name: 'x', password: 'E2eOwnerPass-2026' }) }); }
-            assert(reg.status !== 201, `B still registers new accounts: ${reg.status} ${short(reg.body)}`);
+            expectRefusal(reg, 403, 'REGISTRATION_CLOSED');
         } finally {
             await json('A', '/v1/admin/config', { method: 'PUT', token: op.token, body: JSON.stringify({ changes: [{ path: 'registration.mode', value: 'open' }] }) });
         }
@@ -303,7 +304,7 @@ try {
             const droppedAt = Date.now();
             let reg = await register(`busgap${stamp}a`);
             for (let i = 0; reg.status === 201 && Date.now() - droppedAt < 15_000; i++) { await sleep(250); reg = await register(`busgap${stamp}b${i}`); }
-            assert(reg.status !== 201, `B still registers new accounts ${Date.now() - droppedAt} ms after its listening connection dropped: ${reg.status} ${short(reg.body)}`);
+            expectRefusal(reg, 403, 'REGISTRATION_CLOSED');
             const listening = await admin.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND query = 'LISTEN aimeat_bus'`);
             assert(listening.rows[0].n >= 2, `A and B listen again: ${listening.rows[0].n}`);
         } finally {
@@ -417,7 +418,7 @@ try {
         const removedAt = Date.now();
         let after = await presence();
         while (after.status === 200 && Date.now() - removedAt < 45_000) { await sleep(500); after = await presence(); }
-        assert(after.status !== 200, `B still accepts the removed peer ${Date.now() - removedAt} ms after the removal: ${after.status} ${short(after.body)}`);
+        expectRefusal(after, 403, 'FORBIDDEN');
         console.log(`     (B dropped the peer ${Math.round((Date.now() - removedAt) / 1000)} s after the removal, with no event)`);
     });
 } finally {

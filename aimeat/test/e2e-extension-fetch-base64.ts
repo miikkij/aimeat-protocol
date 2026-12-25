@@ -25,6 +25,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { gzipSync } from 'node:zlib';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { expectRefusal } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const MB = 1024 * 1024;
@@ -123,14 +124,14 @@ await test('gunzip with responseType base64 answers the inflated bytes', async (
 
 await test('responseType arraybuffer is refused by name, not ignored', async () => {
     const r = await invoke({ file: 'parkano.img', responseType: 'arraybuffer' });
-    assert(r.status !== 200, `expected a refusal, got 200: ${JSON.stringify(r.body).slice(0, 200)}`);
+    expectRefusal(r, 500, 'EXTENSION_ERROR');
     const text = JSON.stringify(r.body);
     assert(/responseType/.test(text) && /'text' or 'base64'/.test(text), `refusal: ${text.slice(0, 400)}`);
 });
 
 await test('An answer past the 4 MB ceiling is refused with RESPONSE_TOO_LARGE', async () => {
     const r = await invoke({ file: 'huge.img', responseType: 'base64' });
-    assert(r.status !== 200, 'expected a refusal, got 200');
+    expectRefusal(r, 500, 'EXTENSION_REFUSED');
     const text = JSON.stringify(r.body);
     assert(/RESPONSE_TOO_LARGE/.test(text) && /4 MB/.test(text), `refusal: ${text.slice(0, 400)}`);
 });

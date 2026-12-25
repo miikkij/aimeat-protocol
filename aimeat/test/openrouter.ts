@@ -169,7 +169,7 @@ await test('PUT /v1/openrouter/settings — a key on its own names NO model: the
     method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ apiKey: 'sk-or-test-key-only' }),
   });
-  assert(put.status === 200, `expected 200, got ${put.status}: ${JSON.stringify(put.body)}`);
+  assert(put.status === 200, `expected 200 (a 503 says the test node has no encryption key), got ${put.status}: ${JSON.stringify(put.body)}`);
   const got = await json('/v1/openrouter/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
   assert(got.body.data?.hasApiKey === true, 'the key is stored');
   assert(got.body.data?.model === null, `a key-only save names no model, got ${JSON.stringify(got.body.data?.model)}`);
