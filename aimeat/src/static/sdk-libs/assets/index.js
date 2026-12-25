@@ -35,6 +35,7 @@
  *   await lib.load();
  *   AIMEAT.phaser.preloadPack(this, lib.toPack());
  * @version-history
+ *   v1.4.1 — 2026-12-25 — upload() never puts a file that is not public into the app space (security review portion 57).
  *   v1.4.0 — 2026-12-09 — The app's own space (app space phase 5): save() and upload() write the
  *     space key `assets` and the folder `assets/<kind>/` when the page has AIMEAT.appSpace with an
  *     app id and the signed-in person writes it, else the old places; load() reads the space key
@@ -60,7 +61,7 @@ const assets = {
    * history; e2e-libs.ts fails when the two drift, because a version string that never moves is
    * worse than none.
    */
-  version: '1.4.0',
+  version: '1.4.1',
 
   /** The shape name every manifest carries, so a record found in memory explains itself. */
   spec: MANIFEST_SPEC,

@@ -8,7 +8,9 @@
  *   every other changed occurrence included, so one stored event with many of each made the public
  *   ICS feed quadratic. The work runs in a child process with a time limit, so a slow writer fails this
  *   test instead of holding the runner. The written calendar of an ordinary event is unchanged.
+ *   A rule with a list of BYSETPOS positions is held to the same: the positions count in its budget.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — BYSETPOS positions (security review portion 57).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, it, expect } from 'vitest';
@@ -49,6 +51,24 @@ describe('one event with many changed occurrences', () => {
     expect(took, 'occurrences did not finish in a minute').not.toBeNull();
     expect(took!).toBeLessThan(15_000);
   }, 90_000);
+});
+
+describe('a rule that names many positions', () => {
+  const positions = (list: string) => `calendar.occurrences([{ id: 'p', title: 'p', start: '2026-01-05T09:00:00', end: '2026-01-05T10:00:00', timeZone: 'Europe/Helsinki', rrule: 'FREQ=DAILY;BYSETPOS=' + ${list} }], { from: '2026-01-01T00:00:00Z', to: '2046-01-01T00:00:00Z' })`;
+  it('reads the same position two thousand times as one', () => {
+    const took = timed(positions("Array(2000).fill('1').join(',')"), 60_000);
+    expect(took, 'occurrences did not finish in a minute').not.toBeNull();
+    expect(took!).toBeLessThan(5_000);
+  }, 90_000);
+  it('ends with a refusal in words when every position is asked for over a long time', () => {
+    const took = timed(`let said = ''; try { ${positions("Array.from({ length: 366 }, (_, i) => i + 1).join(',')")} } catch (e) { said = e.message; } if (!said.includes('limit')) process.exit(3)`, 60_000);
+    expect(took, 'no refusal within a minute').not.toBeNull();
+    expect(took!).toBeLessThan(5_000);
+  }, 90_000);
+  it('still finds the last working day of a month', () => {
+    const got = calendar.occurrences([{ id: 'l', title: 'l', start: '2026-01-30T09:00:00', end: '2026-01-30T10:00:00', timeZone: 'Europe/Helsinki', rrule: 'FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1' }], { from: '2026-01-01T00:00:00Z', to: '2026-04-01T00:00:00Z' });
+    expect(got.map((o: any) => o.start.slice(0, 10))).toEqual(['2026-01-30', '2026-02-27', '2026-03-31']);
+  });
 });
 
 describe('an ordinary event is written as before', () => {

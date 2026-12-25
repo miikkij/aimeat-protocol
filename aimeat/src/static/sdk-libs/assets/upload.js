@@ -26,6 +26,8 @@
  *   lib.add('images', 'hero', { file: put.url, w: 32, h: 40, bytes: put.bytes });
  *   await lib.save();
  * @version-history
+ *   2026-12-25 — A visibility other than public is kept: the app space's assets folder is public, so such a
+ *     file goes to the person's own storage at the level that was named (security review portion 57).
  *   v1.3.0 — 2026-12-09 — upload() stores the file in the app's own space at assets/<kind>/<file>
  *     when the page has AIMEAT.appSpace with an app id and the signed-in person writes it, and
  *     answers the space address with a `?v=` stamp; 401 or 403 falls back to storage (app space
@@ -107,7 +109,8 @@ function warnNotPublic(key, level) {
  */
 export async function upload(file, opts) {
   const o = opts || /** @type {UploadOptions} */ ({});
-  const space = usableSpace();
+  // The assets folder of an app space is read by everybody, so it can hold only what may be public.
+  const space = o.visibility && o.visibility !== 'public' ? null : usableSpace();
   if (space && typeof space.upload === 'function' && signedIn()) {
     const path = spacePath(file, o);
     const mimeType = o.mime_type || (file && /** @type {any} */ (file).type) || undefined;

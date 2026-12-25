@@ -10,6 +10,7 @@
  *   publisher's public key, then the caller's own key, then the inline manifest.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sdk-assets-app-space.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A file with a visibility other than public never goes to the space (security review portion 57).
  *   v1.0.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   v1.0.0 — 2026-12-09 — Initial (app space phase 5, item 5).
  */
@@ -135,6 +136,17 @@ describe('save() and upload() use the app space when the page has one and the pe
     const out = await (await lib()).save();
     expect(out.public).toEqual({ keys: true, files: true });
     expect(out.declare).toBeUndefined();
+  });
+
+  it('upload() keeps a private file out of the space, whose assets folder everybody reads', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const put = await upload(new Blob(['save'], { type: 'image/png' }), { app: 'ridge', key: 'save.png', kind: 'images', visibility: 'private' });
+    expect(calls.filter(c => c.includes('upload'))).toEqual(['storage.upload ' + put.key]);
+    expect(warn.mock.calls.flat().join(' ')).toContain('stored as private');
+    warn.mockRestore();
+    calls = [];
+    await upload(new Blob(['hero'], { type: 'image/png' }), { app: 'ridge', key: 'hero.png', kind: 'images', visibility: 'public' });
+    expect(calls.filter(c => c.includes('upload'))).toEqual(['space.upload assets/images/hero.png 4']);
   });
 
   it('save() falls back to the public memory key on 403 from the space', async () => {

@@ -10,6 +10,8 @@
  *     changed occurrences, so expanding one event costs time in proportion to its size (secaudit2026oct26).
  *   2026-10-27 - A rule whose BYHOUR x BYMINUTE x BYSECOND lists multiply past 86400 entries is refused
  *     before the engine builds that list; no rule of distinct in-range values reaches it (secaudit2026oct26).
+ *   2026-12-25 - Each BYSETPOS position is taken once, and a period costs as many units of the budget as it has
+ *     positions: a list of two thousand positions held the caller for minutes (security review portion 57).
  */
 import * as rruleModule from 'rrule';
 // The package is an ES module to the bundler and CommonJS to Node, which finds no named export in
@@ -37,6 +39,8 @@ export function ruleOptions(text) {
   const options = RRule.parseString(clean);
   if (!/(^|;)FREQ=/.test(clean) || (options.interval != null && options.interval < 1) || (options.count != null && options.count < 1)) throw new RangeError('Invalid recurrence frequency, interval or count');
   if (options.count && options.until) throw new RangeError('Use COUNT or UNTIL, not both');
+  // A position named twice is the same date, and the engine compares every position with all before it.
+  if (options.bysetpos != null) options.bysetpos = [...new Set(asList(options.bysetpos))];
   // Validate all BY* ranges through the recurrence engine before expansion.
   new RRule(options);
   return options;
@@ -49,6 +53,7 @@ export function ruleOptions(text) {
 // 2. A day filter that never matches (February 30) yields nothing, and the engine walks every period
 //    to the year 9999: the walk is stopped once it is past the requested range (lastPeriod).
 // 3. Everything the engine walks in one call is counted against maxIterations * ENGINE_FACTOR.
+//    A period with BYSETPOS costs one unit for each position, because the engine works each of them out.
 // 4. The BY-time product the engine builds up front is at most MAX_TIMESET entries (occurrences).
 const TIME_LIMITS = { [RRule.HOURLY]: ['byhour'], [RRule.MINUTELY]: ['byhour','byminute'], [RRule.SECONDLY]: ['byhour','byminute','bysecond'] };
 const TIME_SIZE = { byhour: 24, byminute: 60, bysecond: 60 };
@@ -106,11 +111,13 @@ function lastPeriod(freq, interval, startWall, endWall) {
  */
 function meterPeriods(rule, last, budget) {
   const interval = rule.options.interval;
+  const cost = Math.max(1, asList(rule.options.bysetpos).length);
   let reads = 0;
   Object.defineProperty(rule.options, 'interval', {
     configurable: true,
     get() {
-      if (++budget.used > budget.max) throw new RangeError('Recurrence iteration limit exceeded; shorten the series');
+      budget.used += cost;
+      if (budget.used > budget.max) throw new RangeError('Recurrence iteration limit exceeded; shorten the series');
       if (((++reads - 1) >> 1) > last) throw PAST_END;
       return interval;
     },
