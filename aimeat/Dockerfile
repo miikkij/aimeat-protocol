@@ -55,9 +55,10 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/docs ./docs
 COPY package.json pnpm-lock.yaml ./
 
-# Default SQLite data dir, owned by the runtime user so a mounted named volume
-# (see docker-compose.sqlite.yml) inherits writable ownership on first creation.
-RUN mkdir -p /data && chown node:node /data
+# The node's data folder, owned by the runtime user so a mounted named volume (see both compose
+# files) inherits writable ownership on first creation. /app belongs to root, and the node keeps its
+# backups, data exports and sign-in failure log under ./data by default, so /app/data is this folder.
+RUN mkdir -p /data && chown node:node /data && ln -s /data /app/data
 
 # Memory trace 2026-08-17, round 7: jemalloc returns freed pages to the OS within seconds
 # (dirty_decay_ms), so RSS tracks actual use instead of parking at the boot peak — measured

@@ -19,6 +19,7 @@
  * @structure BackupsView · backupsView · startBackup · askRestore · DeskAnswer
  * @usage const out = startBackup(config, principal); if (!out.ok) refuse(out);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The page's view reads the backup folder and does not make it.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { join } from 'node:path';
@@ -32,7 +33,7 @@ import { SetupCodeGate } from '../setup-code.js';
 import { BackupFileError, backupKeyFor, readBackupHeader } from './container.js';
 import { createBackup, type BackupPhase } from './create.js';
 import { waitingFiles } from './files.js';
-import { backupDir, backupFileName, backupPath, clearLeftovers, listBackups, readPending, readRestoreNote, writePending, type RestoreNote, type StoredBackup } from './folder.js';
+import { backupDir, backupFileName, backupFolder, backupPath, clearLeftovers, listBackups, readPending, readRestoreNote, writePending, type RestoreNote, type StoredBackup } from './folder.js';
 import { RestoreError, checkRestore, peekRestore } from './restore.js';
 
 /** The live domain a page follows to see a job move and the list change. */
@@ -81,7 +82,7 @@ const envFile = () => envFileAtStart()?.loaded ?? null;
 
 export async function backupsView(config: AimeatConfig): Promise<BackupsView> {
   return {
-    node_id: config.nodeId, version: getSoftwareVersion(), storage: config.storageProvider, folder: backupDir(config),
+    node_id: config.nodeId, version: getSoftwareVersion(), storage: config.storageProvider, folder: backupFolder(config),
     backups: await listBackups(config), running, last_problem: problem, last_restore: readRestoreNote(config),
     restore_waiting: readPending(config) !== null, files_waiting: waitingFiles(config),
     restore_with: config.nodeProcesses === 'multiple' ? 'command_line' : 'page',

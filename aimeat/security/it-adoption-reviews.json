@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:09820a84f33dcd76b20b2189"
+      "digest": "sha256:425d73a0cd94954bdff99b41"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-24",
@@ -211,7 +211,7 @@
       "digest": "sha256:02d4c8bada14561cc607a670"
     },
     "11-backup-recovery.md": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "docs/operations/backup-and-restore.md",
         "aimeat/src/auth/node-keys.ts",
@@ -220,7 +220,7 @@
         "aimeat/src/storage/providers/postgres-kysely/read-retry.ts",
         "aimeat/src/server-bootstrap/bus-relay-start.ts"
       ],
-      "digest": "sha256:0243ce7e27ba9e6ee440e7cc"
+      "digest": "sha256:04d844ee757cb799b633934b"
     },
     "12-updates-releases.md": {
       "reviewedOn": "2026-12-24",
@@ -424,7 +424,7 @@
       "aimeat/src/services/federation/network/member.ts": "812fe3a0b4ec09e5",
       "aimeat/src/storage/storage-factory.ts": "fd01b973fcdeec83",
       "aimeat/deploy/aimeat.service": "4d8b7c27d27ae403",
-      "aimeat/Dockerfile": "43e958540ec9fb9d",
+      "aimeat/Dockerfile": "9f9471961f77db35",
       "aimeat/src/services/ai/openrouter-region.ts": "35855149762a3935",
       "docs/operations/production-deployment.md": "d9d1fded560e33a7",
       "aimeat/src/services/connections/providers-files.ts": "da32d7a599fad1c0",
@@ -596,7 +596,7 @@
       "aimeat/src/services/agent/stop-report.ts": "088aa6c579975318"
     },
     "11-backup-recovery.md": {
-      "docs/operations/backup-and-restore.md": "74746663af9fae14",
+      "docs/operations/backup-and-restore.md": "85526d7b869e88e5",
       "aimeat/src/auth/node-keys.ts": "eeb9a353d038acfa",
       "aimeat/src/services/encryption.ts": "b0a16df9e1d5c2cb",
       "docs/operations/database-high-availability.md": "7343bad9bc41c61b",

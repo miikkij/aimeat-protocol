@@ -14,6 +14,7 @@
  * @structure backupHere · restoreHere · backupFrom · restoreTo · isWholeBackup
  * @usage process.exit(await backupHere(config, { file, password, envFile }));
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A backup folder that cannot be made is said as "Backup not made", not as a stack trace.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { createReadStream, createWriteStream, existsSync, renameSync, rmSync, statSync } from 'node:fs';
@@ -44,8 +45,8 @@ export async function isWholeBackup(file: string): Promise<boolean> {
 
 /** Make a backup of this server into `file`, or into the backup folder. Returns the exit code. */
 export async function backupHere(config: AimeatConfig, opts: { file?: string; password?: string; envFile: string | null }): Promise<number> {
-  const path = opts.file ? resolve(opts.file) : join(backupDir(config), backupFileName('made', config.nodeId, new Date()));
   try {
+    const path = opts.file ? resolve(opts.file) : join(backupDir(config), backupFileName('made', config.nodeId, new Date()));
     const { summary, size: bytes } = await createBackup(config, { path, password: opts.password, envFile: opts.envFile });
     console.log(`Backup made: ${path} (${size(bytes)})`);
     console.log(`  It holds the whole server: ${summary.tables} tables with ${summary.rows} rows, ${summary.files} separately stored files, the server's key and its settings.`);

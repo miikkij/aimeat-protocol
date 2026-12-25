@@ -27,6 +27,9 @@ services:
       - AIMEAT_DAILY_ALLOWANCE=${AIMEAT_DAILY_ALLOWANCE:-50}
       - AIMEAT_DAILY_ALLOWANCE_CAP=${AIMEAT_DAILY_ALLOWANCE_CAP:-500}
       - AIMEAT_BURN_RATE=${AIMEAT_BURN_RATE:-0.10}
+    volumes:
+      # The backups and the data exports: without a volume they disappear with the container.
+      - node_data:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -53,4 +56,5 @@ services:
     restart: unless-stopped
 
 volumes:
+  node_data:
   postgres_data:

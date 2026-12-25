@@ -11,12 +11,13 @@
  *
  *   NOTHING IS REMOVED BY ITSELF but the copies a restore makes of what it replaces: the newest
  *   SAFETY_COPIES stay. A backup somebody made stays until somebody removes it.
- * @structure BackupKind · StoredBackup · backupDir · backupFileName · backupPath · originMark · isMadeHere · listBackups ·
+ * @structure BackupKind · StoredBackup · backupFolder · backupDir · backupFileName · backupPath · originMark · isMadeHere · listBackups ·
  *   removeBackup · keepNewestSafetyCopies · clearLeftovers · uploads (startUpload, addUploadPart,
  *   finishUpload) · PendingRestore · writePending / readPending / clearPending · RestoreNote ·
  *   writeRestoreNote / readRestoreNote
  * @usage const list = await listBackups(config);
  * @version-history
+ *   v1.1.1 — 2026-12-25 — backupFolder: reading the list no longer makes the folder.
  *   v1.1.0 — 2026-12-24 — The path of a backup or an upload is built from the name in the folder's own listing,
  *     never from the text of the request (code scanning alerts 1937 to 1949).
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
@@ -53,8 +54,12 @@ const PREFIX: Record<BackupKind, string> = { made: 'aimeat', 'before-restore': '
 const ID_RE = /^(aimeat|before-restore|uploaded)-[A-Za-z0-9._-]{1,180}\.aimeat-backup$/;
 const UPLOAD_RE = /^up_[0-9a-f]{16}$/;
 
+/** Where the backups are, for whoever only reads: a start and the page work where the folder cannot be made. */
+export const backupFolder = (config: DirConfig): string => resolve(config.backupDir);
+
+/** The same folder, made when it is not there: for whoever writes into it. */
 export function backupDir(config: DirConfig): string {
-  const dir = resolve(config.backupDir);
+  const dir = backupFolder(config);
   ensurePrivateDir(dir);
   return dir;
 }
@@ -103,8 +108,9 @@ export function isMadeHere(config: DirConfig, end: { digest?: unknown; origin?: 
 
 /** The whole backups of the folder, newest first. */
 export async function listBackups(config: DirConfig): Promise<StoredBackup[]> {
-  const dir = backupDir(config);
+  const dir = backupFolder(config);
   const out: StoredBackup[] = [];
+  if (!existsSync(dir)) return out;
   for (const id of readdirSync(dir).filter(n => ID_RE.test(n))) {
     try {
       const { header } = await readBackupHeader(join(dir, id));
@@ -199,11 +205,11 @@ export const writePending = (config: DirConfig, p: PendingRestore): void => writ
 
 export function readPending(config: DirConfig): PendingRestore | null {
   // Asked at every start, so it does not make the folder.
-  const path = join(resolve(config.backupDir), PENDING);
+  const path = join(backupFolder(config), PENDING);
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) as PendingRestore : null;
 }
 
-export const clearPending = (config: DirConfig): void => rmSync(join(resolve(config.backupDir), PENDING), { force: true });
+export const clearPending = (config: DirConfig): void => rmSync(join(backupFolder(config), PENDING), { force: true });
 
 /** What became of the last restore, for the page: the server restarted in between and has no other memory of it. */
 export interface RestoreNote {
@@ -230,6 +236,6 @@ export interface RestoreNote {
 export const writeRestoreNote = (config: DirConfig, note: RestoreNote): void => writePrivateFile(join(backupDir(config), NOTE), JSON.stringify(note, null, 2));
 
 export function readRestoreNote(config: DirConfig): RestoreNote | null {
-  const path = join(resolve(config.backupDir), NOTE);
+  const path = join(backupFolder(config), NOTE);
   return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) as RestoreNote : null;
 }

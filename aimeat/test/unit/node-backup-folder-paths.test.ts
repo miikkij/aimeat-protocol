@@ -4,14 +4,19 @@
  * SPDX-License-Identifier: MIT
  * @description A backup or an upload is found only by the exact name of a file in the backup folder:
  *   an id that is a path, or that names the folder's own key, reaches nothing and removes nothing.
+ *   A start and a look at the list only read: they work where the folder cannot be made.
  * @usage pnpm exec vitest run test/unit/node-backup-folder-paths.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A server whose backup folder cannot be made starts and shows its list.
  *   v1.0.0 — 2026-12-24 — Initial (code scanning alerts 1937 to 1949).
  */
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { backupHere } from '../../src/cli/node-backup.js';
+import { backupsView } from '../../src/services/node-backup/desk.js';
+import { returnFiles, waitingFiles } from '../../src/services/node-backup/files.js';
 import { addUploadPart, backupPath, finishUpload, originMark, removeBackup, startUpload } from '../../src/services/node-backup/folder.js';
 
 const root = mkdtempSync(join(tmpdir(), 'aimeat-backup-paths-'));
@@ -46,5 +51,31 @@ describe('an id reaches only a file of the backup folder', () => {
       expect(await addUploadPart(config, other, 0, Buffer.from('abc')), other).toEqual({ problem: 'NO_SUCH_UPLOAD', size: 0 });
       expect(await finishUpload(config, other), other).toBeNull();
     }
+  });
+});
+
+describe('a server whose backup folder cannot be made', () => {
+  // A file stands where the folder's parent should be, so mkdir fails for every account, root too.
+  writeFileSync(join(root, 'blocked'), '');
+  const blocked = { ...config, backupDir: join(root, 'blocked', 'backups'), nodeId: 'aimeat-bkp-unit-003', storageProvider: 'sqlite' } as unknown as Parameters<typeof backupsView>[0];
+
+  it('starts: what a start asks of the folder reads and makes nothing', async () => {
+    expect(waitingFiles(blocked)).toBe(0);
+    expect(await returnFiles({ storage: {} as never, config: blocked })).toEqual({ returned: 0, waiting: 0 });
+  });
+
+  it('shows the Maintenance page an empty list', async () => {
+    expect(await backupsView(blocked)).toMatchObject({ backups: [], files_waiting: 0, restore_waiting: false });
+  });
+
+  it('says on the command line that no backup was made, and why', async () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => { /* read below */ });
+    expect(await backupHere(blocked, { envFile: null })).toBe(1);
+    expect(said.mock.calls.flat().join(' ')).toMatch(/^Backup not made: .*blocked/);
+    said.mockRestore();
+  });
+
+  it('refuses to begin an upload it cannot keep', () => {
+    expect(() => startUpload(blocked)).toThrow();
   });
 });

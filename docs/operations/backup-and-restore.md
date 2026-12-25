@@ -75,6 +75,11 @@ to the node's own user only (mode 700). The node makes no backups on a schedule:
 This is run end to end on both databases by `test/e2e-node-backup.ts`, the restore on a new machine
 included.
 
+**With Docker** the backups, the data exports and the sign-in failure log go to `/data` in the
+container (`/app/data` is the same folder), and both compose files keep `/data` on a volume. A
+container started without a volume there loses its backups when it is removed. The volume is on the
+same machine as the database, so copy the backups to another one.
+
 ## What a node is
 
 The parts, for whoever backs them up with other tools (below) or looks for one of them.

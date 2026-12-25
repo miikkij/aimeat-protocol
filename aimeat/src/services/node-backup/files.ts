@@ -17,6 +17,8 @@
  * @usage await writeFiles(config, counts, sink);   // while the backup is made
  *   await returnFiles({ storage, config });          // after listen, at every start
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A start only reads the backup folder. It made it, and a node that may not
+ *     write there (the Docker image) did not start.
  *   v1.0.0 — 2026-12-24 — Initial: the node backup that holds everything and restores.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, rmdirSync } from 'node:fs';
@@ -34,7 +36,7 @@ import { NODE_STORES_KEY } from '../file-store/node-file-stores.js';
 import { FILE_STORE_PRINCIPAL } from '../file-store/owner-file-store.js';
 import { writePrivateFile } from '../../utils/private-file.js';
 import { logger } from '../../utils/logger.js';
-import { backupDir } from './folder.js';
+import { backupDir, backupFolder } from './folder.js';
 
 const PIECE = 8 * 1024 * 1024;
 const FOLDER = 'files-to-return';
@@ -134,13 +136,13 @@ export function receiveFiles(config: Pick<AimeatConfig, 'backupDir'>): ReceivedF
 
 /** How many files wait for their store. */
 export function waitingFiles(config: Pick<AimeatConfig, 'backupDir'>): number {
-  const dir = join(backupDir(config), FOLDER);
+  const dir = join(backupFolder(config), FOLDER);
   return existsSync(dir) ? readdirSync(dir).filter(n => n.endsWith('.json')).length : 0;
 }
 
 /** Hand every waiting file to its store. Answers how many went back and how many still wait. */
 export async function returnFiles(ctx: { storage: Storage; config: AimeatConfig }): Promise<{ returned: number; waiting: number }> {
-  const dir = join(backupDir(ctx.config), FOLDER);
+  const dir = join(backupFolder(ctx.config), FOLDER);
   if (!existsSync(dir)) return { returned: 0, waiting: 0 };
   let returned = 0;
   let waiting = 0;
