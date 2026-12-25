@@ -17,6 +17,9 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-25 — Conditional renewal and status change, deleteConnection with its
+ *     delegations, one attemptWhere for the list and the count (with publisherOwner, and an empty id
+ *     list that matches nothing), setAsideUnconfirmedAttempt (security review portion 54).
  *   v1.3.0 — 2026-12-11 — deletePublishAttemptsBefore: the retention sweep of finished attempts.
  *   v1.2.1 — 2026-12-06 — updateConnectionCredential sets providerClientId when it is given.
  *   v1.2.0 — 2026-08-08 — reopenPublishAttempt: a conditional UPDATE ... RETURNING, so two callers
@@ -25,7 +28,7 @@
  *     allowance belongs to the app registration rather than to one account.
  *   v1.0.0 — 2026-08-02 — TARGET-057 Phase 1. Schema: migrations/0021_connections.sql.
  */
-import type { Selectable } from 'kysely';
+import { sql, type Expression, type ExpressionBuilder, type Selectable, type SqlBool } from 'kysely';
 import type { ConnectionQuery, PublishAttemptQuery } from '../../../repositories/connection.repository.js';
 import type {
   ConnectionRecord, ConnectionStatus, CredentialShape, ConnectionMode,
@@ -38,6 +41,7 @@ import type {
   PublishAttempt as PublishAttemptRow,
   ProviderClient as ProviderClientRow,
   PublishMetric as PublishMetricRow,
+  DB,
   Json,
 } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
@@ -124,6 +128,36 @@ function toProviderClient(r: Selectable<ProviderClientRow>): ProviderClientRecor
   };
 }
 
+/** The one narrowing of the attempts, for the list and for the count. */
+function attemptWhere(query: PublishAttemptQuery) {
+  return (eb: ExpressionBuilder<DB, 'PublishAttempt'>) => {
+    const all: Expression<SqlBool>[] = [];
+    if (query.publisher) all.push(eb('publisher', '=', query.publisher));
+    if (query.publisherOwner) {
+      // right() rather than LIKE: a name may hold `_` or `%`, which LIKE reads as a wildcard.
+      const ofOwner = `#${query.publisherOwner}`;
+      all.push(eb.or([
+        eb('publisher', '=', query.publisherOwner),
+        sql<boolean>`right("publisher", char_length(${ofOwner}::text)) = ${ofOwner}::text`,
+      ]));
+    }
+    // One id or several: a provider's daily allowance usually belongs to the APP rather than to
+    // one account, so counting a single connection answers a question nobody asked.
+    if (Array.isArray(query.connectionId)) {
+      // `in ()` is invalid SQL, and an empty list matches nothing.
+      all.push(query.connectionId.length ? eb('connectionId', 'in', query.connectionId) : sql<boolean>`false`);
+    } else if (query.connectionId) {
+      all.push(eb('connectionId', '=', query.connectionId));
+    }
+    if (query.delegationId) all.push(eb('delegationId', '=', query.delegationId));
+    if (query.status) {
+      all.push(Array.isArray(query.status) ? eb('status', 'in', query.status) : eb('status', '=', query.status));
+    }
+    if (query.since) all.push(eb('createdAt', '>=', query.since));
+    return eb.and(all);
+  };
+}
+
 export const connectionMethods = {
   async createConnection(this: PostgresKyselyStorage, row: ConnectionRecord): Promise<void> {
     await this.db.insertInto('Connection').values({
@@ -182,10 +216,11 @@ export const connectionMethods = {
   async updateConnectionCredential(
     this: PostgresKyselyStorage,
     id: string, credential: string, expiresAt: string | null, scopes?: string[], providerClientId?: string | null,
-  ): Promise<void> {
+    renewalOf?: string,
+  ): Promise<boolean> {
     // A successful token exchange IS the evidence that whatever was wrong no longer is, so status
     // and lastError are cleared here rather than needing a second call somebody could forget.
-    await this.db.updateTable('Connection').set({
+    let q = this.db.updateTable('Connection').set({
       credential,
       expiresAt,
       ...(scopes ? { scopes: jsonb(scopes) as unknown as Json } : {}),
@@ -193,17 +228,21 @@ export const connectionMethods = {
       status: 'active',
       lastError: null,
       updatedAt: new Date().toISOString(),
-    }).where('id', '=', id).execute();
+    }).where('id', '=', id);
+    if (renewalOf !== undefined) q = q.where('credential', '=', renewalOf);
+    return ((await q.executeTakeFirst()).numUpdatedRows ?? 0n) > 0n;
   },
 
   async setConnectionStatus(
-    this: PostgresKyselyStorage, id: string, status: ConnectionStatus, error?: string | null,
-  ): Promise<void> {
-    await this.db.updateTable('Connection').set({
+    this: PostgresKyselyStorage, id: string, status: ConnectionStatus, error?: string | null, judgedOn?: string,
+  ): Promise<boolean> {
+    let q = this.db.updateTable('Connection').set({
       status,
       ...(error !== undefined ? { lastError: error } : {}),
       updatedAt: new Date().toISOString(),
-    }).where('id', '=', id).execute();
+    }).where('id', '=', id);
+    if (judgedOn !== undefined) q = q.where('credential', '=', judgedOn);
+    return ((await q.executeTakeFirst()).numUpdatedRows ?? 0n) > 0n;
   },
 
   async touchConnectionOk(this: PostgresKyselyStorage, id: string): Promise<void> {
@@ -214,7 +253,11 @@ export const connectionMethods = {
   },
 
   async deleteConnection(this: PostgresKyselyStorage, id: string): Promise<void> {
-    await this.db.deleteFrom('Connection').where('id', '=', id).execute();
+    // Delegations first, as in deleteConnectionsByPrincipal below: they have no foreign key.
+    await this.db.transaction().execute(async (trx) => {
+      await trx.deleteFrom('ConnectionDelegation').where('connectionId', '=', id).execute();
+      await trx.deleteFrom('Connection').where('id', '=', id).execute();
+    });
   },
 
   async deleteConnectionsByPrincipal(this: PostgresKyselyStorage, principal: string): Promise<number> {
@@ -343,13 +386,24 @@ export const connectionMethods = {
     id: string, status: PublishStatus, claimable: PublishStatus[], staleBefore?: string,
   ): Promise<PublishAttempt | undefined> {
     if (!claimable.length) return undefined;
+    const now = new Date().toISOString();
     let q = this.db.updateTable('PublishAttempt')
-      .set({ status, error: null, externalRef: null, updatedAt: new Date().toISOString() })
+      .set({ status, error: null, externalRef: null, createdAt: now, updatedAt: now })
       .where('id', '=', id)
       .where('status', 'in', claimable);
     if (staleBefore) q = q.where('updatedAt', '<', staleBefore);
     const rows = await q.returningAll().execute();
     return rows.length ? toAttempt(rows[0] as Selectable<PublishAttemptRow>) : undefined;
+  },
+
+  /** The row's own id makes the freed key unique, so any number of them can stand beside each other. */
+  async setAsideUnconfirmedAttempt(this: PostgresKyselyStorage, id: string): Promise<boolean> {
+    const r = await this.db.updateTable('PublishAttempt')
+      .set({ idempotencyKey: sql<string>`"idempotencyKey" || ':' || "id"` })
+      .where('id', '=', id).where('status', '=', 'unconfirmed')
+      .where(sql<boolean>`"idempotencyKey" NOT LIKE '%:' || "id"`)
+      .executeTakeFirst();
+    return (r.numUpdatedRows ?? 0n) > 0n;
   },
 
   async getPublishAttempt(this: PostgresKyselyStorage, id: string): Promise<PublishAttempt | undefined> {
@@ -373,50 +427,21 @@ export const connectionMethods = {
   async listPublishAttempts(
     this: PostgresKyselyStorage, query: PublishAttemptQuery = {},
   ): Promise<PublishAttempt[]> {
-    let q = this.db.selectFrom('PublishAttempt').selectAll();
-    if (query.publisher) q = q.where('publisher', '=', query.publisher);
-    // One id or several: a provider's daily allowance usually belongs to the APP rather than to
-    // one account, so counting a single connection answers a question nobody asked.
-    if (query.connectionId) {
-      q = Array.isArray(query.connectionId)
-        ? q.where('connectionId', 'in', query.connectionId)
-        : q.where('connectionId', '=', query.connectionId);
-    }
-    if (query.delegationId) q = q.where('delegationId', '=', query.delegationId);
-    if (query.status) {
-      q = Array.isArray(query.status)
-        ? q.where('status', 'in', query.status)
-        : q.where('status', '=', query.status);
-    }
-    if (query.since) q = q.where('createdAt', '>=', query.since);
-    const rows = await q.orderBy('createdAt', 'desc').execute();
+    const rows = await this.db.selectFrom('PublishAttempt').selectAll()
+      .where(attemptWhere(query)).orderBy('createdAt', 'desc').execute();
     return rows.map(toAttempt);
   },
 
   async countPublishAttempts(this: PostgresKyselyStorage, query: PublishAttemptQuery): Promise<number> {
-    let q = this.db.selectFrom('PublishAttempt').select(({ fn }) => [fn.countAll<string>().as('n')]);
-    if (query.publisher) q = q.where('publisher', '=', query.publisher);
-    // One id or several: a provider's daily allowance usually belongs to the APP rather than to
-    // one account, so counting a single connection answers a question nobody asked.
-    if (query.connectionId) {
-      q = Array.isArray(query.connectionId)
-        ? q.where('connectionId', 'in', query.connectionId)
-        : q.where('connectionId', '=', query.connectionId);
-    }
-    if (query.delegationId) q = q.where('delegationId', '=', query.delegationId);
-    if (query.status) {
-      q = Array.isArray(query.status)
-        ? q.where('status', 'in', query.status)
-        : q.where('status', '=', query.status);
-    }
-    if (query.since) q = q.where('createdAt', '>=', query.since);
-    const r = await q.executeTakeFirst();
+    const r = await this.db.selectFrom('PublishAttempt')
+      .select(({ fn }) => [fn.countAll<string>().as('n')])
+      .where(attemptWhere(query)).executeTakeFirst();
     return Number(r?.n ?? 0);
   },
 
   /** The samples first: they key on attemptId with no foreign key. One transaction, so none orphan. */
   async deletePublishAttemptsBefore(this: PostgresKyselyStorage, before: string): Promise<number> {
-    const finished = ['done', 'failed', 'rejected'];
+    const finished = ['done', 'failed', 'rejected', 'unconfirmed'];
     return this.db.transaction().execute(async (trx) => {
       await trx.deleteFrom('PublishMetric')
         .where('attemptId', 'in', trx.selectFrom('PublishAttempt').select('id')

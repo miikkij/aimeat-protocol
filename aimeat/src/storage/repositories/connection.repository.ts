@@ -27,6 +27,9 @@
  * @usage
  *   import type { ConnectionRepository } from './repositories/connection.repository.js';
  * @version-history
+ *   v1.4.0 — 2026-12-25 — Security review portion 54: a renewal and a status change may name the
+ *     credential they were made from; deleteConnection takes the channel's delegations with it;
+ *     counting by the person behind a publisher; setAsideUnconfirmedAttempt.
  *   v1.3.0 — 2026-12-11 — deletePublishAttemptsBefore: finished attempts and their metric samples
  *     are kept for connections.publish_history_retention_days, not for ever.
  *   v1.2.1 — 2026-12-06 — updateConnectionCredential takes the client that minted the credential, so a
@@ -54,6 +57,11 @@ export interface ConnectionQuery {
 /** Narrowing for the counters. `since` is an ISO timestamp; the window is half-open [since, now). */
 export interface PublishAttemptQuery {
   publisher?: string;
+  /**
+   * The person (a GHII) and every agent and ecosystem app of theirs (`name#<ghii>`). A cap given to
+   * one person counts this, or each agent of theirs would have the whole cap again.
+   */
+  publisherOwner?: string;
   /**
    * One connection, or several. Several because a provider's daily allowance is usually per APP
    * rather than per account: YouTube's 10 000 units belong to the Google project, so counting one
@@ -86,19 +94,32 @@ export interface ConnectionRepository {
    * Replace the stored credential after a refresh or a re-authorisation. Takes ciphertext.
    * Clears `lastError` and sets status back to `active`, because a successful token exchange is
    * exactly the evidence that whatever was wrong no longer is.
+   *
+   * `renewalOf` is the ciphertext a renewal read before it asked the provider. With it the write
+   * applies only while that is still the stored credential, because a person may connect the account
+   * again while a renewal waits, and their new sign-in must stand. Answers false when it did not.
    */
   updateConnectionCredential(
     id: string, credential: string, expiresAt: string | null, scopes?: string[],
     /** The client that minted this credential (null: the node's own). Undefined keeps the stored one. */
     providerClientId?: string | null,
-  ): Promise<void>;
+    renewalOf?: string,
+  ): Promise<boolean>;
 
-  /** Move to `needs_reauth` or `revoked`, recording a reason the owner can act on. */
-  setConnectionStatus(id: string, status: ConnectionStatus, error?: string | null): Promise<void>;
+  /**
+   * Move to `needs_reauth` or `revoked`, recording a reason the owner can act on. `judgedOn` is the
+   * ciphertext the verdict is about: with it the status changes only while that credential is still
+   * the stored one. Answers false when it did not apply.
+   */
+  setConnectionStatus(id: string, status: ConnectionStatus, error?: string | null, judgedOn?: string): Promise<boolean>;
 
   /** Record that a call through this connection just worked. */
   touchConnectionOk(id: string): Promise<void>;
 
+  /**
+   * Remove one connection and the delegations over it, in one transaction. A delegation that stayed
+   * would hold its (app id, action) pair for ever, and the channel connected again could not give it.
+   */
   deleteConnection(id: string): Promise<void>;
 
   /**
@@ -168,10 +189,21 @@ export interface ConnectionRepository {
    * send at the same moment still produce exactly one publish, because only one UPDATE matches.
    * Returns the reopened row, or undefined when the row was not claimable (already reopened by
    * somebody else, still in flight, or actually published).
+   *
+   * `createdAt` moves to now: the counters read it, and a second try belongs to the window it is
+   * sent in, not to the one its first try failed in.
    */
   reopenPublishAttempt(
     id: string, status: PublishStatus, claimable: PublishStatus[], staleBefore?: string,
   ): Promise<PublishAttempt | undefined>;
+
+  /**
+   * Free the idempotency key of an `unconfirmed` attempt so its message can be sent again as a NEW
+   * attempt, because the caller asked for that. The row keeps its status, its address and its place
+   * in the history and the counters: it may be public, and a second send does not change that.
+   * One conditional UPDATE, so of two callers exactly one is told true.
+   */
+  setAsideUnconfirmedAttempt(id: string): Promise<boolean>;
 
   getPublishAttempt(id: string): Promise<PublishAttempt | undefined>;
 
@@ -189,7 +221,7 @@ export interface ConnectionRepository {
   countPublishAttempts(query: PublishAttemptQuery): Promise<number>;
 
   /**
-   * The retention sweep: delete every attempt whose status is done, failed or rejected and that was
+   * The retention sweep: delete every attempt whose status is done, failed, rejected or unconfirmed and that was
    * last updated before `before`, with its metric samples. An attempt still in flight, held or queued
    * stays, because it has not finished. Returns how many attempts went.
    */

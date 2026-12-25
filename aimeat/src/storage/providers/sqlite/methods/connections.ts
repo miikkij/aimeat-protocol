@@ -15,6 +15,8 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.4.0 — 2026-12-25 — Conditional renewal and status change, deleteConnection with its
+ *     delegations, publisherOwner, setAsideUnconfirmedAttempt (security review portion 54).
  *   v1.3.0 — 2026-12-11 — deletePublishAttemptsBefore: the retention sweep of finished attempts.
  *   v1.2.1 — 2026-12-06 — updateConnectionCredential sets providerClientId when it is given.
  *   v1.2.0 — 2026-08-08 — reopenPublishAttempt: a conditional UPDATE, so two callers racing the same
@@ -120,6 +122,12 @@ function attemptWhere(query: PublishAttemptQuery): { sql: string; params: unknow
   const clauses: string[] = [];
   const params: unknown[] = [];
   if (query.publisher) { clauses.push('publisher = ?'); params.push(query.publisher); }
+  if (query.publisherOwner) {
+    // substr rather than LIKE: a name may hold `_` or `%`, which LIKE reads as a wildcard.
+    const ofOwner = `#${query.publisherOwner}`;
+    clauses.push('(publisher = ? OR substr(publisher, -length(?)) = ?)');
+    params.push(query.publisherOwner, ofOwner, ofOwner);
+  }
   if (query.connectionId) {
     const list = Array.isArray(query.connectionId) ? query.connectionId : [query.connectionId];
     // An empty array must match NOTHING rather than degenerate into no clause at all: a quota check
@@ -186,38 +194,31 @@ export const connectionMethods = {
   async updateConnectionCredential(
     this: SqliteStorage,
     id: string, credential: string, expiresAt: string | null, scopes?: string[], providerClientId?: string | null,
-  ): Promise<void> {
-    const now = new Date().toISOString();
-    // The client that minted the credential: a reconnect through the owner's own app records it.
-    if (providerClientId !== undefined) {
-      this.db.prepare('UPDATE connections SET providerClientId = ? WHERE id = ?').run(providerClientId, id);
-    }
+    renewalOf?: string,
+  ): Promise<boolean> {
     // A successful token exchange IS the evidence that whatever was wrong no longer is, so status
     // and lastError clear here rather than needing a second call somebody could forget to make.
-    if (scopes) {
-      this.db.prepare(`
-        UPDATE connections SET credential = ?, expiresAt = ?, scopes = ?,
-          status = 'active', lastError = NULL, updatedAt = ? WHERE id = ?
-      `).run(credential, expiresAt, JSON.stringify(scopes), now, id);
-    } else {
-      this.db.prepare(`
-        UPDATE connections SET credential = ?, expiresAt = ?,
-          status = 'active', lastError = NULL, updatedAt = ? WHERE id = ?
-      `).run(credential, expiresAt, now, id);
-    }
+    const sets = ['credential = ?', 'expiresAt = ?', "status = 'active'", 'lastError = NULL', 'updatedAt = ?'];
+    const params: unknown[] = [credential, expiresAt, new Date().toISOString()];
+    if (scopes) { sets.push('scopes = ?'); params.push(JSON.stringify(scopes)); }
+    // The client that minted the credential: a reconnect through the owner's own app records it.
+    if (providerClientId !== undefined) { sets.push('providerClientId = ?'); params.push(providerClientId); }
+    params.push(id);
+    let sql = `UPDATE connections SET ${sets.join(', ')} WHERE id = ?`;
+    if (renewalOf !== undefined) { sql += ' AND credential = ?'; params.push(renewalOf); }
+    return this.db.prepare(sql).run(...params).changes > 0;
   },
 
   async setConnectionStatus(
-    this: SqliteStorage, id: string, status: ConnectionStatus, error?: string | null,
-  ): Promise<void> {
-    const now = new Date().toISOString();
-    if (error !== undefined) {
-      this.db.prepare('UPDATE connections SET status = ?, lastError = ?, updatedAt = ? WHERE id = ?')
-        .run(status, error, now, id);
-    } else {
-      this.db.prepare('UPDATE connections SET status = ?, updatedAt = ? WHERE id = ?')
-        .run(status, now, id);
-    }
+    this: SqliteStorage, id: string, status: ConnectionStatus, error?: string | null, judgedOn?: string,
+  ): Promise<boolean> {
+    const sets = ['status = ?', 'updatedAt = ?'];
+    const params: unknown[] = [status, new Date().toISOString()];
+    if (error !== undefined) { sets.push('lastError = ?'); params.push(error); }
+    params.push(id);
+    let sql = `UPDATE connections SET ${sets.join(', ')} WHERE id = ?`;
+    if (judgedOn !== undefined) { sql += ' AND credential = ?'; params.push(judgedOn); }
+    return this.db.prepare(sql).run(...params).changes > 0;
   },
 
   async touchConnectionOk(this: SqliteStorage, id: string): Promise<void> {
@@ -226,7 +227,11 @@ export const connectionMethods = {
   },
 
   async deleteConnection(this: SqliteStorage, id: string): Promise<void> {
-    this.db.prepare('DELETE FROM connections WHERE id = ?').run(id);
+    // Delegations first, as in deleteConnectionsByPrincipal below: they have no foreign key.
+    this.db.transaction(() => {
+      this.db.prepare('DELETE FROM connection_delegations WHERE connectionId = ?').run(id);
+      this.db.prepare('DELETE FROM connections WHERE id = ?').run(id);
+    })();
   },
 
   async deleteConnectionsByPrincipal(this: SqliteStorage, principal: string): Promise<number> {
@@ -337,14 +342,22 @@ export const connectionMethods = {
   ): Promise<PublishAttempt | undefined> {
     if (!claimable.length) return undefined;
     const holes = claimable.map(() => '?').join(', ');
-    const params: unknown[] = [status, new Date().toISOString(), id, ...claimable];
-    let sql = `UPDATE publish_attempts SET status = ?, error = NULL, externalRef = NULL, updatedAt = ?
+    const now = new Date().toISOString();
+    const params: unknown[] = [status, now, now, id, ...claimable];
+    let sql = `UPDATE publish_attempts SET status = ?, error = NULL, externalRef = NULL, createdAt = ?, updatedAt = ?
                WHERE id = ? AND status IN (${holes})`;
     if (staleBefore) { sql += ' AND updatedAt < ?'; params.push(staleBefore); }
     const info = this.db.prepare(sql).run(...params);
     if (!info.changes) return undefined;
     const r = this.db.prepare('SELECT * FROM publish_attempts WHERE id = ?').get(id) as Row;
     return toAttempt(r);
+  },
+
+  /** The row's own id makes the freed key unique, so any number of them can stand beside each other. */
+  async setAsideUnconfirmedAttempt(this: SqliteStorage, id: string): Promise<boolean> {
+    return this.db.prepare(
+      "UPDATE publish_attempts SET idempotencyKey = idempotencyKey || ':' || id WHERE id = ? AND status = 'unconfirmed' AND idempotencyKey NOT LIKE '%:' || id",
+    ).run(id).changes > 0;
   },
 
   async getPublishAttempt(this: SqliteStorage, id: string): Promise<PublishAttempt | undefined> {
@@ -386,7 +399,7 @@ export const connectionMethods = {
 
   /** The samples first: they key on attemptId with no foreign key. One transaction, so none orphan. */
   async deletePublishAttemptsBefore(this: SqliteStorage, before: string): Promise<number> {
-    const finished = `status IN ('done', 'failed', 'rejected') AND updatedAt < ?`;
+    const finished = `status IN ('done', 'failed', 'rejected', 'unconfirmed') AND updatedAt < ?`;
     return this.db.transaction(() => {
       this.db.prepare(`DELETE FROM publish_metrics WHERE attemptId IN (SELECT id FROM publish_attempts WHERE ${finished})`).run(before);
       return this.db.prepare(`DELETE FROM publish_attempts WHERE ${finished}`).run(before).changes;

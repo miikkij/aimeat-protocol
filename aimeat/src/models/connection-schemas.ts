@@ -29,6 +29,8 @@
  *   - PublishAttempt — idempotency key + attribution + quota accounting, written BEFORE the attempt
  * @usage import type { ConnectionRecord } from '../models/connection-schemas.js';
  * @version-history
+ *   2026-12-25 — PublishStatus has `unconfirmed`: the provider may have done it, and nobody knows (security
+ *     review portion 54).
  *   2026-12-05 — PublishHistoryItem carries kind, event and writer for a recorded write (a calendar event).
  *   2026-10-16 — PublishHistoryItem.holder: own or owner (an agent on connections:read-as-owner).
  *   v1.0.0 — 2026-08-02 — TARGET-057 Phase 1.
@@ -219,7 +221,9 @@ export interface PublishAttempt {
 /**
  * `held` is moderation, `queued` is a full shared quota. Both are honest waiting states rather than
  * failures, and neither is retried as if it were one. `rejected` is the provider refusing the
- * content — permanent, and never retried automatically.
+ * content — permanent, and never retried automatically. `unconfirmed` is a request that left this
+ * node and whose result is not known, or a thread of which a part is public (`externalRef` names it):
+ * it counts, and it is sent again only when the caller asks for that.
  */
 export type PublishStatus =
   | 'in_flight'
@@ -227,7 +231,8 @@ export type PublishStatus =
   | 'queued'
   | 'done'
   | 'failed'
-  | 'rejected';
+  | 'rejected'
+  | 'unconfirmed';
 
 /**
  * The client registration this node holds AT one provider instance.
