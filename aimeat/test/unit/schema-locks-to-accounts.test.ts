@@ -17,6 +17,7 @@
  *   one of the account's own is still changed, and another account and the operator are not held by it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/schema-locks-to-accounts.test.ts
  * @version-history
+ *   v1.1.1 — 2026-12-25 — The full account is filled in one batch, because the limit is 5000.
  *   v1.1.0 — 2026-12-25 — A second account whose cortex shared a moved lock gets the same lock of its own.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -174,7 +175,8 @@ describe.each([['sqlite'], ...(PG_URL ? [['postgres-kysely']] : [])])('locks ord
         const config = { nodeId: `aimeat-acclimit-${randomUUID().slice(0, 8)}` } as never;
         const s = Date.now() % 1_000_000;
         const full = `alf${s}`, other = `alo${s}`;
-        for (let i = 0; i < MAX_ACCOUNT_LOCKS; i++) await storage.setSchema({ ...lock(`f${s}.k${i}`, full), account: full });
+        const filled = Array.from({ length: MAX_ACCOUNT_LOCKS }, (_, i) => ({ record: lock(`f${s}.k${i}`, full), place: { account: full, replacesNodeWide: false } }));
+        expect(await storeLocks(storage, filled, MAX_ACCOUNT_LOCKS)).toBe(true);
         const ask = (owner: string, key: string, isOperator = false) => schemaLockRefusal({ storage, config },
             { principal: owner, owner, roles: ['owner'], isOperator }, key, 'prefix', async () => isOperator);
         expect(await ask(full, `f${s}.new`)).toMatchObject({ status: 413, code: 'QUOTA_EXCEEDED' });
@@ -183,6 +185,9 @@ describe.each([['sqlite'], ...(PG_URL ? [['postgres-kysely']] : [])])('locks ord
         expect(await ask(full, `f${s}.new`, true)).toBeNull();
         await storage.deleteSchema(`f${s}.k0`, 'prefix', full);
         expect(await ask(full, `f${s}.new`)).toBeNull();
-        for (const l of await storage.listAccountSchemas(full)) await storage.deleteSchema(l.keyPattern, l.applyTo, full);
-    });
+        const held = await storage.listAccountSchemas(full);
+        for (let i = 0; i < held.length; i += 100) {
+            await Promise.all(held.slice(i, i + 100).map(l => storage.deleteSchema(l.keyPattern, l.applyTo, full)));
+        }
+    }, 300_000);
 });

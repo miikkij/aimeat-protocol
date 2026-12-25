@@ -93,8 +93,8 @@
         "fi": "Skeemalukko koskee vain omia tietojasi"
       },
       "body": {
-        "en": "A schema lock keeps records in one structure. A lock another account set on the same key could refuse your record, and its structure decided the shape of yours. Now your lock covers your own records, and other people's locks do not reach them. The locks of an organism, and those the operator sets, still cover everyone. One account can hold 500 locks.",
-        "fi": "Skeemalukko pitää tietueet samanmuotoisina. Toisen tilin lukko samalla avaimella saattoi estää sinun tallennuksesi. Nyt oma lukkosi koskee omia tietojasi, eivätkä muiden lukot vaikuta niihin. Organismin lukot ja ylläpitäjän asettamat lukot koskevat yhä kaikkia. Yhdellä tilillä voi olla 500 lukkoa."
+        "en": "A schema lock keeps records in one structure. A lock another account set on the same key could refuse your record, and its structure decided the shape of yours. Now your lock covers your own records, and other people's locks do not reach them. The locks of an organism, and those the operator sets, still cover everyone. One account can hold 5000 locks.",
+        "fi": "Skeemalukko pitää tietueet samanmuotoisina. Toisen tilin lukko samalla avaimella saattoi estää sinun tallennuksesi. Nyt oma lukkosi koskee omia tietojasi, eivätkä muiden lukot vaikuta niihin. Organismin lukot ja ylläpitäjän asettamat lukot koskevat yhä kaikkia. Yhdellä tilillä voi olla 5000 lukkoa."
       },
       "summary": {
         "en": "Another account's lock no longer decides the shape of your records.",

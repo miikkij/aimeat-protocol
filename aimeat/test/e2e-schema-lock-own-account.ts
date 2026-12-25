@@ -21,6 +21,7 @@
  * @structure setup · own · other · cortex · node · operator · leaving
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-schema-lock-own-account
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The limit is 5000: one cortex sets 4900 locks, and the next ones are refused.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -247,20 +248,36 @@ await test('the operator\'s cortex and package still hold every account after th
   assert((await write(bob.token, `${packed}:1`, FITS_BOB)).status === 201, 'bob writes freely after it');
 });
 
-await test('one cortex, or the cortexes of one package together, cannot take bob over the limit of 500 locks', async () => {
+await test('one cortex sets thousands of locks, and neither one cortex nor the cortexes of one package together take bob over the limit of 5000', async () => {
+  const held = 4900;
   const many = (n: number, at: string) => Array.from({ length: n }, (_, i) => `${FAMILY}m${at}.k${i}`);
   const own = async () => ((await json(`/v1/schemas?prefix=${enc(`${FAMILY}m`)}`, { headers: auth(bob.token) })).body.data.schemas as unknown[]).length;
+  // Without a shape of their own, so that thousands of parts fit in one manifest (cortex.max_lib_size_kb, 512 kB).
+  const most = `sla-most-${stamp}`;
+  const manifest = JSON.stringify({ apiVersion: 'cortex.aimeat.org/v1', kind: 'Extension', metadata: { name: most, namespace: bob.name },
+    spec: { version: '1.0.0', description: 'Locks thousands of keys', components: many(held, 'a').map((key_pattern, i) => ({ type: 'schema', name: `s${i}`, key_pattern, schema: {} })) } });
+  const put = await post('/v1/cortex', bob.token, { manifest });
+  assert(put.status === 201, `bob installs it: ${show(put)}`);
+  const on = await post(`/v1/cortex/${enc(most)}/activate`, bob.token, {});
+  assert(on.status === 200, `bob activates it: ${show(on)}`);
+  assert(await own() === held, `one activation stores ${held} locks, not ${await own()}`);
+
   const name = `sla-many-${stamp}`;
-  assert((await post('/v1/cortex', bob.token, { manifest: lockingCortex(bob.name, name, '1.0.0', many(501, 'a')) })).status === 201, 'bob installs it');
-  expectRefusal(await post(`/v1/cortex/${enc(name)}/activate`, bob.token, {}), 413, 'QUOTA_EXCEEDED');
-  assert(await own() === 0, 'the refused activation left locks');
+  assert((await post('/v1/cortex', bob.token, { manifest: lockingCortex(bob.name, name, '1.0.0', many(101, 'd')) })).status === 201, 'bob installs one more');
+  const full = await post(`/v1/cortex/${enc(name)}/activate`, bob.token, {});
+  expectRefusal(full, 413, 'QUOTA_EXCEEDED');
+  assert(/can hold 5000 /.test(full.body.error.message), `the refusal names the number: ${show(full)}`);
+  assert(await own() === held, 'the refused activation left locks');
 
   const cx = (id: string) => ({ id, type: 'cortex', label: id, dependencies: [],
-    content: JSON.stringify({ manifest: lockingCortex(bob.name, `sla-${id}-${stamp}`, '1.0.0', many(300, id)), libs: {} }) });
+    content: JSON.stringify({ manifest: lockingCortex(bob.name, `sla-${id}-${stamp}`, '1.0.0', many(60, id)), libs: {} }) });
   const made = await post('/v1/packages', bob.token, { name: `slamany${stamp}`, description: 'Many locks', category: 'utility', visibility: 'private', components: [cx('b'), cx('c')] });
   assert(made.status === 201, `publish: ${show(made)}`);
   expectRefusal(await post(`/v1/packages/${enc(made.body.data.packageGroupId)}/install`, bob.token, { label: 'many' }), 413, 'QUOTA_EXCEEDED');
-  assert(await own() === 0, 'the refused install left locks');
+  assert(await own() === held, 'the refused install left locks');
+  const off = await post(`/v1/cortex/${enc(most)}/deactivate`, bob.token, {});
+  assert(off.status === 200, `bob turns the cortex off: ${show(off)}`);
+  assert(await own() === 0, 'the cortex left locks when it was turned off');
 });
 
 // ── NODE ──

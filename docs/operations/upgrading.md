@@ -177,9 +177,10 @@ purchase. The bought action returns its result, and the buying extension publish
 **A schema lock of an ordinary account governs that account's own records.** On the same start each such
 lock moves to the account that set it (`aimeat/src/services/schema-lock/move-to-accounts.ts`). A second
 account whose installed cortex shared the lock gets the same lock on its own records. An operator who
-removes or reads one account's lock names the account (`?account=`). One account holds at most 500 such
-locks. An account that has more when its locks move keeps that number as its limit, so its cortexes and
-packages update as before (`aimeat/src/services/schema-lock/limit.ts`).
+removes or reads one account's lock names the account (`?account=`). One account holds at most 5000
+such locks. An account that has more when its locks move keeps that number as its limit, so its cortexes
+and packages update as before (`aimeat/src/services/schema-lock/limit.ts`). A refusal at the limit is 413
+`QUOTA_EXCEEDED`, and its message names the number of that account.
 
 **An app published after the start keeps nothing.** Its publish answer includes a warning in
 `app_hints` (pitfall `undeclared-scope-words`) for each word its code needs and its `aimeat-scopes`

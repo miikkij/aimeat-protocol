@@ -23,6 +23,7 @@
  * @usage
  *   const full = await accountLockLimitRefusal(storage, config.nodeId, account, [{ keyPattern, applyTo }]);
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The limit is 5000, not 500 (Jouni, 2026-12-25).
  *   v1.1.0 — 2026-12-25 — accountLockMax(): an account over the limit from before it keeps its number.
  *   v1.0.0 — 2026-12-25 — Initial; the limit and its message moved from services/schema-lock-rule.ts.
  */
@@ -32,9 +33,10 @@ import { serviceRecords } from '../service-records.js';
 
 /**
  * How many locks one account holds on its own records at most, unless it held more when its locks moved to
- * it (accountLockMax). Every write of the account reads them all.
+ * it (accountLockMax). Every write of the account compares its key with them all: 0.4 ms for 5000 locks,
+ * 1.3 ms when a fifth of them are wildcards.
  */
-export const MAX_ACCOUNT_LOCKS = 500;
+export const MAX_ACCOUNT_LOCKS = 5000;
 
 const KEPT_KEY = 'kept';
 const keptCounts = (storage: Storage) => serviceRecords<{ held: number }>(storage, 'schema-locks.', {
