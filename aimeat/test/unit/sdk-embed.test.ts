@@ -295,6 +295,15 @@ describe('hello and identity', () => {
     expect((await app.call('hello', {})).result.granted).toEqual(['identity', 'data']);
   });
 
+  it('the question about identity says that the application knows the person again on every visit', async () => {
+    const app = open();
+    app.ready();
+    app.send('identity', {});
+    await until(() => find('allow'), 'dialog');
+    expect(dialogText()).toContain('recognise you on every visit by an identifier that stays the same. Other applications get a different one');
+    await press('not-now');
+  });
+
   it('Not now answers denied, and is kept until the page reloads', async () => {
     const app = open();
     app.ready();

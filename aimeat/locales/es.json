@@ -9745,6 +9745,7 @@
       "saysMaker": "La aplicación dice que la hizo {{maker}}.",
       "asks": "La aplicación pide:",
       "identity": "ver tu nombre",
+      "identityLasting": "reconocerte en cada visita con un identificador que no cambia. Las demás aplicaciones reciben otro distinto",
       "data": "guardar sus propios datos en tu AIMEAT, nada más",
       "allow": "Permitir",
       "notNow": "Ahora no"

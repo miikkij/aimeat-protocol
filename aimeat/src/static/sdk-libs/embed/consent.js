@@ -19,6 +19,8 @@
  *   EMBED_CSS · Turn (typedef: the ask's abort signal, and an answer that needs no dialog)
  * @usage import { askConsent } from './consent.js';  if (await askConsent({ origin, caps: ['data'] }, { signal })) …
  * @version-history
+ *   v1.1.1 - 2026-12-25 - The question about identity also names the lasting identifier, on a line of its
+ *     own (security review portion 57, decisions).
  *   v1.1.0 - 2026-12-25 - An ask can be withdrawn, and one that waited its turn asks first whether it is
  *     still needed; the primary button's short pause (security review portion 57).
  *   v1.0.0 - 2026-12-15 - Initial: the host side of msc-host/1.
@@ -191,7 +193,11 @@ export function askConsent(ask, held) {
     if (ask.maker) body.push(el('p', 'aimeat-embed-says', pick('consent.saysMaker', lang, { maker: ask.maker })));
     body.push(el('p', 'aimeat-embed-lead', pick('consent.asks', lang)));
     const list = el('ul', 'aimeat-embed-list');
-    for (const cap of ask.caps) list.appendChild(el('li', 'aimeat-embed-item', pick('consent.' + cap, lang)));
+    for (const cap of ask.caps) {
+      list.appendChild(el('li', 'aimeat-embed-item', pick('consent.' + cap, lang)));
+      // The application gets more than a name: the identifier lets it know the person again.
+      if (cap === 'identity') list.appendChild(el('li', 'aimeat-embed-item', pick('consent.identityLasting', lang)));
+    }
     body.push(list);
     return openDialog({ titleKey: 'consent.title', body, primaryKey: 'consent.allow', primaryId: 'allow', secondaryKey: 'consent.notNow', signal: held.signal });
   });

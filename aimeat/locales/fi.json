@@ -9745,6 +9745,7 @@
       "saysMaker": "Sovellus kertoo tekijäkseen {{maker}}.",
       "asks": "Sovellus pyytää oikeutta:",
       "identity": "nähdä nimesi",
+      "identityLasting": "tunnistaa sinut joka käynnillä pysyvästä tunnisteesta. Muut sovellukset saavat eri tunnisteen",
       "data": "tallentaa omia tietojaan AIMEATiisi, ei mitään muuta",
       "allow": "Salli",
       "notNow": "Ei nyt"

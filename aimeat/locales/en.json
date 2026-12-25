@@ -8960,6 +8960,7 @@
       "saysMaker": "The application says {{maker}} made it.",
       "asks": "The application asks to:",
       "identity": "see your name",
+      "identityLasting": "recognise you on every visit by an identifier that stays the same. Other applications get a different one",
       "data": "save its own data in your AIMEAT, nothing else",
       "allow": "Allow",
       "notNow": "Not now"
