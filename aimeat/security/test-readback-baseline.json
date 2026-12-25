@@ -1132,8 +1132,7 @@
     "e2e-extension-secrets": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/extensions; W-status: POST /v1/extensions/{name}/activate.",
       "rows": {
-        "write-no-readback :: POST /v1/extensions": 1,
-        "write-no-readback :: POST /v1/extensions/{name}/activate": 1
+        "write-no-readback :: POST /v1/extensions": 1
       }
     },
     "e2e-extension-workspace": {
