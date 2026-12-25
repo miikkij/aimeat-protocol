@@ -90,14 +90,14 @@
       "digest": "sha256:9fe6ac32bee7707c3e3e568a"
     },
     "node:aimeat-refinery": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/services/refinery/message.ts",
         "aimeat/src/services/refinery/schedule-input.ts",
         "aimeat/src/data/refinery-classes.ts"
       ],
-      "digest": "sha256:193be215654f14b8c0749259"
+      "digest": "sha256:c92579432aa6b317611b6b34"
     },
     "node:aimeat-content-classes": {
       "reviewedOn": "2026-12-24",
@@ -263,12 +263,12 @@
       "digest": "sha256:873357dea7cbd084664a7394"
     },
     "node:aimeat-mail-to-data": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/tool-catalog/definitions/connections.ts",
         "aimeat/src/services/connections/providers.ts"
       ],
-      "digest": "sha256:a213a902ce65cac47ebeb685"
+      "digest": "sha256:55b08ce19406657fb4f35f5c"
     },
     "node:aimeat-app-workstation": {
       "reviewedOn": "2026-12-24",
@@ -565,17 +565,17 @@
       "note": "The page rules it states (size, files, libraries, no network) are enforced in html-page.ts and the page host's headers; the share default and the stale marker in workspace-share.ts and workspace-opened.ts."
     },
     "node:aimeat-receivers": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/services/receivers/contract.ts",
         "aimeat/src/services/receivers/receive.ts",
         "aimeat/src/services/receivers/manage.ts",
         "aimeat/src/tool-catalog/definitions/receivers.ts"
       ],
-      "digest": "sha256:792f2d0f75fae2c778a08a85"
+      "digest": "sha256:89f8774f192c8845b87e1a9b"
     },
     "node:aimeat-agent-capability": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/models/app-tool-schemas.ts",
         "aimeat/src/commerce/app-tool-catalog.ts",
@@ -585,7 +585,7 @@
         "aimeat/src/services/refinery/pipeline.ts",
         "aimeat/src/routes/outbound.ts"
       ],
-      "digest": "sha256:1d28fd06b454351002f7d251"
+      "digest": "sha256:d335579bcf73163a6873d217"
     },
     "node:aimeat-data-ownership": {
       "reviewedOn": "2026-12-25",
@@ -601,7 +601,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:3905ac48f849fe03bede7766",
+      "digest": "sha256:74314d0f48633c167022d074",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -815,7 +815,7 @@
         "aimeat/scripts/gate.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:0fe8f526c522337478cd545b",
+      "digest": "sha256:21873b705b666c4605e929bb",
       "note": "Cloudflare's skill pinned at c1c8a8c (UPSTREAM.md); the AIMEAT purpose guard states the test order and the purpose tier that gate.ts and run-e2e-ci.ts implement."
     },
     "agent:browser-verifier": {
@@ -843,7 +843,7 @@
         "aimeat/scripts/lib/ready-train.ts",
         "aimeat/test/run-e2e-ci.ts"
       ],
-      "digest": "sha256:6b20554a643cdd8dce81e8ff",
+      "digest": "sha256:94c788bbb2a6db8202ef2828",
       "note": "It is the step-2 runner: pnpm check:fast once, vitest --changed and the suites the change reaches on the claimed port; never pnpm gate, pnpm ready or a push. It names the E2E runner's command line."
     },
     "agent:module-builder": {
@@ -899,8 +899,8 @@
       "aimeat/src/services/ai/completion.ts": "8bf44103e9e09aa1"
     },
     "node:aimeat-mail-to-data": {
-      "aimeat/src/tool-catalog/definitions/connections.ts": "59773480143c4d5c",
-      "aimeat/src/services/connections/providers.ts": "887458ab605184ce"
+      "aimeat/src/tool-catalog/definitions/connections.ts": "397b12ad5b85058d",
+      "aimeat/src/services/connections/providers.ts": "005cca30d2ee16f2"
     },
     "node:aimeat-app-workstation": {
       "aimeat/src/services/app/size-health.ts": "905fba7ed8d0e386",
@@ -1106,7 +1106,7 @@
       "aimeat/src/services/ai-jobs/ext-capability.ts": "1ad033ccd83c1e4a"
     },
     "node:aimeat-refinery": {
-      "aimeat/src/services/refinery/pipeline.ts": "44680fcdcc8f95f6",
+      "aimeat/src/services/refinery/pipeline.ts": "2e75f93768e6f184",
       "aimeat/src/services/refinery/message.ts": "99a17ae58797bf3d",
       "aimeat/src/services/refinery/schedule-input.ts": "1d937d59dc8b1f82",
       "aimeat/src/data/refinery-classes.ts": "fd9834a543df8449"
@@ -1145,7 +1145,7 @@
       "aimeat/src/services/memory/bin.ts": "505b383e4b6327e5",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "7b02f0ac3aaa29de",
+      "aimeat/src/services/owner/erasure.ts": "e92fae327fe8b84f",
       "aimeat/src/services/owner/erasure-organisms.ts": "cafc095fda6786ae",
       "aimeat/src/services/owner/erasure-sweeps.ts": "6ccb3ab42d3a7a90",
       "aimeat/src/services/archive.ts": "42232bcf0d72eca3",
@@ -1180,7 +1180,7 @@
       "aimeat/src/services/extension/ctx-contract.ts": "d2782b3945230ea1",
       "aimeat/src/services/connect-tunnel/push.ts": "a754c0c73e0b5550",
       "aimeat/src/services/workspace-rows/row-service.ts": "eca6a7c77e8b9a10",
-      "aimeat/src/services/refinery/pipeline.ts": "44680fcdcc8f95f6",
+      "aimeat/src/services/refinery/pipeline.ts": "2e75f93768e6f184",
       "aimeat/src/routes/outbound.ts": "757364cb3ff8abfc"
     },
     "node:aimeat-html-page": {
@@ -1212,9 +1212,9 @@
     },
     "node:aimeat-receivers": {
       "aimeat/src/services/receivers/contract.ts": "ba3f29299e233dfc",
-      "aimeat/src/services/receivers/receive.ts": "273f09a82682d6db",
-      "aimeat/src/services/receivers/manage.ts": "ee0ef5e8e89201bd",
-      "aimeat/src/tool-catalog/definitions/receivers.ts": "b432b33e2687b4d6"
+      "aimeat/src/services/receivers/receive.ts": "2f22a6c714c874fa",
+      "aimeat/src/services/receivers/manage.ts": "1bb7772b6b570be0",
+      "aimeat/src/tool-catalog/definitions/receivers.ts": "067b25db14e0ed03"
     },
     "node:aimeat-context": {
       "aimeat/src/services/context/index-line.ts": "baff948c35385ae4",
@@ -1253,7 +1253,7 @@
     },
     "project:security-audit": {
       "aimeat/scripts/gate.ts": "89d16397c4217803",
-      "aimeat/test/run-e2e-ci.ts": "67453f3ca4a4623c"
+      "aimeat/test/run-e2e-ci.ts": "ea462910f9b036f1"
     },
     "agent:browser-verifier": {
       "aimeat/scripts/sandbox.ts": "d5270b384d7a6288",
@@ -1262,7 +1262,7 @@
     "agent:gatekeeper": {
       "aimeat/scripts/check-fast.ts": "3288db6e8112974b",
       "aimeat/scripts/lib/ready-train.ts": "abe311ec6d6850e1",
-      "aimeat/test/run-e2e-ci.ts": "67453f3ca4a4623c"
+      "aimeat/test/run-e2e-ci.ts": "ea462910f9b036f1"
     },
     "agent:module-builder": {
       "aimeat/test/unit/phaser-stub.mjs": "92093f158d0eb222"

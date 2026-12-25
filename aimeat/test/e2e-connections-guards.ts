@@ -226,6 +226,7 @@ try {
 
   console.log('\nPhase 2 — a post whose answer was lost');
   await test('it is said to be not known, and is sent again only when the person says so', async () => {
+    const sent = (): number => statuses.length;
     const body = { connection_id: masto, caption: cap('did it go out') };
     knob.loseNextStatus = true;
     const lost = await publish(alice.token, body);
@@ -233,9 +234,9 @@ try {
     const row = (await history(alice.token)).find((x) => x.id === lost.data.error.details.attempt_id);
     assert(row?.status === 'unconfirmed', `the history says ${row?.status}`);
     const plain = await publish(alice.token, body);
-    assert(plain.status === 200 && plain.data.data.replay === true && plain.data.data.attempt.status === 'unconfirmed' && statuses.length === 1, `${plain.status} ${JSON.stringify(plain.data?.data)} ${statuses.length} sent`);
+    assert(plain.status === 200 && plain.data.data.replay === true && plain.data.data.attempt.status === 'unconfirmed' && sent() === 1,`${plain.status} ${JSON.stringify(plain.data?.data)} ${statuses.length} sent`);
     const asked = await publish(alice.token, { ...body, retry_unconfirmed: true });
-    assert(asked.status === 200 && asked.data.data.attempt.status === 'done' && statuses.length === 2, `${asked.status} ${JSON.stringify(asked.data?.error)} ${statuses.length} sent`);
+    assert(asked.status === 200 && asked.data.data.attempt.status === 'done' && sent() === 2,`${asked.status} ${JSON.stringify(asked.data?.error)} ${statuses.length} sent`);
   });
 
   console.log('\nPhase 3 — whose answer finishes a sign-in round');

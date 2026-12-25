@@ -142,7 +142,7 @@
         "aimeat/src/services/dataproduct/history.ts",
         "aimeat/src/services/datapackage/retention.ts"
       ],
-      "digest": "sha256:ed44df08da145e6daa14a233"
+      "digest": "sha256:5a947bc1f809998992d2c7eb"
     },
     "06-ai-and-models.md": {
       "reviewedOn": "2026-12-24",
@@ -512,7 +512,7 @@
       "aimeat/src/services/classification/defaults.ts": "a97fe9f8e3f0a15a",
       "aimeat/src/services/classification/levels.ts": "e4301d13c62873bf",
       "docs/data-classification.md": "758495276698074e",
-      "aimeat/src/services/connections/drive-files.ts": "2b1c734af0fe2717",
+      "aimeat/src/services/connections/drive-files.ts": "07462d8cf8de0574",
       "aimeat/src/services/context/history-keys.ts": "80323e7765ecfc68",
       "aimeat/src/services/owner-export/export-records.ts": "5b0bd43b54de5bfe",
       "aimeat/src/services/content/risk-store.ts": "c7ef24f52e9422f6",

@@ -225,7 +225,7 @@
       "digest": "sha256:7aa3f2daee21411cfa43a3e4"
     },
     "11. Served libraries and the Design Book": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/data/library-packs",
         "aimeat/src/tool-catalog/definitions/designbook.ts",
@@ -234,10 +234,10 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:286fc214e72a7eeff82a17f2"
+      "digest": "sha256:12272091c0a29962df7b389c"
     },
     "12. Messages, contacts and email": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/routes/outbound.ts",
         "aimeat/src/tool-catalog/definitions/agent-messaging.ts",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:f0444fb7387e7ac0f01f686f"
+      "digest": "sha256:e589f7ba84c9e23510346e84"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-25",
@@ -1166,7 +1166,7 @@
       "aimeat/src/data/library-packs/sdk-datapackage.ts": "0dbd5aa9af94853a",
       "aimeat/src/data/library-packs/sdk-decide.ts": "a47affaac291d02b",
       "aimeat/src/data/library-packs/sdk-embed.ts": "ffa4ea0408b0e99a",
-      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "ba83c58e16ec89b1",
+      "aimeat/src/data/library-packs/sdk-intake-connect.ts": "d193a5ab911657de",
       "aimeat/src/data/library-packs/sdk-labels.ts": "77c786c91fe550c6",
       "aimeat/src/data/library-packs/sdk-living.ts": "5f2f8349bc116812",
       "aimeat/src/data/library-packs/sdk-offline.ts": "8f4602413977450f",
@@ -1198,15 +1198,15 @@
       "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "3c28708af639eafc",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "778c59ff13f4258e",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "a5bf59327e3e8f8b",
-      "aimeat/src/tool-catalog/definitions/connections.ts": "59773480143c4d5c",
+      "aimeat/src/tool-catalog/definitions/connections.ts": "397b12ad5b85058d",
       "aimeat/src/routes/message-groups.ts": "898a1abff8d44acf",
       "aimeat/src/routes/contacts.ts": "ce9d63758c21a65a",
-      "aimeat/src/routes/connections.ts": "bed9376e4ed7948b",
+      "aimeat/src/routes/connections.ts": "ccd665b475489412",
       "aimeat/src/services/mailbox.ts": "875c3ab5d59dccba",
       "aimeat/src/services/refinery/definition-ask.ts": "8c8b0c2522c24f18",
       "aimeat/src/services/refinery/definition-change.ts": "5c343c3aa62f1014",
       "aimeat/src/services/refinery/message.ts": "99a17ae58797bf3d",
-      "aimeat/src/services/refinery/pipeline.ts": "44680fcdcc8f95f6",
+      "aimeat/src/services/refinery/pipeline.ts": "2e75f93768e6f184",
       "aimeat/src/services/refinery/runs.ts": "a6a8b56152894231",
       "aimeat/src/services/refinery/schedule-input.ts": "1d937d59dc8b1f82",
       "aimeat/src/services/refinery/scheduled-job.ts": "0edfa3c9bf212605",
