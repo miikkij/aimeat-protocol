@@ -2,7 +2,7 @@
  * @file scripts/check-suite-hygiene.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Eight counts per E2E suite that may only fall: what the report of 2026-11-15 (docs/
+ * @description Nine counts per E2E suite that may only fall: what the report of 2026-11-15 (docs/
  *   internal, sections 2.4, 2.5 and 5) found copied, loose or unchecked in the suites. A suite may
  *   not count more of anything than aimeat/security/suite-hygiene-baseline.json records for it, and a
  *   suite the baseline does not name records zero, so a NEW suite starts clean.
@@ -14,6 +14,9 @@
  *     looseRefusal  a refusal held by one half only: `assert(x.status !== 200 …)` (or `!== 404`,
  *                   `>= 400`) passes on a 500, and `?.code !== '…'` with no status beside it passes on
  *                   any status; expectRefusal() in the harness holds both
+ *     eitherStatus  an assertion that takes two statuses for one call (`s === 200 || s === 201`), so the
+ *                   answer can change from one to the other and nothing turns red. ESLint warned of
+ *                   it from 2026-08-15, and with nothing holding the number it went from 373 to over 1000
  *     hollowReturn  a conditional `return` in a test body that asserts nothing and skips an assertion
  *                   after it: the run counts the test as passed. skip('why') counts it as skipped
  *     looseOutcome  an assertion that holds for a success and a refusal alike, or always
@@ -35,6 +38,7 @@
  *   cd aimeat && pnpm check:suite-hygiene --update    # lower the baseline where counts fell
  *   cd aimeat && pnpm check:suite-hygiene --no-lint   # skip ESLint (about 100 s cold)
  * @version-history
+ *   v1.2.0 -- 2026-12-25 -- eitherStatus, seeded with the counts of the day.
  *   v1.1.0 -- 2026-12-25 -- hollowReturn and looseOutcome, with no suite in the baseline.
  *   v1.0.0 -- 2026-11-15 -- Initial (report of 2026-11-15, 5.2, 5.3, 5.4 and 5.6).
  */
@@ -45,7 +49,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hollowTests, type HollowHit } from './lib/hollow-tests.js';
 
-export const METRICS = ['ownHarness', 'deviceFlow', 'mcpOauth', 'looseRefusal', 'hollowReturn', 'looseOutcome', 'lines', 'lintErrors'] as const;
+export const METRICS = ['ownHarness', 'deviceFlow', 'mcpOauth', 'looseRefusal', 'eitherStatus', 'hollowReturn', 'looseOutcome', 'lines', 'lintErrors'] as const;
 export type Metric = typeof METRICS[number];
 export type Counts = Partial<Record<Metric, number>>;
 
@@ -54,6 +58,8 @@ const OWN_TEST = /(?:async\s+function\s+test\s*\(|const\s+test\s*=\s*async\b)/;
 // the August audit's part E (2026-11-15) found both shapes still open.
 const LOOSE_STATUS = /assert\(\s*[\w.?!]+\.status\s*(?:!==?\s*\d{3}\b|>=?\s*400\b)/g;
 const LOOSE_CODE = /\?\.code\s*!==?\s*['"`]/g;
+// Two statuses of the same call: the back-reference keeps two different calls out.
+const EITHER_STATUS = /assert\(\s*([\w.?!]+)\s*===\s*\d{3}\s*\|\|\s*\1\s*===\s*\d{3}\b/g;
 const MAX_LINES = 800;
 
 /** Lines after the leading header comment, the way aimeat/max-file-lines counts them in src/. */
@@ -73,6 +79,8 @@ export function suiteCounts(text: string, hollow: HollowHit[] = hollowTests(text
     // a status check costs one entry in the baseline, never a refusal of new work.
     const loose = (text.match(LOOSE_STATUS)?.length ?? 0) + (text.match(LOOSE_CODE)?.length ?? 0);
     if (loose > 0) c.looseRefusal = loose;
+    const either = text.match(EITHER_STATUS)?.length ?? 0;
+    if (either > 0) c.eitherStatus = either;
     for (const h of hollow) c[h.kind] = (c[h.kind] ?? 0) + 1;
     const n = bodyLines(text);
     if (n > MAX_LINES) c.lines = n;

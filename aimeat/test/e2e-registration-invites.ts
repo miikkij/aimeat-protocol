@@ -50,9 +50,6 @@ async function json(path: string, opts: RequestInit = {}) {
     return { status: res.status, body };
 }
 
-const auth = (token: string, opts: RequestInit = {}): RequestInit =>
-    ({ ...opts, headers: { ...((opts.headers ?? {}) as Record<string, string>), Authorization: `Bearer ${token}` } });
-
 /** The call an AI makes. `ua` becomes the user agent the email reports. */
 const invite = (email: string, agent: Record<string, unknown>, ua = 'e2e-agent/1.0') =>
     json('/v1/registration-invites', {

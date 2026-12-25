@@ -94,4 +94,9 @@ describe('the suites of the repository', () => {
     const c = suiteCounts('await test("t", async () => { if (!a) return; assert(b.status === 200 || b.status === 500, "x"); });');
     expect(c).toMatchObject({ hollowReturn: 1, looseOutcome: 1 });
   });
+
+  it("an assertion that takes two statuses of one call is counted, one of two calls is not", () => {
+    expect(suiteCounts("assert(r.status === 200 || r.status === 201, String(r.status)); assert(status === 403 || status === 404, \"x\");", []).eitherStatus).toBe(2);
+    expect(suiteCounts("assert(a.status === 200 || b.status === 201, \"x\"); assert(r.status === 200 && r.body.ok, \"x\");", []).eitherStatus).toBeUndefined();
+  });
 });
