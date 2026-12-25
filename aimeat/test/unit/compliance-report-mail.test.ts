@@ -10,6 +10,7 @@
  *   one address and is in no answer; every text exists in the three languages.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-report-mail.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The names are looked for in the mail without its random stop token.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -229,7 +230,11 @@ describe('what is sent', () => {
     await setReportMailRecipient(ctx, BY, { email: 'full@example.test', every: 'week', full: true }, WED);
     await runReportMail(ctx, at('2026-12-28'));
     const [short, full] = mail.sent as [Sent, Sent];
-    for (const m of [short, full]) for (const name of ['alice', 'bob', 'shop', 'notes']) expect(m.html + m.text + m.subject).not.toContain(name);
+    // Read without the stop token: it is random letters, and on 2026-12-25 one of them held "bob".
+    for (const m of [short, full]) {
+      const words = (m.html + m.text + m.subject).replaceAll(tokenIn(m), '');
+      for (const name of ['alice', 'bob', 'shop', 'notes']) expect(words).not.toContain(name);
+    }
     expect(short.attachments).toEqual([]);
     expect(full.attachments[0]!.filename).toBe('compliance-2026-12-28.xlsx');
     const read = JSON.stringify(await extractFileText(full.attachments[0]!.content, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'r.xlsx'));
