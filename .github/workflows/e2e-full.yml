@@ -909,9 +909,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           JOB: ${{ matrix.job }}
+        # A job with shards runs as "<job> (1)", "<job> (2)". Every part is read, and the first part that
+        # is not green gives the answer (2026-12-25: the CLI lane got two shards, no job had the bare
+        # name any more, and a green lane opened an issue).
         run: |
-          CONCLUSION="$(gh run view "$GITHUB_RUN_ID" --json jobs --jq ".jobs[] | select(.name == \"$JOB\") | .conclusion")"
-          JOB_ID="$(gh run view "$GITHUB_RUN_ID" --json jobs --jq ".jobs[] | select(.name == \"$JOB\") | .databaseId")"
+          JOBS_TSV="$(gh run view "$GITHUB_RUN_ID" --json jobs --jq '.jobs[] | [.databaseId, .conclusion, .name] | @tsv')"
+          PART="$(printf '%s\n' "$JOBS_TSV" | awk -F '\t' -v job="$JOB" '
+            $3 == job || index($3, job " (") == 1 {
+              if (!id || (green && $2 != "success")) { id = $1; conclusion = $2; green = ($2 == "success") }
+            }
+            END { if (id) print id " " conclusion }')"
+          JOB_ID="${PART%% *}"
+          CONCLUSION="${PART#* }"
           echo "$JOB: ${CONCLUSION:-not found} (job ${JOB_ID:-not found})"
           echo "conclusion=$CONCLUSION" >> "$GITHUB_OUTPUT"
           echo "job_id=$JOB_ID" >> "$GITHUB_OUTPUT"

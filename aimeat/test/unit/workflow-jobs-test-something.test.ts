@@ -7,6 +7,7 @@
  *   and the purpose tier ran in no automatic run. This holds the parts of the two workflows that
  *   prevent both, runs the shell steps that decide it as GitHub would, and runs the scripts they call.
  * @version-history
+ *   2026-12-25 — The job that opens the nightly's issues reads every part of a job that runs in parts.
  *   2026-12-25 — Initial.
  */
 import { spawnSync } from 'node:child_process';
@@ -134,6 +135,33 @@ describe('the nightly CLI surface lane', () => {
     it('opens an issue when it is red', () => {
         expect(nightly.issue!.needs).toContain('cli-lane');
         expect(nightly.issue!.strategy!.matrix.include!.map(i => i.job)).toContain('cli-lane');
+    });
+});
+
+// FAILED FIRST, on 2026-12-25: the CLI lane ran in two parts, "cli-lane (1)" and "cli-lane (2)", no job was
+// named "cli-lane", and the nightly opened an issue for a lane whose two parts were green.
+describe('the nightly job that opens the issues', () => {
+    const step = nightly.issue!.steps.find(s => s.id === 'sweep')!;
+    /** The step with `gh` answering these jobs, as its own --jq prints them: id, conclusion and name. */
+    const read = (job: string, jobs: [number, string, string][]): string => {
+        const file = join(mkdtempSync(join(work, 'jobs-')), 'jobs.tsv');
+        writeFileSync(file, jobs.map(j => j.join('\t') + '\n').join(''));
+        const r = runStep({ ...step, run: `gh() { cat "$JOBS"; }\n${step.run!}` }, { JOB: job, JOBS: file, GITHUB_RUN_ID: '1' });
+        expect(r.status, r.out).toBe(0);
+        return r.output;
+    };
+    const others: [number, string, string][] = [[1, 'failure', 'sweep (sqlite)'], [2, 'success', 'sweep (postgres-kysely)'], [3, 'failure', 'issue (cli-lane, Nightly CLI surface lane is red)']];
+
+    it('reads every part of a job that runs in parts', () => {
+        expect(read('cli-lane', [...others, [4, 'success', 'cli-lane (1)'], [5, 'success', 'cli-lane (2)']])).toBe('conclusion=success\njob_id=4\n');
+        expect(read('cli-lane', [...others, [4, 'success', 'cli-lane (1)'], [5, 'failure', 'cli-lane (2)']])).toBe('conclusion=failure\njob_id=5\n');
+        expect(read('cli-lane', [...others, [4, 'cancelled', 'cli-lane (1)'], [5, 'success', 'cli-lane (2)']])).toBe('conclusion=cancelled\njob_id=4\n');
+    });
+
+    it('reads a job of one part by its own name, and answers nothing for a job that did not run', () => {
+        expect(read('sweep (sqlite)', others)).toBe('conclusion=failure\njob_id=1\n');
+        expect(read('sweep (postgres-kysely)', others)).toBe('conclusion=success\njob_id=2\n');
+        expect(read('cli-lane', others)).toBe('conclusion=\njob_id=\n');
     });
 });
 
