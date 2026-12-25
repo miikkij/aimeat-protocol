@@ -7,7 +7,8 @@
  *   not count more of anything than aimeat/security/suite-hygiene-baseline.json records for it, and a
  *   suite the baseline does not name records zero, so a NEW suite starts clean.
  *
- *     ownHarness    defines its own test() instead of importing test/helpers/harness.ts (685 of 710)
+ *     ownHarness    defines its own test() or assert() beside test/helpers/harness.ts, whatever else it
+ *                   imports from there
  *     deviceFlow    writes the device-authorization calls out instead of test/helpers/agent-device.ts
  *     mcpOauth      writes the MCP OAuth PKCE round out instead of helpers/mcp-oauth-pkce.ts or
  *                   helpers/mcp-session.ts
@@ -38,6 +39,7 @@
  *   cd aimeat && pnpm check:suite-hygiene --update    # lower the baseline where counts fell
  *   cd aimeat && pnpm check:suite-hygiene --no-lint   # skip ESLint (about 100 s cold)
  * @version-history
+ *   v1.3.0 -- 2026-12-25 -- ownHarness reads what a suite defines: an import of one helper from the harness hid an own test().
  *   v1.2.0 -- 2026-12-25 -- eitherStatus, seeded with the counts of the day.
  *   v1.1.0 -- 2026-12-25 -- hollowReturn and looseOutcome, with no suite in the baseline.
  *   v1.0.0 -- 2026-11-15 -- Initial (report of 2026-11-15, 5.2, 5.3, 5.4 and 5.6).
@@ -53,7 +55,10 @@ export const METRICS = ['ownHarness', 'deviceFlow', 'mcpOauth', 'looseRefusal', 
 export type Metric = typeof METRICS[number];
 export type Counts = Partial<Record<Metric, number>>;
 
-const OWN_TEST = /(?:async\s+function\s+test\s*\(|const\s+test\s*=\s*async\b)/;
+// What the suite DEFINES decides, never what it imports: a suite can take expectRefusal from the harness and
+// keep a test() of its own. An own json() is not counted: a suite that asks about a 429 or sends its requests
+// in another way needs one.
+const OWN_HARNESS = /^[ \t]*(?:export\s+)?(?:(?:async\s+)?function\s+(?:test|assert)\s*[(<]|(?:const|let)\s+(?:test|assert)\s*(?::[^=\n]*)?=\s*(?:async\b|function\b|[(<]))/m;
 // `status !== <any code>` and `status >= 400` inside an assert pass on a 500 as well; the sample of
 // the August audit's part E (2026-11-15) found both shapes still open.
 const LOOSE_STATUS = /assert\(\s*[\w.?!]+\.status\s*(?:!==?\s*\d{3}\b|>=?\s*400\b)/g;
@@ -72,7 +77,7 @@ function bodyLines(text: string): number {
 /** Every count but lintErrors for one suite's source. */
 export function suiteCounts(text: string, hollow: HollowHit[] = hollowTests(text)): Counts {
     const c: Counts = {};
-    if (OWN_TEST.test(text) && !/helpers\/harness\.js/.test(text)) c.ownHarness = 1;
+    if (OWN_HARNESS.test(text)) c.ownHarness = 1;
     if (/\/v1\/agents\/device-token/.test(text) && !/helpers\/agent-device\.js/.test(text) && !/suite-hygiene: tests the device flow/.test(text)) c.deviceFlow = 1;
     if (/code_challenge/.test(text) && !/helpers\/(mcp-oauth-pkce|mcp-session)\.js/.test(text) && !/suite-hygiene: tests the oauth round/.test(text)) c.mcpOauth = 1;
     // Counted as text: the count is a backlog to work down, and a match that is in fact paired with
