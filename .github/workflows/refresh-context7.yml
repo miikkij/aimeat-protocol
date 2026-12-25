@@ -8,6 +8,10 @@ on:
       - 'docs/**'
       - 'README.md'
       - 'context7.json'
+  # Context7 takes ten refreshes a day. A push after the tenth is skipped below, and this run
+  # brings what it changed into the index the next day.
+  schedule:
+    - cron: '40 5 * * *'
   workflow_dispatch:
 
 permissions:
@@ -23,9 +27,19 @@ jobs:
         env:
           CONTEXT7_API_KEY: ${{ secrets.CONTEXT7_API_KEY }}
         run: |
-          # --fail-with-body so a rejected key or a renamed library breaks the build instead of
-          # failing silently for the 45 days until the automatic refresh would have run anyway.
-          curl --fail-with-body -sS -X POST https://context7.com/api/v1/refresh \
+          # A rejected key or a renamed library breaks the build instead of failing silently for the
+          # 45 days until the automatic refresh would have run anyway. The daily limit is the one
+          # answer that is no fault: the scheduled run refreshes the docs when the limit is over.
+          STATUS="$(curl -sS -o answer.json -w '%{http_code}' -X POST https://context7.com/api/v1/refresh \
             -H "Content-Type: application/json" \
             -H "Authorization: Bearer $CONTEXT7_API_KEY" \
-            -d '{"libraryName": "/${{ github.repository }}"}'
+            -d '{"libraryName": "/${{ github.repository }}"}')"
+          cat answer.json; echo
+          case "$STATUS" in
+            2*) ;;
+            429)
+              grep -q '"rate_limit_exceeded"' answer.json || { echo "::error::Context7 answered 429 for another reason than its daily limit"; exit 1; }
+              echo "::notice::Context7's daily refresh limit is reached; the next scheduled run refreshes the docs."
+              ;;
+            *) echo "::error::Context7 answered $STATUS"; exit 1 ;;
+          esac
