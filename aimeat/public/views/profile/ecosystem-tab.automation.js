@@ -7,6 +7,7 @@
  *   agent picker), and <EcoAutomationSection> (the unified turnkey publish→process→deliver flow).
  *   Extracted from ecosystem-tab.js to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 -- Approve and Reject name the text on the screen; one that changed meanwhile is shown again (security review portion 54).
  *   2026-11-08 -- The settings a label cannot explain carry their question mark: the publish cadence
  *     (ecosystem.cadence) and the guidance delivery (ecosystem.delivery) on their step's words, the
  *     trigger key (ecosystem.triggerKey) on its field. The trigger key's hint and the two delivery
@@ -270,7 +271,7 @@ export function EcoAutomationSection({ app, showToast }) {
   const [openLog, setOpenLog] = useState(false);
   const [logRefresh, setLogRefresh] = useState(0);
   const [advBusy, setAdvBusy] = useState({});           // advisory id → bool
-  const [confirmId, setConfirmId] = useState(null);     // advisory id pending reject confirm
+  const [confirmAdv, setConfirmAdv] = useState(null);   // the advisory pending reject confirm, as it was read
 
   // The publish schedule for the primary capability (the one the schedule toggle drives).
   const primaryJob = primary
@@ -412,10 +413,18 @@ export function EcoAutomationSection({ app, showToast }) {
   }
 
   // ── status: Delivered — approve / reject ──
-  async function onApproveAdv(id) {
+  /** The text changed after it was read: show the one that waits now, and say so. */
+  async function advChanged() {
+    try { setAdvisories(await listPendingAdvisories(app.app)); }
+    catch (err) { swallowed('ecosystem-tab.automation: advChanged', err); }
+    showToast?.(t('profile.ecosystem.advChanged'), 'warning');
+  }
+
+  // The answer names the digest of the text on the screen, so it counts for what was read.
+  async function onApproveAdv({ id, digest }) {
     setAdvBusy(b => ({ ...b, [id]: true }));
     try {
-      const res = await approveAdvisory(app.app, id);
+      const res = await approveAdvisory(app.app, id, digest);
       const appName = app.display_name || app.app;
       if (res.delivery === 'delivered') {
         showToast?.(t('profile.ecosystem.advDelivered', { app: appName }), 'success');
@@ -427,22 +436,24 @@ export function EcoAutomationSection({ app, showToast }) {
       }
     } catch (err) {
       swallowed('ecosystem-tab.automation: onApproveAdv', err);
-      showToast?.(t('profile.ecosystem.advError'), 'error');
+      if (err?.code === 'ADVISORY_CHANGED') await advChanged();
+      else showToast?.(t('profile.ecosystem.advError'), 'error');
     } finally {
       setAdvBusy(b => ({ ...b, [id]: false }));
     }
   }
 
-  async function onRejectAdv(id) {
-    setConfirmId(null);
+  async function onRejectAdv({ id, digest }) {
+    setConfirmAdv(null);
     setAdvBusy(b => ({ ...b, [id]: true }));
     try {
-      await rejectAdvisory(app.app, id);
+      await rejectAdvisory(app.app, id, digest);
       showToast?.(t('profile.ecosystem.advRejected'), 'success');
       setAdvisories(list => (list || []).filter(p => p.id !== id));
     } catch (err) {
       swallowed('ecosystem-tab.automation: onRejectAdv', err);
-      showToast?.(t('profile.ecosystem.advError'), 'error');
+      if (err?.code === 'ADVISORY_CHANGED') await advChanged();
+      else showToast?.(t('profile.ecosystem.advError'), 'error');
     } finally {
       setAdvBusy(b => ({ ...b, [id]: false }));
     }
@@ -598,10 +609,10 @@ export function EcoAutomationSection({ app, showToast }) {
                               ${a.severity && html`<${Mark} kind="status" tone=${severityTone(a.severity)}>${t('profile.ecosystem.advSeverity')}: ${a.severity}<//>`}
                               ${a.status && html`<${Mark}>${a.status}<//>`}`}
                             doors=${html`
-                              <${Action} small disabled=${!!advBusy[p.id]} onClick=${() => onApproveAdv(p.id)}>
+                              <${Action} small disabled=${!!advBusy[p.id]} onClick=${() => onApproveAdv(p)}>
                                 ${t('profile.ecosystem.advApprove')}
                               <//>
-                              <${Action} small tone="danger" disabled=${!!advBusy[p.id]} onClick=${() => setConfirmId(p.id)}>
+                              <${Action} small tone="danger" disabled=${!!advBusy[p.id]} onClick=${() => setConfirmAdv(p)}>
                                 ${t('profile.ecosystem.advReject')}
                               <//>`}>
                             <${Stack}>
@@ -624,10 +635,10 @@ export function EcoAutomationSection({ app, showToast }) {
 
       <//>
 
-      <${Modal} open=${!!confirmId} onClose=${() => setConfirmId(null)} title=${t('profile.ecosystem.advReject')} size="sm"
+      <${Modal} open=${!!confirmAdv} onClose=${() => setConfirmAdv(null)} title=${t('profile.ecosystem.advReject')} size="sm"
         footer=${html`
-          <${Action} onClick=${() => setConfirmId(null)}>${t('common.cancel')}<//>
-          <${Loud} control danger onClick=${() => onRejectAdv(confirmId)}>${t('profile.ecosystem.advReject')}<//>`}>
+          <${Action} onClick=${() => setConfirmAdv(null)}>${t('common.cancel')}<//>
+          <${Loud} control danger onClick=${() => onRejectAdv(confirmAdv)}>${t('profile.ecosystem.advReject')}<//>`}>
         <p>${t('profile.ecosystem.advRejectConfirm')}</p>
       <//>
     <//>`;

@@ -15,6 +15,8 @@
  * @structure default export EcoCapabilityAllow() — signed out: sign in; gone; ready: the question; done
  * @usage routed at /v1/eco-capability-allow by spa.html (and a spaRoute in routes/portal.ts)
  * @version-history
+ *   v1.3.0 — 2026-12-25 — Both answers name the action and the account on the screen. When the question
+ *     changed meanwhile, the page shows the new one and says so (security review portion 54).
  *   v1.2.0 — 2026-10-25 — The question is read again on the live `ecosystem-apps` and `notifications`
  *     events, and an Allow that finds it answered elsewhere shows it as it stands (the developer's review).
  *   v1.1.0 — 2026-10-22 — Browser check: a decline the node did not record (allowed meanwhile) reloads
@@ -70,7 +72,9 @@ export default function EcoCapabilityAllow() {
   const answer = useCallback(async (allow) => {
     setBusy(true); setFailed('');
     try {
-      const res = await api(`${path}/capability-approvals${allow ? '' : '/decline'}`, { method: 'POST', body: JSON.stringify({ capability }) });
+      // The answer names the action and the account on the screen, so it counts for what was read.
+      const asked = { capability, action: view.data?.action, registrant: view.data?.registrant };
+      const res = await api(`${path}/capability-approvals${allow ? '' : '/decline'}`, { method: 'POST', body: JSON.stringify(asked) });
       // A decline the node did not record (allowed meanwhile in another tab or from the bell, or no
       // longer waiting) shows the question as the node holds it now, never "Not allowed".
       if (!allow && res?.data?.declined === false) setView(await load());
@@ -79,10 +83,11 @@ export default function EcoCapabilityAllow() {
       swallowed('eco-capability-allow: answer', err);
       // Answered elsewhere since this page opened: show the question as it stands now, not a failure.
       if (err?.code === 'APPROVAL_NOT_FOUND' || err?.status === 404) setView(await load());
+      else if (err?.code === 'APPROVAL_CHANGED') { setView(await load()); setFailed(t('ecoCapabilityAllow.changedNow')); }
       else setFailed(t('ecoCapabilityAllow.failed'));
     }
     setBusy(false);
-  }, [path, capability, load]);
+  }, [path, capability, load, view.data]);
 
   const tag = html`<${Label}>${t('ecoCapabilityAllow.badge')}<//>`;
   // The Outside apps tab, where the app and what it may do are.

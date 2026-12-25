@@ -6,20 +6,22 @@
  *   pending advisories a recipe with requireApproval parked, plus the approve/reject decision.
  *   Extracted from ecosystem-apps.ts by pure move to satisfy max-file-lines — the three routes and
  *   their one loader are a self-contained concern that names itself in the file it came from.
- * @structure registerEcosystemAdvisoryRoutes(router, config, storage) · getPendingAdvisory()
+ * @structure registerEcosystemAdvisoryRoutes(router, config, storage)
  * @usage registerEcosystemAdvisoryRoutes(router, config, storage) from ecosystemAppsRouter().
  * @version-history
+ *   2026-12-25 — Approve and reject take the `digest` of the text the owner read, and an approval claims the
+ *     advisory before it is delivered (security review portion 54, F-4c751ec66d).
  *   v1.0.0 — 2026-08-15 — Extracted from ecosystem-apps.ts (max-file-lines), unchanged.
  */
-import type { Router } from 'express';
+import type { Router, Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { emitChange } from '../services/event-bus.js';
 import {
-  deliverAdvisory, pendingKey, pendingPrefix, PENDING_TYPE,
-  type PendingAdvisoryRecord,
+  deliverAdvisory, pendingPrefix, pendingAdvisoryViews, claimAdvisory, settleAdvisory, rejectAdvisory,
+  type AdvisoryRefusal,
 } from '../services/ecosystem/automation-advisories.js';
 
 export function registerEcosystemAdvisoryRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
@@ -33,14 +35,13 @@ export function registerEcosystemAdvisoryRoutes(router: Router, config: AimeatCo
   // pending memory record (mark decided + clean up). This reuses the existing ecosystem-apps owner
   // surface + owner-namespace memory — it is NOT a separate approval inbox.
 
-  /** Load a pending advisory-delivery record for (owner, app, id), or null. */
-  async function getPendingAdvisory(ownerGhii: string, app: string, id: string): Promise<PendingAdvisoryRecord | null> {
-    const rec = await storage.getMemory(ownerGhii, pendingKey(app, id));
-    if (!rec) return null;
-    const v = rec.value as PendingAdvisoryRecord | undefined;
-    if (!v || v.type !== PENDING_TYPE) return null;
-    return v;
-  }
+  /** The digest of the advisory the owner read, as the list gave it. */
+  const digestOf = (body: unknown): string | undefined => {
+    const v = (body as { digest?: unknown } | undefined)?.digest;
+    return typeof v === 'string' ? v : undefined;
+  };
+  const refused = (res: Response, r: AdvisoryRefusal) => res.status(r.status)
+    .json(error(config.nodeId, r.code, r.message, undefined, r.details));
 
   // ── GET /v1/ecosystem-apps/:app/advisories/pending — owner lists awaiting-approval advisories ──
   router.get('/v1/ecosystem-apps/:app/advisories/pending', requireAuth(), requireRole('owner'), async (req, res) => {
@@ -55,10 +56,7 @@ export function registerEcosystemAdvisoryRoutes(router: Router, config: AimeatCo
     }
 
     const items = await storage.listMemory(ownerGhii, { prefix: pendingPrefix(app) });
-    const pending = items
-      .map((r) => r.value as PendingAdvisoryRecord)
-      .filter((v) => v && v.type === PENDING_TYPE && v.status === 'pending')
-      .map((v) => ({ id: v.id, app: v.app, recipe_id: v.recipeId ?? null, advisory: v.advisory, status: v.status, created_at: v.createdAt }));
+    const pending = pendingAdvisoryViews(items);
     res.json(success(config.nodeId, { pending, total: pending.length }));
   });
 
@@ -69,32 +67,17 @@ export function registerEcosystemAdvisoryRoutes(router: Router, config: AimeatCo
     const owner = req.auth!.owner;
     const ownerGhii = `${owner}@${config.nodeId}`;
 
-    const pending = await getPendingAdvisory(ownerGhii, app, id);
-    if (!pending) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No pending advisory "${id}" for app "${app}"`));
-      return;
-    }
-    if (pending.status !== 'pending') {
-      res.status(409).json(error(config.nodeId, 'ALREADY_RESOLVED', `Advisory already ${pending.status}`));
-      return;
-    }
+    // Claimed before the delivery: a second approval meanwhile is refused, and what is delivered is the
+    // text the claim holds, which is the one the owner read.
+    const claimed = await claimAdvisory(storage, ownerGhii, app, id, digestOf(req.body));
+    if (!claimed.ok) { refused(res, claimed); return; }
 
     // B8 — deliver the approved advisory into the app's guidance sink over the connector tunnel.
-    const outcome = await deliverAdvisory(config, app, owner, pending.advisory);
-    const now = new Date().toISOString();
+    // deliverAdvisory answers an outcome for every failure, so the claim always ends here.
+    const outcome = await deliverAdvisory(config, app, owner, claimed.record.advisory);
+    await settleAdvisory(storage, ownerGhii, claimed.record, outcome.state === 'delivered');
 
     if (outcome.state === 'delivered') {
-      // Delivered — mark the record approved/delivered then clean it up (the app now holds it).
-      const resolved: PendingAdvisoryRecord = {
-        ...pending, status: 'approved', decidedAt: now, decidedBy: owner,
-        delivery: 'delivered', deliveredId: outcome.deliveredId,
-      };
-      await storage.setMemory({
-        key: pendingKey(app, id), ownerGaii: ownerGhii, value: resolved, visibility: 'owner',
-        tags: ['advisory-resolved', app], ttlHours: null, version: 2, createdAt: pending.createdAt, updatedAt: now,
-      });
-      // Remove the resolved pending key so it leaves the pending list.
-      await storage.deleteMemory(ownerGhii, pendingKey(app, id));
       res.json(success(config.nodeId, { id, app, status: 'approved', delivery: 'delivered', delivered_id: outcome.deliveredId }));
       emitChange('ecosystem-apps');
       return;
@@ -116,17 +99,9 @@ export function registerEcosystemAdvisoryRoutes(router: Router, config: AimeatCo
     const owner = req.auth!.owner;
     const ownerGhii = `${owner}@${config.nodeId}`;
 
-    const pending = await getPendingAdvisory(ownerGhii, app, id);
-    if (!pending) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No pending advisory "${id}" for app "${app}"`));
-      return;
-    }
-    if (pending.status !== 'pending') {
-      res.status(409).json(error(config.nodeId, 'ALREADY_RESOLVED', `Advisory already ${pending.status}`));
-      return;
-    }
     // Reject → no delivery. Drop the pending record entirely.
-    await storage.deleteMemory(ownerGhii, pendingKey(app, id));
+    const dropped = await rejectAdvisory(storage, ownerGhii, app, id, digestOf(req.body));
+    if (!dropped.ok) { refused(res, dropped); return; }
     res.json(success(config.nodeId, { id, app, status: 'rejected' }));
     emitChange('ecosystem-apps');
   });

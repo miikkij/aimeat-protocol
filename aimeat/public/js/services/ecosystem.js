@@ -8,6 +8,7 @@
  * @structure listEcosystemApps · listAppData · listPending · approve · revoke · listSubscriptions · subscribe · unsubscribe · getAutomationRecipe · putAutomationRecipe · deleteAutomationRecipe · listPendingAdvisories · approveAdvisory · rejectAdvisory
  * @usage import { listEcosystemApps, approve } from '/js/services/ecosystem.js';
  * @version-history
+ *   2026-12-25 — approveAdvisory and rejectAdvisory send the digest of the text the owner read (security review portion 54).
  *   v1.0.0 — 2026-06-14 — Created for the Ecosystem apps profile tab (chunk 6).
  *   v1.1.0 — 2026-06-15 — Add listAppData() — the memory an app wrote (GET /v1/ecosystem-apps/:app/data).
  *   v1.2.0 — 2026-06-15 — Add the per-(owner,app) automation RECIPE (B4): getAutomationRecipe / putAutomationRecipe /
@@ -124,14 +125,15 @@ export async function listPendingAdvisories(app) {
  * tunnel. Returns the parsed envelope's `data`. On success: { status:'approved', delivery:'delivered',
  * delivered_id }. If the app is offline the server replies 202 with ok:true (so this does NOT throw):
  * { status:'pending', delivery:'offline-retry'|'failed', reason } — the item STAYS pending for retry.
+ * `digest` is the one the list gave with the text the owner read; another text now answers 409 ADVISORY_CHANGED.
  */
-export async function approveAdvisory(app, id) {
-  const resp = await apiPost(`/v1/ecosystem-apps/${encodeURIComponent(app)}/advisories/${encodeURIComponent(id)}/approve`, {});
+export async function approveAdvisory(app, id, digest) {
+  const resp = await apiPost(`/v1/ecosystem-apps/${encodeURIComponent(app)}/advisories/${encodeURIComponent(id)}/approve`, { digest });
   return resp?.data || {};
 }
 
-/** Reject a pending advisory → it is dropped, no delivery. Returns the parsed envelope's `data`. */
-export async function rejectAdvisory(app, id) {
-  const resp = await apiPost(`/v1/ecosystem-apps/${encodeURIComponent(app)}/advisories/${encodeURIComponent(id)}/reject`, {});
+/** Reject a pending advisory → it is dropped, no delivery. `digest` as in approveAdvisory. Returns the parsed envelope's `data`. */
+export async function rejectAdvisory(app, id, digest) {
+  const resp = await apiPost(`/v1/ecosystem-apps/${encodeURIComponent(app)}/advisories/${encodeURIComponent(id)}/reject`, { digest });
   return resp?.data || {};
 }

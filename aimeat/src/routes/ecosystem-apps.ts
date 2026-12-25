@@ -112,7 +112,7 @@ import { exceedsCeiling, ACCOUNT_SECURITY_SCOPE } from '../utils/scope-coverage.
 import { issueJWT, generateSessionId } from '../auth/jwt.js';
 import { validateEcoManifest } from '../models/ecosystem-manifest.js';
 import { emitChange } from '../services/event-bus.js';
-import { pendingPrefix, PENDING_TYPE, type PendingAdvisoryRecord } from '../services/ecosystem/automation-advisories.js';
+import { pendingPrefix, pendingAdvisoryViews } from '../services/ecosystem/automation-advisories.js';
 import { registerEcosystemAdvisoryRoutes } from './ecosystem-apps-advisories.js';
 import { registerEcoCapabilityApprovalRoutes } from './ecosystem-apps-capability-approvals.js';
 import { readerFor } from '../services/classification/reader.js';
@@ -691,10 +691,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       storage.listScheduledJobs({ ownerScope: ownerGhii }),
     ]);
 
-    const advisories = advItems
-      .map((r) => r.value as PendingAdvisoryRecord)
-      .filter((v) => v && v.type === PENDING_TYPE && v.status === 'pending')
-      .map((v) => ({ id: v.id, app: v.app, recipe_id: v.recipeId ?? null, advisory: v.advisory, status: v.status, created_at: v.createdAt }));
+    const advisories = pendingAdvisoryViews(advItems);
     const schedules = schedJobs.filter((j) => j.type === 'eco-capability' && (j.input as { app?: string })?.app === app);
 
     res.json(success(config.nodeId, {

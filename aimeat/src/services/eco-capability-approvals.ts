@@ -26,13 +26,19 @@
  *   action from then on, with whatever input the call carries. A change of the capability's action,
  *   or the same action through another capability, is a new question. Only the account holder signed
  *   in answers (the routes ask inPerson). Deleting the app removes its row and every answer with it.
- * @structure ecoCapabilityAllowUrl · findEcoCapabilityApproval · ecosystemCallRefusal ·
+ * @structure EcoQuestion · ecoCapabilityAllowUrl · findEcoCapabilityApproval · ecosystemCallRefusal ·
  *   readEcoCapabilityApproval · approveEcoCapabilityUse · declineEcoCapabilityUse ·
  *   withdrawEcoCapabilityApproval
  * @usage
  *   const refusal = await ecosystemCallRefusal({ storage, config }, { capability, app, action, callerGhii, input });
  *   if (refusal) throw Object.assign(new Error(refusal.message), refusal);
  * @version-history
+ *   v1.4.0 — 2026-12-25 — An answer names the action and the registrant its question named, on the page and
+ *     on both notice buttons. When the capability asks for something else since then, the answer is
+ *     refused with 409 APPROVAL_CHANGED and the new question, and Don't allow removes only the question it
+ *     names. An answer that names none (a notice sent before this) counts while one question of the
+ *     capability waits, and is answered 409 APPROVAL_AMBIGUOUS while two do. Each question has a notice
+ *     ref of its own (security review portion 54, F-3c167e2873).
  *   2026-11-10 — The asker's answer notice opens its Capabilities page (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   2026-11-04 — No guard for a storage without swapEcosystemAppCapabilityApprovals: it is required on
  *     Storage (codebase analysis 2026-11-03, item D-e).
@@ -115,23 +121,25 @@ function askNotice(baseUrl: string, app: string, entry: EcoCapabilityApproval): 
   const url = ecoCapabilityAllowUrl(baseUrl, app, entry.capability);
   const registrant = localAccountName(entry.registrant);
   const name = entry.name ?? entry.capability;
+  // The question the buttons answer: a later question of the same capability is another one.
+  const body = { capability: entry.capability, action: entry.action, registrant: entry.registrant };
   return {
     type: ECO_CAPABILITY_ASK_TYPE,
     title: `${registrant} asks to use your outside app ${app}`,
     body: `"${name}" from ${registrant} would like your outside app ${app} to run its action ${entry.action}. Open this to see what it sends, or answer here.`,
     link: url.slice(url.indexOf('/v1/')),
     i18n: { key: ECO_CAPABILITY_ASK_TYPE, vars: { registrant, app, action: entry.action, name } },
-    ref: ecoQuestionRef(app, entry.capability),
+    ref: ecoQuestionRef(app, entry),
     // Both answers on the notice, as on the page: a question with only Allow cannot be answered no.
     actions: [{
       id: 'deny', label: 'Don\'t allow', kind: 'api', method: 'POST',
       endpoint: `/v1/ecosystem-apps/${encodeURIComponent(app)}/capability-approvals/decline`,
-      body: { capability: entry.capability }, style: 'default',
+      body, style: 'default',
       i18n: { key: `${ECO_CAPABILITY_ASK_TYPE}.deny` },
     }, {
       id: 'allow', label: 'Allow', kind: 'api', method: 'POST',
       endpoint: `/v1/ecosystem-apps/${encodeURIComponent(app)}/capability-approvals`,
-      body: { capability: entry.capability }, style: 'primary',
+      body, style: 'primary',
       i18n: { key: `${ECO_CAPABILITY_ASK_TYPE}.allow` },
     }],
   };
@@ -183,13 +191,17 @@ export async function ecosystemCallRefusal(
       input: JSON.stringify(call.input ?? {}).slice(0, INPUT_CHARS),
       requestedAt: new Date().toISOString(), requestedBy: call.callerGhii,
     };
+    let left: EcoCapabilityApproval[] = [];
     const out = await updateApprovals(storage, account!, call.app, (list) => {
+      left = [];
       if (list.some(a => sameKey(a, key))) return null;   // already asked, or allowed meanwhile
       const pending = list.filter(a => !a.approvedAt);
-      const drop = pending.length >= MAX_PENDING ? pending[0] : null;
-      return [...list.filter(a => a !== drop), entry];
+      if (pending.length >= MAX_PENDING) left = [pending[0]];
+      return [...list.filter(a => !left.includes(a)), entry];
     });
     if (out?.changed) {
+      // The question that left the full list can no longer be answered, so its notice closes.
+      for (const gone of left) await closeQuestion({ storage }, { recipients: [callerOwner], ref: ecoQuestionRef(call.app, gone), outcome: 'outdated', decidedBy: null });
       await notify(storage, callerOwner, askNotice(config.baseUrl, call.app, entry));
       emitChange('ecosystem-apps', callerOwner);
     }
@@ -250,24 +262,76 @@ export async function readEcoCapabilityApproval(
   };
 }
 
-export type EcoApprovalAnswer =
-  | { ok: true; approval: EcoCapabilityApproval }
-  | { ok: false; status: number; code: string; message: string };
+/**
+ * What an answer answers: the capability, with the action and the registrant the person read. The
+ * registrant may be the account name the page shows. A notice sent before 2026-12-25 names neither.
+ */
+export interface EcoQuestion { capability: string; action?: string; registrant?: string }
+
+export type EcoAnswerRefusal = { ok: false; status: number; code: string; message: string; question?: Record<string, string> };
+export type EcoApprovalAnswer = { ok: true; approval: EcoCapabilityApproval } | EcoAnswerRefusal;
 
 /**
- * The owner allows the waiting request of `capability`. It must exist, and the capability must still
- * ask this app for the same action under the same registrant: a capability changed since it asked is
- * a different question, and the old page must not answer it.
+ * The entry of `list` that an answer is about: `entry` when there is one, `other` when the answer names
+ * a question that no longer waits while another question of the capability does, and `unclear` when it
+ * names none and more than one waits.
  */
-/** The ref of the account holder's notice about one capability's question on one app. */
-const ecoQuestionRef = (app: string, capability: string) => `eco-capability-approval:${app}:${capability}`;
+function answeredEntry(list: readonly EcoCapabilityApproval[], q: EcoQuestion, nodeId: string): {
+  entry?: EcoCapabilityApproval; other?: EcoCapabilityApproval; unclear?: boolean;
+} {
+  const ofCapability = list.filter(a => a.capability === q.capability);
+  const waiting = ofCapability.filter(a => !a.approvedAt);
+  if (q.action === undefined && q.registrant === undefined) {
+    return waiting.length > 1 ? { unclear: true } : { entry: waiting[0] ?? ofCapability[ofCapability.length - 1] };
+  }
+  const registrant = q.registrant === undefined ? undefined : ownerOf(q.registrant, nodeId);
+  const entry = ofCapability.find(a => (q.action === undefined || a.action === q.action)
+    && (registrant === undefined || a.registrant === registrant));
+  return { entry, other: waiting.filter(a => a !== entry).pop() };
+}
 
-/** Close the account holder's notice: the answer shows with where to change it, the buttons go. */
-async function closeEcoQuestion(storage: Storage, nodeId: string, ownerName: string, app: string, capability: string, outcome: 'allowed' | 'declined', by: string): Promise<void> {
-  await closeQuestion({ storage }, {
-    recipients: [ownerOf(ownerName, nodeId)], ref: ecoQuestionRef(app, capability), outcome, decidedBy: by,
-    change: { link: '/v1/profile?tab=ecosystem', key: 'approval_change.ecosystem' },
-  });
+/** 409: the capability asks for something else than the person read; the answer shows the new question. */
+function changedAnswer(app: string, now: EcoCapabilityApproval, config?: AimeatConfig): EcoAnswerRefusal {
+  const by = localAccountName(now.registrant);
+  const name = now.name ?? now.capability;
+  const url = config ? ecoCapabilityAllowUrl(config.baseUrl, app, now.capability) : null;
+  return {
+    ok: false, status: 409, code: 'APPROVAL_CHANGED',
+    message: `This question changed after you were asked, so your answer was not taken. "${name}" from ${by} now asks your outside app ${app} to run its action ${now.action}. `
+      + `Nothing was allowed or refused. Read the new question and answer it${url ? ` here: ${url}` : ''}.`,
+    question: { app, capability: now.capability, name, action: now.action, registrant: by },
+  };
+}
+
+function ambiguousAnswer(app: string, capability: string, config?: AimeatConfig): EcoAnswerRefusal {
+  const url = config ? ecoCapabilityAllowUrl(config.baseUrl, app, capability) : null;
+  return {
+    ok: false, status: 409, code: 'APPROVAL_AMBIGUOUS',
+    message: `This capability asks your outside app ${app} for more than one action, and this answer does not say which one it is about. `
+      + `Nothing was allowed or refused. Open the question and answer it there${url ? `: ${url}` : ''}.`,
+  };
+}
+
+/** The ref of the account holder's notice about one question on one app. */
+const ecoQuestionRef = (app: string, key: EcoApprovalKey) => `eco-capability-approval:${app}:${key.capability}:${key.action}:${key.registrant}`;
+
+/**
+ * Close the account holder's notice about `entry`: the answer shows with where to change it, the
+ * buttons go. A notice sent before 2026-12-25 has the ref of its capability alone, and closes with the
+ * last question of that capability that waits in `list`.
+ */
+async function closeEcoQuestion(
+  storage: Storage, nodeId: string, ownerName: string, app: string, entry: EcoCapabilityApproval, list: readonly EcoCapabilityApproval[],
+  outcome: 'allowed' | 'declined', by: string,
+): Promise<void> {
+  const refs = [ecoQuestionRef(app, entry)];
+  if (!list.some(a => a.capability === entry.capability && !a.approvedAt)) refs.push(`eco-capability-approval:${app}:${entry.capability}`);
+  for (const ref of refs) {
+    await closeQuestion({ storage }, {
+      recipients: [ownerOf(ownerName, nodeId)], ref, outcome, decidedBy: by,
+      change: { link: '/v1/profile?tab=ecosystem', key: 'approval_change.ecosystem' },
+    });
+  }
 }
 
 /** Tell the one whose call asked how the account holder answered (services/approval-standard.ts). */
@@ -292,26 +356,29 @@ async function tellEcoAsker(
   });
 }
 
+/**
+ * The owner allows the waiting question `q`. It must wait, and the capability must still ask this app
+ * for the same action under the same registrant: a capability changed since it asked is a different
+ * question, and the old page or notice must not answer it.
+ */
 export async function approveEcoCapabilityUse(
-  storage: Storage, nodeId: string, ownerName: string, app: string, capability: string, approvedBy: string,
+  storage: Storage, nodeId: string, ownerName: string, app: string, q: EcoQuestion, approvedBy: string,
   /** With the node's config, the one whose call asked is told (services/approval-standard.ts). */
   config?: AimeatConfig,
 ): Promise<EcoApprovalAnswer> {
   const gone = `This question is no longer waiting, so nothing was allowed. The outside app ${app} was removed, `
     + `the question was already answered, or the capability changed since it asked. If it still needs your app, its next call asks you again.`;
   const record = await storage.getEcosystemAppByOwnerAndApp(ownerName, app);
-  const waiting = (record?.capabilityApprovals ?? []).filter(a => a.capability === capability && !a.approvedAt);
-  let current: EcoCapabilityApproval | undefined;
-  for (const entry of waiting) if (await stillAsks(storage, nodeId, app, entry)) current = entry;
-  if (!current) {
-    const done = (record?.capabilityApprovals ?? []).find(a => a.capability === capability && a.approvedAt);
-    if (done && await stillAsks(storage, nodeId, app, done)) return { ok: true, approval: done };
-    return { ok: false, status: 404, code: 'APPROVAL_NOT_FOUND', message: gone };
+  const { entry, other, unclear } = answeredEntry(record?.capabilityApprovals ?? [], q, nodeId);
+  if (unclear) return ambiguousAnswer(app, q.capability, config);
+  if (!entry || !await stillAsks(storage, nodeId, app, entry)) {
+    return other ? changedAnswer(app, other, config) : { ok: false, status: 404, code: 'APPROVAL_NOT_FOUND', message: gone };
   }
-  const key: EcoApprovalKey = current;
+  if (entry.approvedAt) return { ok: true, approval: entry };
   let approved: EcoCapabilityApproval | null = null;
   const out = await updateApprovals(storage, ownerName, app, (list) => {
-    const i = list.findIndex(a => sameKey(a, key));
+    approved = null;
+    const i = list.findIndex(a => sameKey(a, entry));
     if (i < 0) return null;
     if (list[i].approvedAt) { approved = list[i]; return null; }
     approved = { ...list[i], approvedAt: new Date().toISOString(), approvedBy };
@@ -322,28 +389,35 @@ export async function approveEcoCapabilityUse(
     emitChange('ecosystem-apps', ownerOf(ownerName, nodeId));
     await tellEcoAsker(config, storage, ownerName, app, approved, 'allowed', approvedBy);
   }
-  await closeEcoQuestion(storage, nodeId, ownerName, app, capability, 'allowed', approvedBy);
+  await closeEcoQuestion(storage, nodeId, ownerName, app, approved, out.list, 'allowed', approvedBy);
   return { ok: true, approval: approved };
 }
 
-/** The owner says no: the waiting requests of `capability` are removed, the one who asked is told, and its next call asks again. */
+/**
+ * The owner says no to the waiting question `q`: it is removed, the one who asked is told, and its next
+ * call asks again. `declined` is false when it no longer waits and no other question of the capability
+ * does either.
+ */
 export async function declineEcoCapabilityUse(
-  storage: Storage, nodeId: string, ownerName: string, app: string, capability: string,
+  storage: Storage, nodeId: string, ownerName: string, app: string, q: EcoQuestion,
   /** With the node's config and who pressed, the one whose call asked is told. */
   tell?: { config: AimeatConfig; by: string },
-): Promise<boolean> {
-  let dropped: EcoCapabilityApproval | null = null;
+): Promise<{ ok: true; declined: boolean } | EcoAnswerRefusal> {
+  let found: ReturnType<typeof answeredEntry> = {};
   const out = await updateApprovals(storage, ownerName, app, (list) => {
-    dropped = list.filter(a => a.capability === capability && !a.approvedAt).pop() ?? null;
-    const next = list.filter(a => !(a.capability === capability && !a.approvedAt));
-    return next.length === list.length ? null : next;
+    found = answeredEntry(list, q, nodeId);
+    return found.entry && !found.entry.approvedAt ? list.filter(a => a !== found.entry) : null;
   });
-  if (out?.changed) {
+  const { entry: dropped, other, unclear } = found;
+  if (unclear) return ambiguousAnswer(app, q.capability, tell?.config);
+  if (!dropped && other) return changedAnswer(app, other, tell?.config);
+  if (out?.changed && dropped) {
+    const by = tell?.by ?? ownerOf(ownerName, nodeId);
     emitChange('ecosystem-apps', ownerOf(ownerName, nodeId));
-    await tellEcoAsker(tell?.config, storage, ownerName, app, dropped, 'declined', tell?.by ?? ownerOf(ownerName, nodeId));
-    await closeEcoQuestion(storage, nodeId, ownerName, app, capability, 'declined', tell?.by ?? ownerOf(ownerName, nodeId));
+    await tellEcoAsker(tell?.config, storage, ownerName, app, dropped, 'declined', by);
+    await closeEcoQuestion(storage, nodeId, ownerName, app, dropped, out.list, 'declined', by);
   }
-  return !!out?.changed;
+  return { ok: true, declined: !!out?.changed };
 }
 
 /** Withdraw what the owner allowed for `capability` on this app, and drop its waiting requests. */

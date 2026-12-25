@@ -13,6 +13,8 @@
  *   - DELETE /v1/ecosystem-apps/:app/capability-approvals?capability=  — withdraw (owner)
  * @usage registerEcoCapabilityApprovalRoutes(router, config, storage) from ecosystemAppsRouter().
  * @version-history
+ *   2026-12-25 — An answer names the action and the registrant the person read, and one for a question that
+ *     changed answers 409 APPROVAL_CHANGED with the new question (security review portion 54, F-3c167e2873).
  *   2026-10-25 — Allow and Don't allow tell the one whose call asked (secaudit2026oct22, the approval standard).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, capability-invoke.ts ecosystem source, r45).
  */
@@ -24,6 +26,7 @@ import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
 import {
   readEcoCapabilityApproval, approveEcoCapabilityUse, declineEcoCapabilityUse, withdrawEcoCapabilityApproval,
+  type EcoQuestion, type EcoAnswerRefusal,
 } from '../services/eco-capability-approvals.js';
 
 export function registerEcoCapabilityApprovalRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
@@ -45,6 +48,17 @@ export function registerEcoCapabilityApprovalRoutes(router: Router, config: Aime
     const v = (src as Record<string, unknown> | undefined)?.capability;
     return typeof v === 'string' ? v : '';
   };
+  /** The question an answer names: the capability, and the action and the registrant the person read. */
+  const questionOf = (src: unknown): EcoQuestion => {
+    const b = (src ?? {}) as Record<string, unknown>;
+    return {
+      capability: capabilityOf(src),
+      ...(typeof b.action === 'string' ? { action: b.action } : {}),
+      ...(typeof b.registrant === 'string' ? { registrant: b.registrant } : {}),
+    };
+  };
+  const refused = (res: Response, r: EcoAnswerRefusal) => res.status(r.status)
+    .json(error(config.nodeId, r.code, r.message, undefined, r.question ? { question: r.question } : undefined));
   const missing = (res: Response) => res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
     'Name the capability: { "capability": "<capability id>" }.'));
 
@@ -64,22 +78,23 @@ export function registerEcoCapabilityApprovalRoutes(router: Router, config: Aime
   router.post('/v1/ecosystem-apps/:app/capability-approvals', ...gate, async (req, res) => {
     const owner = inPerson(req, res);
     if (!owner) return;
-    const capability = capabilityOf(req.body);
-    if (!capability) { missing(res); return; }
+    const q = questionOf(req.body);
+    if (!q.capability) { missing(res); return; }
     const caller = callerOf(req, config.nodeId, storage);
-    const r = await approveEcoCapabilityUse(storage, config.nodeId, owner, req.params.app as string, capability, caller.principal, config);
-    if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
+    const r = await approveEcoCapabilityUse(storage, config.nodeId, owner, req.params.app as string, q, caller.principal, config);
+    if (!r.ok) { refused(res, r); return; }
     res.json(success(config.nodeId, { approval: r.approval }));
   });
 
   router.post('/v1/ecosystem-apps/:app/capability-approvals/decline', ...gate, async (req, res) => {
     const owner = inPerson(req, res);
     if (!owner) return;
-    const capability = capabilityOf(req.body);
-    if (!capability) { missing(res); return; }
-    const declined = await declineEcoCapabilityUse(storage, config.nodeId, owner, req.params.app as string, capability,
+    const q = questionOf(req.body);
+    if (!q.capability) { missing(res); return; }
+    const r = await declineEcoCapabilityUse(storage, config.nodeId, owner, req.params.app as string, q,
       { config, by: callerOf(req, config.nodeId, storage).principal });
-    res.json(success(config.nodeId, { declined }));
+    if (!r.ok) { refused(res, r); return; }
+    res.json(success(config.nodeId, { declined: r.declined }));
   });
 
   router.delete('/v1/ecosystem-apps/:app/capability-approvals', ...gate, async (req, res) => {

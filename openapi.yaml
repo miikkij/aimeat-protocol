@@ -1235,6 +1235,19 @@ components:
             `reason` only for the readers GET /v1/agents/{name}/tasks admits: the owner in person, an
             app holding `task:read` and the task's own agent. Every other reader gets the row without
             them, and this names what was taken out. Absent when nothing was.
+    EcoCapabilityQuestion:
+      type: object
+      description: The question an answer is about, as the person read it. Without the action and the registrant it counts only while one question of the capability waits.
+      required: [capability]
+      properties:
+        capability: { type: string }
+        action: { type: string, description: The app action the person read. }
+        registrant: { type: string, description: 'Who registered the capability, as the person read it: the account name or its GHII.' }
+    AdvisoryAnswer:
+      type: object
+      description: The advisory text an answer is about. Without the digest it counts only while no other text has taken the place of the first one.
+      properties:
+        digest: { type: string, description: The digest the pending list gave with the text that was read. }
     EcoDataAreaGrant:
       type: object
       description: |
@@ -12506,7 +12519,8 @@ paths:
       description: |
         Answers a waiting question. From then on that capability, registered by that account, may ask
         this app to run that action, with the input its call sends. A capability changed since it
-        asked (another action, another registrant, or deleted) is a different question, answered 404.
+        asked (another action, another registrant, or deleted) is a different question, answered 409
+        with the new question when one waits, else 404.
         The refusal's text and the bell notice name the page that asks
         (`/v1/eco-capability-allow?app=&capability=`).
       tags: [Ecosystem Apps]
@@ -12518,17 +12532,14 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [capability]
-              properties:
-                capability: { type: string }
+            schema: { $ref: '#/components/schemas/EcoCapabilityQuestion' }
       responses:
         '200': { description: 'The approval: { capability, action, registrant, name, input, requestedAt, requestedBy, approvedAt, approvedBy }' }
         '400': { description: INVALID_INPUT }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "IN_PERSON_ONLY, or owner role required" }
         '404': { description: 'APPROVAL_NOT_FOUND: the question no longer waits (the app was removed, the question was answered, or the capability changed); nothing is allowed' }
+        '409': { description: 'APPROVAL_CHANGED: the capability asks for another action, or another account registered it, since the question that the body names; nothing is allowed, and `error.details.question` has the new question. APPROVAL_AMBIGUOUS: the body names no action and more than one question of the capability waits.' }
     delete:
       operationId: ecosystemCapabilityApprovalWithdraw
       summary: Withdraw what the owner allowed a capability on this app, and drop its waiting questions
@@ -12552,8 +12563,8 @@ paths:
       operationId: ecosystemCapabilityApprovalDecline
       summary: Say no to a waiting question (account holder in person)
       description: |
-        Removes the waiting questions of `{ capability }`. Nothing ran and nothing is allowed; its next
-        call asks again.
+        Removes the waiting question the body names, and no other question of the same capability.
+        Nothing ran and nothing is allowed; its next call asks again.
       tags: [Ecosystem Apps]
       security:
         - BearerAuth: []
@@ -12563,16 +12574,13 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [capability]
-              properties:
-                capability: { type: string }
+            schema: { $ref: '#/components/schemas/EcoCapabilityQuestion' }
       responses:
         '200': { description: '{ declined: true } when a question was removed, false when none waited' }
         '400': { description: INVALID_INPUT }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "IN_PERSON_ONLY, or owner role required" }
+        '409': { description: 'APPROVAL_CHANGED or APPROVAL_AMBIGUOUS, as for the allow route; nothing is removed' }
   /v1/ecosystem-apps/{app}/data:
     get:
       operationId: ecosystemAppData
@@ -12783,6 +12791,7 @@ paths:
                             app: { type: string }
                             recipe_id: { type: string, nullable: true }
                             advisory: { type: object, description: 'The support-advisory@1 payload.' }
+                            digest: { type: string, description: 'The digest of this text. Send it with the approval or the rejection, so that the answer counts for the text you read.' }
                             status: { type: string, enum: [pending] }
                             created_at: { type: string, format: date-time }
         '403':
@@ -12813,6 +12822,11 @@ paths:
           required: true
           schema: { type: string }
           description: The advisory id.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdvisoryAnswer' }
       responses:
         '200':
           description: Approved and delivered.
@@ -12837,7 +12851,7 @@ paths:
         '404':
           description: No pending advisory with this id for this app.
         '409':
-          description: The advisory was already resolved (ALREADY_RESOLVED).
+          description: "ALREADY_RESOLVED: the advisory was already resolved, or another approval is delivering it now; one approval delivers it once. ADVISORY_CHANGED: another text took its place after it was read; nothing was delivered, and `error.details` has the present `advisory` and its `digest`."
   /v1/ecosystem-apps/{app}/advisories/{id}/reject:
     post:
       operationId: ecosystemAppAdvisoryReject
@@ -12857,6 +12871,11 @@ paths:
           required: true
           schema: { type: string }
           description: The advisory id.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AdvisoryAnswer' }
       responses:
         '200':
           description: Rejected.
@@ -12877,7 +12896,7 @@ paths:
         '404':
           description: No pending advisory with this id for this app.
         '409':
-          description: The advisory was already resolved (ALREADY_RESOLVED).
+          description: "ALREADY_RESOLVED: the advisory was already resolved, or an approval is delivering it now. ADVISORY_CHANGED: another text took its place after it was read; nothing was dropped, and `error.details` has the present `advisory` and its `digest`."
   /v1/ecosystem-apps/{app}:
     delete:
       operationId: ecosystemAppDelete

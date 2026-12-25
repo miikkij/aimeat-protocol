@@ -33,10 +33,15 @@
  *     both the immediate-delivery path and the approve route.
  *   - outboxPrefix / pendingKey — the owner-namespace key conventions (the LOCKED contract).
  *   - PENDING_TYPE — the discriminator stored on a pending advisory-delivery record.
+ *   - pendingAdvisoryViews · advisoryDigest — the waiting list as the owner reads it, each with its digest.
+ *   - claimAdvisory · settleAdvisory · rejectAdvisory — the owner's answer: for the text they read, once.
  * @usage
  *   import { processAutomationAdvisories, deliverAdvisory } from './automation-advisories.js';
  *   void processAutomationAdvisories(storage, config, task);
  * @version-history
+ *   2026-12-25 — An answer names the digest of the advisory the owner read and is refused with
+ *     ADVISORY_CHANGED when another text took its place, and one approval claims the advisory, so it is
+ *     delivered once (security review portion 54, F-4c751ec66d).
  *   v1.0.0 — 2026-06-15 — Created for B7 (approval gate) + B8 (deliver-advisory over the connector
  *     tunnel): drain the advisory outbox on automation-task completion, deliver or gate, and (for the
  *     gated path) park the payload on a pending key until the owner approves/rejects.
@@ -47,6 +52,7 @@
  *   2026-11-04 — The running connector tunnel manager is read from nodeContext() (services/node-context.ts) in place of
  *     getActiveConnectTunnelManager (codebase analysis 2026-11-03, item D-i).
  */
+import { createHash, randomUUID } from 'node:crypto';
 import type { Storage, AgentTaskRecord, MemoryRecord, EcoAutomationRecipe } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { nodeContext } from '../node/context.js';
@@ -54,6 +60,8 @@ import { buildGEAI, localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { systemReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
+import { updateMemoryRecord, UNCHANGED, casPause } from '../record-cas.js';
+import { canonicalJson } from '../disputes/audit.js';
 
 /** The discriminator stored on an `advisory-delivery` pending record (so the approve route knows it). */
 export const PENDING_TYPE = 'advisory-delivery' as const;
@@ -87,6 +95,102 @@ export interface PendingAdvisoryRecord {
   /** Set after an approve: did the delivery land, retry (offline), or fail? */
   delivery?: 'delivered' | 'offline-retry' | 'failed';
   deliveredId?: string | null;
+  /** How many times another text took the place of this one while it waited. Absent: never. */
+  revision?: number;
+  /** An approval that is delivering it now. Every other answer is refused while it is fresh. */
+  claim?: { id: string; at: string };
+}
+
+/** An approval that did not finish (the node stopped) gives the advisory back after this long: more than a tunnel call may take. */
+const CLAIM_STALE_MS = 10 * 60_000;
+
+/** The digest of one advisory text: what an answer names, so that it counts for the text the owner read. */
+export const advisoryDigest = (advisory: unknown): string => createHash('sha256').update(canonicalJson(advisory ?? null)).digest('hex');
+
+/** The advisories that wait for the owner, as the list and the automation card answer them. */
+export function pendingAdvisoryViews(items: MemoryRecord[]): Array<Record<string, unknown>> {
+  return items
+    .map((r) => r.value as PendingAdvisoryRecord)
+    .filter((v) => v && v.type === PENDING_TYPE && v.status === 'pending')
+    .map((v) => ({ id: v.id, app: v.app, recipe_id: v.recipeId ?? null, advisory: v.advisory, digest: advisoryDigest(v.advisory), status: v.status, created_at: v.createdAt }));
+}
+
+export interface AdvisoryRefusal { status: number; code: string; message: string; details?: { id: string; digest: string; advisory: unknown } }
+
+/**
+ * Why an answer to this advisory is not taken, or null. An answer names the `digest` of the text the
+ * owner read. One that names none is taken only while no other text has replaced the first one.
+ */
+function answerRefusal(v: PendingAdvisoryRecord | null, app: string, id: string, digest: string | undefined): AdvisoryRefusal | null {
+  if (!v || v.type !== PENDING_TYPE) return { status: 404, code: 'NOT_FOUND', message: `No pending advisory "${id}" for app "${app}"` };
+  if (v.status !== 'pending') return { status: 409, code: 'ALREADY_RESOLVED', message: `Advisory already ${v.status}` };
+  if (v.claim && Date.now() - Date.parse(v.claim.at) < CLAIM_STALE_MS) {
+    return { status: 409, code: 'ALREADY_RESOLVED', message: 'This advisory is already approved and is being delivered now.' };
+  }
+  const now = advisoryDigest(v.advisory);
+  if (digest === undefined ? !v.revision : digest === now) return null;
+  return {
+    status: 409, code: 'ADVISORY_CHANGED', details: { id, digest: now, advisory: v.advisory },
+    message: 'Another text took the place of this advisory after you read it, so your answer was not taken. Nothing was delivered or dropped. Read the new text and answer it.',
+  };
+}
+
+export type AdvisoryAnswer = { ok: true; record: PendingAdvisoryRecord } | ({ ok: false } & AdvisoryRefusal);
+
+/** Claim the advisory for one approval, so that it is delivered once. Give the claim to settleAdvisory after the delivery. */
+export async function claimAdvisory(storage: Storage, ownerGhii: string, app: string, id: string, digest: string | undefined): Promise<AdvisoryAnswer> {
+  let refusal: AdvisoryRefusal | null = null;
+  const written = await updateMemoryRecord(storage, ownerGhii, pendingKey(app, id), (rec) => {
+    const v = (rec?.value ?? null) as PendingAdvisoryRecord | null;
+    refusal = answerRefusal(v, app, id, digest);
+    return refusal ? UNCHANGED : { value: { ...v, claim: { id: randomUUID(), at: new Date().toISOString() } } };
+  });
+  return written ? { ok: true, record: written.value as PendingAdvisoryRecord } : { ok: false, ...refusal! };
+}
+
+/** Drop the advisory without a delivery. */
+export async function rejectAdvisory(storage: Storage, ownerGhii: string, app: string, id: string, digest: string | undefined): Promise<AdvisoryAnswer> {
+  for (let attempt = 0; ; attempt++) {
+    if (attempt) await casPause(attempt - 1);
+    const rec = await storage.getMemory(ownerGhii, pendingKey(app, id));
+    const v = (rec?.value ?? null) as PendingAdvisoryRecord | null;
+    const refusal = answerRefusal(v, app, id, digest);
+    if (refusal) return { ok: false, ...refusal };
+    if (await storage.deleteMemoryIfVersion(ownerGhii, pendingKey(app, id), rec!.version)) return { ok: true, record: v! };
+  }
+}
+
+/** End a claim: a delivered advisory leaves the list, and one that was not delivered waits again. A text that replaced it meanwhile stays. */
+export async function settleAdvisory(storage: Storage, ownerGhii: string, claimed: PendingAdvisoryRecord, delivered: boolean): Promise<void> {
+  const key = pendingKey(claimed.app, claimed.id);
+  const ours = (v: unknown): v is PendingAdvisoryRecord => (v as PendingAdvisoryRecord | null)?.claim?.id === claimed.claim!.id;
+  if (!delivered) {
+    await updateMemoryRecord(storage, ownerGhii, key, (rec) => {
+      if (!rec || !ours(rec.value)) return UNCHANGED;
+      const waiting = { ...rec.value };
+      delete waiting.claim;
+      return { value: waiting };
+    });
+    return;
+  }
+  for (let attempt = 0; ; attempt++) {
+    if (attempt) await casPause(attempt - 1);
+    const rec = await storage.getMemory(ownerGhii, key);
+    if (!rec || !ours(rec.value) || await storage.deleteMemoryIfVersion(ownerGhii, key, rec.version)) return;
+  }
+}
+
+/** Park an advisory for the owner's answer. Another text under the same id is a new question: it raises `revision` and ends a claim. */
+async function parkAdvisory(storage: Storage, ownerGhii: string, parked: PendingAdvisoryRecord): Promise<void> {
+  await updateMemoryRecord(storage, ownerGhii, pendingKey(parked.app, parked.id), (rec) => {
+    const before = (rec?.value ?? null) as PendingAdvisoryRecord | null;
+    const waits = before?.type === PENDING_TYPE && before.status === 'pending' ? before : null;
+    if (waits && advisoryDigest(waits.advisory) === advisoryDigest(parked.advisory)) return UNCHANGED;
+    return {
+      value: waits ? { ...parked, revision: (waits.revision ?? 0) + 1 } : parked,
+      visibility: 'owner', tags: ['advisory-pending', parked.app], ttlHours: null,
+    };
+  });
 }
 
 /** A delivery attempt result, surfaced to callers (immediate drain logs it; approve route returns it). */
@@ -205,7 +309,7 @@ export async function processAutomationAdvisories(
         if (requireApproval) {
           // ── B7: gate — park the payload on a pending key so it survives until the owner decides. ──
           const now = new Date().toISOString();
-          const pending: PendingAdvisoryRecord = {
+          await parkAdvisory(storage, ownerGhii, {
             type: PENDING_TYPE,
             id: advisoryId,
             app,
@@ -213,19 +317,7 @@ export async function processAutomationAdvisories(
             advisory,
             status: 'pending',
             createdAt: now,
-          };
-          const pRecord: MemoryRecord = {
-            key: pendingKey(app, advisoryId),
-            ownerGaii: ownerGhii,
-            value: pending,
-            visibility: 'owner',
-            tags: ['advisory-pending', app],
-            ttlHours: null,
-            version: 1,
-            createdAt: now,
-            updatedAt: now,
-          };
-          await storage.setMemory(pRecord);
+          });
           await storage.deleteMemory(ownerGhii, rec.key);
           logger.info('advisory gated for owner approval', { owner: ownerName, app, advisoryId });
         } else {
