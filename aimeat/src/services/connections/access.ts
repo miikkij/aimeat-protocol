@@ -22,6 +22,8 @@
  *   listAgentsConnections · requireAgentsConnection · toPublicConnection · toPublicClient
  * @usage const conn = await requireOwnConnection(storage, principal, id);
  * @version-history
+ *   2026-12-25 — The owner sees and ends the accounts their ecosystem apps connected, as their agents'
+ *     (security review portion 54).
  *   2026-12-23 — connectionHoldersOf writes the owner's feed line for an agent admitted on
  *     connections:read-as-owner (security review portion 38, F-910faa33af).
  *   2026-11-28 — READ_AS_OWNER_REQUIRED_MESSAGE says "account", not "mailbox": the owner's calendar is
@@ -78,25 +80,32 @@ export interface PublicAgentConnection extends PublicConnection {
   principal: string;
 }
 
+/** Who acts for this owner and can hold an account of its own: their agents and their ecosystem apps. */
+async function actorsOf(storage: Storage, ownerName: string): Promise<Array<{ name: string; principal: string }>> {
+  const [agents, apps] = await Promise.all([storage.getAgentsByOwner(ownerName), storage.getEcosystemAppsByOwner(ownerName)]);
+  return [...agents.map(a => ({ name: a.name, principal: a.gaii })), ...apps.map(a => ({ name: a.app, principal: a.geai }))];
+}
+
 /**
- * The accounts the owner's agents connected, each under its own GAII. Only the owner in person asks
- * this (routes/connections-agents.ts): an agent's mailbox is its own to every other caller, and its
- * owner is the one person who must be able to see it and take it away (secrets audit 2026-10-09, F2).
+ * The accounts the owner's agents and ecosystem apps connected, each under its own identity. Only the
+ * owner in person asks this (routes/connections-agents.ts): an agent's mailbox is its own to every
+ * other caller, and its owner is the one person who must be able to see it and take it away (secrets
+ * audit 2026-10-09, F2).
  */
 export async function listAgentsConnections(
   storage: Storage, ownerName: string,
 ): Promise<PublicAgentConnection[]> {
   const out: PublicAgentConnection[] = [];
-  for (const agent of await storage.getAgentsByOwner(ownerName)) {
-    for (const c of await storage.listConnections({ principal: agent.gaii })) {
-      out.push({ ...toPublicConnection(c), agent: agent.name, principal: agent.gaii });
+  for (const actor of await actorsOf(storage, ownerName)) {
+    for (const c of await storage.listConnections({ principal: actor.principal })) {
+      out.push({ ...toPublicConnection(c), agent: actor.name, principal: actor.principal });
     }
   }
   return out;
 }
 
 /**
- * The connection, if one of this owner's agents holds it. Null when it is not, when it is the
+ * The connection, if one of this owner's agents or ecosystem apps holds it. Null when it is not, when it is the
  * owner's own, and when there is none, alike: the owner revokes their own on the ordinary route.
  */
 export async function requireAgentsConnection(
@@ -104,8 +113,8 @@ export async function requireAgentsConnection(
 ): Promise<ConnectionRecord | null> {
   const conn = await storage.getConnection(connectionId);
   if (!conn) return null;
-  const agents = await storage.getAgentsByOwner(ownerName);
-  return agents.some(a => a.gaii === conn.principal) ? conn : null;
+  const actors = await actorsOf(storage, ownerName);
+  return actors.some(a => a.principal === conn.principal) ? conn : null;
 }
 
 /**
