@@ -31,6 +31,8 @@
  *     `<name>#<owner>@<node>` where the owner existed and the agent never had.
  *   v1.0.1 — 2026-09-26 — The account a local GHII names comes from localAccountName, the one cut of an
  *     identity to an account name (secaudit 2026-09, F-1).
+ *   2026-12-25 — A name an unfinished erasure keeps reserved is no account: its owner record only holds
+ *     the name (services/owner/erasure-pending.ts; security review, item E2).
  *   v1.1.0 — 2026-11-03 — nodePartRefusal: the direct-message send path asks whether the node part of
  *     an address is a node id at all. A DM to `heidileskinen@aimeat.io` (this node's web host, not its
  *     id) was accepted as a message for a node called `aimeat.io`, answered `queued`, and retried for
@@ -40,6 +42,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { parseGaiiLoose, isValidGAII, isValidGEAI, isValidGHII, localAccountName, validateNodeId } from '../utils/gaii.js';
+import { isErasureReservation } from './owner/erasure-pending.js';
 
 /** The four things an address can be. `mail` is a person this node has no identity for. */
 export type IdentityKind = 'geai' | 'gaii' | 'ghii' | 'mail';
@@ -91,7 +94,10 @@ export async function localIdentityExists(
   const kind = identityKind(id);
   const { node } = parseGaiiLoose(id);
   if (node !== config.nodeId) return null;          // not ours to judge
-  if (kind === 'ghii') return !!(await storage.getOwner(localAccountName(id)));
+  if (kind === 'ghii') {
+    const owner = await storage.getOwner(localAccountName(id));
+    return !!owner && !isErasureReservation(owner);
+  }
   if (kind === 'gaii') return !!(await storage.getAgent(id));
   if (kind === 'geai') return !!(await storage.getEcosystemApp(id));
   return null;

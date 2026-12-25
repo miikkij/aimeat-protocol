@@ -28,7 +28,8 @@
  * @version-history
  *   2026-12-25 — `by`: an agent of the owner that may steer the task starts a paused or stalled one
  *     again, and the owner's feed names it (security review, item E1.4). One that holds the
- *     permissions a task is held for starts the held task too (item E1.8).
+ *     permissions a task is held for starts the held task too (item E1.8), and a delegate's start
+ *     writes only on the version it was decided on.
  *   2026-12-16 — The start moves the task only from the status read (services/task/move.ts): a second
  *     Start at the same moment answers 409 INVALID_STATE in place of 500 or a second start (security
  *     review portion 19, C3).
@@ -130,8 +131,10 @@ export async function startWaitingTask(
 
     const now = new Date().toISOString();
     // Only from the status read (services/task/move.ts): a second Start at the same moment, or a
-    // change in between, answers 409 and sends no second event, webhook or wake.
-    const moved = await moveTask(storage, task, { status: 'active', lastEventAt: now, updatedAt: now });
+    // change in between, answers 409 and sends no second event, webhook or wake. A delegate's start was
+    // decided on the plan as well, so it also asks that the task is the version read: a plan proposed
+    // meanwhile keeps the task queued and may declare an effect this caller may not start.
+    const moved = await moveTask(storage, task, { status: 'active', lastEventAt: now, updatedAt: now }, delegate ? { version: task.updatedAt } : {});
     if (!moved.ok) return moved;
     const updated = moved.task;
 

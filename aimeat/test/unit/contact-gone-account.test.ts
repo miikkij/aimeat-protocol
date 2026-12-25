@@ -8,6 +8,7 @@
  *   and so is an identity of another node.
  * @usage cd aimeat && pnpm exec vitest run test/unit/contact-gone-account.test.ts
  * @version-history
+ *   2026-12-25 — A name that an unfinished erasure keeps reserved holds no account either (change-prover).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -17,6 +18,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
+import { reserveErasedName } from '../../src/services/owner/erasure-pending.js';
 import { sendDirectMessage } from '../../src/services/message/send.js';
 import { addContact } from '../../src/services/contacts.js';
 import { acceptContact } from '../../src/services/contact/accept.js';
@@ -80,6 +82,17 @@ describe.each(names)('%s', (which) => {
     expect(await stateOf(s, p.aliceGhii, p.bobGhii)).toBe('pending');
     await send(s, p.bobGhii, p.aliceGhii);
     expect(await accept(s, p.aliceGhii, p.bobGhii)).toMatchObject({ ok: true, contact: { state: 'accepted' } });
+  });
+
+  it.each(['pending', 'blocked', 'none'] as const)('a name an unfinished erasure keeps reserved, state %s: neither accepted nor saved', async (state) => {
+    const s = storageOf(which); const p = await people(s);
+    if (state !== 'none') await s.setContactState(p.aliceGhii, p.bobGhii, state);
+    await eraseOwner(s, NODE, p.bob, config);
+    await reserveErasedName(s, NODE, { name: p.bob, agents: [], pseudonym: 'x', steps: ['step'], at: now() });
+    if (state !== 'none') expect(await accept(s, p.aliceGhii, p.bobGhii)).toMatchObject({ ok: false, code: 'CONTACT_NOT_FOUND' });
+    // The codes the address book already answers: a block is named first, then a name nobody holds.
+    expect(await save(s, p.aliceGhii, p.bobGhii)).toBe(state === 'blocked' ? 'BLOCKED' : 'OWNER_NOT_FOUND');
+    expect(await stateOf(s, p.aliceGhii, p.bobGhii)).not.toBe('accepted');
   });
 
   it('an agent that was removed is not accepted; one that is there is', async () => {

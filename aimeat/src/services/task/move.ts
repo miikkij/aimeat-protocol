@@ -22,6 +22,8 @@
  *   const moved = await moveTask(storage, task, { status: 'paused', updatedAt: now });
  *   if (!moved.ok) return res.status(moved.status).json(error(nodeId, moved.code, moved.message));
  * @version-history
+ *   2026-12-25 — moveTask takes `opts.version`: a writer that decided on the plan writes only while the
+ *     task is the version it read (security review, item E1.8).
  *   2026-12-16 — moveTaskOnVersion takes a merge that awaits (an agent's PATCH of a plan reads the
  *     task's events and its agent to decide the hold).
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 19, C3).
@@ -35,7 +37,9 @@ export interface TaskMoveRefusal { ok: false; status: 409; code: 'INVALID_STATE'
 export function taskChangedRefusal(read: string, now: string | null | undefined): TaskMoveRefusal {
     return {
         ok: false, status: 409, code: 'INVALID_STATE',
-        message: now
+        message: now === read
+            ? `The task changed while this was being done: it is still ${now}, but not as it was read. Read it again and decide on what it is now.`
+            : now
             ? `The task changed while this was being done: it was ${read} and is now ${now}. Read it again and decide on what it is now.`
             : 'The task was removed while this was being done.',
     };
@@ -43,14 +47,18 @@ export function taskChangedRefusal(read: string, now: string | null | undefined)
 
 /**
  * Write `updates` only while the task is still in `task.status`, the status its writer read and
- * decided on. The task as stored after the write, or the 409 refusal.
+ * decided on. The task as stored after the write, or the 409 refusal. `opts.version`, the
+ * `updatedAt` read, is for a decision that read more than the status: a new plan leaves a queued task
+ * queued.
  */
 export async function moveTask(
     storage: Pick<Storage, 'updateAgentTaskIf' | 'getAgentTask'>,
     task: Pick<AgentTaskRecord, 'id' | 'status'>,
     updates: Partial<AgentTaskRecord>,
+    opts: { version?: string } = {},
 ): Promise<{ ok: true; task: AgentTaskRecord } | TaskMoveRefusal> {
-    const moved = await storage.updateAgentTaskIf(task.id, { status: [task.status] }, updates);
+    const when = { status: [task.status], ...(opts.version !== undefined ? { updatedAt: opts.version } : {}) };
+    const moved = await storage.updateAgentTaskIf(task.id, when, updates);
     if (moved) return { ok: true, task: moved };
     return taskChangedRefusal(task.status, (await storage.getAgentTask(task.id))?.status);
 }
