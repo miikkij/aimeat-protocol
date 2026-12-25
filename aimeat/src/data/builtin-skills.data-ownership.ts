@@ -28,6 +28,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-25 — Section 6: an expired record is removed for good, not kept in the bin (security review
+ *     portion 59, F-20a94978d1).
  *   2026-12-25 — Section 6: the lines on connected accounts are joined, so SKILL.md is 500 lines again.
  *   2026-12-25 — Section 1: the account export has what the person's outside apps stored in their name;
  *     the section on leaving says what an erasure does to connected accounts
@@ -573,9 +575,9 @@ A store that never forgets fills with what stopped mattering. The node gives the
 let knowledge age, and you should offer them, not wait to be asked:
 
 - **An expiry on a record.** Write it with \`ttl_hours\` (\`aimeat_memory_write\`) and it stops being
-  readable that many hours after it was first written, then goes to the bin like any delete. Offer it
-  for anything that is only true for a while: a status, a draft, a "this week" note, a cache of
-  something fetched.
+  readable that many hours after it was first written, then is removed for good with its earlier
+  versions: the bin does not hold it. Offer it for anything that is only true for a while: a status, a
+  draft, a "this week" note, a cache of something fetched.
 - **Archiving.** \`aimeat_organism_archive\` with \`action: "archive"\` and a \`level\` (organism,
   workspace, space or one record) makes it read-only and takes it out of overviews, lists and search,
   while it stays readable by key. Read-only holds on every write: a write, an update of a version

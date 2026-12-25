@@ -18,6 +18,7 @@
  *   listKeyActivity
  * @usage import { searchTextMemory, archivedSql } from './repos/memory.js';
  * @version-history
+ *   2026-12-25 — An expired row goes with its kept versions (./memory-removal.ts, F-20a94978d1).
  *   2026-12-08 — The private deserialiser carries writtenByApp, as methods/memory.ts does.
  *   2026-11-09 — tagsSql: a wanted tag tested in SQL on the row's JSON tag list.
  *   2026-11-04 — sumMemoryBytes reads the kept total (memory_totals) (codebase analysis 2026-11-03, item C3).
@@ -40,6 +41,7 @@ import type { ArchiveFilter, MemoryRecord } from '../../../interface.js';
 import type { KeyActivityRow, MemoryListOpts, MemoryTextHit, MemoryTextSearchOpts } from '../../../repositories/memory.repository.js';
 import { clampKeyActivityLimit } from '../../../repositories/memory.repository.js';
 import { globPrefix } from '../../../key-prefix.js';
+import { deleteRowAndVersions, deleteRowsAndVersions, EXPIRED_SQL } from './memory-removal.js';
 
 /** SQL fragment (with leading ` AND`) restricting the `memory.archived` column by filter. Default
  *  `exclude` → active rows only. Shared by every bulk read so archived content stays out of the
@@ -75,9 +77,7 @@ export const LIVE_SQL = ' AND (ttlHours IS NULL OR ttlHours = 0 OR julianday(cre
  * so a person's own TTL records (notifications, 90 days) waited for a read (QA audit E4-01).
  */
 export function deleteExpiredMemory(db: Database.Database, nowIso: string): number {
-  return db.prepare(
-    'DELETE FROM memory WHERE ttlHours IS NOT NULL AND ttlHours <> 0 AND julianday(createdAt) + ttlHours / 24.0 < julianday(?)'
-  ).run(nowIso).changes;
+  return deleteRowsAndVersions(db, EXPIRED_SQL, nowIso);
 }
 
 /**
@@ -272,7 +272,7 @@ export function searchTextMemory(db: Database.Database, query: string, opts?: Me
     if (hits.length >= limit) break;
     const record = deserializeMemory(row);
     if (isMemoryExpired(record)) {
-      db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?').run(record.ownerGaii, record.key);
+      deleteRowAndVersions(db, record.ownerGaii, record.key);
       continue;
     }
     if (opts?.maxFlags !== undefined && (record.flagCount ?? 0) > opts.maxFlags) continue;

@@ -14,6 +14,7 @@
  *   - interface PostgresKyselyStorage extends Storage, PgKyselyInternals (declaration merge)
  *   - Object.assign(prototype, memoryMethods, …future groups)
  * @version-history
+ *   2026-12-25 — _writeMemoryRow answers null when the row changed after the read (F-3002f45591).
  *   2026-12-25 — erasedAppRemainsMethods bound (security review, decisions of portions 53 and 54; no new table).
  *   2026-12-22 — agentProfileMethods bound (updateAgentProfileIf; no new table).
  *   2026-12-23 — Work started inside a transaction that runs after its end uses the pool, and may open a
@@ -173,7 +174,7 @@ import { workflowRunMethods } from './methods/workflow-runs.js';
 /** Internal helpers the method groups call on `this` but that are NOT part of the public Storage API. */
 interface PgKyselyInternals {
   _rawMemory(ownerGaii: string, key: string): Promise<MemoryWriteProbe | null>;
-  _writeMemoryRow(record: MemoryRecord, existing: MemoryRecord | MemoryWriteProbe | null): Promise<MemoryRecord>;
+  _writeMemoryRow(record: MemoryRecord, existing: MemoryRecord | MemoryWriteProbe | null): Promise<MemoryRecord | null>;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- intentional class+interface merge: the interface below declares the methods Object.assign installs on the prototype.

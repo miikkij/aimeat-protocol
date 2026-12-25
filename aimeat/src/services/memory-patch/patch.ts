@@ -23,6 +23,8 @@
  * @usage
  *   const out = await patchMemoryRecord({ storage, config, stats, peers }, { auth: req.auth!, caller, reader, organismChecked: true }, input);
  * @version-history
+ *   2026-12-25 — A patch over a deleted record goes on from its version and keeps its history, as POST
+ *     does (security review portion 59, F-a49a7a1ec5).
  *   2026-12-25 — An app's automation recipe is told who wrote the key (security review portion 54, F-d31214f42f).
  *   2026-12-24 — A patch whose answer carries the person's record is noted for their feed line (security review, item 49.5).
  *   2026-12-23 — A patched crew model choice (crews.llm.*) passes the crew route's check on the merged
@@ -82,6 +84,7 @@ import { signedInOnly } from '../../config/visibility.js';
 import { publishAskOf, fileAsk, publishRequestedBody } from '../publish-requests/ask.js';
 import { heldMemoryChangeFor, holdMemoryMerge, memoryContentChanges, publicUpdateAsker } from '../publish-requests/public-update.js';
 import { memoryCapRefusal } from '../memory/publish-gate.js';
+import { continueOrCreate } from '../memory/first-write.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { recordMemoryTouch } from '../data-map/write-tally-buffer.js';
 import { tallyWriterOf } from '../data-map/tally-writer.js';
@@ -460,7 +463,10 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
         // Asked once more as it is written when the namespace is nearly full (services/quota/room.ts).
         const landed = await writeInRoom({ storage, config },
             memoryRoom({ storage, config }, gaii, mergedSize - existingSize, { ...auth, federated: isForeignPrincipal(auth) }, { bytes: quotaCheck.currentBytes, at: measuredAt }),
-            () => existing ? storage.setMemoryIfVersion(candidate, existing.version) : storage.createMemoryIfAbsent(candidate));
+            // A patch that named version 0 asked for a new record; without a version, a key in the bin
+            // goes on at its next version and keeps its history, as POST gives it (memory/first-write.ts).
+            () => existing ? storage.setMemoryIfVersion(candidate, existing.version)
+                : if_version === undefined ? continueOrCreate(storage, candidate) : storage.createMemoryIfAbsent(candidate));
         if (!landed.ok) return fail(413, 'QUOTA_EXCEEDED', landed.reason);
         record = landed.value;
         if (existing) lastConflictVersion = existing.version;
@@ -473,7 +479,7 @@ export async function patchMemoryRecord(deps: MemoryPatchDeps, who: MemoryPatchW
     }
     // Landed: the record the stored value names is stored now, before anything below announces it.
     await storeHeldProvenance(storage, held);
-    if (!created && keepsHistory(key)) {
+    if (record.version > 1 && keepsHistory(key)) {
         await storage.pruneMemoryHistory(gaii, key, HISTORY_KEEP)
             .catch(err => logger.warn('memory patch: history prune failed', { key, error: String(err) }));
     }

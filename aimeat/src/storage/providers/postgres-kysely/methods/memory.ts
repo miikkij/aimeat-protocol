@@ -9,6 +9,12 @@
  *   upsert is one multi-row INSERT … ON CONFLICT, and searchText uses the GENERATED tsvector + GIN
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
+ *   2026-12-25 — Security review portion 59. setMemory: the UPDATE computes the version and answers it, and
+ *     a row that changed or went after the first read is read again (F-3002f45591); a write over a deleted
+ *     record is not archived (C2). createMemoryIfAbsent over a deleted or expired row starts a new record
+ *     with its own history (F-a49a7a1ec5, F-84321fcdfc). Every hard delete and the expiry take the kept
+ *     versions (F-dcd75c545e, F-20a94978d1). bulkSetMemory writes every row it answers (C8). The bin has
+ *     one order (F-410155ff1f); the cross-owner listings take `after` (F-bc9dc1a667).
  *   2026-12-21 — deleteAllMemory and deleteMemorySubtree take writtenUpTo (rows last written at or before it only).
  *   2026-12-17 — deleteMemoryIfVersion: deleteMemory on the version that was read (security review
  *     portion 24, F-055e57a776).
@@ -66,11 +72,12 @@
  */
 import { sql } from 'kysely';
 import type { ArchiveFilter, MemoryRecord } from '../../../interface.js';
-import type { KeyActivityRow, MemoryListOpts, MemoryMetaRow, MemoryTotals, MemoryTextHit, MemoryTextSearchOpts, MemoryVersionRecord } from '../../../repositories/memory.repository.js';
+import type { KeyActivityRow, MemoryListOpts, MemoryMetaRow, MemoryPosition, MemoryTotals, MemoryTextHit, MemoryTextSearchOpts, MemoryVersionRecord } from '../../../repositories/memory.repository.js';
 import { clampKeyActivityLimit } from '../../../repositories/memory.repository.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { resolveGroupId } from '../../../memory-sharing.js';
 import { buildSearchBlob, byteSize, isLive, jsonb, rowToMeta, rowToRecord } from '../helpers.js';
+import { deleteAbsentRow, deleteRowsAndVersions, expiredRow } from '../memory-rows.js';
 import { likePrefix } from '../../../key-prefix.js';
 
 type ListOpts = MemoryListOpts;
@@ -134,7 +141,7 @@ function applyPage(q: any, opts?: ListOpts) {
   return opts.limit === undefined ? q : q.limit(Math.max(0, Math.floor(opts.limit)));
 }
 
-type AllOpts = { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean };
+type AllOpts = { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition };
 
 /** isLive as a WHERE clause: no TTL, or created + TTL is not yet past `now` (helpers.ts isLive). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -164,16 +171,35 @@ function applyAll(q: any, opts: AllOpts | undefined, now: Date) {
 /**
  * Order and window. Key order unless newestFirst; ownerGaii breaks a tie, because two owners can hold
  * the same key and a reader that pages with offset must see each row exactly once. The offset applies
- * with a limit only, as it always did here.
+ * with a limit only, as it always did here. `after` compares in the collation the order uses, so the
+ * next page begins at the row that follows, whatever was written or deleted meanwhile.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function windowAll(q: any, opts: AllOpts | undefined) {
+  if (opts?.after) q = q.where(sql<boolean>`("key", "ownerGaii") > (${opts.after.key}, ${opts.after.ownerGaii})`);
   q = opts?.newestFirst ? q.orderBy('updatedAt', 'desc').orderBy('key').orderBy('ownerGaii') : q.orderBy('key').orderBy('ownerGaii');
   return opts?.limit ? q.limit(opts.limit).offset(opts.offset ?? 0) : q;
 }
 
 /** What setMemory reads of the current row before it writes: no value (codebase analysis 2026-11-03, item C3). */
-export type MemoryWriteProbe = Pick<MemoryRecord, 'version' | 'trackable' | 'groupId'>;
+export type MemoryWriteProbe = Pick<MemoryRecord, 'version' | 'trackable' | 'groupId'> & { expired?: boolean };
+
+/** How many times setMemory reads again after another writer changed the row between its read and its write. */
+const WRITE_ATTEMPTS = 20;
+
+/** The columns a first write of a key stores, of setMemory and createMemoryIfAbsent alike. */
+const insertCols = (r: MemoryRecord) => ({
+  ownerGaii: r.ownerGaii, key: r.key, value: jsonb(r.value), visibility: r.visibility, tags: r.tags ?? [],
+  groupId: resolveGroupId(r, null), workspaceRef: r.workspaceRef ?? null, ttlHours: r.ttlHours,
+  version: r.version, createdAt: new Date(r.createdAt), updatedAt: new Date(r.updatedAt),
+  flagCount: r.flagCount ?? 0, allowedOrigins: r.allowedOrigins ?? null, trackable: r.trackable ?? false,
+  byteSize: byteSize(r.value), searchBlob: buildSearchBlob(r),
+  aiProvenanceId: r.aiProvenanceId ?? null, writtenByApp: r.writtenByApp ?? null,
+});
+
+/** An archive column of a row that is written: a deleted record that is written again is a live, active one. */
+const archiveKept = (column: 'archived' | 'archivedAt' | 'archivedBy' | 'archivedRoot') =>
+  sql`CASE WHEN "deletedAt" IS NULL THEN ${sql.ref(column)} ELSE ${column === 'archived' ? sql`false` : sql`NULL`} END`;
 
 const META_COLS = ['key', 'ownerGaii', 'visibility', 'groupId', 'workspaceRef', 'allowedOrigins',
   'aiProvenanceId', 'archived', 'tags', 'version', 'flagCount', 'byteSize', 'ttlHours', 'createdAt', 'updatedAt'] as const;
@@ -186,35 +212,47 @@ export const memoryMethods = {
    * item C3: this read took every column, value included, on every write).
    */
   async _rawMemory(this: PostgresKyselyStorage, ownerGaii: string, key: string): Promise<MemoryWriteProbe | null> {
-    const r = await this.db.selectFrom('Memory').select(['version', 'trackable', 'groupId'])
+    const r = await this.db.selectFrom('Memory').select(['version', 'trackable', 'groupId', expiredRow(new Date()).as('expired')])
       .where('ownerGaii', '=', ownerGaii).where('key', '=', key).executeTakeFirst();
-    // The same mapping rowToRecord gives these three columns.
-    return r ? { version: r.version, trackable: r.trackable, ...(r.groupId ? { groupId: r.groupId } : {}) } : null;
+    // The same mapping rowToRecord gives the first three columns.
+    return r ? { version: r.version, trackable: r.trackable, ...(r.groupId ? { groupId: r.groupId } : {}), ...(r.expired ? { expired: true } : {}) } : null;
   },
 
   async setMemory(this: PostgresKyselyStorage, record: MemoryRecord): Promise<MemoryRecord> {
-    const existing = await this._rawMemory(record.ownerGaii, record.key);
-    // A TRACKABLE key keeps every earlier value in MemoryVersion, and that promise needs the row
-    // locked: with a plain read-then-write two writers both read version N, both wrote N+1, and the
-    // first writer's value reached neither the record nor the history (QA audit D4-10). So for a
-    // trackable key the read is repeated FOR UPDATE inside a transaction (joining one already open),
-    // and the second writer waits, reads N+1 and writes N+2. A key without history keeps the
-    // cheaper path: there, last writer wins, which is what a plain write has always meant.
-    if (existing?.trackable) {
-      return this.transaction(async () => {
-        const locked = await this.db.selectFrom('Memory').selectAll()
-          .where('ownerGaii', '=', record.ownerGaii).where('key', '=', record.key).forUpdate().executeTakeFirst();
-        return this._writeMemoryRow(record, locked ? rowToRecord(locked) : null);
-      });
+    // The write itself names the row it was decided on, and answers null when that row is no longer
+    // there: another writer inserted, removed or changed it after the read. Then the row is read again.
+    for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
+      const existing = await this._rawMemory(record.ownerGaii, record.key);
+      if (existing?.expired) {
+        // No read shows this row; the write starts a new record, as on SQLite and after the sweep.
+        await deleteAbsentRow(this, record.ownerGaii, record.key, { binned: false });
+        continue;
+      }
+      // A TRACKABLE key keeps every earlier value in MemoryVersion, and that promise needs the row
+      // locked: with a plain read-then-write two writers both read version N, both wrote N+1, and the
+      // first writer's value reached neither the record nor the history (QA audit D4-10). So for a
+      // trackable key the read is repeated FOR UPDATE inside a transaction (joining one already open),
+      // and the second writer waits, reads N+1 and writes N+2. A key without history keeps the
+      // cheaper path: there, last writer wins, which is what a plain write has always meant.
+      const stored = existing?.trackable
+        ? await this.transaction(async () => {
+          const locked = await this.db.selectFrom('Memory').selectAll()
+            .where('ownerGaii', '=', record.ownerGaii).where('key', '=', record.key).forUpdate().executeTakeFirst();
+          return locked ? this._writeMemoryRow(record, rowToRecord(locked)) : null;
+        })
+        : await this._writeMemoryRow(record, existing);
+      if (stored) return stored;
     }
-    return this._writeMemoryRow(record, existing);
+    throw new Error('setMemory: the record changed at every attempt to write it, so nothing was stored');
   },
 
-  /** The body of setMemory once the current row is known (read FOR UPDATE for a trackable key). */
-  async _writeMemoryRow(this: PostgresKyselyStorage, record: MemoryRecord, existing: MemoryRecord | MemoryWriteProbe | null): Promise<MemoryRecord> {
+  /**
+   * The body of setMemory once the current row is known (read FOR UPDATE for a trackable key). Null,
+   * with nothing written and `record` unchanged, when the row is no longer the one that was read.
+   */
+  async _writeMemoryRow(this: PostgresKyselyStorage, record: MemoryRecord, existing: MemoryRecord | MemoryWriteProbe | null): Promise<MemoryRecord | null> {
     // trackable is a property of the KEY: inherit the existing setting if the writer didn't specify.
     const trackable = record.trackable ?? existing?.trackable ?? false;
-    record.trackable = trackable || undefined;
     if (existing) {
       if (existing.trackable) {
         // A trackable key's row arrives whole: setMemory read it FOR UPDATE, every column.
@@ -227,15 +265,15 @@ export const memoryMethods = {
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
         } as any).onConflict(oc => oc.columns(['ownerGaii', 'key', 'version']).doNothing()).execute();
       }
-      record.version = existing.version + 1;
       // The group binding is written on the UPDATE too, not only on the INSERT. Without it a record
       // could never be shared after creation, and moving one between groups changed nothing while
       // reporting success — the old audience kept reading it.
       const updGroupId = resolveGroupId(record, existing as { groupId?: string | null });
-      record.groupId = updGroupId ?? undefined;
-      await this.db.updateTable('Memory').set({
+      let q = this.db.updateTable('Memory').set({
         value: jsonb(record.value), visibility: record.visibility, tags: record.tags ?? [], ttlHours: record.ttlHours,
-        version: record.version, createdAt: new Date(record.createdAt), updatedAt: new Date(record.updatedAt),
+        // Computed on the row as it is now, never from the read before it: a second writer that waited
+        // for the first counts on from the first one's version.
+        version: sql<number>`"version" + 1`, createdAt: new Date(record.createdAt), updatedAt: new Date(record.updatedAt),
         flagCount: record.flagCount ?? 0, allowedOrigins: record.allowedOrigins ?? null, trackable,
         groupId: updGroupId, workspaceRef: record.workspaceRef ?? null,
         byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
@@ -244,26 +282,27 @@ export const memoryMethods = {
         aiProvenanceId: record.aiProvenanceId ?? null, writtenByApp: record.writtenByApp ?? null,
         // WRITING A KEY THAT IS IN THE BIN BRINGS IT BACK, with the new value. The bin protects
         // against a DELETE, not against an overwrite — exactly as nothing ever protected against
-        // one — so the old value does not survive this and is not meant to.
-        deletedAt: null, deletedBy: null,
+        // one — so the old value does not survive this and is not meant to. The archive mark of the
+        // deleted record goes with it, or the new value would be in no list.
+        deletedAt: null, deletedBy: null, archived: archiveKept('archived'), archivedAt: archiveKept('archivedAt'),
+        archivedBy: archiveKept('archivedBy'), archivedRoot: archiveKept('archivedRoot'),
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      } as any).where('ownerGaii', '=', record.ownerGaii).where('key', '=', record.key).execute();
+      } as any).where('ownerGaii', '=', record.ownerGaii).where('key', '=', record.key).where('trackable', '=', existing.trackable ?? false);
+      // The group taken from the read is stored only while the row still has it. An empty group reads as
+      // none (rowToRecord), so it compares as none here too.
+      if (record.visibility === 'group' && !record.groupId) q = q.where(sql<boolean>`COALESCE("groupId", '') = ${updGroupId ?? ''}`);
+      const written = await q.returning('version').executeTakeFirst();
+      if (!written) return null;
+      record.version = written.version;
+      record.groupId = updGroupId ?? undefined;
     } else {
-      // Upsert (ON CONFLICT DO UPDATE), not a bare INSERT: two concurrent first-writes of the same
-      // (ownerGaii,key) — e.g. parallel OTK replays within the grace window — must not raise a unique
-      // violation. The loser's write folds into an update of the same row instead of 500-ing.
-      const insertCols = {
-        value: jsonb(record.value), visibility: record.visibility, tags: record.tags ?? [], ttlHours: record.ttlHours,
-        version: record.version, createdAt: new Date(record.createdAt), updatedAt: new Date(record.updatedAt),
-        flagCount: record.flagCount ?? 0, allowedOrigins: record.allowedOrigins ?? null,
-        trackable, byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
-        groupId: resolveGroupId(record, null), workspaceRef: record.workspaceRef ?? null,
-        aiProvenanceId: record.aiProvenanceId ?? null, writtenByApp: record.writtenByApp ?? null,
-      };
-      await this.db.insertInto('Memory').values({ ownerGaii: record.ownerGaii, key: record.key, ...insertCols } as never)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .onConflict(oc => oc.columns(['ownerGaii', 'key']).doUpdateSet(insertCols as any)).execute();
+      // Two concurrent first writes of one (ownerGaii, key) must not raise a unique violation: the
+      // loser inserts nothing, and setMemory reads the row and writes over it as its next version.
+      const res = await this.db.insertInto('Memory').values(insertCols({ ...record, trackable }) as never)
+        .onConflict(oc => oc.columns(['ownerGaii', 'key']).doNothing()).executeTakeFirst();
+      if (!res.numInsertedOrUpdatedRows) return null;
     }
+    record.trackable = trackable || undefined;
     return record;
   },
 
@@ -275,26 +314,18 @@ export const memoryMethods = {
     // A ROW IN THE BIN IS ABSENT. It has left every read, so the caller that asked "only if absent"
     // saw nothing there; a DO NOTHING against it answered null forever (until the sweeper), and the
     // workspace append re-read and lost six times in a row on a document whose draft a publish had
-    // just binned. The conflict branch therefore takes the row over, with the new value and a clean
-    // tombstone, exactly as setMemory does on a binned key — and only then: a LIVE row still wins.
-    const cols = {
-      value: jsonb(record.value), visibility: record.visibility, tags: record.tags ?? [],
-      groupId: resolveGroupId(record, null), workspaceRef: record.workspaceRef ?? null, ttlHours: record.ttlHours,
-      version: record.version, createdAt: new Date(record.createdAt), updatedAt: new Date(record.updatedAt),
-      flagCount: record.flagCount ?? 0, allowedOrigins: record.allowedOrigins ?? null,
-      trackable: record.trackable ?? false,
-      byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
-      aiProvenanceId: record.aiProvenanceId ?? null, writtenByApp: record.writtenByApp ?? null,
+    // just binned. A row past its time to live is absent in the same way. Either one is removed with its
+    // kept versions and the record is inserted: the new record begins at the version it names, so an
+    // old version left under that number would be shown as its history, and would keep the new
+    // record's own version out of it (F-a49a7a1ec5). A writer that goes on from a deleted record
+    // restores it first (services/memory/write.ts). A LIVE row still wins.
+    const insert = async (): Promise<MemoryRecord | null> => {
+      const res = await this.db.insertInto('Memory').values(insertCols(record) as never)
+        .onConflict(oc => oc.columns(['ownerGaii', 'key']).doNothing()).executeTakeFirst();
+      return res.numInsertedOrUpdatedRows ? record : null;
     };
-    const res = await this.db.insertInto('Memory')
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      .values({ ownerGaii: record.ownerGaii, key: record.key, ...cols } as any)
-      .onConflict(oc => oc.columns(['ownerGaii', 'key'])
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .doUpdateSet({ ...cols, deletedAt: null, deletedBy: null } as any)
-        .where('Memory.deletedAt', 'is not', null))
-      .executeTakeFirst();
-    return (res.numInsertedOrUpdatedRows ?? 0n) > 0n ? record : null;
+    return await insert() ?? this.transaction(async () =>
+      await deleteAbsentRow(this, record.ownerGaii, record.key, { binned: true }) ? insert() : null);
   },
 
   async setMemoryIfVersion(this: PostgresKyselyStorage, record: MemoryRecord, expectedVersion: number): Promise<MemoryRecord | null> {
@@ -379,28 +410,37 @@ export const memoryMethods = {
     if (records.length === 0) return [];
     // Resolve which (ownerGaii,key) already exist in one chunked read; NEW rows → one multi-row INSERT
     // per 1000, EXISTING → per-row setMemory (version bump + trackable history — rare on an import).
+    // So does a record whose key is named again in the call, and one that another writer inserted
+    // after the read: the INSERT names the rows it stored, and every other record is written after it.
     const present = new Set<string>();
+    const stored = new Set<MemoryRecord>();
     for (let i = 0; i < records.length; i += 500) {
       const chunk = records.slice(i, i + 500);
       const rows = await this.db.selectFrom('Memory').select(['ownerGaii', 'key'])
         .where(eb => eb.or(chunk.map(r => eb.and([eb('ownerGaii', '=', r.ownerGaii), eb('key', '=', r.key)])))).execute();
       for (const r of rows) present.add(r.ownerGaii + ' ' + r.key);
     }
-    const fresh = records.filter(r => !present.has(r.ownerGaii + ' ' + r.key));
-    const existing = records.filter(r => present.has(r.ownerGaii + ' ' + r.key));
+    const first = new Map<string, MemoryRecord>();
+    for (const r of records) {
+      const id = r.ownerGaii + ' ' + r.key;
+      if (!present.has(id) && !first.has(id)) first.set(id, r);
+    }
+    const fresh = [...first.values()];
     for (let i = 0; i < fresh.length; i += 1000) {
       const chunk = fresh.slice(i, i + 1000);
       const values = chunk.map(r => sql`(${r.ownerGaii}, ${r.key}, ${JSON.stringify(r.value ?? null)}::jsonb, ${r.visibility},
         ${sql.val(r.tags ?? [])}, ${r.ttlHours ?? null}, ${r.version}, ${r.flagCount ?? 0}, ${r.allowedOrigins ?? null},
         ${r.groupId ?? null}, ${r.workspaceRef ?? null}, ${byteSize(r.value)}, ${buildSearchBlob(r)}, ${r.trackable ?? false},
         ${new Date(r.createdAt)}, ${new Date(r.updatedAt)}, ${r.aiProvenanceId ?? null}, ${r.writtenByApp ?? null})`);
-      await sql`
+      const made = await sql<{ ownerGaii: string; key: string }>`
         INSERT INTO "Memory" ("ownerGaii","key","value","visibility","tags","ttlHours","version","flagCount","allowedOrigins","groupId","workspaceRef","byteSize","searchBlob","trackable","createdAt","updatedAt","aiProvenanceId","writtenByApp")
         VALUES ${sql.join(values)}
         ON CONFLICT ("ownerGaii","key") DO NOTHING
+        RETURNING "ownerGaii", "key"
       `.execute(this.db);
+      for (const r of made.rows) stored.add(first.get(r.ownerGaii + ' ' + r.key)!);
     }
-    for (const r of existing) await this.setMemory(r);
+    for (const r of records) if (!stored.has(r)) await this.setMemory(r);
     return records;
   },
 
@@ -429,12 +469,14 @@ export const memoryMethods = {
 
   /** Out of the bin, whole. False when nothing of that key is in it — including after the sweeper
    *  has been past, which is the honest answer to "can I have it back". */
-  async restoreMemory(this: PostgresKyselyStorage, ownerGaii: string, key: string, visibility?: string): Promise<boolean> {
+  async restoreMemory(this: PostgresKyselyStorage, ownerGaii: string, key: string, visibility?: string, opts?: { unarchive?: boolean }): Promise<boolean> {
     // With a visibility, the level is part of the same UPDATE that clears the tombstone.
     const r = await this.db.updateTable('Memory')
-      .set(visibility === undefined
-        ? { deletedAt: null, deletedBy: null }
-        : { deletedAt: null, deletedBy: null, visibility, groupId: null, version: sql<number>`"version" + 1`, updatedAt: new Date() })
+      .set({
+        deletedAt: null, deletedBy: null,
+        ...(visibility === undefined ? {} : { visibility, groupId: null, version: sql<number>`"version" + 1`, updatedAt: new Date() }),
+        ...(opts?.unarchive ? { archived: false, archivedAt: null, archivedBy: null, archivedRoot: null } : {}),
+      })
       .where('ownerGaii', '=', ownerGaii).where('key', '=', key).where('deletedAt', 'is not', null)
       .executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
@@ -444,7 +486,7 @@ export const memoryMethods = {
   async listDeletedMemory(this: PostgresKyselyStorage, ownerGaii: string): Promise<MemoryRecord[]> {
     const rows = await this.db.selectFrom('Memory').selectAll()
       .where('ownerGaii', '=', ownerGaii).where('deletedAt', 'is not', null)
-      .orderBy('deletedAt', 'desc').execute();
+      .orderBy('deletedAt', 'desc').orderBy('key').execute();
     return rows.map(rowToRecord);
   },
 
@@ -458,7 +500,9 @@ export const memoryMethods = {
       return q;
     };
     const counted = await base().select(({ fn }) => fn.countAll<string>().as('n')).executeTakeFirst();
-    let q = base().selectAll().orderBy('deletedAt', 'desc');
+    // One bulk delete stamps one time on every row, so owner and key decide the order inside it, and a
+    // reader that pages by offset meets each row once.
+    let q = base().selectAll().orderBy('deletedAt', 'desc').orderBy('ownerGaii').orderBy('key');
     if (opts?.limit) q = q.limit(opts.limit).offset(opts.offset ?? 0);
     const rows = await q.execute();
     return { items: rows.map(rowToRecord), total: Number(counted?.n ?? 0) };
@@ -466,17 +510,7 @@ export const memoryMethods = {
 
   /** The sweeper's hand: the one call in the memory path that destroys anything. */
   async purgeDeletedMemory(this: PostgresKyselyStorage, cutoffIso: string): Promise<number> {
-    const cutoff = new Date(cutoffIso);
-    return this.transaction(async () => {
-      // The archived versions of each purged key first, while the rows that name them still exist.
-      await sql`DELETE FROM "MemoryVersion" v USING "Memory" m
-        WHERE m."ownerGaii" = v."ownerGaii" AND m."key" = v."key"
-          AND m."deletedAt" IS NOT NULL AND m."deletedAt" < ${cutoff}`.execute(this.db);
-      const r = await this.db.deleteFrom('Memory')
-        .where('deletedAt', 'is not', null).where('deletedAt', '<', cutoff)
-        .executeTakeFirst();
-      return Number(r.numDeletedRows ?? 0);
-    });
+    return deleteRowsAndVersions(this, q => q.where('deletedAt', 'is not', null).where('deletedAt', '<', new Date(cutoffIso)));
   },
 
   /**
@@ -487,41 +521,36 @@ export const memoryMethods = {
    * A hard delete, as SQLite's delete on read always was: the owner set the expiry when writing.
    */
   async deleteExpiredMemory(this: PostgresKyselyStorage, nowIso: string): Promise<number> {
-    const r = await this.db.deleteFrom('Memory')
-      .where('ttlHours', 'is not', null).where('ttlHours', '<>', 0)
-      .where(sql`"createdAt" + ("ttlHours" * interval '1 hour')`, '<', new Date(nowIso))
-      .executeTakeFirst();
-    return Number(r.numDeletedRows ?? 0);
+    return deleteRowsAndVersions(this, q => q.where(expiredRow(new Date(nowIso))));
   },
 
   async deleteAllMemory(this: PostgresKyselyStorage, ownerGaii: string, writtenUpTo?: string): Promise<number> {
-    let q = this.db.deleteFrom('Memory').where('ownerGaii', '=', ownerGaii);
-    if (writtenUpTo) q = q.where('updatedAt', '<=', new Date(writtenUpTo));
-    const r = await q.executeTakeFirst();
-    return Number(r.numDeletedRows ?? 0);
+    return deleteRowsAndVersions(this, q => {
+      q = q.where('ownerGaii', '=', ownerGaii);
+      return writtenUpTo ? q.where('updatedAt', '<=', new Date(writtenUpTo)) : q;
+    });
   },
 
   async deleteMemorySubtree(this: PostgresKyselyStorage, ownerGaii: string, baseKey: string, writtenUpTo?: string): Promise<number> {
-    let q = this.db.deleteFrom('Memory').where('ownerGaii', '=', ownerGaii)
-      .where(eb => eb.or([eb('key', '=', baseKey), eb('key', 'like', likePrefix(baseKey + '.'))]));
-    if (writtenUpTo) q = q.where('updatedAt', '<=', new Date(writtenUpTo));
-    const r = await q.executeTakeFirst();
-    return Number(r.numDeletedRows ?? 0);
+    return deleteRowsAndVersions(this, q => {
+      q = q.where('ownerGaii', '=', ownerGaii)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        .where((eb: any) => eb.or([eb('key', '=', baseKey), eb('key', 'like', likePrefix(baseKey + '.'))]));
+      return writtenUpTo ? q.where('updatedAt', '<=', new Date(writtenUpTo)) : q;
+    });
   },
 
   async deleteMemoryByPrefix(this: PostgresKyselyStorage, keyPrefix: string): Promise<number> {
-    const r = await this.db.deleteFrom('Memory').where('key', 'like', likePrefix(keyPrefix)).executeTakeFirst();
-    return Number(r.numDeletedRows ?? 0);
+    return deleteRowsAndVersions(this, q => q.where('key', 'like', likePrefix(keyPrefix)));
   },
 
   async bulkDeleteMemory(this: PostgresKyselyStorage, refs: { ownerGaii: string; key: string }[]): Promise<number> {
-    if (refs.length === 0) return 0;
     let removed = 0;
     for (let i = 0; i < refs.length; i += 500) {
       const chunk = refs.slice(i, i + 500);
-      const r = await this.db.deleteFrom('Memory')
-        .where(eb => eb.or(chunk.map(x => eb.and([eb('ownerGaii', '=', x.ownerGaii), eb('key', '=', x.key)])))).executeTakeFirst();
-      removed += Number(r.numDeletedRows ?? 0);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      removed += await deleteRowsAndVersions(this, q => q.where((eb: any) =>
+        eb.or(chunk.map(x => eb.and([eb('ownerGaii', '=', x.ownerGaii), eb('key', '=', x.key)])))));
     }
     return removed;
   },

@@ -14,6 +14,9 @@
  *   - listMemoryVersions/listAllMemory: trackable-key history and admin-wide enumeration
  *
  * @version-history
+ *   2026-12-25 — Security review portion 59: a hard delete and the expiry take the kept versions with the
+ *     row, a create over a deleted or expired record starts a history of its own, restoreMemory takes
+ *     `unarchive`, listAllMemory and listAllMemoryMeta take `after`, and the bin has one order.
  *   2026-12-22 — binnedMemoryBytes and memoryTotalsOver, for the quota (services/quota.ts, services/quota/over-quota.ts).
  *   2026-12-21 — deleteAllMemory and deleteMemorySubtree take writtenUpTo: only the rows last written
  *     at or before that time (the erasure's sweep after the commit spares the name's next holder).
@@ -152,7 +155,24 @@ export interface MemoryTextSearchOpts {
   archived?: ArchiveFilter;
 }
 
+/** A place in the (key, owner) order of the cross-owner listings: the last row of the page before. */
+export interface MemoryPosition {
+  key: string;
+  ownerGaii: string;
+}
+
+/**
+ * EVERY METHOD HERE THAT REMOVES A ROW FOR GOOD takes the kept earlier versions of that key with it, in
+ * the same transaction: bulkDeleteMemory, deleteMemorySubtree, deleteMemoryByPrefix, deleteAllMemory,
+ * deleteExpiredMemory and purgeDeletedMemory. deleteMemory and bulkBinMemory remove nothing: a record in
+ * the bin keeps its versions, and restoreMemory brings both back.
+ */
 export interface MemoryRepository {
+  /**
+   * Write a record. Over a stored one the answer's `version` is one more than the version the write
+   * replaced, so two writers never answer the same one. Over a record in the bin it goes on from that
+   * version and the record is live and not archived; over an expired record it is a new record.
+   */
   setMemory(record: MemoryRecord): Promise<MemoryRecord>;
   /** Atomically update memory only if the current version matches expectedVersion. Returns null on conflict. */
   setMemoryIfVersion(record: MemoryRecord, expectedVersion: number): Promise<MemoryRecord | null>;
@@ -164,6 +184,10 @@ export interface MemoryRepository {
    * loop that PATCH /v1/memory/:key runs: CAS covers every write after the first, and this covers the
    * first, where there is no version to compare against. Without it the create is last-write-wins and
    * two agents starting the same shared record at the same moment lose one of their subtrees.
+   *
+   * A record in the bin and an expired one are absent. The create removes either one with its kept
+   * versions, because the new record begins at the version it names and its history is its own. A
+   * writer that wants the old history restores the record first and writes over it.
    */
   createMemoryIfAbsent(record: MemoryRecord): Promise<MemoryRecord | null>;
   getMemory(ownerGaii: string, key: string): Promise<MemoryRecord | null>;
@@ -322,13 +346,16 @@ export interface MemoryRepository {
   /** Out of the bin, whole. False when nothing of that key is in it — including after the sweeper
    *  has been past, which is the honest answer to "can I have it back". With `visibility`, the record
    *  comes back at that level in the same UPDATE (version + 1, groupId cleared), so it is never
-   *  readable at the level it went in at (services/memory/bin.ts, a closed node's lowering). */
-  restoreMemory(ownerGaii: string, key: string, visibility?: string): Promise<boolean>;
-  /** What is in this owner's bin, newest first. The one read allowed to see it: every other memory
+   *  readable at the level it went in at (services/memory/bin.ts, a closed node's lowering). An
+   *  archived record comes back archived; `unarchive` clears that too, for a writer that is about to
+   *  store a new value over it. */
+  restoreMemory(ownerGaii: string, key: string, visibility?: string, opts?: { unarchive?: boolean }): Promise<boolean>;
+  /** What is in this owner's bin, newest first, and by key within one moment. The one read allowed to see it: every other memory
    *  read hides deleted rows, by key and in bulk alike. */
   listDeletedMemory(ownerGaii: string): Promise<MemoryRecord[]>;
   /**
-   * THE WHOLE BIN, across every owner — the operator's read, newest first.
+   * THE WHOLE BIN, across every owner — the operator's read, newest first, and by owner and key within
+   * one moment (a bulk delete stamps one time on many rows), so an offset meets each row once.
    *
    * A deliberate second method rather than a flag on the bulk reads. Those all funnel through one
    * archive filter that appends `deletedAt IS NULL` on EVERY branch, which is what keeps the bin out
@@ -383,8 +410,12 @@ export interface MemoryRepository {
    *
    * Set `newestFirst` whenever `limit` is used and recency is what you meant: a window over key
    * order is an alphabetical slice, which is rarely what a "most recent N" caller wants.
+   *
+   * To read everything in pages, pass `after`, the last row of the page before: it stays true while
+   * other writers insert and delete, which an `offset` does not. In key order only (not with
+   * `newestFirst`). `total` counts every match, also those before `after`.
    */
-  listAllMemory(opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean }): Promise<{ items: MemoryRecord[]; total: number }>;
+  listAllMemory(opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition }): Promise<{ items: MemoryRecord[]; total: number }>;
   /**
    * {@link listAllMemory} as value-free META rows — same filters and windowing, but the DB projects
    * only the metadata columns (see {@link listMemoryMeta}). For cross-owner scans that decide FROM
@@ -392,7 +423,7 @@ export interface MemoryRepository {
    * full `organism.*` values per tick when all it needed was keys, updatedAt, and a handful of
    * config records it then fetches with getMemory.
    */
-  listAllMemoryMeta(opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean }): Promise<{ items: MemoryMetaRow[]; total: number }>;
+  listAllMemoryMeta(opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition }): Promise<{ items: MemoryMetaRow[]; total: number }>;
   /**
    * List archived prior versions of a TRACKABLE memory key, newest version first. Only keys marked
    * `trackable` accumulate history (the latest value always lives in `getMemory`). Empty for keys that

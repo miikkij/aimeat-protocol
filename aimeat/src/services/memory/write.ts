@@ -29,6 +29,8 @@
  *   const out = await writeMemoryRecord({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-25 — A write with visibility "workspace" that names no workspace keeps the record's own (C10),
+ *     and the write over a deleted record is ./first-write.ts (security review portion 59).
  *   2026-12-25 — An app's automation recipe is told who wrote the key, not only where it landed (security
  *     review portion 54, F-d31214f42f).
  *   2026-12-23 — A write that waits for the owner's answer goes on from the version of a key in the bin, as
@@ -256,6 +258,7 @@ import { memoryWriterAsk, keptMemoryLevel, fileMemoryPublishRequest, memoryCapRe
 import { holdMemoryUpdate, memoryContentChanges } from '../publish-requests/public-update.js';
 import { memoryTarget } from '../classification/label-rows.js';
 import { closedNodeLevel, type ClosedNodeWarning } from '../closed-node-level.js';
+import { continueOrCreate } from './first-write.js';
 import { shadowWarning, appPrefixWarning } from './write-shadow.js';
 import { appPrefixOfKey } from '../app/declared-key-prefixes.js';
 import { memoryWriteAsks, fileMemoryWriteAsks } from './write-asks.js';
@@ -680,6 +683,11 @@ async function writeOnVersionRead(
         : input.valueUnchanged
         ? existing?.writtenByApp ?? null
         : await stableIdOfAppRef(storage, config.nodeId, caller.app);
+    // A rewrite of a record shared with a workspace that names no workspace keeps the ones it has, as
+    // PUT and PATCH do: without them the record stays "workspace" and nobody but its owner reads it.
+    // The write of a knowledge package entry hands on the level alone (knowledge/package-entry.ts).
+    const workspaceRef = input.workspaceRef
+        || (existing?.visibility === 'workspace' && existing.workspaceRef ? existing.workspaceRef : input.workspaceRef);
     const prepared: MemoryRecord = {
         key: input.key,
         ownerGaii: caller.targetGaii,
@@ -688,7 +696,7 @@ async function writeOnVersionRead(
         ...(writtenByApp ? { writtenByApp } : {}),
         visibility: input.visibility,
         ...(input.visibility === 'group' && isNamedGroup(input.groupId) ? { groupId: input.groupId } : {}),
-        ...(input.visibility === 'workspace' && input.workspaceRef !== undefined ? { workspaceRef: input.workspaceRef } : {}),
+        ...(input.visibility === 'workspace' && workspaceRef !== undefined ? { workspaceRef } : {}),
         // Tags left out keep the record's tags, as PUT and PATCH have; `[]` clears them. Before
         // 2026-11-09 a whole rewrite without tags wiped them, so an AI that rewrote a context lost
         // the tags the person groups it by.
@@ -713,16 +721,13 @@ async function writeOnVersionRead(
         if (onVersion === undefined) {
             landed = await storage.setMemory(prepared);
         } else if (onVersion === 0) {
-            // A key in the bin goes on at its next version and keeps its history, as setMemory gives a
-            // write that nobody is asked about; createMemoryIfAbsent starts such a key again at 1, and
-            // its next version is then one the history already has. One writer alone takes a row out of
-            // the bin, so a second one still finds the key taken. A caller that named version 0 asked
-            // for a new record.
-            landed = input.expectedVersion === undefined && await storage.restoreMemory(caller.targetGaii, input.key)
-                ? await storage.setMemory(prepared)
+            // A caller that named version 0 asked for a new record, so a deleted record's history goes.
+            // One that named none goes on from a record in the bin (./first-write.ts).
+            landed = input.expectedVersion === undefined
+                ? await continueOrCreate(storage, prepared)
                 : await storage.createMemoryIfAbsent(prepared);
-            // A record past its time to live is absent to every read, and its row takes the key until it
-            // is removed. The caller named no version and nothing is there to put back: write over it.
+            // The key was taken and no read shows a record: the other writer's record is gone again. The
+            // caller named no version and nothing is there to put back: write over it.
             if (!landed && input.expectedVersion === undefined && !(await storage.getMemory(caller.targetGaii, input.key))) {
                 landed = await storage.setMemory(prepared);
             }

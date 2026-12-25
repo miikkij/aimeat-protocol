@@ -8,6 +8,11 @@
  * @structure memoryMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — Security review portion 59, as in the PostgreSQL twin: a create over a deleted or expired
+ *     row and a write over an expired one start a new record with its own history (F-a49a7a1ec5,
+ *     F-84321fcdfc); every hard delete and the expiry take the kept versions (F-dcd75c545e,
+ *     F-20a94978d1); a write over a deleted record is not archived (C2); the bin has one order
+ *     (F-410155ff1f); the cross-owner listings take `after` (F-bc9dc1a667).
  *   2026-12-21 — deleteAllMemory and deleteMemorySubtree take writtenUpTo (rows last written at or before it only).
  *   2026-12-17 — deleteMemoryIfVersion: deleteMemory on the version that was read (security review
  *     portion 24, F-055e57a776).
@@ -49,7 +54,7 @@
  */
 import type { MemoryRecord, ArchiveFilter } from '../../../interface.js';
 import type {
-  MemoryListOpts, MemoryTextHit, MemoryTextSearchOpts, MemoryTotals, MemoryVersionRecord, MemoryMetaRow,
+  MemoryListOpts, MemoryPosition, MemoryTextHit, MemoryTextSearchOpts, MemoryTotals, MemoryVersionRecord, MemoryMetaRow,
 } from '../../../repositories/memory.repository.js';
 import { resolveGroupId } from '../../../memory-sharing.js';
 import { searchValueText } from '../../../search-text.js';
@@ -65,6 +70,7 @@ import {
 import type { KeyActivityRow } from '../../../repositories/memory.repository.js';
 import { globPrefix } from '../../../key-prefix.js';
 import { META_COLS, rowToMeta, allPaged } from '../repos/memory-meta.js';
+import { deleteAbsentRow, deleteRowAndVersions, deleteRowsAndVersions, EXPIRED_SQL } from '../repos/memory-removal.js';
 
 export const memoryMethods = {
 
@@ -83,9 +89,10 @@ export const memoryMethods = {
     //
     // The probe reads what this decides with (version, trackable, groupId); the value is read only for
     // a trackable key, whose history keeps it (codebase analysis 2026-11-03, item C3: every column,
-    // value included, was read on every write).
-    const probe = this.db.prepare('SELECT version, trackable, groupId FROM memory WHERE ownerGaii = ? AND key = ?')
-      .get(record.ownerGaii, record.key) as { version: number; trackable: number; groupId: string | null } | undefined;
+    // value included, was read on every write). No read shows an expired row: the write replaces it.
+    let probe = this.db.prepare(`SELECT version, trackable, groupId, ${EXPIRED_SQL} AS expired FROM memory WHERE ownerGaii = ? AND key = ?`)
+      .get(new Date().toISOString(), record.ownerGaii, record.key) as { version: number; trackable: number; groupId: string | null; expired: number } | undefined;
+    if (probe?.expired) { deleteRowAndVersions(this.db, record.ownerGaii, record.key); probe = undefined; }
     const existing: MemoryRecord | Pick<MemoryRecord, 'version' | 'trackable' | 'groupId'> | null = !probe ? null
       : probe.trackable
         ? this.deserializeMemory(this.db.prepare('SELECT * FROM memory WHERE ownerGaii = ? AND key = ?').get(record.ownerGaii, record.key) as Record<string, unknown>)
@@ -118,8 +125,10 @@ export const memoryMethods = {
         );
       }
       record.version = existing.version + 1;
+      // The archive mark of a deleted record goes with it, or the new value would be in no list.
+      const kept = (column: string, none: string): string => `${column} = CASE WHEN deletedAt IS NULL THEN ${column} ELSE ${none} END`;
       this.db.prepare(
-        `UPDATE memory SET value = ?, visibility = ?, groupId = ?, workspaceRef = ?, tags = ?, ttlHours = ?, version = ?,
+        `UPDATE memory SET ${kept('archived', '0')}, ${['archivedAt', 'archivedBy', 'archivedRoot'].map(c => kept(c, 'NULL')).join(', ')}, value = ?, visibility = ?, groupId = ?, workspaceRef = ?, tags = ?, ttlHours = ?, version = ?,
          createdAt = ?, updatedAt = ?, flagCount = ?, allowedOrigins = ?, trackable = ?, byteSize = ?,
          aiProvenanceId = ?, writtenByApp = ?, searchValues = ?, deletedAt = NULL, deletedBy = NULL WHERE ownerGaii = ? AND key = ?`
       ).run(
@@ -188,21 +197,16 @@ export const memoryMethods = {
     //
     // A ROW IN THE BIN IS ABSENT: it has left every read, so the caller saw nothing there, and a
     // DO NOTHING against it answered null on every retry (the workspace append lost six times in a
-    // row on a document whose draft a publish had just binned). The conflict takes such a row over
-    // with the new value and a clean tombstone, as setMemory does; a live row still wins.
+    // row on a document whose draft a publish had just binned). A row past its time to live is absent
+    // in the same way. Either one goes with its kept versions, because the new record begins at the
+    // version it names and its history is its own (F-a49a7a1ec5); a live row still wins.
     const valueStr = JSON.stringify(record.value);
-    const result = this.db.prepare(
+    const insert = this.db.prepare(
       `INSERT INTO memory (ownerGaii, key, value, visibility, groupId, workspaceRef, tags, ttlHours, version, createdAt, updatedAt, flagCount, allowedOrigins, trackable, byteSize, aiProvenanceId, writtenByApp, searchValues)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(ownerGaii, key) DO UPDATE SET
-         value = excluded.value, visibility = excluded.visibility, groupId = excluded.groupId,
-         workspaceRef = excluded.workspaceRef, tags = excluded.tags, ttlHours = excluded.ttlHours,
-         version = excluded.version, createdAt = excluded.createdAt, updatedAt = excluded.updatedAt,
-         flagCount = excluded.flagCount, allowedOrigins = excluded.allowedOrigins, trackable = excluded.trackable,
-         byteSize = excluded.byteSize, aiProvenanceId = excluded.aiProvenanceId, writtenByApp = excluded.writtenByApp, searchValues = excluded.searchValues,
-         deletedAt = NULL, deletedBy = NULL
-       WHERE memory.deletedAt IS NOT NULL`
-    ).run(
+       ON CONFLICT(ownerGaii, key) DO NOTHING`
+    );
+    const run = (): number => insert.run(
       record.ownerGaii, record.key,
       valueStr, record.visibility, resolveGroupId(record, null), record.workspaceRef ?? null,
       JSON.stringify(record.tags), record.ttlHours,
@@ -212,8 +216,9 @@ export const memoryMethods = {
       record.trackable ? 1 : 0, Buffer.byteLength(valueStr, 'utf8'),
       record.aiProvenanceId ?? null, record.writtenByApp ?? null,
       searchValueText(record.value, record.key),
-    );
-    return result.changes === 0 ? null : record;
+    ).changes;
+    const made = run() || this.db.transaction(() => (deleteAbsentRow(this.db, record.ownerGaii, record.key) ? run() : 0))();
+    return made ? record : null;
   },
 
   async setMemoryIfVersion(this: SqliteStorage, record: MemoryRecord, expectedVersion: number): Promise<MemoryRecord | null> {
@@ -241,7 +246,7 @@ export const memoryMethods = {
     if (!row) return null;
     const record = this.deserializeMemory(row);
     if (this.isMemoryExpired(record)) {
-      this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?').run(ownerGaii, key);
+      deleteRowAndVersions(this.db, ownerGaii, key);
       return null;
     }
     return record;
@@ -279,7 +284,7 @@ export const memoryMethods = {
     for (const row of rows) {
       const record = this.deserializeMemory(row);
       if (this.isMemoryExpired(record)) {
-        this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?').run(record.ownerGaii, record.key);
+        deleteRowAndVersions(this.db, record.ownerGaii, record.key);
         continue;
       }
       if (opts?.tags?.length) {
@@ -319,7 +324,7 @@ export const memoryMethods = {
     return sumMemoryBytesForOwnersRepo(this.db, ownerGaiis);
   },
 
-  async listAllMemory(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean }): Promise<{ items: MemoryRecord[]; total: number }> {
+  async listAllMemory(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition }): Promise<{ items: MemoryRecord[]; total: number }> {
     let whereClauses = '';
     const params: unknown[] = [];
 
@@ -351,10 +356,11 @@ export const memoryMethods = {
     whereClauses += LIVE_SQL;
     params.push(new Date().toISOString());
 
-    const whereStr = whereClauses ? ' WHERE ' + whereClauses.slice(5) : '';
+    let whereStr = ' WHERE ' + whereClauses.slice(5);
 
     const countRow = this.db.prepare('SELECT COUNT(*) as cnt FROM memory' + whereStr).get(...params) as { cnt: number };
     const total = countRow.cnt;
+    if (opts?.after) { whereStr += ' AND (key, ownerGaii) > (?, ?)'; params.push(opts.after.key, opts.after.ownerGaii); }
 
     // ONE ORDER AND ONE DEFAULT, ON BOTH BACKENDS. This used to sort by updatedAt whatever the
     // caller asked, and default `limit` to 50, while Postgres sorted by key and returned everything
@@ -374,7 +380,7 @@ export const memoryMethods = {
     for (const row of rows) {
       const record = this.deserializeMemory(row);
       if (this.isMemoryExpired(record)) {
-        this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?').run(record.ownerGaii, record.key);
+        deleteRowAndVersions(this.db, record.ownerGaii, record.key);
         continue;
       }
       items.push(record);
@@ -407,23 +413,20 @@ export const memoryMethods = {
 
   /** Out of the bin, whole. Returns false when nothing of that key is in it — including when the
    *  sweeper has already been past, which is the honest answer to "can I have it back". */
-  async restoreMemory(this: SqliteStorage, ownerGaii: string, key: string, visibility?: string): Promise<boolean> {
+  async restoreMemory(this: SqliteStorage, ownerGaii: string, key: string, visibility?: string, opts?: { unarchive?: boolean }): Promise<boolean> {
     // With a visibility, the level is part of the same UPDATE that clears the tombstone.
-    const result = visibility === undefined
-      ? this.db.prepare(
-        'UPDATE memory SET deletedAt = NULL, deletedBy = NULL WHERE ownerGaii = ? AND key = ? AND deletedAt IS NOT NULL'
-      ).run(ownerGaii, key)
-      : this.db.prepare(
-        'UPDATE memory SET deletedAt = NULL, deletedBy = NULL, visibility = ?, groupId = NULL, version = version + 1, updatedAt = ? '
-        + 'WHERE ownerGaii = ? AND key = ? AND deletedAt IS NOT NULL'
-      ).run(visibility, new Date().toISOString(), ownerGaii, key);
+    const lowered = visibility === undefined ? '' : ', visibility = ?, groupId = NULL, version = version + 1, updatedAt = ?';
+    const active = opts?.unarchive ? ', archived = 0, archivedAt = NULL, archivedBy = NULL, archivedRoot = NULL' : '';
+    const result = this.db.prepare(
+      `UPDATE memory SET deletedAt = NULL, deletedBy = NULL${lowered}${active} WHERE ownerGaii = ? AND key = ? AND deletedAt IS NOT NULL`
+    ).run(...(visibility === undefined ? [] : [visibility, new Date().toISOString()]), ownerGaii, key);
     return result.changes > 0;
   },
 
   /** What is in this owner's bin, newest first. The one read that is allowed to see it. */
   async listDeletedMemory(this: SqliteStorage, ownerGaii: string): Promise<MemoryRecord[]> {
     const rows = this.db.prepare(
-      'SELECT * FROM memory WHERE ownerGaii = ? AND deletedAt IS NOT NULL ORDER BY deletedAt DESC'
+      'SELECT * FROM memory WHERE ownerGaii = ? AND deletedAt IS NOT NULL ORDER BY deletedAt DESC, key'
     ).all(ownerGaii) as Array<Record<string, unknown>>;
     return rows.map(r => this.deserializeMemory(r));
   },
@@ -437,10 +440,11 @@ export const memoryMethods = {
     if (opts?.prefix) { where += ' AND key GLOB ?'; params.push(globPrefix(opts.prefix)); }
 
     const { cnt } = this.db.prepare('SELECT COUNT(*) AS cnt FROM memory' + where).get(...params) as { cnt: number };
-    const offset = opts?.offset ?? 0;
+    // One bulk delete stamps one time on every row, so owner and key decide the order inside it.
+    const read = `SELECT * FROM memory${where} ORDER BY deletedAt DESC, ownerGaii, key`;
     const rows = (opts?.limit
-      ? this.db.prepare('SELECT * FROM memory' + where + ' ORDER BY deletedAt DESC LIMIT ? OFFSET ?').all(...params, opts.limit, offset)
-      : this.db.prepare('SELECT * FROM memory' + where + ' ORDER BY deletedAt DESC').all(...params)
+      ? this.db.prepare(read + ' LIMIT ? OFFSET ?').all(...params, opts.limit, opts.offset ?? 0)
+      : this.db.prepare(read).all(...params)
     ) as Array<Record<string, unknown>>;
     return { items: rows.map(r => this.deserializeMemory(r)), total: cnt };
   },
@@ -448,16 +452,7 @@ export const memoryMethods = {
   /** The sweeper's hand. Everything deleted before `cutoff` goes for good — this is the call that
    *  makes "delete" mean delete, and the only one in the memory path that destroys anything. */
   async purgeDeletedMemory(this: SqliteStorage, cutoffIso: string): Promise<number> {
-    return this.db.transaction(() => {
-      // The archived versions of each purged key first, while the rows that name them still exist.
-      this.db.prepare(
-        `DELETE FROM memory_history WHERE EXISTS (SELECT 1 FROM memory m WHERE m.ownerGaii = memory_history.ownerGaii
-         AND m.key = memory_history.key AND m.deletedAt IS NOT NULL AND m.deletedAt < ?)`
-      ).run(cutoffIso);
-      return this.db.prepare(
-        'DELETE FROM memory WHERE deletedAt IS NOT NULL AND deletedAt < ?'
-      ).run(cutoffIso).changes;
-    })();
+    return deleteRowsAndVersions(this.db, 'deletedAt IS NOT NULL AND deletedAt < ?', cutoffIso);
   },
 
   async pruneMemoryHistory(this: SqliteStorage, ownerGaii: string, key: string, keep: number): Promise<number> {
@@ -478,10 +473,9 @@ export const memoryMethods = {
    *  — and a person asking to be forgotten is not asking for a bin with their data in it. */
   async deleteAllMemory(this: SqliteStorage, ownerGaii: string, writtenUpTo?: string): Promise<number> {
     // julianday() compares the stored ISO text as a time, whatever its precision or offset.
-    const result = writtenUpTo
-      ? this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND julianday(updatedAt) <= julianday(?)').run(ownerGaii, writtenUpTo)
-      : this.db.prepare('DELETE FROM memory WHERE ownerGaii = ?').run(ownerGaii);
-    return result.changes;
+    return writtenUpTo
+      ? deleteRowsAndVersions(this.db, 'ownerGaii = ? AND julianday(updatedAt) <= julianday(?)', ownerGaii, writtenUpTo)
+      : deleteRowsAndVersions(this.db, 'ownerGaii = ?', ownerGaii);
   },
 
   async incrementMemoryFlagCount(this: SqliteStorage, ownerGaii: string, key: string): Promise<void> {
@@ -575,7 +569,7 @@ export const memoryMethods = {
     for (const row of rows) {
       const record = this.deserializeMemory(row);
       if (this.isMemoryExpired(record)) {
-        this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?').run(record.ownerGaii, record.key);
+        deleteRowAndVersions(this.db, record.ownerGaii, record.key);
         continue;
       }
       out.push(record);
@@ -595,7 +589,7 @@ export const memoryMethods = {
     for (const row of rows) {
       const record = this.deserializeMemory(row);
       if (this.isMemoryExpired(record)) {
-        this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?').run(record.ownerGaii, record.key);
+        deleteRowAndVersions(this.db, record.ownerGaii, record.key);
         continue;
       }
       out.push(record);
@@ -619,7 +613,7 @@ export const memoryMethods = {
     for (const row of rows) {
       const record = this.deserializeMemory(row);
       if (this.isMemoryExpired(record)) {
-        this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?').run(record.ownerGaii, record.key);
+        deleteRowAndVersions(this.db, record.ownerGaii, record.key);
         continue;
       }
       out.push(record);
@@ -659,22 +653,18 @@ export const memoryMethods = {
   // its `base.*` children (.draft/.latest/.version.N), WITHOUT matching a sibling `baseX` (mirrors the
   // 'subtree' match archiveMemoryByKey uses). Replaces the per-key gated deletes a record teardown ran.
   async deleteMemorySubtree(this: SqliteStorage, ownerGaii: string, baseKey: string, writtenUpTo?: string): Promise<number> {
-    const result = writtenUpTo
-      ? this.db.prepare(
-        'DELETE FROM memory WHERE ownerGaii = ? AND (key = ? OR key GLOB ?) AND julianday(updatedAt) <= julianday(?)'
-      ).run(ownerGaii, baseKey, globPrefix(baseKey + '.'), writtenUpTo)
-      : this.db.prepare(
-        'DELETE FROM memory WHERE ownerGaii = ? AND (key = ? OR key GLOB ?)'
-      ).run(ownerGaii, baseKey, globPrefix(baseKey + '.'));
-    return result.changes;
+    const family = 'ownerGaii = ? AND (key = ? OR key GLOB ?)';
+    const params = [ownerGaii, baseKey, globPrefix(baseKey + '.')];
+    return writtenUpTo
+      ? deleteRowsAndVersions(this.db, `${family} AND julianday(updatedAt) <= julianday(?)`, ...params, writtenUpTo)
+      : deleteRowsAndVersions(this.db, family, ...params);
   },
 
   // BULK PRIMITIVE (Phase 2) — delete EVERY row under a key prefix, all owners, active AND archived, in
   // ONE statement (the AFTER DELETE trigger keeps both FTS tables in sync per row). Backs the workspace/
   // organism wipe, replacing its per-key deleteMemory loop over thousands of rows.
   async deleteMemoryByPrefix(this: SqliteStorage, keyPrefix: string): Promise<number> {
-    const result = this.db.prepare('DELETE FROM memory WHERE key GLOB ?').run(globPrefix(keyPrefix));
-    return result.changes;
+    return deleteRowsAndVersions(this.db, 'key GLOB ?', globPrefix(keyPrefix));
   },
 
   // BULK PRIMITIVE (Phase 2) — delete many explicit (ownerGaii, key) rows in ONE transaction (a manual
@@ -684,21 +674,23 @@ export const memoryMethods = {
   // commit with it.
   async bulkDeleteMemory(this: SqliteStorage, refs: { ownerGaii: string; key: string }[]): Promise<number> {
     if (refs.length === 0) return 0;
-    const stmt = this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?');
-    let removed = 0;
-    if (this.insideTransaction) {
-      for (const r of refs) removed += stmt.run(r.ownerGaii, r.key).changes;
-      return removed;
-    }
+    const row = this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?');
+    const versions = this.db.prepare('DELETE FROM memory_history WHERE ownerGaii = ? AND key = ?');
+    const run = (): number => refs.reduce((n, r) => {
+      const { changes } = row.run(r.ownerGaii, r.key);
+      if (changes) versions.run(r.ownerGaii, r.key);
+      return n + changes;
+    }, 0);
+    if (this.insideTransaction) return run();
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      for (const r of refs) removed += stmt.run(r.ownerGaii, r.key).changes;
+      const removed = run();
       this.db.exec('COMMIT');
+      return removed;
     } catch (err) {
       this.db.exec('ROLLBACK');
       throw err;
     }
-    return removed;
   },
 
   // BULK PRIMITIVE — deleteMemory's soft delete for many (ownerGaii, key) rows in ONE transaction:
@@ -747,7 +739,7 @@ export const memoryMethods = {
       if (ttlHours) {
         const expiresAt = new Date(row.createdAt as string).getTime() + ttlHours * 3_600_000;
         if (Date.now() > expiresAt) {
-          this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?').run(ownerGaii, row.key);
+          deleteRowAndVersions(this.db, ownerGaii, row.key as string);
           continue;
         }
       }
@@ -774,7 +766,7 @@ export const memoryMethods = {
     const results: MemoryRecord[] = [];
     for (const row of rows) {
       const record = this.deserializeMemory(row);
-      if (this.isMemoryExpired(record)) { this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?').run(record.ownerGaii, record.key); continue; }
+      if (this.isMemoryExpired(record)) { deleteRowAndVersions(this.db, record.ownerGaii, record.key); continue; }
       if (opts?.tags?.length && !opts.tags.every(t => record.tags.includes(t))) continue;
       if (opts?.maxFlags !== undefined && (record.flagCount ?? 0) > opts.maxFlags) continue;
       results.push(record);
@@ -798,7 +790,7 @@ export const memoryMethods = {
     for (const row of rows) {
       const ttlHours = row.ttlHours as number | null;
       if (ttlHours && Date.now() > new Date(row.createdAt as string).getTime() + ttlHours * 3_600_000) {
-        this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?').run(row.ownerGaii, row.key);
+        deleteRowAndVersions(this.db, row.ownerGaii as string, row.key as string);
         continue;
       }
       const meta = rowToMeta(row);
@@ -809,7 +801,7 @@ export const memoryMethods = {
     return out;
   },
 
-  async listAllMemoryMeta(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean }): Promise<{ items: MemoryMetaRow[]; total: number }> {
+  async listAllMemoryMeta(this: SqliteStorage, opts?: { prefix?: string; ownerPrefix?: string; excludeOwnerPrefix?: string; visibility?: string; limit?: number; offset?: number; archived?: ArchiveFilter; excludeVersionRows?: boolean; newestFirst?: boolean; after?: MemoryPosition }): Promise<{ items: MemoryMetaRow[]; total: number }> {
     // listAllMemory's filters + windowing with the META projection: the value column never leaves
     // the database. Lazily-expired rows are pruned here the same way the other meta reads do.
     let whereClauses = '';
@@ -821,9 +813,10 @@ export const memoryMethods = {
     if (opts?.excludeVersionRows) { whereClauses += " AND key NOT LIKE '%.version.%'"; }
     whereClauses += archivedSql(opts?.archived) + LIVE_SQL;
     params.push(new Date().toISOString());
-    const whereStr = whereClauses ? ' WHERE ' + whereClauses.slice(5) : '';
+    let whereStr = ' WHERE ' + whereClauses.slice(5);
 
     const countRow = this.db.prepare('SELECT COUNT(*) as cnt FROM memory' + whereStr).get(...params) as { cnt: number };
+    if (opts?.after) { whereStr += ' AND (key, ownerGaii) > (?, ?)'; params.push(opts.after.key, opts.after.ownerGaii); }
     // The same order and the same default as listAllMemory beside it, which is now the same as the
     // Postgres backend's: key unless the caller asked for recency, and no implicit ceiling.
     const offset = opts?.offset ?? 0;
@@ -838,7 +831,7 @@ export const memoryMethods = {
     for (const row of rows) {
       const ttlHours = row.ttlHours as number | null;
       if (ttlHours && Date.now() > new Date(row.createdAt as string).getTime() + ttlHours * 3_600_000) {
-        this.db.prepare('DELETE FROM memory WHERE ownerGaii = ? AND key = ?').run(row.ownerGaii, row.key);
+        deleteRowAndVersions(this.db, row.ownerGaii as string, row.key as string);
         continue;
       }
       items.push(rowToMeta(row));
