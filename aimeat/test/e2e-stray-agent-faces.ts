@@ -37,7 +37,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { createStorage } from '../src/storage/storage-factory.js';
 import { ownerSignIn, registerOwner, OWNER_PASSWORD } from './helpers/owner-login.js';
-import { assert, expectRefusal, finish, json as harnessJson, test } from './helpers/harness.js';
+import { assert, expectRefusal, finish, jsonAt, test } from './helpers/harness.js';
 import { STRAY_AGENT_FACES_KEY } from '../src/services/app/stray-agent-faces.js';
 
 const PORT = process.env.E2E_STRAY_FACES_PORT ?? '28591';
@@ -47,7 +47,7 @@ const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const INCIDENT_TYPE = 'stray_agent_faces';
 
 /** A request to this suite's own node, never the runner's. */
-const json = (path: string, opts: RequestInit = {}) => harnessJson(`${BASE}${path}`, opts);
+const json = jsonAt(BASE);
 
 const dbDir = mkdtempSync(join(tmpdir(), 'aimeat-strayfaces-'));
 const DB_PATH = join(dbDir, 'strayfaces.db');

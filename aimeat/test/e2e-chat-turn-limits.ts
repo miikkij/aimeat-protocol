@@ -25,10 +25,11 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
-import { assert, expectRefusal, finish, json, test, type JsonResponse } from './helpers/harness.js';
+import { assert, expectRefusal, finish, jsonAt, test, type JsonResponse } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_CHAT_TURN_LIMITS_PORT ?? 28505);
 const BASE = `http://127.0.0.1:${PORT}`;
+const json = jsonAt(BASE);
 const PEER = pathToFileURL(resolvePath(process.cwd(), 'test/helpers/fake-goose-acp.ts')).href;
 /** The turns one account may start in a minute here, and the size of one message. */
 const TURNS_A_MINUTE = 5;
@@ -67,7 +68,7 @@ async function startNode(): Promise<void> {
 
 type Answer = JsonResponse;
 /** A request of one account. A 429 is what one test here asks about, so none is waited out. */
-const call = (token: string, method: string, path: string, body?: unknown): Promise<Answer> => json(`${BASE}${path}`, {
+const call = (token: string, method: string, path: string, body?: unknown): Promise<Answer> => json(path, {
     method, headers: { Authorization: `Bearer ${token}` }, retry429: false,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
 });
@@ -303,9 +304,9 @@ async function run(): Promise<void> {
     });
 
     await test('a caller without a session registers no chat session and lists none', async () => {
-        const made = await json(`${BASE}/v1/chat-instances`, { method: 'POST', retry429: false, body: JSON.stringify({ platform: 'claude', app_name: 'notes' }) });
+        const made = await json('/v1/chat-instances', { method: 'POST', retry429: false, body: JSON.stringify({ platform: 'claude', app_name: 'notes' }) });
         assert(made.status === 401, `register without a session: ${made.status}`);
-        const list = await json(`${BASE}/v1/chat-instances`, { retry429: false });
+        const list = await json('/v1/chat-instances', { retry429: false });
         assert(list.status === 401, `list without a session: ${list.status}`);
     });
 

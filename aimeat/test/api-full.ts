@@ -34,6 +34,7 @@ import { registerOwner, ownerSignIn, setupOperator, OWNER_PASSWORD } from './hel
 import { audienceProof } from '../src/services/signed-node-request.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { removedOn } from './helpers/node-release.js';
+import { assert, finish, test } from './helpers/harness.js';
 
 // ─── Boot embedded server ───
 const TEST_PORT = parseInt(process.env.E2E_PORT ?? '40251', 10);
@@ -57,24 +58,6 @@ if (!process.env.E2E_BASE) {
         const s = app.listen(TEST_PORT, () => resolve(s));
     });
     console.log(`Test server started on port ${TEST_PORT}`);
-}
-
-let passed = 0;
-let failed = 0;
-
-async function test(name: string, fn: () => Promise<void>) {
-    try {
-        await fn();
-        passed++;
-        console.log(`  ✅ ${name}`);
-    } catch (err: any) {
-        failed++;
-        console.error(`  ❌ ${name}: ${err.message}`);
-    }
-}
-
-function assert(cond: boolean, msg: string) {
-    if (!cond) throw new Error(msg);
 }
 
 async function json(path: string, opts: RequestInit = {}) {
@@ -2663,5 +2646,4 @@ if (server) {
 }
 
 // ─── Summary ───
-console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);
-process.exit(failed > 0 ? 1 : 0);
+finish();

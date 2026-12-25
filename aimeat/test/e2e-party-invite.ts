@@ -38,25 +38,16 @@ import { fileURLToPath } from 'node:url';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { startFakeSmtp, type FakeSmtp } from './helpers/fake-smtp.js';
+import { skip } from './helpers/skip.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { isSkip, skip } from './helpers/skip.js';
+import { assert, countFailure, finish, test } from './helpers/harness.js';
 
 const PORT = Number(process.env.E2E_PARTY_INVITE_PORT ?? 28566);
 const SMTP_PORT = PORT + 1;
 const BASE = `http://127.0.0.1:${PORT}`;
 const stamp = Date.now() % 1_000_000;
-
-let passed = 0, failed = 0, skipped = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) {
-        if (isSkip(err)) { skipped++; console.log(`  ⏭ ${name}: ${err.message}`); return; }
-        failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`);
-    }
-}
-function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
 // Runtime assertions below check the HTTP contract at this untyped JSON boundary.
 type Body = Record<string, any>;
@@ -353,11 +344,9 @@ async function run(): Promise<void> {
         assert(out.pandas_pages === 3 && out.pandas_rows === 1201 && out.pandas_unique_ids === 1201, `pandas paging: ${r.stdout}`);
         assert(out.pandas_v1_rows === 1200, `pandas version: ${r.stdout}`);
     });
-
-    console.log(`\n${passed} passed, ${failed} failed${skipped ? `, ${skipped} skipped` : ''}\n`);
 }
 
 try { await run(); }
-catch (err) { failed++; console.error(`  ❌ the suite stopped: ${(err as Error).message}`); }
+catch (err) { countFailure(); console.error(`  ❌ the suite stopped: ${(err as Error).message}`); }
 finally { await stopAll(); }
-process.exit(failed > 0 ? 1 : 0);
+finish();

@@ -1948,7 +1948,7 @@ async function run() {
             await json('/v1/agents/v2/basic-agents', {
                 method: 'POST', headers: authM, body: JSON.stringify({ install_id: 'install-server' }),
             });
-            assert(heard.length === 1 && heard[0] === 'server',
+            assert(heard.join() === 'server',
                 `the named machine should be the one asked, got ${JSON.stringify(heard)}`);
         } finally {
             dLaptop.close();

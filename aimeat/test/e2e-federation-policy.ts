@@ -116,11 +116,11 @@ await test('0. recordHeartbeatOutcome label transitions', async () => {
   const peer = { nodeId: 'x', url: 'http://x', addedAt: new Date().toISOString() } as unknown as PeerInfo;
   const now = new Date('2026-06-19T12:00:00Z');
   recordHeartbeatOutcome(peer, true, now, opts);
-  assert(peer.availability === 'unknown', `below min samples → unknown, got ${peer.availability}`);
+  assert(String(peer.availability) === 'unknown', `below min samples → unknown, got ${peer.availability}`);
   for (let i = 0; i < 11; i++) recordHeartbeatOutcome(peer, true, now, opts);
   assert(peer.availability === 'permanent' && (peer.availabilityPct ?? 0) >= 90, `all ok → permanent, got ${peer.availability}/${peer.availabilityPct}`);
   for (let i = 0; i < 12; i++) recordHeartbeatOutcome(peer, false, now, opts);
-  assert(peer.availability === 'temporary', `mixed below threshold → temporary, got ${peer.availability} (${peer.availabilityPct}%)`);
+  assert(String(peer.availability) === 'temporary', `mixed below threshold → temporary, got ${peer.availability} (${peer.availabilityPct}%)`);
   assert((peer.heartbeatTotal ?? 0) === 24, `total counted, got ${peer.heartbeatTotal}`);
 });
 

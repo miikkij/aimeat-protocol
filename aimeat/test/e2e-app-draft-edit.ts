@@ -101,6 +101,9 @@ await test('The first write creates the draft (mode replace)', async () => {
     assert(status === 200, `write status ${status}: ${JSON.stringify(body)}`);
     assert(body.data?.size === Buffer.byteLength(PIECE_1, 'utf8'), `size is the first piece, got ${body.data?.size}`);
     assert(body.data?.has_live_version === false, 'nothing is live yet');
+    const draft = await json(`/v1/apps/${ownerAName}/${APP}/draft`, aAuthed());
+    assert(draft.status === 200 && Buffer.from(draft.body.data.content, 'base64').toString('utf8') === PIECE_1,
+        `the draft holds the first piece: ${draft.status} ${JSON.stringify(draft.body).slice(0, 200)}`);
 });
 
 await test('Two more appends land in order', async () => {

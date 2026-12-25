@@ -24,7 +24,7 @@
 import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node.js';
 import { startFakeAiProvider, chatJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
-import { test, assert, json as harnessJson, finish } from './helpers/harness.js';
+import { test, assert, jsonAt, finish } from './helpers/harness.js';
 
 // 28485/28490 are this suite's own pair (scripts/check-suite-ports.ts).
 const PORT = process.env.E2E_AI_FUNCTIONS_PACK_PORT ?? '28485';
@@ -36,7 +36,7 @@ const GROUP = 'aimeat-functions::system';
 const NAMES = ['summarise', 'extract-fields', 'classify', 'translate', 'score-against-criteria', 'pseudonymise', 'compare-texts', 'draft-reply', 'plain-language', 'workslop-check'];
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-const json = (path: string, opts: RequestInit = {}) => harnessJson(`${BASE}${path}`, opts);
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const err = (r: { status: number; body: any }) => `${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data ?? r.body)}`.slice(0, 600);
 const q = (s: string) => encodeURIComponent(s);

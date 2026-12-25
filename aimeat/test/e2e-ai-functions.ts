@@ -42,7 +42,7 @@
 import { startAiStubNode, stopAiStubNode } from './helpers/ai-provider-stub-node.js';
 import { startFakeAiProvider, chatJson, type FakeAiProvider, type RecordedRequest } from './helpers/fake-ai-provider.js';
 import { ownerSignIn, setupOperator } from './helpers/owner-login.js';
-import { test, assert, json as harnessJson, finish } from './helpers/harness.js';
+import { test, assert, jsonAt, finish } from './helpers/harness.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 import { sameJson } from './helpers/same-json.js';
 
@@ -56,7 +56,7 @@ const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /** The shared harness's request, aimed at this suite's own node. */
-const json = (path: string, opts: RequestInit = {}) => harnessJson(`${BASE}${path}`, opts);
+const json = jsonAt(BASE);
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const err = (r: { status: number; body: any }) => `${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data ?? r.body)}`.slice(0, 400);
 
