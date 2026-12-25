@@ -14,6 +14,7 @@
  * @usage
  *   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-cortex-board-ownership
  * @version-history
+ *   2026-12-25 — Another owner's deactivate of a private cortex answers 404, as for a missing name.
  *   v1.0.0 — 2026-10-24 — Initial (secaudit2026oct22).
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -81,9 +82,9 @@ await test('The first owner installs and activates a cortex that makes the board
 
 console.log('Refusal');
 
-await test('Another owner may not deactivate the first owner\'s cortex: 403, and the board stays', async () => {
+await test('Another owner may not deactivate the first owner\'s private cortex: 404 as for a missing name, and the board stays', async () => {
     const off = await json(`/v1/cortex/${firstCortex}/deactivate`, { method: 'POST', headers: auth(second) });
-    assert(off.status === 403, `expected 403, got ${off.status} ${off.body.error?.code}`);
+    assert(off.status === 404 && off.body.error?.code === 'NOT_FOUND', `expected 404 NOT_FOUND, got ${off.status} ${off.body.error?.code}`);
     assert(await boardOf(first), 'the first owner\'s board stays');
 });
 

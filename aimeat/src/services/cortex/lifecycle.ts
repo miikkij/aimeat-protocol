@@ -44,6 +44,8 @@
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-25 — Activate, deactivate and uninstall answer another account's private cortex as a missing
+ *     name (notYoursRefusal, missingCortex), as the detail read does; a public one stays 403.
  *   2026-12-21 — removeCortex frees the place the install reserved (install/quotas.ts
  *     releaseInstallReservation), so the node's last place is free at once after an uninstall.
  *   2026-12-21 — installCortex asks the node's cortex ceiling again before the insert, with the name
@@ -228,6 +230,26 @@ export type CortexOutcome<T> =
 
 function refuse(status: number, code: string, message: string, details?: unknown): { ok: false; refusal: CortexRefusal } {
     return { ok: false, refusal: { status, code, message, details } };
+}
+
+/** The answer for a name that reaches no cortex. `name` is the address the caller sent. */
+export const missingCortex = (name: string): CortexRefusal & { status: 404; code: 'NOT_FOUND' } =>
+    ({ status: 404, code: 'NOT_FOUND', message: `Cortex extension not found: ${name}` });
+
+/**
+ * Null when this caller manages the cortex: its installing account, or an operator. Otherwise the
+ * refusal every managing call gives (activate, deactivate, uninstall, export, visibility): 403 for a
+ * cortex the caller may read, and missingCortex() for one they may not, as the detail read answers.
+ */
+export function notYoursRefusal(
+    caller: Pick<CortexCaller, 'ownerName' | 'isOperator'>,
+    ext: Pick<CortexExtensionRecord, 'visibility' | 'installedBy'>,
+    name: string,
+    nodeId: string,
+): (CortexRefusal & { status: 403 | 404; code: 'FORBIDDEN' | 'NOT_FOUND' }) | null {
+    if (ext.installedBy === caller.ownerName || caller.isOperator) return null;
+    if (!canSeeCortex(caller, ext, nodeId)) return missingCortex(name);
+    return { status: 403, code: 'FORBIDDEN', message: 'Not your extension' };
 }
 
 /**
@@ -467,10 +489,9 @@ export async function activateCortex(
 
     // `<owner>/<name>`, the alias of a bare record, or a bare name read for the caller, own first.
     const ext = await findCortex(storage, name, caller.ownerName, 'manage');
-    if (!ext) return refuse(404, 'NOT_FOUND', `Cortex extension not found: ${name}`);
-    if (ext.installedBy !== caller.ownerName && !caller.isOperator) {
-        return refuse(403, 'FORBIDDEN', 'Not your extension');
-    }
+    if (!ext) return { ok: false, refusal: missingCortex(name) };
+    const notYours = notYoursRefusal(caller, ext, name, config.nodeId);
+    if (notYours) return { ok: false, refusal: notYours };
 
     if (ext.status === 'active') {
         emitChange('cortex');
@@ -508,10 +529,9 @@ export async function deactivateCortex(
 
     // `<owner>/<name>`, the alias of a bare record, or a bare name read for the caller, own first.
     const ext = await findCortex(storage, name, caller.ownerName, 'manage');
-    if (!ext) return refuse(404, 'NOT_FOUND', `Cortex extension not found: ${name}`);
-    if (ext.installedBy !== caller.ownerName && !caller.isOperator) {
-        return refuse(403, 'FORBIDDEN', 'Not your extension');
-    }
+    if (!ext) return { ok: false, refusal: missingCortex(name) };
+    const notYours = notYoursRefusal(caller, ext, name, deps.config.nodeId);
+    if (notYours) return { ok: false, refusal: notYours };
 
     if (ext.status === 'inactive') {
         emitChange('cortex');
@@ -603,10 +623,9 @@ export async function deleteCortex(
 
     // `<owner>/<name>`, the alias of a bare record, or a bare name read for the caller, own first.
     const ext = await findCortex(storage, name, caller.ownerName, 'manage');
-    if (!ext) return refuse(404, 'NOT_FOUND', `Cortex extension not found: ${name}`);
-    if (ext.installedBy !== caller.ownerName && !caller.isOperator) {
-        return refuse(403, 'FORBIDDEN', 'Not your extension');
-    }
+    if (!ext) return { ok: false, refusal: missingCortex(name) };
+    const notYours = notYoursRefusal(caller, ext, name, deps.config.nodeId);
+    if (notYours) return { ok: false, refusal: notYours };
     // Asked before anything is removed: an app that loads the library answers 404 on its lib address
     // once the record is gone, and the kept versions a pinned app loads go with it.
     if (!opts.force) {

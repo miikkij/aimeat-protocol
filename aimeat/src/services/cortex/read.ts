@@ -9,6 +9,8 @@
  * @structure CortexReadRefusal · cortexDetail · cortexSource
  * @usage const out = await cortexDetail(storage, config, caller, name); if (!out.ok) …
  * @version-history
+ *   2026-12-25 — cortexSource answers another account's private cortex as a missing name
+ *     (lifecycle.ts notYoursRefusal), and takes the config for it.
  *   v1.1.0 — 2026-10-25 — The name is read through services/component-address.ts: the detail like a
  *     call, the source (an owner's export) the caller's own first (owner namespaces wish, secaudit2026oct22).
  *     The detail keeps `name` as the manifest gives it and adds `owner` and `full_name` (2026-10-26).
@@ -16,7 +18,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { canSeeCortex, type CortexCaller } from './lifecycle.js';
+import { canSeeCortex, missingCortex, notYoursRefusal, type CortexCaller } from './lifecycle.js';
 import { listVersions } from '../component/versions.js';
 import { findCortex, withOwnerFields } from '../component/address.js';
 
@@ -33,7 +35,7 @@ export async function cortexDetail(
     // `<owner>/<name>`, the alias of a bare record, or a bare name: the bare record, then the caller's own.
     const ext = await findCortex(storage, name, caller.ownerName);
     if (!ext || !canSeeCortex(caller, ext, config.nodeId)) {
-        return { ok: false, status: 404, code: 'NOT_FOUND', message: `Cortex extension not found: ${name}` };
+        return { ok: false, ...missingCortex(name) };
     }
     name = ext.name;
     return {
@@ -78,14 +80,14 @@ export async function cortexDetail(
  * it, so nobody can load someone else's extension into an editor to overwrite it.
  */
 export async function cortexSource(
-    storage: Storage, caller: Pick<CortexCaller, 'ownerName' | 'isOperator'>, name: string,
+    storage: Storage, config: Pick<AimeatConfig, 'nodeId'>,
+    caller: Pick<CortexCaller, 'ownerName' | 'isOperator'>, name: string,
 ): Promise<{ ok: true; data: { name: string; status: string; manifest: unknown; libs: Record<string, string> } } | CortexReadRefusal> {
     const ext = await findCortex(storage, name, caller.ownerName, 'manage');
-    if (!ext) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Cortex extension not found: ${name}` };
+    if (!ext) return { ok: false, ...missingCortex(name) };
+    const notYours = notYoursRefusal(caller, ext, name, config.nodeId);
+    if (notYours) return { ok: false, ...notYours };
     name = ext.name;
-    if (ext.installedBy !== caller.ownerName && !caller.isOperator) {
-        return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Not your extension' };
-    }
     const libs: Record<string, string> = {};
     for (const comp of ext.components) {
         if (comp.type === 'lib') {

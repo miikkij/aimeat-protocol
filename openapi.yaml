@@ -78150,7 +78150,9 @@ paths:
         Uninstalls the cortex. An active one is taken down first, as POST
         /v1/cortex/{name}/deactivate takes it down: its actions, boards, schema locks, prompts and
         ontologies go. Then its seed data, its lib files, its kept versions, its dependency edges
-        and the record go. Only the installing owner, or an operator, may uninstall it.
+        and the record go. Only the installing owner, or an operator, may uninstall it. Anyone else
+        gets 403 for a cortex they may read (GET /v1/cortex/{name}), and for one they may not the
+        404 a missing name gets. Activate, deactivate, visibility and export answer the same way.
         While the dependency map records a published app that loads the cortex (by its name, its
         `<owner>/<name>` alias, or pinned to a version), the uninstall is refused with 409
         CORTEX_IN_USE before anything is removed; `details.apps` counts the apps and
@@ -78225,6 +78227,8 @@ paths:
           $ref: '#/components/responses/AimeatSuccess'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '409':
           description: BOARD_ID_TAKEN, a board-template's board id is a board of another account.
         '503':
@@ -78259,6 +78263,8 @@ paths:
           $ref: '#/components/responses/AimeatSuccess'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -78284,12 +78290,16 @@ paths:
               properties:
                 visibility:
                   type: string
-                  enum: [public, private, shared]
+                  enum: [public, private]
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
         '202':
           $ref: '#/components/responses/PublishRequested'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -78385,6 +78395,8 @@ paths:
           $ref: '#/components/responses/AimeatSuccess'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 

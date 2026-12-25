@@ -142,8 +142,8 @@ export function registerCortexTools(
     /**
      * A refusal, as text. On a named cortex both "no such name" and "not yours" answer the same
      * sentence: this surface has always refused that way, so that probing names cannot confirm what
-     * another owner has installed. The HTTP door separates the two, because it answers a caller who
-     * is already inside a session it can hold responsible.
+     * another owner has installed. The HTTP routes answer a private cortex the same way, and 403
+     * for a public one, which the caller may read anyway (lifecycle.ts notYoursRefusal).
      */
     const refusalText = (refusal: CortexRefusal, name?: string): string =>
         (name && (refusal.code === 'NOT_FOUND' || refusal.code === 'FORBIDDEN'))
@@ -171,7 +171,7 @@ export function registerCortexTools(
                 if (!scopeIsCovered(scopes, 'cortex:write')) {
                     return { ...toolError('SCOPE_DENIED', 'Reading a cortex\x27s source needs the "cortex:write" permission, the same scope replacing it needs.') };
                 }
-                const source = await cortexSource(storage, agentCaller(), name);
+                const source = await cortexSource(storage, config, agentCaller(), name);
                 if (!source.ok) return { ...toolError(source.code, source.message) };
                 return { content: [{ type: 'text' as const, text: JSON.stringify({ ...detail.data, source: source.data }) }] };
             }

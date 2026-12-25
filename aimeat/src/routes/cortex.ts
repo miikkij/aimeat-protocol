@@ -11,6 +11,9 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-25 — Activate, deactivate, uninstall, visibility and export answer another account's private
+ *     cortex as a missing name, 404 NOT_FOUND; one the caller may read stays 403
+ *     (services/cortex/lifecycle.ts notYoursRefusal).
  *   2026-12-20 — DELETE /v1/cortex/:name takes `force` (body `force: true` or `?force=true`) and answers
  *     409 CORTEX_IN_USE with `details` (apps, app_names) while published apps load the cortex
  *     (services/cortex/lifecycle.ts deleteCortex).
@@ -83,7 +86,7 @@ import { success, error } from '../middleware/envelope.js';
 import { cortexCallerOf } from './cortex/caller.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
 import {
-  installCortex, activateCortex, deactivateCortex, deleteCortex, canSeeCortex,
+  installCortex, activateCortex, deactivateCortex, deleteCortex, canSeeCortex, missingCortex, notYoursRefusal,
 } from '../services/cortex/lifecycle.js';
 import { listVisibleCortexes } from '../services/cortex/cortex-list.js';
 import { upsertCortex } from '../services/cortex/upsert.js';
@@ -377,18 +380,21 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
   router.post('/v1/cortex/:name/visibility', requireAuth(), requireScope('cortex:write'), async (req, res) => {
     const address = decodeURIComponent(req.params.name as string);
     const ext = await findCortex(storage, address, req.auth?.owner, 'manage');
-    const name = ext?.name ?? address;
     if (!ext) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Extension "${name}" not found`));
+      const missing = missingCortex(address);
+      res.status(missing.status).json(error(config.nodeId, missing.code, missing.message));
       return;
     }
+    const name = ext.name;
     // Operator can touch any. Otherwise: the cortex's installedBy must match
     // the caller's owner name (so cross-owner cortexes are protected) — both
     // the owner and any of their agents with cortex:write satisfy this
     // because `req.auth!.owner` is the owner's bare name for both.
     if (ext.installedBy !== req.auth!.owner && !(await operatorOverride(storage, config, req.auth,
       { ownerOf: ext.installedBy, area: 'cortex', action: 'visibility', subject: name }))) {
-      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Not your extension'));
+      // 403 for a cortex this caller may read, the missing name's 404 for one they may not.
+      const no = notYoursRefusal({ ownerName: req.auth!.owner, isOperator: false }, ext, address, config.nodeId) ?? missingCortex(address);
+      res.status(no.status).json(error(config.nodeId, no.code, no.message));
       return;
     }
     const { visibility } = req.body ?? {};
@@ -505,7 +511,7 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     const name = decodeURIComponent(req.params.name as string);
     // Only the installing owner (or an operator) reads the source, so a non-owner cannot load
     // someone else's extension into the editor to overwrite it (services/cortex/read.ts).
-    const out = await cortexSource(storage, { ownerName: req.auth!.owner as string, isOperator: await isOperatorCaller(storage, req.auth) }, name);
+    const out = await cortexSource(storage, config, { ownerName: req.auth!.owner as string, isOperator: await isOperatorCaller(storage, req.auth) }, name);
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message));
       return;

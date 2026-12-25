@@ -14,6 +14,8 @@
  *   promise made on screen, and this suite holds the server to it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=admin-cortex-page
  * @version-history
+ *   2026-12-25 — The five managing calls: a bystander gets a missing name's answer for a private cortex and
+ *     403 for a public one; the installer's own calls work.
  *   2026-12-15 — Rule 2b: the bystander's refused switch-off and removal leave the cortex as the operator read it.
  *   v1.0.0 — 2026-09-12 — Initial, with the page in the poster face.
  */
@@ -171,6 +173,31 @@ await test('The detail carries the pieces, what turning it on put here, and the 
         'one copy kept, which is what an app pinning a version by name keeps getting');
 });
 
+/** The five managing calls of one cortex, each as a request anybody signed in could send. */
+const managing: Array<[string, (name: string, token: string) => Promise<{ status: number; body: any }>]> = [
+    ['activate', (n, t) => json(`/v1/cortex/${encodeURIComponent(n)}/activate`, { method: 'POST', headers: auth(t) })],
+    ['deactivate', (n, t) => json(`/v1/cortex/${encodeURIComponent(n)}/deactivate`, { method: 'POST', headers: auth(t) })],
+    ['visibility', (n, t) => json(`/v1/cortex/${encodeURIComponent(n)}/visibility`, { method: 'POST', headers: auth(t), body: JSON.stringify({ visibility: 'public' }) })],
+    ['export', (n, t) => json(`/v1/cortex/${encodeURIComponent(n)}/export`, { headers: auth(t) })],
+    ['delete', (n, t) => json(`/v1/cortex/${encodeURIComponent(n)}`, { method: 'DELETE', headers: auth(t) })],
+];
+
+/** What no refused call may change, as the operator reads it. */
+const cortexNow = async (): Promise<string> => {
+    const { status, body } = await json(`/v1/cortex/${encodeURIComponent(CX)}`, { headers: auth(operatorToken) });
+    return `${status} ${body.data?.status} ${body.data?.visibility}`;
+};
+
+await test('The person who installed it switches it off and on, sets who reads it, and exports it', async () => {
+    const before = await cortexNow();
+    for (const what of ['deactivate', 'activate', 'visibility', 'export']) {
+        const r = await managing.find(([name]) => name === what)![1](CX, makerToken);
+        assert(r.status === 200, `${what} by the installer: ${r.status} ${JSON.stringify(r.body.error)}`);
+    }
+    const back = await json(`/v1/cortex/${encodeURIComponent(CX)}/visibility`, { method: 'POST', headers: auth(makerToken), body: JSON.stringify({ visibility: 'private' }) });
+    assert(back.status === 200 && await cortexNow() === before, `back as it was: ${back.status} ${await cortexNow()}`);
+});
+
 // ── The promise the page makes about turning one off ─────────────────────────────────────────
 
 await test('Turning it off takes the instruction and the shape back out', async () => {
@@ -208,6 +235,20 @@ await test('A private cortex is not readable by a bystander, and says only that 
     assert(status === 404, `expected 404, got ${status}`);
 });
 
+await test('Each managing call answers a bystander the same for a private cortex as for a name that is not there', async () => {
+    const before = await cortexNow();
+    const absent = `nosuch${stamp}`;
+    for (const [what, send] of managing) {
+        const there = await send(CX, strangerToken);
+        const missing = await send(absent, strangerToken);
+        assert(missing.status === 404 && missing.body.error?.code === 'NOT_FOUND', `${what}, no such name: ${missing.status} ${JSON.stringify(missing.body.error)}`);
+        assert(there.status === missing.status && there.body.error?.code === missing.body.error.code
+            && there.body.error?.message === missing.body.error.message.replace(absent, CX),
+        `${what}: a private cortex answers ${there.status} ${JSON.stringify(there.body.error)}, a missing name ${missing.status} ${JSON.stringify(missing.body.error)}`);
+    }
+    assert(await cortexNow() === before, `a refused call changed the cortex: ${before} → ${await cortexNow()}`);
+});
+
 await test('Making it public lets anyone signed in read it, and the listing says so', async () => {
     const res = await json(`/v1/cortex/${encodeURIComponent(CX)}/visibility`, {
         method: 'POST', headers: auth(operatorToken), body: JSON.stringify({ visibility: 'public' }),
@@ -219,15 +260,14 @@ await test('Making it public lets anyone signed in read it, and the listing says
     assert(asStranger.status === 200, `a bystander may now read it, got ${asStranger.status}`);
 });
 
-await test('A bystander still cannot switch it off or throw it away', async () => {
-    const statusNow = async () => (await json(`/v1/cortex/${encodeURIComponent(CX)}`, { headers: auth(operatorToken) })).body.data?.status;
-    const prior = await statusNow();
-    const off = await json(`/v1/cortex/${encodeURIComponent(CX)}/deactivate`, { method: 'POST', headers: auth(strangerToken) });
-    assert(off.status === 403, `deactivate expected 403, got ${off.status}`);
-    const gone = await json(`/v1/cortex/${encodeURIComponent(CX)}`, { method: 'DELETE', headers: auth(strangerToken) });
-    assert(gone.status === 403, `delete expected 403, got ${gone.status}`);
-    const after = await statusNow();
-    assert(typeof prior === 'string' && after === prior, `the bystander's refused calls changed the cortex: ${prior} → ${after}`);
+await test('A bystander who may read it still cannot switch it off, change it, export it or throw it away: 403', async () => {
+    const prior = await cortexNow();
+    for (const [what, send] of managing) {
+        const r = await send(CX, strangerToken);
+        assert(r.status === 403 && r.body.error?.code === 'FORBIDDEN', `${what} expected 403 FORBIDDEN, got ${r.status} ${JSON.stringify(r.body.error)}`);
+    }
+    const after = await cortexNow();
+    assert(prior.startsWith('200 ') && after === prior, `the bystander's refused calls changed the cortex: ${prior} → ${after}`);
 });
 
 await test('Nobody at all may throw one away without a session', async () => {
