@@ -10,6 +10,7 @@
  *   tableOfPackage · partOf · sourceLines · writeDocument · partInWords · titleOf · documentId · finish
  * @usage const space = await spaceFor(deps, caller, input.organism_id, input.ws, input.space, input.language);
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The document in the answer has its address (`url`).
  *   v1.1.0 — 2026-12-24 — ImportOptions carries what a renewed use needs (./updates.ts).
  *   v1.0.0 — 2026-12-24 — Extracted from ./import.ts, unchanged (a folder's file is imported too).
  */
@@ -23,6 +24,7 @@ import { resourceKey } from '../datapackage/contract.js';
 import { fileTarget } from '../classification/labels.js';
 import { readerForAgent } from '../classification/reader.js';
 import { openPackage, parseRef, readAllRows } from '../datapackage/store.js';
+import { documentLink } from '../notifications/links.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import { isRefusal, refuseUnlessMayChange, workspaceStanding } from '../workspace/change-core.js';
 import { addWorkspaceSpaces } from '../workspace/member-changes.js';
@@ -72,7 +74,8 @@ export interface Imported {
     file?: { title: string; url: string };
     /** The other tables of the dataset, which `file` picks. */
     other_files?: Array<{ title: string; format: string; url: string }>;
-    document: { space: string; id: string; published: boolean; note?: string } | null;
+    /** `url` opens the document, for the members of the workspace. */
+    document: { space: string; id: string; url: string; published: boolean; note?: string } | null;
     credit: string;
     terms: ReuseTerms;
     receipt: Receipt;
@@ -215,7 +218,8 @@ export async function writeDocument(
         return null;
     }
     const out = await publishWorkspaceOp(deps, who, { ...at, namespace: space.namespace, id, onGate: 'ask' });
-    return { space: space.name, id, published: out.ok, ...(out.ok ? {} : { note: out.message }) };
+    const url = `${deps.config.baseUrl}${documentLink(input.organism_id, input.ws, space.name, id)}`;
+    return { space: space.name, id, url, published: out.ok, ...(out.ok ? {} : { note: out.message }) };
 }
 
 /** A filter in a few words for a title: the values it asks for. "city eq 'Turku' and year ge 2020" is "Turku, ≥ 2020". */

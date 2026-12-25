@@ -9,6 +9,7 @@
  * @structure REUSE_ACTIONS · reuseTools
  * @usage imported by tool-catalog/definitions.ts, and by tool-catalog/action-scopes.ts for the words
  * @version-history
+ *   v1.3.1 — 2026-12-25 — import: the document's address in the answer, and `columns` takes every column of a wide table.
  *   v1.3.0 — 2026-12-24 — The action `update`.
  *   v1.2.0 — 2026-12-24 — Folders on people's own computers (`folders`, `folder`, `maker`), and saved searches (`watch`, `watches`, `unwatch`).
  *   v1.1.0 — 2026-12-24 — The action `import`.
@@ -17,7 +18,7 @@
 import { z } from 'zod';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import {
-    ReuseAmountSchema, ReuseCountrySchema, ReuseCurrencySchema, ReuseLicenceSchema, ReuseUsesSchema, ReuseWorkSchema,
+    ReuseAmountSchema, ReuseColumnsSchema, ReuseCountrySchema, ReuseCurrencySchema, ReuseLicenceSchema, ReuseUsesSchema, ReuseWorkSchema,
 } from '../../models/reuse-schemas.js';
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 
@@ -30,7 +31,7 @@ export const REUSE_ACTIONS: Record<string, { required: string[]; optional: strin
     take: { required: ['id', 'purpose'], optional: ['file', 'work', 'uses', 'name_visible', 'accept_price', 'accept_currency'], scope: 'memory:write',
         summary: 'take one item into use: checks that its terms give the `uses`, writes the receipt, and answers `read` (how to get the material) and `credit` (the line that credits the maker). Something with a price is bought within the person\'s permission (action rule); exchange:write is needed then. From a folder, `file` takes one file and nothing takes the whole; `read.files` has the address each is downloaded from, for a day' },
     import: { required: ['id', 'organism_id', 'ws', 'purpose'], optional: ['work', 'uses', 'file', 'sheet', 'filter', 'columns', 'space', 'language', 'name_visible'], scope: 'storage:write',
-        summary: 'take one item into use AND bring it into a project (a workspace). A file of a folder that is no table is stored for the workspace and shown in the document (`stored`). For a table: the node fetches the file, reads the whole table (CSV, XLSX or JSON), keeps it as a data package the organism reads, and files a document with the source, the licence, the credit line and the first rows. An item with `importable` in find can be brought in. The answer has `package` and `read` (how every row is read), `other_files` when the dataset has more tables, `total_rows` (values that add up others: for a sum over one column leave its own out, and in every other column named there keep only the total), and `document`. A table past the row or size limit is brought in part with `filter` and `columns`; the refusal names its columns. Importing the same file again brings its newest rows. It needs storage:write, memory:write and organism:write' },
+        summary: 'take one item into use AND bring it into a project (a workspace). A file of a folder that is no table is stored for the workspace and shown in the document (`stored`). For a table: the node fetches the file, reads the whole table (CSV, XLSX or JSON), keeps it as a data package the organism reads, and files a document with the source, the licence, the credit line and the first rows. An item with `importable` in find can be brought in. The answer has `package` and `read` (how every row is read), `other_files` when the dataset has more tables, `total_rows` (values that add up others: for a sum over one column leave its own out, and in every other column named there keep only the total), and `document`, whose `url` opens it: give the person that address. A table past the row or size limit is brought in part with `filter` and `columns`; the refusal names its columns. Importing the same file again brings its newest rows. It needs storage:write, memory:write and organism:write' },
     uses: { required: [], optional: ['work', 'limit'], scope: 'memory:read',
         summary: 'the person\'s receipts, and `credits`: the source list of a finished work when you name `work`. `now` says when a material is gone or has another licence, `newer` when it has a newer version, and `projects` where it was imported' },
     update: { required: ['receipt'], optional: ['auto', 'accept_licence'], scope: 'memory:write',
@@ -97,7 +98,7 @@ export const reuseTools = [
             file: { type: 'string', description: 'For look, take and import: which file of a dataset, by its address, its title, or its format when one file has it, or which file of a folder, by its path (action look lists them). Left out, import takes the first one that reads as a table.', zod: z.string().max(2000) },
             sheet: { type: 'string', description: 'For look and import: the sheet of a workbook. Left out, the largest one.', zod: z.string().max(200) },
             filter: { type: 'string', description: 'For import: the rows to keep, e.g. year eq 2026 and city eq \'Turku\'. Operators eq, ne, gt, ge, lt, le, joined with and; contains(name,\'x\'), startswith, endswith. The row limit of an Excel sheet counts the rows it keeps. Take the names and values from look; a name you are not sure of is found with contains.', zod: z.string().max(INPUT_LIMITS.line) },
-            columns: { type: 'array', description: 'For import: the columns to keep, by name. Left out, all.', zod: z.array(z.string().max(300)).max(200) },
+            columns: { type: 'array', description: 'For import: the columns to keep, by name. Left out, all.', zod: ReuseColumnsSchema },
             receipt: { type: 'string', description: 'For untake and update: the id of the receipt, from take, import or uses.', zod: z.string().max(100) },
             auto: { type: 'boolean', description: 'For update: whether the projects of this material fetch its new versions by themselves.' },
             accept_licence: { type: 'string', description: 'For update: the new licence the person accepted, exactly as the refusal named it.', zod: ReuseLicenceSchema },

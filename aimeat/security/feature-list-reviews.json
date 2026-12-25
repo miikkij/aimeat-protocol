@@ -256,7 +256,7 @@
       "digest": "sha256:f0444fb7387e7ac0f01f686f"
     },
     "13. Notifications, boards and live updates": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/tool-catalog/definitions/boards.ts",
         "aimeat/src/routes/sse.ts",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:0f1aaac9d69758b7ba4feed7"
+      "digest": "sha256:afb276588bb1fb78c748a384"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-24",
@@ -1233,7 +1233,7 @@
       "aimeat/src/services/notifications/agent-gone.ts": "122e43b656049773",
       "aimeat/src/services/notifications/answers.ts": "e8bcccb7bd187a61",
       "aimeat/src/services/notifications/create.ts": "ca25f6ab68912bb3",
-      "aimeat/src/services/notifications/links.ts": "070023593e8da0e8",
+      "aimeat/src/services/notifications/links.ts": "9d9fbdd92fab0af7",
       "aimeat/src/services/notifications/localized-notice.ts": "39a1870bc2bb8a5b",
       "aimeat/src/services/notifications/notice-text.ts": "4174caf5436c0a01",
       "aimeat/src/services/notifications/operator-alert-sources.ts": "ffd3479aae7223a2",

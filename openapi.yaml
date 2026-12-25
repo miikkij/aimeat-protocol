@@ -39420,13 +39420,13 @@ paths:
           file: { type: string, maxLength: 2000, description: 'Which file of a dataset, by its address or title. Left out, the first one that reads as a table.' },
           sheet: { type: string, maxLength: 200, description: 'The sheet of a workbook. Left out, the largest one.' },
           filter: { type: string, description: "The rows to keep, as the `filter` of a package's rows: year eq 2026 and city eq 'Turku'. Applied while the file is read, so the row limit of an Excel sheet counts the rows it keeps. A file past the size limit is asked from its publisher's server by the eq conditions, when the catalogue has the file's rows (avoindata.suomi.fi)." },
-          columns: { type: array, maxItems: 200, items: { type: string, maxLength: 300 }, description: 'The columns to keep. Left out, all.' },
+          columns: { type: array, maxItems: 16384, items: { type: string, maxLength: 300 }, description: 'The columns to keep. Left out, all.' },
           space: { type: string, maxLength: 100, description: 'The document space it is filed in, made when the workspace has none of that name.' },
           language: { type: string, enum: [en, fi, es], default: en, description: "The language of the document's own words." },
           name_visible: { type: boolean, default: false } } } } }
       responses:
         '201':
-          description: '`{ title, package, resource, rows, columns, readers, total_rows?: [{ column, value }], file?: { title, url }, other_files?: [{ title, format, url }], document: { space, id, published, note? } | null, credit, terms, receipt, read: { tool, input }, stored?: { owner, key, url, media_type, size }, publish_request? }`. `document` is null when the table stands and the document could not be written; `published: false` when it waits for an approval.'
+          description: '`{ title, package, resource, rows, columns, readers, total_rows?: [{ column, value }], file?: { title, url }, other_files?: [{ title, format, url }], document: { space, id, url, published, note? } | null, credit, terms, receipt, read: { tool, input }, stored?: { owner, key, url, media_type, size }, publish_request? }`. `document.url` opens the document, for the members of the workspace. `document` is null when the table stands and the document could not be written; `published: false` when it waits for an approval.'
         '400':
           description: 'INVALID_INPUT, PURPOSE_REQUIRED, NOT_A_DOCUMENT_SPACE, NOT_ROWS (the named file is no table), or BAD_FILTER, NO_SUCH_COLUMN and NOTHING_LEFT for a filter or a column that does not fit the table'
         '403':

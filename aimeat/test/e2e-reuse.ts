@@ -30,6 +30,7 @@
  *   R12 A newer version: the daily round tells it once, a fetch keeps the receipt and the maker's count, a
  *      project that may fetch by itself does, and a changed licence waits until the caller accepts it.
  * @version-history
+ *   v1.4.1 — 2026-12-25 — R10 and R12: the answer has the document's address.
  *   v1.4.0 — 2026-12-24 — R12.
  *   v1.3.0 — 2026-12-24 — R11.
  *   v1.2.0 — 2026-12-24 — R10.
@@ -516,8 +517,10 @@ await test('R10 a package found by the search becomes a document of the workspac
     const rest = await call('/v1/reuse/imports', { token: bob.token, body: { id: weather, organism_id: org, ws, purpose: 'The weather column', work: 'Letter 53', uses: ['publish'] } });
     assert(rest.status === 201 && rest.body.data.package === weather && rest.body.data.rows === 1, `import: ${show(rest)}`);
     assert(rest.body.data.document?.published === true, `the document: ${show(rest)}`);
+    const written = rest.body.data.document;
+    assert(new URL(written.url).searchParams.get('doc') === [org, ws, written.space, written.id].join(':'), `the document's address: ${show(rest)}`);
     const mcp = await callTool(session, 'aimeat_reuse', { action: 'import', id: `pkg:${dave.name}/${NC}`, organism_id: org, ws, purpose: 'The price table', work: 'Letter 53', uses: ['publish'] });
-    assert(!mcp.isError && mcp.data.document?.published === true, `import over MCP: ${mcp.text.slice(0, 500)}`);
+    assert(!mcp.isError && mcp.data.document?.published === true && mcp.data.document.url.includes('?doc='), `import over MCP: ${mcp.text.slice(0, 500)}`);
     const rows = await callTool(session, 'aimeat_datapackage_export', mcp.data.read.input);
     assert(!rows.isError && rows.text.includes('Turku'), `the read it names works: ${rows.text.slice(0, 300)}`);
     const inside = await callTool(session, 'aimeat_workspace_read', { organism_id: org, ws, ids: [rest.body.data.document.id] });
@@ -720,7 +723,7 @@ await test('R12 who may not fetch it is refused, and nothing changes', async () 
 
 await test('R12 the new version comes on the same receipt, and the maker counts no new use', async () => {
     const got = await tool(project, { action: 'update', receipt: tramReceipt });
-    assert(!got.isError && got.data.changed === true && got.data.projects[0]?.document?.published === true, `update: ${got.text.slice(0, 500)}`);
+    assert(!got.isError && got.data.changed === true && got.data.projects[0]?.document?.published === true && got.data.projects[0].document.url.includes('?doc='), `update: ${got.text.slice(0, 500)}`);
     const all = await myTrams();
     assert(all.length === 1 && all[0]!.id === tramReceipt && !all[0]!.newer && all[0]!.versions?.length === 1, `the receipt: ${JSON.stringify(all)}`);
     const uses = await tramUses();

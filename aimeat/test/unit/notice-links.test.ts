@@ -10,6 +10,7 @@
  *   table in public/spa.html, so a moved page fails the test.
  * @usage cd aimeat && pnpm exec vitest run test/unit/notice-links.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The address of one document of a workspace.
  *   v1.0.0 — 2026-11-16 — Initial.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -31,6 +32,7 @@ vi.mock('../../src/services/operators.js', () => ({
 
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
 const { publishRequestLink } = await import('../../src/services/publish-requests/request-link.js');
+const { documentLink } = await import('../../src/services/notifications/links.js');
 const { notifyGrantIssued } = await import('../../src/services/membership-notify.js');
 const { tellOwner } = await import('../../src/services/internet-opening/opening-notify.js');
 const { createRequest } = await import('../../src/services/docsign/records.js');
@@ -59,6 +61,14 @@ async function seedPerson(storage: Storage, name: string): Promise<void> {
 }
 
 beforeEach(() => { sent.length = 0; });
+
+describe('one document of a workspace has an address', () => {
+  it('names the workspace, and the document by its space and id', () => {
+    const link = documentLink('org-1', 'ws-2', 'Trip notes', 'day-1');
+    expect(link).toBe('/v1/profile?doc=org-1%3Aws-2%3ATrip%20notes%3Aday-1');
+    expectPage(link);
+  });
+});
 
 describe('a publish request notice opens what it would make public', () => {
   it('leads by kind, and to the notifications page for a kind without a page', () => {

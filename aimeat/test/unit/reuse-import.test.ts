@@ -10,11 +10,14 @@
  *   server are stand-ins; the storage is a real SQLite one.
  * @usage cd aimeat && pnpm exec vitest run test/unit/reuse-import.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The document's address, and more than 200 columns named.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse: material is taken into a project).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { OrganismMembershipRecord, OrganismRecord } from '../../src/storage/interface.js';
 import { inline, sheetXml, xlsxOf } from '../helpers/xlsx-parts.js';
+import { ReuseImportBodySchema } from '../../src/models/reuse-schemas.js';
+import { reuseTools } from '../../src/tool-catalog/definitions/reuse.js';
 
 const files = new Map<string, () => Response>();
 const asked: string[] = [];
@@ -99,6 +102,7 @@ describe('importMaterial', () => {
         const out = await bring();
         expect(out).toMatchObject({ ok: true, data: { rows: 3000, columns: ['city', 'rent'], readers: `organism:${w.org}`, document: { published: true }, terms: { licence: 'CC-BY-4.0' }, file: { url: CSV } } });
         if (!out.ok) return;
+        expect(out.data.document!.url).toBe(`${w.deps.config.baseUrl}/v1/profile?doc=${encodeURIComponent([w.org, w.ws, out.data.document!.space, out.data.document!.id].join(':'))}`);
         const text = await w.documentText(out.data.document!.id);
         for (const part of ['Statistics office', 'CC-BY-4.0', out.data.package, CSV, 'City 0']) expect(text).toContain(part);
         // The names `written` counts by are the ones the store uses, so its zeros below mean something.
@@ -179,6 +183,17 @@ describe('importMaterial', () => {
         expect(text).not.toMatch(/\{\s*\w+\s*\}/);
         expect(await bring({ file: 'Rents', filter: 'yaer eq 2018' })).toMatchObject({ ok: false, code: 'BAD_FILTER', message: expect.stringContaining('year, city, rent') });
     }, 60_000);
+
+    it('a wide table is brought with as many of its columns as the person names', async () => {
+        const names = Array.from({ length: 400 }, (_, i) => `c${i}`);
+        files.set('catalogue', dataset('CC-BY-4.0', [csvResource]));
+        files.set(CSV, () => new Response(`${names.join(',')}\n${names.map((_, i) => i).join(',')}\n`));
+        const columns = names.slice(0, 350);
+        const body = { id: 'avoindata:rent-index', organism_id: w.org, ws: w.ws, purpose: 'City newsletter', columns };
+        expect(ReuseImportBodySchema.safeParse(body).error?.issues).toBeUndefined();
+        expect(reuseTools[0]!.input.columns!.zod!.safeParse(columns).error?.issues).toBeUndefined();
+        expect(await bring({ columns })).toMatchObject({ ok: true, data: { rows: 1, columns } });
+    });
 
     it('a part is named by the values it holds', () => {
         expect(partInWords("contains(Entity (declaring),'Tampere') and TIME_PERIOD ge 2015 and kind ne 'O''Hara'")).toBe("Tampere, ≥ 2015, ≠ O'Hara");

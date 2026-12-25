@@ -4,9 +4,10 @@
  * SPDX-License-Identifier: MIT
  * @description The inputs of content reuse, one schema per field, used by the request bodies of /v1/reuse
  *   and by the catalog entry of aimeat_reuse, so REST, the node MCP and the CLI accept the same values.
- * @structure ReuseUsesSchema · ReuseWorkSchema · ReuseTakeBodySchema · ReuseWantBodySchema · ReuseShareBodySchema · ReuseRuleBodySchema · ReuseRuleAskBodySchema
+ * @structure ReuseUsesSchema · ReuseWorkSchema · ReuseColumnsSchema · ReuseTakeBodySchema · ReuseWantBodySchema · ReuseShareBodySchema · ReuseRuleBodySchema · ReuseRuleAskBodySchema
  * @usage validateBody(ReuseTakeBodySchema, config.nodeId)
  * @version-history
+ *   v1.2.1 — 2026-12-25 — An import names as many columns as a sheet can hold; it was 200.
  *   v1.2.0 — 2026-12-24 — A saved search, and `file` in a take.
  *   v1.1.0 — 2026-12-24 — The body of POST /v1/reuse/imports.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -25,6 +26,9 @@ export const ReuseCurrencySchema = z.string().max(3).regex(/^[A-Z]{3}$/);
 /** Two letters, as in fi. */
 export const ReuseCountrySchema = z.string().max(2).regex(/^[A-Za-z]{2}$/).transform(c => c.toLowerCase());
 
+/** The columns an import keeps. The most is what one sheet of an Excel workbook holds, so no table is refused for its width. */
+export const ReuseColumnsSchema = z.array(z.string().max(300)).max(16_384);
+
 export const ReuseTakeBodySchema = z.object({
     id: z.string().min(1).max(600), file: z.string().max(2000).optional(), purpose: z.string().min(1).max(500), work: z.string().max(300).nullish(), uses: ReuseUsesSchema.optional(),
     name_visible: z.boolean().optional(), accept_price: ReuseAmountSchema.optional(), accept_currency: ReuseCurrencySchema.optional(),
@@ -32,7 +36,7 @@ export const ReuseTakeBodySchema = z.object({
 export const ReuseImportBodySchema = z.object({
     id: z.string().min(1).max(600), organism_id: z.string().min(1).max(200), ws: z.string().min(1).max(200), purpose: z.string().min(1).max(500),
     work: z.string().max(300).optional(), uses: ReuseUsesSchema.optional(), file: z.string().max(2000).optional(), sheet: z.string().max(200).optional(),
-    filter: z.string().max(INPUT_LIMITS.line).optional(), columns: z.array(z.string().max(300)).max(200).optional(),
+    filter: z.string().max(INPUT_LIMITS.line).optional(), columns: ReuseColumnsSchema.optional(),
     space: z.string().max(100).optional(), language: z.enum(['en', 'fi', 'es']).optional(), name_visible: z.boolean().optional(),
 });
 /** The licence a new version is under, as the caller read it in the refusal. */

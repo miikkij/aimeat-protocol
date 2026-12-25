@@ -10,6 +10,7 @@
  *   live-updates on its own (profile.js, which normally bridges SSE, is not mounted here).
  * @structure DocSolo (default export)
  * @version-history
+ *   2026-12-25 — A space whose name has a colon in it opens: the name is read against the workspace's own spaces.
  *   2026-12-22 — The next message starts its own time in the toast (components/Toast.js useToastState).
  *   2026-10-16 — The page shows its AI label (the views draw it), and a save carries the editor's "An AI made this" declaration.
  *   2026-10-16 — An HTML page opens in its frame and is edited as HTML (views/profile/organisms/html-page.js).
@@ -44,40 +45,44 @@ const html = htm.bind(h);
 function parseDoc() {
   try {
     const parts = (new URLSearchParams(window.location.search).get('doc') || '').split(':');
-    return { org: parts[0] || '', ws: parts[1] || '', type: parts[2] || '', id: parts.slice(3).join(':') };
-  } catch { return { org: '', ws: '', type: '', id: '' }; }
+    return { org: parts[0] || '', ws: parts[1] || '', rest: parts.slice(2).join(':') };
+  } catch { return { org: '', ws: '', rest: '' }; }
 }
 
 export default function DocSolo() {
   useViewCSS('/css/views/profile.css');
   const session = getSession();
-  const { org, ws, type, id } = parseDoc();
+  const { org, ws, rest } = parseDoc();
   const [doc, setDoc] = useState(undefined);   // undefined=loading, null=not found, 'failed'=the read failed, object=the page
   const [ot, setOt] = useState(null);
+  const type = ot?.name || '';
+  const id = ot ? rest.slice(ot.name.length + 1) : '';
   const [mode, setMode] = useState('view');
   const [busy, setBusy] = useState(false);
   const [toast, say] = useToastState();
   const showToast = useCallback((msg) => say(msg, 'info'), [say]);
 
   const load = useCallback(async () => {
-    if (!session || !org || !ws || !type || !id) { setDoc(null); return; }
+    if (!session || !org || !ws || !rest) { setDoc(null); return; }
     try {
       const w = await orgService.getWorkspace(org, ws);
       if (!w) { setDoc(null); return; }
-      const objectType = (w.manifest?.objectTypes || []).find(o => o.name === type);
+      // The space's name and the document's id may each hold a colon: the longest declared name wins.
+      const objectType = (w.manifest?.objectTypes || []).filter(o => o.name && rest.startsWith(o.name + ':')).sort((a, b) => b.name.length - a.name.length)[0];
       setOt(objectType || null);
+      if (!objectType) { setDoc(null); return; }
       // Merge drafts over published, exactly like the workspace document index.
       const byId = new Map();
-      for (const d of (w.objects?.[type] || [])) byId.set(d.id, { ...d, _draft: false, _published: true });
-      for (const d of (w.drafts?.[type] || [])) { const pub = byId.get(d.id); byId.set(d.id, { ...d, _draft: true, _published: !!pub, _pub: pub || null }); }
-      setDoc(byId.get(id) || null);
+      for (const d of (w.objects?.[objectType.name] || [])) byId.set(d.id, { ...d, _draft: false, _published: true });
+      for (const d of (w.drafts?.[objectType.name] || [])) { const pub = byId.get(d.id); byId.set(d.id, { ...d, _draft: true, _published: !!pub, _pub: pub || null }); }
+      setDoc(byId.get(rest.slice(objectType.name.length + 1)) || null);
     } catch (err) {
       // A failed read is not "Document not found.": it says it could not load and offers Retry. A
       // document already on screen stays when a reload fails.
       swallowed('doc-solo', err);
       setDoc(prev => (prev && typeof prev === 'object' ? prev : 'failed'));
     }
-  }, [session, org, ws, type, id]);
+  }, [session, org, ws, rest]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (doc?.title || doc?.id) document.title = `${doc.title || doc.id} — AIMEAT`; }, [doc?.title, doc?.id]);
