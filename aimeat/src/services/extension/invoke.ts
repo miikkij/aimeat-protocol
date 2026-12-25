@@ -164,7 +164,7 @@ import { wherePersonDecides } from './decision-where.js';
 import { purchasesForCall } from '../../commerce/product-sale.js';
 import { extensionFnBuilder } from './ai-fn-hook.js';
 import { appFilesWriteAsk } from './files-write-keep.js';
-import { callerScopeAsks } from './caller-scope-ask.js';
+import { callerScopeAsks, callsOwnCode } from './caller-scope-ask.js';
 import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
 import { allowanceAppId } from '../app/scope-allowance-store.js';
 
@@ -562,9 +562,9 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         producedBy: { gaii: caller.gaii, kind: producerKindOf(account.kind), ref: `${ext.name}/${action.id}`, extension: ext.name },
         publishers: [invokingActor(storage, config.nodeId, account)],
         trail,
-        // Another account's extension reads the caller's packages as the caller's own credential may;
-        // the caller's own extension reads as the owner in person, as before (ext-capability.ts).
-        ...callerPackageReader(ext.installedBy, caller),
+        // The owner's own extension, called by the owner or by a program of the owner's own, reads as the
+        // owner in person; every other run reads as the caller's own credential may (ext-capability.ts).
+        ...callerPackageReader(ext.installedBy, caller, callsOwnCode(ext.installedBy, caller, callerView.app ?? null)),
         ...(asks.publish ? { publishScopeAsk: asks.publish } : {}),
       }),
       // Background model calls are billed to the INSTALLER, read from the record, never the caller.

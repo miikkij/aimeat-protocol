@@ -229,7 +229,7 @@ price. Each action script exports a default function that receives `ctx`:
 | `ctx.trust.getScore` | The caller's trust score |
 | `ctx.files` | Read and write stored files. The calling app or agent needs `storage:read` for a file that is not public, and `storage:write` for a write |
 | `ctx.notify`, `ctx.email` | Tell a person something happened. Check they exist first |
-| `ctx.buy`, `ctx.datapackage` | Buy a capability from EXCHANGE; publish a data package. Publishing needs `storage:write` and `memory:write` from the calling app or agent |
+| `ctx.buy`, `ctx.datapackage` | Buy a capability from EXCHANGE; publish a data package. Publishing needs `storage:write` and `memory:write` from the calling app or agent. An app of another account, or an ecosystem app, reads the person's private packages only with `storage:read` |
 | `ctx.hash(s)`, `ctx.now()` | FNV-1a 64-bit hash (there is no `crypto.subtle` in QuickJS) and the run's fixed start time |
 | `ctx.log.info / warn / error` | The node's log |
 

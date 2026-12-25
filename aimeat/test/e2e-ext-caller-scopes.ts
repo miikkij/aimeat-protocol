@@ -19,7 +19,9 @@
  *   PUBLISH — refused without both words, and bob's package list and the package address show nothing
  *            after it; allowed with both, and an anonymous reader gets the published package.
  *            ctx.datapackage.fail, which writes the package's pointer, is refused the same way.
- * @structure setup · read · own extension · publish
+ *   ROWS   — a private package in bob's own extension: alice's app and an ecosystem app need the word,
+ *            bob, his agent and his own app do not; a public package needs none.
+ * @structure setup · read · own extension · publish · rows
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ext-caller-scopes
  * @version-history
  *   v1.0.0 — 2026-12-25 — Initial.
@@ -50,8 +52,13 @@ const scripts = {
     return { found: !!f, base64: f ? f.base64 : null };
   }`,
   publish: `export default async function(ctx, input){
-    return await ctx.datapackage.publish({ name: input.name, changes: 'made by an action', visibility: 'public',
+    return await ctx.datapackage.publish({ name: input.name, changes: 'made by an action', visibility: input.visibility || 'public',
       resources: [{ name: 'rows', rows: [{ id: 'r1', n: 1 }], schema: 'infer' }] });
+  }`,
+  rows: `export default async function(ctx, input){
+    var p = await ctx.datapackage.open(input.ref);
+    var r = await ctx.datapackage.rows(input.ref, 'rows');
+    return { opened: !!p, rows: r ? r.rows : null };
   }`,
   fail: `export default async function(ctx, input){
     await ctx.datapackage.fail(input.name, 'the source did not answer');
@@ -251,6 +258,30 @@ await test('With both words the app, the agent and bob in person publish, and an
     const seen = await packageSeen(name);
     assert(seen.listed && (seen.anonymous === 200 || r.body.data.publishRequest), `${who}: ${JSON.stringify(seen)} ${show(r)}`);
   }
+});
+
+console.log('\nctx.datapackage.open and rows in the caller\'s own extension');
+
+await test('Another person\'s app and an ecosystem app read bob\'s private package only with storage:read', async () => {
+  const name = `ecs-private-${stamp}`;
+  const made = await invoke(bob.token, OWN, 'publish', { name, visibility: 'private' });
+  assert(made.status === 200, `bob publishes a private package: ${show(made)}`);
+  const ref = { ref: `pkg:${bob.name}/${name}` };
+  const read = (r: { status: number; body: any }, who: string) =>
+    assert(r.status === 200 && r.body?.data?.opened === true && r.body.data.rows?.[0]?.id === 'r1', `${who}: expected the rows, got ${show(r)}`);
+  for (const [who, token] of [['alice\'s app', app.narrow], ['ecosystem app', eco.narrow]] as const) {
+    const r = await invoke(token, OWN, 'rows', ref);
+    expectRefusal(r, 500, 'EXTENSION_ERROR');
+    assert(/Access denied for data package/.test(r.body.error.message) && /storage:read/.test(r.body.error.message) && !JSON.stringify(r.body).includes('r1'), `${who}: ${show(r)}`);
+  }
+  read(await invoke(app.reader, OWN, 'rows', ref), 'alice\'s app with the word');
+  read(await invoke(eco.reader, OWN, 'rows', ref), 'ecosystem app with the word');
+  read(await invoke(narrow.token, OWN, 'rows', ref), 'bob\'s own agent, as before');
+  read(await invoke(bobsApp, OWN, 'rows', ref), 'bob\'s own app, as before');
+  read(await invoke(bob.token, OWN, 'rows', ref), 'bob in person');
+  const pub = `ecs-open-${stamp}`;
+  assert((await invoke(bob.token, OWN, 'publish', { name: pub })).status === 200, 'bob publishes a public package');
+  read(await invoke(app.narrow, OWN, 'rows', { ref: `pkg:${bob.name}/${pub}` }), 'alice\'s app, a public package');
 });
 
 finish();

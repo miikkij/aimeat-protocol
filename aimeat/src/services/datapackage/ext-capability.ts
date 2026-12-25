@@ -44,15 +44,21 @@
  *   longer holds for an extension of another account: such code reads the caller's packages only as
  *   the caller's own credential may, with the scopes that credential holds (callerPackageReader), so
  *   an agent without storage:read cannot hand the owner's private packages to another account's code
- *   by calling it. Changed by the owner's decision (Jouni, 2026-12-14). An unattended run calls only
- *   its owner's own extension (services/extension/system-run.ts), so it is not affected.
+ *   by calling it. Changed by the owner's decision (Jouni, 2026-12-14). Since 2026-12-25 the caller's own
+ *   extension reads as the owner only for the owner in person, the owner's agents and an app the owner's
+ *   account published: an app of another account and an ecosystem app read there too with the scopes
+ *   their own grant holds, as ctx.files.read does (Jouni, 2026-12-25; callsOwnCode in
+ *   ../extension/caller-scope-ask.ts). An unattended run calls only its owner's own extension
+ *   (services/extension/system-run.ts), so it is not affected.
  * @structure makeExtensionDataPackage — the ctx.datapackage factory · callerPackageReader — whose rights
  *   an attended run reads with
  * @usage
  *   const datapackage = makeExtensionDataPackage({ storage, config, ownerGhii, producedBy, publishers,
- *     ...callerPackageReader(ext.installedBy, caller) });
+ *     ...callerPackageReader(ext.installedBy, caller, callsOwnCode(ext.installedBy, caller, app)) });
  *   const ctx = buildExtensionCtx({ …, datapackage });
  * @version-history
+ *   2026-12-25 — callerPackageReader: another account's app and an ecosystem app read the owner's packages
+ *     through the owner's own extension with the scopes of their own grant.
  *   2026-12-25 — `publishScopeAsk`: publish() and fail() are refused with SCOPE_DENIED when the caller does
  *     not hold the words POST /v1/datapackages asks.
  *   2026-12-23 — rows() searches (from, to, filter, orderby; ./search.ts) and throws on an option it does not know.
@@ -137,19 +143,22 @@ export interface PackageReadCaller {
 }
 
 /**
- * Whose rights ctx.datapackage reads with on an attended run (see the file header). The caller's own
- * extension (`extensionOwner` is the caller's account): nothing, so open() and rows() read as the
- * owner in person, as before. An extension of another account: the caller's own credential, its
+ * Whose rights ctx.datapackage reads with on an attended run (see the file header). `ownCode` (the
+ * caller's own extension called by the owner or a program of the owner's own; callsOwnCode): nothing, so
+ * open() and rows() read as the owner in person. Any other run: the caller's own credential, its
  * principal, roles and scopes, the reader the REST routes take for the same token, with the note the
  * refusal carries so the person knows what to change.
  */
 export function callerPackageReader(
-    extensionOwner: string, caller: PackageReadCaller,
+    extensionOwner: string, caller: PackageReadCaller, ownCode: boolean,
 ): { reader?: DatapackageReader; narrowedNote?: string } {
-    if (extensionOwner === caller.owner) return {};
+    if (ownCode) return {};
     return {
         reader: { sub: caller.gaii, owner: caller.owner, roles: [...caller.roles], scopes: [...caller.scopes] },
-        narrowedNote: `This extension belongs to another account (${extensionOwner}), so it reads your data packages only as the `
+        narrowedNote: extensionOwner === caller.owner
+            ? 'The app that called this extension is not your own, so the extension reads your data packages only as that app may: '
+                + 'a private package needs the storage:read permission. The app asks for it when its author adds storage:read to its permissions.'
+            : `This extension belongs to another account (${extensionOwner}), so it reads your data packages only as the `
             + 'agent or app that called it may: a private package needs the storage:read permission on that agent or app. '
             + 'Give it that permission in Settings & Controls > Agents (an app: its permissions on the app\'s page), '
             + 'or call the extension signed in yourself.',

@@ -14,13 +14,15 @@
  *   asked: that is the person's own code called by the person's own programs (the rule of
  *   callerPackageReader, services/datapackage/ext-capability.ts, decided 2026-12-14). An app another
  *   account published and an ecosystem app are somebody else's code, so they are asked there too.
+ *   ctx.datapackage.open and rows follow the same rule (callsOwnCode).
  *
  *   PUBLISH asks storage:write and memory:write, as POST /v1/datapackages does, in every extension: it
  *   is a write in the owner's storage, as ctx.files.write is, which asks its word in every extension.
  *
  *   The owner in person holds every word. An unattended run does not come here: it calls only its
  *   owner's own extension, with the reach services/extension/system-run.ts gives it.
- * @structure callerScopeAsks(baseUrl, ext, action, caller, callingApp) → { read?, publish? }
+ * @structure callsOwnCode(extensionOwner, caller, callingApp) ·
+ *   callerScopeAsks(baseUrl, ext, action, caller, callingApp) → { read?, publish? }
  * @usage const asks = callerScopeAsks(config.baseUrl, ext, action.id, caller, callingApp);
  * @version-history
  *   v1.0.0 — 2026-12-25 — Initial.
@@ -33,6 +35,16 @@ interface AskedCaller { kind: string; gaii: string; owner: string; scopes: reado
 
 const READ_WORDS = ['storage:read'] as const;
 const PUBLISH_WORDS = ['storage:write', 'memory:write'] as const;
+
+/**
+ * Is this the person's own extension called by the person or by a program of their own: their agent, or
+ * an app their own account published? `callingApp` as in callerScopeAsks.
+ */
+export function callsOwnCode(extensionOwner: string, caller: { kind: string; owner: string }, callingApp: string | null): boolean {
+    return extensionOwner === caller.owner
+        && (caller.kind === 'owner' || caller.kind === 'agent'
+            || (caller.kind === 'app' && callingApp !== null && callingApp.startsWith(`${caller.owner}/`)));
+}
 
 /**
  * The text each call is refused with, or nothing where it may go ahead. `callingApp` is the app behind
@@ -56,10 +68,7 @@ export function callerScopeAsks(
             ? `This ecosystem app may not ${what}: the person did not allow it ${named}. The person approves the app again with ${named}. ${after}`
             : `This sign-in may not ${what}: it does not include ${named}. ${after}`;
     };
-    const ownExtension = ext.installedBy === caller.owner;
-    const ownProgram = caller.kind === 'agent'
-        || (caller.kind === 'app' && callingApp !== null && callingApp.startsWith(`${caller.owner}/`));
-    const read = ownExtension && ownProgram ? undefined
+    const read = callsOwnCode(ext.installedBy, caller, callingApp) ? undefined
         : ask(READ_WORDS, 'read a file that is not public', 'The file was not read.');
     const publish = ask(PUBLISH_WORDS, 'publish a data package in the account', 'Nothing was published.');
     return { ...(read ? { read } : {}), ...(publish ? { publish } : {}) };

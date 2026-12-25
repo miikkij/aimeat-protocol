@@ -3,6 +3,86 @@
   "entries": [
     {
       "date": "2026-12-25",
+      "kind": "security",
+      "id": "2026-12-25-an-extension-reads-your-private-files-only-with-your-permission",
+      "highlight": true,
+      "audience": [
+        "user",
+        "developer",
+        "agent"
+      ],
+      "title": {
+        "en": "An extension reads your private files only with your permission",
+        "fi": "Laajennus lukee yksityisiä tiedostojasi vain luvallasi"
+      },
+      "body": {
+        "en": "An app often uses an extension its author installed. The extension now gets only what you allowed the app: your private files and data packages open to it with the permission to read your files, and it publishes a data package in your account only with the permission to write. Your own agents and the apps you published use your own extensions as before.",
+        "fi": "Sovellus käyttää usein laajennusta, jonka sovelluksen tekijä on asentanut. Laajennus saa nyt vain sen, minkä sallit sovellukselle: se lukee yksityisiä tiedostojasi ja datapakettejasi vain, jos sovelluksella on lupa lukea tiedostojasi, ja julkaisee datapaketin tililläsi vain, jos sovelluksella on lupa kirjoittaa. Omat agenttisi ja julkaisemasi sovellukset käyttävät omia laajennuksiasi kuten ennenkin."
+      },
+      "summary": {
+        "en": "An extension an app uses gets only what you allowed the app.",
+        "fi": "Sovelluksen käyttämä laajennus saa vain sen, minkä sallit sovellukselle."
+      },
+      "impact": {
+        "en": "You do not need to do anything. An app that reads or publishes files through an extension asks for the permission if it does not have it.",
+        "fi": "Sinun ei tarvitse tehdä mitään. Jos sovellus lukee tai julkaisee tiedostoja laajennuksen kautta, sen tekijä lisää luvan sovelluksen pyyntöön ja sinä hyväksyt sen."
+      }
+    },
+    {
+      "date": "2026-12-25",
+      "kind": "fix",
+      "id": "2026-12-25-a-schema-lock-covers-only-your-own-records",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "A schema lock covers only your own records",
+        "fi": "Skeemalukko koskee vain omia tietojasi"
+      },
+      "body": {
+        "en": "A schema lock keeps records in one structure. A lock another account set on the same key could refuse your record, and its structure decided the shape of yours. Now your lock covers your own records, and other people's locks do not reach them. The locks of an organism, and those the operator sets, still cover everyone. One account can hold 500 locks.",
+        "fi": "Skeemalukko pitää tietueet samanmuotoisina. Toisen tilin lukko samalla avaimella saattoi estää sinun tallennuksesi. Nyt oma lukkosi koskee omia tietojasi, eivätkä muiden lukot vaikuta niihin. Organismin lukot ja ylläpitäjän asettamat lukot koskevat yhä kaikkia. Yhdellä tilillä voi olla 500 lukkoa."
+      },
+      "summary": {
+        "en": "Another account's lock no longer decides the shape of your records.",
+        "fi": "Toisen tilin lukko ei enää määrää, missä muodossa tietosi ovat."
+      },
+      "impact": {
+        "en": "Your own locks work as before and you do not need to do anything.",
+        "fi": "Omat lukkosi toimivat kuten ennenkin. Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-25",
+      "kind": "security",
+      "id": "2026-12-25-sign-in-does-not-tell-whether-an-account-exists",
+      "highlight": false,
+      "audience": [
+        "user",
+        "operator"
+      ],
+      "title": {
+        "en": "Sign-in does not tell whether an account exists",
+        "fi": "Kirjautuminen ei paljasta, onko tili olemassa"
+      },
+      "body": {
+        "en": "A wrong password and an unknown username now get the same answer in the same time, so nobody can use the sign-in to find out who has an account.",
+        "fi": "Väärä salasana ja tuntematon käyttäjätunnus saavat nyt saman vastauksen samassa ajassa. Kukaan ei siis voi selvittää kirjautumisen avulla, kenellä on tili."
+      },
+      "summary": {
+        "en": "A wrong password and an unknown username get the same answer.",
+        "fi": "Väärä salasana ja tuntematon käyttäjätunnus saavat saman vastauksen."
+      },
+      "impact": {
+        "en": "You sign in as before and do not need to do anything.",
+        "fi": "Kirjaudut kuten ennenkin. Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-25",
       "kind": "fix",
       "id": "2026-12-25-the-sign-in-button-opens-sign-in-where-you-are",
       "highlight": false,
