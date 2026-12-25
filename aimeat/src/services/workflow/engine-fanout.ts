@@ -27,9 +27,11 @@
  *   branches and then dispatches again only the branches that failed. The watchdog greens a branch whose
  *   output arrived late and times out the branches still open after the step's timeout_min.
  * @structure FanDeps · branchResolved · prepareBranches · NodeWork, Defer · dispatchBranches · dispatchWaitingBranches ·
- *   decideBranches · branchAnswered · branchTaskEnded · sweepBranches
+ *   decideBranches · branchAnswered · waitsForTasks · branchTaskEnded · sweepBranches
  * @usage if (step.for_each) await prepareBranches(...);   // engine-pass.ts runPass, then dispatchBranches
  * @version-history
+ *   v1.6.0 -- 2026-12-25 -- A branch that answers after its step is green gets its own end state for an agent's task too,
+ *     and also when the run has ended by then (waitsForTasks; judgeBranch asks no judge for an ended run).
  *   v1.5.0 -- 2026-12-24 -- A list held for its content risk marks fails the step CONTENT_HELD, asked for the
  *     member the step's work is done by.
  *   v1.4.1 -- 2026-12-23 -- The list's label is asked for the principal the run acts for; a hidden list fails the step
@@ -66,6 +68,7 @@ import { dispatchAiStep } from './engine-ai-step.js';
 import { markCallOpen, branchCallOpen, callIdOf, staleCall, runCapUsd, admitAiStep } from './run-cost.js';
 import { CHILD_STARTS_PER_PASS } from '../../models/workflow-subflow.js';
 import { judgeHeld } from './cost-guards.js';
+import { LIVE_RUN_STATES } from './join-rule.js';
 import { writeResultFailure, type ResultWrite } from './engine-answer.js';
 import { agentStepReport, agentTaskFailure, modelReportMissing } from './agent-step-report.js';
 import { failDownstream } from './engine-readiness.js';
@@ -325,7 +328,9 @@ async function settleStep(fd: FanDeps, step: WorkflowStep, rs: WorkflowRunStep, 
  * Judge one branch whose work answered: green when `ok`, nothing `blocks` it and the step's success
  * signal holds with the branch's variables; else failed, with `why`. A check that cannot be read fails
  * the branch, never the engine. Answers `held` when the check has no verdict now (the branch keeps its
- * state) and `key` when its key cannot be built, which no later look changes.
+ * state) and `key` when its key cannot be built, which no later look changes. A run that ended before the
+ * answer came (`rest: continue`) is not changed by it: the check then asks no judge, whose call could stop or refuse
+ * the run, and an llm leaf passes as it does in a workflow without a judge.
  */
 async function judgeBranch(
   fd: FanDeps, step: WorkflowStep, rs: WorkflowRunStep, b: WorkflowRunBranch, ok: boolean,
@@ -334,12 +339,13 @@ async function judgeBranch(
   const now = new Date().toISOString();
   const r = branchResolved(step, fd.resolved.get(step.id));
   const vars = { ...(fd.run.vars ?? {}), ...branchVars(step.for_each!, b) };
+  const over = !LIVE_RUN_STATES.has(fd.run.status);
   let output: Observed;
   try {
     const reads = new Set<string>(rs.reads);
-    output = await evalSignal(r?.success_signal, { ...fd.ctx, vars }, reads, rs);
+    output = await evalSignal(r?.success_signal, { ...fd.ctx, vars, ...(over ? { llm: null } : {}) }, reads, rs);
     // A judge call that did not fit the cap stopped the run or put the step on hold: the branch keeps its state (cost-guards.ts).
-    if (judgeHeld(fd.run, rs) || (output.held && ok)) return 'held';
+    if ((!over && judgeHeld(fd.run, rs)) || (output.held && ok)) return 'held';
     rs.reads = [...reads].slice(0, 200);
     const refused = output.keyRefused;
     if (refused) why = () => failureOf('BRANCH_CHECK_FAILED', refused);
@@ -388,9 +394,15 @@ export async function branchAnswered(
   return true;
 }
 
+/** Can a task that ends still decide something on this step: the step itself, or a branch that goes on after the step is green (`rest: continue`)? */
+export function waitsForTasks(rs: Pick<WorkflowRunStep, 'state' | 'branches'>): boolean {
+  return rs.state === 'dispatched' || (rs.state === 'green' && !!rs.branches?.some(b => b.state === 'dispatched'));
+}
+
 /**
  * An agent task of a fan-out step ended (engine.ts onTaskTerminal). When every task of its branch has
- * ended, the branch is judged and the step's join asked. Returns whether the run changed.
+ * ended, the branch is judged and the step's join asked. A step already green stays as it is, its model
+ * included: its late branch gets its own end and the cost its agent reported. Returns whether the run changed.
  */
 export async function branchTaskEnded(fd: FanDeps, stepId: string, task: AgentTaskRecord): Promise<boolean> {
   const rs = fd.run.steps[stepId];
@@ -404,7 +416,9 @@ export async function branchTaskEnded(fd: FanDeps, stepId: string, task: AgentTa
     if (t) tasks.push(t);
   }
   // The model the agent reported, and the workspace rule that may require it (agent-step-report.ts).
+  const model = rs.model;
   const required = await agentStepReport(fd, fd.run, rs, tasks);
+  if (rs.state === 'green') { if (model) rs.model = model; else delete rs.model; }
   await judgeBranch(fd, step, rs, b, true, observed => agentTaskFailure(tasks, observed), required);
   await settleStep(fd, step, rs, new Date().toISOString());
   return true;

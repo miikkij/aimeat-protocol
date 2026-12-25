@@ -27,6 +27,7 @@
  * @structure ChildDeps · startChild · settleChildren · openChildren · orphanChildren · afterPersist
  * @usage await startChild(deps, ownerGhii, run, step);   // engine-steps.ts dispatchStep, engine-fanout.ts per branch
  * @version-history
+ *   v1.3.3 -- 2026-12-25 -- A branch still open whose child run is cancelled because its step's join holds is skipped with it (orphanChildren).
  *   v1.3.2 -- 2026-12-23 -- A run stopped by the sub-workflow run of another account tells its own holder (coherence review
  *     of portion 39, remark 10).
  *   v1.3.1 -- 2026-12-23 -- Security review portion 39, coherence: a branch of a run that was stopped is known by the one
@@ -302,13 +303,18 @@ export function orphanChildren(run: WorkflowRun): WorkflowChildRef[] {
   const ended = !LIVE.has(run.status);
   const out: WorkflowChildRef[] = [];
   const now = new Date().toISOString();
-  const drop = (ref: WorkflowChildRef | undefined, waited: boolean): void => {
-    if (!ref?.runId || ref.status || (waited && !ended)) return;
+  const drop = (ref: WorkflowChildRef | undefined, waited: boolean): boolean => {
+    if (!ref?.runId || ref.status || (waited && !ended)) return false;
     ref.status = 'cancelled'; ref.endedAt = now; out.push({ ...ref });
+    return true;
   };
   for (const rs of Object.values(run.steps ?? {})) {
     drop(rs.child, rs.state === 'dispatched' && !rs.branches && rs.child?.call === callIdOf(rs));
-    for (const b of rs.branches ?? []) drop(b.child, rs.state === 'dispatched' && b.state === 'dispatched');
+    for (const b of rs.branches ?? []) {
+      // A branch still open whose child is cancelled here gets no answer, so it ends with its child.
+      if (!drop(b.child, rs.state === 'dispatched' && b.state === 'dispatched') || b.state !== 'dispatched') continue;
+      b.state = 'skipped'; b.skipReason = 'join-cancelled'; b.endedAt = now;
+    }
   }
   return out;
 }

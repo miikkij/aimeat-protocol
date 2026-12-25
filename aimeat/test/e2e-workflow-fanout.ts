@@ -13,6 +13,8 @@
  *     - an empty list skips the step and the step after it runs; 101 items with max 100 fail LIST_TOO_LONG
  *       and dispatch nothing;
  *     - an ai step fans out with the fake model, with a count join over its branches and rest cancel;
+ *     - with rest continue, a branch that answers after the run is done ends with its own state, for an agent's task
+ *       that succeeds, one that fails and a model call, and the run stays done;
  *     - a fan-out inside a for loop runs its branches in every round;
  *     - a workspace workflow's fan-out goes to the member's agent under one consent.
  *
@@ -20,6 +22,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflow-fanout
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-workflow-fanout
  * @version-history
+ *   v1.2.0 — 2026-12-25 — A branch that answers after the run is done.
  *   v1.1.0 — 2026-12-08 — The definitions carry maxCostUsd and, past 20 runs of an ai step, the confirmed price the
  *     node states, which the cost guards require of a fan-out of ai steps (landing L4b), and the fake model's answer
  *     differs per call, so a loop's round is never taken for no progress. No assertion changed.
@@ -269,6 +272,42 @@ await test('an ai step fans out with the fake model: each branch\'s prompt has i
     await sleep(500);
     const after = await runOf(id, rid);
     assert(after.status === 'done' && after.steps.f.branches[1].state === 'skipped' && !(await memoryHas(K(`ai.${rid}.1`))), `the held answer writes nothing: ${short(after)}`);
+});
+
+await test('with rest continue, an agent\'s branches that answer after the run is done end green or failed, and the run stays done', async () => {
+    const id = `fo-late-${STAMP}`;
+    await save(id, base([agentStep('f', { for_each: { from_var: 'cast', as: 'x', max: 5, join: { mode: 'any', rest: 'continue' } },
+        success_signal: { kind: 'deterministic', key: K('late.{run}.{x_index}'), op: 'nonempty' } })]));
+    const rid = await startRun(id, { cast: '["a","b","c"]' });
+    const r = await until(() => runOf(id, rid), x => x?.steps?.f?.branches?.length === 3 && x.steps.f.branches.every((b: any) => b.taskIds?.length === 1), 'three branches were not dispatched');
+    const taskOf = (i: number): string => `/v1/agents/${bot.name}/tasks/${r.steps.f.branches[i].taskIds[0]}`;
+    const write = async (i: number): Promise<void> => assert((await post(bot, '/v1/memory', { key: K(`late.${rid}.${i}`), value: `text ${i}`, visibility: 'private' })).status < 300, `the agent writes branch ${i}`);
+    await write(0);
+    assert((await post(bot, `${taskOf(0)}/complete`, { message: 'done' })).status === 200, 'complete branch 0');
+    const done = await until(() => runOf(id, rid), ended, 'the run did not end with its first branch');
+    assert(done.status === 'done' && done.steps.f.branches.map((b: any) => b.state).join(',') === 'green,dispatched,dispatched', `at the end of the run: ${short(done)}`);
+    await write(1);
+    assert((await post(bot, `${taskOf(1)}/complete`, { message: 'done' })).status === 200, 'complete branch 1');
+    const failed = await post(bot, `${taskOf(2)}/fail`, { message: 'could not' });
+    assert(failed.status === 200, `fail branch 2: ${failed.status} ${short(failed.body)}`);
+    const after = await until(() => runOf(id, rid), x => x.steps.f.branches.every((b: any) => b.state !== 'dispatched'), 'the late branches kept the state dispatched');
+    assert(after.steps.f.branches.map((b: any) => b.state).join(',') === 'green,green,failed' && after.steps.f.branches[2].failure?.code === 'TASK_FAILED', `the late branches: ${short(after.steps.f.branches)}`);
+    assert(after.status === 'done' && after.steps.f.state === 'green' && after.endedAt === done.endedAt, `the run stays as it ended: ${short(after)}`);
+    const log = await logOf(id, rid);
+    assert(log.chain.ok === true && log.events.some((e: any) => e.kind === 'step-produced' && e.detail?.branch === 1) && log.events.some((e: any) => e.kind === 'step-failed' && e.detail?.branch === 2),
+        `the log: ${short(log.events.map((e: any) => `${e.kind}:${e.detail?.branch ?? ''}`))}`);
+});
+
+await test('with rest continue, a model call\'s branch that answers after the run is done writes its text and ends green', async () => {
+    const id = `fo-late-ai-${STAMP}`;
+    await save(id, base([aiStep('f', K('lateai.{run}.{x_index}'), undefined, { for_each: { from_var: 'cast', as: 'x', max: 5, join: { mode: 'count', count: 2, rest: 'continue' } } }, 'Late {x}.')]));
+    const rid = await startRun(id, { cast: '["a","HOLD-ME","c"]' });
+    const done = await until(() => runOf(id, rid), ended, 'the run did not end with two of its branches');
+    assert(done.status === 'done' && done.steps.f.branches[1].state === 'dispatched', `at the end of the run: ${short(done)}`);
+    ai.releaseHeld();
+    const after = await until(() => runOf(id, rid), x => x.steps.f.branches[1].state !== 'dispatched', 'the late branch kept the state dispatched');
+    const wrote = await memoryHas(K(`lateai.${rid}.1`));
+    assert(after.status === 'done' && after.steps.f.state === 'green' && after.steps.f.branches[1].state === 'green' && wrote, `the late answer (written: ${wrote}): ${short(after)}`);
 });
 
 await test('under a cost cap an ai fan-out starts its branches in stages and finishes them all', async () => {

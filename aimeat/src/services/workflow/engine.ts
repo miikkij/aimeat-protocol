@@ -191,6 +191,8 @@
  *     the one the workspace runs (team-holder.ts refuseHolderStart; security review portion 40, F-37fd79ebfb).
  *   2026-12-23 — sweep removes an active-run entry whose run has ended or no longer exists (lifecycle.ts
  *     dropEndedRun), and starts what waited for that run. Such an entry stopped a scheduled workflow for good.
+ *   2026-12-25 — onTaskTerminal also ends a branch that goes on after its fan-out step is green (engine-fanout.ts
+ *     waitsForTasks); a branch of an ended run is saved and starts nothing.
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -238,7 +240,7 @@ import { runPrincipalAtStart, dispatchGate, askFirst, type DispatchGate } from '
 import { resumeRuns } from './engine-resume.js';
 import { sweepSteps } from './engine-sweep.js';
 import { initLoops, answerLoopLimit, type LoopDeps } from './engine-loops.js';
-import { branchAnswered, branchTaskEnded, type FanDeps } from './engine-fanout.js';
+import { branchAnswered, branchTaskEnded, waitsForTasks, type FanDeps } from './engine-fanout.js';
 import { RunLock } from './engine-lock.js';
 import { claimedSweep, otherProcessAlive } from '../process-lease.js';
 import { aiCallerForStart } from './ai-caller.js';
@@ -539,10 +541,17 @@ export class WorkflowEngine {
       const stepDef = run.defSnapshot.steps.find(s => s.id === stepId);
       // Only a task the engine dispatched for the attempt that runs now decides the step, and only an
       // agent step. Every retry replaces taskIds, so they are the tasks of the current attempt.
-      if (!rs || rs.state !== 'dispatched' || !stepDef || !isAgentStep(stepDef) || !(rs.taskIds ?? []).includes(task.id)) return;
+      // A fan-out step already green can have branches that go on (rest: continue): their tasks still end them.
+      if (!rs || !waitsForTasks(rs) || !stepDef || !isAgentStep(stepDef) || !(rs.taskIds ?? []).includes(task.id)) return;
       const { gate, ctx } = this.asking(ownerGhii, run);
       // A fan-out step: the task's branch is judged when its tasks have ended, then the step's join (engine-fanout.ts).
-      if (rs.branches) { if (await branchTaskEnded(this.fanDeps(ownerGhii, run, ctx), stepId, task)) await this.tick(ownerGhii, run, gate); return; }
+      if (rs.branches) {
+        if (!await branchTaskEnded(this.fanDeps(ownerGhii, run, ctx), stepId, task)) return;
+        // A late branch of an ended run is saved, and nothing of the run goes on.
+        if (rs.state !== 'green' || isInFlight(run) || run.status === 'refused') await this.tick(ownerGhii, run, gate);
+        else await this.persist(ownerGhii, run);
+        return;
+      }
 
       // Wait until every task of this step is terminal (a step may fan out to several agents).
       const tasks: AgentTaskRecord[] = [];

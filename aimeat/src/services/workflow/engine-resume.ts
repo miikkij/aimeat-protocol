@@ -8,6 +8,7 @@
  * @structure ResumeDeps · resumeRuns(deps)
  * @usage await resumeRuns({ storage, nodeId, readActiveRuns, withLock, persist, onTaskTerminal });
  * @version-history
+ *   v1.5.0 -- 2026-12-25 -- A task that ended while the node was down also ends a branch that went on after its step was green.
  *   v1.4.0 -- 2026-12-09 -- A run with a sub-workflow step settles a child that ended while the node was down (L5);
  *     a run whose calls ended with the process gives their holds in its tree's spend record back (tree-ledger.ts).
  *   v1.3.0 -- 2026-12-08 -- A fan-out step's ended tasks are each handed to onTaskTerminal, one branch each (L4).
@@ -24,6 +25,7 @@ import { logger } from '../../utils/logger.js';
 import { readRun } from './run-store.js';
 import { clearOpenCalls } from './run-cost.js';
 import { treeRelease } from './tree-ledger.js';
+import { waitsForTasks } from './engine-fanout.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 
 /**
@@ -63,7 +65,7 @@ export async function resumeRuns(deps: ResumeDeps): Promise<void> {
       if (!run) continue;
       if (run.defSnapshot.steps.some(s => s.action?.kind === 'workflow')) await deps.settleChildren?.(a.ownerGhii, a.workflowId, a.runId);
       for (const [, rs] of Object.entries(run.steps)) {
-        if (rs.state !== 'dispatched') continue;
+        if (!waitsForTasks(rs)) continue;
         for (const tid of rs.taskIds ?? []) {
           const task = await deps.storage.getAgentTask(tid);
           if (task && isTerminalTaskStatus(task.status)) {
