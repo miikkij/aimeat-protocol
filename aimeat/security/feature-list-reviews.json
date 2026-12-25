@@ -44,7 +44,7 @@
       "digest": "sha256:d9a9b6c37980fc161c975b3c"
     },
     "3. Agents and machine identity": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/agents/rekey.ts",
@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:0156a4dd57d7c4e0076e2b73"
+      "digest": "sha256:c4930c4003d684f99b040618"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-24",
@@ -916,19 +916,21 @@
       "aimeat/src/routes/agents/permission-allow.ts": "02ed80c0f9b91003",
       "aimeat/src/services/agent/refusals.ts": "8036134d3e6b1e14",
       "aimeat/src/services/place-agent-scopes.ts": "bd36d2e5df149756",
-      "aimeat/src/routes/ecosystem-apps.ts": "ea4785b049d4cb78",
+      "aimeat/src/routes/ecosystem-apps.ts": "0aa7607d2e73057d",
       "aimeat/src/routes/ecosystem-apps-reconnect.ts": "fe3694c59c04e72b",
-      "aimeat/src/services/ecosystem/access.ts": "5116793e3d6ff610",
-      "aimeat/src/services/ecosystem/automation-advisories.ts": "ca57bc645a9e1fb5",
+      "aimeat/src/services/ecosystem/access.ts": "780d772da446c0e3",
+      "aimeat/src/services/ecosystem/automation-advisories.ts": "ac814bd9baea287d",
       "aimeat/src/services/ecosystem/automation-notify.ts": "78c307f630bc37ab",
-      "aimeat/src/services/ecosystem/automation.ts": "0b61c56d9a2e3a3d",
-      "aimeat/src/services/ecosystem/events.ts": "1374e9573e3fd937",
+      "aimeat/src/services/ecosystem/automation.ts": "f49089dd39e4e26f",
+      "aimeat/src/services/ecosystem/earlier-data.ts": "a17f2eac3f11f7c1",
+      "aimeat/src/services/ecosystem/events.ts": "10613e923571fced",
+      "aimeat/src/services/ecosystem/hello-request.ts": "45062e14ce33e4a4",
       "aimeat/src/services/ecosystem/own-tick-scopes.ts": "29008c8458081c7a",
-      "aimeat/src/services/ecosystem/owner-apps.ts": "d126d9e1a0a05bcd",
+      "aimeat/src/services/ecosystem/owner-apps.ts": "47782128e475abd1",
       "aimeat/src/services/ecosystem/refresh.ts": "5d44ceb0492ff97b",
       "aimeat/src/services/ecosystem/subscriptions-by-owner.ts": "a61b41227110bcee",
-      "aimeat/src/routes/ecosystem-apps-capability-approvals.ts": "eb04114d3b453d71",
-      "aimeat/src/tool-catalog/definitions/ecosystem-apps.ts": "8d3162fff24a3e3a",
+      "aimeat/src/routes/ecosystem-apps-capability-approvals.ts": "372598ea265761a1",
+      "aimeat/src/tool-catalog/definitions/ecosystem-apps.ts": "70e3a256dd7e0425",
       "aimeat/src/routes/agents-v2.ts": "f3bfd084417b528c",
       "aimeat/src/routes/access-tokens.ts": "9993cb763a4e69a4",
       "aimeat/src/routes/attestations.ts": "81a336094c62e110",

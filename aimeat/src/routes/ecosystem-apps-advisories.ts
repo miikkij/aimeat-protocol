@@ -13,16 +13,22 @@
  *     advisory before it is delivered (security review portion 54, F-4c751ec66d).
  *   v1.0.0 — 2026-08-15 — Extracted from ecosystem-apps.ts (max-file-lines), unchanged.
  */
-import type { Router, Response } from 'express';
+import type { Request, Router, Response } from 'express';
+import { z } from 'zod';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { validateBody } from '../models/schemas.js';
+import { INPUT_LIMITS, safeText } from '../models/input-limits.js';
 import { emitChange } from '../services/event-bus.js';
 import {
   deliverAdvisory, pendingPrefix, pendingAdvisoryViews, claimAdvisory, settleAdvisory, rejectAdvisory,
   type AdvisoryRefusal,
 } from '../services/ecosystem/automation-advisories.js';
+
+/** The body of an approval or a rejection. Both are taken without one, as before the digest existed. */
+const AdvisoryAnswerSchema = z.object({ digest: safeText(INPUT_LIMITS.id).nullish() }).nullish();
 
 export function registerEcosystemAdvisoryRoutes(router: Router, config: AimeatConfig, storage: Storage): void {
 
@@ -36,10 +42,8 @@ export function registerEcosystemAdvisoryRoutes(router: Router, config: AimeatCo
   // surface + owner-namespace memory — it is NOT a separate approval inbox.
 
   /** The digest of the advisory the owner read, as the list gave it. */
-  const digestOf = (body: unknown): string | undefined => {
-    const v = (body as { digest?: unknown } | undefined)?.digest;
-    return typeof v === 'string' ? v : undefined;
-  };
+  const digestOf = (req: Request): string | undefined =>
+    (req as Request & { validated: z.infer<typeof AdvisoryAnswerSchema> }).validated?.digest ?? undefined;
   const refused = (res: Response, r: AdvisoryRefusal) => res.status(r.status)
     .json(error(config.nodeId, r.code, r.message, undefined, r.details));
 
@@ -61,7 +65,7 @@ export function registerEcosystemAdvisoryRoutes(router: Router, config: AimeatCo
   });
 
   // ── POST /v1/ecosystem-apps/:app/advisories/:id/approve — approve → deliver over the tunnel ──
-  router.post('/v1/ecosystem-apps/:app/advisories/:id/approve', requireAuth(), requireRole('owner'), async (req, res) => {
+  router.post('/v1/ecosystem-apps/:app/advisories/:id/approve', requireAuth(), requireRole('owner'), validateBody(AdvisoryAnswerSchema, config.nodeId), async (req, res) => {
     const app = req.params.app as string;
     const id = req.params.id as string;
     const owner = req.auth!.owner;
@@ -69,7 +73,7 @@ export function registerEcosystemAdvisoryRoutes(router: Router, config: AimeatCo
 
     // Claimed before the delivery: a second approval meanwhile is refused, and what is delivered is the
     // text the claim holds, which is the one the owner read.
-    const claimed = await claimAdvisory(storage, ownerGhii, app, id, digestOf(req.body));
+    const claimed = await claimAdvisory(storage, ownerGhii, app, id, digestOf(req));
     if (!claimed.ok) { refused(res, claimed); return; }
 
     // B8 — deliver the approved advisory into the app's guidance sink over the connector tunnel.
@@ -93,14 +97,14 @@ export function registerEcosystemAdvisoryRoutes(router: Router, config: AimeatCo
   });
 
   // ── POST /v1/ecosystem-apps/:app/advisories/:id/reject — reject → drop the advisory ──
-  router.post('/v1/ecosystem-apps/:app/advisories/:id/reject', requireAuth(), requireRole('owner'), async (req, res) => {
+  router.post('/v1/ecosystem-apps/:app/advisories/:id/reject', requireAuth(), requireRole('owner'), validateBody(AdvisoryAnswerSchema, config.nodeId), async (req, res) => {
     const app = req.params.app as string;
     const id = req.params.id as string;
     const owner = req.auth!.owner;
     const ownerGhii = `${owner}@${config.nodeId}`;
 
     // Reject → no delivery. Drop the pending record entirely.
-    const dropped = await rejectAdvisory(storage, ownerGhii, app, id, digestOf(req.body));
+    const dropped = await rejectAdvisory(storage, ownerGhii, app, id, digestOf(req));
     if (!dropped.ok) { refused(res, dropped); return; }
     res.json(success(config.nodeId, { id, app, status: 'rejected' }));
     emitChange('ecosystem-apps');

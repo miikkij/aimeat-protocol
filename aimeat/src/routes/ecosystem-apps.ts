@@ -493,7 +493,8 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
     // An app that is connected now has no earlier data: what is there is its own.
     if (existing && earlierChoice === 'delete') {
       res.status(409).json(error(config.nodeId, 'APP_CONNECTED',
-        `"${request.app}" is connected now, so what it stored is not an earlier app's. Remove the app first, or approve without earlier_data.`));
+        'This app is connected now, so what it stored does not belong to an earlier app. Remove the app first, or approve it and keep the data.',
+        undefined, { app: request.app, earlier_data: 'keep' }));
       return;
     }
     // What a removed app of this name left: deleted before the new app has a record, when the owner said
