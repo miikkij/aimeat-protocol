@@ -17,12 +17,14 @@
  *        the account's activation, as POST /v1/memory and the tool's patch mode do.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-message-reads
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.1.0 — 2026-12-15 — 2e: another account (dave and his agent) reads none of alice's thread with the
  *     same tools and is refused her agent's inbox by its whole GAII; alice's reads stay the same after.
  *   v1.0.0 — 2026-12-15 — Initial (F-93689d5dd5; coherence C1 and C3 of portion 15).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
 
 type Body = Record<string, any>;
@@ -94,7 +96,7 @@ await test('1a. aimeat_dm_thread_as_owner: bob\'s words carry content_risk (prep
     const r = await callTool(readerMcp, 'aimeat_dm_thread_as_owner', { conversation_id: conversationId });
     assert(!r.isError, `thread: ${r.text.slice(0, 300)}`);
     const bobs = byId(r.data.messages, bobFirstId);
-    assert(bobs?.from === bob.ghii, `bob's message is in the thread: ${r.text.slice(0, 300)}`);
+    assert(bobs !== undefined && onSurface({ mcp: bobs.from, cli: bobs.sender_ghii }) === bob.ghii, `bob's message is in the thread: ${r.text.slice(0, 300)}`);
     assert(bobs.content_risk?.marked === true && bobs.content_risk.use === 'prepare-only', `bob's message has no content_risk: ${JSON.stringify(bobs).slice(0, 300)}`);
     assert(bobs.content_risk.kinds.includes('ai-instruction'), `kinds: ${bobs.content_risk.kinds}`);
     assert(bobs.body === INJECTION, 'the agent reads the whole text: a mark withholds nothing in the owner\'s own mailbox');
@@ -117,7 +119,7 @@ await test('1c. aimeat_dm_inbox_as_owner: the row whose last message is bob\'s a
     const row = r.data.conversations.find((c: Body) => c.conversation_id === conversationId);
     assert(row && row.last_message === SECOND, `bob's thread row: ${JSON.stringify(row).slice(0, 300)}`);
     assert(row.content_risk?.marked === true && row.content_risk.use === 'prepare-only', `the row has no content_risk: ${JSON.stringify(row).slice(0, 300)}`);
-    const request = r.data.requests.find((q: Body) => q.from === dave.ghii);
+    const request = r.data.requests.find((q: Body) => onSurface({ mcp: q.from, cli: q.contact_id }) === dave.ghii);
     assert(request?.content_risk?.marked === true, `dave's request has no content_risk: ${JSON.stringify(request).slice(0, 300)}`);
     assert(typeof r.data.content_risk_warning === 'string', 'the answer carries the warning line');
 });
@@ -183,7 +185,7 @@ await test('2a. Setup: alice stops her agent, then gives it a message and a task
 await test('2b. aimeat_message_inbox answers no message and agent_stopped, as the REST read of the same list does', async () => {
     const r = await callTool(workerMcp, 'aimeat_message_inbox', {});
     assert(!r.isError, `inbox: ${r.text.slice(0, 300)}`);
-    assert(r.data.count === 0 && r.data.pending_messages.length === 0, `a stopped agent got its pending messages over MCP: ${r.text.slice(0, 300)}`);
+    assert(onSurface({ mcp: r.data.pending_messages, cli: r.data.messages }).length === 0 && r.data.count === onSurface<number | undefined>({ mcp: 0, cli: undefined }), `a stopped agent got its pending messages over MCP: ${r.text.slice(0, 300)}`);
     assert(r.data.agent_stopped === true, `agent_stopped: ${r.text.slice(0, 200)}`);
     const rest = await get(`/v1/agents/${encodeURIComponent(worker.name)}/messages/inbox`, worker.token);
     assert(rest.body.data.messages.length === 0 && rest.body.data.agent_stopped === true, `REST twin: ${show(rest)}`);
@@ -209,7 +211,7 @@ await test('2d. Kept: after alice starts it, the agent reads the message and the
     const started = await post(`/v1/agents/${encodeURIComponent(worker.name)}/start`, alice.token);
     assert(started.status === 200, `start: ${show(started)}`);
     const inbox = await callTool(workerMcp, 'aimeat_message_inbox', {});
-    assert(inbox.data.pending_messages.some((m: Body) => m.id === waitingMessageId) && inbox.data.agent_stopped === undefined, `after the start: ${inbox.text.slice(0, 300)}`);
+    assert(onSurface({ mcp: inbox.data.pending_messages, cli: inbox.data.messages }).some((m: Body) => m.id === waitingMessageId) && inbox.data.agent_stopped === undefined, `after the start: ${inbox.text.slice(0, 300)}`);
     const tasks = await callTool(workerMcp, 'aimeat_task_list', {});
     assert(tasks.data.tasks.some((t: Body) => t.id === waitingTaskId) && tasks.data.agent_stopped === undefined, `after the start: ${tasks.text.slice(0, 300)}`);
 });

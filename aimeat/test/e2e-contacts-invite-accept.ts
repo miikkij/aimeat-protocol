@@ -19,6 +19,7 @@
  *   inviter wrote the person down first, and only once the address is proven.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=contacts-invite-accept
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-25 — A waiting request whose agent is gone is neither accepted nor saved, and the answer says so
  *     (security review, item E2).
  *   2026-12-22 — The sender cancels an open invitation, on REST and over MCP (security review portion 37, C10).
@@ -28,6 +29,7 @@
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
+import { onSurface, ON_CLI } from './helpers/surface.js';
 import { seedEmailVerification } from './helpers/verified-email.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -113,7 +115,7 @@ await test('MCP: J\'s agent writes the person down and invites them; the returne
     const saved = await callTool(s, 'aimeat_contact_add', { name: 'Mika Mcp', email, relation: 'colleague' });
     assert(!saved.isError, `aimeat_contact_add: ${saved.text.slice(0, 200)}`);
     const inv = await callTool(s, 'aimeat_contact_invite', { email, message: 'Join me here' });
-    assert(!inv.isError && inv.data.status === 'invited' && inv.data.invitation.invited_by === J.name && typeof inv.data.accept_url === 'string', `invite answer: ${inv.text.slice(0, 300)}`);
+    assert(!inv.isError && onSurface({ mcp: inv.data.status === 'invited', cli: inv.data.invitation.status === 'pending' }) && inv.data.invitation.invited_by === J.name && typeof inv.data.accept_url === 'string', `invite answer: ${inv.text.slice(0, 300)}`);
     const token = new URL(inv.data.accept_url).searchParams.get('token') ?? '';
 
     const page = await json(`/v1/invitations/${token}`);
@@ -212,7 +214,7 @@ await test('MCP: J\'s agent finds the invitation on the row and cancels it, and 
     assert(refused.isError && refused.text.startsWith('SCOPE_DENIED'), `an agent without the word: ${refused.text.slice(0, 200)}`);
     assert((await rowOf())?.invitation?.id === id, 'still open after the refusal');
     const done = await callTool(bot, 'aimeat_contact_invite_cancel', { invitation_id: id });
-    assert(!done.isError && done.data.status === 'cancelled' && done.data.invitation.status === 'cancelled', `cancel: ${done.text.slice(0, 300)}`);
+    assert(!done.isError && (ON_CLI || done.data.status === 'cancelled') && done.data.invitation.status === 'cancelled', `cancel: ${done.text.slice(0, 300)}`);
     assert((await rowOf())?.invitation === null, 'the row can be invited again');
     const link = new URL(inv.data.accept_url).searchParams.get('token') ?? '';
     expectRefusal(await json(`/v1/invitations/${link}`), 404, 'NOT_FOUND');

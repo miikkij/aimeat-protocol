@@ -15,6 +15,7 @@
  *   The designed use itself (ask, approve, the app opens) is test/e2e-purpose-access-request.ts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-access-request
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.2.0 — 2026-12-14 — 12: the review over MCP read back on the owner's REST member list and the join-request
  *     list (the request no longer waits).
  *   v1.1.0 — 2026-11-19 — An e-mail invitation to the person's verified address is told (`invited`
@@ -23,6 +24,7 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { BASE, assert, auth, harness, json } from './helpers/purpose-kit.js';
 import { markEmailVerified } from './helpers/verified-email.js';
 
@@ -226,7 +228,7 @@ await h.test('12. over MCP: the outsider\'s agent checks and asks, the owner\'s 
     const memberReview = await callTool(memberAgent, 'aimeat_organism_join_request_review', { organism_id: orgId, request_id: mine.id, decision: 'approved' });
     assert(memberReview.isError && memberReview.text.startsWith('ACCESS_DENIED: '), `a member's agent decided a request: ${memberReview.text}`);
     const decided = await callTool(ownerAgent, 'aimeat_organism_join_request_review', { organism_id: orgId, request_id: mine.id, decision: 'approved' });
-    assert(!decided.isError && decided.data?.decision === 'approved' && decided.data.member === late.name, `owner agent review: ${decided.text}`);
+    assert(!decided.isError && decided.data?.decision === 'approved' && decided.data.member === onSurface<string | undefined>({ mcp: late.name, cli: undefined }), `owner agent review: ${decided.text}`);
     assert((await openApp(late.token)).status === 200, 'the app does not open after the agent approved');
     // Read-back (Rule 2b, 2026-12-14): the owner's REST member list holds the person, and the request left the agent's list.
     const members = await json(`/v1/organisms/${orgId}/members`, { headers: auth(owner.token) });

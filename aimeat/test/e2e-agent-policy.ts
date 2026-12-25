@@ -14,6 +14,7 @@
  * @structure t01..t17 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-policy
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.4.0 — 2026-12-24 — t15, t16: a change of structure waits only where the rule is on, and there for
  *     `schemas` alone, a space added and a lock over the memory route too; t11 expects that box off.
  *     t17: a lock whose pattern reaches the workspace waits, and an approval holds the lock's mode.
@@ -27,6 +28,7 @@
  */
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'TestAdminPw123!';
@@ -218,7 +220,7 @@ await test('t12 at L1 an act that cannot happen is answered and files no approva
     // Publish with no draft: a record that never was, and one already published. MCP, REST, batch.
     for (const id of [missing, done]) {
         const r = await callTool(ai, 'aimeat_workspace_publish', { ...where, namespace: 'shared.notes', id });
-        assert(r.isError && /No draft at/.test(r.text), `MCP publish of ${id}: ${r.text.slice(0, 200)}`);
+        assert(r.isError && onSurface({ mcp: /No draft at/, cli: /^NOT_FOUND: No draft to publish at/ }).test(r.text), `MCP publish of ${id}: ${r.text.slice(0, 200)}`);
         const rest = await json(`/v1/organisms/${heldOrg}/publish`, { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ ws: heldWs, namespace: 'shared.notes', id }) });
         assert(rest.status === 404, `REST publish of ${id}: ${rest.status} ${JSON.stringify(rest.body.error ?? '')}`);
     }

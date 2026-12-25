@@ -11,6 +11,7 @@
  *   Moved out of e2e-workflows.ts, which was past its length, with no change to what it asserts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflows-mcp-tools
  * @version-history
+ *   2026-12-25 -- It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-14 -- aimeat_workflow_delete read back on the owner's GET /v1/workflows list and the versions tool.
  *   2026-12-14 -- aimeat_workflow_rerun continues a run that ended partial (an input check on a missing key);
  *     the owner reads the same run open again with the rerun on its log; a workflow:read agent is refused and
@@ -19,6 +20,7 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
 
 const STAMP = Date.now().toString(36).slice(-6);
@@ -48,7 +50,7 @@ await test('over MCP: versions, one run, preflight, cancel, rerun, restore, hist
         const s2 = await call('aimeat_workflow_save', { id, definition: { ...DEF, maxCostUsd: 0.5 }, expected_version: 1 });
         assert(!s2.isError && s2.data.version === 2, `second save on version 1: ${s2.raw}`);
         const stale = await call('aimeat_workflow_save', { id, definition: DEF, expected_version: 1 });
-        assert(stale.isError && stale.raw.startsWith('VERSION_CONFLICT') && stale.raw.includes('current_version: 2'), `a stale save: ${stale.raw}`);
+        assert(stale.isError && stale.raw.startsWith('VERSION_CONFLICT') && stale.raw.includes(onSurface({ mcp: 'current_version: 2', cli: '{"current_version":2}' })), `a stale save: ${stale.raw}`);
 
         const got = await call('aimeat_workflow_get', { id });
         assert(!got.isError && got.data.version === 2 && got.data.health?.workflowId === id, `get answers version and health: ${got.raw.slice(0, 300)}`);

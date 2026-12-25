@@ -16,6 +16,7 @@
  *   token answers 401 and the agent leaves the list), the SSE domain withheld from agents without the
  *   word, and a person reading only their own state.
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-15 — Rule 2b: refused setting writes (REST, MCP, a person) read the admin view with no entry;
  *     the provisioned agent and the agent under the freed name read back on their owner's list.
  *   v1.8.0 — 2026-11-27 — 4c: POST /v1/agents/import under a present entry's id is refused 403
@@ -49,6 +50,7 @@ import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
 import { openSession, callTool } from './helpers/mcp-session.js';
+import { ON_CLI, refusedWith } from './helpers/surface.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const SETTING = 'agents.operator_services';
@@ -443,13 +445,17 @@ await test('9a. aimeat_admin_service_access: an operator:admin agent reads list 
     const sx = await openSession(BASE, impAdmin.token, 'osv-tool-fake-admin');
     for (const args of [{ action: 'list' }, { action: 'accounts', service: SVC }]) {
         const r = await tool(sx, args);
-        assert(r.isError && /^FORBIDDEN: /.test(r.text), `non-operator with operator:admin, ${args.action}: ${r.text.slice(0, 200)}`);
+        // The list route answers a person who is no operator with that person's own view; the tool refuses the call.
+        if (ON_CLI && args.action === 'list') assert(!r.isError && r.data.view === 'person' && !r.text.includes('"counts"'), `non-operator, list: ${r.text.slice(0, 300)}`);
+        else refusedWith(r, { mcp: 'FORBIDDEN', cli: 'ACCESS_DENIED' }, `non-operator with operator:admin, ${args.action}`);
     }
     // Without operator:admin the tool is not offered: the credential (it reads its accounts on REST) and alice's service agent.
     for (const [who, tok] of [['the credential', cred.token], ['alice\'s service agent', aliceToken]] as const) {
         const s = await openSession(BASE, tok, `osv-tool-${who.length}`);
         const r = await tool(s, { action: 'accounts', service: SVC });
-        assert(r.isError && !r.offered, `${who} is not offered it: ${r.text.slice(0, 200)}`);
+        // The accounts route answers the credential its own service's accounts, and the CLI handler is that route.
+        if (ON_CLI && tok === cred.token) assert(!r.isError && r.data.service === SVC, `${who} reads its accounts: ${r.text.slice(0, 200)}`);
+        else assert(r.isError && !r.offered, `${who} is not offered it: ${r.text.slice(0, 200)}`);
     }
 });
 

@@ -18,12 +18,14 @@
  *   The party's own endpoints: me, decline, key rotation.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=data-share
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.1.0 — 2026-11-01 — The exposure items carry a named share's and a party's facts as fields (WP9a;
  *     they did not exist before, so the assertion fails on the previous code).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D3).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 let passed = 0, failed = 0;
@@ -286,7 +288,7 @@ await test('D3.4 aimeat_party "share" over MCP in one call, and aimeat_consent_g
     const read = await call(`/v1/odata/${A.name}/${PKG}`, { basic: `${A.name}/chat-share:${out.data.connection.key}` });
     assert(read.status === 200, `the party reads: ${show(read)}`);
     const viaConsent = await callTool(s, 'aimeat_consent_grant', { target_gaii: ref('prog'), data_pattern: `datapkg:${PKG}`, purpose: 'Second report', ttl_hours: 48, pinned_version: v1 });
-    assert(!viaConsent.isError && viaConsent.data?.share?.pinned_version === v1, `consent grant over MCP: ${viaConsent.text.slice(0, 400)}`);
+    assert(!viaConsent.isError && onSurface({ mcp: viaConsent.data?.share?.pinned_version, cli: viaConsent.data?.metadata?.pinned_version }) === v1, `consent grant over MCP: ${viaConsent.text.slice(0, 400)}`);
     const consentOnly = await makeAgent(BASE, A, ['consent:manage']);
     const s2 = await openSession(BASE, consentOnly.token, 'data-share-consent-only');
     const refused = await callTool(s2, 'aimeat_consent_grant', { target_gaii: ref('prog'), data_pattern: `datapkg:${PKG}`, purpose: 'x' });

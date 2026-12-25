@@ -12,12 +12,14 @@
  *     5. the owner in person lists and removes over REST as before.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ecosystem-apps-mcp
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-15 — Rule 2b: the owner's list is read after the delete.
  *   v1.0.1 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); every test as it was.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, 4.4 item 2).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { generateKeyPair } from '../src/auth/keypair.js';
 import { BASE, assert, finish, json, test } from './helpers/harness.js';
 
@@ -62,7 +64,7 @@ await test('1. The owner\'s agent with account:security lists the app over MCP a
   assert(!r.isError, `list: ${r.text.slice(0, 300)}`);
   const found = (r.data.ecosystem_apps ?? []).find((a: any) => a.app === APP);
   assert(!!found && found.display_name === `Desk ${APP}` && found.scopes.includes('memory:read'), `the app with its rights: ${JSON.stringify(r.data).slice(0, 300)}`);
-  assert(r.data.total === 1, `one app, got ${r.data.total}`);
+  assert(onSurface({ mcp: r.data.total, cli: r.data.ecosystem_apps?.length }) === 1, `one app, got ${onSurface({ mcp: r.data.total, cli: r.data.ecosystem_apps?.length })}`);
   const rest = await json('/v1/ecosystem-apps', { headers: auth(agent.token) });
   assert(rest.status === 200 && rest.body.data.ecosystem_apps.some((a: any) => a.app === APP), `REST list by the agent: ${rest.status}`);
 });

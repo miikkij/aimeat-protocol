@@ -42,6 +42,7 @@
  *   Runs against a live server (E2E_BASE, default http://localhost:40251).
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workspace-read-bounded
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-11-25 — The size of one answer is the operator's setting: the suite sets it to 40 000, reads
  *     what each tool declares, and ends at the default.
@@ -54,6 +55,7 @@ import { RESULT_SIZE_META_KEY } from '../src/mcp/declared-answer-size.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, mcpRpc, type McpSession } from './helpers/mcp-session.js';
+import { nodeMcpOnly } from './helpers/surface.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
@@ -274,6 +276,7 @@ await test('REST: the index without the bounded parameters is whole; with bounde
 });
 
 await test('The usage report names the tool with the size of its largest answer, and none over the budget', async () => {
+    nodeMcpOnly('the usage report counts a call of the CLI handler under its route');
     const r = await json('/v1/usage/summary?report=tool', { headers: auth() });
     assert(r.status === 200, `usage ${r.status}: ${JSON.stringify(r.body.error)}`);
     const tool = (r.body.data.groups as Array<Record<string, any>>).find(g => g.dims?.coordinate === 'aimeat_workspace_read');

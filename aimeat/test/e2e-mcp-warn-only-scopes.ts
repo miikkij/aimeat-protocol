@@ -19,6 +19,7 @@
  *   what the mode is for.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-warn-only-scopes
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, warn-only-drops-sole-gate-on-outside-wildcard-tools).
  *   2026-12-13 — The row tools on a warn-only node: organism:write without memory:purge removes no row and
  *     lists or restores no revision, read words alone append nothing; with the words, each works (F-ee43612485).
@@ -31,6 +32,7 @@ import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 const PORT = process.env.E2E_MCP_WARN_ONLY_PORT ?? '28991';
 const BASE = `http://localhost:${PORT}`;
@@ -105,7 +107,7 @@ try {
         ];
         for (const [tool, args] of calls) {
             const r = await callTool(s, tool, args);
-            assert(r.isError && /SCOPE_DENIED/.test(r.text), `${tool} answered on a warn-only node: ${r.text.slice(0, 200)}`);
+            assert(r.isError && onSurface({ mcp: /SCOPE_DENIED/, cli: /^(SCOPE_DENIED: |ACCESS_DENIED: Requires role )/ }).test(r.text), `${tool} answered on a warn-only node: ${r.text.slice(0, 200)}`);
         }
         const v = await callTool(await openSession(BASE, vault.token, 'warn-vault-check'), 'aimeat_secret_list', {});
         assert(!v.isError && JSON.stringify(v.data).includes(SECRET), `the secret is still there: ${v.text.slice(0, 200)}`);
@@ -118,7 +120,7 @@ try {
         const manifest = `metadata:\n  name: ${name}\n  version: 1.0.0\n  description: warn-only install refusal\n  author: e2e-test\nactions:\n  - id: echo\n    method: POST\n    path: /echo\n    script: echo\n    input:\n      type: object\n    output:\n      type: object\nlimits:\n  memory_mb: 16\n  timeout_ms: 5000\n  max_api_calls: 5\n`;
         const s = await openSession(BASE, narrow.token, 'warn-narrow-ext');
         const r = await callTool(s, 'aimeat_extension_install', { manifest, scripts: { echo: 'export default async function() { return { ok: true }; }' } });
-        assert(r.isError && /ext:write/.test(r.text), `aimeat_extension_install answered on a warn-only node: ${r.text.slice(0, 200)}`);
+        assert(r.isError && onSurface({ mcp: /ext:write/, cli: /^INSUFFICIENT_ROLE: / }).test(r.text), `aimeat_extension_install answered on a warn-only node: ${r.text.slice(0, 200)}`);
         const got = await json(`/v1/extensions/${name}`, { headers: bearer(owner.token) });
         assert(got.status === 404 && got.body?.error?.code === 'NOT_FOUND', `the refused extension exists: ${got.status} ${JSON.stringify(got.body).slice(0, 200)}`);
     });
@@ -154,8 +156,8 @@ try {
         assert(del.isError && /SCOPE_DENIED/.test(del.text) && /memory:purge/.test(del.text), `delete without memory:purge: ${del.text.slice(0, 200)}`);
         const before = await callTool(sw, 'aimeat_workspace_rows_delete', { ...at, before: new Date(Date.now() + 60_000).toISOString() });
         assert(before.isError && /SCOPE_DENIED/.test(before.text), `delete by age without memory:purge: ${before.text.slice(0, 200)}`);
-        for (const tool of ['aimeat_workspace_rows_revisions', 'aimeat_workspace_rows_restore']) {
-            const r = await callTool(sw, tool, { ...at, row_id: 'r-1', revision_id: 'x' });
+        for (const [tool, args] of [['aimeat_workspace_rows_revisions', {}], ['aimeat_workspace_rows_restore', { revision_id: 'x' }]] as const) {
+            const r = await callTool(sw, tool, { ...at, row_id: 'r-1', ...args });
             assert(r.isError && /SCOPE_DENIED/.test(r.text) && /memory:purge/.test(r.text), `${tool} without memory:purge: ${r.text.slice(0, 200)}`);
         }
         assert(await count() === 1, 'the row is still there');
@@ -182,7 +184,8 @@ try {
         // answered by the workspace rule, not by SCOPE_DENIED.
         const s = await openSession(BASE, narrow.token, 'warn-narrow-members');
         const r = await callTool(s, 'aimeat_workspace_members', { organism_id: `org-${TAG}`, ws: 'ws-none' });
-        assert(!/SCOPE_DENIED/.test(r.text), `warn-only refused a wildcard word: ${r.text.slice(0, 300)}`);
+        // Warn-only is a setting of the node MCP's own check; a route holds its word on every node.
+        assert(/SCOPE_DENIED/.test(r.text) === onSurface({ mcp: false, cli: true }), `warn-only and a wildcard word: ${r.text.slice(0, 300)}`);
     });
 } finally {
     await stopServer(server);

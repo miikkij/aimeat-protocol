@@ -19,6 +19,7 @@
  *   Self-spawns its own node (the shared runner keeps the node open), with the app origin provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-internet-opening
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-17 — An app A moved to B opens none of A's forms when B opens it (secaudit 2026-12, portion
  *     24, lead of u002). Red on the code before the change: the opening opened A's consent form.
  *   2026-12-14 — aimeat_app_internet_close over MCP read back as closed on the owner's REST and MCP reads and the
@@ -42,6 +43,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { suitePort } from './helpers/free-port.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { refusedWith } from './helpers/surface.js';
 
 // The lane's own port picks the last two digits, so two lanes never share one (helpers/free-port.ts).
 const PORT = String(suitePort(32600, process.env.E2E_BASE ?? `http://localhost:${process.env.AIMEAT_PORT ?? '80'}`));
@@ -360,7 +362,7 @@ async function main() {
             assert(!o.isError && o.text.includes('"outcome":"requested"'), o.text.slice(0, 300));
             // Refusal: B's agent names A's app; the request still waits for the operator.
             const refused = await callTool(other, 'aimeat_app_internet_close', { app: file, owner: A.name, reason: 'Not mine' });
-            assert(refused.isError && /FORBIDDEN/.test(refused.text), refused.text.slice(0, 200));
+            refusedWith(refused, { mcp: 'FORBIDDEN', cli: 'ACCESS_DENIED' }, 'another owner\'s agent closes it');
             const still = await opening(A.token);
             assert(still.body.data.opening?.state === 'requested', `after the refused close: ${JSON.stringify(still.body.data.opening)}`);
             const c = await callTool(session, 'aimeat_app_internet_close', { app: file, reason: 'Withdrawn by the agent' });

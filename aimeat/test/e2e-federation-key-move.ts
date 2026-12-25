@@ -22,6 +22,7 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-key-move
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.3).
  */
 import * as ed from '@noble/ed25519';
@@ -29,6 +30,7 @@ import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/f
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36);
@@ -138,7 +140,7 @@ try {
     const byAgent = await N.json('/v1/identity/move/with-key', { method: 'POST', headers: auth(nAgent.token), body: JSON.stringify({ move_key: moveKey, log: exported.person_log.home }) });
     assert(byAgent.status === 403, `her agent cannot move her: ${byAgent.status} ${JSON.stringify(byAgent.body?.error)}`);
     const mcp = await callTool(await openSession(N.baseUrl, nAgent.token, 'km-agent'), 'aimeat_account_move', { action: 'with_key', move_key: moveKey, log: exported.person_log.home });
-    assert(mcp.isError && mcp.text.includes('OWNER_IN_PERSON'), `nor over MCP: ${mcp.text.slice(0, 200)}`);
+    assert(mcp.isError && mcp.text.includes(onSurface({ mcp: 'OWNER_IN_PERSON', cli: 'ACCESS_DENIED: This changes how the account is signed into' })), `nor over MCP: ${mcp.text.slice(0, 200)}`);
     const after = (await N.json('/v1/identity', { headers: auth(onN.token) })).body.data;
     assert(after.person_id === before.person_id && after.home.node_id === N_ID, `nothing changed: ${JSON.stringify(after).slice(0, 200)}`);
   });

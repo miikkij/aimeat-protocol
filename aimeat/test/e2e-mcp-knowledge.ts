@@ -4,6 +4,7 @@
  *   Tests knowledge package listing, reading, entry contribution, links, and the
  *   knowledge resource template.
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-15 — Rule 2b: the contributed plain text reads back with aimeat_knowledge_get.
  *   2026-11-25 — Phase 7's manifests meet the knowledge manifest schema, which a memory write now checks.
  *   2026-10-21 — Test 20b: what the visibility rule left out is named with memory:read-as-owner on
@@ -60,6 +61,7 @@ import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn, registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, mcpRpc as mcpRpcOn } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -747,7 +749,7 @@ console.log('\nPhase 7 — Private packages of the owner and of a sibling agent'
             const r = await callTool(fullS, 'aimeat_knowledge_get', { package_id: id });
             assert(r.isError && r.text.includes(words), `aimeat_knowledge_get ${id} gave no reason: ${r.text.slice(0, 300)}`);
             const links = await callTool(fullS, 'aimeat_knowledge_links', { package_id: id });
-            assert(links.isError && links.text.includes(words), `aimeat_knowledge_links ${id} gave no reason: ${links.text.slice(0, 300)}`);
+            assert(links.isError && links.text.includes(onSurface({ mcp: words, cli: 'NOT_FOUND: Package not found or not public' })), `aimeat_knowledge_links ${id} gave no reason: ${links.text.slice(0, 300)}`);
         }
         const res = await mcpRpcOn(fullS, 'resources/read', { uri: `aimeat://knowledge/${encodeURIComponent(own)}` });
         const resText = String(res?.result?.contents?.[0]?.text ?? '');

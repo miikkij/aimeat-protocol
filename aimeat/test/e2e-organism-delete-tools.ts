@@ -15,6 +15,7 @@
  *   Not covered here: the KYC_RECORDS_RETAINED refusal, which needs customer due diligence records a
  *   test node does not hold.
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.1 — 2026-12-15 — The shared harness (helpers/harness.ts); the deleted workspace's index is 404 or
  *     a 200 without a manifest, never another status; the MCP organism delete is read back inline.
  *   v1.0.0 — 2026-12-15 — Initial (wish-alusta-salasanat-sis-lt-riskiin-arkistolaskuri-ja-organismin, item 3).
@@ -23,6 +24,7 @@
 
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, mcpRpc, type McpSession } from './helpers/mcp-session.js';
+import { ON_CLI } from './helpers/surface.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 import { BASE, test, assert, finish } from './helpers/harness.js';
@@ -164,7 +166,7 @@ await test('Node MCP: alice\'s agent deletes a workspace; alice and carol no lon
     const doomed = await makeWorkspace(org1, 'Doomed MCP');
     const r = await callTool(aliceMcp, 'aimeat_workspace_delete', { organism_id: org1, ws: doomed.ws });
     assert(!r.isError, `delete: ${r.text.slice(0, 300)}`);
-    assert(r.data.deleted === true && r.data.ws === doomed.ws && r.data.memoryKeys >= 2, `answer: ${r.text.slice(0, 300)}`);
+    assert(r.data.deleted === true && (ON_CLI || r.data.ws === doomed.ws) && r.data.memoryKeys >= 2, `answer: ${r.text.slice(0, 300)}`);
     await workspaceGone(org1, doomed, keep);
 });
 
@@ -251,7 +253,7 @@ await test('Node MCP: alice\'s agent deletes an organism; alice and carol no lon
     const org = await makeOrganism('mcp');
     await makeWorkspace(org, 'Inside MCP');
     const r = await callTool(aliceMcp, 'aimeat_organism_delete', { organism_id: org });
-    assert(!r.isError && r.data.deleted === true && r.data.organism_id === org, `delete: ${r.text.slice(0, 300)}`);
+    assert(!r.isError && r.data.deleted === true && (ON_CLI || r.data.organism_id === org), `delete: ${r.text.slice(0, 300)}`);
     await organismGone(org);
     const back = await json(`/v1/organisms/${org}`, alice.token);
     assert(back.status === 404, `alice still reads the deleted organism: ${back.status}`);

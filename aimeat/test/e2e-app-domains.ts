@@ -22,6 +22,7 @@
  *   Self-spawns its own node, with the app origin provisioned and the DNS stand-in set.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-domains
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.2.0 — 2026-12-14 — aimeat_app_domain_remove read back: gone from the owner's list, the status tool and the operator's list; another owner's agent is refused.
  *   v1.1.0 — 2026-12-01 — On the shared harness; every route's refusal named; unserved domains answer 404.
  *   v1.0.0 — 2026-12-01 — Initial.
@@ -36,6 +37,7 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { suitePort } from './helpers/free-port.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 // Block 32600, shared with e2e-app-internet-opening: a lane runs one suite at a time (helpers/free-port.ts).
@@ -300,7 +302,7 @@ try {
         assert(!set.isError && set.data.domains.every((d: Body) => d.others === 'redirect'), set.text.slice(0, 300));
         const refused = await callTool(own, 'aimeat_admin_domain_decide', { domain: `mcp${stamp}.test`, decision: 'approve' });
         // Without operator:admin the tool is not the agent's to call (SCOPE_DENIED); with it, an owner is refused (FORBIDDEN).
-        assert(refused.isError && /^(SCOPE_DENIED|FORBIDDEN): /.test(refused.text), refused.text.slice(0, 200));
+        assert(refused.isError && onSurface({ mcp: /^(SCOPE_DENIED|FORBIDDEN): /, cli: /^ACCESS_DENIED: Node operator required/ }).test(refused.text), refused.text.slice(0, 200));
         const list = await callTool(ops, 'aimeat_admin_domains', { state: 'waiting_operator' });
         assert(!list.isError && list.data.domains.some((d: Body) => d.domain === `mcp${stamp}.test`), list.text.slice(0, 300));
         const declined = await callTool(ops, 'aimeat_admin_domain_decide', { domain: `mcp${stamp}.test`, decision: 'decline', note: 'Not this one' });

@@ -33,6 +33,7 @@
  *   - Messages: aimeat_message_inbox, aimeat_message_history
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-memory-misc-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.1.0 — 2026-10-17 — aimeat_memory_hands misses only memory:read, a one-press word, so it is
  *     listed for an agent without it (permission ask, mcp/permission-ask-gate.ts) and the call is
  *     refused SCOPE_DENIED with the allow address.
@@ -41,6 +42,7 @@
 
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -282,7 +284,7 @@ await test('aimeat_contact_remove: B\'s agent removes nothing from A\'s book; A\
     assert((await book()).some((c) => c.contact_id === id && c.origin === 'saved'), 'the contact left A\'s book after B\'s refusal');
 
     const r = await callTool(aS, 'aimeat_contact_remove', { contact_id: id });
-    assert(!r.isError && r.data.status === 'removed', `remove: ${r.text}`);
+    assert(!r.isError && onSurface({ mcp: r.data.status === 'removed', cli: r.data.removed === id }), `remove: ${r.text}`);
     assert(!(await book()).some((c) => c.contact_id === id && c.origin === 'saved'), 'the contact is still in A\'s book');
 });
 
@@ -296,9 +298,9 @@ await test('aimeat_message_inbox: the agent the owner wrote to reads the message
     assert(sent.status === 201, `owner sends: ${sent.status} ${JSON.stringify(sent.body?.error)}`);
     threadId = sent.body.data.message.threadId;
     const r = await callTool(aS, 'aimeat_message_inbox', {});
-    assert(!r.isError && r.data.pending_messages.some((m: any) => m.thread_id === threadId && m.content.includes(TAG)), `inbox: ${r.text.slice(0, 300)}`);
+    assert(!r.isError && onSurface({ mcp: r.data.pending_messages, cli: r.data.messages }).some((m: any) => m.thread_id === threadId && m.content.includes(TAG)), `inbox: ${r.text.slice(0, 300)}`);
     const other = await callTool(aOtherS, 'aimeat_message_inbox', {});
-    assert(!other.isError && !other.text.includes(TAG) && other.data.count === 0, `the other agent read the message: ${other.text.slice(0, 300)}`);
+    assert(!other.isError && !other.text.includes(TAG) && onSurface({ mcp: other.data.count, cli: other.data.messages?.length }) === 0, `the other agent read the message: ${other.text.slice(0, 300)}`);
 });
 
 await test('aimeat_message_history: the agent reads its thread; the other agent given the thread id reads nothing; per_page over 100 is refused by the input schema', async () => {

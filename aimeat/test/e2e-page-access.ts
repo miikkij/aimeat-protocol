@@ -21,6 +21,7 @@
  *   gate set to `agents`.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-page-access
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.2.0 — 2026-11-12 — A refused person asks for access from the welcome page or the company front
  *     page (GET and POST …/access-request): one join request carrying `via`, which the owner declines.
  *   v1.1.0 — 2026-10-18 — The grant leaves the address: the first request with ?access= answers 302
@@ -37,6 +38,7 @@ import { hostRequest } from './helpers/host-request.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 const PORT = process.env.E2E_PAGE_ACCESS_PORT ?? '28491';
 const BASE = `http://localhost:${PORT}`;
@@ -338,7 +340,8 @@ async function main() {
             assert(s.status === 200, `owner narrows again ${s.status}`);
             const session = await openSession(BASE, agentTok, 'e2e-page-access');
             const t = await callTool(session, 'aimeat_portfolio_publish', { access: 'anyone' });
-            assert(!t.isError && t.data?.publish_request?.kind === 'portfolio' && t.data.access === 'signed-in', `MCP ${t.text.slice(0, 400)}`);
+            assert(!t.isError && t.data?.publish_request?.kind === 'portfolio' && t.data.access === onSurface<string | undefined>({ mcp: 'signed-in', cli: undefined }), `MCP ${t.text.slice(0, 400)}`);
+            assert((await json('/v1/portfolio/config', { headers: auth(ownerTok) })).body.data.access === 'signed-in', 'the access changed before the owner approved it');
             const tc = await callTool(session, 'aimeat_company_front_page', { company_id: companyId, access: 'signed-in' });
             assert(!tc.isError && tc.data?.company?.front_page_access === 'signed-in', `MCP company narrowing ${tc.text.slice(0, 400)}`);
 

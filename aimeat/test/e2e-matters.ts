@@ -14,10 +14,12 @@
  *   person's starts in a day are limited; an erased account leaves no word of its own behind.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-matters
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { callToolOnCli } from './helpers/cli-surface.js';
 import { BASE, assert, auth, harness } from './helpers/purpose-kit.js';
 
@@ -175,7 +177,7 @@ await h.test('9. an agent without matters:write, and one holding *, is refused; 
     refused(await act(bobWriter.token, id2, 'agree', { rev: 1 }), 403, 'SCOPE_DENIED', 'the writer agrees');
     refused(await act(bobWriter.token, id2, 'propose', { summary: 'Toinen.', agree: true }), 403, 'SCOPE_DENIED', 'the writer proposes with a yes');
     const mcp = await callTool(await openSession(BASE, bobWriter.token), 'aimeat_matter', { action: 'agree', id: id2, rev: 1 });
-    assert(mcp.isError && mcp.text.includes('SCOPE_DENIED') && mcp.text.includes('/v1/profile?tab=agents'), `over MCP the refusal names the page where bob allows it: ${mcp.text.slice(0, 600)}`);
+    assert(mcp.isError && mcp.text.includes('SCOPE_DENIED') && mcp.text.includes(onSurface({ mcp: '/v1/profile?tab=agents', cli: 'matters:agree' })), `over MCP the refusal names the page where bob allows it: ${mcp.text.slice(0, 600)}`);
     const m = (await get(alice.token, `/v1/matters/${id2}`)).body.data;
     assert(m.proposal.rev === 1 && !Object.keys(m.proposal.agreed).length, 'no yes was recorded and the words are the first ones');
     // USE: bob himself agrees on the page, with no permission word in play.

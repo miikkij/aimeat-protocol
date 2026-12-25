@@ -20,6 +20,7 @@
  *   - Phase 2: turns · Phase 3: delivery targets · Phase 4: task handles
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-v2-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-14 — 4g: a target the lead registers over aimeat_v2_push_set for a sibling is a real loopback
  *     listener, and the task the lead gives that sibling over MCP arrives there as task.assigned news
  *     with the echoed token (Rule 2b, stub scan round 2 B15).
@@ -36,6 +37,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { ON_CLI } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -143,7 +145,7 @@ let pushId = '';
 
 await test('3a. push set: the lead registers its own target; REST lists it for the account holder', async () => {
     const r = await callTool(leadMcp, 'aimeat_v2_push_set', { url: `https://push.example.test/lead-${stamp}`, token: `tok-${stamp}` });
-    assert(!r.isError && r.data.created === true && typeof r.data.push_config?.id === 'string', `push set: ${r.text.slice(0, 300)}`);
+    assert(!r.isError && (ON_CLI || r.data.created === true) && typeof r.data.push_config?.id === 'string', `push set: ${r.text.slice(0, 300)}`);
     pushId = r.data.push_config.id;
     const listed = await rest('GET', '/v1/agents/v2/push-config', alice.token);
     assert(listed.status === 200 && JSON.stringify(listed.body.data).includes(pushId), `REST list: ${listed.status} ${short(listed.body.data)}`);

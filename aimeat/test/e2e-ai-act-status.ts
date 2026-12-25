@@ -17,11 +17,13 @@
  *     report refuses the section with where it is read; no credential is refused.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ai-act-status
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-12-06 — Initial (NextGen 2026-12, feature 3).
  */
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 const stamp = Date.now().toString(36).slice(-6);
@@ -135,7 +137,7 @@ await test('9. The operator\'s agent reads it over MCP; an owner\'s own scope is
   const own = await makeAgent(BASE, alice, ['compliance:read', 'wallet:read']);
   const s2 = await openSession(BASE, own.token, 'e2e-ai-act-owner');
   const mine = await callTool(s2, 'aimeat_compliance_report', { section: 'ai_act' });
-  assert(mine.isError && /aimeat_company_list/.test(mine.text), `an owner is told where it is: ${mine.text.slice(0, 300)}`);
+  assert(mine.isError && onSurface({ mcp: /aimeat_company_list/, cli: /\/v1\/companies\/\{id\}\/ai-act/ }).test(mine.text), `an owner is told where it is: ${mine.text.slice(0, 300)}`);
   const notOp = await callTool(s2, 'aimeat_compliance_report', { scope: 'node', section: 'ai_act' });
   assert(notOp.isError, `alice's agent is refused the node's report: ${notOp.text.slice(0, 200)}`);
 });

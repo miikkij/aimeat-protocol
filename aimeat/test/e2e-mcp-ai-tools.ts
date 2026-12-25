@@ -29,6 +29,7 @@
  *   - Phase 4: the decision model
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-ai-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-14 — 3a: aimeat_ai_transcribe read back on the owner's GET /v1/ai/usage/history (the transcription it paid for).
  *   2026-12-14 — 4j: aimeat_decision_review by another agent of the owner, read back by the owner on
  *     GET /v1/ai/decisions/:id and on aimeat_decision_list; another owner's agent and the deciding agent are
@@ -47,6 +48,7 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { startFakeAiProvider, chatJson, imageJson, transcriptionJson, type FakeAiProvider } from './helpers/fake-ai-provider.js';
 import { suitePort } from './helpers/free-port.js';
 
@@ -337,7 +339,7 @@ const NOUL = { type: 'noul', instructions: 'The sender needs an answer today.' }
             assert(!r.isError, `image refused: ${r.text}`);
             assert(typeof r.data.storage_key === 'string' && r.data.mime_type === 'image/png' && r.data.visibility === 'private', `answer: ${r.text.slice(0, 300)}`);
             assert(String((stub.lastRequest('images')?.json as any)?.prompt ?? '').includes('A harbour at dawn.'), 'the prompt did not reach the provider');
-            const file = await fetch(r.data.url as string, { headers: { Authorization: `Bearer ${alice.token}` } });
+            const file = await fetch(new URL(r.data.url as string, BASE), { headers: { Authorization: `Bearer ${alice.token}` } });
             assert(file.status === 200, `the picture does not read back: ${file.status}`);
             assert(Buffer.from(await file.arrayBuffer()).equals(PNG), 'the stored bytes are not the provider\'s picture');
         });
@@ -397,11 +399,11 @@ const NOUL = { type: 'noul', instructions: 'The sender needs an answer today.' }
         });
         await test('4e. aimeat_decide_run refuses a get without a run id', async () => {
             const r = await callTool(sAi, 'aimeat_decide_run', { action: 'get' });
-            assert(r.isError && /INVALID_BODY/.test(r.text), `a get without run_id: ${r.text}`);
+            assert(r.isError && onSurface({ mcp: /INVALID_BODY/, cli: /^INVALID_INPUT: .*run_id/ }).test(r.text), `a get without run_id: ${r.text}`);
         });
         await test('4f. aimeat_decide_settings answers the owner\'s settings and says no tool changes them', async () => {
             const r = await callTool(sAi, 'aimeat_decide_settings', {});
-            assert(!r.isError && typeof r.data.change_them === 'string', `settings: ${r.text.slice(0, 300)}`);
+            assert(!r.isError && onSurface({ mcp: typeof r.data.change_them === 'string', cli: Array.isArray(r.data.providers?.providers) }), `settings: ${r.text.slice(0, 300)}`);
             assert(!r.text.includes(NODE_KEY), 'the node key is in the answer');
             const no = await callTool(sNoAi, 'aimeat_decide_settings', {});
             assert(no.isError && no.offered === false, `the agent without ai:use read the settings: ${no.text}`);

@@ -13,6 +13,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-anonymous-member-reads
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-24 — A board's reader list goes to an agent on it and not to another owner's agent (security
  *     review, item 32.5).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -27,6 +28,7 @@
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, mcpRpc } from './helpers/mcp-session.js';
+import { onSurface, refusedWith } from './helpers/surface.js';
 import { sameJson } from './helpers/same-json.js';
 import { expectRefusal } from './helpers/harness.js';
 
@@ -118,7 +120,7 @@ await test('MCP aimeat_datamap_get of a community app: the minted anonymous toke
 
 await test('MCP aimeat_app_get of a community app: the minted anonymous token is answered as not found', async () => {
     const r = await callTool(anonMcp!, 'aimeat_app_get', { owner: ownerA, filename: COMMUNITY });
-    assert(r.isError && /not found/i.test(r.text), `minted token MCP app: ${r.text.slice(0, 200)}`);
+    assert(r.isError && onSurface({ mcp: /not found/i, cli: /^NOT_FOUND: No app/ }).test(r.text), `minted token MCP app: ${r.text.slice(0, 200)}`);
 });
 
 const listedNames = async (session: Awaited<ReturnType<typeof openSession>>) => {
@@ -268,7 +270,7 @@ await test('usage: the minted anonymous token still reads a public skill over MC
     const r = await callTool(anonMcp!, 'aimeat_skill_get', { ref: `user:${ownerA}/${publicSkill}` });
     assert(!r.isError && r.data?.skill?.name === publicSkill, `minted token MCP get of a public skill: ${r.text.slice(0, 200)}`);
     const pub = await callTool(anonMcp!, 'aimeat_skill_publish', { skill_md: skillText(`anon-mr-try-${stamp}`) });
-    assert(pub.isError && /AUTH_REQUIRED/.test(pub.text), `minted token MCP publish: ${pub.text.slice(0, 200)}`);
+    refusedWith(pub, { mcp: 'AUTH_REQUIRED', cli: 'UNAUTHORIZED' }, 'minted token MCP publish');
 });
 
 await test('usage: an agent of another signed-in owner still lists and reads both members skills over MCP', async () => {

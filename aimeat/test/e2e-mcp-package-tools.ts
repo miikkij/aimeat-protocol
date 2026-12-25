@@ -26,6 +26,7 @@
  *   - Phase 6: extension config (extension_config_set)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-package-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-14 — 8b: aimeat_package_entitlements grant and revoke read back on GET /v1/packages/:g/entitlements, a
  *     stranger's revoke changes nothing; 13: the withdrawal's reason read back on the version reads; 13b:
  *     aimeat_package_compose_set without dry_run read back on REST.
@@ -41,6 +42,7 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { onSurface, ON_CLI } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -141,7 +143,7 @@ await test('3. …and refuses a set built from an app the caller does not own', 
 await test('4. The author composes the package the rest of the suite works on', async () => {
     const out = await callTool(authorPkg, 'aimeat_package_compose', { name: PKG_NAME, apps: [APP_FILE], description: 'Package tools fixture' });
     assert(!out.isError, `compose refused: ${out.text.slice(0, 300)}`);
-    groupId = out.data.group_id;
+    groupId = onSurface({ mcp: out.data.group_id, cli: out.data.packageGroupId });
     assert(typeof groupId === 'string' && groupId.includes(author.name), `group id: ${groupId}`);
 });
 
@@ -172,7 +174,7 @@ await test('7. …the author sets terms, and reads them back', async () => {
     // is the stored one. The buyer's read goes through a selling node the author names a seller, which a
     // single node cannot be; e2e-package-sale reads it there (phase 2).
     const own = await json(`/v1/packages/${encodeURIComponent(groupId)}/offer`, { headers: authed(author.token) });
-    assert(own.status === 200 && own.body.data.state === 'on_sale' && own.body.data.terms?.grant === 'automatic' && own.body.data.author === author.name,
+    assert(own.status === 200 && own.body.data.state === 'on_sale' && own.body.data.terms?.grant === 'automatic' && own.body.data.author === author.name && own.body.data.all_terms?.length === get.data.all_terms.length,
         `the author's REST read of the offer the agent set: ${own.status} ${JSON.stringify(own.body.data ?? own.body.error).slice(0, 300)}`);
     const peek = await json(`/v1/packages/${encodeURIComponent(groupId)}/offer`, { headers: authed(stranger.token) });
     assert(peek.status === 404 && peek.body.error?.code === 'NO_OFFER', `a stranger's REST read: ${peek.status} ${JSON.stringify(peek.body.error)}`);
@@ -298,7 +300,7 @@ await test('14. aimeat_package_check_updates and aimeat_package_repository answe
     // a repository, so there is no source to check; the positive run needs a repository peer
     // (e2e-package-repository).
     const check = await callTool(authorPkg, 'aimeat_package_check_updates', {});
-    assert(check.isError && check.text.includes('PACKAGE_FEDERATION_DISABLED'), `the refusal says why: ${check.text.slice(0, 300)}`);
+    assert(check.isError === !ON_CLI && check.text.includes(onSurface({ mcp: 'PACKAGE_FEDERATION_DISABLED', cli: '"checked":0,"outcomes":[],"no_source":true' })), `the answer says why: ${check.text.slice(0, 300)}`);
     const repo = await callTool(authorPkg, 'aimeat_package_repository', { node_id: `no-such-repository-${STAMP}` });
     assert(repo.isError, `a node that is not a peer is no repository: ${repo.text.slice(0, 300)}`);
 });

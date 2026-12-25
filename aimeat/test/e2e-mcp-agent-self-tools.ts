@@ -21,6 +21,7 @@
  *   - Phase 5: narrowing a '*' agent
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-agent-self-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 2a: the owner reads the reported event on GET /v1/agents/:name/telemetry and another owner is
  *     refused 403; 2c: the activity carries the node's record of the calls it served the agent, the telemetry
@@ -34,16 +35,22 @@
 
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { onSurface, nodeMcpOnly } from './helpers/surface.js';
 import { sameJson } from './helpers/same-json.js';
+import { isSkip } from './helpers/skip.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
 let passed = 0;
 let failed = 0;
+let skipped = 0;
 
 async function test(name: string, fn: () => Promise<void>): Promise<void> {
     try { await fn(); passed++; console.log(`✅ ${name}`); }
-    catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
+    catch (e) {
+        if (isSkip(e)) { skipped++; console.log(`⏭ ${name}: ${e.message}`); return; }
+        failed++; console.log(`❌ ${name}: ${(e as Error).message}`);
+    }
 }
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -123,7 +130,12 @@ await test('2b. telemetry report: an event type outside the vocabulary is refuse
 
 await test('2c. agent activity: the agent reads its own stats and a daily history', async () => {
     const r = await callTool(mgrMcp, 'aimeat_agent_activity', { days: 7, granularity: 'daily' });
-    assert(!r.isError && 'stats' in r.data && Array.isArray(r.data.history), `activity: ${r.text.slice(0, 300)}`);
+    assert(!r.isError && onSurface({ mcp: 'stats', cli: 'activity_stats' }) in r.data && Array.isArray(r.data.history), `activity: ${r.text.slice(0, 300)}`);
+});
+
+await test('2c2. agent activity names the tool calls the node served the agent, and the owner reads the same on REST', async () => {
+    nodeMcpOnly('the record counts calls of the node MCP tools');
+    const r = await callTool(mgrMcp, 'aimeat_agent_activity', { days: 7, granularity: 'daily' });
     // Real numbers after known activity (Rule 2b, stub scan round 2 B25). The node's own record is
     // written as it serves: the telemetry report in 2a is a call it served this agent. stats and history
     // are the agent's reported counters, flushed to storage every 60 s (services/telemetry-buffer.ts),
@@ -233,5 +245,5 @@ await test('5b. scope narrow: an agent that no longer holds \'*\' is refused, an
     assert(plain.isError && !plain.offered, `offered without agent:permissions: ${plain.text.slice(0, 200)}`);
 });
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
+console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);
 process.exit(failed > 0 ? 1 : 0);

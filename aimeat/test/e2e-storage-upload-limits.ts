@@ -8,6 +8,7 @@
  *   memory. Each case was red on the code before its fix (review in portions, unit M2).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-storage-upload-limits
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-15 — Rule 2b: both completed chunked files read back at their size; the presigned URL is
  *     used (PUT) and the stored bytes read back.
  *   2026-12-14 — aimeat_storage_delete over MCP: the agent's file is gone from aimeat_storage_download,
@@ -22,6 +23,7 @@
 import http from 'node:http';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { openSession, callTool, makeAgent } from './helpers/mcp-session.js';
+import { ON_CLI, onSurface } from './helpers/surface.js';
 import { BASE, test, assert, json, finish } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -211,10 +213,11 @@ function rawPostPartial(token: string, key: string, declared: number, sent: numb
         assert(there.isError && absent.isError, 'a refusal was expected for both');
         assert(there.data?.access === absent.data?.access && there.data?.reason === absent.data?.reason,
             `existing: ${there.data?.access}/${there.data?.reason}; missing: ${absent.data?.access}/${absent.data?.reason}`);
+        if (ON_CLI) assert(there.text === absent.text && /^NOT_FOUND: /.test(there.text), `existing: ${there.text.slice(0, 200)}; missing: ${absent.text.slice(0, 200)}`);
         const agent = await makeAgent(BASE, { name: a.name, token: a.token }, ['storage:read'], 'uplimreader');
         const as = await openSession(BASE, agent.token, 'e2e-uplim-ref-own');
         const ownMissing = await callTool(as, 'aimeat_storage_download', { key: `${key}.nothing`, owner: a.ghii });
-        assert(ownMissing.isError && ownMissing.data?.access === 'missing', `the owner's agent on a missing file: ${ownMissing.text.slice(0, 200)}`);
+        assert(ownMissing.isError && onSurface({ mcp: ownMissing.data?.access === 'missing', cli: /^NOT_FOUND: /.test(ownMissing.text) }), `the owner's agent on a missing file: ${ownMissing.text.slice(0, 200)}`);
     });
 
     // ── A presigned URL ends with the credential that minted it (f-portionm2-presign-after-revoke) ──

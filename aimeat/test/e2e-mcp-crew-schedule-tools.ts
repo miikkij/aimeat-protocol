@@ -22,6 +22,7 @@
  *   - Phase 2: crew · Phase 3: schedules · Phase 4: a workflow step waiting for the owner
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-crew-schedule-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-20 — The runner's tunnel is a crewaimeat computer (install id, crew_def), as the node now
  *     asks a crew runtime only behind such a computer.
  *   2026-12-15 — Rule 2b: a refused llm choice leaves 'node' on the menu; a refused second answer leaves 'approve' on the run.
@@ -33,6 +34,7 @@
 
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { refusedWith, ON_CLI } from './helpers/surface.js';
 import { TunnelClient } from './helpers/tunnel-harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -127,9 +129,9 @@ await test('2a. crew seed: the builder gives the runtime agent its first definit
 
 await test('2b. crew seed: a second first definition is refused (ALREADY_DEFINED), and so is another owner\'s agent', async () => {
     const again = await callTool(builderMcp, 'aimeat_crew_seed', { target_agent_name: runner.name, doc: { ...doc(), tags: ['second'] } });
-    assert(again.isError && again.data?.error?.code === 'ALREADY_DEFINED', `second seed: ${again.text.slice(0, 300)}`);
+    refusedWith(again, 'ALREADY_DEFINED', 'second seed');
     const theirs = await callTool(builderMcp, 'aimeat_crew_seed', { target_agent_name: bobAgent.gaii, doc: doc() });
-    assert(theirs.isError && theirs.data?.error?.code === 'ACCESS_DENIED', `bob's agent: ${theirs.text.slice(0, 300)}`);
+    refusedWith(theirs, 'ACCESS_DENIED', 'bob\'s agent');
 });
 
 await test('2c. crew menu: the runtime answers for itself (source runtime, its tool and profile)', async () => {
@@ -145,16 +147,16 @@ const refusedWithAllow = (r: { isError: boolean; offered: boolean; text: string 
 
 await test('2d. crew menu: an agent that does not exist and another owner\'s agent are refused; refused with the allow address without memory:read', async () => {
     const none = await callTool(builderMcp, 'aimeat_crew_menu', { target_agent_name: `nobody${stamp}` });
-    assert(none.isError && none.data?.error?.code === 'AGENT_NOT_FOUND', `no such agent: ${none.text.slice(0, 200)}`);
+    refusedWith(none, 'AGENT_NOT_FOUND', 'no such agent');
     const theirs = await callTool(builderMcp, 'aimeat_crew_menu', { target_agent_name: bobAgent.gaii });
-    assert(theirs.isError && theirs.data?.error?.code === 'ACCESS_DENIED', `bob's agent: ${theirs.text.slice(0, 200)}`);
+    refusedWith(theirs, 'ACCESS_DENIED', 'bob\'s agent');
     const plain = await callTool(bareMcp, 'aimeat_crew_menu', { target_agent_name: runner.name });
     assert(refusedWithAllow(plain), `answered without memory:read: ${plain.text.slice(0, 200)}`);
 });
 
 await test('2e. crew llm set: the builder chooses the node for the runtime agent; the record is the owner\'s and the menu shows it', async () => {
     const r = await callTool(builderMcp, 'aimeat_crew_llm_set', { target_agent_name: runner.name, choice: { kind: 'node' } });
-    assert(!r.isError && r.data.scope === 'agent' && typeof r.data.key === 'string' && r.data.cleared === false, `llm set: ${r.text.slice(0, 300)}`);
+    assert(!r.isError && (ON_CLI || r.data.scope === 'agent') && typeof r.data.key === 'string' && r.data.cleared === false, `llm set: ${r.text.slice(0, 300)}`);
     const rec = await rest('GET', `/v1/memory/${encodeURIComponent(r.data.key)}`, alice.token);
     assert(rec.status === 200 && rec.body.data?.value?.kind === 'node', `the owner's record: ${rec.status} ${short(rec.body.data ?? rec.body.error)}`);
     const menu = await callTool(builderMcp, 'aimeat_crew_menu', { target_agent_name: runner.name });
@@ -168,7 +170,7 @@ await test('2f. crew llm set: a choice outside the vocabulary and another owner\
     const menu = await callTool(builderMcp, 'aimeat_crew_menu', { target_agent_name: runner.name });
     assert(menu.data?.choice?.value?.kind === 'node', `a refused choice changed the record: ${short(menu.data?.choice)}`);
     const theirs = await callTool(builderMcp, 'aimeat_crew_llm_set', { target_agent_name: bobAgent.gaii, choice: { kind: 'node' } });
-    assert(theirs.isError && theirs.data?.error?.code === 'ACCESS_DENIED', `bob's agent: ${theirs.text.slice(0, 200)}`);
+    refusedWith(theirs, 'ACCESS_DENIED', 'bob\'s agent');
     const plain = await callTool(bareMcp, 'aimeat_crew_llm_set', { choice: { kind: 'node' } });
     assert(refusedWithAllow(plain), `answered without memory:write: ${plain.text.slice(0, 200)}`);
 });
@@ -187,7 +189,7 @@ const makeSchedule = async (s: McpSession, title: string): Promise<string> => {
         kind: 'agent_task', cron: '0 7 * * *', timezone: 'Europe/Helsinki', display_name: title,
         task_title: title, task_description: 'A fixture for the delete tool.',
     });
-    assert(!r.isError && r.data.created === true && typeof r.data.schedule_id === 'string', `schedule create: ${r.text.slice(0, 300)}`);
+    assert(!r.isError && (ON_CLI || r.data.created === true) && typeof r.data.schedule_id === 'string', `schedule create: ${r.text.slice(0, 300)}`);
     return r.data.schedule_id;
 };
 

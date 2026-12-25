@@ -16,11 +16,13 @@
  *        answered the owner's balance and left the last three out.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-operator-twins
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-16 — Initial (portion 17, F-df9bc59a9b and coherence C7).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { refusedWith } from './helpers/surface.js';
 import { BASE, assert, json, test, finish } from './helpers/harness.js';
 import { sameJson } from './helpers/same-json.js';
 
@@ -105,7 +107,7 @@ await test('1e. The operator\'s agent records bob as verified over MCP: verified
 
 await test('1f. Refused: bob\'s own agent records himself rejected, and his state stays verified', async () => {
     const r = await callTool(bobMcp, 'aimeat_commerce_beneficiary_approve', { ghii: bob.ghii, state: 'rejected' });
-    assert(r.isError && /^FORBIDDEN/.test(r.text), `expected FORBIDDEN, got ${r.text.slice(0, 200)}`);
+    refusedWith(r, { mcp: 'FORBIDDEN', cli: 'ACCESS_DENIED' }, 'bob\'s agent on his own state');
     const own = await ownApproval(bob.token);
     assert(own.state === 'verified' && own.approval.verifiedBy === opAgent.gaii, `unchanged: ${JSON.stringify(own).slice(0, 200)}`);
 });

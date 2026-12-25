@@ -6,6 +6,7 @@
  *   Then: cd aimeat && npx tsx test/e2e-anonymous.ts
  * @version-history
  *   2026-12-25 — Rule 2b: the value of the PUT is read back.
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-15 — Rule 2b: the refused minted-token writes on an existing record read it back
  *     unchanged: the docsign request, the Design Book part, the knowledge entry and the company.
  *   2026-12-15 — Rule 2b: each refused minted-token create or change reads where it would have landed:
@@ -14,6 +15,7 @@
 
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface, refusedWith } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -362,9 +364,8 @@ await test('Anonymous token → MCP aimeat_storage_download of another owner\'s 
     const session = await openSession(BASE, anonToken, 'e2e-anonymous-members-file');
     for (const inline of [false, true]) {
         const r = await callTool(session, 'aimeat_storage_download', { key: membersFileKey, owner: dirOwner!.ghii, inline });
-        assert(r.isError, `inline=${inline}: expected a refusal, got ${r.text.slice(0, 200)}`);
         assert(!r.text.includes(sharedFileText) && !r.text.includes('/v1/download/'), `inline=${inline}: the file leaked: ${r.text.slice(0, 200)}`);
-        assert(r.data?.access === 'denied', `inline=${inline}: expected access denied, got ${r.text.slice(0, 200)}`);
+        assert(r.isError && onSurface({ mcp: r.data?.access === 'denied', cli: /^NOT_FOUND: /.test(r.text) }), `inline=${inline}: expected access denied, got ${r.text.slice(0, 200)}`);
     }
 });
 
@@ -681,9 +682,9 @@ await test('MCP aimeat_skill_publish and aimeat_skill_update: the minted token i
     assert(agentMcp !== null, 'agent fixture failed');
     const name = `anon-guard-${s3e}`;
     const anon = await callTool(anonMcp, 'aimeat_skill_publish', { skill_md: skillMd(name), visibility: 'members' });
-    assert(anon.isError && /AUTH_REQUIRED/.test(anon.text), `minted token publish: ${anon.text.slice(0, 200)}`);
+    refusedWith(anon, { mcp: 'AUTH_REQUIRED', cli: 'UNAUTHORIZED' }, 'minted token publish');
     const upd = await callTool(anonMcp, 'aimeat_skill_update', { name, visibility: 'members' });
-    assert(upd.isError && /AUTH_REQUIRED/.test(upd.text), `minted token update: ${upd.text.slice(0, 200)}`);
+    refusedWith(upd, { mcp: 'AUTH_REQUIRED', cli: 'UNAUTHORIZED' }, 'minted token update');
     assert((await json(`/v1/skills/${name}?scope=user&owner=anonymous`, ownerAuth())).status === 404, 'the refused publish stored a skill');
     const own = await callTool(agentMcp!, 'aimeat_skill_publish', { skill_md: skillMd(`own-${name}`), visibility: 'members' });
     assert(!own.isError, `agent publish: ${own.text.slice(0, 200)}`);

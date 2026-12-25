@@ -53,7 +53,7 @@ async function until<T>(what: string, read: () => Promise<T | null | undefined |
 
 const post = (n: NodeProcess, path: string, token: string, body: unknown) => n.json(path, { method: 'POST', headers: auth(token), body: JSON.stringify(body) });
 const requestOf = (url: string) => new URL(url).searchParams.get('r')!;
-const contractsOnX = async () => (await callTool(aliceAi, 'aimeat_exchange_contracts', { node: X_ID })).text;
+const contractsOnX = async () => JSON.stringify((await callTool(aliceAi, 'aimeat_exchange_contracts', { node: X_ID })).data.result);
 
 /** One forwarded call as the administrator of H sends it: signed with H's own node key. */
 async function act(tool: string, input: Record<string, unknown>): Promise<{ status: number; body: any }> {

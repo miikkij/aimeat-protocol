@@ -28,6 +28,7 @@
  *   - Phase 5: clean-up (detach through REST)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-proxy-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-14 — The far side records what its echo tool got: 3a reads that the call reached it once,
  *     3b that the two refused calls did not reach it.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -45,6 +46,7 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { McpServer } from '@modelcontextprotocol/server';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, type McpSession } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -109,6 +111,7 @@ const upstream = http.createServer(async (req, res) => {
 });
 
 const SERVER = `ptools${Date.now().toString(36).slice(-5)}`;
+const NO_SERVER = onSurface({ mcp: `no server called "${SERVER}"`, cli: 'NOT_FOUND: No such MCP server' });
 
 (async () => {
     console.log('\n── MCP proxy tools over /v1/mcp (QA audit W27) ──');
@@ -183,7 +186,7 @@ const SERVER = `ptools${Date.now().toString(36).slice(-5)}`;
     await test('2d. aimeat_mcp_tools refuses another owner\'s server as if it did not exist', async () => {
         const r = await callTool(sStranger, 'aimeat_mcp_tools', { server: SERVER });
         assert(r.isError && r.offered, `the stranger read alice's tools: ${r.text}`);
-        assert(r.text.includes(`no server called "${SERVER}"`), `the refusal: ${r.text}`);
+        assert(r.text.includes(NO_SERVER), `the refusal: ${r.text}`);
         assert(!r.text.includes('echo'), 'the refusal leaked the tool list');
     });
 
@@ -223,7 +226,7 @@ const SERVER = `ptools${Date.now().toString(36).slice(-5)}`;
     await test('4b. aimeat_mcp_grant_list is refused with the allow address without mcp:read, and another owner sees none of alice\'s grants', async () => {
         // Listed since 2026-10-17 (permission ask): a one-press permission keeps the tool on the list and the call is refused with the allow address.
         const r = await callTool(sBare, 'aimeat_mcp_grant_list', { server: SERVER });
-        assert(r.isError && r.offered && /^SCOPE_DENIED/.test(r.text) && r.text.includes('/v1/allow?'), `the bare agent read grants: ${r.text}`);
+        assert(r.isError && /^SCOPE_DENIED/.test(r.text) && onSurface({ mcp: r.offered && r.text.includes('/v1/allow?'), cli: r.text.includes('/v1/profile?tab=agents') }), `the bare agent read grants: ${r.text}`);
         const other = await callTool(sStranger, 'aimeat_mcp_grant_list', { server: SERVER });
         assert(!other.isError, `the stranger's own list was refused: ${other.text}`);
         assert((other.data.grants ?? []).length === 0, `alice's grant reached bob's agent: ${other.text}`);
@@ -231,7 +234,7 @@ const SERVER = `ptools${Date.now().toString(36).slice(-5)}`;
     await test('4c. the handler refuses another owner\'s agent a revoke of alice\'s narrowing, and the grant stays', async () => {
         const r = await callTool(sStranger, 'aimeat_mcp_grant_revoke', { server: SERVER, grantee: reader.gaii });
         assert(r.isError && r.offered, `the stranger revoked: ${r.text}`);
-        assert(r.text.includes(`no server called "${SERVER}"`), `the refusal: ${r.text}`);
+        assert(r.text.includes(NO_SERVER), `the refusal: ${r.text}`);
         const still = await callTool(sReader, 'aimeat_mcp_grant_list', { server: SERVER });
         assert((still.data.grants ?? []).some((x: any) => x.grantee === reader.gaii), 'the grant went anyway');
     });

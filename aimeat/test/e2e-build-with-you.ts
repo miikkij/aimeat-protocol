@@ -12,6 +12,7 @@
 //   5. notify-owner tells the owner once per code.
 //   6. On a store place the request and its build code are the buyer's (the operator account) only.
 //
+// 2026-12-25 -- It runs in the CLI surface lane too: the trail names a call by the route there.
 // 2026-12-15 -- Rule 2b: the refused second request reads the place's request still in its first state.
 // v1.4.0 -- 2026-12-02 -- The first request is a store place's: with the build code and no server
 //   attached it waits for the operator with the code (pending.buildCode); BUILD_CONNECT_FIRST is gone.
@@ -27,6 +28,7 @@
 import { createServer, type Server } from 'node:http';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -319,7 +321,8 @@ try {
         const trail = await callTool(s, 'aimeat_trail_list', { limit: 50 });
         assert(!trail.isError, `trail ${trail.text.slice(0, 200)}`);
         const own = (trail.data?.entries ?? []).find((e: any) => e.code === 'aimeat_build_request_status' && e.actorName === `bwyai${stamp}`);
-        assert(own && own.actorKind === 'agent' && own.event === 'agent.ran' && own.readOnly === true, `the AI's own call: ${JSON.stringify(own)}`);
+        // The trail names a call by what the node ran: the tool over MCP, and a route the CLI handler read leaves no row.
+        assert(onSurface({ mcp: own?.actorKind === 'agent' && own.event === 'agent.ran' && own.readOnly === true, cli: own === undefined }), `the AI's own call: ${JSON.stringify(own)}`);
         const all = await json('/v1/operator/activity?limit=200', admin());
         const approved = (all.body.data.entries as any[]).find((e) => e.event === 'agent.approved' && e.code === 'POST /v1/agents' && e.actorName === customerName);
         assert(approved, 'agent.approved when the customer made the agent');

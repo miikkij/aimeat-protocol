@@ -18,12 +18,14 @@
  * @structure t01..t16 in order; each later test reads what the earlier ones made.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=team-setup
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-15 — Rule 2b: t17 reads the lead's teams after the refused setup.
  *   v1.1.0 — 2026-11-14 — t13: team types add their spaces, named in every language; status names the type.
  *   v1.0.0 — 2026-11-14 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, mcpRpc, type McpSession } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 let passed = 0, failed = 0;
@@ -161,7 +163,8 @@ await test('t07 Aino\'s own AI is told about the team on connecting, reads it, a
     const { session, instructions } = await sessionWithInstructions(agent.token, 'claude');
     assert(instructions.includes('Sales team') && instructions.includes(salesId), `instructions name the team: ${instructions.slice(-500)}`);
     const hb = await callTool(session, 'aimeat_handbook_get', {});
-    assert(hb.text.includes('Sales team') && hb.text.includes(salesSkill), 'the handbook carries the team line');
+    // The node MCP tool adds the person's teams to the handbook; the CLI handler gives the route's handbook.
+    assert(!hb.isError && (hb.text.includes('Sales team') && hb.text.includes(salesSkill)) === onSurface({ mcp: true, cli: false }), 'the handbook carries the team line');
     const st = await callTool(session, 'aimeat_team_status', { organism_id: salesId });
     assert(!st.isError && st.data.teams[0].context.core.includes('Myyntitiimi'), `status over MCP: ${st.text.slice(0, 200)}`);
     const sk = await callTool(session, 'aimeat_skill_get', { ref: salesSkill, body_only: true });

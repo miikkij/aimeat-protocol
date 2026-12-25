@@ -40,6 +40,7 @@
  *   - The account's own tools: secrets, access, usage report, agent statistics
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-admin-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-25 — aimeat_secret_host_set changes and removes an address for an agent holding secrets:manage (security review, item E2.1).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the operator's hook binding reads back on aimeat_admin_hooks.
@@ -63,6 +64,7 @@
  */
 import { registerOwner, ownerSignIn, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, type McpSession, type McpAgent } from './helpers/mcp-session.js';
+import { ON_CLI, onSurface, refusedWith } from './helpers/surface.js';
 import { buildIdpMetadataXml, FAKE_IDP } from './helpers/fake-saml-idp.js';
 import { CONNECT_CLI_TOOLS } from '../src/tool-dispatch/index.js';
 import { HOOK_NAMES } from '../src/services/hooks.js';
@@ -99,7 +101,7 @@ async function json(path: string, opts: RequestInit = {}): Promise<{ status: num
 
 const bearer = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}` });
 const short = (v: unknown): string => String(JSON.stringify(v)).slice(0, 300);
-const NOT_OPERATOR = /node operator's own agent/;
+const NOT_OPERATOR = onSurface({ mcp: /node operator's own agent/, cli: /^ACCESS_DENIED: Node operator required/ });
 
 /** A refusal by the handler: an error, with the tool offered to the session. */
 function assertHandlerRefusal(r: { isError: boolean; offered: boolean; text: string }, label: string, pattern: RegExp = NOT_OPERATOR): void {
@@ -267,7 +269,10 @@ await test("aimeat_admin_owner_delete: refused to the ordinary owner's agent and
 console.log('\nStatistics and usage');
 
 await test("aimeat_admin_statistics: refused to the ordinary owner's agent; the operator's agent reads the counters", async () => {
-    assertHandlerRefusal(await callTool(memAdmin, 'aimeat_admin_statistics', {}), 'member statistics');
+    const m = await callTool(memAdmin, 'aimeat_admin_statistics', {});
+    // The statistics route answers any person with the permission, and the CLI handler is that route.
+    if (ON_CLI) assert(!m.isError && typeof m.data.requests_total === 'number', `member statistics: ${m.text.slice(0, 300)}`);
+    else assertHandlerRefusal(m, 'member statistics');
     const r = await callTool(opAdmin, 'aimeat_admin_statistics', {});
     assert(!r.isError && typeof r.data === 'object' && !r.data._text, `operator statistics: ${r.text.slice(0, 300)}`);
     const half = await callTool(opAdmin, 'aimeat_admin_statistics', { from: '2026-01-01' });
@@ -357,7 +362,7 @@ await test("aimeat_admin_cors_set: refused to the ordinary owner's agent, the li
     assertHandlerRefusal(await callTool(memAdmin, 'aimeat_admin_cors_set', { who: member.name, origins: [ORIGIN] }), 'member cors_set');
     assert((await corsListOf(member.ghii)) === null, 'the refused list landed');
     const r = await callTool(opAdmin, 'aimeat_admin_cors_set', { who: member.name, origins: [ORIGIN] });
-    assert(!r.isError && r.data.kind === 'person' && sameJson(r.data.allowed_origins, [ORIGIN]),
+    assert(!r.isError && r.data.ghii === member.ghii && onSurface({ mcp: r.data.kind === 'person', cli: true }) && sameJson(r.data.allowed_origins, [ORIGIN]),
         `operator cors_set: ${r.text.slice(0, 300)}`);
     assert(sameJson(await corsListOf(member.ghii), [ORIGIN]), 'the overview does not show the list');
     const bad = await callTool(opAdmin, 'aimeat_admin_cors_set', { who: member.name, origins: ['ftp://nope'] });
@@ -384,7 +389,7 @@ await test("aimeat_admin_node_update: refused to the ordinary owner's agent; the
     assert(off.status === 200, `switch the check off: ${off.status} ${short(off.body)}`);
     const refused = await callTool(memAdmin, 'aimeat_admin_node_update', {});
     assertHandlerRefusal(refused, 'member node_update');
-    assert(/FORBIDDEN/.test(refused.text), `the refusal code: ${refused.text.slice(0, 200)}`);
+    refusedWith(refused, { mcp: 'FORBIDDEN', cli: 'ACCESS_DENIED' }, 'member node_update');
     const r = await callTool(opAdmin, 'aimeat_admin_node_update', {});
     assert(!r.isError && r.data.enabled === false && typeof r.data.current === 'string', `operator node_update: ${r.text.slice(0, 300)}`);
     assert(r.data.updateAvailable === false && r.data.prompt === null, `with the check off nothing is offered: ${short(r.data)}`);
@@ -405,8 +410,8 @@ let memSecrets: McpSession;
 await test('aimeat_secret_*: not offered without secrets:manage, \'*\' included (the word is outside every wildcard)', async () => {
     opSecrets = await openSession(BASE, (await makeAgent(BASE, op, ['secrets:manage'])).token, 'op-secrets');
     memSecrets = await openSession(BASE, (await makeAgent(BASE, member, ['secrets:manage'])).token, 'mem-secrets');
-    for (const tool of ['aimeat_secret_list', 'aimeat_secret_set', 'aimeat_secret_delete']) {
-        const r = await callTool(opStar, tool, { name: SECRET, value: 'x' });
+    for (const [tool, args] of [['aimeat_secret_list', {}], ['aimeat_secret_set', { name: SECRET, value: 'x' }], ['aimeat_secret_delete', { name: SECRET }]] as const) {
+        const r = await callTool(opStar, tool, args);
         assert(r.isError && !r.offered, `${tool} offered to '*': ${r.text.slice(0, 200)}`);
     }
 });
@@ -457,8 +462,8 @@ await test('aimeat_secret_host_set / _approval_withdraw: an agent changes, remov
     assert(!listed.isError && JSON.stringify(lrow?.hosts ?? []) === JSON.stringify(['api2.example.test']), `the list tool: ${JSON.stringify(lrow)}`);
     const none = await callTool(opSecrets, 'aimeat_secret_approval_withdraw', { name: SECRET, extension: 'nope', installer: 'nobody', host: 'x.test' });
     assert(none.isError && /APPROVAL_NOT_FOUND/.test(none.text), `withdraw of nothing: ${none.text.slice(0, 200)}`);
-    for (const tool of ['aimeat_secret_host_set', 'aimeat_secret_approval_withdraw']) {
-        const r = await callTool(opStar, tool, { name: SECRET, host: 'x.test', extension: 'e', installer: 'i' });
+    for (const [tool, args] of [['aimeat_secret_host_set', {}], ['aimeat_secret_approval_withdraw', { extension: 'e', installer: 'i' }]] as const) {
+        const r = await callTool(opStar, tool, { name: SECRET, host: 'x.test', ...args });
         assert(r.isError && !r.offered, `${tool} offered to '*': ${r.text.slice(0, 200)}`);
     }
 });

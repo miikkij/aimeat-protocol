@@ -17,10 +17,12 @@
  *   is one rule.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-learned-rules
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, mcpRpc, openSession, type McpSession } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { callToolOnCli } from './helpers/cli-surface.js';
 import { BASE, assert, auth, harness } from './helpers/purpose-kit.js';
 
@@ -106,7 +108,7 @@ await h.test('2. no AI without the permission puts a rule in force, also with fu
     refused(await propose(full.token, { text: `Suoraan ${STAMP}.`, why: 'x', approve: true }), 403, 'SCOPE_DENIED', 'full access writes one in force');
     for (const a of ['decline', 'confirm', 'remove']) refused(await act(first.token, id, a), 403, 'SCOPE_DENIED', `the proposer: ${a}`);
     const viaTool = await callTool(firstMcp, 'aimeat_learned_rule', { action: 'approve', id });
-    assert(viaTool.isError && /https?:\/\//.test(viaTool.text), `the tool gives the address where hanna allows it: ${viaTool.text.slice(0, 300)}`);
+    assert(viaTool.isError && onSurface({ mcp: /https?:\/\//, cli: /^SCOPE_DENIED: .*rules:approve/ }).test(viaTool.text), `the tool gives the address where hanna allows it: ${viaTool.text.slice(0, 300)}`);
     assert((await propose(other.token, { text: 'x', why: 'x' })).status === 403, 'an AI with no word proposes');
     const noWord = await callTool(await openSession(BASE, other.token), 'aimeat_learned_rule', { action: 'list' });
     assert(noWord.isError && !noWord.text.includes(WRONG), `an AI with no word lists them: ${noWord.text.slice(0, 200)}`);

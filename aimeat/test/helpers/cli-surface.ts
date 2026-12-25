@@ -15,18 +15,23 @@
  *   called. Writing those tests by hand would repeat 221 suites' setup; this lane reuses it.
  *
  *   THE ANSWER IN THE MCP SHAPE. A handler answers the route's envelope `{ ok, data, error }`. Done:
- *   `data` is the envelope's `data` (the node MCP tool's text is that same data in most tools), `text`
- *   its JSON. Refused (`ok: false` or a throw): `isError`, and `text` is `CODE: message`, the form
+ *   `data` is the envelope's `data` with the names the node MCP tool gives the same values
+ *   (test/helpers/cli-answer-shapes.ts: second names only, nothing added), `text` the JSON of the
+ *   envelope's data as it came. Refused (`ok: false` or a throw): `isError`, and `text` is `CODE: message`, the form
  *   `toolError` gives on MCP, with the error's `details` after it, and `data` is the error itself
- *   (code, message, details). `offered` is read from the text as callTool reads it. A tool with no CLI
+ *   (code, message, details). `offered` is false for a refusal that names a missing permission and no
+ *   page where one press allows it (/v1/allow?), which on the node MCP is a tool left out. A tool with no CLI
  *   handler, and a session whose token was issued for the MCP endpoint (which every REST route refuses
  *   and no CLI holds), fall back to the node MCP; AIMEAT_E2E_TOOL_SURFACE_LOG (a file path) records
  *   each such call and each handler call, so a run says what it covered.
- * @structure callToolOnCli · logSurface
+ * @structure refusedForPermission · callToolOnCli · logSurface
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The answer has the node MCP's names for the same values, and `offered` reads a
+ *     permission refusal in every form a route gives it, so the suites that were left out run here too.
  *   v1.0.0 — 2026-12-15 — Initial (the CLI surface lane).
  */
 import { appendFileSync } from 'node:fs';
+import { inMcpNames } from './cli-answer-shapes.js';
 import type { McpSession, ToolAnswer } from './mcp-session.js';
 
 type Handler = { name: string; handler: (ctx: unknown, input: Record<string, unknown>) => Promise<any> };
@@ -62,6 +67,16 @@ function logSurface(line: string): void {
 }
 
 /**
+ * The refusal says the token lacks a permission, in one of the three forms a route gives it: the code
+ * SCOPE_DENIED, the page where the owner opens the permission, or the word that is asked. Any other
+ * refusal is the route's own answer to a caller that may ask, which on the node MCP is an offered tool.
+ */
+function refusedForPermission(code: string, message: string, details: unknown): boolean {
+    return code === 'SCOPE_DENIED' || typeof (details as { allow_url?: unknown } | undefined)?.allow_url === 'string'
+        || /^Requires role .* one of scopes: /.test(message);
+}
+
+/**
  * Run `name` through its CLI dispatch handler as the session's principal, answered in callTool's shape.
  * Answers null when the tool has no CLI handler, so the caller uses the node MCP.
  */
@@ -92,12 +107,13 @@ export async function callToolOnCli(session: McpSession, name: string, args: Rec
         const message = String(r.error?.message ?? r.message ?? '');
         const details = r.error?.details ?? r.details;
         const text = `${code}: ${message}${details !== undefined ? ` ${JSON.stringify(details)}` : ''}`;
-        const notOffered = /^SCOPE_DENIED: /.test(text) && !text.includes('/v1/allow?');
+        const notOffered = refusedForPermission(code, message, details) && !text.includes('/v1/allow?');
         logSurface(`cli ${name} refused`);
         // As on MCP, a refusal's data is the error itself: its code, message and details.
         return { isError: true, offered: !notOffered, data: { ...(r.error ?? {}), error: code, code, message, ...(details !== undefined ? { details } : {}) }, text };
     }
     const data = r && typeof r === 'object' && r.ok === true && 'data' in r ? r.data : r;
     logSurface(`cli ${name} ok`);
-    return { isError: false, offered: true, data, text: typeof data === 'string' ? data : JSON.stringify(data ?? null) };
+    const text = typeof data === 'string' ? data : JSON.stringify(data ?? null);
+    return { isError: false, offered: true, data: inMcpNames(name, data), text };
 }

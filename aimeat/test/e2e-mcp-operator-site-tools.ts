@@ -31,11 +31,13 @@
  *     operator's agent
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-operator-site-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit W27: F11b-01, F16a-02).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, type McpSession } from './helpers/mcp-session.js';
+import { ON_CLI, onSurface } from './helpers/surface.js';
 import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -149,7 +151,7 @@ await test("aimeat_theme_save on an existing theme: refused to the ordinary owne
 
     const css = 'button { transition: none; }';
     const ok = await callTool(opTheme, 'aimeat_theme_save', { id: themeId, css });
-    assert(!ok.isError && ok.data.saved === true, `operator css: ${ok.text.slice(0, 300)}`);
+    assert(!ok.isError && onSurface({ mcp: ok.data.saved === true, cli: ok.data.theme?.id === themeId }), `operator css: ${ok.text.slice(0, 300)}`);
     const after = await json(`/v1/themes/${encodeURIComponent(themeId)}`);
     assert(after.body.data.theme.css === css, `css read back: ${short(after.body.data.theme.css)}`);
 });
@@ -162,7 +164,7 @@ await test("aimeat_theme_style_save: refused to the ordinary owner's agent; the 
     assert(midStyle?.light?.['--accent'] !== '#123456', 'the refused colour landed');
 
     const ok = await callTool(opTheme, 'aimeat_theme_style_save', { theme: themeId, style: styleId, light: { '--accent': '#123456' } });
-    assert(!ok.isError && ok.data.saved === true, `operator style_save: ${ok.text.slice(0, 300)}`);
+    assert(!ok.isError && onSurface({ mcp: ok.data.saved === true, cli: ok.data.theme?.id === themeId }), `operator style_save: ${ok.text.slice(0, 300)}`);
     const after = await json(`/v1/themes/${encodeURIComponent(themeId)}`);
     const style = after.body.data.theme.styles.find((s: any) => s.id === styleId);
     assert(style?.light?.['--accent'] === '#123456', `style read back: ${short(style)}`);
@@ -176,7 +178,7 @@ await test("aimeat_theme_component_css_set: refused to the ordinary owner's agen
     assert(!String(mid.body.data.theme.componentCss?.slab ?? '').includes('letter-spacing'), 'the refused component CSS landed');
 
     const ok = await callTool(opTheme, 'aimeat_theme_component_css_set', { theme: themeId, component: 'slab', css });
-    assert(!ok.isError && ok.data.saved === true, `operator component css: ${ok.text.slice(0, 300)}`);
+    assert(!ok.isError && onSurface({ mcp: ok.data.saved === true, cli: ok.data.theme?.id === themeId }), `operator component css: ${ok.text.slice(0, 300)}`);
     const after = await json(`/v1/themes/${encodeURIComponent(themeId)}`);
     assert(after.body.data.theme.componentCss?.slab === css, `component css read back: ${short(after.body.data.theme.componentCss)}`);
 });
@@ -189,7 +191,7 @@ await test("aimeat_theme_policy_set: refused to the ordinary owner's agent, the 
     assert(sameJson(mid, before), `the refused policy landed: ${short(mid)}`);
 
     const ok = await callTool(opTheme, 'aimeat_theme_policy_set', { offered: ['aimeat', themeId], default: 'aimeat' });
-    assert(!ok.isError && ok.data.saved === true, `operator policy_set: ${ok.text.slice(0, 300)}`);
+    assert(!ok.isError && onSurface({ mcp: ok.data.saved === true, cli: ok.data.policy?.offered.includes(themeId) }), `operator policy_set: ${ok.text.slice(0, 300)}`);
     const after = (await json('/v1/themes/all', authed(op.token))).body.data.policy;
     assert(after.offered.includes(themeId) && after.default === 'aimeat', `policy read back: ${short(after)}`);
 });
@@ -221,13 +223,17 @@ await test("The operator's agent without site:layout-write is not offered either
     const names = await toolNames(opNoWord);
     assert(!names.includes('aimeat_surface_layout_get') && !names.includes('aimeat_surface_layout_set'),
         'a layout tool was offered without the word');
+    // The home page's layout is on every page load, and its route answers any person: the CLI handler gives it.
     const r = await callTool(opNoWord, 'aimeat_surface_layout_get', { surface: 'home' });
-    assert(r.isError && !r.offered, `expected not offered, got ${r.text.slice(0, 200)}`);
+    assert(onSurface({ mcp: r.isError && !r.offered, cli: !r.isError && Array.isArray(r.data.layout?.blocks) }), `the read without the word: ${r.text.slice(0, 200)}`);
+    const set = await callTool(opNoWord, 'aimeat_surface_layout_set', { surface: 'home', blocks: GOOD_HOME });
+    assert(set.isError && !set.offered, `expected not offered, got ${set.text.slice(0, 200)}`);
 });
 
 await test("aimeat_surface_layout_get / _set: an ordinary owner's agent holding site:layout-write is refused, and the page is unchanged", async () => {
     const get = await callTool(memLayout, 'aimeat_surface_layout_get', { surface: 'home' });
-    assertHandlerRefusal(get, 'member layout_get', /ACCESS_DENIED|arrange its pages/);
+    if (ON_CLI) assert(!get.isError && Array.isArray(get.data.layout?.blocks), `member layout_get: ${get.text.slice(0, 200)}`);
+    else assertHandlerRefusal(get, 'member layout_get', /ACCESS_DENIED|arrange its pages/);
     const set = await callTool(memLayout, 'aimeat_surface_layout_set', { surface: 'home', blocks: GOOD_HOME });
     assertHandlerRefusal(set, 'member layout_set', /ACCESS_DENIED|arrange its pages/);
     const home = await homeLayout();
@@ -246,17 +252,17 @@ await test("aimeat_surface_layout_get: the operator's agent reads the built-in h
 
 await test("aimeat_surface_layout_set: the operator's agent stores a layout, and the second write names the version it replaced", async () => {
     const first = await callTool(opLayout, 'aimeat_surface_layout_set', { surface: 'home', blocks: GOOD_HOME, note: 'e2e first' });
-    assert(!first.isError && first.data.blocks_stored === 2, `first set: ${first.text.slice(0, 300)}`);
+    assert(!first.isError && onSurface({ mcp: first.data.blocks_stored, cli: first.data.layout?.blocks.length }) === 2, `first set: ${first.text.slice(0, 300)}`);
     const stored = await homeLayout();
     assert(stored.source === 'stored', `source after the write: ${stored.source}`);
     assert(JSON.stringify(stored.layout.blocks.map((b: any) => b.id)) === JSON.stringify(['home.nameplate', 'home.feed']),
         `blocks read back: ${short(stored.layout.blocks)}`);
 
     const second = await callTool(opLayout, 'aimeat_surface_layout_set', { surface: 'home', blocks: [GOOD_HOME[1]], note: 'e2e second' });
-    assert(!second.isError && second.data.blocks_stored === 1, `second set: ${second.text.slice(0, 300)}`);
+    assert(!second.isError && onSurface({ mcp: second.data.blocks_stored, cli: second.data.layout?.blocks.length }) === 1, `second set: ${second.text.slice(0, 300)}`);
     assert(second.data.replaced_version !== null && second.data.replaced_version !== undefined,
         `the second write must name what it replaced: ${short(second.data)}`);
-    assert(/restore version/.test(second.data.undo), `undo: ${second.data.undo}`);
+    if (!ON_CLI) assert(/restore version/.test(second.data.undo), `undo: ${second.data.undo}`);
 });
 
 await test('Cleanup: the home layout is deleted, and the page is the built-in one again', async () => {
@@ -271,7 +277,7 @@ console.log('\nSearch engines');
 
 await test("aimeat_seo_announce: refused to an ordinary owner's agent holding operator:admin", async () => {
     const r = await callTool(memAdmin, 'aimeat_seo_announce', { plan: true });
-    assertHandlerRefusal(r, 'member seo_announce', /node operator's own agent/);
+    assertHandlerRefusal(r, 'member seo_announce', onSurface({ mcp: /node operator's own agent/, cli: /^ACCESS_DENIED: Node operator required/ }));
 });
 
 await test("aimeat_seo_announce: the operator's agent holding only '*' is not offered it (operator:admin is outside every wildcard)", async () => {

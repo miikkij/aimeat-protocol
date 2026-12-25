@@ -13,6 +13,7 @@
  *   THE UPSTREAM is a real MCP server on 127.0.0.1, a fixed distance above the node's port.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-proxy-update
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-14 — Initial, moved out of e2e-mcp-proxy.ts (Phase 5), which is past the 800-line limit (Rule 2b,
  *     stub scan round 2 B4).
@@ -24,6 +25,7 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { McpServer } from '@modelcontextprotocol/server';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const UPSTREAM_PORT = Number(new URL(BASE).port || '40251') + 277;
@@ -104,7 +106,7 @@ try {
     await test('another owner\'s agent holding mcp:manage cannot switch it off; the server stays on and answers', async () => {
         const s = await openSession(BASE, stranger.token, 'mcp-proxy-update-stranger');
         const r = await callTool(s, 'aimeat_mcp_update', { server: SERVER, enabled: false });
-        assert(r.isError && r.text.includes('no server called'), `another owner's agent was not refused: ${r.text.slice(0, 200)}`);
+        assert(r.isError && r.text.includes(onSurface({ mcp: 'no server called', cli: 'NOT_FOUND: No such MCP server' })), `another owner's agent was not refused: ${r.text.slice(0, 200)}`);
         const row = await rowOf();
         assert(row?.enabled === true, `the server was changed: ${JSON.stringify(row)}`);
         const still = await call('still on');

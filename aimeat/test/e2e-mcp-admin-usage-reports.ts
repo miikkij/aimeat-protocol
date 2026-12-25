@@ -21,10 +21,12 @@
  *   - No parameters: the AI-cost page as before
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-admin-usage-reports
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-11-14 — Initial: aimeat_admin_usage takes report, owner, from, to, grain, series and limit.
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, type McpSession, type McpAgent } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { CONNECT_CLI_TOOLS } from '../src/tool-dispatch/index.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
@@ -55,7 +57,7 @@ async function json(path: string, token: string): Promise<{ status: number; body
 }
 
 const short = (v: unknown): string => String(JSON.stringify(v)).slice(0, 300);
-const NOT_OPERATOR = /node operator's own agent/;
+const NOT_OPERATOR = onSurface({ mcp: /node operator's own agent/, cli: /^ACCESS_DENIED: Node operator required/ });
 const day = (daysAgo: number): string => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10);
 const FROM = day(30);
 const TO = day(0);

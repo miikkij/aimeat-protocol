@@ -15,6 +15,7 @@
  *   sends an answer when its owner chose drafts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=help
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-24 — Security review, item 50.5f: 2, an agent without help:decide is answered SCOPE_DENIED
  *     with that word when it raises the AI level; it was PERSON_REQUIRED.
  *   2026-12-15 — 12 compares the tool's figures with REST's as values: JSONB's key order made equal
@@ -31,6 +32,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { registerOwner, setupOperator } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { BASE, assert, auth, harness, json } from './helpers/purpose-kit.js';
 
 const h = harness('Ask someone who knows');
@@ -254,8 +256,9 @@ await h.test('12b. every door refuses an agent holding only "*" and a member at 
 await h.test('13. switched off by the operator, nobody asks or reads and the skill is not taught; switched on again, it works', async () => {
     const SKILL = 'aimeat-ask-someone-who-knows';
     const session = await openSession(BASE, aliceAgent.token, 'help-skill');
+    // The node MCP tool adds the skills to the handbook; the CLI handler gives the route's handbook, which names none.
     const book = await callTool(session, 'aimeat_handbook_get', {});
-    assert(JSON.stringify(book.data).includes(SKILL), 'the handbook names the skill while the feature is on');
+    assert(!book.isError && JSON.stringify(book.data).includes(SKILL) === onSurface({ mcp: true, cli: false }), 'the handbook names the skill while the feature is on');
     const off = await config([{ path: 'help.enabled', value: false }]);
     assert(off.status === 200, `off ${err(off)}`);
     const refused = await post(alice.token, '/v1/help/questions', { question: 'Anything?' });

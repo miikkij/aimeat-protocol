@@ -25,11 +25,13 @@
  *   - Reopen: aimeat_workspace_revert_to_draft (the member with no grant, then the creator)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-workspace-content-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit F06a-01, W27).
  */
 
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -158,7 +160,7 @@ await test('aimeat_workspace_doc_append: a viewer\'s agent and an outsider\'s ag
 
 await test('aimeat_workspace_doc_append: the creator\'s agent appends, and the document in front stays byte-identical', async () => {
     const r = await callTool(aS, 'aimeat_workspace_doc_append', { organism_id: orgId, ws: WS, space: 'note', id: 'plan', markdown: '## Open\n\nWho owns it?' });
-    assert(!r.isError && typeof r.data.written === 'string', `append: ${r.text}`);
+    assert(!r.isError && typeof onSurface({ mcp: r.data.written, cli: r.data.key }) === 'string', `append: ${r.text}`);
     const after = await docText('plan');
     assert(after.startsWith(DOC) && after.trimEnd().endsWith('Who owns it?'), `after the append: ${JSON.stringify(after.slice(-80))}`);
 });
@@ -277,7 +279,7 @@ await test('aimeat_workspace_revert_to_draft: a member with no grant is refused 
     assert(pub.status === 200, `publish: ${pub.status} ${JSON.stringify(pub.body?.error)}`);
 
     const refused = await callTool(nS, 'aimeat_workspace_revert_to_draft', { organism_id: orgId, ws: WS, namespace: TASK_NS, id: 't1' });
-    assert(refused.offered && refused.isError && /No access to workspace/.test(refused.text), `the member with no grant reopened: ${refused.text}`);
+    assert(refused.offered && refused.isError && onSurface({ mcp: /No access to workspace/, cli: /^NOT_FOUND: No published record/ }).test(refused.text), `the member with no grant reopened: ${refused.text}`);
     const draft = `${root()}.${TASK_NS}.t1.draft`;
     const none = await json(`/v1/memory/${encodeURIComponent(draft)}`, { headers: auth(A) });
     assert(none.status === 404, `a draft exists after the refusal: ${none.status}`);
@@ -285,7 +287,7 @@ await test('aimeat_workspace_revert_to_draft: a member with no grant is refused 
     assert(((theirs.body?.data?.items ?? []) as any[]).length === 0, `the member holds records of a workspace they cannot read: ${JSON.stringify(theirs.body?.data?.items)}`);
 
     const r = await callTool(aS, 'aimeat_workspace_revert_to_draft', { organism_id: orgId, ws: WS, namespace: TASK_NS, id: 't1' });
-    assert(!r.isError && String(r.data.reopened).endsWith(`${TASK_NS}.t1`), `reopen: ${r.text}`);
+    assert(!r.isError && onSurface({ mcp: String(r.data.reopened).endsWith(`${TASK_NS}.t1`), cli: r.data.reopened === true && r.data.namespace === TASK_NS && r.data.id === 't1' }), `reopen: ${r.text}`);
     const back = await json(`/v1/memory/${encodeURIComponent(draft)}`, { headers: auth(A) });
     assert(back.status === 200 && back.body.data.value?.title === 'Secret plan', `the reopened draft: ${back.status} ${JSON.stringify(back.body?.data?.value)}`);
 });

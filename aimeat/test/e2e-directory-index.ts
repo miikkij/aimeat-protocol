@@ -36,6 +36,7 @@
  *     pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-directory-index
  * @version-history
  *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
+ *   2026-12-25 -- It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 -- 2026-10-20 -- The three ways a consent ends, each read without forcing a rebuild: the
  *     REST revoke (which forced one until today, hiding the rest), the MCP revoke and the expiry job
@@ -48,6 +49,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { sameJson } from './helpers/same-json.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -386,7 +388,7 @@ await test('a revoke through the MCP tool does the same', async () => {
     const id = (mine.body.data.consents as any[]).find(c => c.scope === 'federation' && c.status === 'active')?.id;
     assert(typeof id === 'string', `the agent's own grant: ${short(mine.body.data.consents)}`);
     const revoked = await callTool(session, 'aimeat_consent_revoke', { consent_id: id });
-    assert(!revoked.isError && revoked.data.revoked === true, `aimeat_consent_revoke: ${revoked.text}`);
+    assert(!revoked.isError && onSurface({ mcp: revoked.data.revoked === true, cli: revoked.data.status === 'revoked' }), `aimeat_consent_revoke: ${revoked.text}`);
     assert(await peopleSettleTo(0) === 0, 'a revoke through the MCP tool left the person in the index');
     const dir = await json('/v1/catalogue/directory?type=people&per_page=50', { headers: bearer(listed.token) });
     assert(!findEntry(dir.body, listed.ghii), `still in the search after the MCP revoke: ${short(dir.body.data.entries)}`);

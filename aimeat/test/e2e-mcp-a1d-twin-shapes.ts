@@ -16,6 +16,7 @@
  *   The first owner on the runner's emptied database is the operator.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-a1d-twin-shapes
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-16 — Initial (portion 17 coherence remarks 8, 18, 19, 21). On the old code: 8a answered
  *     "No app …" without NOT_FOUND, 18a had no split_id, 19a stored the approval under the bare name, and
@@ -23,6 +24,7 @@
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { ON_CLI } from './helpers/surface.js';
 import { BASE, assert, json, test, finish } from './helpers/harness.js';
 import { sameJson } from './helpers/same-json.js';
 
@@ -114,8 +116,8 @@ await test('18a. aimeat_commerce_beneficiary_split_set answers the stored fields
     });
     assert(!r.isError, `split_set: ${r.text.slice(0, 300)}`);
     const s = r.data.split;
-    assert(s.poolPercent === 25 && typeof s.splitId === 'string', `stored fields kept: ${JSON.stringify(s).slice(0, 300)}`);
-    assert(s.split_id === s.splitId && s.pool_percent === 25 && s.provider === alice.ghii && typeof s.arrangement === 'string' && typeof s.created_by === 'string',
+    if (!ON_CLI) assert(s.poolPercent === 25 && s.splitId === s.split_id, `stored fields kept: ${JSON.stringify(s).slice(0, 300)}`);
+    assert(typeof s.split_id === 'string' && s.pool_percent === 25 && s.provider === alice.ghii && typeof s.arrangement === 'string' && typeof s.created_by === 'string',
         `the REST view's fields: ${JSON.stringify(s).slice(0, 400)}`);
 });
 
@@ -128,7 +130,7 @@ await test('18b. aimeat_commerce_beneficiary_splits lists the same fields as GET
     for (const [k, v] of Object.entries(rest.body.data.splits[0] as Record<string, unknown>)) {
         assert(sameJson(viaTool[k], v), `field ${k}: MCP ${JSON.stringify(viaTool[k])} REST ${JSON.stringify(v)}`);
     }
-    assert(viaTool.poolPercent === 25, `the stored field stays: ${JSON.stringify(viaTool).slice(0, 200)}`);
+    if (!ON_CLI) assert(viaTool.poolPercent === 25, `the stored field stays: ${JSON.stringify(viaTool).slice(0, 200)}`);
 });
 
 // ── 19. An approval is recorded under an owner GHII only ─────────────────────

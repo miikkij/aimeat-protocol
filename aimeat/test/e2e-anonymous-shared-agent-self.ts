@@ -16,10 +16,12 @@
  *   member's agent still writes its own messages and creates a task on itself without task:write.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-anonymous-shared-agent-self
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-12-16 — Initial (security review portion 20).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { refusedWith } from './helpers/surface.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36).slice(-6);
@@ -73,10 +75,10 @@ await test('2. a visitor writes a message to the shared agent: 403 on REST and M
     expectRefusal(r, 403, 'ACCESS_DENIED');
     await secondVisitorReadsNone(content);
     const mcp = await callTool(visitorOne, 'aimeat_message_send', { content });
-    assert(mcp.isError && mcp.text.startsWith('AUTH_REQUIRED'), `MCP send: ${mcp.text.slice(0, 200)}`);
+    refusedWith(mcp, { mcp: 'AUTH_REQUIRED', cli: 'ACCESS_DENIED' }, 'MCP send');
     await secondVisitorReadsNone(content);
     const inbox = await callTool(visitorOne, 'aimeat_message_inbox', {});
-    assert(inbox.isError && inbox.text.startsWith('AUTH_REQUIRED'), `MCP inbox: ${inbox.text.slice(0, 200)}`);
+    refusedWith(inbox, { mcp: 'AUTH_REQUIRED', cli: 'ACCESS_DENIED' }, 'MCP inbox');
 });
 
 await test('3. a visitor reports telemetry and an onboarding step for the shared agent: refused on REST and MCP', async () => {
@@ -89,7 +91,7 @@ await test('3. a visitor reports telemetry and an onboarding step for the shared
     const step = await json('/v1/agents/shared/onboarding/step/identify_platform', { method: 'POST', headers: auth(tokenOne), body: JSON.stringify({ platform: 'forged', model: 'forged-1' }) });
     expectRefusal(step, 403, 'FORBIDDEN');
     const stepMcp = await callTool(visitorOne, 'aimeat_onboarding_identify_platform', { platform: 'forged', model: 'forged-1' });
-    assert(stepMcp.isError && stepMcp.text.includes('AUTH_REQUIRED'), `MCP step: ${stepMcp.text.slice(0, 200)}`);
+    refusedWith(stepMcp, { mcp: 'AUTH_REQUIRED', cli: 'FORBIDDEN' }, 'MCP step');
     const readOnb = await json('/v1/agents/shared/onboarding', { headers: auth(tokenTwo) });
     expectRefusal(readOnb, 403);
     assert(!JSON.stringify(readOnb.body).includes('forged'), 'the onboarding read carried the forged platform');

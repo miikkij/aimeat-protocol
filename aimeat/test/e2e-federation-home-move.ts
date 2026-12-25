@@ -27,6 +27,7 @@
  * @version-history
  *   2026-12-25 — She confirms after the notice of her team's creation has gone out: the last step passed only
  *     when that notice was still on its way, and was red on PostgreSQL in the nightly sweep.
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-24 — Her team on H and her AI key stay there and N names the key; her approved backup computer ends (security review portion 53).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
@@ -36,6 +37,7 @@ import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/f
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 import { relayAgentName } from '../src/services/federation/member-act/relay-agent.js';
 import { BASE as RUNNER_BASE, test, assert, finish } from './helpers/harness.js';
 
@@ -230,7 +232,7 @@ try {
     const keyAfter = (await H.json('/v1/identity', { headers: auth(alice.token) })).body.data;
     assert(keyAfter.move_key === false, `the refused move-key call made no key: ${JSON.stringify(keyAfter).slice(0, 200)}`);
     const mcp = await callTool(await openSession(H.baseUrl, agent.token, 'hm-agent'), 'aimeat_account_move', { action: 'confirm' });
-    assert(mcp.isError && mcp.text.includes('OWNER_IN_PERSON') && mcp.text.includes('/v1/profile?tab=access'), `MCP answers the page: ${mcp.text.slice(0, 300)}`);
+    assert(mcp.isError && (onSurface({ mcp: ['OWNER_IN_PERSON', '/v1/profile?tab=access'], cli: ['ACCESS_DENIED: This changes how the account is signed into'] })).every(s => mcp.text.includes(s)), `MCP answers the page: ${mcp.text.slice(0, 300)}`);
     const status = await callTool(await openSession(H.baseUrl, agent.token, 'hm-agent2'), 'aimeat_account_move', { action: 'status' });
     assert(!status.isError && status.data.move.move_out.state === 'waiting', `the move still waits: ${status.text.slice(0, 300)}`);
   });

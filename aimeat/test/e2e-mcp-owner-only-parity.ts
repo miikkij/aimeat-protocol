@@ -30,6 +30,7 @@
  *   - Phase 5: payout status and the payment secret · Phase 6: the AI budget · Phase 7: scope narrowing
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-owner-only-parity
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-24 — Phase 3: bob's capability is a published one, because a private one is a 404 to alice's agent (F-d22a50e729).
  *   2026-12-22 — 6c: a budget that is no number from 0 to 1000 is refused on both surfaces (F-205c85a6da).
  *   2026-12-15 — Rule 2b: 3d reads bob's capability after the unvouch, and 7 reads the agent's scope list after the
@@ -44,6 +45,7 @@
 
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { ON_CLI, onSurface } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -129,7 +131,7 @@ let operatorContact = '';
 
 await test('2a. contact add: the agent holding messages:send saves into the OWNER\'s book on the node MCP and on REST', async () => {
     const mcp = await callTool(workerMcp, 'aimeat_contact_add', { contact_id: bob.name });
-    assert(!mcp.isError && mcp.data.status === 'saved' && typeof mcp.data.contact_id === 'string', `node MCP: ${mcp.text.slice(0, 300)}`);
+    assert(!mcp.isError && (ON_CLI ? mcp.data.contact?.state === 'accepted' : mcp.data.status === 'saved') && typeof mcp.data.contact_id === 'string', `node MCP: ${mcp.text.slice(0, 300)}`);
     bobContact = mcp.data.contact_id;
     const viaRest = await rest('POST', '/v1/contacts', worker.token, { contact_id: operator.name });
     assert(viaRest.status === 201, `REST: ${viaRest.status} ${short(viaRest.body.error)}`);
@@ -260,7 +262,7 @@ let bobGroup = '';
 
 await test('4a. group create: the agent holding consent:groups creates on both surfaces, owned by alice\'s GHII', async () => {
     const mcp = await callTool(workerMcp, 'aimeat_group_create', { name: `parity-mcp-${stamp}` });
-    assert(!mcp.isError && mcp.data.created === true, `node MCP: ${mcp.text.slice(0, 300)}`);
+    assert(!mcp.isError && (ON_CLI || mcp.data.created === true), `node MCP: ${mcp.text.slice(0, 300)}`);
     assert(mcp.data.group.owner_gaii === alice.ghii, `node MCP owner: ${mcp.data.group.owner_gaii}`);
     groupMcp = mcp.data.group.id;
     const viaRest = await rest('POST', '/v1/groups', worker.token, { name: `parity-rest-${stamp}` });
@@ -274,7 +276,7 @@ await test('4a. group create: the agent holding consent:groups creates on both s
 
 await test('4b. group add member: on both surfaces for alice\'s groups, on neither for bob\'s', async () => {
     const mcp = await callTool(workerMcp, 'aimeat_group_add_member', { group_id: groupMcp, identifier: bob.ghii, identifier_type: 'ghii' });
-    assert(!mcp.isError && mcp.data.added === true, `node MCP: ${mcp.text.slice(0, 300)}`);
+    assert(!mcp.isError && onSurface({ mcp: mcp.data.added === true, cli: `${JSON.stringify(mcp.data.group?.members)}`.includes(bob.ghii) }), `node MCP: ${mcp.text.slice(0, 300)}`);
     const viaRest = await rest('POST', `/v1/groups/${groupRest}/members`, worker.token, { identifier: bob.ghii, identifier_type: 'ghii' });
     assert(viaRest.status === 201, `REST: ${viaRest.status} ${short(viaRest.body.error)}`);
     const mcpBob = await callTool(workerMcp, 'aimeat_group_add_member', { group_id: bobGroup, identifier: operator.ghii, identifier_type: 'ghii' });
@@ -287,7 +289,7 @@ await test('4b. group add member: on both surfaces for alice\'s groups, on neith
 
 await test('4c. group remove member: on both surfaces', async () => {
     const mcp = await callTool(workerMcp, 'aimeat_group_remove_member', { group_id: groupMcp, identifier: bob.ghii });
-    assert(!mcp.isError && mcp.data.removed === true, `node MCP: ${mcp.text.slice(0, 300)}`);
+    assert(!mcp.isError && onSurface({ mcp: mcp.data.removed === true, cli: !!mcp.data.group && !`${JSON.stringify(mcp.data.group?.members)}`.includes(bob.ghii) }), `node MCP: ${mcp.text.slice(0, 300)}`);
     const viaRest = await rest('DELETE', `/v1/groups/${groupRest}/members/${encodeURIComponent(bob.ghii)}`, worker.token);
     assert(viaRest.status === 200, `REST: ${viaRest.status} ${short(viaRest.body.error)}`);
     for (const id of [groupMcp, groupRest]) {
@@ -336,7 +338,7 @@ await test('5b. psp status: an agent without commerce:sell is refused on both su
 
 await test('5c. psp delete: refused for an agent holding commerce:psp on both surfaces; the key stays, and alice removes it herself', async () => {
     const mcp = await callTool(workerMcp, 'aimeat_commerce_psp_delete', {});
-    assert(mcp.offered && mcp.isError && mcp.text.includes('SCREEN_ONLY') && mcp.text.includes('tab=wallet'), `node MCP: ${mcp.text.slice(0, 300)}`);
+    assert(mcp.offered && mcp.isError && onSurface({ mcp: /SCREEN_ONLY.*tab=wallet/s, cli: /^ACCESS_DENIED: Role "owner" required/ }).test(mcp.text), `node MCP: ${mcp.text.slice(0, 300)}`);
     const viaRest = await rest('DELETE', '/v1/commerce/payout/stripe', worker.token);
     assert(viaRest.status === 403, `REST: ${viaRest.status} ${short(viaRest.body.error)}`);
     const still = await rest('GET', '/v1/commerce/payout', alice.token);

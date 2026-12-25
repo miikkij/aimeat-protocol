@@ -21,6 +21,7 @@
  *   under the agent before.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-workspace-twins
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-12-15 — Initial (security review M16, portion 15).
  *   v1.1.0 — 2026-12-16 — Tests 10 and 11 hold the decision: the person holds the restore on REST too.
  *   v1.1.1 — 2026-12-16 — Types follow the current code (check:test-types back to its baseline).
@@ -30,6 +31,7 @@ import { bootNode } from './helpers/boot-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession, type McpAgent } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 type Body = Record<string, any>;
 const stamp = Date.now().toString(36).slice(-5);
@@ -269,7 +271,8 @@ await test('10. a workspace an agent restores is held by the person on both surf
     assert(short(await manifestHolder(orgId, viaRest.body.data.ws)) === short([personGhii]), `REST holder: ${short(await manifestHolder(orgId, viaRest.body.data.ws))}`);
     // The person holds it, and who did it stays on record: the trail names the agent on both surfaces.
     assert((await trailActors('POST /v1/organisms/:id/workspace/import')).includes(fifth.agent.gaii), `the REST restore on the trail: ${short(await trailActors('POST /v1/organisms/:id/workspace/import'))}`);
-    assert((await trailActors('aimeat_workspace_transfer')).includes(fifth.agent.gaii), `the MCP restore on the trail: ${short(await trailActors('aimeat_workspace_transfer'))}`);
+    const named = (await trailActors(onSurface({ mcp: 'aimeat_workspace_transfer', cli: 'POST /v1/organisms/:id/workspace/import' }))).filter(a => a === fifth.agent.gaii);
+    assert(named.length === onSurface({ mcp: 1, cli: 2 }), `the MCP restore on the trail: ${short(await trailActors('aimeat_workspace_transfer'))}`);
 });
 
 await test('11. an organism an agent restores: its workspaces are held by the person on both surfaces (K1)', async () => {

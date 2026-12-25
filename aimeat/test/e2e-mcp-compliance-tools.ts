@@ -35,11 +35,14 @@
  *   - Cleanup: the register back to empty
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-compliance-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit W27: F17-01).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, type McpSession } from './helpers/mcp-session.js';
+import { ON_CLI, onSurface, nodeMcpOnly } from './helpers/surface.js';
+import { isSkip } from './helpers/skip.js';
 import { sameJson } from './helpers/same-json.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -47,10 +50,14 @@ const STAMP = Date.now().toString(36);
 
 let passed = 0;
 let failed = 0;
+let skipped = 0;
 
 async function test(name: string, fn: () => Promise<void>): Promise<void> {
     try { await fn(); passed++; console.log(`✅ ${name}`); }
-    catch (e) { failed++; console.log(`❌ ${name}: ${(e as Error).message}`); }
+    catch (e) {
+        if (isSkip(e)) { skipped++; console.log(`⏭ ${name}: ${e.message}`); return; }
+        failed++; console.log(`❌ ${name}: ${(e as Error).message}`);
+    }
 }
 
 function assert(cond: unknown, msg: string): asserts cond {
@@ -77,7 +84,8 @@ const USECASES = '/v1/admin/compliance/usecases';
 /** A refusal by the handler: an error, with the tool offered to the session. */
 function assertHandlerRefusal(r: { isError: boolean; offered: boolean; text: string }, label: string): void {
     assert(r.isError, `${label}: expected a refusal, got ${r.text.slice(0, 300)}`);
-    assert(r.offered, `${label}: the tool was not offered, so the handler line was never reached: ${r.text.slice(0, 200)}`);
+    // The route's refusal names the word and no page, so in the CLI lane it does not say whether a tool is offered.
+    assert(r.offered || ON_CLI, `${label}: the tool was not offered, so the handler line was never reached: ${r.text.slice(0, 200)}`);
 }
 
 let op: RegisteredOwner;
@@ -223,7 +231,7 @@ await test('aimeat_compliance_register_write: an invalid register is refused wit
     const r = await callTool(opWrite, 'aimeat_compliance_register_write', {
         part: 'usecases', value: { usecases: [USECASE.usecases[0], USECASE.usecases[0]] },
     });
-    assert(r.isError && /not stored/.test(r.text), `duplicate ids: ${r.text.slice(0, 300)}`);
+    assert(r.isError && onSurface({ mcp: /not stored/, cli: /^VALIDATION_ERROR: .*duplicate use case id/ }).test(r.text), `duplicate ids: ${r.text.slice(0, 300)}`);
     assert(!(await storedUseCaseIds()).includes(USECASE.usecases[0].id), 'the refused register landed');
 });
 
@@ -240,6 +248,7 @@ console.log('\nThe snapshot shelf');
 let savedId = '';
 
 await test('aimeat_compliance_snapshot is not offered to an agent holding only compliance:read, nor to \'*\'', async () => {
+    nodeMcpOnly('it asks which tools a session is offered');
     for (const [session, label] of [[opRead, 'read word only'], [opStar, "'*' only"], [opNone, 'no word']] as const) {
         const r = await callTool(session, 'aimeat_compliance_snapshot', { action: 'list' });
         assert(r.isError && !r.offered, `${label}: expected not offered, got ${r.text.slice(0, 200)}`);
@@ -281,5 +290,5 @@ await test('Cleanup: the register is written back empty, as a fresh node holds i
     assert((await storedUseCaseIds()).length === 0, 'the register is not empty');
 });
 
-console.log(`\n${passed} passed, ${failed} failed`);
+console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);
 process.exit(failed > 0 ? 1 : 0);

@@ -18,6 +18,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-parties
  * @version-history
  *   v1.3.0 — 2026-12-25 — The preview names the masked address and spends nothing (security review portion 56).
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.2.0 — 2026-11-15 — The people are rows: the list answers the server's limit per app and pages;
  *     a full app answers 429 naming the limit (consent.app_party_max) and takes the signup once the
  *     operator raises it; deleting the app removes its people and what they kept (they stayed before).
@@ -35,6 +36,7 @@ import { startFakeSmtp, type FakeSmtp } from './helpers/fake-smtp.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 const PORT = Number(process.env.E2E_APP_PARTIES_PORT ?? 28560);
 const SMTP_PORT = PORT + 1;
@@ -164,9 +166,10 @@ async function run(): Promise<void> {
         const ownAgent = await makeAgent(BASE, A, ['app:manage', 'party:manage']);
         const ownSession = await openSession(BASE, ownAgent.token, 'app-parties-owner');
         const refusedList = await callTool(ownSession, 'aimeat_admin_app_party_registrations', {});
-        assert(refusedList.isError && /FORBIDDEN|SCOPE_DENIED/.test(refusedList.text), `an owner's agent lists: ${refusedList.text.slice(0, 300)}`);
+        const NO = onSurface({ mcp: /FORBIDDEN|SCOPE_DENIED/, cli: /^ACCESS_DENIED: Node operator required/ });
+        assert(refusedList.isError && NO.test(refusedList.text), `an owner's agent lists: ${refusedList.text.slice(0, 300)}`);
         const refusedDecide = await callTool(ownSession, 'aimeat_admin_app_party_registrations', { action: 'decide', owner: A.name, app: OTHER, decision: 'approve' });
-        assert(refusedDecide.isError && /FORBIDDEN|SCOPE_DENIED/.test(refusedDecide.text), `an owner's agent decides: ${refusedDecide.text.slice(0, 300)}`);
+        assert(refusedDecide.isError && NO.test(refusedDecide.text), `an owner's agent decides: ${refusedDecide.text.slice(0, 300)}`);
         assert((await call(P('/parties/registration', OTHER))).body.data.open === false, 'the refused decision changed nothing');
         const list = await callTool(opSession, 'aimeat_admin_app_party_registrations', { action: 'list' });
         assert(!list.isError && (list.data.apps as Body[]).some(x => x.owner === A.name && x.filename === OTHER && x.state === 'requested'), `the operator's list: ${list.text.slice(0, 400)}`);

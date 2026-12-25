@@ -13,11 +13,13 @@
  *        words sees none of this owner's projects and gets NOT_FOUND for one.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=calibrator-mcp
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.1 — 2026-11-19 — On the shared harness (test/helpers/harness.ts); every test as it was.
  *   v1.0.0 — 2026-11-19 — Initial (feature audit 2026-11-19, 4.4 item 5).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, type McpAgent, type McpSession } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 import { BASE, assert, finish, json as request, test } from './helpers/harness.js';
 
@@ -109,7 +111,7 @@ await test('2a. With memory:read-as-owner only, the agent reads but a change is 
   const r = await callTool(t, 'aimeat_calibrator', { action: 'get', project_id: projectId });
   assert(!r.isError && r.data.project.projectId === projectId, `read: ${r.text.slice(0, 200)}`);
   const w = await callTool(t, 'aimeat_calibrator', { action: 'create', name: 'not allowed' });
-  assert(w.isError && /^SCOPE_DENIED: /.test(w.text) && w.text.includes(WRITE), `write: ${w.text.slice(0, 300)}`);
+  assert(w.isError && onSurface({ mcp: /^SCOPE_DENIED: /, cli: /^ACCESS_DENIED: Requires role / }).test(w.text) && w.text.includes(WRITE), `write: ${w.text.slice(0, 300)}`);
   const rest = await json('/v1/calibrator', { method: 'POST', token: reader.token, body: JSON.stringify({ name: 'not allowed' }) });
   assert(rest.status === 403, `REST create: ${rest.status} ${short(rest.body?.error)}`);
   const list = await json('/v1/calibrator', { token: owner.token });

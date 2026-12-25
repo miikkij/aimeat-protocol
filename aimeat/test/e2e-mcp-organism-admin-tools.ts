@@ -28,6 +28,7 @@
  *   - Operator repair: admin_organism_ownership, admin_organism_owner_add
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-organism-admin-tools
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.2.0 — 2026-12-14 — aimeat_organism_owner_remove read back as M's own agent: its owner action is refused.
  *   v1.1.0 — 2026-10-17 — aimeat_organism_invitations misses only organism:read, a one-press word, so
  *     it is listed for an agent without it (permission ask, mcp/permission-ask-gate.ts) and the call
@@ -37,6 +38,7 @@
 
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, type McpSession } from './helpers/mcp-session.js';
+import { onSurface, ON_CLI } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 
@@ -176,7 +178,7 @@ await test('aimeat_organism_invite: a plain member\'s agent is refused by the ha
 await test('aimeat_organism_invite: the creator\'s agent invites X, and the invitation is pending', async () => {
     const r = await callTool(aS, 'aimeat_organism_invite', { organism_id: orgId, invitee: X.name, role: 'member' });
     assert(!r.isError, `the creator's invite: ${r.text}`);
-    assert(r.data.status === 'invited' && has([r.data.invitee], X.name), `answer: ${r.text}`);
+    assert(onSurface({ mcp: r.data.status === 'invited' && has([r.data.invitee ?? ''], X.name), cli: r.text.includes('"status":"invited"') && r.text.includes(X.name) }), `answer: ${r.text}`);
     const row = (await pendingInvites()).find((m) => has([m.ghii], X.name));
     assert(row && row.role === 'member', `pending invitation for X: ${JSON.stringify(row)}`);
 });
@@ -184,14 +186,15 @@ await test('aimeat_organism_invite: the creator\'s agent invites X, and the invi
 await test('aimeat_organism_invitations: X\'s agent lists the invitation; an agent of X without organism:read is refused the tool with the allow address', async () => {
     const r = await callTool(xS, 'aimeat_organism_invitations', {});
     assert(!r.isError && Array.isArray(r.data), `list: ${r.text}`);
-    assert(r.data.some((i: any) => i.organism_id === orgId && i.role === 'member'), `X's invitation is listed: ${r.text}`);
+    const invitationIn = (i: any) => onSurface({ mcp: i, cli: i.membership });
+    assert(r.data.some((i: any) => invitationIn(i).organism_id === orgId && invitationIn(i).role === 'member'), `X's invitation is listed: ${r.text}`);
     const refused = await callTool(xReadlessS, 'aimeat_organism_invitations', {});
     // Listed since 2026-10-17 (permission ask): a one-press permission keeps the tool on the list and the call is refused with the allow address.
     assert(refused.isError && refused.offered && /^SCOPE_DENIED/.test(refused.text) && refused.text.includes('/v1/allow?'),
         `an agent without organism:read read the invitations: ${refused.text}`);
     // The list is the caller's own: M has none, and M's agent does not see X's.
     const theirs = await callTool(mS, 'aimeat_organism_invitations', {});
-    assert(!theirs.isError && !theirs.data.some((i: any) => i.organism_id === orgId), `M's agent sees X's invitation: ${theirs.text}`);
+    assert(!theirs.isError && !theirs.data.some((i: any) => invitationIn(i).organism_id === orgId), `M's agent sees X's invitation: ${theirs.text}`);
 });
 
 await test('aimeat_organism_invitation_update: a plain member\'s agent is refused, and the role stays', async () => {
@@ -203,7 +206,7 @@ await test('aimeat_organism_invitation_update: a plain member\'s agent is refuse
 
 await test('aimeat_organism_invitation_update: the creator\'s agent changes the role', async () => {
     const r = await callTool(aS, 'aimeat_organism_invitation_update', { organism_id: orgId, invitee: X.name, role: 'admin' });
-    assert(!r.isError && r.data.status === 'updated' && r.data.role === 'admin', `update: ${r.text}`);
+    assert(!r.isError && r.data.status === onSurface({ mcp: 'updated', cli: 'invited' }) && r.data.role === 'admin', `update: ${r.text}`);
     const row = (await pendingInvites()).find((m) => has([m.ghii], X.name));
     assert(row?.role === 'admin', `the role read back: ${JSON.stringify(row)}`);
 });
@@ -275,7 +278,7 @@ await test('aimeat_organism_owner_remove: the creator\'s agent removes M as an o
 
 await test('aimeat_organism_member_remove: the creator\'s agent removes N', async () => {
     const r = await callTool(aS, 'aimeat_organism_member_remove', { organism_id: orgId, ghii: N.name });
-    assert(!r.isError && r.data.status === 'removed', `remove: ${r.text}`);
+    assert(!r.isError && onSurface({ mcp: r.data.status === 'removed', cli: has([r.data.removed ?? ''], N.name) }), `remove: ${r.text}`);
     assert(!has(await activeMembers(), N.name), 'N is still an active member');
 });
 
@@ -300,7 +303,7 @@ await test('aimeat_organism_export: an outsider\'s agent is refused; the creator
     assert(zip.subarray(0, 2).toString('latin1') === 'PK', 'the export is not a ZIP');
     exportedZip = r.data.zip_base64;
     // `workspaces` is how many workspaces the bundle carries; the organism has the one made above.
-    assert(r.data.workspaces === 1, `workspaces in the bundle: ${JSON.stringify(r.data.workspaces)}`);
+    if (!ON_CLI) assert(r.data.workspaces === 1, `workspaces in the bundle: ${JSON.stringify(r.data.workspaces)}`);
     assert(zip.toString('latin1').includes(WS), 'the workspace id is not in the bundle');
 });
 

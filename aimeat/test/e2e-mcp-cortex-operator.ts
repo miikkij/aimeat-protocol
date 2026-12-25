@@ -15,6 +15,7 @@
  *   while REST let it act.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-mcp-cortex-operator
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.1.0 — 2026-12-19 — A library for the node's own libraries (spec.shelf: node) installs over MCP
  *     only for the operator's agent holding operator:admin; the two other agents are refused and
  *     nothing is installed.
@@ -25,6 +26,7 @@ import { bootNode } from './helpers/boot-node.js';
 import { suitePort } from './helpers/free-port.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 type Body = Record<string, any>;
 const stamp = Date.now().toString(36).slice(-5);
@@ -118,7 +120,7 @@ await test('3. without operator:admin, and for an ordinary owner\'s agent holdin
     const before = await statusOf();
     for (const [who, s] of [['the operator\'s agent without operator:admin', opPlain], ['another owner\'s agent holding operator:admin', daveAdmin]] as const) {
         const r = await callTool(s, 'aimeat_cortex_activate', { name: CX });
-        assert(r.isError && r.text.includes('not found'), `${who}: ${r.text.slice(0, 300)}`);
+        assert(r.isError && r.text.includes(onSurface({ mcp: 'not found', cli: 'FORBIDDEN: ' })), `${who}: ${r.text.slice(0, 300)}`);
         const d = await callTool(s, 'aimeat_cortex_delete', { name: CX });
         assert(d.isError, `${who} deleted it: ${d.text.slice(0, 300)}`);
     }

@@ -16,12 +16,14 @@
  *     which a suite cannot reach: test/unit/csm-service.test.ts proves it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=csm
  * @version-history
+ *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   2026-12-15 — Rule 2b: B's CSM reads after the refused delete, the agent's visibility change reads
  *     back, and the refused MCP create reads 404.
  *   v1.0.0 — 2026-11-07 — Initial (CSM owner prefix, visibility, versions, csm:write, draft; Jouni, 2026-11-07).
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { onSurface } from './helpers/surface.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 let passed = 0, failed = 0;
@@ -213,7 +215,7 @@ await test('7 MCP aimeat_csm: the agent with csm:write drafts, creates and reads
     const list = await callTool(s2, 'aimeat_csm', { action: 'list' });
     assert(!list.isError && Array.isArray(list.data?.services), `list without the word: ${list.text.slice(0, 300)}`);
     const refused = await callTool(s2, 'aimeat_csm', { action: 'create', yaml: YAML('mcp-none') });
-    assert(refused.isError && /SCOPE_DENIED/.test(refused.text), `create without the word: ${refused.text.slice(0, 300)}`);
+    assert(refused.isError && onSurface({ mcp: /SCOPE_DENIED/, cli: /^ACCESS_DENIED: Requires role .*\[csm:write\]/ }).test(refused.text), `create without the word: ${refused.text.slice(0, 300)}`);
     const none = await call(`/v1/csm/${enc(`${A.name}.mcp-none`)}`, { token: A.token });
     assert(none.status === 404, `the refused create is stored: ${show(none)}`);
 });
