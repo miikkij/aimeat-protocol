@@ -13,6 +13,7 @@
  *   invite V made for it) 28692; D (settings naming V with another key) 28693; F (V's right key and the
  *   invite C already used) 28694; E (no settings) 28695.
  * @version-history
+ *   v1.2.1 — 2026-12-25 — U5b waits for the ticket's message, not only for its conversation.
  *   v1.2.0 — 2026-12-23 — U5b a support message sent while the support server is away waits and arrives (security review portion 46).
  *   v1.1.0 — 2026-12-11 — U11 a node named as its own support node, U12 Support switched off.
  *   v1.0.0 — 2026-12-11 — Initial (wish-myyty-paikka-k-ynnistyy-tukiyhteys-valmiina-ja-yl-palkissa-o).
@@ -257,13 +258,13 @@ await test('U5b. V is away: a support message waits, the answer says so on REST 
     await cycle();
     assert((await peersOf(C)).find(p => p.node_id === V.nodeId)?.status === 'active', 'V answers again');
     for (const id of [rest.body.data.conversation_id, chat.conversation_id]) {
+        // V stores the conversation first and its message after it, so the wait ends at the message.
         let onV: any;
-        for (let i = 0; i < 40 && !onV; i++) {
-            const convo = await V.json(`/v1/messages/conversations/${id}`, { headers: auth(V.ownerToken) });
-            onV = convo.body.data?.conversation?.alias === 'support@operators' ? convo.body.data : undefined;
-            if (!onV) await wait(250);
+        for (let i = 0; i < 40 && !onV?.messages?.length; i++) {
+            if (i) await wait(250);
+            onV = (await V.json(`/v1/messages/conversations/${id}`, { headers: auth(V.ownerToken) })).body.data;
         }
-        assert(!!onV && onV.messages?.length === 1, `V's operators have the ticket ${id}, once: ${JSON.stringify(onV ?? null).slice(0, 400)}`);
+        assert(onV?.conversation?.alias === 'support@operators' && onV.messages?.length === 1,`V's operators have the ticket ${id}, once: ${JSON.stringify(onV ?? null).slice(0, 400)}`);
     }
     const next = await sendSupport(C, C.ownerToken, 'Later', 'All good now.');
     assert(next.status === 201 && next.body.data.delivery_note === undefined, `with V up the answer is as before: ${JSON.stringify(next.body.data)}`);
