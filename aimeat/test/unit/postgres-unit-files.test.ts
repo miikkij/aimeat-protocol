@@ -10,18 +10,34 @@
  *   half of fifteen other files ran nowhere (QA audit P4-02, F7c-02, F24-01). This test failed on
  *   that tree on both counts: the workflow named one file, and thirteen files ignored the flag.
  * @version-history
+ *   2026-12-25 — The files are also found by a walk of this test's own, over every folder vitest runs.
+ *     The list and this test shared one reading, and neither saw the eight files in ai-functions/.
  *   2026-12-21 — The files run in a unit-postgres job of their own with a Postgres service, once per
  *     push, no longer in a step of guards-postgres shard 1.
  *   2026-10-16 — Initial (QA audit P4-02, F7c-02, F24-01).
  */
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { globSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { honoursRequireFlag, postgresUnitFiles } from '../../scripts/lib/postgres-unit-files.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 const AIMEAT = resolve(fileURLToPath(new URL('.', import.meta.url)), '..', '..');
+
+/**
+ * The same files by a second reading that shares no code with the list: vitest's own patterns, taken
+ * from vitest.config.ts, and any way to spell the variable's read.
+ */
+function readersOfDatabaseUrl(): string[] {
+    const patterns = /AIMEAT_UNIT_FILES[\s\S]*?: \[([^\]]+)\];/.exec(readFileSync(join(AIMEAT, 'vitest.config.ts'), 'utf8'))?.[1];
+    const globs = [...(patterns ?? '').matchAll(/'([^']+)'/g)].map(m => m[1]!);
+    if (!globs.includes('test/unit/**/*.test.ts')) throw new Error(`vitest.config.ts no longer names its test files the way this test reads them: ${patterns}`);
+    return globSync(globs, { cwd: AIMEAT })
+        .filter(f => /process\.env\s*(?:\.\s*DATABASE_URL\b|\[\s*['"`]DATABASE_URL)|\{[^{}]*\bDATABASE_URL\b[^{}]*\}\s*=\s*process\.env/.test(readFileSync(join(AIMEAT, f), 'utf8')))
+        .map(f => f.replace(/\\/g, '/'))
+        .sort();
+}
 
 describe('unit files with a PostgreSQL half', () => {
     const files = postgresUnitFiles(AIMEAT);
@@ -30,6 +46,11 @@ describe('unit files with a PostgreSQL half', () => {
         expect(files).toContain('test/unit/storage-conformance.test.ts');
         expect(files).toContain('test/unit/postgres-connection-loss.test.ts');
         expect(files.length).toBeGreaterThanOrEqual(16);
+    });
+
+    it('are every test file that reads the variable, in every folder vitest runs', () => {
+        expect(files).toContain('test/unit/ai-functions/trace-erasure.test.ts');
+        expect(files).toEqual(readersOfDatabaseUrl());
     });
 
     it.each(postgresUnitFiles(AIMEAT))('%s refuses a missing URL when the run asks for PostgreSQL', file => {

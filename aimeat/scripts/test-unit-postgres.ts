@@ -14,6 +14,7 @@
  *   cd aimeat && node --env-file=.env.test.postgres-kysely --import tsx scripts/test-unit-postgres.ts [file …]
  *   cd aimeat && DATABASE_URL=postgresql://… pnpm test:unit:postgres
  * @version-history
+ *   2026-12-25 — A run with no file is refused.
  *   2026-12-23 — Four files at a time, each on its own database; one at a time on one database before.
  *     Files named on the command line run alone.
  *   2026-10-16 — Initial (QA audit P4-02, F7c-02, F24-01).
@@ -31,6 +32,10 @@ if (!url) {
 
 const named = process.argv.slice(2);
 const files = named.length ? named : postgresUnitFiles(process.cwd());
+if (!files.length) {
+    console.error('✖ test-unit-postgres: no unit file with a PostgreSQL half was found, so nothing would be tested.');
+    process.exit(1);
+}
 console.log(`test-unit-postgres: ${files.length} unit file(s) with a PostgreSQL half, ${PG_UNIT_WORKERS} at a time`);
 const r = spawnSync(process.execPath, [join('node_modules', 'vitest', 'vitest.mjs'), 'run', `--maxWorkers=${PG_UNIT_WORKERS}`], {
     stdio: 'inherit',
