@@ -16,6 +16,8 @@
  *   import { digPath, pathError } from './json-path.js';
  *   digPath({ prices: [{ price: 4.2 }] }, 'prices[0].price');   // 4.2
  * @version-history
+ *   v0.8.2 — 2026-12-25 — shapeFor() shows a very late position with a few places and a line that names
+ *     it, instead of building every place before it (security review portion 57).
  *   v0.6.0 — 2026-09-06 — Initial (the living document, stage 5: hooks).
  */
 
@@ -85,6 +87,9 @@ export function pathError(path) {
       + 'positions in brackets, such as "prices[1].price"';
 }
 
+/** The longest row a sample is written out for. Past it nobody counts the places on a screen. */
+const SAMPLE_ROW = 100;
+
 /**
  * The answer shape a path DESCRIBES, built around one sample value: the object a server would have
  * to send for this node to find its number. The inward dialog shows it, so the person setting the
@@ -100,7 +105,9 @@ export function shapeFor(path, sample) {
     const part = parts[i];
     if (/^\d+$/.test(part)) {
       const row = [];
-      for (let k = 0; k < Number(part); k++) row.push(null);
+      const before = Number(part);
+      if (before > SAMPLE_ROW) row.push(null, '… [' + part + ']');
+      else for (let k = 0; k < before; k++) row.push(null);
       row.push(built);
       built = row;
       continue;

@@ -36,6 +36,8 @@
  *   import { openOutward } from './dialog-outward.js';
  *   openOutward({ id, node, doc, graph, hooks, langs, onSave });
  * @version-history
+ *   v0.8.2 — 2026-12-25 — The other recipients of the same machine are listed, and each opens in its own
+ *     dialog (security review portion 57).
  *   v0.7.1 -- 2026-11-08 -- The vault is read only when the sign-in can list it (vaultNames), as in
  *     the inward dialog (secaudit2026nov08b round 15c).
  *   v0.7.0 — 2026-09-06 — The agent target is a pick over the owner's own agents, and the URL
@@ -113,6 +115,30 @@ export function openOutward(spec) {
           el('h3', { class: 'ak-living__dialog-heading', text: words('outward.states') }),
           strip,
         ]));
+      }
+
+      // EVERYBODY THE CHANGE GOES TO, not only the one this dialog edits. A trigger with no block has
+      // no gear of its own, so without this list it could be neither seen nor switched off here.
+      if (shape.others.length) {
+        const more = group(host, words('outward.others'));
+        const list = el('ul', { class: 'ak-living__dialog-others' });
+        for (const one of shape.others) {
+          const to = (one.kind === 'agent' ? words('outward.kind.agent') : words('outward.kind.url')) + ': ' + (one.to || '–');
+          list.appendChild(el('li', {}, [
+            el('span', { text: to + (one.enabled ? '' : ' (' + words('outward.off') + ')') + ' ' }),
+            el('button', {
+              type: 'button', class: 'ak-btn ak-btn--outline', text: words('outward.others.open'), 'aria-label': words('outward.others.open') + ', ' + to,
+              on: {
+                click() {
+                  handle.close('close');
+                  const nodes = ((spec.doc || {}).model || {}).nodes || {};
+                  openOutward(Object.assign({}, spec, { id: one.id, node: nodes[one.id] || {} }));
+                },
+              },
+            }),
+          ]));
+        }
+        more.body.appendChild(list);
       }
 
       const who = group(host, words('outward.kind'));

@@ -19,6 +19,7 @@
  *   import { say, fill } from './hooks-words.js';
  *   say('inward.title', ['fi']);   // 'Arvon lähde'
  * @version-history
+ *   v0.8.2 — 2026-12-25 — The other recipients of one machine, in three languages.
  *   v0.8.7 -- 2026-12-23 -- Spanish, English for a language the table does not carry (the first
  *     language in the table, Finnish, answered before), and the approved vocabulary.
  *   v0.8.6 -- 2026-11-15 -- inward.lead ends "You choose which one." (fi "Sinä valitset, mitä niistä käytät."), not a road.
@@ -90,6 +91,9 @@ export const WORDS = {
     'outward.watching': 'Seurattava tilakone',
     'outward.payload': 'Lähtevä viesti',
     'outward.testSend': 'Kokeile lähetystä',
+    'outward.others': 'Muut vastaanottajat',
+    'outward.others.open': 'Muokkaa',
+    'outward.off': 'pois käytöstä',
     'headers': 'Otsakkeet',
     'headers.lead': 'Otsakkeet lähtevät kutsun mukana. Avainta ei kirjoiteta tähän: nimeä salaisuus arvossa, niin palvelin panee arvon paikalleen kutsun lähtiessä.',
     'headers.add': 'Lisää otsake',
@@ -168,6 +172,9 @@ export const WORDS = {
     'outward.watching': 'State machine watched',
     'outward.payload': 'Outgoing message',
     'outward.testSend': 'Test send',
+    'outward.others': 'Other recipients',
+    'outward.others.open': 'Edit',
+    'outward.off': 'off',
     'headers': 'Headers',
     'headers.lead': 'The headers go with the call. A key is not typed here: name a secret in the value, and the server puts the value in when the call is sent.',
     'headers.add': 'Add a header',
@@ -246,6 +253,9 @@ export const WORDS = {
     'outward.watching': 'Máquina de estados observada',
     'outward.payload': 'Mensaje saliente',
     'outward.testSend': 'Probar el envío',
+    'outward.others': 'Otros destinatarios',
+    'outward.others.open': 'Editar',
+    'outward.off': 'desactivado',
     'headers': 'Encabezados',
     'headers.lead': 'Los encabezados van con la llamada. Aquí no se escribe ninguna clave: nombra un secreto en el valor, y el servidor pone su contenido cuando se envía la llamada.',
     'headers.add': 'Agregar un encabezado',

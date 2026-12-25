@@ -8,6 +8,8 @@
  * @usage import { el, append } from '../_core/dom.js';
  *   el('div', { class: 'ak-card', vars: { '--ak-fill': '42%' }, on: { click: fn } }, ['text']);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — Own keys only: a name that other code left on Object.prototype never becomes an
+ *     attribute or a listener (security review portion 57).
  *   v1.0.0 — 2026-10-05 — Moved here from atelier/dom.js and game/dom.js, unchanged
  *     (secaudit 2026-10, M7).
  */
@@ -26,12 +28,12 @@ const SPECIAL = { text: 1, on: 1, vars: 1, children: 1 };
 export function el(tag, attrs, kids) {
   const node = document.createElement(tag);
   if (attrs) {
-    for (const k in attrs) {
+    for (const k of Object.keys(attrs)) {
       const v = attrs[k];
       if (v == null || v === false) continue;
       if (k === 'text') { node.textContent = String(v); continue; }
-      if (k === 'on') { for (const type in v) node.addEventListener(type, v[type]); continue; }
-      if (k === 'vars') { for (const name in v) node.style.setProperty(name, String(v[name])); continue; }
+      if (k === 'on') { for (const type of Object.keys(v)) node.addEventListener(type, v[type]); continue; }
+      if (k === 'vars') { for (const name of Object.keys(v)) node.style.setProperty(name, String(v[name])); continue; }
       if (SPECIAL[k]) continue;
       node.setAttribute(k, v === true ? '' : String(v));
     }

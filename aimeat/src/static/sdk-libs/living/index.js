@@ -52,6 +52,10 @@
  *   doc.set('t', 31);
  *   doc.setLanguage('en');   // …or just let the login pill do it
  * @version-history
+ *   v0.8.2 — 2026-12-25 — SECURITY REVIEW PORTION 57. A binding writes inside its own block only; one
+ *     formula and one sample have an end; a move that a machine refused is not shown as made; the gear
+ *     of a machine names every recipient; an `after` in the initial state waits its time; and when
+ *     another account signs in, or the account signs out, the readings of the last one leave the page.
  *   v0.8.1 — 2026-09-19 — A decide node says what personal data the node took out of the text before
  *     it left (`removed`, and a line on its row). The screen keeps the message as written, so the
  *     first person to test it on aimeat.io saw nothing happen and thought the removal had failed.
@@ -158,6 +162,7 @@ import { createDecisions } from './decide-run.js';
 import { openInward } from './dialog-inward.js';
 import { openOutward } from './dialog-outward.js';
 import { relabelGears } from './gear.js';
+import { followAccount } from './account.js';
 import {
   nodeLanguageRefusals, machineLanguageRefusals, templateLanguageRefusals, propLanguageRefusals,
 } from './validate-lang.js';
@@ -165,7 +170,7 @@ import {
   TEXT_KEYS, hasLangMap, localizeLayout, localizeProps, onLanguageChange, preference,
 } from './i18n.js';
 
-const VERSION = '0.8.1';
+const VERSION = '0.8.2';
 
 /** The node types whose rendering this library does itself, when the node names a block. */
 const DRAWN = ['control', 'formula', 'text', 'machine', 'value', 'source', 'trigger', 'decide'];
@@ -606,13 +611,16 @@ export function mount(target, doc, opts) {
 
   // ── Live sources: read the keys once, then follow the platform's own change event. ──
   const sourceIds = graph.ids.filter(function (id) { return (nodes[id] || {}).type === 'source' && nodes[id].key; });
+  /** Counts up when the account changes: a key read for the last account is not written for the next. */
+  let reading = 0;
   function readSources() {
     if (!sourceIds.length || destroyed) return Promise.resolve();
     const type = typeOf('source');
+    const asked = reading;
     return Promise.all(sourceIds.map(function (id) {
       return type.read(nodes[id]).then(function (v) { return { id: id, v: v }; });
     })).then(function (got) {
-      if (destroyed) return;
+      if (destroyed || asked !== reading) return;
       const changed = [];
       for (const one of got) {
         if (one.v === undefined) continue;
@@ -623,6 +631,16 @@ export function mount(target, doc, opts) {
   }
   const onLive = function () { readSources(); };
   if (options.live !== false && sourceIds.length) window.addEventListener('aimeat-live-update', onLive);
+
+  const stopAccount = followAccount({
+    doc: doc, graph: graph, announce: announce,
+    forget() { reading += 1; live.forget(); judge.forget(); deliveries.forget(); },
+    read() {
+      if (options.live === false || destroyed) return;
+      readSources();
+      live.start();
+    },
+  });
 
   // MOUNTING IS NOT A CHANGE, so nothing is delivered for it: the crossings are merely remembered
   // as they stand, and the first message goes out when the document actually moves. A page opened
@@ -725,6 +743,7 @@ export function mount(target, doc, opts) {
       destroyed = true;
       if (timer) clearTimeout(timer);
       stopLang();
+      stopAccount();
       deliveries.destroy();
       judge.destroy();
       live.destroy();

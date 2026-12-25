@@ -24,6 +24,8 @@
  *   import { inwardShape } from './hooks-shapes.js';
  *   const shape = inwardShape({ id, node, doc, graph, langs, base });
  * @version-history
+ *   v0.8.2 — 2026-12-25 — The outward shape names the other triggers on the same machine, so a person sees
+ *     every recipient of a change (security review portion 57).
  *   v0.7.7 -- 2026-11-09 -- The program road's settings link carries `&sample=`, the message the
  *     value's current reading makes (at most 1000 characters of JSON), so the Incoming webhooks page's
  *     ready commands carry the document's real value (secaudit2026nov08b round 15d; v0.7.5 and v0.7.6
@@ -340,6 +342,18 @@ export function outwardShape(ctx) {
     ? { kind: 'agent', agent: String(target.agent || '') }
     : { kind: 'url', url: String(target.url || ''), method: String(target.method || 'POST') };
 
+  /** Everybody else this machine tells: a change goes to all of them, not only to the one edited here. */
+  const others = [];
+  for (const id of Object.keys(nodes)) {
+    const node = nodes[id] || {};
+    if (id === triggerId || String(node.type) !== 'trigger' || watchOf(node).node !== watching) continue;
+    const to = node.target || {};
+    const agent = String(to.kind || 'url') === 'agent';
+    others.push({
+      id: id, kind: agent ? 'agent' : 'url', to: String((agent ? to.agent : to.url) || ''), enabled: node.enabled !== false,
+    });
+  }
+
   const draft = written || {
     type: 'trigger', on: watching, enabled: true, target: shaped, include: 'all',
   };
@@ -351,6 +365,7 @@ export function outwardShape(ctx) {
     /** The id a new trigger would be written under, so the dialog can say it before saving. */
     newId: String(watching) + 'Tells',
     watching: watching,
+    others: others,
     label: String(textOf(draft.label, wanted) || textOf(machine.label, wanted) || watching),
     states: statesOf(machine),
     enabled: draft.enabled !== false,

@@ -25,6 +25,8 @@
  *   const deliveries = createDeliveries({ doc, graph, hooks, langs, onDelivery });
  *   await deliveries.after(graph.set('pv', 5));
  * @version-history
+ *   v0.8.2 — 2026-12-25 — forget(): the log ends and the crossings are read again when another account is
+ *     on the page (security review portion 57).
  *   v0.6.0 — 2026-09-06 — Initial (the living document, stage 5: hooks).
  */
 import { parse } from './formula-parse.js';
@@ -235,6 +237,9 @@ export function createDeliveries(spec) {
         });
       }
     },
+
+    /** Another account is on the page: the log was the last one's, and the crossings stand where they stand now. */
+    forget() { log.length = 0; this.prime(); },
 
     /** The deliveries this mount has made, oldest first. */
     list() { return log.slice(); },

@@ -21,6 +21,8 @@
  *   const live = createUrlSources({ doc, graph, hooks, langs, onChanged });
  *   live.start();
  * @version-history
+ *   v0.8.2 — 2026-12-25 — forget(): an answer asked for the account before is not written (security review
+ *     portion 57).
  *   v0.6.0 — 2026-09-06 — Initial (the living document, stage 5: hooks).
  */
 import { EVERY_FLOOR } from './nodes/source.js';
@@ -71,6 +73,9 @@ export function createUrlSources(spec) {
     return Math.max(EVERY_FLOOR, n);
   }
 
+  /** Counts up when the account changes, so a reading knows whose it was. */
+  let round = 0;
+
   function report(out) {
     // The WHOLE result travels, not just the ids: a reading that arrives can cross a threshold and
     // move a machine, and a caller handed only the changed list would have no transition to deliver.
@@ -86,13 +91,14 @@ export function createUrlSources(spec) {
     if (destroyed) return;
     const node = ((doc.model || {}).nodes || {})[String(id)];
     if (!node || !node.url) return;
+    const asked = round;
     const answer = await hooks.read({
       url: String(node.url), path: node.path, raw: node.raw ? true : undefined,
       // The headers the record carries, secret names and all. What a `{{secret:NAME}}` stands for
       // is resolved on the node as the call leaves it; this browser never holds the value.
       headers: node.headers,
     });
-    if (destroyed) return;
+    if (destroyed || asked !== round) return;
     if (answer.refusal) {
       // A guest is told what to do, not told that something failed: nothing was tried.
       const words = String(answer.refusal.code) === 'SIGNED_OUT'
@@ -142,6 +148,9 @@ export function createUrlSources(spec) {
       arm();
       return Promise.all(first);
     },
+
+    /** Another account is on the page: an answer still on its way is not written. */
+    forget() { round += 1; },
 
     /** Stop asking, without forgetting anything. */
     stop() { running = false; clearTimers(); },

@@ -35,6 +35,7 @@
  *   const g = createGraph(doc, { langs: () => ['fi', 'en'] });
  *   g.set('t', 31);   // { changed: ['t', 'f', 'note', 'state'] }
  * @version-history
+ *   v0.8.2 — 2026-12-25 — A machine's initial state is entered now, so its `after` waits its time.
  *   v0.6.0 — 2026-09-06 — Every public operation answers with `transitions` beside `changed`: which
  *     machine moved, from where, to where, on which event. A trigger fires on a TRANSITION and not
  *     on a recompute, and without this the caller had to watch the machines itself and keep a
@@ -264,7 +265,7 @@ export function createGraph(doc, opts) {
       if ((nodes[id] || {}).type !== 'machine') continue;
       const m = state.machines.get(id);
       if (!m || typeof m.start !== 'function') continue;
-      for (const a of m.start().assigns) {
+      for (const a of m.start(Date.now()).assigns) {
         const v = a.tree ? evaluateAssign(a.tree) : undefined;
         if (put(a.id, v) && seed.indexOf(a.id) < 0) seed.push(a.id);
       }

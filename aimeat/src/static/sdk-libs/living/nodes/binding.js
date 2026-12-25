@@ -29,12 +29,17 @@
  *   unboundBlocks(surface, blockIds)
  * @usage  import { binding } from './binding.js';
  * @version-history
+ *   v0.8.2 — 2026-12-25 — A prop path stays inside the block: a segment that names an object's prototype
+ *     is refused by prepare() and never written by setPath() (security review portion 57).
  *   v0.2.0 — 2026-09-05 — The hand-kept BOUND_COMPONENTS list is gone. Which components read a
  *     bound record is the kit's answer, asked of the mounted mosaic through its blocks()
  *     accessor, so a newer kit with more of them needs no edit here and this library can never
  *     be wrong about the kit's own vocabulary.
  *   v0.1.0 — 2026-09-05 — Initial (the living document, stage 1).
  */
+
+/** The names that lead out of a plain object, into what every other object on the page shares. */
+const SHARED = ['__proto__', 'prototype', 'constructor'];
 
 export const binding = {
   id: 'binding',
@@ -47,6 +52,8 @@ export const binding = {
     if (!node.prop) errors.push('a binding with no prop to write');
     if (!node.from) errors.push('a binding with no node to read');
     ctx.compiled.path = String(node.prop || '').split('.').filter(Boolean);
+    const shared = ctx.compiled.path.find(function (step) { return SHARED.indexOf(step) >= 0; });
+    if (shared) errors.push('a prop path with "' + shared + '", which is not a prop of a block');
     return errors;
   },
 
@@ -81,15 +88,17 @@ export function unboundBlocks(surface, blockIds) {
 }
 
 /**
- * Write one value at a dotted path inside a plain object, making the boxes on the way.
+ * Write one value at a dotted path inside a plain object, making the boxes on the way. The path comes
+ * out of the record, so it only ever steps into the object's own fields.
  * @param {object} into @param {string[]} path @param {any} v
  */
 export function setPath(into, path, v) {
-  if (!path.length) return;
+  if (!path.length || path.some(function (step) { return SHARED.indexOf(step) >= 0; })) return;
   let at = into;
   for (let i = 0; i < path.length - 1; i++) {
     const key = path[i];
-    if (at[key] == null || typeof at[key] !== 'object') at[key] = /^\d+$/.test(path[i + 1]) ? [] : {};
+    const own = Object.prototype.hasOwnProperty.call(at, key) ? at[key] : null;
+    if (own == null || typeof own !== 'object') at[key] = /^\d+$/.test(path[i + 1]) ? [] : {};
     at = at[key];
   }
   at[path[path.length - 1]] = v;

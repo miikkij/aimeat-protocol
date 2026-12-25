@@ -36,6 +36,8 @@
  *   judge.prime();
  *   judge.after(graph.set('message', text));
  * @version-history
+ *   v0.8.2 — 2026-12-25 — A person's choice that the machine refuses is recorded and shown as "stayed", as
+ *     the model's is; forget() drops what was asked for the account before (security review portion 57).
  *   v0.8.1 — 2026-12-23 — A review the node refuses is said in the console (security review portion 42).
  *   v0.8.0 — 2026-09-19 — Initial (living 0.8.0).
  */
@@ -253,19 +255,8 @@ export function createDecisions(spec) {
    */
   function settle(id, result, event, outcome) {
     const node = nodes[id] || {};
-    results.set(id, result);
-    let out = graph.set(id, result);
-    if (event) {
-      const moved = graph.send(event);
-      if (!moved.transitions || !moved.transitions.length) {
-        // A guard refused the move. The machine had the last word; the node says so.
-        const kept = Object.assign({}, result, { status: 'stayed', event: '' });
-        results.set(id, kept);
-        out = merge(out, graph.set(id, kept));
-        outcome = 'stayed';
-      }
-      out = merge(out, moved);
-    }
+    const landed = land(id, result, event);
+    if (event && !landed.moved) outcome = 'stayed';
     remember({
       node: id, at: new Date(now()).toISOString(), outcome: outcome, by: 'model',
       decision: result.decision || '', event: event || '', pending: result.pending || '',
@@ -273,7 +264,26 @@ export function createDecisions(spec) {
       offered: result.offered || [], reason: result.reason || '',
       answers: summary(result.answers),
     });
-    return report(id, out);
+    return report(id, landed.out);
+  }
+
+  /**
+   * One result written into its node and its event sent, for the model's answer and a person's alike.
+   * `moved` is what the MACHINE did: a guard that refuses the move has the last word, and the node
+   * then says that the state stayed.
+   */
+  function land(id, result, event) {
+    results.set(id, result);
+    let out = graph.set(id, result);
+    if (!event) return { out: out, moved: false };
+    const sent = graph.send(event);
+    const moved = !!(sent.transitions && sent.transitions.length);
+    if (!moved) {
+      const kept = Object.assign({}, result, { status: 'stayed', event: '' });
+      results.set(id, kept);
+      out = merge(out, graph.set(id, kept));
+    }
+    return { out: merge(out, sent), moved: moved };
   }
 
   /** The answers as a log reads them: the value and the confidence, no probability tables. */
@@ -303,9 +313,7 @@ export function createDecisions(spec) {
     const m = machineOf(node);
     const sendable = !!(m && pick && m.accepted.indexOf(pick) >= 0);
     const next = Object.assign({}, results.get(id) || {}, { status: sendable ? 'moved' : 'stayed', pending: '', event: sendable ? pick : '', by: 'person' });
-    results.set(id, next);
-    let out = graph.set(id, next);
-    if (sendable) out = merge(out, graph.send(pick));
+    const landed = land(id, next, sendable ? pick : null);
     const lib = api();
     const decision = String(s.decision || '');
     if (decision && lib && typeof lib.review === 'function') {
@@ -318,12 +326,12 @@ export function createDecisions(spec) {
         });
     }
     remember({
-      node: id, at: new Date(now()).toISOString(), outcome: sendable ? 'moved' : 'stayed', by: 'person',
-      decision: decision, event: sendable ? pick : '', pending: pending,
+      node: id, at: new Date(now()).toISOString(), outcome: landed.moved ? 'moved' : 'stayed', by: 'person',
+      decision: decision, event: landed.moved ? pick : '', pending: pending,
       gates: String(node.gates || ''), thresholds: Object.assign({}, node.thresholds || {}),
       offered: [], reason: '', answers: {},
     });
-    return report(id, out);
+    return report(id, landed.out);
   }
 
   return {
@@ -347,6 +355,23 @@ export function createDecisions(spec) {
 
     ask: ask,
     resolve: resolve,
+
+    /**
+     * Another account is on the page: a question that waits or is under way is dropped, and so is the
+     * log. Nothing is asked for it; the next change of the text asks as usual.
+     */
+    forget() {
+      for (const [, h] of waiting) timers.clear(h);
+      waiting.clear();
+      for (const id of ids) {
+        seq.set(id, (seq.get(id) || 0) + 1);
+        last.set(id, keyOf(stateOf(nodes[id])));
+        if (!results.has(id) && String(graph.valueOf(id) || '') !== 'asking') continue;
+        results.delete(id);
+        graph.set(id, { status: '' });
+      }
+      log.length = 0;
+    },
 
     /** The last fifty decisions this mount made or a person made, oldest first. */
     list() { return log.slice(); },

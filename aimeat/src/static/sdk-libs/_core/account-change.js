@@ -8,9 +8,13 @@
  *
  *   aimeat-auth loads first by contract; when it is not on the page yet, the subscription is tried
  *   once more when the document has been parsed.
- * @structure onAccountChange(fn) → stop()
+ *   A library that keeps something of the PERSON (what they read, what they said, a refusal they gave)
+ *   uses onPersonChange: it calls only when the full name differs, so a renewed session of the same
+ *   person ends nothing. A sign-out is a change to ''.
+ * @structure onAccountChange(fn) → stop() · accountNow() · onPersonChange(fn) → stop()
  * @usage import { onAccountChange } from '../_core/account-change.js'; onAccountChange(clearCaches);
  * @version-history
+ *   v1.2.0 — 2026-12-25 — accountNow() and onPersonChange() (security review portion 57).
  *   v1.1.0 — 2026-12-24 — onAccountChange() returns a function that stops the calls.
  *   v1.0.0 — 2026-11-21 — Initial.
  */
@@ -45,4 +49,27 @@ export function onAccountChange(fn) {
     document.addEventListener('DOMContentLoaded', function () { subscribe(); }, { once: true });
   }
   return stop;
+}
+
+/** The full name of the signed-in account with its server, '' for a guest. A bare name is not a person. */
+export function accountNow() {
+  const auth = typeof window !== 'undefined' && window.AIMEAT && window.AIMEAT.auth;
+  const session = auth && typeof auth.getSession === 'function' ? auth.getSession() : null;
+  return session ? String(session.ghii || '') : '';
+}
+
+/**
+ * Run a function when another person, or nobody, is signed in on the page.
+ * @param {(next: string, left: string) => void} fn  the full names now and before, '' for a guest
+ * @returns {() => void} stop: no call after it
+ */
+export function onPersonChange(fn) {
+  let who = accountNow();
+  return onAccountChange(function () {
+    const next = accountNow();
+    if (next === who) return;
+    const left = who;
+    who = next;
+    fn(next, left);
+  });
 }

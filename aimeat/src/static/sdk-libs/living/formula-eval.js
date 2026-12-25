@@ -38,6 +38,9 @@
  *   import { evaluate } from './formula-eval.js';
  *   evaluate(parse('t * 9/5 + 32'), { get: (id) => ({ n: 22, u: celsius }) });   // 71.6
  * @version-history
+ *   v0.8.2 — 2026-12-25 — One evaluation has an end: MAX_STEPS steps and a joined text of MAX_TEXT
+ *     characters, answered in words above it. Rows inside rows stopped the reader's page
+ *     (security review portion 57).
  *   v0.5.0 — 2026-09-06 — ROWS. Every arithmetic, comparison and one-argument function broadcasts
  *     over a list; range · map · fold · scan · cumsum · index · at · where build one and read it
  *     back; the trigonometry and log10 join; `pi` is a head so the printer can set it as π. min
@@ -49,6 +52,43 @@
 import { parseUnit, unitLabel, sameDim, convert, mulUnits, divUnits, powUnit, isAffine, isPlain, toBase } from './units.js';
 import { BOUND } from './formula-parse.js';
 import { isList, broadcast, rangeOf, indexAt, readAt, cumsumOf, childScope } from './formula-arrays.js';
+
+/**
+ * How much one evaluation may do. A full row of 20 000 with a body of a hundred operations is two
+ * million steps, so a real document stays well under it; a row inside a row inside a row does not.
+ */
+export const MAX_STEPS = 5000000;
+/** The longest text one evaluation joins together, in characters. */
+export const MAX_TEXT = 1000000;
+
+/** The steps the evaluation now running has taken. evaluate() starts it from nothing. */
+let steps = 0;
+
+/** Count work before it is done: a refusal when it is more than one evaluation may do, else null. */
+function spend(n) {
+  steps += n;
+  return steps > MAX_STEPS
+    ? { error: 'This formula takes more than ' + MAX_STEPS + ' steps to work out, which is more than a document may use.' }
+    : null;
+}
+
+/** A value as text, stopped as soon as it is longer than one evaluation may join. */
+function boundedText(v) {
+  if (!Array.isArray(v)) return asText(v);
+  let out = '';
+  for (let i = 0; i < v.length && out.length <= MAX_TEXT; i++) out += (i ? ', ' : '') + boundedText(v[i]);
+  return out;
+}
+
+/** Texts joined into one, or the refusal when the result is too long. */
+function joined(parts) {
+  let out = '';
+  for (const one of parts) {
+    out += boundedText(one);
+    if (out.length > MAX_TEXT) return { error: 'This formula joins a text longer than ' + MAX_TEXT + ' characters.' };
+  }
+  return out;
+}
 
 /** The unit percent() puts on its answer. Read once: the table never changes at run time. */
 const PERCENT = /** @type {any} */ (parseUnit('%'));
@@ -294,6 +334,12 @@ function blendValues(a, b, f) {
  * @returns {any}
  */
 export function evaluate(tree, scope) {
+  steps = 0;
+  return work(tree, scope);
+}
+
+/** One part of a tree, inside the evaluation that is running. */
+function work(tree, scope) {
   if (tree == null) return { error: 'an empty formula' };
   if (typeof tree === 'number' || typeof tree === 'boolean') return tree;
   if (typeof tree === 'string') {
@@ -307,34 +353,38 @@ export function evaluate(tree, scope) {
     return { error: 'something in the formula I cannot work out' };
   }
   const head = tree[0];
-  const arg = (i) => evaluate(tree[i], scope);
+  const over = spend(1);
+  if (over) return over;
+  const arg = (i) => work(tree[i], scope);
 
   // THE BODY OF A MAP, FOLD OR SCAN IS NOT AN ARGUMENT, it is an expression run once per element,
   // so it must not be worked out before the element exists. The bound names are formula-parse's
   // own list, which is the same list symbolsOf() takes out of the dependency edges — one place,
   // so the engine and the graph can never disagree about what `x` means.
   if (head === 'Map' || head === 'Fold' || head === 'Scan') {
-    const row = evaluate(tree[1], scope);
+    const row = work(tree[1], scope);
     if (isError(row)) return row;
     if (!isList(row)) {
       return { error: head.toLowerCase() + '() walks a list, and was given ' + describeValue(row) + '.' };
     }
     const body = tree[head === 'Map' ? 2 : 3];
     const names = BOUND[head];
+    const long = spend(row.length);
+    if (long) return long;
     if (head === 'Map') {
       const out = [];
       for (let k = 0; k < row.length; k++) {
-        const got = evaluate(body, childScope(scope, names, [row[k], k]));
+        const got = work(body, childScope(scope, names, [row[k], k]));
         if (isError(got)) return { error: got.error + ' That is at position ' + k + ' of the list.' };
         out.push(got);
       }
       return out;
     }
-    let acc = evaluate(tree[2], scope);
+    let acc = work(tree[2], scope);
     if (isError(acc)) return acc;
     const trail = [acc];
     for (let k = 0; k < row.length; k++) {
-      acc = evaluate(body, childScope(scope, names, [acc, row[k], k]));
+      acc = work(body, childScope(scope, names, [acc, row[k], k]));
       if (isError(acc)) return { error: acc.error + ' That is at position ' + k + ' of the list.' };
       trail.push(acc);
     }
@@ -364,6 +414,7 @@ export function evaluate(tree, scope) {
   for (let i = 1; i < tree.length; i++) {
     const v = arg(i);
     if (isError(v)) return v;
+    if (isList(v)) { const long = spend(v.length); if (long) return long; }
     args.push(v);
   }
 
@@ -377,7 +428,8 @@ export function evaluate(tree, scope) {
         if (isError(q)) return q;
         plain.push(q.n);
       }
-      return rangeOf(plain);
+      const row = rangeOf(plain);
+      return (isList(row) ? spend(row.length) : null) || row;
     }
     case 'Index': {
       if (!isList(args[0])) return { error: 'index() reads a list, and was given ' + describeValue(args[0]) + '.' };
@@ -488,8 +540,8 @@ function applyScalar(head, args) {
     case 'LessEqual': return compareLike(a, b, (d) => d <= 0, 'LessEqual');
     case 'Greater': return compareLike(a, b, (d) => d > 0, 'Greater');
     case 'GreaterEqual': return compareLike(a, b, (d) => d >= 0, 'GreaterEqual');
-    case 'Concat': return asText(a) + asText(b);
-    case 'Text': return asText(a);
+    case 'Concat': return joined([a, b]);
+    case 'Text': return joined([a]);
     case 'Number': { const q = num(a, 'number()'); return isError(q) ? q : q.n; }
     case 'Abs': { const q = num(a, 'abs'); return isError(q) ? q : tidy({ n: Math.abs(q.n), u: q.u }); }
     case 'Sqrt': {

@@ -43,6 +43,8 @@
  *   m.start();              // { changed: false, path: 'fine', assigns: [] }
  *   m.send('HOT', scope);   // { changed: true, path: 'hot', assigns: [] }
  * @version-history
+ *   v0.8.2 — 2026-12-25 — start(now) starts the clock of the initial state. Its `after` counted from 1970,
+ *     so it fired as soon as the document opened (security review portion 57).
  *   v0.6.0 — 2026-09-06 — send() and tick() say `from` as well as `path`. A trigger's message is
  *     "from charging to exporting", and without the departing state on the result the caller had
  *     to keep its own copy of where the machine had been — a second store of the machine's state,
@@ -232,14 +234,16 @@ export function createMachine(def, opts) {
      *
      * No exit action is ever produced here: nothing has been left. It answers once; a second
      * call hands back nothing, and reset() puts it back on the line.
+     * @param {number} [now]  the clock `after` counts from; 0 when nobody gives one
      * @returns {{ changed: boolean, path: string, assigns: Array<{ id: string, tree: any }> }}
      */
-    start() {
+    start(now) {
       if (started || errors.length || !active.length) {
         started = true;
         return { changed: false, path: active.join('.'), assigns: [] };
       }
       started = true;
+      if (now != null) { enteredAt = new Map(); markEntered(active, now); }
       const out = [];
       for (let i = 1; i <= active.length; i++) {
         for (const a of assignsFor('entry', active.slice(0, i).join('.'))) out.push(a);
