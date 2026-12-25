@@ -37,6 +37,8 @@
  *   personRiskKey · workspaceRiskKey · RECORD_LIMIT_BYTES
  * @usage await putRiskMarks(deps, subject, marks, { mimeType: 'text/plain', size: 120 });
  * @version-history
+ *   v1.3.1 — 2026-12-25 — A board post's entry stays as long as the post, also when the notice got more
+ *     time after the entry was stored (renewBoardEnds; security review portion 59).
  *   v1.3.0 — 2026-12-23 — An entry of a workspace's document per holder and key, and not per key: one
  *     member's record ended, took over or hid what was decided on another's (risk-holder.ts; security
  *     review portion 41).
@@ -322,9 +324,29 @@ export async function putRiskMarks(
     await bindOld(deps.storage, items, keysOf(id));
     if (!marks && !(id in items)) return false;
     if (marks) items[id] = marks; else delete items[id];
+    await renewBoardEnds(deps.storage, items);
     fitRiskItems(items);
     return true;
   });
+}
+
+/**
+ * Give an ended entry the end its board post has now. A notice may get more time after its marks were
+ * stored, and its replies with it, so fitRiskItems would remove what was decided on a post that is still
+ * there. Asked where ended entries are removed, so an entry stored while the notice got its time counts too.
+ */
+async function renewBoardEnds(storage: Storage, items: Record<string, RiskMarks>): Promise<void> {
+  const now = new Date().toISOString();
+  for (const [id, m] of Object.entries(items)) {
+    if (!id.startsWith('board:') || !m.expiresAt || m.expiresAt >= now) continue;
+    // `board:<board>:<post>` (subjectIdOf): an organism's board has a colon in its id, a post has none.
+    const cut = id.lastIndexOf(':');
+    const post = await storage.getPost(id.slice('board:'.length, cut), id.slice(cut + 1));
+    if (!post) continue;
+    const renewed = { ...m };
+    if (post.ttlExpiresAt) renewed.expiresAt = post.ttlExpiresAt; else delete renewed.expiresAt;
+    items[id] = renewed;
+  }
 }
 
 /**
