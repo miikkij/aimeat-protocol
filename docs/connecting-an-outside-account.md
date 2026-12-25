@@ -7,6 +7,8 @@
   calendar events), bring-your-own application, the Google alias path, and Microsoft's three
   differences.
 @version-history
+  2026-12-25 — A post that waits: who answers it, where, and what the node sends by itself (security
+    review, decisions of portions 53 and 54).
   2026-12-25 — An outcome nobody confirmed, the callback address of one server, what the switch stops,
     and what one permission given to an app covers (security review portion 54).
   2026-12-11 — Calendar writing (google-calendar-write, microsoft-calendar-write), the Microsoft
@@ -103,7 +105,13 @@ so an address given to somebody else cannot put their account under the starter.
 identity, so only that agent can use the account. The owner in person lists every account their
 agents connected with `GET /v1/connections/agents` (Settings & Controls > Access and security, "Accounts your agents connected")
 and takes one away with `DELETE /v1/connections/agents/{id}`; an agent, an app and another owner are
-refused. Deleting an agent deletes its connections and its own app registrations with it.
+refused. Deleting an agent deletes its connections and its own app registrations with it, and so does
+removing an outside app or erasing the account. The node then asks each provider to end the access, as a
+disconnect does: at most five requests at once, five seconds for each and fifteen in all, after the
+deletion is done, so a provider that does not answer neither stops nor delays it. The answer lists what
+was not ended in `provider_access_left`, with the reason (`no_answer`, `not_possible`, or `still_used`
+when another connection of the same person uses the account there), and the owner gets a notice that
+names the accounts to remove in the service's own settings.
 
 PKCE throughout, with the `state` nonce held server-side rather than round-tripped. The provider
 redirects to `GET /v1/connections/callback`, the node exchanges the code, seals the credential with
@@ -120,7 +128,9 @@ the code. A server where the node registered its application earlier keeps the p
 
 `DELETE /v1/connections/:id` revokes at the provider where the provider supports it, and deletes the
 credential either way, together with what the account's owner allowed apps to publish through it. It
-works also while the operator has outbound connections switched off.
+works also while the operator has outbound connections switched off. The lists (`GET /v1/connections`,
+`GET /v1/connections/agents` and `aimeat_connection_list`) answer then too, with
+`connections_enabled: false`, so the person sees what is stored and can disconnect it.
 
 **A connection belongs to the exact principal that made it.** An account the owner connected in
 their own browser does not appear to their agent, and one member of a team cannot send through
@@ -387,7 +397,8 @@ calendar writing connection.
 
 `aimeat_connection_history` lists what the owner published through their connections, calendar
 events included. The status `unconfirmed` means the post was sent and the provider did not confirm it,
-or a thread stopped half way: it may be public, it counts against the limits, and
+a thread stopped half way, or the node stopped while it was sending (an entry still `in_flight` an hour
+after it began becomes `unconfirmed`): it may be public, it counts against the limits, and
 `POST /v1/connections/publish` sends it again only with `retry_unconfirmed: true`.
 
 **What one permission given to an app covers.** `POST /v1/connections/{id}/delegations` lets an app
@@ -395,6 +406,23 @@ publish on a shared account with one action, and one publish is one post. A thre
 takes an action of its own, `publish-thread` or `publish-article`, given beside `publish-post`. The
 limit per publisher counts a person together with all their agents, and a provider's daily allowance
 (YouTube's) is one number for the node's application on every path.
+
+**A post that waits.** A permission given with `moderation: hold` keeps every post (`held`) until the
+account's owner answers it. The owner gets a notification, the home lists it under what waits, and the
+Access page (Settings & Controls, "Your accounts in other services") shows the whole post: who made it
+and through which app, the account, the text, the parameters and the file. `Publish` sends it and
+`Refuse` ends it (`refused`), and the one who made it is told either way. The same list and answer are
+`GET /v1/connections/waiting`, `POST /v1/connections/waiting/{id}` and `aimeat_connection_waiting`,
+for the owner in person and for an agent of theirs with `connections:write`; the agent that made a post
+does not answer it, and an app does not answer at all. The answer names the post it was given for (its
+`fingerprint`), so a post that changed after it was read answers 409 `POST_CHANGED` with the post as it
+is now. The rights, the permission and the daily limits are those of the moment it is sent. A post whose
+account, permission or maker is gone is closed and never sent.
+
+A post that waits for the provider's daily allowance (`queued`) is sent by the job
+`core:publish-waiting`, which runs every ten minutes, when there is room again. It is in the same list,
+and the owner can still refuse it. A post that began to wait before the node kept waiting posts has no
+text to show or send: refuse it, or let its maker publish it again.
 
 `aimeat_connection_replies` reads, from the provider at that moment, the replies to one published
 post (`POST /v1/connections/attempts/{id}/replies`); the node stores none of them. It needs

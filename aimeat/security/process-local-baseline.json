@@ -1423,6 +1423,10 @@
       "count": 1,
       "reason": "DEBT"
     },
+    "src/services/owner-export/ecosystem-app-data.ts :: set :: NODE_NOTES": {
+      "count": 1,
+      "reason": "A constant list of one key, the node's own note of a removed app, that no code writes to; every process has the same one (2026-12-25)."
+    },
     "src/services/owner-export/runner.ts :: map :: running": {
       "count": 1,
       "reason": "The data export this process writes now; the queue runs in the one process holding the lease owner-export, and a cancel from another process reaches it through the stored job record."

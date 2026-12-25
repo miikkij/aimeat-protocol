@@ -176,8 +176,9 @@ refusal does not tell whether an account is an operator. Saving `off` is refused
 **Lockout.** With `on`, `AIMEAT_PASSWORD_LOCKOUT_ATTEMPTS` (5) wrong passwords lock the account for
 `AIMEAT_PASSWORD_LOCKOUT_MINUTES` (15), and `AIMEAT_TOTP_MAX_FAILED` (5) wrong codes lock it for
 `AIMEAT_TOTP_LOCKOUT_SECONDS` (300); the answer is 429 `PASSWORD_LOCKED` or `TOTP_LOCKED`. With `off`,
-guessing is limited per network address by a growing delay and the sign-in rate limit, not per
-account.
+password guessing is limited per network address by a growing delay and the sign-in rate limit, not per
+account. After twenty wrong codes in a row the next code waits `AIMEAT_TOTP_LOCKOUT_SECONDS`, also with
+`off`: a code is asked for only after the right password or another first step.
 
 **What these settings do not turn off.** The sign-in link sent by email has no node-wide switch: an
 account whose holder confirmed an email address on the node can sign in with it while the node sends

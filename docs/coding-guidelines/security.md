@@ -65,7 +65,7 @@ Library: `otpauth`. Each setting is read in `src/config/types-account-security.t
 | `AIMEAT_TOTP_PERIOD` | How long one code is valid, in seconds | `totpPeriod` |
 | `AIMEAT_TOTP_WINDOW` | How many periods before and after the current one are still accepted | `totpWindow` |
 | `AIMEAT_TOTP_BACKUP_CODE_COUNT` | How many single-use backup codes a person gets | `totpBackupCodeCount` |
-| `AIMEAT_TOTP_MAX_FAILED` | With `AIMEAT_SIGN_IN_LOCKOUT=on`, how many wrong codes pause the account's sign-in (`429 TOTP_LOCKED`, `src/services/password-check.ts`) | `totpMaxFailedAttempts` |
+| `AIMEAT_TOTP_MAX_FAILED` | With `AIMEAT_SIGN_IN_LOCKOUT=on`, how many wrong codes pause the account's sign-in (`429 TOTP_LOCKED`, `src/services/password-check.ts`). With it off, twenty wrong codes in a row make the next one wait, then this many each time | `totpMaxFailedAttempts` |
 | `AIMEAT_TOTP_LOCKOUT_SECONDS` | How long that pause lasts, in seconds | `totpLockoutSeconds` |
 | `AIMEAT_TOTP_ENCRYPTION_KEY` | The older name of the at-rest key; see below | `totpSecretEncryptionKey` |
 
@@ -168,7 +168,7 @@ base-uri 'self'
 
 Exceptions, each set in its own handler:
 
-- `/app-silent.html` drops `X-Frame-Options` and sets `frame-ancestors` to the app, portfolio and company host families, so an app origin can frame it for sign-in.
+- `/app-silent.html` drops `X-Frame-Options` and sets `frame-ancestors` to the app, portfolio and company host families, so an app origin can frame it for sign-in. Its sign-out (`?mode=logout`) ends the node session only when the embedding app shows a live token of the same person (`src/services/app/sign-out-proof.ts`); opened on its own it asks the person to confirm.
 - Published apps get their own CSP from the routes under `src/routes/apps/`.
 
 **Pitfall:** the node's own pages load scripts only from the node. A library they need is vendored under `public/lib/` (with its licence, skill `aimeat-library-authoring`), never loaded from a CDN: until 2026-11-04 the policy also allowed cdnjs.cloudflare.com and cdn.jsdelivr.net, which no page used, and jsDelivr serves any npm or GitHub content, so one injected tag could have loaded a stranger's script past the nonce. Fonts are self-hosted under `/lib/fonts`, so the policy allows no font CDN.

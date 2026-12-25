@@ -187,6 +187,7 @@
     "0182_work_across_index.sql": "efa4cff7d89e51d0f288b84fcb747796e2b510365a981877a23e53864d54e34e",
     "0183_work_task_requester.sql": "1e3bfeebd29e5123f60031784f328c6de1a16e23630139bfcda37bf175a49216",
     "0184_outbound_subscribe_again.sql": "1d235bdb11f272add17c8143d1c2aeec94f67e410b38fda65491a6f0cb91e7f3",
-    "0185_push_subscription_session.sql": "5fb0f6394cf1127a7b609a3edce493fc9a1f960301f802d80c939a0f629db556"
+    "0185_push_subscription_session.sql": "5fb0f6394cf1127a7b609a3edce493fc9a1f960301f802d80c939a0f629db556",
+    "0186_publish_attempt_post.sql": "4fb69b32857912447bb30932354382eaa0db8cceffcaf67d37e99b02a3712664"
   }
 }
