@@ -751,13 +751,13 @@
       "note": "The bump, the release gate and the nightly start it walks through, and the three tag workflows whose triggers, gates and outputs it describes."
     },
     "project:aimeat-library-authoring": {
-      "reviewedOn": "2026-12-22",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/scripts/build-sdk-libs.ts",
         ".githooks/pre-commit",
         "aimeat/src/services/builder/extension-prompt.ts"
       ],
-      "digest": "sha256:6a8ae3982ed691d50011bbf0"
+      "digest": "sha256:1f834b776b3e27c632b5e42e"
     },
     "project:aimeat-organism-records": {
       "reviewedOn": "2026-12-24",
@@ -1059,7 +1059,7 @@
     },
     "project:aimeat-library-authoring": {
       "aimeat/scripts/build-sdk-libs.ts": "abf70204f71bf553",
-      ".githooks/pre-commit": "60ffdf31d52edf96",
+      ".githooks/pre-commit": "c6b7d3eed5b17ff5",
       "aimeat/src/services/builder/extension-prompt.ts": "b347b17e3b22edd8"
     },
     "project:aimeat-organism-records": {
