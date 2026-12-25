@@ -1528,7 +1528,7 @@
   color: var(--ak-binder-tab-ink);
   font-weight: 600;
   border-radius: var(--ak-radius) 0 0 var(--ak-radius);
-  transition: margin-left var(--ak-motion) var(--ak-ease), background var(--ak-motion) var(--ak-ease);
+  transition: margin-left var(--ak-motion) var(--ak-ease), width var(--ak-motion) var(--ak-ease), background var(--ak-motion) var(--ak-ease);
 }
 [data-ak-look='mappi'] .ak-sidenav__item:nth-of-type(5n+2) { background: var(--ak-binder-tab-2); }
 [data-ak-look='mappi'] .ak-sidenav__item:nth-of-type(5n+3) { background: var(--ak-binder-tab-3); }

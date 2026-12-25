@@ -16,6 +16,7 @@
  *   entrance are the kit's one-shot JavaScript, and they stand down under reduced motion.
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.3.3 — 2026-12-25 — The side column never shows a horizontal scrollbar while an item slides.
  *   v0.3.2 — 2026-11-02 — The side column scrolls on its own when it is taller than the window (a
  *     phone on its side: the column stood pinned and its last pages could not be reached), and the
  *     side navigation in the phone's Menu sheet.
@@ -94,6 +95,9 @@
      (a phone on its side, 400px high): it scrolls on its own, and only then. */
   max-height: 100%;
   overflow-y: auto;
+  /* Never sideways: a look that slides its items is wider than the column for some frames, and
+     `auto` then shows a horizontal scrollbar under the menu at every change of page. */
+  overflow-x: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
 }

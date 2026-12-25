@@ -14,6 +14,7 @@
  * @usage
  *   import { OFFICE_STRUCTURES } from './atelier-structures-office.js';
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A binder tab grows and slides together, so it never passes the column.
  *   v1.0.0 — 2026-11-04 — Initial: binder, highlighter, command-room, annual-report, company-bar.
  */
 import type { AtelierStructure } from './atelier-structure-shape.js';
@@ -66,7 +67,7 @@ ${sel} .ak-sidenav__item {
   color: var(--ak-binder-tab-ink);
   font-weight: 600;
   border-radius: var(--ak-radius) 0 0 var(--ak-radius);
-  transition: margin-left var(--ak-motion) var(--ak-ease), background var(--ak-motion) var(--ak-ease);
+  transition: margin-left var(--ak-motion) var(--ak-ease), width var(--ak-motion) var(--ak-ease), background var(--ak-motion) var(--ak-ease);
 }
 ${sel} .ak-sidenav__item:nth-of-type(5n+2) { background: var(--ak-binder-tab-2); }
 ${sel} .ak-sidenav__item:nth-of-type(5n+3) { background: var(--ak-binder-tab-3); }

@@ -7,6 +7,7 @@
  *   binder's own colours and the highlighter's marker carry readable words, the served faces hold,
  *   and one brand colour becomes a kit whose every word is readable, the awkward colours included.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The side menu never shows a horizontal scrollbar while a tab slides.
  *   v1.0.0 — 2026-11-04 — Initial.
  */
 import { readFileSync } from 'node:fs';
@@ -24,6 +25,16 @@ import { lookStage } from '../../src/services/design-book/preview-stages.js';
 import { emitLooksCss } from '../../tools/build-atelier-looks.js';
 
 const FIVE = ['mappi', 'korostus', 'komento', 'vuosikertomus', 'konserni'];
+
+describe('the side menu while the pointer moves down it', () => {
+  it('the column has no horizontal scrollbar, and a binder tab grows with its slide', () => {
+    const column = readFileSync(new URL('../../public/lib/aimeat-atelier/workbench.css', import.meta.url), 'utf8');
+    expect(/\n\.ak-app__side \{[^}]*overflow-x: hidden;/.test(column)).toBe(true);
+    const looks = readFileSync(new URL('../../public/lib/aimeat-atelier/looks.css', import.meta.url), 'utf8');
+    const tab = /\[data-ak-look='mappi'\] \.ak-sidenav__item \{([^}]*)\}/.exec(looks)?.[1] ?? '';
+    expect(tab).toMatch(/transition: margin-left [^;]*\bwidth var\(--ak-motion\)/);
+  });
+});
 
 describe('the five looks', () => {
   const onDisk = readFileSync(new URL('../../public/lib/aimeat-atelier/looks.css', import.meta.url), 'utf8');
