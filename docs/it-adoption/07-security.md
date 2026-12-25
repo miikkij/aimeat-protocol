@@ -1,6 +1,6 @@
 # 07 Security
 
-> Checked against AIMEAT node 4.9.0 (commit 13381b57c) on 2026-12-25. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit d793b8af2) on 2026-12-25. Maintained with the code: see the README for how.
 
 This page is for the security officer and the architect who must approve AIMEAT. It says how the node separates principals, which settings are safe as shipped and which are not, how sign-in, input, CORS, secrets and dependencies are handled, how to report a vulnerability, and what security work has been done. The live state of one node is on its admin Security page; this page says what to look for there. Threats and their residual risk are in [08 Threat model](08-threat-model.md); the production checklist is in [09 Hardening guide](09-hardening-guide.md).
 
@@ -168,6 +168,8 @@ Logs mask credential fields at any depth and replace key-shaped text in every st
 | Dependency review: fails a pull request that adds a vulnerable or GPL/AGPL dependency | `.github/workflows/dependency-review.yml` | every pull request |
 | OpenSSF Scorecard | `.github/workflows/scorecard.yml` | weekly |
 | Guard E2E tier: cross-owner, scope, SSRF, path traversal, revocation, money and upload refusals on both backends | `.github/workflows/ci.yml` | every push |
+| Every E2E suite, on PostgreSQL | `.github/workflows/e2e-main.yml` | every three hours when main has changed |
+| Every E2E suite on both backends, the upgrade from the previous release, and the package and image start | `.github/workflows/e2e-full.yml` | every night, and before a release |
 
 GitHub Actions in these workflows are pinned by commit hash (`.github/workflows/vulnerability-scan.yml`). The licence is MIT (`LICENSE`); a GPL or AGPL dependency needs the maintainer's approval ([Dependency management](../coding-guidelines/dependency-management.md)).
 
