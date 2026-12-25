@@ -8,6 +8,8 @@
  * @usage
  *   import { coreTools } from './tool-call-defs-core.js';
  * @version-history
+ *   2026-12-25 -- aimeat_admin_agents: action "anchor" posts to /v1/admin/owners/:name/connector-anchor and
+ *     "move_to_key" to /v1/admin/owners/:name/agents/migrate (security review, item E2.5).
  *   2026-12-24 -- aimeat_admin_owner_disable: actions profile and clear_profile, over /v1/admin/ghii/:ghii/profile
  *     (security review, item 45.1). The operator's tools on one account: tool-call-defs-admin-accounts.ts.
  *   2026-12-23 -- aimeat_datapackage_export forwards from, to, filter and orderby to the rows read.
@@ -412,7 +414,8 @@ export const coreTools: ConnectCliToolDefinition[] = [
         handler: ({ client }) => client.get('/v1/admin/stats'),
     },
     {
-        // → GET /v1/admin/agents; the inventory of AI tools: GET /v1/admin/ai-tools, POST …/import, POST …/invite
+        // → GET /v1/admin/agents; the inventory of AI tools: GET /v1/admin/ai-tools, POST …/import, POST …/invite;
+        // one person's connector: POST /v1/admin/owners/:name/connector-anchor and …/agents/migrate
         name: 'aimeat_admin_agents',
         handler: ({ client }, input) => {
             const action = optionalString(input, 'action');
@@ -421,7 +424,17 @@ export const coreTools: ConnectCliToolDefinition[] = [
                 return client.post('/v1/admin/ai-tools/invite', { program: requiredString(input, 'program'), owners: requiredValue(input, 'owners') });
             }
             if (action === 'ask') return client.post('/v1/admin/ai-tools/question', {});
-            if (action !== undefined) return Promise.resolve({ ok: false, error: { code: 'INVALID_INPUT', message: 'action is import, invite or ask.' } });
+            if (action === 'anchor') {
+                return client.post(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'owner'))}/connector-anchor`, {
+                    public_key: requiredString(input, 'public_key'), name: optionalString(input, 'anchor_name'),
+                });
+            }
+            if (action === 'move_to_key') {
+                return client.post(`/v1/admin/owners/${encodeURIComponent(requiredString(input, 'owner'))}/agents/migrate`, {
+                    agents: requiredValue(input, 'agents'), install_id: optionalString(input, 'install_id'),
+                });
+            }
+            if (action !== undefined) return Promise.resolve({ ok: false, error: { code: 'INVALID_INPUT', message: 'action is import, invite, ask, anchor or move_to_key.' } });
             const view = optionalString(input, 'view') ?? 'agents';
             if (view === 'inventory') {
                 return client.get(`/v1/admin/ai-tools${query({

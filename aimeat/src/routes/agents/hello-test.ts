@@ -7,11 +7,14 @@
  *                                                 check, restricted, finish).
  *   - GET  /v1/agents/:name/capability-map        the latest map, for the agent or its owner; the open
  *                                                 run's data never leaves the node.
- *   - POST /v1/agents/:name/hello-test/request    the owner in person asks the agent to take it: the
- *                                                 agent gets a task, which wakes it as any task does.
+ *   - POST /v1/agents/:name/hello-test/request    the owner, or another of their agents holding
+ *                                                 agent:write, asks the agent to take it: the agent
+ *                                                 gets a task, which wakes it as any task does.
  *   The test is a recommendation, never a gate, and its level limits nothing by itself
  *   (decision-agentin-tunnukset-ja-hello-integraation-kyvykkyyskoe-viisi-l).
  * @version-history
+ *   2026-12-25 — The request is open to the owner's other agents holding agent:write; the work is
+ *     services/onboarding/capability-test-ask.ts (security review, item E1.3).
  *   v1.1.0 — 2026-12-13 — HELLO_TEST_TASK lives in the service, which closes a request that never
  *     started when the test finishes.
  *   v1.0.0 — 2026-12-13 — Initial (wish-hello-integraatio-uusiksi-k-sikirjat-taidot-ja-turvallinen-k).
@@ -24,17 +27,15 @@ import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { refuseNotYours } from '../../middleware/refusals.js';
 import { requireAuth } from '../../auth/middleware.js';
-import { requireOwnerPrincipal } from '../../auth/account-security.js';
 import { requireScopeUnlessSelf } from '../../auth/self-or-scope.js';
 import { refuseAnonymousPrincipal } from '../../auth/anonymous-principal.js';
-import { agentGaiiFromIdentifier, isOwnerInPerson, mayActOnAgent, resolveIdentity } from '../../utils/gaii.js';
+import { callerOf } from '../../middleware/caller.js';
+import { agentGaiiFromIdentifier, mayActOnAgent, resolveIdentity } from '../../utils/gaii.js';
 import { validateBody } from '../../models/schemas.js';
-import { readerFor } from '../../services/classification/reader.js';
-import { createTask } from '../../services/agent/task-write.js';
 import {
     startCapabilityTest, memoryProbe, checkCode, restrictedCall, finishCapabilityTest, publicCapabilityMap, wakeTaskGiver,
-    HELLO_TEST_TASK,
 } from '../../services/onboarding/capability-test.js';
+import { askForCapabilityTest } from '../../services/onboarding/capability-test-ask.js';
 
 const HelloTestSchema = z.object({
     action: z.enum(['start', 'memory', 'check', 'restricted', 'finish']),
@@ -103,26 +104,14 @@ export function agentHelloTestRouter(config: AimeatConfig, storage: Storage): Ro
         res.json(success(config.nodeId, { map: publicCapabilityMap(agent) }));
     });
 
-    /* ── POST /v1/agents/:name/hello-test/request -- the owner asks for a test ── */
-    router.post('/v1/agents/:name/hello-test/request', requireAuth(),
-        requireOwnerPrincipal('Asking an agent to take its capability test is the owner\'s, signed in as themselves.'),
+    /* ── POST /v1/agents/:name/hello-test/request -- the owner, or another of their agents, asks for a test ── */
+    // The service refuses the agent itself, an app and another account's agent (services/onboarding/capability-test-ask.ts).
+    router.post('/v1/agents/:name/hello-test/request', requireAuth(), refuseAnonymousPrincipal(),
+        requireScopeUnlessSelf('agent:write', config.nodeId),
         async (req, res) => {
-            if (!isOwnerInPerson(req.auth)) {
-                res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Asking an agent to take its capability test is the owner\'s, signed in as themselves.'));
-                return;
-            }
-            const agentGaii = targetOf(req.params.name as string, req.auth, res);
-            if (!agentGaii) return;
-            const agent = await storage.getAgent(agentGaii);
-            if (!agent) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${req.params.name as string}' not found`)); return; }
-            const me = resolveIdentity(req.auth!, config.nodeId);
-            const made = await createTask({ storage, config }, {
-                agent, agentGaii, agentName: agent.name, actor: me,
-                creator: { gaii: me, sub: req.auth!.sub, owner: agent.owner, reader: readerFor({ storage, config }, req.auth) },
-                body: HELLO_TEST_TASK,
-            });
-            if (!made.ok) { res.status(made.status ?? 400).json(error(config.nodeId, made.code, made.message)); return; }
-            res.status(201).json(success(config.nodeId, { task_id: made.task.id }, [
+            const out = await askForCapabilityTest({ storage, config }, callerOf(req, config.nodeId, storage), req.params.name as string);
+            if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
+            res.status(201).json(success(config.nodeId, { task_id: out.taskId }, [
                 { description: 'Its capability map', method: 'GET', url: `/v1/agents/${req.params.name as string}/capability-map` },
             ]));
         });

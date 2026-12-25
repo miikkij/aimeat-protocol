@@ -147,7 +147,7 @@ export function registerAdminSsoTools(
       const by = await operatorName();
       if (!by) return refuse(OPERATOR_AGENT_REFUSAL);
       if (action === 'profile') {
-        const read = await readProfileContent(storage, name);
+        const read = await readProfileContent(storage, config, name);
         return read.ok ? text(read.content) : toolError(read.code, read.message);
       }
       if (action === 'clear_profile') {

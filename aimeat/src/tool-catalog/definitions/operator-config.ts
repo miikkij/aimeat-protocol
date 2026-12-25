@@ -9,6 +9,7 @@
  * @structure operatorConfigTools — the two definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — aimeat_operator_agent_configure takes purchase_limit (security review, item E2.4).
  *   2026-12-24 — aimeat_operator_agent_configure: agent:permissions-add may be handed on, and raises a
  *     clearance up to the caller's own (security review, item 50.5e).
  *   2026-12-23 — aimeat_operator_ai_config takes app_allowlist, and its description says that a budget
@@ -28,7 +29,7 @@ import type { AimeatToolDefinition } from './types.js';
 export const operatorConfigTools = [
     {
         name: 'aimeat_operator_agent_configure',
-        description: 'Configure a same-owner agent with PROPOSE-THEN-CONFIRM. Without confirm_token nothing is applied: the tool returns the current state, the proposed state, a field-level diff, and a single-use confirm_token (10 min TTL) bound to exactly this change — show the diff to the owner. Calling again with the same arguments plus the token applies it; changing anything invalidates the token. If one of these fields changed after the proposal, nothing is applied: the answer has refused (CHANGED_SINCE_PROPOSAL) and a new proposal. Configurable: display_name, description, mode, tags, scopes, clearance. Scope changes narrow the granted set; they add a permission only when you hold agent:permissions-add, and then only permissions you hold yourself (agent:permissions-add itself included), never to yourself. The owner is told of every addition on their account feed and in their notifications. clearance (the highest classification the agent may read) is lowered with agent:permissions, and raised with agent:permissions-add as well, never above your own clearance; no agent changes its own. The connector and the CLI work the same way, through POST /v1/agents/:name/configure.',
+        description: 'Configure a same-owner agent with PROPOSE-THEN-CONFIRM. Without confirm_token nothing is applied: the tool returns the current state, the proposed state, a field-level diff, and a single-use confirm_token (10 min TTL) bound to exactly this change — show the diff to the owner. Calling again with the same arguments plus the token applies it; changing anything invalidates the token. If one of these fields changed after the proposal, nothing is applied: the answer has refused (CHANGED_SINCE_PROPOSAL) and a new proposal. Configurable: display_name, description, mode, tags, scopes, clearance. Scope changes narrow the granted set; they add a permission only when you hold agent:permissions-add, and then only permissions you hold yourself (agent:permissions-add itself included), never to yourself. The owner is told of every addition on their account feed and in their notifications. clearance (the highest classification the agent may read) is lowered with agent:permissions, and raised with agent:permissions-add as well, never above your own clearance; no agent changes its own. purchase_limit is the exception to proposing: sent alone, it sets at once how much money the other agent may spend on purchases in a day, and with an empty object it answers the limits and what was spent today. Setting it needs commerce:buy and agent:permissions-add, and goes at most to your own limit in that currency; you never set your own. With no limit in a currency the agent spends nothing in it. The connector and the CLI work the same way, through POST /v1/agents/:name/configure.',
         caller: 'agent',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Configure Agent (Propose-then-Confirm)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -49,6 +50,10 @@ export const operatorConfigTools = [
             tags: { type: 'array', description: 'Replacement tag list.', zod: z.array(z.string().max(INPUT_LIMITS.name)) },
             scopes: { type: 'array', description: 'Replacement scope list. Narrowing always; adding only with agent:permissions-add, from the permissions you hold yourself.', zod: z.array(z.string().max(INPUT_LIMITS.id)) },
             clearance: { type: 'string', description: 'The highest classification the agent may read, as the classification\'s id (for example sisainen); content classified higher is hidden from it while classification is on. You can set a lower one, or one where there was none. Raising it needs agent:permissions-add and goes at most to your own clearance; null (no limit) needs that you have no limit yourself. You cannot change your own.', zod: z.string().max(40).nullable() },
+            purchase_limit: { type: 'object', description: 'Alone, without the other fields: { currency: "EUR" or "USD", per_day: an amount in that currency, or null to remove the limit }. Applied at once. An empty object reads the limits.', zod: z.object({
+                currency: z.string().max(8).optional(),
+                per_day: z.number().min(0).max(1_000_000).nullable().optional(),
+            }) },
             confirm_token: { type: 'string', description: 'On the node\'s own MCP: the token from the propose step; omit it to propose and see the change first. The shell and the connector apply directly, because the REST routes take no token.' },
         },
     },

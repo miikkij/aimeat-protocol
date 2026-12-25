@@ -14,7 +14,8 @@
  *   secrets:manage (6), and an extension another account installed (7) never bind. Each refusal names
  *   the page where the owner allows it with one press, and the owner hears it in the bell.
  *
- *   THE APPROVAL, END TO END (8 to 12): only the owner in person reads and answers the question; the
+ *   THE APPROVAL, END TO END (8 to 12): the owner reads and answers the question, and an agent without
+ *   secrets:manage does not (with it: e2e-agent-acts-alone-account.ts); the
  *   allowed extension then reaches that host and no other, the secret stays unbound, and withdrawing
  *   the approval stops it. The address itself: PATCH /v1/secrets/:name (13, 14).
  *
@@ -26,6 +27,7 @@
  *   THE RECEIVER runs on 127.0.0.1 (the runner admits private egress) on E2E_SECRETS_APPROVALS_PORT,
  *   28675 by default.
  * @version-history
+ *   2026-12-25 — 21: an agent with secrets:manage changes and removes an address too (security review, item E2.1).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 26: aimeat_secret_approval_withdraw over MCP by the owner's agent; the owner reads the approval
  *     gone and the extension's next call is refused; another owner's agent is refused and the approval stays
@@ -528,16 +530,18 @@ await test("20. an extension that declares only network.hosts binds on an app's 
     assert(typeof off.failed === 'string' && deliveries.length === 0 && await refusedUnbound(owner.token, 'K_NET2'), `outside: ${JSON.stringify(off)}`);
 });
 
-await test('21. R62: an agent with secrets:manage gives a secret its first address only; changing or removing one is the owner\'s in person', async () => {
+await test('21. An agent with secrets:manage gives a secret its address, changes it and removes it, and so does the owner', async () => {
     const managerAgent = await mintAgent(owner, 'sap-manager', ['ext:invoke', 'secrets:manage']);
     await store(owner.token, 'K_ADDR', 'zz-addr-zz');
     const first = await json('/v1/secrets/K_ADDR', { method: 'PATCH', headers: auth(managerAgent.token), body: JSON.stringify({ host: 'first.example' }) });
     assert(first.status === 200 && first.body.data.hosts[0] === 'first.example', `first address: ${first.status} ${JSON.stringify(first.body)}`);
     const move = await json('/v1/secrets/K_ADDR', { method: 'PATCH', headers: auth(managerAgent.token), body: JSON.stringify({ host: 'elsewhere.example' }) });
-    assert(move.status === 403 && move.body.error?.code === 'IN_PERSON_ONLY', `the agent moved it: ${move.status} ${JSON.stringify(move.body)}`);
+    // Refused IN_PERSON_ONLY until 2026-12-25 (security review, item E2.1).
+    assert(move.status === 200 && !JSON.stringify(move.body).includes('zz-addr-zz'), `the agent could not move it: ${move.status} ${JSON.stringify(move.body)}`);
+    assert(JSON.stringify((await rowOf(owner.token, 'K_ADDR')).hosts) === JSON.stringify(['elsewhere.example']), 'the move did not land');
     const drop = await json('/v1/secrets/K_ADDR', { method: 'PATCH', headers: auth(managerAgent.token), body: JSON.stringify({ host: null }) });
-    assert(drop.status === 403 && drop.body.error?.code === 'IN_PERSON_ONLY', `the agent removed it: ${drop.status}`);
-    assert(JSON.stringify((await rowOf(owner.token, 'K_ADDR')).hosts) === JSON.stringify(['first.example']), 'the address changed');
+    assert(drop.status === 200, `the agent could not remove it: ${drop.status}`);
+    assert(JSON.stringify((await rowOf(owner.token, 'K_ADDR')).hosts) === JSON.stringify([]), 'the address is still there');
     const owners = await json('/v1/secrets/K_ADDR', { method: 'PATCH', headers: auth(owner.token), body: JSON.stringify({ host: 'elsewhere.example' }) });
     assert(owners.status === 200 && owners.body.data.hosts[0] === 'elsewhere.example', `the owner could not move it: ${owners.status}`);
 });

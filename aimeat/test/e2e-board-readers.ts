@@ -172,7 +172,9 @@ const restList = async (id: string, token?: string): Promise<unknown> => {
 };
 const toolList = async (id: string, mcp: McpSession): Promise<unknown> => {
     const list = await callTool(mcp, 'aimeat_board_list', {});
-    const row = (list.data as any[]).find(b => b.id === id);
+    // The CLI surface answers with the route's object, the node's own tool with the list itself.
+    const rows = (Array.isArray(list.data) ? list.data : list.data?.boards ?? []) as any[];
+    const row = rows.find(b => b.id === id);
     assert(!list.isError && typeof row?.owner_gaii === 'string', `the board is in the tool's list, with its owner: ${list.text.slice(0, 200)}`);
     return row.allowed_gaiis;
 };

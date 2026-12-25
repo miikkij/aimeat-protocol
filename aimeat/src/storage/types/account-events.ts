@@ -15,6 +15,8 @@
  * @usage
  *   import type { AccountEventInput } from '../storage/interface.js';
  * @version-history
+ *   v1.16.0 — 2026-12-25 — agent_acted_for_you: one of your agents did something in your place
+ *     (security review, items E1.1 to E1.7).
  *   v1.15.0 — 2026-12-24 — service_read_entries: an operator service's agent read the person's entries
  *     (security review, item 49.5).
  *   v1.14.0 — 2026-12-23 — account_backed_up: a backup made for an approved computer.
@@ -194,6 +196,10 @@ export type AccountEventKind =
   // (services/agent/scope-add.ts): `data.by` the agent that added, `data.name` the agent that got
   // them, `data.words` the words. The actor is the adding agent's GAII.
   | 'agent_permissions_added'
+  // One of the owner's agents did something in their place (services/agent/act-feed.ts): `data.by` the
+  // agent, `data.act` what it did, `data.name` the agent it did it to, `data.what` the task, goal, key
+  // or words it concerned. The actor is the acting agent's GAII.
+  | 'agent_acted_for_you'
   // One of the owner's agents did something without asking, on a permission the person gives by name
   // (services/ai-standing/use.ts): `data.name` the agent, `data.word` the permission and `data.words`
   // it in plain English, `data.call` the route or tool, `data.via` `standing` (the owner's "Allow

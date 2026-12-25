@@ -6,6 +6,9 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — A code key for an address that is verified on another account is made as for any other
+ *     address, in place of 409 EMAIL_TAKEN, which told the minter that the address has an account. The
+ *     address stays the other account's (security review, item E3; Jouni, 2026-12-25).
  *   2026-12-24 — A code key is not made while the usage watch blocks the minter's mail sending and the node
  *     sends mail: 403 ACTION_BLOCKED (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-23 — A code key makes its account and its membership in the organism's member-list order, where
@@ -148,7 +151,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { notify } from '../../services/notify.js';
 import { organismLink } from '../../services/notifications/links.js';
 import { hashPassword } from '../../services/password.js';
-import { provisionOwner, ProvisionEmailTakenError, RegistrationClosedError, emailHashOf } from '../../services/owner/provisioning.js';
+import { provisionOwner, RegistrationClosedError } from '../../services/owner/provisioning.js';
 import { nodeContext } from '../../services/node/context.js';
 import { isOrganismOwner } from '../../services/organism/ownership.js';
 import { memberLimitReached, organismFullSentence } from '../../services/organism/member-limit.js';
@@ -662,11 +665,8 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     if (nameErr) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameErr)); return; }
 
     if (await storage.getOwner(uname)) { res.status(409).json(error(config.nodeId, 'NAME_TAKEN', `Username "${uname}" is already registered`)); return; }
-    // One account per address: an address another account has verified stays that account's.
-    if (await storage.getGHIIByEmailHash(emailHashOf(cleanEmail))) {
-      res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'That email already belongs to an account on this node.'));
-      return;
-    }
+    // An address another account has verified stays that account's, and the answer here does not tell the
+    // minter that it has one: the key's account holds the address unverified, as every key's does.
     // A key makes its person a member at once, so a full organism refuses it before anything is made
     // (services/organism/member-limit.ts).
     const full = await memberLimitReached(storage, organism);
@@ -733,9 +733,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
         res.status(403).json(error(config.nodeId, e.code, e.message));
         return;
       }
-      if (!(e instanceof ProvisionEmailTakenError)) throw e;
-      res.status(409).json(error(config.nodeId, 'EMAIL_TAKEN', 'That email already belongs to an account on this node.'));
-      return;
+      throw e;
     }
     emitChange('ghii');
     // The address, kept unverified as the account's notification address. No verification code goes

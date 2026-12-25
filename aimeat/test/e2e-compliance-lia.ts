@@ -14,7 +14,7 @@
  *     - health data on legitimate interests: no test is drafted or stored (409), the person is
  *       pointed to another basis;
  *     - an agent saves the test (its answers marked `ai`) and, holding compliance:write, approves it,
- *       named as an agent; only the owner in person keeps the approval for themselves, and then an
+ *       named as an agent; the approval is kept for the owner by the owner or their agent, and then an
  *       agent's approval is a question no agent may allow and the owner allows in person; a test
  *       changed after the question is not approved by the old question;
  *     - the operator's setting: optional asks for nothing and the test works, off drafts and writes
@@ -31,6 +31,7 @@
  *   The trial that ended is in test/unit/compliance-lia.test.ts: it needs the clock moved.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-compliance-lia
  * @version-history
+ *   2026-12-25 — An agent with compliance:write keeps the approval for the owner and does not take that off (security review, item E2.6).
  *   2026-12-23 — The first heading is a noun now ("Käsittelyperusteen valinta"), so its case is not compared.
  *   2026-12-17 — The balancing test of the node's own register, on REST, the node MCP and the CLI handler.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -228,9 +229,12 @@ await test('AGENT: an agent saves the test as a draft marked `ai`, and with comp
     assert(md.bytes.toString('utf8').includes('an AI agent acting for the app\'s owner'), 'the file says an agent approved');
 });
 
-await test('OWNER KEEPS IT: only the owner in person sets "only I approve"; then an agent\'s approval waits for the owner', async () => {
+await test('OWNER KEEPS IT: "only I approve" is set by the owner or their agent and taken off by the owner alone; then an agent\'s approval waits for the owner', async () => {
+    // Setting it was refused to an agent until 2026-12-25 (security review, item E2.6).
     const byAgent = await call('PATCH', `/v1/compliance/docs/lias/${liaId}?${q(TEAM)}`, aliceAgentToken, { set: { ownerApproves: true } });
-    assert(byAgent.status === 403, `DENIAL, an agent does not make the owner's choice: ${err(byAgent)}`);
+    assert(byAgent.status === 200 && byAgent.body.data.item.ownerApproves === true, `the agent keeps the approval for the owner: ${err(byAgent)}`);
+    const offByAgent = await call('PATCH', `/v1/compliance/docs/lias/${liaId}?${q(TEAM)}`, aliceAgentToken, { set: { ownerApproves: false } });
+    assert(offByAgent.status === 403, `DENIAL, an agent does not take the owner's choice off: ${err(offByAgent)}`);
     const keep = await call('PATCH', `/v1/compliance/docs/lias/${liaId}?${q(TEAM)}`, alice.token, { set: { ownerApproves: true } });
     assert(keep.status === 200 && keep.body.data.item.ownerApproves === true && keep.body.data.item.status === 'approved', `the owner keeps the approval, the test stays approved: ${err(keep)}`);
     const save = await saveByAgent('A small effect on the team, said again.');

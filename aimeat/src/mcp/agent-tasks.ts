@@ -9,6 +9,8 @@
  *   import { registerAgentTaskTools } from './agent-tasks.js';
  *   registerAgentTaskTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-25 — aimeat_task_start takes action (start, release, pause, request_changes) and message, and
+ *     aimeat_agent_task_start_set takes task_start_floor (security review, items E1.4 and E1.5).
  *   2026-12-24 — aimeat_agent_start takes reach, and aimeat_agent_stop drill_minutes (security review, item
  *     50.5c; Jouni, 2026-12-24).
  *   2026-12-16 — aimeat_task_get reads through services/agent/task-access.ts taskToRead, as GET
@@ -118,10 +120,11 @@ import { mayLoosenStart, type StartCaller } from '../services/agent/task-rules.j
 import { listSiblingTasks } from '../services/agents/sibling-tasks.js';
 import { startAnswer } from '../services/task/start-notice.js';
 import { startWaitingTask } from '../services/task/start-op.js';
+import { pauseTask, releaseDraftTask, requestTaskChanges } from '../services/task/manage-op.js';
 import { removeTask } from '../services/agents/remove-task.js';
 import { removeAgent } from '../services/agents/remove-agent.js';
 import { closeMcpSessionsForGaii } from './session-registry.js';
-import { setAgentTaskStart, setAgentTaskStartSettings, taskStartView } from '../services/agent/task-start-write.js';
+import { setAgentTaskStart, setAgentTaskStartFloor, setAgentTaskStartSettings, taskStartView } from '../services/agent/task-start-write.js';
 import { narrowOwnAgent } from '../services/agent/narrow-own-agent.js';
 import { setAgentStopped } from '../services/agent/stop.js';
 import { ownTaskPageWhileStopped, ownReadHeld } from '../services/agent/own-work-reads.js';
@@ -157,10 +160,12 @@ export function registerAgentTaskTools(
     /** This session as the start rules read it: always an agent over MCP, never the owner in person. */
     const startCaller: StartCaller = { ownerInPerson: false, app: false, principal: agentGaii, scopes: sessionScopes };
 
-    /** The session's token facts: the agent itself (services/caller-context.ts). */
-    function sessionAuth(): CallerContext['auth'] {
-        return (caller ? caller() : agentSessionCaller(agentGaii, localAccountName(agentGaii), sessionScopes, config.nodeId, storage)).auth;
-    }
+    /** The session as the shared services read it: the agent itself (services/caller-context.ts). */
+    const sessionCaller = (): CallerContext =>
+        caller ? caller() : agentSessionCaller(agentGaii, localAccountName(agentGaii), sessionScopes, config.nodeId, storage);
+
+    /** The session's token facts. */
+    const sessionAuth = (): CallerContext['auth'] => sessionCaller().auth;
 
     /**
      * The task this session may act on: services/agent/task-access.ts taskToActOn, the read and the
@@ -461,8 +466,10 @@ export function registerAgentTaskTools(
 
     // ── Tool 3a: aimeat_task_start ──
     // The owner's own AI starting a task that waits for their OK, on their word. The same rule as
-    // POST /v1/agents/:name/tasks/:id/start for an agent caller: never your own task, never one the
-    // permission floor or a declared effect holds. services/task/start-op.ts is the one implementation.
+    // POST /v1/agents/:name/tasks/:id/start for an agent caller: never your own task, and one the
+    // permission floor or a declared effect holds only with the permissions it is held for. services/task/start-op.ts is the one implementation.
+    // `action` steers a sibling's task instead: release a draft, pause it, ask for changes to its plan,
+    // the functions POST .../queue, /pause and /request-changes call (services/task/manage-op.ts).
     mcp.registerTool(
         'aimeat_task_start',
         {
@@ -470,8 +477,17 @@ export function registerAgentTaskTools(
             inputSchema: zodShapeFor('aimeat_task_start'),
             annotations: annotationsFor('aimeat_task_start'),
         },
-        async ({ task_id }) => {
-            const out = await startWaitingTask({ storage, config }, startCaller, localAccountName(agentGaii), task_id);
+        async ({ task_id, action, message }) => {
+            const by = sessionCaller();
+            if (message !== undefined && action !== 'request_changes') return { ...toolError('INVALID_INPUT', 'message goes with action "request_changes".') };
+            if (action && action !== 'start') {
+                const deps = { storage, config };
+                const done = action === 'release' ? await releaseDraftTask(deps, by, task_id)
+                    : action === 'pause' ? await pauseTask(deps, by, task_id) : await requestTaskChanges(deps, by, task_id, { message });
+                if (!done.ok) return { ...toolError(done.code, done.message) };
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ action, task_id: done.task.id, status: done.task.status }) }] };
+            }
+            const out = await startWaitingTask({ storage, config }, startCaller, localAccountName(agentGaii), task_id, by);
             if (!out.ok) return { ...toolError(out.code, out.message) };
             emitResourceUpdated(out.task.agentGaii, `aimeat://agents/${out.task.agentGaii.split('#')[0]}/tasks`);
             return { content: [{ type: 'text' as const, text: JSON.stringify({ started: true, task_id: out.task.id, status: out.task.status }) }] };
@@ -530,7 +546,14 @@ export function registerAgentTaskTools(
             inputSchema: zodShapeFor('aimeat_agent_task_start_set'),
             annotations: annotationsFor('aimeat_agent_task_start_set'),
         },
-        async ({ target_agent_name, task_start, task_start_app_waits }) => {
+        async ({ target_agent_name, task_start, task_start_app_waits, task_start_floor }) => {
+            // The words that let work start without asking are one list on a route of their own.
+            if (task_start_floor !== undefined) {
+                if (task_start !== undefined || task_start_app_waits !== undefined) return { ...toolError('INVALID_INPUT', 'Send task_start_floor on its own.') };
+                const set = await setAgentTaskStartFloor({ storage, config }, sessionCaller(), target_agent_name, task_start_floor);
+                if (!set.ok) return { ...toolError(set.code, set.message) };
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ name: set.agent.name, ...taskStartView(set.agent) }) }] };
+            }
             // Without task_start_app_waits, the call takes the path it always took.
             const out = task_start_app_waits === undefined
                 ? await setAgentTaskStart({ storage, config }, localAccountName(agentGaii), agentGaii, target_agent_name, task_start)

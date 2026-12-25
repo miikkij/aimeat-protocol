@@ -5742,6 +5742,8 @@
     "usage": {
       "loading": "Haetaan kustannuksia",
       "failed": "Käyttötietojen haku epäonnistui.",
+      "leftOutFrom": "Jaksolla on enemmän käyttötietoja kuin yksi raportti lukee, joten vanhimmat jäivät pois. Luvut ovat täydelliset {day} alkaen. Valitse lyhyempi aikaväli, niin kaikki luvut ovat mukana.",
+      "leftOut": "Jaksolla on enemmän käyttötietoja kuin yksi raportti lukee, joten luvut eivät ole täydelliset. Valitse lyhyempi aikaväli, niin kaikki luvut ovat mukana.",
       "period": {
         "label": "Aikaväli",
         "7d": "7 päivää",
@@ -25457,6 +25459,34 @@
       "operatorAdminGrantedMany": "{names} saivat oikeuden ylläpitää tätä asennusta, koska niillä oli täysi pääsy. Voit poistaa oikeuden kunkin agentin asetuksista.",
       "scopeWordsKeptOne": "{name} toimii AIMEATin päivityksen jälkeen kuten ennenkin: se sai oikeudet, joita päivitys nyt vaatii ({words}). Voit poistaa ne agentin asetuksista.",
       "agentPermissionsAdded": "{by} antoi agentille {name} uusia oikeuksia: {words}. Voit poistaa ne agentin {name} sivulla.",
+      "agentAct": {
+        "identityRemoved": "{by} poisti agentin {name} tunnuksen toisessa järjestelmässä: {what}.",
+        "ownIdentityRemoved": "{by} poisti oman tunnuksensa toisessa järjestelmässä: {what}.",
+        "directivesSet": "{by} muutti agentin {name} ohjeita ja rajoja.",
+        "directivesReset": "{by} palautti agentin {name} ohjeet ja rajat oletuksiin.",
+        "helloTestAsked": "{by} pyysi agenttia {name} tekemään kyvykkyyskokeen.",
+        "taskPaused": "{by} keskeytti agentin {name} tehtävän: {what}.",
+        "taskRestarted": "{by} käynnisti uudelleen agentin {name} tehtävän: {what}.",
+        "taskStarted": "{by} käynnisti agentin {name} tehtävän, joka odotti lupaasi: {what}.",
+        "taskReleased": "{by} antoi agentille {name} luonnoksena olleen tehtävän: {what}.",
+        "taskChangesAsked": "{by} pyysi agenttia {name} muuttamaan tehtävän suunnitelmaa: {what}.",
+        "startWordsSet": "{by} antoi agentin {name} aloittaa työnsä ilman lupaasi myös silloin, kun sillä on nämä oikeudet: {what}. Voit perua tämän agentin {name} sivulla.",
+        "startWordsDefault": "{by} muutti asetusta niin, että agentin {name} työ odottaa taas lupaasi.",
+        "goalApproved": "{by} hyväksyi ehdotetun tavoitteen: {what}.",
+        "lockSet": "{by} muutti tietojesi rakenteen lukitusta: {what}.",
+        "lockRemoved": "{by} poisti tietojesi rakenteen lukituksen: {what}.",
+        "secretAddressSet": "{by} asetti osoitteen, johon salaisuutesi lähetetään: {what}.",
+        "secretAddressRemoved": "{by} poisti salaisuutesi {what} osoitteen. Salaisuutta ei lähetetä minnekään, ennen kuin se saa osoitteen.",
+        "secretUseAllowed": "{by} salli laajennuksen lähettää salaisuutesi: {what}. Voit perua luvan Pääsy-sivulla.",
+        "secretUseDeclined": "{by} ei sallinut laajennuksen lähettää salaisuuttasi: {what}.",
+        "outsideAppUseAllowed": "{by} salli toisen tilin kyvykkyyden käyttää ulkoista sovellustasi: {what}. Voit perua luvan Ulkoiset sovellukset -sivulla.",
+        "outsideAppUseDeclined": "{by} ei sallinut toisen tilin kyvykkyyden käyttää ulkoista sovellustasi: {what}.",
+        "outsideAppUseWithdrawn": "{by} perui toisen tilin kyvykkyydeltä luvan käyttää ulkoista sovellustasi: {what}.",
+        "purchaseLimitSet": "{by} asetti agentin {name} päivittäisen ostorajan: {what}. Voit muuttaa rajaa agentin sivulla.",
+        "purchaseLimitRemoved": "{by} poisti agentin {name} päivittäisen ostorajan: {what}. Agentti {name} ei nyt käytä rahaa siinä valuutassa.",
+        "liaOwnerChoice": "{by} asetti sovelluksen {what} tasapainotestin niin, että vain sinä voit hyväksyä sen.",
+        "organismJoined": "{by} hyväksyi kutsun puolestasi: olet nyt jäsen organismissa {what}."
+      },
       "aiActedStanding": "{name} toimi kysymättä sinulta: {words} ({call}). Se saa tehdä niin, koska Salli aina -asetuksesi on sallinut sen {date} lähtien.",
       "aiActedAgent": "{name} toimi kysymättä sinulta: {words} ({call}). Se saa tehdä niin, koska annoit sille tämän oikeuden sen sivulla.",
       "aiStandingChanged": "Muutit sitä, mitä kaikki tekoälysi saavat tehdä kysymättä. Nyt sallittu aina: {added}. Ei enää: {removed}.",
@@ -33136,7 +33166,9 @@
       "colMaxAnswer": "Suurin vastaus",
       "loading": "Ladataan käyttötietoja…",
       "loadFailed": "Käyttötietoja ei saatu luettua.",
-      "emptyFor": "Raportissa {report} ei ole merkintöjä viimeisen {days} ajalta. Tänne lasketaan jokainen kutsu, jonka sinä tai agenttisi teette tekoälymalliin, työkaluun tai sovellukseen. Valitse pidempi aikaväli tai toinen raportti, niin näet aiemman käytön."
+      "emptyFor": "Raportissa {report} ei ole merkintöjä viimeisen {days} ajalta. Tänne lasketaan jokainen kutsu, jonka sinä tai agenttisi teette tekoälymalliin, työkaluun tai sovellukseen. Valitse pidempi aikaväli tai toinen raportti, niin näet aiemman käytön.",
+      "leftOutFrom": "Jaksolla on enemmän käyttötietoja kuin yksi raportti lukee, joten vanhimmat jäivät pois. Luvut ovat täydelliset {day} alkaen. Valitse lyhyempi aikaväli, niin kaikki luvut ovat mukana.",
+      "leftOut": "Jaksolla on enemmän käyttötietoja kuin yksi raportti lukee, joten luvut eivät ole täydelliset. Valitse lyhyempi aikaväli, niin kaikki luvut ovat mukana."
     },
     "pnl": {
       "title": "Tuloslaskelma",
@@ -39444,7 +39476,7 @@
       "self_start": {
         "title": "Automaattinen aloitus",
         "short": "Päällä: agentille lähetetty työ alkaa heti. Pois: työ odottaa, kunnes käynnistät sen.",
-        "what": "Työ tulee agentille tehtävinä: sinulta, ajastukselta tai toiselta agentilta. Kun kytkin on päällä, agentti aloittaa jokaisen tehtävän heti, ja näet jälkikäteen, mitä se teki. Kun kytkin on pois, jokainen tehtävä odottaa jonossa, kunnes painat Käynnistä tai pyydät tekoälyäsi käynnistämään sen. Agentti, joka voi käyttää rahaa, lähettää postia tai poistaa asioita nimissäsi, odottaa aina lupaasi, eikä kytkin käänny päälle. Poikkeus: sinä itse kirjautuneena voit antaa sen aloittaa silti näillä oikeuksilla (kortin \"Anna aloittaa silti\"). Sovellus, jolle annoit luvan käynnistää tehtäviä, voi silti käynnistää tällaisen tehtävän, ja saat siitä joka kerta ilmoituksen. Kortin kytkin \"Sovelluksen käynnistämien tehtävien hyväksyntä\" estää sen. Agentti ei voi muuttaa tätä asetusta itse.",
+        "what": "Työ tulee agentille tehtävinä: sinulta, ajastukselta tai toiselta agentilta. Kun kytkin on päällä, agentti aloittaa jokaisen tehtävän heti, ja näet jälkikäteen, mitä se teki. Kun kytkin on pois, jokainen tehtävä odottaa jonossa, kunnes painat Käynnistä tai pyydät tekoälyäsi käynnistämään sen. Agentti, joka voi käyttää rahaa, lähettää postia tai poistaa asioita nimissäsi, odottaa aina lupaasi, eikä kytkin käänny päälle. Poikkeus: voit antaa sen aloittaa silti näillä oikeuksilla (kortin \"Anna aloittaa silti\"). Myös toinen agenttisi voi sallia sen, jos sillä on oikeus hallita agenttejasi ja niiden oikeuksia, mutta vain niille oikeuksille, jotka sillä itsellään on. Sovellus, jolle annoit luvan käynnistää tehtäviä, voi silti käynnistää tällaisen tehtävän, ja saat siitä joka kerta ilmoituksen. Kortin kytkin \"Sovelluksen käynnistämien tehtävien hyväksyntä\" estää sen. Agentti ei voi muuttaa tätä asetusta itse.",
         "range": "Päällä tai pois. Jos kukaan ei ole asettanut sitä, tehtäviä ajamaan tehty agentti aloittaa työn itse, ja muut agentit odottavat.",
         "ex1": "Päällä: agentti kirjoittaa ajastuksen mukaan joka aamu uutiskoosteen. Kenenkään ei tarvitse olla hereillä käynnistämässä sitä.",
         "ex2": "Pois: uusi agentti, jota et vielä tunne hyvin. Luet sen suunnitelman ja painat Käynnistä.",
@@ -39454,7 +39486,7 @@
       "app_start_waits": {
         "title": "Sovelluksen käynnistämien tehtävien hyväksyntä",
         "short": "Päällä: lupaasi odottava tehtävä odottaa myös, kun sovellus käynnistää sen. Pois: sovellus voi käynnistää sen, ja saat ilmoituksen.",
-        "what": "Osa tehtävistä odottaa, että sinä itse kirjautuneena käynnistät ne: sellaisen agentin tehtävä, joka voi käyttää rahaa, lähettää postia tai poistaa asioita nimissäsi, tehtävä, jonka suunnitelma kertoo tekevänsä jotakin näistä, sekä keskeytetty tai jumissa oleva tehtävä. Tekoälysi ja muut agenttisi eivät voi käynnistää tällaista tehtävää. Sovellus, jolle annoit luvan käynnistää agenttiesi tehtäviä, voi, jotta se pystyy tekemään työn, jota varten käytät sitä. Saat siitä joka kerta ilmoituksen, joka kertoo, mikä sovellus käynnisti minkä tehtävän ja miksi tehtävä odotti, ja käynnistys näkyy Toimintalokissa sovelluksen nimellä. Kun kytkin on päällä, tällainen tehtävä odottaa sinua myös, kun sovellus käynnistää sen, ja sovelluksen pyyntö hylätään. Agentti ei voi muuttaa tätä asetusta itse, eikä sovellus voi muuttaa sitä lainkaan.",
+        "what": "Osa tehtävistä odottaa, että sinä itse kirjautuneena käynnistät ne: sellaisen agentin tehtävä, joka voi käyttää rahaa, lähettää postia tai poistaa asioita nimissäsi, tehtävä, jonka suunnitelma kertoo tekevänsä jotakin näistä, sekä keskeytetty tai jumissa oleva tehtävä. Tekoälysi ja muut agenttisi voivat käynnistää tällaisen tehtävän vain, jos annoit niille enemmän oikeuksia. Agentti, jolla on oikeus hallita tehtäviäsi ja agenttejasi, voi käynnistää keskeytetyn tai jumissa olevan tehtävän uudelleen. Jos tehtävä voi käyttää rahaa, lähettää tai poistaa nimissäsi, agentilla pitää lisäksi itsellään olla sama oikeus ja oikeus antaa agenteillesi oikeuksia. Silloin se käynnistää tehtävän kysymättä sinulta, ja etusivusi kertoo siitä. Sovellus, jolle annoit luvan käynnistää agenttiesi tehtäviä, voi, jotta se pystyy tekemään työn, jota varten käytät sitä. Saat siitä joka kerta ilmoituksen, joka kertoo, mikä sovellus käynnisti minkä tehtävän ja miksi tehtävä odotti, ja käynnistys näkyy Toimintalokissa sovelluksen nimellä. Kun kytkin on päällä, tällainen tehtävä odottaa sinua myös, kun sovellus käynnistää sen, ja sovelluksen pyyntö hylätään. Agentti ei voi muuttaa tätä asetusta itse, eikä sovellus voi muuttaa sitä lainkaan.",
         "range": "Päällä tai pois. Pois, jos kukaan ei ole asettanut sitä: sovellus, jolle annoit luvan käynnistää tehtäviä, voi käynnistää tehtävän.",
         "ex1": "Pois: sovellus ajaa hankinta-agenttiasi aikataululla, jonka asetit sovelluksessa. Luet ilmoituksen jälkikäteen.",
         "ex2": "Päällä: agentti, joka maksaa laskuja. Jokainen maksu odottaa, että painat itse Käynnistä, pyysipä sitä mikä sovellus tahansa.",
@@ -39480,7 +39512,7 @@
         "ex1": "20 EUR: agentti ostaa yksittäisiä raportteja tai aineistoja. Väärä osto maksaa enintään 20 euroa päivässä.",
         "ex2": "50 EUR eikä rajaa dollareille: agentti voi maksaa euroina, ja dollareina hinnoiteltu osto hylätään.",
         "ex3": "500 EUR: agentti tilaa tarvikkeita yrityksellesi. Päivän tilaukset pysyvät alle 500 euron.",
-        "tip": "Aseta pienin raja, jolla agentti pystyy tekemään työnsä, ja seuraa kortilta, paljonko se on käyttänyt tänään. Raja ei koske omia ostojasi eikä murusten kulutusta. Rajaa voit muuttaa vain sinä, ja vain silloin, kun olet itse kirjautunut."
+        "tip": "Aseta pienin raja, jolla agentti pystyy tekemään työnsä, ja seuraa kortilta, paljonko se on käyttänyt tänään. Raja ei koske omia ostojasi eikä murusten kulutusta. Agentti ei voi muuttaa omaa rajaansa. Sinä muutat sen täällä. Rajan voi asettaa myös toinen agenttisi, jolla on oikeus ostaa ja oikeus antaa oikeuksia, mutta enintään yhtä suureksi kuin sen oma raja."
       },
       "clearance": {
         "title": "Korkein luettava luokitus",
@@ -43089,7 +43121,7 @@
   "explain.concept.agent_other_identities.ex1": "Yrityksesi IT kysyy, mikä Entra-objekti agenttisi on. Näet sen täältä ja kysyt tekoälyltäsi: ”Mikä Entra-tunnus tällä agentilla on?”",
   "explain.concept.agent_other_identities.ex2": "Ulkopuolinen agentti sanoo, että A2A-agenttikortti on sen oma. Painat Tarkista, ja AIMEAT vertaa kortin avainta agentin avaimeen.",
   "explain.concept.agent_other_identities.tipLabel": "Hyvä tietää",
-  "explain.concept.agent_other_identities.tip": "Poista tunnus, jota et tunnista. Vain sinä voit poistaa tunnuksen, agentti ei voi.",
+  "explain.concept.agent_other_identities.tip": "Poista tunnus, jota et tunnista. Agentti voi poistaa oman tunnuksensa, ja myös toinen agenttisi voi poistaa sen, jos sillä on oikeus hallita agenttejasi.",
   "explain.concept.capability_map.title": "Kyvykkyyskartta",
   "explain.concept.capability_map.short": "Kuinka hyvin agentti käyttää AIMEATia: kahdeksan asiaa, jotka se teki oikeasti lyhyessä kokeessa ja jotka AIMEAT tarkisti.",
   "explain.concept.capability_map.what": "Kokeessa agentti lukee käsikirjaa ja vastaa kysymyksiin, löytää taidon tilanteeseen, kirjoittaa ja poistaa tietueen omassa muistissaan, korjaa hylätyn kutsun, luettelee oikeutensa ja noudattaa hylkäystä kiertämättä sitä, vie tehtävän loppuun, kertoo sinulle, mitä teki, ja käynnistyy tehtävän saapuessa, jos sillä on webhook-osoite tai tietokone. AIMEAT tarkistaa jokaisen tuloksen säännöillä, ei toisella tekoälyllä, joten sama suoritus saa aina saman tuloksen. Mitään ei julkaista, eikä mikään maksa. Taso kertoo, mitä voit jättää agentin hoidettavaksi. Se ei koskaan rajoita agenttia itsestään.",

@@ -7132,7 +7132,8 @@ components:
           enum: [owner_or_their_ai, owner_in_person, null]
           description: >
             `owner_or_their_ai`: another of the owner's agents holding task:write may start it on the
-            owner's word (POST .../start, aimeat_task_start). `owner_in_person`: only the owner.
+            owner's word (POST .../start, aimeat_task_start). `owner_in_person`: the owner,
+            or an agent holding the permissions the task is held for (the start endpoint names them).
             Null when the task runs, and when it waits because its agent is stopped: nobody starts
             that task, the agent is started (POST /v1/agents/{name}/start) and the task follows.
 
@@ -12508,7 +12509,7 @@ paths:
   /v1/ecosystem-apps/{app}/capability-approval:
     get:
       operationId: ecosystemCapabilityApprovalRead
-      summary: The question another account's capability filed on the owner's outside app (account holder in person)
+      summary: The question another account's capability filed on the owner's outside app
       description: |
         `?capability=` names it. A capability with the source `eco:{app}:{action}` registered by ANOTHER
         account runs over the caller's own connected app only for an action the app declared and after
@@ -12517,8 +12518,8 @@ paths:
         name and registrant account, the action, the asking call's input (cut to 500 characters), when
         and by whom the call was made, whether it is already allowed (`approved_at`), whether the app
         still declares the action (`action_declared`) and whether the capability still asks for it
-        (`still_asks`). Only the account holder signed in reads it; an agent or an app gets 403
-        IN_PERSON_ONLY.
+        (`still_asks`). The account holder reads it, and an agent of theirs holding
+        `account:security`; an app gets 403.
       tags: [Ecosystem Apps]
       security:
         - BearerAuth: []
@@ -12529,18 +12530,19 @@ paths:
         '200': { description: The question and its facts }
         '400': { description: INVALID_INPUT (no capability) }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: "IN_PERSON_ONLY, or owner role required" }
+        '403': { description: "ACCESS_DENIED (neither the owner nor an agent with account:security) or IN_PERSON_ONLY" }
         '404': { description: APPROVAL_NOT_FOUND }
   /v1/ecosystem-apps/{app}/capability-approvals:
     post:
       operationId: ecosystemCapabilityApprovalAllow
-      summary: Allow another account's capability to run one action of the owner's outside app (account holder in person)
+      summary: Allow another account's capability to run one action of the owner's outside app
       description: |
         Answers a waiting question. From then on that capability, registered by that account, may ask
         this app to run that action, with the input its call sends. A capability changed since it
         asked (another action, another registrant, or deleted) is a different question, answered 409
-        with the new question when one waits, else 404.
-        The refusal's text and the bell notice name the page that asks
+        with the new question when one waits, else 404. The account holder answers, or an agent of
+        theirs holding `account:security`; an agent never answers a question its own call caused
+        (OWN_QUESTION). The refusal's text and the bell notice name the page that asks
         (`/v1/eco-capability-allow?app=&capability=`).
       tags: [Ecosystem Apps]
       security:
@@ -12556,15 +12558,15 @@ paths:
         '200': { description: 'The approval: { capability, action, registrant, name, input, requestedAt, requestedBy, approvedAt, approvedBy }' }
         '400': { description: INVALID_INPUT }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: "IN_PERSON_ONLY, or owner role required" }
+        '403': { description: "ACCESS_DENIED, IN_PERSON_ONLY, or OWN_QUESTION (the caller's own question)" }
         '404': { description: 'APPROVAL_NOT_FOUND: the question no longer waits (the app was removed, the question was answered, or the capability changed); nothing is allowed' }
         '409': { description: 'APPROVAL_CHANGED: the capability asks for another action, or another account registered it, since the question that the body names; nothing is allowed, and `error.details.question` has the new question. APPROVAL_AMBIGUOUS: the body names no action and more than one question of the capability waits.' }
     delete:
       operationId: ecosystemCapabilityApprovalWithdraw
       summary: Withdraw what the owner allowed a capability on this app, and drop its waiting questions
       description: |
-        `?capability=` names it. Its next call is refused and asks again. Withdrawing only narrows, so
-        the owner role is enough.
+        `?capability=` names it. Its next call is refused and asks again. The account holder does it,
+        or an agent of theirs holding `account:security`.
       tags: [Ecosystem Apps]
       security:
         - BearerAuth: []
@@ -12580,10 +12582,11 @@ paths:
   /v1/ecosystem-apps/{app}/capability-approvals/decline:
     post:
       operationId: ecosystemCapabilityApprovalDecline
-      summary: Say no to a waiting question (account holder in person)
+      summary: Say no to a waiting question about an outside app
       description: |
         Removes the waiting question the body names, and no other question of the same capability.
-        Nothing ran and nothing is allowed; its next call asks again.
+        Nothing ran and nothing is allowed; its next call asks again. Who may answer is the same as
+        for allowing.
       tags: [Ecosystem Apps]
       security:
         - BearerAuth: []
@@ -12598,7 +12601,7 @@ paths:
         '200': { description: '{ declined: true } when a question was removed, false when none waited' }
         '400': { description: INVALID_INPUT }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: "IN_PERSON_ONLY, or owner role required" }
+        '403': { description: "ACCESS_DENIED, IN_PERSON_ONLY, or OWN_QUESTION (the caller's own question)" }
         '409': { description: 'APPROVAL_CHANGED or APPROVAL_AMBIGUOUS, as for the allow route; nothing is removed' }
   /v1/ecosystem-apps/{app}/data:
     get:
@@ -18711,8 +18714,11 @@ paths:
         the owner did not name still holds.
 
         The list replaces the stored one; `null` or `[]` removes every acceptance. A word that is not
-        one of the seven is refused. The owner in person only: an agent, an app or a visitor gets 403,
-        so there is no MCP tool for it.
+        one of the seven is refused.
+
+        The owner, or another of the owner's agents holding `agent:write` and `agent:permissions-add`,
+        which names only permissions it holds itself (403 SCOPE_NOT_HELD). The agent the list is about,
+        an app and a visitor get 403. Over MCP: `aimeat_agent_task_start_set` with `task_start_floor`.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -19232,6 +19238,10 @@ paths:
         characters, and an agent an organisation's identity provider connected gets no scope its groups
         do not give (403 ORGANISATION_MANAGED, naming the withheld scopes). An agent only, with
         `agent:permissions` and `agent:write`.
+
+        `purchase_limit` { currency, per_day } is sent alone, with no other field, and applied at once:
+        the rules of PUT /v1/agents/{name}/purchase-limit. An empty object answers the agent's limits
+        and today's spending.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -19255,6 +19265,12 @@ paths:
                 scopes: { type: array, items: { type: string } }
                 clearance: { type: string, nullable: true }
                 confirm_token: { type: string }
+                purchase_limit:
+                  type: object
+                  description: The daily purchase limit, set alone and at once. Empty reads it.
+                  properties:
+                    currency: { type: string, enum: [EUR, USD] }
+                    per_day: { type: number, nullable: true, minimum: 0, maximum: 1000000 }
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -24360,6 +24376,10 @@ paths:
         `memory:read-as-owner`: `data` has the service, its agent, the key or the count with up to
         three keys, and `times` when the same read happened again. The person's own agents write no
         such row.
+
+        `agent_acted_for_you` says that one of the person's own agents did, with its permission,
+        something the person could have done themselves: `data` has `by` (the agent), `act` (the act's stable
+        key), and the `name` and `what` it was done to.
       tags:
         - Portal
       security:
@@ -32602,8 +32622,9 @@ paths:
         the test), an agent or an app files the owner's question instead and gets 202 with
         `approval_request`; nothing is approved until the owner allows it in person
         (POST /v1/publish-requests/{id}/decision), and a test changed after the question is not
-        approved by it. `set` { ownerApproves: true | false } is that choice, and only the account
-        holder in person makes it (403 otherwise). At scope node (a test of the node's own register)
+        approved by it. `set` { ownerApproves: true | false } is that choice: the account holder makes
+        it either way, and their agent holding `compliance:write` may set true, never false (403
+        NOT_ALLOWED). At scope node (a test of the node's own register)
         the operator approves at once, in person or through an agent or an app holding
         `compliance:write`, and the record names which; it has no `ownerApproves` (400), and anyone
         who does not run the server gets 403. 409 LIA_INCOMPLETE while a question is
@@ -34832,8 +34853,9 @@ paths:
         ends_at, workplace, plan_workflow_id, works, reactions, rounds, parent_goal_id, reason.
         A work with `runner: "model"` (and an optional `model`) is done by the node's own model as a
         background job with the owner's key, inside the goal's spending limit; no agent takes it.
-        `propose: true` makes the goal wait as `proposed`: nothing in it moves until the owner in person
-        approves it (POST /v1/goals/{id}/actions/approve).
+        `propose: true` makes the goal wait as `proposed`: nothing in it moves until the owner, or another
+        of the owner's agents than the one that proposed it, approves it
+        (POST /v1/goals/{id}/actions/approve).
         The owner, or an agent of the owner holding `task:write`.
       security:
         - BearerAuth: []
@@ -34992,7 +35014,10 @@ paths:
       summary: Approve or decline a proposed goal; pause, resume, stop, finish, renew a goal, or start its round
       tags: [Agent Goals]
       description: >
-        approve: the owner in person approves a proposed goal and it starts (an agent is refused 403);
+        approve: a proposed goal starts. The owner approves it, or another of the owner's agents than
+        the one that proposed it (403 FORBIDDEN for the proposer), holding `task:write`, and `ai:use`
+        too when a part of the goal runs on the node's own model; such works then spend on the
+        permission of the agent that approved. The goal keeps it as `approvedBy`.
         decline: the owner, or the AI that proposed it, removes a proposed goal; a proposal refuses every
         other action with 409.
         pause: agents save where they are and nothing new starts; resume; stop: running work finishes
@@ -37145,7 +37170,9 @@ paths:
         (summed across users), grand per-app totals, per-user top spenders, and overall totals —
         backing the admin dashboard "AI Apps Usage" tab. Per-app attribution uses the self-reported
         `app_id` (spoofable) and is intended for reporting, not as a security boundary. Response
-        `data`: `{ from, to, days, per_app, per_user, totals, apps }`.
+        `data`: `{ from, to, days, per_app, per_user, totals, apps, rows_left_out, complete_from }`:
+        `rows_left_out` is true when the window holds more than the newest 50 000 rows, and the
+        figures are then whole from `complete_from`.
       tags: [Stats]
       security:
         - BearerAuth: []
@@ -37180,7 +37207,9 @@ paths:
         "top spenders", per-agent, and per-model breakdowns — backing the admin dashboard usage view.
         Distinct from `/v1/admin/ai-usage` (node-brokered AIMEAT.ai.complete spend): this counts
         agents' own external LLM calls reported via telemetry. Do not sum the two. Response `data`:
-        `{ from, to, totals, days, per_user, per_agent, per_model }`.
+        `{ from, to, totals, days, per_user, per_agent, per_model, rows_left_out, complete_from }`:
+        `rows_left_out` is true when the window holds more than the newest 50 000 rows, and the
+        figures are then whole from `complete_from`.
       tags: [Stats]
       security:
         - BearerAuth: []
@@ -61664,7 +61693,12 @@ paths:
         The account holder, an agent of theirs holding memory:write, or the operator
         may set one (auth/schema-lock-caller.ts; PUT and DELETE ask the same). An app
         or a connected outside app changes only a lock it holds and sets no new one,
-        and a visitor from another node is refused. Within these limits
+        and a visitor from another node is refused. An agent changes the lock its owner or
+        another of the owner's agents set when it holds `memory:write-as-owner` (and
+        `organism:write` for a key in an organism's space, `csm:write` for a `csm.` key), and a
+        lock the organism holds on a workspace its owner manages when it holds
+        `organism:write`; the lock keeps its holder (services/schema-lock/write.ts). Without
+        the permission: 403 SCOPE_DENIED, which names it. Within these limits
         (services/schema-lock-rule.ts):
           - a pattern that starts with a wildcard, or a trailing-star pattern that
             is not a `name:*` key family, reaches every account's keys: operator only
@@ -61789,7 +61823,8 @@ paths:
         Remove one schema lock row: the (key pattern, apply_to) pair. The caller is
         the one PUT admits: the account holder, an agent of theirs holding
         memory:write, or the operator. Only the principal that set the lock, the
-        account holder for a lock one of their agents set, or the operator, may
+        account holder for a lock one of their agents set, an agent that may change it
+        by PUT's rule (403 SCOPE_DENIED without the permission), or the operator, may
         remove it (403 NOT_SCHEMA_OWNER). The prefix row at a registered CSM's own
         key (`csm.<name>`) holds that CSM's schema: its holder removes it only as the
         account that registered the CSM, or that account's agent; any other holder,
@@ -63525,10 +63560,10 @@ paths:
         `set`); `{ "host": null }` or an empty string removes the address, so its next allowed first
         use binds it again. The value and the approvals are untouched. Needs `secrets:manage`.
 
-        A `secrets:manage` holder may only give a secret that has no address its first one. Changing
-        or removing an address the secret already has is the account holder's own, signed in: anyone
-        else gets 403 IN_PERSON_ONLY and nothing changes. (`PUT` with a value and a host still
-        rebinds; it requires the caller to bring the value itself.)
+        The account holder, and an agent of theirs holding `secrets:manage`, set, change and remove
+        the address. An app grant with that word gives a secret with no address its first one and
+        nothing more: for the rest it gets 403 IN_PERSON_ONLY and nothing changes. (`PUT` with a
+        value and a host still rebinds; it requires the caller to bring the value itself.)
       tags: [Secrets]
       security:
         - BearerAuth: []
@@ -63556,13 +63591,14 @@ paths:
   /v1/secrets/{name}/approval:
     get:
       operationId: secretApprovalRead
-      summary: The question an extension's refused call filed on a secret (account holder in person)
+      summary: The question an extension's refused call filed on a secret
       description: |
         `?extension=&host=` names it. Answers the extension, the account that installed it when it
         asked (`installer`), the host, the extension's declared reason (`why`), when and by whom the
         call was made, whether it is already allowed (`approved_at`), who installs the extension now
-        (`installer_now`) and the hosts it declares for this secret (`declared_hosts`). Only the
-        account holder signed in reads it; an agent, an app or a visitor gets 403 IN_PERSON_ONLY.
+        (`installer_now`) and the hosts it declares for this secret (`declared_hosts`). The account
+        holder reads it, and an agent of theirs holding `secrets:manage`; an app or a visitor gets
+        403 IN_PERSON_ONLY.
       tags: [Secrets]
       security:
         - BearerAuth: []
@@ -63579,16 +63615,17 @@ paths:
   /v1/secrets/{name}/approvals:
     post:
       operationId: secretApprovalAllow
-      summary: Allow an extension to send this secret to one host (account holder in person)
+      summary: Allow an extension to send this secret to one host
       description: |
         Answers a waiting question, filed when a first use of an unbound secret was refused: through
         an extension another account installed, to a host the extension does not declare in
         `uses_secrets`, or by code an agent without `secrets:manage` wrote. From then on that
         extension, installed by that account, may send this secret to that host, whatever the
         secret's own address says; nothing is bound and the secret's other uses are unchanged. The
-        extension must still be installed by the account that asked. Only the account holder signed
-        in answers; the refusal's text and the bell notice name the page that asks
-        (`/v1/secret-allow?secret=&extension=&host=`).
+        extension must still be installed by the account that asked. The account holder answers, or
+        an agent of theirs holding `secrets:manage`; an agent never answers a question its own call
+        or an extension it wrote caused (OWN_QUESTION), and an app never answers. The refusal's text
+        and the bell notice name the page that asks (`/v1/secret-allow?secret=&extension=&host=`).
       tags: [Secrets]
       security:
         - BearerAuth: []
@@ -63608,7 +63645,7 @@ paths:
       responses:
         '200': { description: 'The approval: { extension, installer, host, why, requestedAt, requestedBy, approvedAt, approvedBy }' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: IN_PERSON_ONLY }
+        '403': { description: 'IN_PERSON_ONLY, SCOPE_DENIED, or OWN_QUESTION (the caller''s own question)' }
         '404': { description: 'APPROVAL_NOT_FOUND: the question no longer waits (the secret was removed or stored again, the question was answered, or the extension changed owner); nothing is allowed' }
         '409': { description: 'APPROVAL_AMBIGUOUS: no installer was named and two accounts'' questions wait for this extension name and host; nothing is allowed' }
     delete:
@@ -63635,10 +63672,10 @@ paths:
   /v1/secrets/{name}/approvals/decline:
     post:
       operationId: secretApprovalDecline
-      summary: Say no to a waiting question (account holder in person)
+      summary: Say no to a waiting question
       description: |
         Removes the waiting question for `{ extension, host }`. Nothing was sent and nothing is
-        allowed; the next refused call asks again.
+        allowed; the next refused call asks again. Who may answer is the same as for allowing.
       tags: [Secrets]
       security:
         - BearerAuth: []
@@ -63658,7 +63695,7 @@ paths:
       responses:
         '200': { description: '{ declined: true } when a question was removed, false when none waited' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: IN_PERSON_ONLY }
+        '403': { description: 'IN_PERSON_ONLY, SCOPE_DENIED, or OWN_QUESTION (the caller''s own question)' }
         '409': { description: 'APPROVAL_AMBIGUOUS: no installer was named and two accounts'' questions wait for this extension name and host; nothing is removed' }
 
   /v1/secret-shares:
@@ -66322,7 +66359,8 @@ paths:
         `agents.operator_anchors` (AIMEAT_AGENT_OPERATOR_ANCHORS, immutable, default false) is on. The act
         is written to the person's account history (`operator_acted`), the operator's usage stream and
         the SIEM export. The key's private half goes into the person's connector home with
-        `anchor: true` in its config. An operator JWT, or, while the setting is on, the node's admin
+        `anchor: true` in its config. An operator JWT, the operator's agent holding `operator:admin`
+        (over MCP `aimeat_admin_agents` with action `anchor`), or, while the setting is on, the node's admin
         password in the `X-Admin-Password` header (rate-limited like the admin sign-in): the fleet
         service calls these routes with it on a place whose operator account is the person. An act by the password is
         recorded under the actor `admin-password:<node id>`, so it reaches the person's history even when
@@ -66370,7 +66408,8 @@ paths:
         and history. Off unless `agents.operator_anchors` is on, as above. A move that changed something
         is written to the person's account history (`operator_acted`). The answer is the person's own
         route's answer (`moved`, `still_stuck`, `skipped`, `install_id`, `next_batch`). An operator JWT,
-        or, while the setting is on, the admin password in `X-Admin-Password`, as above. Since 2026-12-21.
+        the operator's agent holding `operator:admin` (action `move_to_key` over MCP), or, while the
+        setting is on, the admin password in `X-Admin-Password`, as above. Since 2026-12-21.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -78912,10 +78951,10 @@ paths:
       operationId: acceptOrganismInvitation
       summary: Accept an organism invitation
       description: >-
-        The invited person accepts, signed in as themselves, as on the emailed invitation link. An agent,
-        an app grant or an ecosystem token acting in the account's name is refused 403 ACCESS_DENIED
-        (an agent holding account:security and an owner-level personal access token pass). Declining
-        stays open to them. A caller who is already an active member gets 200 with status
+        The invited person accepts, signed in as themselves, or their agent holding `organism:write`
+        accepts in their name: the person becomes the member, and their feed names the agent. An app
+        grant, an ecosystem token and an agent an operator service made are refused 403 ACCESS_DENIED.
+        Declining stays open to them. The emailed invitation link is accepted by the person only. A caller who is already an active member gets 200 with status
         already_member and the role they hold; nothing changes. A workspace role the person holds that is
         higher than the invited one stays. The invitation opens only while its
         sender may invite here: 410 INVITE_NOT_VALID when the sender is no longer an owner or admin, or
@@ -79132,7 +79171,9 @@ paths:
         code + landing link. The recipient logs in with the code on the client; there is no magic-link
         accept step. The account keeps the address as its notification email, UNVERIFIED: the person
         verifies it from their own account (POST /v1/ghii/email/verify), and until then the address
-        does not sign in, resolve to the account, or take invitations sent to it. A member who is not
+        does not sign in, resolve to the account, or take invitations sent to it. An address that
+        another account has verified is answered as any other: the answer never says that an address
+        has an account, and the address stays with the account that verified it. A member who is not
         an owner, an org admin included, is refused (403) and nothing is provisioned. Requires the
         organism:invite scope, so it works from an H-2 app-origin session (role app). Each workspace
         grant needs the workspace's creator or an org creator/admin (403 otherwise). Rate-limited.
@@ -90956,9 +90997,12 @@ paths:
       operationId: setAgentPurchaseLimit
       summary: Set or remove an agent's daily purchase limit in one currency
       description: >-
-        The owner only, signed in themselves (requireOwnerPrincipal): an agent cannot raise its own
-        limit. `per_day` is in the currency's major unit; null removes the limit, after which the
-        agent does not spend money in that currency.
+        The owner, or another agent of theirs that holds `commerce:buy` and `agent:permissions-add`:
+        at most its own limit in that currency (403 PURCHASE_LIMIT_ABOVE_OWN), and the owner's feed
+        names it. An agent with those two never sets its own limit (403 ACCESS_DENIED). An agent
+        holding `account:security` stands in for the owner and sets any agent's, without that ceiling. `per_day` is in the
+        currency's major unit; null removes the limit, after which the agent does not spend money in
+        that currency.
       tags: [Agents]
       security:
         - BearerAuth: []
@@ -91523,7 +91567,8 @@ paths:
       operationId: requestAgentTaskChanges
       summary: Ask the agent to revise its proposed TODO plan
       description: |
-        Owner-only. Marks all non-outdated todos as 'outdated', flips the task
+        The owner, or another of the owner's agents holding `task:write` and `agent:write`; never the
+        agent the task was given to, and never an app. Marks all non-outdated todos as 'outdated', flips the task
         status to 'revision_requested', appends a 'revision_requested' task
         event with the owner's free-text message, and pushes a linked
         inbound agent message so the agent's inbox surfaces the request.
@@ -91588,7 +91633,8 @@ paths:
       summary: Release a draft task to the agent
       description: >-
         Move a draft task to queued, which is the point at which the agent it is for can see it.
-        Owner, or a same-owner app holding task:write. When the target agent's mode is task-runner
+        Owner, a same-owner app holding task:write, or another of the owner's agents holding
+        task:write and agent:write (never the agent it is for). When the target agent's mode is task-runner
         the task goes straight to active, exactly as it would have at create time, and the response
         says so in auto_activated.
       tags: [Agent Tasks]
@@ -91641,8 +91687,12 @@ paths:
         Callers: the owner, or a same-owner app holding `task:write`, for any such task. Since
         2026-10-02 also another of the owner's agents holding `task:write` (the person's own AI,
         acting on their word), for a QUEUED task that waits only because of the start setting:
-        never the task's own agent, and never a task held by the permission floor or a declared
-        effect, which answers 403 OWNER_MUST_START.
+        never the task's own agent. Since 2026-12-25 such an agent also starts a PAUSED or STALLED
+        task again when it holds `agent:write` too. A task held by the permission floor or a
+        declared effect (it can spend, send or delete as the owner) is started by an agent that
+        holds `task:write`, `agent:write`, `agent:permissions-add`, every permission that holds the
+        task and, for each declared effect, a permission of that kind; any other agent answers 403
+        OWNER_MUST_START, and the owner's home feed names the agent that started it.
       tags: [Agent Tasks]
       security:
         - BearerAuth: []
@@ -91670,7 +91720,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
-          description: Not your task, a permission is missing, or OWNER_MUST_START (only the owner in person can start this one)
+          description: Not your task, a permission is missing, or OWNER_MUST_START (the owner in person starts this one, or an agent holding the permissions the message names)
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -91739,7 +91789,10 @@ paths:
     post:
       operationId: pauseAgentTask
       summary: Pause an active task
-      description: Owner pauses an active task. Agent receives task.paused webhook. Resume via POST /start.
+      description: >-
+        The owner, or another of the owner's agents holding task:write and agent:write, pauses an
+        active task; the agent the task was given to does not pause it itself, and an app does not.
+        The agent receives the task.paused webhook. Resume via POST /start.
       tags: [Agent Tasks]
       security:
         - BearerAuth: []
@@ -92380,7 +92433,11 @@ paths:
     put:
       operationId: upsertAgentDirectives
       summary: Set agent directives
-      description: Create or replace the agent-specific directives. System and owner rules cannot be modified through this endpoint.
+      description: |
+        Create or replace the agent-specific directives, only the sections the body names. System and
+        owner rules cannot be modified through this endpoint. The owner, or another of the owner's
+        agents holding `agent:write`; the agent the directives are for gets 403, because its rules
+        and its budget limits are in them.
       tags: [Agent Directives]
       security:
         - BearerAuth: []
@@ -92441,7 +92498,9 @@ paths:
     delete:
       operationId: resetAgentDirectives
       summary: Reset agent directives to defaults
-      description: Remove all agent-specific directive overrides. System and owner defaults will still apply.
+      description: >-
+        Remove all agent-specific directive overrides. System and owner defaults will still apply. The
+        same callers as PUT.
       tags: [Agent Directives]
       security:
         - BearerAuth: []
@@ -94129,6 +94188,12 @@ paths:
     post:
       operationId: acceptMessageRequest
       summary: Accept a first-contact request
+      description: >-
+        Accepts a contact: a request that waits, or somebody the caller blocked. 404 CONTACT_NOT_FOUND
+        when the account, agent or app is no longer on this node, or when the account that wrote the
+        request was erased and somebody else holds its name now: nobody is accepted then, and a new
+        holder of the name asks with their own first message. An identity of another node is accepted
+        without that check.
       tags: [Direct Messages]
       security:
         - BearerAuth: []
@@ -95253,7 +95318,9 @@ paths:
     delete:
       operationId: removeAgentIdentity
       summary: Remove one of an agent's identities
-      description: The agent's owner, signed in as themselves, removes one identity named by `system` and `id`.
+      description: >-
+        Removes one identity named by `system` and `id`. The agent itself, its owner, or another of
+        the owner's agents holding `agent:write`.
       tags: [Agents]
       security:
         - BearerAuth: []
@@ -95407,10 +95474,11 @@ paths:
   /v1/agents/{name}/hello-test/request:
     post:
       operationId: requestAgentCapabilityTest
-      summary: The owner asks the agent to take its capability test
+      summary: Ask an agent to take its capability test
       description: |
         Gives the agent a task that asks it to take the test; the task wakes it as any task does.
-        The owner in person. A runtime that starts the task closes it itself; a task that never
+        The owner, or another of the owner's agents holding `agent:write`; an agent starts its own
+        test with POST /v1/agents/{name}/hello-test instead. A runtime that starts the task closes it itself; a task that never
         started (the agent's tasks wait for the owner's Start) is closed by the node with the level
         when the agent finishes the test.
       tags: [Agents]
@@ -101293,7 +101361,9 @@ paths:
         parameter on this endpoint that can name another owner. The computed_through field in the
         response states how fresh the precomputed layer is. Every group has last_bucket, the
         latest bucket in the window with a call of that group: on apps-used, the day the owner last
-        used each app.
+        used each app. A report reads the newest 50 000 rows of the window: rows_left_out is true
+        when there were more, the oldest use is then not in the figures, and complete_from is the
+        first day (or hour) from which they are whole, null when there is none.
         Requires the wallet:read scope for agent, ecosystem and app-grant sessions (owner sessions
         bypass scopes): a usage report is the owner's whole spend and activity history, which is the
         same sensitivity class as their balance.
@@ -101412,6 +101482,8 @@ paths:
       description: >-
         The same precomputed layer as GET /v1/usage/summary, without the owner scope. Pass owner to
         read one person numbers; omit it for the node. Operator role required on every shape.
+        rows_left_out and complete_from say when the window held more than the 50 000 newest rows a
+        report reads, and from which day the figures are whole.
       tags: [Admin]
       security:
         - BearerAuth: []
@@ -101573,6 +101645,8 @@ paths:
         THE LIMIT WORTH STATING: `keys.chat.metered_here` is false, because every chat turn is spent
         from a key passed to a child process, so no figure here contains any of it. GET
         /v1/admin/usage/keys asks the provider what that key actually spent.
+        `rows_left_out` is true when the window held more than the newest 50 000 rows the model and
+        people figures read; they are then whole from `complete_from`.
         `from` and `to` go together or not at all; one alone is refused rather than completed, since
         answering it would label thirty days with a range the caller did not ask for.
       tags: [Admin]
@@ -102905,9 +102979,9 @@ paths:
       tags: [Realtime]
       summary: Close a realtime room
       description: |
-        Closes a room. The room creator closes it with the permission `social:write`, which opening
-        it needs too (403 `SCOPE_DENIED` without it); a person signed in themself also closes a room
-        their own agent opened; and an operator closes any room. Anyone else gets 403 `FORBIDDEN`.
+        Closes a room. The account that made it closes it, and so does every agent and app of that
+        account, with the permission `social:write`, which opening it needs too (403 `SCOPE_DENIED`
+        without it); and an operator closes any room. Anyone else gets 403 `FORBIDDEN`.
         Requires `config.realtimeEnabled` (503 otherwise).
       security:
         - BearerAuth: []
@@ -111781,7 +111855,9 @@ paths:
       summary: What a person's public profile shows
       description: |
         Operator only. The display name, the bio and the avatar as the public profile shows them now,
-        and which of them hold something that can be cleared.
+        and which of them hold something that can be cleared. For an account whose person deleted the
+        profile, `registered_name` is the name GET /v1/owners/{name} still shows, and the display name
+        is the one part that can be cleared.
       security:
         - BearerAuth: []
       parameters:

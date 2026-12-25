@@ -6,12 +6,14 @@
  *   withdraw an approval the owner gave an extension. The other three secret tools sit in
  *   capabilities-groups-skills.ts, which is at its line ceiling.
  *
- *   ALLOWING IS NOT HERE. A first use the node refused is allowed by the account holder signed in, on
- *   the page whose address the refusal names (POST /v1/secrets/{name}/approvals asks for the owner in
- *   person). Withdrawing only narrows, so secrets:manage is enough for it.
+ *   ALLOWING IS HERE TOO. A first use the node refused is answered by the account holder signed in, or
+ *   by an agent of theirs holding secrets:manage (Jouni, 2026-12-25): `action` of
+ *   aimeat_secret_approval_withdraw. The agent whose call or whose extension asked never answers it.
  * @structure secretAddressTools — aimeat_secret_host_set · aimeat_secret_approval_withdraw · aimeat_secret_host_ask
  * @usage imported by tool-catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   v1.3.0 — 2026-12-25 — aimeat_secret_host_set changes and removes an address;
+ *     aimeat_secret_approval_withdraw takes `action` (security review, items E2.1 and E2.2).
  *   v1.2.0 — 2026-10-25 — aimeat_secret_host_ask: the owner's "Ask me before my secret is sent to a
  *     new address for the first time", read and switched (secaudit2026oct22; Jouni, 2026-10-25).
  *   v1.1.0 — 2026-10-21 — aimeat_secret_host_set gives only a FIRST address; changing or removing one
@@ -23,7 +25,7 @@ import { agentEverywhere, type AimeatToolDefinition } from './types.js';
 export const secretAddressTools = [
     {
         name: 'aimeat_secret_host_set',
-        description: "Give one secret in your owner's secret store its address (host), without the value, when it has none yet. With an address, the secret goes only there, through any extension, from its next call on. Use it when an extension's call was refused because the secret had no address yet: set the address the extension needs, and the call works. Changing or removing an address the secret already has is the owner's own decision, signed in on the Access page: this tool answers IN_PERSON_ONLY for it, and an empty host (remove) too. Needs secrets:manage, which no wildcard includes.",
+        description: "Give one secret in your owner's secret store its address (host), change it or remove it, without the value. With an address, the secret goes only there, through any extension, from its next call on. Use it when an extension's call was refused because the secret had no address yet, or when the service moved to a new address. An empty host removes the address: the next use then sets it again. Your owner sees in their feed that you did it. Needs secrets:manage, which no wildcard includes.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Set a Secret\'s Address', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -36,17 +38,18 @@ export const secretAddressTools = [
     },
     {
         name: 'aimeat_secret_approval_withdraw',
-        description: "Withdraw an approval your owner gave an extension to send one of their secrets to a host, or drop a request still waiting for an answer. aimeat_secret_list shows each secret's approvals (extension, installer, host, approvedAt; an entry without approvedAt is waiting). After this, that extension's next call to that host is refused and asks the owner again. Needs secrets:manage, which no wildcard includes.",
+        description: "Answer or withdraw an extension's approval to send one of your owner's secrets to a host. aimeat_secret_list shows each secret's approvals (extension, installer, host, approvedAt; an entry without approvedAt is waiting). `action` says what to do. read: the waiting question, with what the extension says it does with the secret; read it before you answer. allow: the extension may send this secret to this host from now on. decline: the question is dropped and the one who asked is told. withdraw (the default): take back an approval, or drop a waiting question; that extension's next call to that host is refused and asks again. A question that your own call caused, or an extension you wrote, is not yours to answer (OWN_QUESTION): your owner or another agent of theirs answers it. The secret's value is never shown. Needs secrets:manage, which no wildcard includes.",
         caller: 'agent',
         visibility: agentEverywhere,
-        annotations: { title: 'Withdraw a Secret Approval', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+        annotations: { title: 'Answer or Withdraw a Secret Approval', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'secrets:manage',
         surfaces: ['agent', 'admin'],
         input: {
             name: { type: 'string', required: true, description: 'The secret, exactly as it was stored.' },
             extension: { type: 'string', required: true, description: 'The extension the approval names.' },
-            installer: { type: 'string', required: true, description: 'The account that installed it, as the approval names it.' },
+            installer: { type: 'string', description: 'The account that installed it, as the approval names it. Required to withdraw; for allow and decline it is needed when two accounts asked with an extension of the same name.' },
             host: { type: 'string', required: true, description: 'The host the approval names.' },
+            action: { type: 'string', enum: ['read', 'allow', 'decline', 'withdraw'], description: 'read, allow, decline or withdraw (the default).' },
         },
     },
     {

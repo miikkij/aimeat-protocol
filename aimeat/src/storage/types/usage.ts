@@ -22,6 +22,7 @@
  * @usage
  *   import type { UsageCallInput } from '../storage/interface.js';
  * @version-history
+ *   2026-12-25 — USAGE_ROLLUP_READ_MAX, the most rows one rollup read answers (security review, item E7).
  *   2026-12-24 — UsageRollupFilter.appIds: the rows of several apps in one read, for the statistics of
  *     all of one owner's apps (services/app/statistics.ts).
  *   2026-12-16 — UsageCallFilter.mcpServerId: the calls on one remote MCP server by its id, which a grant's
@@ -256,6 +257,12 @@ export interface UsageRollupFilter {
   counterpartyGhii?: string;
   limit?: number;
 }
+
+/**
+ * The most rows one queryUsageRollup answers: one more than a report reads (USAGE_REPORT_ROWS_MAX in
+ * services/usage/usage-read.ts), so a report sees that the store holds more. Also the default.
+ */
+export const USAGE_ROLLUP_READ_MAX = 50_001;
 
 /** What one archive sweep moved, per table. */
 export interface UsageArchiveResult {

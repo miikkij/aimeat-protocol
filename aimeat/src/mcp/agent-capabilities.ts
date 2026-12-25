@@ -12,6 +12,8 @@
  *   import { registerAgentCapabilityTools } from './agent-capabilities.js';
  *   registerAgentCapabilityTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, caller);
  * @version-history
+ *   2026-12-25 — aimeat_agent_identities takes "remove" and aimeat_hello_test "request", for the agent's
+ *     own entry or another agent of the owner's (security review, items E1.1 and E1.3).
  *   2026-12-16 — aimeat_agent_identities verify answers `message`, "Checked at <host>: …" when the check
  *     passed (decision-an-agent-identity-check-shows-the-host-it-was-checked-at, security review portion 20).
  *   2026-12-13 — aimeat_hello_test: the capability test of the introduction (services/onboarding/capability-test.ts).
@@ -49,7 +51,8 @@ import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anony
 import { toolError } from './tool-error.js';
 import type { CallerContext } from '../services/caller-context.js';
 import { agentActivityFor } from '../services/agent/activity-read.js';
-import { listIdentities, reportIdentities, verifyIdentity } from '../services/agent/identities.js';
+import { listIdentities, removeIdentityFor, reportIdentities, verifyIdentity } from '../services/agent/identities.js';
+import { askForCapabilityTest } from '../services/onboarding/capability-test-ask.js';
 import {
     startCapabilityTest, memoryProbe, checkCode, restrictedCall, finishCapabilityTest, wakeTaskGiver,
 } from '../services/onboarding/capability-test.js';
@@ -107,7 +110,8 @@ export function registerAgentCapabilityTools(
     // ── Tool 3: aimeat_agent_identities ──
     // The agent's own identities in other systems. The work is services/agent/identities.ts, which
     // GET/PUT /v1/agents/:name/identities and POST .../verify call; the session is the agent itself,
-    // so what it reports is stored as claimed, and removing an entry is not offered here (owner only).
+    // so what it reports is stored as claimed. "remove" takes one of its own entries away, or one of
+    // another agent of the owner's with agent:write, which the service checks (removeIdentityFor).
     mcp.registerTool(
         'aimeat_agent_identities',
         {
@@ -115,7 +119,7 @@ export function registerAgentCapabilityTools(
             inputSchema: zodShapeFor('aimeat_agent_identities'),
             annotations: annotationsFor('aimeat_agent_identities'),
         },
-        async ({ action, identities, system, id }) => {
+        async ({ action, identities, system, id, target_agent_name }) => {
             const deps = { storage };
             // One result shape for both branches: the answer as compact JSON, or `CODE: message`.
             const answer = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }], isError: false });
@@ -132,7 +136,12 @@ export function registerAgentCapabilityTools(
                 return out.ok ? answer({ identities: out.identities }) : refuse(out.code, out.message);
             }
             if (typeof system !== 'string' || !system || typeof id !== 'string' || !id) {
-                return refuse('INVALID_INPUT', 'action "verify" takes system and id of one of your identities.');
+                return refuse('INVALID_INPUT', `action "${action}" takes system and id of one identity.`);
+            }
+            if (action === 'remove') {
+                const removed = await removeIdentityFor({ storage, config }, caller(), target_agent_name || agentGaii,
+                    { system: system.trim().toLowerCase(), id: id.trim() });
+                return removed.ok ? answer({ identities: removed.identities }) : refuse(removed.code, removed.message);
             }
             const out = await verifyIdentity(deps, agentGaii, system.trim().toLowerCase(), id.trim());
             // `message` names the host the check read, as POST .../identities/verify does.
@@ -149,8 +158,14 @@ export function registerAgentCapabilityTools(
             inputSchema: zodShapeFor('aimeat_hello_test'),
             annotations: annotationsFor('aimeat_hello_test'),
         },
-        async ({ action, code, answers }) => {
+        async ({ action, code, answers, target_agent_name }) => {
             if (isAnonymousPrincipal({ sub: agentGaii })) return { ...toolError('AUTH_REQUIRED', ANONYMOUS_PRINCIPAL_REFUSAL) };
+            if (action === 'request') {
+                if (!target_agent_name) return { ...toolError('INVALID_INPUT', 'action "request" takes target_agent_name, the agent that takes the test. Take your own with action "start".') };
+                const asked = await askForCapabilityTest({ storage, config }, caller(), target_agent_name);
+                if (!asked.ok) return { ...toolError(asked.code, asked.message) };
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ task_id: asked.taskId, agent: asked.agentName }) }], isError: false };
+            }
             const deps = { storage };
             const out = action === 'start' ? await startCapabilityTest(deps, agentGaii, wakeTaskGiver({ storage, config }, agentGaii))
                 : action === 'memory' ? await memoryProbe(deps, agentGaii)

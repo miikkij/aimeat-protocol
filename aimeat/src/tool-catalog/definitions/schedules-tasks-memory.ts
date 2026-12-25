@@ -5,6 +5,8 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-25 — aimeat_task_start takes action (release, pause, request_changes) and message, and
+ *     aimeat_agent_task_start_set takes task_start_floor (security review, items E1.4 and E1.5).
  *   2026-12-24 — aimeat_agent_start takes reach, and aimeat_agent_stop drill_minutes (security review, item 50.5c).
  *   2026-12-24 — aimeat_schedule_update and aimeat_schedule_delete say that a workflow's timer takes its time from the workflow.
  *   2026-12-23 — aimeat_workflow_publish takes draft_version and draft_at, the draft the caller read (security review
@@ -599,7 +601,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_task_start',
-        description: "Start a task that waits for the owner's OK, because the owner told you to (\"go ahead\", \"start it\"). Only on the owner's word, and only for another of their agents: never your own task. A task held because its agent can spend money, send mail as the owner or delete as the owner, or because its plan says it will, is refused: tell the person to press Start in the notification they got or in Tasks.",
+        description: "Start a task that waits for the owner's OK, because the owner told you to (\"go ahead\", \"start it\"). Only on the owner's word, and only for another of their agents: never your own task. A task held because its agent can spend money, send mail as the owner or delete as the owner, or because its plan says it will, starts when you hold agent:write, agent:permissions-add and the same permission yourself; otherwise it is refused, and you tell the person to press Start in the notification they got or in Tasks. With `action` you steer such a task instead: \"release\" lets the agent see a draft, \"pause\" pauses a running task, \"request_changes\" with `message` sends the agent's plan back for changes, and \"start\" (the default) also starts a paused or stalled task again. These, and starting a paused or stalled task, need agent:write beside task:write.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Start a Waiting Task', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -608,7 +610,11 @@ export const schedulesTasksMemoryTools = [
         // On `agent`: The person's own AI starting a waiting task on their word, and setting whether an agent's
         // tasks start on their own at all.
         surfaces: ['agent'],
-        input: { task_id: { type: 'string', required: true, description: 'The waiting task to start.' } },
+        input: {
+            task_id: { type: 'string', required: true, description: 'The task, from aimeat_task_list.' },
+            action: { type: 'string', enum: ['start', 'release', 'pause', 'request_changes'], description: 'What to do with it. Default: start.' },
+            message: { type: 'string', description: 'With request_changes: what to change, in words the agent reads.', zod: z.string().min(1).max(4096).optional() },
+        },
     },
     {
         name: 'aimeat_task_delete',
@@ -636,7 +642,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_agent_task_start_set',
-        description: "Set whether one of the owner's agents starts its tasks on its own ('automatic': it proposes its plan and goes on, and the owner sees what was done) or waits for the owner's OK on each ('confirm'). Use it when the person says so (\"let the concierge start its tasks by itself\"). null leaves it to the agent's mode again. Never for yourself. An agent that can spend money, send mail as the owner or delete as the owner always waits whatever this says; the answer's task_start_held_by names those permissions. An app the person let start tasks may still start such a waiting task, and the person is told each time; task_start_app_waits true makes it wait for the person also then (\"don't let apps start the buyer's tasks\"), false lets the app start it again. Send task_start, task_start_app_waits or both.",
+        description: "Set whether one of the owner's agents starts its tasks on its own ('automatic': it proposes its plan and goes on, and the owner sees what was done) or waits for the owner's OK on each ('confirm'). Use it when the person says so (\"let the concierge start its tasks by itself\"). null leaves it to the agent's mode again. Never for yourself. An agent that can spend money, send mail as the owner or delete as the owner always waits whatever this says; the answer's task_start_held_by names those permissions. An app the person let start tasks may still start such a waiting task, and the person is told each time; task_start_app_waits true makes it wait for the person also then (\"don't let apps start the buyer's tasks\"), false lets the app start it again. Send task_start, task_start_app_waits or both; or, on its own, task_start_floor: the permissions from task_start_held_by that no longer hold the agent's tasks, which needs agent:permissions-add too and only names permissions you hold yourself. Do that only when the person says the agent may work without their OK.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Set How an Agent\'s Tasks Start', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -647,6 +653,7 @@ export const schedulesTasksMemoryTools = [
             target_agent_name: { type: 'string', required: true, description: 'The agent this is about (same owner as you, never yourself).' },
             task_start: { type: 'string', enum: ['automatic', 'confirm'], description: "'automatic' or 'confirm'; null = leave it to the agent's mode. Leave it out to change only task_start_app_waits.", zod: z.enum(['automatic', 'confirm']).nullable().optional() },
             task_start_app_waits: { type: 'boolean', description: 'true: a task that waits for the owner in person waits also when an app starts it. false or null: the app may start it, and the owner is told each time.', zod: z.boolean().nullable().optional() },
+            task_start_floor: { type: 'array', description: 'On its own: the whole list of permissions that no longer hold this agent\'s tasks (e.g. ["exchange:write"]); null or [] = every one holds them again.', zod: z.array(z.string().max(100)).max(20).nullable().optional() },
         },
     },
     {

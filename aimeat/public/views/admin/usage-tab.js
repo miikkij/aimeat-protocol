@@ -29,6 +29,7 @@
  *   - UsageTab (default) — the reads, and the six sections
  * @usage Mounted by the admin dashboard tab router (views/admin.js).
  * @version-history
+ *   2026-12-25 — A line says when the period holds more than one read takes, and from which day the figures are whole.
  *   v3.1.1 — 2026-12-03 — A refusal is read by refusalMessage (/js/refusal-words.js): the shared words for its code, else the server's sentence; the page read the envelope's English sentence for an AI first.
  *   v3.1.0 — 2026-10-02 — The chat row says "metered" when the chat runs through the node (no shared
  *     chat key): its calls are in the server's and people's own figures. It said "not measured" on
@@ -260,9 +261,15 @@ export default function UsageTab() {
   if (!data) return failed ? html`<${ErrorBox} message=${failed} />` : html`<${Spinner} text=${S('loading')} />`;
 
   const control = html`<${Period} period=${period} onPick=${setPeriod} />`;
+  // The reads that left the oldest use out; the one with the latest whole day speaks for the page.
+  const cut = [data, calls?.surface, calls?.tool].filter(r => r?.rows_left_out);
+  const partial = cut.find(r => !r.complete_from) || [...cut].sort((a, b) => (a.complete_from < b.complete_from ? 1 : -1))[0];
 
   return html`<${Fragment}>
     <${WhatItCostsYou} data=${data} control=${control} onAskProvider=${askProvider} asking=${asking} />
+    ${partial ? html`<${Note} kind="state" tone="attention">${partial.complete_from
+      ? S('leftOutFrom', { day: String(partial.complete_from).slice(0, 10) })
+      : S('leftOut')}<//>` : null}
     <${WhereItWent} models=${data.models} />
     <${ByDay} days=${data.days} />
     <${WhoSpent} people=${data.people} houseSpenders=${house?.top_house_spenders} />

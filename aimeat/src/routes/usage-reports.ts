@@ -89,7 +89,7 @@ export function usageReportsRouter(config: AimeatConfig, storage: Storage): Rout
         name, describes: REPORT_HELP[name] ?? '',
       })),
       grains: ['day', 'hour'],
-      note: 'Reports read a precomputed layer refreshed every few minutes; `computed_through` on each answer says how fresh it is. The value and data reports are counted when they are read.',
+      note: 'Reports read a precomputed layer refreshed every few minutes; `computed_through` on each answer says how fresh it is. A report reads the newest 50 000 rows of the window: when `rows_left_out` is true the figures are whole from `complete_from`, so ask for a shorter window. The value and data reports are counted when they are read.',
       // A report that comes by itself is the person's own memory record under this prefix
       // (services/reports/subscriptions.ts); a preset's `value` is the whole record to write for a
       // ready one, with its fields spelled out so the record reads the same wherever it is shown.

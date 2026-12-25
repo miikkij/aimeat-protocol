@@ -10,6 +10,8 @@
  * @structure BALANCING_TEST_SKILL_ENTRY
  * @usage import { BALANCING_TEST_SKILL_ENTRY } from './builtin-skills.balancing-test.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-25 -- An agent with compliance:write keeps the approval for the owner when they ask
+ *     for it; only the owner takes that off (security review, item E2.6).
  *   v1.3.0 -- 2026-12-24 -- The read's record_version with a save, the digest with an approval, and a
  *     register that changed after the approval (security review portion 52).
  *   v1.2.0 -- 2026-12-17 -- The node's own test: a node register on legitimate interests, with the operator (scope "node").
@@ -138,9 +140,9 @@ it. Approve only what the person decided. Add the \`digest\` of the test they re
 changed since is then refused with LIA_CHANGED, and you show them the new text first. When the answer
 has \`facts_changed\`, tell the person which facts are different from the last save.
 
-The owner can keep the approval of a test for themselves (\`ownerApproves: true\` on the test, set by
-them signed in, on the app's page or with \`set: { "ownerApproves": true }\`; you cannot change it).
-Then the same call approves nothing: it files a question to the owner and answers with
+The owner can keep the approval of a test for themselves (\`ownerApproves: true\` on the test, set on
+the app's page or with \`set: { "ownerApproves": true }\`). When they ask you to, you set it too, with
+\`compliance:write\`; only the owner, signed in, takes it off again. Then the same approval call approves nothing: it files a question to the owner and answers with
 \`approval_request\`. Tell the owner in one sentence that the test waits for them, and give them the
 address in the answer. They allow it signed in themselves; another agent cannot. You hear the answer
 as a message. A test edited after you asked is not approved by the old question: ask again.

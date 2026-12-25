@@ -11,6 +11,7 @@
  *     - a person who is no operator, and an operator's agent without operator:admin, clear nothing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-operator-profile
  * @version-history
+ *   v1.1.0 — 2026-12-25 — An account whose person deleted the profile row (security review, item E6).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
@@ -157,6 +158,27 @@ await test('The tool never deactivates an account when it was asked about the pr
     assert(mixed.isError && mixed.text.includes('INVALID_INPUT'), `parts without the action: ${mixed.text.slice(0, 200)}`);
     assert((await ownerSignIn(BASE, bob.name)).status === 200, 'bob\'s account was deactivated');
     assert((await publicProfile(bob.ghii)).bio === 'I grow tomatoes', 'the text was cleared');
+});
+
+await test('An account whose person deleted the profile row: the operator reads and clears the registration name it still shows', async () => {
+    const LEFT = `Rude Left Name ${stamp}`;
+    const dave = await registerOwner(BASE, `dave${stamp}`, { displayName: LEFT });
+    const gone = await send('/v1/ghii', 'DELETE', dave.token);
+    assert(gone.status === 200, `the person deletes the row: ${gone.status}`);
+    const shows = await publicAccountName(dave.name);
+    assert(shows === LEFT, `the account card shows a name of its own before the clear: ${shows}`);
+
+    expectRefusal(await clear(plainAgent.token, dave.name, { parts: ['display_name'] }), 403);
+    const read = await send(`/v1/admin/ghii/${enc(dave.name)}/profile`, 'GET', op.token);
+    assert(read.status === 200 && read.body.data.registered_name === shows && sameJson(read.body.data.parts, ['display_name']), `read: ${read.status} ${JSON.stringify(read.body?.data ?? read.body?.error)}`);
+    const r = await clear(opAgent.token, dave.ghii, { parts: ['display_name'], reason: 'The name insults a person' });
+    assert(r.status === 200 && sameJson(r.body.data.cleared, ['display_name']), `clear: ${r.status} ${JSON.stringify(r.body?.data ?? r.body?.error)}`);
+    assert(await publicAccountName(dave.name) === dave.name, 'the name still shows');
+    assert(r.body.data.person_told.notice === true && r.body.data.person_told.email === 'not_sent', `told: ${JSON.stringify(r.body.data.person_told)}`);
+    expectRefusal(await clear(op.token, dave.ghii, { parts: ['display_name'] }), 409, 'NOTHING_TO_CLEAR');
+    expectRefusal(await send(`/v1/admin/ghii/${enc(dave.ghii)}`, 'DELETE', op.token), 404, 'NOT_FOUND');
+    const lines = await clearsOf(dave);
+    assert(lines.length === 1 && lines[0].data.reason === 'The name insults a person', `dave's account log: ${JSON.stringify(lines)}`);
 });
 
 await test('An operator clears their own profile without a notice or a line about it', async () => {

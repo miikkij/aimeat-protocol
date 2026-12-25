@@ -151,6 +151,10 @@ export interface UsageRepository {
     lastId: string;
     expected?: { lastTs: string; lastId: string };
   }): Promise<boolean>;
+  /**
+   * The rows of one cut in a window, oldest bucket first. When the window holds more rows than `limit`
+   * (at most and by default USAGE_ROLLUP_READ_MAX), the NEWEST are answered: the oldest are left out.
+   */
   queryUsageRollup(filter: UsageRollupFilter): Promise<UsageRollupRow[]>;
   /** Rebuild support: drop a (cut-less) bucket range before re-folding it, since the fold adds. */
   clearUsageRollupRange(args: { from?: string; to?: string; grain?: 'hour' | 'day' }): Promise<number>;

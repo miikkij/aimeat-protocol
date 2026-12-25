@@ -15,11 +15,13 @@
  *   normalizeOrgRole/normalizeInviteeName/normalizeWorkspaceGrants; findWorkspaceEntry;
  *   applyInvitationWorkspaceGrants + its inverse revokeDepartedMemberAccess;
  *   createNameInvitation/updateNameInvitation/cancelNameInvitation/
- *   acceptNameInvitation/declineNameInvitation/addOrganismMember; cancelEmailInvitation().
+ *   acceptNameInvitationAs/acceptNameInvitation/declineNameInvitation/addOrganismMember; cancelEmailInvitation().
  *   createEmailInvitation and its preview are in invitation/email.ts.
  * @usage const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-25 — acceptNameInvitationAs: the person's agent with organism:write accepts a named invitation
+ *     for them, and the owner's feed names it (security review, item E2.7).
  *   2026-12-23 — revokeDepartedMemberAccess tells the managers of a workspace whose workflow the departing member
  *     published that it has stopped (workflow/team-holder.ts; security review portion 40, F-37fd79ebfb).
  *   2026-12-23 — The sender's notice of a named accept is invitation/sender-notice.ts's.
@@ -128,6 +130,9 @@ import { renewedBy, sentByName } from './invitation/standing.js';
 import { tellInvitationSender } from './invitation/sender-notice.js';
 import { withdrawInvitation } from './invitation/use.js';
 import { tellHolderLeft } from './workflow/team-holder.js';
+import type { CallerContext } from './caller-context.js';
+import { ownerActRefusal } from './agent/acts-for-owner.js';
+import { recordAgentAct } from './agent/act-feed.js';
 
 export { applyInvitationWorkspaceGrants, findWorkspaceEntry } from './invitation/grants.js';
 
@@ -561,14 +566,28 @@ export async function cancelNameInvitation(
 }
 
 /**
- * What a caller that is not the person in person is told when it tries to accept a named
- * invitation, on POST /v1/organisms/:id/invitations/accept and aimeat_organism_invitation_respond.
- * The same rule as the emailed link (routes/invite-accept.ts): joining an organism is the account
- * holder's own decision (feature-list audit #57).
+ * A caller accepts the invitation of its own account: POST /v1/organisms/:id/invitations/accept and
+ * aimeat_organism_invitation_respond. The person does, and so does their agent holding
+ * organism:write, at once and in the person's name: the PERSON becomes the member, and the agent
+ * gets nothing of its own beside what the owner's membership opens. This replaces the rule of
+ * 2026-10-15 for the owner's agents (Jouni, 2026-12-25). An app, an outside app and an agent an
+ * operator service made are refused ACCESS_DENIED. The emailed link (routes/invite-accept.ts) stays
+ * the person's: the link proves who reads the address it was sent to.
+ *
+ * The refusal is an InvitationError, and everything else is acceptNameInvitation's.
  */
-export const NAMED_INVITE_ACCEPT_REFUSAL =
-  'Joining a shared space is the account holder\'s own decision, so an assistant or an app cannot accept the invitation. '
-  + 'Tell the person: they accept it themselves, signed in, from their notifications or the organism\'s page. You may decline it for them.';
+export async function acceptNameInvitationAs(
+  storage: Storage, config: AimeatConfig, caller: CallerContext,
+  input: { organism: OrganismRecord; membership: OrganismMembershipRecord },
+): Promise<{ role: string; workspaces: string[] }> {
+  const refused = await ownerActRefusal({ storage, config }, caller, ['organism:write'], { what: 'Accepting an invitation to a shared space', code: 'ACCESS_DENIED' });
+  if (refused) throw new InvitationError(refused.status, refused.code, refused.message);
+  const out = await acceptNameInvitation(storage, config, { ...input, acceptedBy: caller.principal });
+  await recordAgentAct({ storage, config }, caller, {
+    act: 'organism_joined', what: input.organism.name, link: organismLink(input.organism.id), subject: input.organism.id,
+  });
+  return out;
+}
 
 /**
  * The invitee accepts. The seat, the role on both places it stands, the invite-time workspaces, the
@@ -581,13 +600,13 @@ export const NAMED_INVITE_ACCEPT_REFUSAL =
  */
 export async function acceptNameInvitation(
   storage: Storage, config: AimeatConfig,
-  input: { organism: OrganismRecord; membership: OrganismMembershipRecord },
+  input: { organism: OrganismRecord; membership: OrganismMembershipRecord; acceptedBy?: string },
 ): Promise<{ role: string; workspaces: string[] }> {
   const { organism } = input;
   const invitee = input.membership.ghii;
   const joined = await joinByInvitation(storage, config, {
     organism, member: invitee, role: 'member', workspaces: [], onlyInvited: true,
-    by: { owner: invitee, principal: personGhii(invitee, config.nodeId) },
+    by: { owner: invitee, principal: input.acceptedBy ?? personGhii(invitee, config.nodeId) },
   });
   if (!joined.ok) throw new InvitationError(joined.status, joined.code, joined.message);
   const { membership } = joined;

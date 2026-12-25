@@ -17,8 +17,13 @@
  *   WHAT AN APPROVAL DOES. That extension, installed by that account, may send this secret to that
  *   host from then on, whatever the secret's own address says. The secret's other uses are untouched,
  *   and nothing is bound. A reinstall by another account is a new question, because the installer is
- *   part of the key. Only the owner signed in in person approves (the route asks isOwnerInPerson).
- *   The owner withdraws an approval on the Access page; storing the value again empties the list.
+ *   part of the key. The owner withdraws an approval on the Access page; storing the value again
+ *   empties the list.
+ *
+ *   WHO ANSWERS. The owner signed in, and an agent of theirs holding secrets:manage, alone (Jouni,
+ *   2026-12-25). The agent whose call caused the question, and the agent that wrote the code of the
+ *   extension that asks, never answer it: a question its asker answers is no question. An app and an
+ *   operator service's agent do not answer (services/agent/acts-for-owner.ts).
  *
  *   THE LIST IS SHORT AND IS WRITTEN BY COMPARE-AND-SWAP (storage.swapSecretApprovals): at most
  *   MAX_PENDING requests wait at once, the oldest dropped first, so a script that tries a hundred
@@ -28,6 +33,8 @@
  * @usage
  *   const url = await requestSecretApproval({ storage, config }, { ownerGhii, secret, extension, installer, host, why, requestedBy });
  * @version-history
+ *   v1.6.0 — 2026-12-25 — Reading and answering take the caller: an agent of the owner holding
+ *     secrets:manage answers, never its own question (security review, item E2.2).
  *   v1.5.0 — 2026-12-24 — An answer names the installer its question named, on the notice and on the page,
  *     so Allow on one account's question never allows another account's extension of the same name. An
  *     answer that names none (a notice sent before this) counts while one question waits, and is
@@ -51,7 +58,11 @@ import { emitChange } from '../event-bus.js';
 import { declaredHostsFor, declaresHost, usesSecretsOf } from '../extension/secret-uses.js';
 import { listOwnerSecrets, purposeText, type SecretSummary } from '../owner/secrets.js';
 import { tellAsker, closeQuestion } from '../approval-standard.js';
-import { localAccountName } from '../../utils/gaii.js';
+import { ownerActRefusal } from '../agent/acts-for-owner.js';
+import { recordAgentAct } from '../agent/act-feed.js';
+import type { CallerContext } from '../caller-context.js';
+import { SECRETS_MANAGE_SCOPE } from '../../utils/scope-coverage.js';
+import { localAccountName, parseGAII } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 
 /** The most requests one secret holds waiting at once. */
@@ -186,8 +197,38 @@ export interface ApprovalView {
     host_declared: boolean;
 }
 
-/** The request for (extension, host) on this secret, with what the extension says now; null when none. */
+type Deps = { storage: Storage; config: AimeatConfig };
+type Refusal = { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
+
+/** Why this caller neither reads nor answers a question on the owner's secrets, or null when it does. */
+const answerRefusal = (deps: Deps, caller: CallerContext): Promise<Refusal | null> =>
+    ownerActRefusal(deps, caller, [SECRETS_MANAGE_SCOPE], { what: 'Answering where a secret may be sent', code: 'IN_PERSON_ONLY' });
+
+/**
+ * Is it the caller's own question? An agent does not answer the question its own call caused, nor one
+ * that an extension whose code it wrote (`writer`) asks. The person answers any of them.
+ */
+const isOwnQuestion = (caller: CallerContext, entry: SecretApproval, writer: string | undefined): boolean =>
+    !caller.inPerson && (entry.requestedBy === caller.principal || writer === caller.principal);
+
+const ownQuestionRefusal = (secret: string): Refusal => ({
+    ok: false, status: 403, code: 'OWN_QUESTION',
+    message: `Your own call, or an extension you wrote, asked this about the secret ${secret}, so you do not answer it. `
+        + 'The owner answers it, or another agent of theirs that holds secrets:manage. You may withdraw the question. Nothing was allowed or refused.',
+});
+
+/** The request for (extension, host) on this secret, with what the extension says now; 404 when none. */
 export async function readApprovalRequest(
+    deps: Deps, caller: CallerContext, secret: string, extension: string, host: string,
+): Promise<{ ok: true; view: ApprovalView } | Refusal> {
+    const refused = await answerRefusal(deps, caller);
+    if (refused) return refused;
+    const view = await approvalViewOf(deps.storage, caller.ownerGhii, secret, extension, host);
+    return view ? { ok: true, view }
+        : { ok: false, status: 404, code: 'APPROVAL_NOT_FOUND', message: 'Nothing about this extension and host is waiting on this secret.' };
+}
+
+async function approvalViewOf(
     storage: Storage, ownerGhii: string, secret: string, extension: string, host: string,
 ): Promise<ApprovalView | null> {
     const record = await storage.getSecret(ownerGhii, secret);
@@ -227,9 +268,7 @@ export async function listOwnerSecretsWithUses(storage: Storage, ownerGhii: stri
     });
 }
 
-export type ApprovalAnswer =
-    | { ok: true; approval: SecretApproval }
-    | { ok: false; status: number; code: string; message: string };
+export type ApprovalAnswer = { ok: true; approval: SecretApproval } | Refusal;
 
 /** The question an answer is about. A notice sent before 2026-12-24 names no installer. */
 export interface AnsweredQuestion { extension: string; host: string; installer?: string }
@@ -243,7 +282,7 @@ function ambiguous(list: readonly SecretApproval[], q: AnsweredQuestion): boolea
     return !q.installer && list.filter(a => a.extension === q.extension && a.host === q.host && !a.approvedAt).length > 1;
 }
 
-function ambiguousAnswer(secret: string, q: AnsweredQuestion): { ok: false; status: number; code: string; message: string } {
+function ambiguousAnswer(secret: string, q: AnsweredQuestion): Refusal {
     return {
         ok: false, status: 409, code: 'APPROVAL_AMBIGUOUS',
         message: `Two accounts have installed an extension with the name ${q.extension}, and both asked about your secret ${secret} for ${q.host}. `
@@ -253,17 +292,20 @@ function ambiguousAnswer(secret: string, q: AnsweredQuestion): { ok: false; stat
 
 /** Tell the one whose call asked how the owner answered (services/approval-standard.ts). */
 async function tellSecretAsker(
-    config: AimeatConfig | undefined, storage: Storage, ownerGhii: string, secret: string,
+    config: AimeatConfig, storage: Storage, ownerGhii: string, secret: string,
     entry: SecretApproval | null, outcome: 'allowed' | 'declined', decidedBy: string,
 ): Promise<void> {
-    if (!config || !entry?.requestedBy) return;
+    if (!entry?.requestedBy) return;
     const what = `${entry.extension} sends ${secret} to ${entry.host}`;
+    // The one who decided, as the asker hears it: the owner, or the agent of theirs that answered.
+    const agent = parseGAII(decidedBy)?.agent;
+    const who = agent ? `The owner's agent ${agent}` : 'The owner';
     await tellAsker({ storage, config }, {
         accountGhii: ownerGhii, asker: entry.requestedBy, outcome, what, decidedBy,
         contextId: `secret-approval:${secret}:${entry.extension}:${entry.host}`,
         sentence: outcome === 'allowed'
-            ? `The owner allowed ${entry.extension} to send their secret ${secret} to ${entry.host}. Call it again; it goes through now.`
-            : `The owner did not allow ${entry.extension} to send their secret ${secret} to ${entry.host}. Nothing was sent. A later call asks the owner again.`,
+            ? `${who} allowed ${entry.extension} to send the secret ${secret} to ${entry.host}. Call it again; it goes through now.`
+            : `${who} did not allow ${entry.extension} to send the secret ${secret} to ${entry.host}. Nothing was sent. A later call asks the owner again.`,
         data: { secret, extension: entry.extension, host: entry.host },
         messageKind: 'secret-approval',
         link: '/v1/profile?tab=access',
@@ -275,27 +317,32 @@ async function tellSecretAsker(
  * account that asked: a reinstall by someone else is a different question, and the old page or notice
  * must not answer it.
  */
-export async function approveSecretUse(
-    storage: Storage, ownerGhii: string, secret: string, q: AnsweredQuestion, approvedBy: string,
-    /** With the node's config, the one whose call asked is told (services/approval-standard.ts). */
-    config?: AimeatConfig,
-): Promise<ApprovalAnswer> {
+export async function approveSecretUse(deps: Deps, caller: CallerContext, secret: string, q: AnsweredQuestion): Promise<ApprovalAnswer> {
+    const refused = await answerRefusal(deps, caller);
+    if (refused) return refused;
+    const { storage, config } = deps;
+    const { ownerGhii, principal: approvedBy } = caller;
     const { extension, host } = q;
     const ext = await storage.getExtension(extension);
     let approved: SecretApproval | null = null;
     let unclear = false;
+    let own = false;
     const out = await updateApprovals(storage, ownerGhii, secret, (list) => {
         approved = null;
+        own = false;
         unclear = ambiguous(list, q);
         if (unclear) return null;
         const i = list.findIndex(a => a.extension === extension && a.host === host && a.installer === ext?.installedBy
             && (!q.installer || a.installer === q.installer));
         if (i < 0) return null;
         if (list[i].approvedAt) { approved = list[i]; return null; }
+        own = isOwnQuestion(caller, list[i], ext?.installedByPrincipal);
+        if (own) return null;
         approved = { ...list[i], approvedAt: new Date().toISOString(), approvedBy };
         return list.map((a, j) => (j === i ? approved! : a));
     });
     if (unclear) return ambiguousAnswer(secret, q);
+    if (own) return ownQuestionRefusal(secret);
     // A notice in the bell can outlive its question: the secret was removed or stored again (which
     // empties its questions), or the question was answered. Then nothing is allowed, and the person
     // is told so in plain words.
@@ -307,6 +354,7 @@ export async function approveSecretUse(
     if (out.changed) {
         emitChange('secrets', ownerGhii);
         await tellSecretAsker(config, storage, ownerGhii, secret, approved, 'allowed', approvedBy);
+        await recordAgentAct(deps, caller, { act: 'secret_use_allowed', what: `${extension}: ${secret}, ${host}`, link: '/v1/profile?tab=access', subject: secret });
     }
     const done = approved as SecretApproval;
     await closeSecretQuestion(storage, ownerGhii, secret, done, 'allowed', done.approvedBy ?? approvedBy);
@@ -318,24 +366,32 @@ export async function approveSecretUse(
  * call asks again. `declined` is false when none waited.
  */
 export async function declineSecretUse(
-    storage: Storage, ownerGhii: string, secret: string, q: AnsweredQuestion,
-    /** With the node's config and who pressed, the one whose call asked is told. */
-    tell?: { config: AimeatConfig; by: string },
-): Promise<{ ok: true; declined: boolean } | { ok: false; status: number; code: string; message: string }> {
+    deps: Deps, caller: CallerContext, secret: string, q: AnsweredQuestion,
+): Promise<{ ok: true; declined: boolean } | Refusal> {
+    const refused = await answerRefusal(deps, caller);
+    if (refused) return refused;
+    const { storage, config } = deps;
+    const { ownerGhii, principal: by } = caller;
+    const writer = (await storage.getExtension(q.extension))?.installedByPrincipal;
     let dropped: SecretApproval | null = null;
     let unclear = false;
+    let own = false;
     const out = await updateApprovals(storage, ownerGhii, secret, (list) => {
         unclear = ambiguous(list, q);
-        dropped = unclear ? null : list.find(a => a.extension === q.extension && a.host === q.host && !a.approvedAt
+        const asked = unclear ? null : list.find(a => a.extension === q.extension && a.host === q.host && !a.approvedAt
             && (!q.installer || a.installer === q.installer)) ?? null;
+        own = !!asked && isOwnQuestion(caller, asked, writer);
+        dropped = own ? null : asked;
         return dropped ? list.filter(a => a !== dropped) : null;
     });
     if (unclear) return ambiguousAnswer(secret, q);
+    if (own) return ownQuestionRefusal(secret);
     if (out?.changed) {
         emitChange('secrets', ownerGhii);
-        await tellSecretAsker(tell?.config, storage, ownerGhii, secret, dropped, 'declined', tell?.by ?? ownerGhii);
+        await tellSecretAsker(config, storage, ownerGhii, secret, dropped, 'declined', by);
+        await recordAgentAct(deps, caller, { act: 'secret_use_declined', what: `${q.extension}: ${secret}, ${q.host}`, link: '/v1/profile?tab=access', subject: secret });
         const gone = dropped as SecretApproval | null;
-        if (gone) await closeSecretQuestion(storage, ownerGhii, secret, gone, 'declined', tell?.by ?? ownerGhii);
+        if (gone) await closeSecretQuestion(storage, ownerGhii, secret, gone, 'declined', by);
     }
     return { ok: true, declined: !!out?.changed };
 }

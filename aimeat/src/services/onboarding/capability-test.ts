@@ -32,6 +32,7 @@
  *   publicCapabilityMap · capabilityLevel · QUESTIONS · SITUATIONS
  * @usage const out = await startCapabilityTest({ storage }, agentGaii);
  * @version-history
+ *   2026-12-25 — Comment only: who asks for the test (security review, item E1.3).
  *   v1.1.0 — 2026-12-13 — Item 6 names the Hello Integration steps still to do, and step 6 points to
  *     aimeat_onboarding_status. The owner's request task that never started is closed with the level
  *     when the test finishes (HELLO_TEST_TASK moved here from routes/agents/hello-test.ts).
@@ -71,7 +72,8 @@ export const SITUATIONS: ReadonlyArray<{ id: string; situation: string; skill: s
 ];
 
 /**
- * The task an agent gets when its owner asks for the test (POST /v1/agents/:name/hello-test/request).
+ * The task an agent gets when its owner, or another of the owner's agents, asks for the test
+ * (POST /v1/agents/:name/hello-test/request, capability-test-ask.ts).
  * A runtime that starts it closes it itself, as crewaimeat does; one that never started, because the
  * agent's tasks wait for the owner's Start, is closed by the node when the test finishes
  * (closeWaitingRequests).

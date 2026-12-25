@@ -22,6 +22,8 @@
  *   import { getAdminAiUsage } from './usage-admin.js';
  *   const data = await getAdminAiUsage(storage, { from: '2026-06-05', to: '2026-07-05' });
  * @version-history
+ *   2026-12-25 — Reads the newest rows of the window, ten times as many as before, and says when older ones were
+ *     left out (security review, item E7).
  *   v2.0.3 — 2026-12-22 — The per-app sums are kept in objects with no inherited names, so an app id
  *     such as `__proto__` is one more row (security review portion 31, F-0856a54d03).
  *   2026-12-22 — The per-app sums have no prototype, so an app id `__proto__` is a row of its own and
@@ -33,7 +35,7 @@
  *   v1.0.0 — 2026-07-05 — Initial: operator dashboard "AI Apps Usage" aggregate.
  */
 import type { Storage } from '../../storage/interface.js';
-import { queryUsageRollupLive } from '../usage/usage-read.js';
+import { readUsageRollup } from '../usage/usage-read.js';
 import { canonicalAiAppId } from './app-id.js';
 import { nameMap } from '../../utils/name-map.js';
 
@@ -59,6 +61,10 @@ export interface AdminAiUsage {
   totals: AppTotals;
   /** Distinct app ids across the range, ordered by spend (desc) — stable chart series order. */
   apps: string[];
+  /** The window holds more than one read takes: the oldest use is not in the figures. */
+  rows_left_out: boolean;
+  /** The first day from which every figure is whole; null when there is none. */
+  complete_from: string | null;
 }
 
 const isoDay = (offsetDays = 0): string =>
@@ -81,9 +87,9 @@ export async function getAdminAiUsage(
   const to = opts.to || isoDay(0);
   const from = opts.from || isoDay(29);
 
-  // LIVE (see queryUsageRollupLive): the folded history plus whatever arrived since the last fold,
+  // LIVE (see readUsageRollup): the folded history plus whatever arrived since the last fold,
   // so a spend that just happened is not missing from the operator's figure for five minutes.
-  const rows = await queryUsageRollupLive(storage, {
+  const { rows, rowsLeftOut, completeFrom } = await readUsageRollup(storage, {
     cut: 'llm.owner.app', grain: 'day', from, to,
   }, 'llm');
 
@@ -130,5 +136,5 @@ export async function getAdminAiUsage(
   const per_user = [...perUser.values()].sort((a, b) => b.cost_usd - a.cost_usd);
   const apps = Object.keys(perApp).sort((a, b) => perApp[b].cost_usd - perApp[a].cost_usd);
 
-  return { from, to, days, per_app: perApp, per_user, totals, apps };
+  return { from, to, days, per_app: perApp, per_user, totals, apps, rows_left_out: rowsLeftOut, complete_from: completeFrom };
 }

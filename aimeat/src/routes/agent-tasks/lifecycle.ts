@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Agent-task lifecycle routes (update, delete, queue, start, propose-todos, request-changes, pause). Extracted from agent-tasks.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — /queue, /pause and /request-changes call services/task/manage-op.ts, which also admits
+ *     another of the owner's agents holding task:write and agent:write, as /start does for a paused or
+ *     stalled task (security review, item E1.4; Jouni, 2026-12-25).
  *   2026-12-20 — The request-changes message is pushed to the agent's connector as an `agent.message`
  *     delivery (services/agent/message-push.ts), as every inbound agent message now is.
  *   2026-12-16 — The owner's PATCH sends task.updated and its MCP resource notice to the task's own
@@ -53,37 +56,44 @@
  *                          onboarding; matches the daemon's documented auto-approval promise).
  */
 
-import type { Router } from 'express';
+import type { Response, Router } from 'express';
 import { applyProposedPlan, agentPlanEdit, recordAgentPlanEdit, type ProposedTodoInput, type AgentPlanEdit } from '../../services/agent/task-write.js';
 import { moveTask, moveTaskOnVersion } from '../../services/task/move.js';
-import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, AgentTaskRecord, AgentTaskTodo, AgentMessageRecord } from '../../storage/interface.js';
+import type { Storage, AgentTaskRecord, AgentTaskTodo } from '../../storage/interface.js';
 import { readerFor } from '../../services/classification/reader.js';
 import { success, error } from '../../middleware/envelope.js';
 import { refuseNotYours, refuseNeedsPermission } from '../../middleware/refusals.js';
 import { requireAuth, requireScope } from '../../auth/middleware.js';
 import { isOwnerInPerson } from '../../utils/gaii.js';
-import { emitChange, emitDelivery } from '../../services/event-bus.js';
+import { callerOf } from '../../middleware/caller.js';
+import { emitChange } from '../../services/event-bus.js';
 import { emitResourceUpdated } from '../../services/resource-events.js';
-import { recordTaskStarted } from '../../services/activity-recorder.js';
-import { AgentTaskUpdateSchema, AgentTaskRequestChangesSchema } from '../../models/agent-task-schemas.js';
-import {
-  resolveAutoActivation, autoStartEvent, decideTaskStart, taskWakeId, mayMoveFrom,
-} from '../../services/agent/task-rules.js';
+import { AgentTaskUpdateSchema } from '../../models/agent-task-schemas.js';
+import { mayMoveFrom } from '../../services/agent/task-rules.js';
 import { startWaitingTask } from '../../services/task/start-op.js';
+import {
+  pauseTask, releaseDraftTask, requestTaskChanges, type TaskManageDeps, type TaskManageRefusal,
+} from '../../services/task/manage-op.js';
 import { removeTask } from '../../services/agents/remove-task.js';
 import { resolveTaskFileInputs } from '../../services/task/files.js';
 import { requireReadiness } from '../../middleware/readiness-gate.js';
 import { startCallerOf, refuseTaskAccess, taskAgentResource, type TaskRouteHelpers } from './helpers.js';
 import { taskToActOn } from '../../services/agent/task-access.js';
 import { logger } from '../../utils/logger.js';
-import { pushAgentMessage } from '../../services/agent/message-push.js';
 
 export function registerTaskLifecycleRoutes(
   router: Router, config: AimeatConfig, storage: Storage, helpers: TaskRouteHelpers,
 ): void {
   const { resolve, tokenHasScope, canAccessTask, webhookDispatcher } = helpers;
+  const manageDeps: TaskManageDeps = { storage, config, webhook: webhookDispatcher };
+
+  /** A refusal of services/task/manage-op.ts, with the not-yours body for a task of another account. */
+  function refuseManage(res: Response, out: TaskManageRefusal): void {
+    res.status(out.status).json(out.code === 'NOT_YOURS'
+      ? refuseNotYours(config, { thing: 'task', action: 'open', listUrl: '/v1/agents' })
+      : error(config.nodeId, out.code, out.message, out.status, out.details));
+  }
 
   /* ── PATCH /v1/agents/:name/tasks/:id -- Update task ── */
   router.patch('/v1/agents/:name/tasks/:id', requireAuth(), requireReadiness('standard', config, storage), async (req, res) => {
@@ -264,9 +274,9 @@ export function registerTaskLifecycleRoutes(
    * moved an existing task to queued. A draft was therefore permanent, and the only thing that kept
    * it from being obvious was that every in-house caller passed status:'queued' at create time.
    *
-   * Owner or a same-owner app holding task:write, matching /start: releasing work to an agent is the
-   * same authority as starting it, and the agent the task is FOR must not be able to let itself off
-   * the leash.
+   * The owner, a same-owner app holding task:write, or (since 2026-12-25) another of the owner's agents
+   * holding task:write and agent:write: releasing work to an agent is the same authority as starting
+   * it, and the agent the task is FOR never releases its own (services/task/manage-op.ts).
    *
    * A task whose start decision says start (services/agent/task-rules.ts) goes straight to 'active'
    * here, for the same reason it does at create time — the owner has already said this agent (or
@@ -280,70 +290,17 @@ export function registerTaskLifecycleRoutes(
   // are on the seeded route-scope exemption list because of it; that list may only shrink, so a
   // route added today does not join it.
   router.post('/v1/agents/:name/tasks/:id/queue', requireAuth(), requireScope('task:write'), async (req, res) => {
-    const queueRoles = req.auth!.roles;
-    const isOwner = isOwnerInPerson(req.auth);
-    const isApp = queueRoles.includes('app');
-    if (!isOwner && !isApp) {
-      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the owner or a granted app can release a draft task'));
-      return;
-    }
-
-    const id = req.params.id as string;
-    const task = await storage.getAgentTask(id);
-    if (!task) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Task not found'));
-      return;
-    }
-
-    const appOwnsTask = isApp && task.ownerGaii === `${req.auth!.owner}@${config.nodeId}`;
-    if (!appOwnsTask && !canAccessTask(req, task)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'task', action: 'open', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    if (!mayMoveFrom('queue', task.status)) {
-      res.status(409).json(error(config.nodeId, 'INVALID_STATE',
-        `Only a draft task can be released to the agent (current: ${task.status})`));
-      return;
-    }
-
-    const targetAgent = await storage.getAgent(task.agentGaii);
-    const decision = decideTaskStart(targetAgent, { policy: task.startPolicy, todos: task.todos });
-    const { autoActivated, effectiveStatus } = resolveAutoActivation(decision, 'queued');
-
-    const now = new Date().toISOString();
-    const moved = await moveTask(storage, task, {
-      status: effectiveStatus,
-      lastEventAt: now,
-      updatedAt: now,
-    });
-    if (!moved.ok) {
-      res.status(moved.status).json(error(config.nodeId, moved.code, moved.message));
-      return;
-    }
-    const updated = moved.task;
-
-    if (autoActivated) {
-      await storage.appendTaskEvent({
-        id: randomUUID(), taskId: id, type: 'started',
-        ...autoStartEvent(decision), timestamp: now,
-      });
-      await recordTaskStarted(storage, task.agentGaii);
-    }
-
-    res.json(success(config.nodeId, { task: updated, auto_activated: autoActivated }));
-    emitChange('agent-tasks', resolve(req));
-    try { emitResourceUpdated(task.agentGaii, taskAgentResource(task, 'tasks')); } catch (err) { logger.warn('POST /v1/agents/:name/tasks/:id/queue: MCP not connected', { error: String(err) }); }
-    // Only a task that is RUNNABLE wakes the daemon. A plain queued task is waiting for the owner's
-    // /start, and pushing it would have the agent pick up work nobody released to it yet.
-    if (autoActivated) emitDelivery({ target: task.agentGaii, kind: 'task_assigned', id: taskWakeId(updated!.id, 'active', now), payload: updated });
+    const out = await releaseDraftTask(manageDeps, callerOf(req, config.nodeId, storage), req.params.id as string);
+    if (!out.ok) { refuseManage(res, out); return; }
+    res.json(success(config.nodeId, { task: out.task, auto_activated: out.autoActivated }));
   });
 
   /* ── POST /v1/agents/:name/tasks/:id/start -- Start task (queued|paused|stalled -> active) ──
    *
    * The owner in person, a same-owner app grant holding task:write, or (since 2026-10-02) another of
    * the owner's agents holding task:write: the person's own chat AI starting a waiting task on their
-   * word. The rules and the wake are services/task/start-op.ts, shared with aimeat_task_start.
+   * word. That agent starts a paused or stalled task again with agent:write beside it (2026-12-25).
+   * The rules and the wake are services/task/start-op.ts, shared with aimeat_task_start.
    */
   router.post('/v1/agents/:name/tasks/:id/start', requireAuth(), async (req, res) => {
     const startRoles = req.auth!.roles;
@@ -360,13 +317,14 @@ export function registerTaskLifecycleRoutes(
     }
 
     const out = await startWaitingTask({ storage, config, webhook: webhookDispatcher },
-      startCallerOf(req.auth!, resolve(req)), req.auth!.owner as string, req.params.id as string);
+      startCallerOf(req.auth!, resolve(req)), req.auth!.owner as string, req.params.id as string,
+      callerOf(req, config.nodeId, storage));
     if (!out.ok) {
       if (out.code === 'FORBIDDEN') {
         res.status(403).json(refuseNotYours(config, { thing: 'task', action: 'open', listUrl: '/v1/agents' }));
         return;
       }
-      res.status(out.status).json(error(config.nodeId, out.code, out.message));
+      res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details));
       return;
     }
     // The service wrote this start's own trail entry (task.started_by_app); the middleware's line
@@ -432,9 +390,11 @@ export function registerTaskLifecycleRoutes(
     res.json(success(config.nodeId, { task: result.task }));
   });
 
-  /* ── POST /v1/agents/:name/tasks/:id/request-changes -- Owner asks agent to revise the proposed TODOs ──
+  /* ── POST /v1/agents/:name/tasks/:id/request-changes -- Ask the agent to revise the proposed TODOs ──
    *
-   * Owner-only. Allowed only when the task is 'queued' AND has at least one
+   * The owner in person, or another of their agents holding task:write and agent:write; never the
+   * agent whose plan it is. Until 2026-12-25 the owner only (Jouni, 2026-10-14; replaced for the
+   * sibling agent on 2026-12-25). services/task/manage-op.ts. Allowed only when the task is 'queued' AND has at least one
    * pending todo (i.e. the agent has already proposed something to revise).
    * The endpoint marks all non-outdated todos as 'outdated', flips the task
    * status to 'revision_requested', appends a 'revision_requested' task event
@@ -444,178 +404,15 @@ export function registerTaskLifecycleRoutes(
    * that endpoint flips the task back to 'queued' for owner review.
    */
   router.post('/v1/agents/:name/tasks/:id/request-changes', requireAuth(), async (req, res) => {
-    // The owner in person only: isOwnerInPerson (utils/gaii.ts), the same test /start uses. An agent
-    // does not ask for changes to its own proposed plan; the owner reviews it. An agent's token carries
-    // the agent role and never the owner's (a role is granted, never inherited at mint time), so this
-    // refuses every agent, and the connector, which always calls with the agent's identity, offers no
-    // tool for it (feature-list audit #79, Jouni 2026-10-14).
-    if (!isOwnerInPerson(req.auth)) {
-      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the owner can request changes on a task'));
-      return;
-    }
-
-    const id = req.params.id as string;
-
-    const task = await storage.getAgentTask(id);
-    if (!task) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Task not found'));
-      return;
-    }
-    if (!canAccessTask(req, task)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'task', action: 'open', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    if (!mayMoveFrom('requestChanges', task.status)) {
-      res.status(409).json(error(config.nodeId, 'INVALID_STATE',
-        `Changes can only be requested on queued tasks (current: ${task.status})`));
-      return;
-    }
-    const activeTodos = (task.todos ?? []).filter(t => t.status !== 'outdated');
-    if (activeTodos.length === 0) {
-      res.status(409).json(error(config.nodeId, 'INVALID_STATE',
-        'Cannot request changes on a task with no proposed todos yet -- wait for the agent to propose a plan first'));
-      return;
-    }
-
-    const parsed = AgentTaskRequestChangesSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
-        parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')));
-      return;
-    }
-    const { message } = parsed.data;
-
-    const now = new Date().toISOString();
-    const retiredCount = activeTodos.length;
-    const newTodos = (task.todos ?? []).map(t => t.status === 'outdated' ? t : { ...t, status: 'outdated' as const });
-
-    const moved = await moveTask(storage, task, {
-      status: 'revision_requested',
-      todos: newTodos,
-      lastEventAt: now,
-      updatedAt: now,
-    });
-    if (!moved.ok) {
-      res.status(moved.status).json(error(config.nodeId, moved.code, moved.message));
-      return;
-    }
-    const updated = moved.task;
-
-    await storage.appendTaskEvent({
-      id: randomUUID(),
-      taskId: id,
-      type: 'revision_requested',
-      message,
-      details: { outdated_count: retiredCount },
-      timestamp: now,
-    });
-
-    // Push the change request to the agent's inbox as a linked message so the
-    // agent can pick it up without separately polling task events. Owner is
-    // the sender; direction='inbound' (user -> agent); status='pending' so
-    // the agent sees it in /messages/inbox until processed.
-    const messageRecord: AgentMessageRecord = {
-      id: randomUUID(),
-      agentGaii: task.agentGaii,
-      threadId: randomUUID(),
-      direction: 'inbound',
-      senderGaii: `${req.auth!.owner}@${config.nodeId}`,
-      content: message,
-      status: 'pending',
-      linkedTaskId: id,
-      createdAt: now,
-    };
-    await storage.createMessage(messageRecord);
-    // The agent's connector wakes on it now, as on any inbound message (services/agent/message-push.ts).
-    pushAgentMessage(messageRecord);
-
-    if (webhookDispatcher) {
-      webhookDispatcher.dispatchWebhookEvent(task.agentGaii, 'task.updated', {
-        task_id: task.id,
-        title: task.title,
-        status: 'revision_requested',
-        changed_fields: ['status', 'todos'],
-        todo_count: newTodos.length,
-        pending_todo_count: 0,
-        updated_at: now,
-      });
-      webhookDispatcher.dispatchWebhookEvent(task.agentGaii, 'message.inbound', {
-        message_id: messageRecord.id,
-        thread_id: messageRecord.threadId,
-        linked_task_id: id,
-        preview: message.substring(0, 200),
-        has_proposed_task: false,
-        created_at: now,
-      });
-    }
-    try { emitResourceUpdated(task.agentGaii, taskAgentResource(task, 'tasks')); } catch (err) { logger.warn('newTodos: MCP not connected', { error: String(err) }); }
-    try { emitResourceUpdated(task.agentGaii, taskAgentResource(task, 'messages')); } catch (err) { logger.warn('newTodos: MCP not connected', { error: String(err) }); }
-
-    res.json(success(config.nodeId, { task: updated, message: messageRecord }));
-    emitChange('agent-tasks', resolve(req));
-    emitChange('agent-messages', resolve(req));
+    const out = await requestTaskChanges(manageDeps, callerOf(req, config.nodeId, storage), req.params.id as string, req.body);
+    if (!out.ok) { refuseManage(res, out); return; }
+    res.json(success(config.nodeId, { task: out.task, message: out.message }));
   });
 
-  /* ── POST /v1/agents/:name/tasks/:id/pause -- Pause task (active -> paused) ── */
+  /* ── POST /v1/agents/:name/tasks/:id/pause -- Pause task (active -> paused); who: as request-changes ── */
   router.post('/v1/agents/:name/tasks/:id/pause', requireAuth(), async (req, res) => {
-    // Owner-only: agents cannot pause tasks
-    if (!isOwnerInPerson(req.auth)) {
-      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the owner can pause tasks'));
-      return;
-    }
-
-    const id = req.params.id as string;
-
-    const task = await storage.getAgentTask(id);
-    if (!task) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Task not found'));
-      return;
-    }
-
-    if (!canAccessTask(req, task)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'task', action: 'open', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    if (!mayMoveFrom('pause', task.status)) {
-      res.status(409).json(error(config.nodeId, 'INVALID_STATE',
-        `Only active tasks can be paused (current: ${task.status})`));
-      return;
-    }
-
-    const now = new Date().toISOString();
-    const moved = await moveTask(storage, task, {
-      status: 'paused',
-      lastEventAt: now,
-      updatedAt: now,
-    });
-    if (!moved.ok) {
-      res.status(moved.status).json(error(config.nodeId, moved.code, moved.message));
-      return;
-    }
-    const updated = moved.task;
-
-    await storage.appendTaskEvent({
-      id: randomUUID(),
-      taskId: id,
-      type: 'message',
-      message: 'Task paused by owner',
-      timestamp: now,
-    });
-
-    // Push: webhook + MCP notification (parallel, fire-and-forget)
-    if (webhookDispatcher) {
-      webhookDispatcher.dispatchWebhookEvent(task.agentGaii, 'task.paused', {
-        task_id: task.id,
-        title: task.title,
-        status: 'paused',
-        paused_at: now,
-      });
-    }
-    try { emitResourceUpdated(task.agentGaii, taskAgentResource(task, 'tasks')); } catch (err) { logger.warn('POST /v1/agents/:name/tasks/:id/pause: MCP not connected', { error: String(err) }); }
-
-    res.json(success(config.nodeId, { task: updated }));
-    emitChange('agent-tasks', resolve(req));
+    const out = await pauseTask(manageDeps, callerOf(req, config.nodeId, storage), req.params.id as string);
+    if (!out.ok) { refuseManage(res, out); return; }
+    res.json(success(config.nodeId, { task: out.task }));
   });
 }

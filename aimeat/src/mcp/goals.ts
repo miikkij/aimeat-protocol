@@ -9,6 +9,7 @@
  * @structure registerGoalTools(mcp, storage, config, caller)
  * @usage registerGoalTools(mcp, storage, config, caller);   // mcp/register-all.ts
  * @version-history
+ *   v1.2.0 — 2026-12-25 — aimeat_goal_set action "approve" (security review, item E1.6).
  *   v1.1.0 — 2026-10-25 — aimeat_goal_set reads the goal's fields at the top level as well as in `input`.
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
  */
@@ -70,9 +71,9 @@ export function registerGoalTools(mcp: McpServer, storage: Storage, config: Aime
       case 'update': return patchOp(deps, caller(), id, input);
       case 'preview': return patchOp(deps, caller(), id, { ...input, preview: true });
       case 'attach': return attachOp(deps, caller(), id, input);
-      case 'pause': case 'resume': case 'stop': case 'done': case 'renew': case 'start_round': case 'decline': case 'delete':
+      case 'pause': case 'resume': case 'stop': case 'done': case 'renew': case 'start_round': case 'approve': case 'decline': case 'delete':
         return goalActionOp(deps, caller(), id, action, { reason });
-      default: throw new GoalError(400, 'INVALID_INPUT', 'action is one of propose, create, update, preview, pause, resume, stop, done, renew, start_round, attach, decline, delete.');
+      default: throw new GoalError(400, 'INVALID_INPUT', 'action is one of propose, create, update, preview, pause, resume, stop, done, renew, start_round, attach, approve, decline, delete.');
     }
   }));
 

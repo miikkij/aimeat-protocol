@@ -4,6 +4,11 @@
  * SPDX-License-Identifier: MIT
  * @description Onboarding, agent, message, DM and task connect-call tool definitions. Extracted from cli/connect/tool-call.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 -- aimeat_operator_agent_configure forwards purchase_limit (security review, item E2.4).
+ *   2026-12-25 -- aimeat_task_start and aimeat_agent_task_start_set move to tool-call-defs-agent-standing.ts,
+ *     where they take their new parameters (security review, items E1.4 and E1.5; max-file-lines).
+ *   2026-12-25 -- aimeat_agent_identities "remove", aimeat_hello_test "request" and the directives on
+ *     aimeat_agent_description_set reach their routes (security review, items E1.1 to E1.3).
  *   2026-12-23 -- aimeat_operator_ai_config forwards app_allowlist, null included (security review portion 31, D3).
  *   2026-12-15 -- aimeat_operator_agent_configure proposes then confirms through POST /v1/agents/:name/configure,
  *     the node MCP tool's function; it applied each field at once (the developer's decision of 2026-12-15).
@@ -192,15 +197,22 @@ export const agentTools: ConnectCliToolDefinition[] = [
     {
         // The REST routes decide everything (who, the status, the check); this forwards one action.
         name: 'aimeat_agent_identities',
-        description: "The agent's own identities in other systems: list, report (stored as claimed), or verify one (key on web).",
+        description: "The agent's own identities in other systems: list, report (stored as claimed), verify one (key on web), or remove one (your own, or another agent's of the same owner with agent:write).",
         input: {
-            action: { type: 'string', required: true, enum: ['list', 'report', 'verify'], description: 'list | report | verify.' },
+            action: { type: 'string', required: true, enum: ['list', 'report', 'verify', 'remove'], description: 'list | report | verify | remove.' },
             identities: { type: 'array', description: 'action report: each { system, id, issuer?, url? }.' },
-            system: { type: 'string', description: 'action verify: the system of the entry to check.' },
-            id: { type: 'string', description: 'action verify: the id of the entry to check.' },
+            system: { type: 'string', description: 'actions verify and remove: the system of the entry.' },
+            id: { type: 'string', description: 'actions verify and remove: the id of the entry.' },
+            target_agent_name: { type: 'string', description: "action remove: another agent of the owner whose entry to remove. Leave it out for your own." },
         },
         handler: ({ client, agentPath }, input) => {
             const action = requiredString(input, 'action');
+            if (action === 'remove') {
+                const target = optionalString(input, 'target_agent_name');
+                return client.delete(`/v1/agents/${target ? encodeURIComponent(target) : agentPath}/identities`, {
+                    system: requiredString(input, 'system'), id: requiredString(input, 'id'),
+                });
+            }
             if (action === 'report') return client.put(`/v1/agents/${agentPath}/identities`, { identities: requiredArray(input, 'identities') });
             if (action === 'verify') {
                 return client.post(`/v1/agents/${agentPath}/identities/verify`, {
@@ -213,17 +225,22 @@ export const agentTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_hello_test',
-        description: 'Your capability test: start, memory, check, restricted, finish (POST /v1/agents/:name/hello-test).',
+        description: 'Your capability test: start, memory, check, restricted, finish (POST /v1/agents/:name/hello-test). request asks another agent of the same owner to take its own (needs agent:write).',
         input: {
-            action: { type: 'string', required: true, enum: ['start', 'memory', 'check', 'restricted', 'finish'], description: 'start | memory | check | restricted | finish.' },
+            action: { type: 'string', required: true, enum: ['start', 'memory', 'check', 'restricted', 'finish', 'request'], description: 'start | memory | check | restricted | finish | request.' },
+            target_agent_name: { type: 'string', description: 'action request: the agent that takes the test.' },
             code: { type: 'string', description: 'action check: the code the start steps gave.' },
             answers: { type: 'object', description: 'action finish: { quiz, skill, scopes, facts }.' },
         },
-        handler: ({ client, agentPath }, input) => client.post(`/v1/agents/${agentPath}/hello-test`, {
-            action: requiredString(input, 'action'),
-            ...(optionalString(input, 'code') ? { code: optionalString(input, 'code') } : {}),
-            ...(input.answers && typeof input.answers === 'object' ? { answers: input.answers } : {}),
-        }),
+        handler: ({ client, agentPath }, input) => {
+            const action = requiredString(input, 'action');
+            if (action === 'request') return client.post(`/v1/agents/${encodeURIComponent(requiredString(input, 'target_agent_name'))}/hello-test/request`, {});
+            return client.post(`/v1/agents/${agentPath}/hello-test`, {
+                action,
+                ...(optionalString(input, 'code') ? { code: optionalString(input, 'code') } : {}),
+                ...(input.answers && typeof input.answers === 'object' ? { answers: input.answers } : {}),
+            });
+        },
     },
     {
         name: 'aimeat_agent_activity',
@@ -263,15 +280,25 @@ export const agentTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_agent_description_set',
-        description: "Say what one of your agents IS, in a sentence — the line a stranger reads on its A2A card. Send an empty string to clear it. The agent's NAME cannot be changed, because it is part of its identity.",
+        description: "Say what one of your agents IS, in a sentence — the line a stranger reads on its A2A card. Send an empty string to clear it. The agent's NAME cannot be changed, because it is part of its identity. Or, for another agent of the owner, set what it is told: directives (purpose, rules, memory_areas, resources, budget_limits; only the sections named change), or reset_directives true. One of the three per call.",
         input: {
-            target_agent_name: { type: 'string', required: true, description: 'Agent whose description to set.' },
-            description: { type: 'string', required: true, description: 'What this agent is. Up to 2000 characters; empty clears it.' },
+            target_agent_name: { type: 'string', required: true, description: 'Agent whose description or directives to set.' },
+            description: { type: 'string', description: 'What this agent is. Up to 2000 characters; empty clears it.' },
+            directives: { type: 'object', description: 'What the agent is told, by section. Never your own.' },
+            reset_directives: { type: 'boolean', description: 'true removes the directives of that agent. Never your own.' },
         },
-        handler: ({ client }, input) => client.patch(
-            `/v1/agents/${encodeURIComponent(requiredString(input, 'target_agent_name'))}/description`,
-            { description: optionalString(input, 'description') ?? '' },
-        ),
+        handler: ({ client }, input) => {
+            const name = encodeURIComponent(requiredString(input, 'target_agent_name'));
+            const directives = optionalRecord(input, 'directives');
+            const reset = optionalBoolean(input, 'reset_directives') === true;
+            const described = typeof input.description === 'string';
+            if ([described, !!directives, reset].filter(Boolean).length !== 1) {
+                return Promise.resolve({ ok: false as const, error: { code: 'INVALID_INPUT', message: 'Give one of description, directives or reset_directives: true.' } });
+            }
+            if (directives) return client.put(`/v1/agents/${name}/directives`, directives);
+            if (reset) return client.delete(`/v1/agents/${name}/directives`);
+            return client.patch(`/v1/agents/${name}/description`, { description: input.description });
+        },
     },
     {
         name: 'aimeat_agent_run_mode_set',
@@ -654,44 +681,17 @@ export const agentTools: ConnectCliToolDefinition[] = [
         handler: ({ client, agentPath }, input) => client.post(`/v1/agents/${agentPath}/tasks/${encodeURIComponent(requiredString(input, 'task_id'))}/propose-todos`, taskTodoPayload(input)),
     },
     {
-        name: 'aimeat_task_start',
-        description: "Start a task that waits for the owner's OK, on the owner's word. Never your own task; a task held because its agent can spend, send or delete as the owner is refused, and only the owner can start it.",
-        input: { task_id: { type: 'string', required: true, description: 'The waiting task to start.' } },
-        // The route reads the task by id; the name segment is the caller's own and decides nothing.
-        handler: ({ client, agentPath }, input) => client.post(`/v1/agents/${agentPath}/tasks/${encodeURIComponent(requiredString(input, 'task_id'))}/start`, {}),
-    },
-    {
         name: 'aimeat_agent_scope_narrow',
         description: "Replace one of the owner's agents' * with the named permissions it actually used, when the person agrees. Needs agent:permissions.",
         input: { target_agent_name: { type: 'string', required: true, description: 'The agent holding * to narrow.' } },
         handler: ({ client }, input) => client.post(`/v1/agents/${encodeURIComponent(requiredString(input, 'target_agent_name'))}/scope-narrowing`, {}),
     },
-    {
-        name: 'aimeat_agent_task_start_set',
-        description: "Set whether one of the owner's agents starts its tasks on its own ('automatic') or waits for the owner's OK on each ('confirm'); null leaves it to the agent's mode. Never for yourself.",
-        input: {
-            target_agent_name: { type: 'string', required: true, description: 'The agent this is about.' },
-            task_start: { type: 'string', enum: ['automatic', 'confirm'], description: "'automatic', 'confirm', or null; leave it out to change only task_start_app_waits." },
-            task_start_app_waits: { type: 'boolean', description: 'true: a task that waits for the owner waits also when an app starts it; false or null: the app may start it.' },
-        },
-        // null is a VALUE here, as with run_mode above: read explicitly, the route decides the vocabulary.
-        // A field left out is not sent, so the route tells "leave it" from "clear it".
-        handler: ({ client }, input) => client.patch(
-            `/v1/agents/${encodeURIComponent(requiredString(input, 'target_agent_name'))}/task-start`,
-            {
-                ...(input.task_start === undefined ? {}
-                    : { task_start: input.task_start === null ? null : requiredString(input, 'task_start') }),
-                ...(input.task_start_app_waits === undefined ? {}
-                    : { task_start_app_waits: input.task_start_app_waits === null ? null : optionalBoolean(input, 'task_start_app_waits') ?? null }),
-            },
-        ),
-    },
-    // Stop, start and where its work goes: tool-call-defs-agent-standing.ts (max-file-lines).
+    // Stop, start, how its tasks start, steering its tasks and where its work goes:
+    // tool-call-defs-agent-standing.ts (max-file-lines).
     ...agentStandingCliTools,
-    // aimeat_task_request_changes is gone from here (2026-10-15, feature-list audit #79): the route
-    // admits only the owner in person, and connect serve calls with the agent's identity, so the tool
-    // answered 403 to every call. An agent does not ask for changes to its own plan; the owner reviews
-    // on the task card (POST /v1/agents/:name/tasks/:id/request-changes).
+    // aimeat_task_request_changes is gone from here (2026-10-15, feature-list audit #79). Since
+    // 2026-12-25 another of the owner's agents asks for changes with aimeat_task_start,
+    // action "request_changes"; an agent never does it on its own plan.
     {
         name: 'aimeat_task_event',
         description: 'Append a progress event to a task.',
@@ -834,6 +834,8 @@ export const agentTools: ConnectCliToolDefinition[] = [
             if (scopes !== undefined) body.scopes = scopes as JsonObject[string];
             // null is a value here (no limit), so it is forwarded as given; the service decides who may.
             if (input.clearance !== undefined) body.clearance = input.clearance ?? null;
+            const purchaseLimit = optionalRecord(input, 'purchase_limit');
+            if (purchaseLimit !== undefined) body.purchase_limit = purchaseLimit;
             return client.post(`/v1/agents/${encodeURIComponent(target)}/configure`, body);
         },
     },

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent read + owner-managed metadata routes (public profile, list, tags, engagements, mode, concurrency, schedule constraints, heartbeat). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — PATCH task-start-floor hands the caller to setAgentTaskStartFloor, which admits another of
+ *     the owner's agents too (security review, item E1.5).
  *   2026-12-21 — GET /v1/agents/:name/engagements answers the agent itself for its own rows, with no
  *     scope; a sibling agent is still refused.
  *   2026-12-21 — PATCH /v1/agents/:name/tags answers 409 for AGENT_IS_ANCHOR and ANCHOR_TAG_RESERVED
@@ -135,7 +137,7 @@ import { agentListRows } from '../../services/agent/list-view.js';
 /** HTTP status for a refusal from services/agent/profile-write.ts. */
 function agentWriteStatus(code: AgentWriteRefusal['code']): number {
   if (code === 'AGENT_NOT_FOUND') return 404;
-  if (code === 'ACCESS_DENIED' || code === 'OPERATOR_SERVICE_REQUIRED') return 403;
+  if (code === 'ACCESS_DENIED' || code === 'OPERATOR_SERVICE_REQUIRED' || code === 'SCOPE_NOT_HELD') return 403;
   if (code === 'INVALID_INPUT') return 400;
   // A connector's anchor keeps its tag and its list (services/agent/anchor.ts): a conflict, not a fault.
   if (code === 'AGENT_IS_ANCHOR' || code === 'ANCHOR_TAG_RESERVED') return 409;
@@ -565,17 +567,22 @@ export function registerProfileMetadataRoutes(router: Router, config: AimeatConf
 
   // PATCH /v1/agents/:name/task-start-floor — the floor permissions this agent may start work with
   // (body `{ task_start_floor: ["exchange:write"] | null }`): those stop holding its tasks, paid or
-  // free (Jouni 2026-10-23). The owner in person only, like pressing Start on a held task, so no MCP
-  // tool sets it; the rules are services/agent/task-start-write.ts setAgentTaskStartFloor.
+  // free (Jouni 2026-10-23). The owner in person, or another of their agents holding agent:write and
+  // agent:permissions-add for words it holds itself (Jouni, 2026-12-25); never the agent itself. The
+  // rules are services/agent/task-start-write.ts setAgentTaskStartFloor, which
+  // aimeat_agent_task_start_set calls too.
   router.patch('/v1/agents/:name/task-start-floor', requireAuth(), requireScope('agent:write'), async (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     if (!('task_start_floor' in body)) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'Send task_start_floor: a list of permissions, or null for none.'));
       return;
     }
-    const caller = callerOf(req, config.nodeId, storage);
-    const outcome = await setAgentTaskStartFloor({ storage, config }, caller.owner, caller.inPerson,
+    const outcome = await setAgentTaskStartFloor({ storage, config }, callerOf(req, config.nodeId, storage),
       (req.params.name as string), body.task_start_floor);
+    if (!outcome.ok && 'status' in outcome) {
+      res.status(outcome.status).json(error(config.nodeId, outcome.code, outcome.message, outcome.status, outcome.details));
+      return;
+    }
     if (!outcome.ok) {
       res.status(agentWriteStatus(outcome.code)).json(error(config.nodeId, outcome.code, outcome.message));
       return;

@@ -17,6 +17,10 @@
  *   written nowhere: not in the notice, the log, the operator trail or the answer. Clearing one's own
  *   profile tells nobody, as every operator act on the operator's own account.
  *
+ *   AN ACCOUNT WITHOUT A PROFILE ROW. A person can delete their own row (DELETE /v1/ghii), and the account
+ *   stays with its registration name. That name is then the one thing there is to read and to clear. The
+ *   person gets the notice and the account log line; the address went with the row, so no mail is sent.
+ *
  *   THE PROFILE ROW HOLDS THE SIGN-IN (password, two-step, address). Deleting it alone left an account
  *   with its agents and its data that nobody could open, so while the account exists the delete is refused
  *   (security review, item 45.1; Jouni, 2026-12-24).
@@ -24,13 +28,15 @@
  * @usage
  *   const r = await clearProfileContent(storage, config, { target: 'bob@node', principal, parts: ['bio'], reason });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — An account whose person deleted the profile row: GET /v1/owners/:name still shows
+ *     the name given at registration, and it is read and cleared here (security review, item E6).
  *   v1.0.0 — 2026-12-24 — Initial (security review, item 45.1; Jouni, 2026-12-24).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, GHIIRecord, OwnerRecord } from '../../storage/interface.js';
 import type { GHIIPatch } from '../../storage/types/identity.js';
 import { createT } from '../../i18n.js';
-import { ownerGhiiOf } from '../../utils/gaii.js';
+import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { notifyDirectoryChange } from '../directory.js';
 import { emitChange } from '../event-bus.js';
@@ -39,6 +45,7 @@ import { nodeContext } from '../node/context.js';
 import { notifWords, recipientLocale } from '../notifications/recipient-words.js';
 import { notify } from '../notify.js';
 import { operatorActor, recordOperatorAction } from '../operator/access-audit.js';
+import { isErasureReservation } from './erasure-pending.js';
 
 /** The parts of a profile an operator can clear, by the names GET /v1/ghii/:ghii gives them. */
 export const PROFILE_PARTS = ['display_name', 'bio', 'avatar'] as const;
@@ -69,9 +76,26 @@ async function profileOf(storage: Storage, target: string): Promise<{ profile: G
   return profile ? { profile, account: await storage.getOwner(profile.ownerName) } : null;
 }
 
+/** The parts of a profile row this file reads and clears. */
+type ShownProfile = Pick<GHIIRecord, 'ghii' | 'username' | 'displayName' | 'bio' | 'avatar'>;
+
+/**
+ * What `target` shows: the profile row with its account, or, when the person deleted the row, the account
+ * alone. `row` is null then, and the profile holds the account name and nothing else.
+ */
+async function shownOf(storage: Storage, nodeId: string, target: string): Promise<{ shown: ShownProfile; row: GHIIRecord | null; account: OwnerRecord | null } | null> {
+  const found = await profileOf(storage, target);
+  if (found) return { shown: found.profile, row: found.profile, account: found.account };
+  const name = localAccountOf(target);
+  const account = name ? await storage.getOwner(name) : null;
+  // A name an erasure keeps reserved is nobody's account.
+  if (!account || isErasureReservation(account)) return null;
+  return { shown: { ghii: `${account.name}@${nodeId}`, username: account.name, displayName: account.name }, row: null, account };
+}
+
 const own = (name: string | null | undefined, username: string): string | null => (name && name !== username ? name : null);
 
-function contentOf(profile: GHIIRecord, account: OwnerRecord | null): ProfileContent {
+function contentOf(profile: ShownProfile, account: OwnerRecord | null): ProfileContent {
   const displayName = own(profile.displayName, profile.username);
   const registered = own(account?.displayName, profile.username);
   const content = {
@@ -91,9 +115,9 @@ function contentOf(profile: GHIIRecord, account: OwnerRecord | null): ProfileCon
 const NO_PROFILE = (target: string) => refuse(404, 'NOT_FOUND', `GHII not found: ${target}`);
 
 /** What the profile of `target` (an account name or a GHII) shows now. */
-export async function readProfileContent(storage: Storage, target: string): Promise<{ ok: true; content: ProfileContent } | ProfileRefusal> {
-  const found = await profileOf(storage, target);
-  return found ? { ok: true, content: contentOf(found.profile, found.account) } : NO_PROFILE(target);
+export async function readProfileContent(storage: Storage, config: AimeatConfig, target: string): Promise<{ ok: true; content: ProfileContent } | ProfileRefusal> {
+  const found = await shownOf(storage, config.nodeId, target);
+  return found ? { ok: true, content: contentOf(found.shown, found.account) } : NO_PROFILE(target);
 }
 
 export interface ClearProfile {
@@ -113,7 +137,7 @@ export type ClearProfileResult =
 
 /** Tell the person, in their own language. Never throws: the profile is cleared already. */
 async function tellPerson(
-  storage: Storage, config: AimeatConfig, profile: GHIIRecord, cleared: ProfilePart[], reason: string, since: string,
+  storage: Storage, config: AimeatConfig, profile: { ghii: string }, row: GHIIRecord | null, cleared: ProfilePart[], reason: string, since: string,
 ): Promise<{ notice: boolean; email: MailOutcome | 'not_sent' }> {
   const told: { notice: boolean; email: MailOutcome | 'not_sent' } = { notice: false, email: 'not_sent' };
   try {
@@ -128,8 +152,9 @@ async function tellPerson(
     const link = '/v1/profile';
     const sent = await notify(storage, profile.ghii, { type: 'profile_cleared', ...fallback, link, i18n, accountSince: since });
     told.notice = sent.stored;
+    if (!row) return told;
     const words = await notifWords(storage, profile.ghii, i18n, fallback);
-    told.email = await sendMail(nodeContext().email, { kind: 'owner', account: profile }, {
+    told.email = await sendMail(nodeContext().email, { kind: 'owner', account: row }, {
       form: 'notification', subject: words.title, body: `${words.body}\n\n${config.baseUrl.replace(/\/+$/, '')}${link}`,
     });
   } catch (err) {
@@ -149,9 +174,9 @@ export async function clearProfileContent(storage: Storage, config: AimeatConfig
   if (reason.length > CLEAR_REASON_MAX) return refuse(400, 'INVALID_INPUT', `reason is at most ${CLEAR_REASON_MAX} characters.`);
 
   const since = new Date().toISOString();
-  const found = await profileOf(storage, act.target);
+  const found = await shownOf(storage, config.nodeId, act.target);
   if (!found) return NO_PROFILE(act.target);
-  const { profile, account } = found;
+  const { shown: profile, row, account } = found;
   const held = contentOf(profile, account).parts;
   const cleared = held.filter(p => asked.includes(p));
   if (!cleared.length) {
@@ -164,7 +189,7 @@ export async function clearProfileContent(storage: Storage, config: AimeatConfig
     ...(cleared.includes('bio') ? { bio: null } : {}),
     ...(cleared.includes('avatar') ? { avatar: null } : {}),
   };
-  if (!await storage.updateGHII(profile.ghii, patch)) return NO_PROFILE(act.target);
+  if (row && !await storage.updateGHII(profile.ghii, patch)) return NO_PROFILE(act.target);
   if (cleared.includes('display_name') && account) await storage.updateOwner(account.name, { displayName: profile.username });
   // The member directory holds a copy of all three parts (services/directory.ts), and open pages read again.
   notifyDirectoryChange();
@@ -176,7 +201,7 @@ export async function clearProfileContent(storage: Storage, config: AimeatConfig
     ...operatorActor(act.principal), ownerOf: profile.ghii, area: 'identity', action: 'profile-clear', ...(account ? {} : { ownEvent: true }),
     data: { parts: cleared.join(','), ...(reason ? { reason } : {}) },
   });
-  return { ok: true, ghii: profile.ghii, cleared, told: await tellPerson(storage, config, profile, cleared, reason, since) };
+  return { ok: true, ghii: profile.ghii, cleared, told: await tellPerson(storage, config, profile, row, cleared, reason, since) };
 }
 
 /**

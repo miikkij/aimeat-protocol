@@ -4,6 +4,7 @@
  *   Tests organism listing, detail retrieval, joining, leaving, member listing,
  *   and the organism details resource.
  * @version-history
+ *   2026-12-25 — 16b: the agent of the invited person accepts for them, on both surfaces (security review, item E2.7).
  *   2026-12-15 — Rule 2b: the pending join reads on the creator's join requests; a refused creator
  *     leave keeps the creator on GET /v1/organisms/:id/members.
  *   2026-12-14 — 7: the join over aimeat_organism_join read back on the creator's GET /v1/organisms/:id/members.
@@ -575,38 +576,49 @@ await test('16. Leave non-existent organism fails', async () => {
     assert(body.result.isError === true, 'isError');
 });
 
-// ─── Phase 6b: a named invitation is accepted by the person in person (feature-list audit #57) ───
-console.log('\nPhase 6b — The person accepts an invitation in person');
+// ─── Phase 6b: a named invitation is accepted by the person, or by their agent for them ───
+console.log('\nPhase 6b — An invitation is accepted for the person');
 
-let inviteOrgId = '';
-await test('16b. User 2\'s agent may not accept an invitation for user 2, over MCP or REST', async () => {
+/** A new invite-only organism of user 1 that has invited user 2. */
+async function invitedPlace(name: string): Promise<string> {
     const o = await json('/v1/organisms', {
         method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
-        body: JSON.stringify({ name: 'MCP Invite Org', description: 'invite only', type: 'team', join_policy: 'invite_only', visibility: 'private' }),
+        body: JSON.stringify({ name, description: 'invite only', type: 'team', join_policy: 'invite_only', visibility: 'private' }),
     });
     assert(o.status === 201, `organism ${o.status}`);
-    inviteOrgId = o.body.data.organism.id;
-    const inv = await json(`/v1/organisms/${inviteOrgId}/invitations`, {
+    const inv = await json(`/v1/organisms/${o.body.data.organism.id}/invitations`, {
         method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ invitee: owner2Name }),
     });
     assert(inv.status === 201, `invite ${inv.status}: ${JSON.stringify(inv.body.error)}`);
+    return o.body.data.organism.id;
+}
+const user2IsMember = async (id: string): Promise<boolean> => {
+    const m = await json(`/v1/organisms/${id}/members`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    return (m.body.data.members ?? []).some((x: any) => String(x.ghii).split('@')[0] === owner2Name && x.status === 'active');
+};
 
-    // Until 2026-10-15 the agent accepted here while the emailed link refused it.
+let inviteOrgId = '';
+await test('16b. User 2\'s agent holding organism:write accepts an invitation for user 2, over MCP and REST; user 2 is the member', async () => {
+    const mcpOrgId = await invitedPlace('MCP Invite Org by agent');
     const viaMcp = await mcpRpc2('tools/call', {
-        name: 'aimeat_organism_invitation_respond', arguments: { organism_id: inviteOrgId, decision: 'accept' },
+        name: 'aimeat_organism_invitation_respond', arguments: { organism_id: mcpOrgId, decision: 'accept' },
     }, 116);
     const text = String(viaMcp.body.result?.content?.[0]?.text ?? '');
-    assert(viaMcp.body.result?.isError === true && text.startsWith('ACCESS_DENIED'), `MCP accept: ${text}`);
+    assert(!viaMcp.body.result?.isError && JSON.parse(text).status === 'joined', `MCP accept: ${text}`);
+    assert(await user2IsMember(mcpOrgId), 'after the MCP accept user 2 is no member');
     // An MCP token is not accepted on REST, so the agent signs in for an agent JWT of its own.
     const ts = new Date().toISOString();
     const agentTok = await json('/v1/auth/token', {
         method: 'POST', body: JSON.stringify({ gaii: agent2Gaii, timestamp: ts, signature: await signMsg(agent2PrivKey, agent2Gaii + ts) }),
     });
     assert(agentTok.body.ok === true, `agent token: ${JSON.stringify(agentTok.body.error)}`);
-    const viaRest = await json(`/v1/organisms/${inviteOrgId}/invitations/accept`, {
+    const restOrgId = await invitedPlace('MCP Invite Org by agent on REST');
+    const viaRest = await json(`/v1/organisms/${restOrgId}/invitations/accept`, {
         method: 'POST', headers: { Authorization: `Bearer ${agentTok.body.data.token}` }, body: '{}',
     });
-    assert(viaRest.status === 403 && viaRest.body.error?.code === 'ACCESS_DENIED', `REST accept: ${viaRest.status} ${JSON.stringify(viaRest.body.error)}`);
+    assert(viaRest.status === 200 && viaRest.body.data.status === 'joined', `REST accept: ${viaRest.status} ${JSON.stringify(viaRest.body.error)}`);
+    assert(await user2IsMember(restOrgId), 'after the REST accept user 2 is no member');
+    inviteOrgId = await invitedPlace('MCP Invite Org');
     const mine = await json('/v1/organisms/invitations/mine', { headers: { Authorization: `Bearer ${owner2Token}` } });
     assert((mine.body.data.invitations ?? []).some((x: any) => x.organism.id === inviteOrgId), 'the invitation is still pending');
 });

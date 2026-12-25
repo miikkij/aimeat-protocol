@@ -15,6 +15,7 @@
  *   profile vocabulary of services/agent/profile-write.ts) are explained where they are applied.
  * @structure operatorAgentConfigure(deps, who, input) · OperatorConfigureResult
  * @version-history
+ *   2026-12-25 — `purchase_limit` reads or sets the agent's daily purchase limit (security review, item E2.4).
  *   2026-12-24 — The comments name the rules for passing on agent:permissions-add and for raising a
  *     clearance (security review, item 50.5e; Jouni, 2026-12-24).
  *   2026-12-22 — An empty name or description and none are one value in the diff, the token and the write.
@@ -45,6 +46,7 @@ import { normaliseAgentProfile, loadSameOwnerAgent, setAgentProfile, agentScopeL
 import type { CallerContext } from '../caller-context.js';
 import { isOperatorServiceAgent } from '../operator-services/agent-check.js';
 import { recordClearanceChange, setAgentClearance } from './clearance.js';
+import { readAgentPurchaseLimit, setAgentPurchaseLimit } from './purchase-limit.js';
 import type { AgentProfileState } from '../../storage/repositories/agent.repository.js';
 
 const CONFIGURE_ACTION = 'agent_configure';
@@ -70,6 +72,8 @@ export interface OperatorConfigureInput extends Omit<AgentConfigChange, 'clearan
     agent_name: string;
     clearance?: string | null;
     confirm_token?: string;
+    /** The agent's daily purchase limit in one currency, alone; with neither field the answer is the limits. */
+    purchase_limit?: { currency?: string; per_day?: number | null };
 }
 
 /** Done, with the answer; or refused, with the code (empty for the two texts the MCP tool always gave bare). */
@@ -135,8 +139,20 @@ export async function operatorAgentConfigure(
 ): Promise<OperatorConfigureResult> {
     const { storage, config } = deps;
     const { agentGaii, callerOwner, caller } = who;
-    const { agent_name, display_name, description, mode, tags, scopes, clearance, confirm_token } = input;
+    const { agent_name, display_name, description, mode, tags, scopes, clearance, confirm_token, purchase_limit } = input;
     if (!callerOwner) return refuse('', 'Could not resolve the calling agent\'s owner', 400);
+    // The daily purchase limit is a record of the owner's, not a field of the agent: read or set on its
+    // own, at once, by the rule PUT /v1/agents/:name/purchase-limit asks (./purchase-limit.ts).
+    if (purchase_limit !== undefined) {
+        if ([display_name, description, mode, tags, scopes, clearance, confirm_token].some(v => v !== undefined)) {
+            return refuse('INVALID_INPUT', 'Send purchase_limit alone: it is set at once, and the other fields are proposed first. Nothing was changed.');
+        }
+        const who = caller();
+        const read = purchase_limit.currency === undefined && purchase_limit.per_day === undefined;
+        if (read && !who.has('commerce:buy')) return refuse('SCOPE_DENIED', 'Reading a daily purchase limit needs the permission commerce:buy.');
+        const r = read ? await readAgentPurchaseLimit(deps, who, agent_name) : await setAgentPurchaseLimit(deps, who, agent_name, purchase_limit);
+        return r.ok ? { ok: true, data: { mode: read ? 'read' : 'applied', purchase_limit: r.view } } : refuse(r.code, r.message, r.status);
+    }
     // One target resolution, the writer's: a bare name becomes a GAII under the CALLER's
     // own owner, and anything already GAII-shaped has to survive the ownership check below
     // before it is read or written. Both doors resolve a name the same way now.

@@ -19,10 +19,13 @@
  * @structure
  *   - OWNER_REPORTS / NODE_REPORTS -- report name to cut, per scope
  *   - readUsageReport(storage, args) -- the query, grouped and totalled
+ *   - readUsageRollup(storage, filter, stream) -- one cut's rows, and whether older ones were left out
  *   - usageComputedThrough(storage) -- how fresh the serving layer is
  * @usage
  *   const report = await readUsageReport(storage, { report: 'model', ownerGhii, from, to });
  * @version-history
+ *   2026-12-25 — A report reads the newest rows and says when older ones were left out: rows_left_out and
+ *     complete_from (security review, item E7).
  *   2026-12-24 — A row not folded yet is matched against `appIds` too, as the stored rows are.
  *   2026-12-23 — A call being written from the buffer to the store is in the report
  *     (usage-buffer.ts readWithWaitingCalls, security review portion 49).
@@ -40,6 +43,7 @@
 import type {
   Storage, UsageCallRecord, UsageRollupRow, UsageRollupDelta, UsageRollupFilter,
 } from '../../storage/interface.js';
+import { USAGE_ROLLUP_READ_MAX } from '../../storage/types/usage.js';
 import { findCut, type UsageDim } from './rollup-cuts.js';
 import { pendingRollupDeltas } from './rollup-engine.js';
 import { readWithWaitingCalls } from './usage-buffer.js';
@@ -126,6 +130,10 @@ export interface UsageReport {
    * dashboard people stop trusting the first time they notice.
    */
   computed_through: string | null;
+  /** True when the window holds more rows than one report reads: the oldest are not in the figures. */
+  rows_left_out: boolean;
+  /** The first bucket from which every figure is whole; null when no bucket is read whole. */
+  complete_from: string | null;
   /** True when the request asked for a window the archive holds and the hot tables no longer do. */
   beyond_hot_window: boolean;
 }
@@ -180,6 +188,19 @@ export async function usageComputedThrough(storage: Storage): Promise<string | n
   return points.sort()[0];
 }
 
+/** The most stored rows one report reads. */
+export const USAGE_REPORT_ROWS_MAX = USAGE_ROLLUP_READ_MAX - 1;
+
+/** What readUsageRollup answers. */
+export interface RollupRead {
+  /** Oldest bucket first, then the rows the fold has not caught up on. */
+  rows: UsageRollupRow[];
+  /** The window holds more stored rows than were read: the oldest are not in `rows`. */
+  rowsLeftOut: boolean;
+  /** The first bucket read whole; the window's own start when nothing was left out. */
+  completeFrom: string | null;
+}
+
 /** A delta carries no id or updatedAt; a reader only ever sums, so both are cosmetic here. */
 function deltaAsRow(d: UsageRollupDelta): UsageRollupRow {
   return { ...d, id: '', extra: d.extra ?? {}, updatedAt: '' };
@@ -209,20 +230,36 @@ function deltaMatches(d: UsageRollupDelta, filter: UsageRollupFilter, grain: 'ho
  * Exported because the operator aggregates (ledger-admin, ai-usage-admin) compose their own shapes
  * from the same cuts and must not accidentally read only the folded half.
  */
+export async function readUsageRollup(
+  storage: Storage,
+  filter: UsageRollupFilter,
+  stream: 'llm' | 'call',
+): Promise<RollupRead> {
+  const grain = filter.grain ?? 'day';
+  const limit = Math.min(Math.max(filter.limit ?? USAGE_REPORT_ROWS_MAX, 1), USAGE_REPORT_ROWS_MAX);
+  const read = (waiting: UsageCallRecord[]) => Promise.all([
+    // One row past the limit says that the window holds more.
+    storage.queryUsageRollup({ ...filter, grain, limit: limit + 1 }),
+    pendingRollupDeltas(storage, stream, waiting),
+  ]);
+  // The buffer holds calls only; an AI event is stored at once.
+  const [found, pending] = stream === 'call' ? (await readWithWaitingCalls({}, read)).stored : await read([]);
+  const rowsLeftOut = found.length > limit;
+  const stored = rowsLeftOut ? found.slice(found.length - limit) : found;
+  // Oldest first: the bucket of the newest row left out is the one that can be read in part.
+  const cut = rowsLeftOut ? found[found.length - limit - 1].bucket : '';
+  const completeFrom = rowsLeftOut ? stored.find(r => r.bucket > cut)?.bucket ?? null : filter.from ?? null;
+  const extra = pending.filter(d => deltaMatches(d, filter, grain)).map(deltaAsRow);
+  return { rows: extra.length ? [...stored, ...extra] : stored, rowsLeftOut, completeFrom };
+}
+
+/** The rows of readUsageRollup alone, for a reader that has its own way to the older ones or needs none. */
 export async function queryUsageRollupLive(
   storage: Storage,
   filter: UsageRollupFilter,
   stream: 'llm' | 'call',
 ): Promise<UsageRollupRow[]> {
-  const grain = filter.grain ?? 'day';
-  const read = (waiting: UsageCallRecord[]) => Promise.all([
-    storage.queryUsageRollup({ ...filter, grain }),
-    pendingRollupDeltas(storage, stream, waiting),
-  ]);
-  // The buffer holds calls only; an AI event is stored at once.
-  const [stored, pending] = stream === 'call' ? (await readWithWaitingCalls({}, read)).stored : await read([]);
-  const extra = pending.filter(d => deltaMatches(d, filter, grain)).map(deltaAsRow);
-  return extra.length ? [...stored, ...extra] : stored;
+  return (await readUsageRollup(storage, filter, stream)).rows;
 }
 
 /** Fold one stored row into a group accumulator. */
@@ -266,7 +303,7 @@ export async function readUsageReport(storage: Storage, args: ReadUsageArgs): Pr
   const from = args.from ?? dayNDaysAgo(30);
   const to = args.to ?? dayNDaysAgo(0);
 
-  const rows = await queryUsageRollupLive(storage, {
+  const { rows, rowsLeftOut, completeFrom } = await readUsageRollup(storage, {
     cut: cutName,
     grain,
     from,
@@ -285,7 +322,6 @@ export async function readUsageReport(storage: Storage, args: ReadUsageArgs): Pr
     counterpartyGhii: args.scope === 'owner' && !cut.dims.includes('ownerGhii')
       && cut.dims.includes('counterpartyGhii')
       ? args.ownerGhii : undefined,
-    limit: 50_000,
   }, cut.stream);
 
   // ── Group by the cut's dimension tuple ──
@@ -375,6 +411,8 @@ export async function readUsageReport(storage: Storage, args: ReadUsageArgs): Pr
     groups: ordered,
     totals,
     computed_through: await usageComputedThrough(storage),
+    rows_left_out: rowsLeftOut,
+    complete_from: completeFrom,
     // The rollups themselves go back further than raw does. Saying so is what stops someone
     // drilling into an old month and reading an empty raw list as "nothing happened".
     beyond_hot_window: from < hotWindowStart,

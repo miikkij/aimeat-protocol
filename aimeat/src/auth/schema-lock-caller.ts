@@ -14,11 +14,13 @@
  *   ('memory:write') decides: the owner in person passes, and anything else must hold the word, with
  *   requireScope's own refusal (the agent's card and its one-press allow address). A visitor from
  *   another node and the anonymous identity are refused first: a lock governs every account's writes
- *   to a matching key. The handler then limits an app grant and an ecosystem app to a lock they
- *   already hold (lockKindRefusal), so neither sets a new one.
- * @structure requireSchemaLockCaller(storage) · lockKindRefusal(auth, holdsIt)
+ *   to a matching key. The service then limits an app grant and an ecosystem app to a lock they
+ *   already hold (services/schema-lock/write.ts), so neither sets a new one.
+ * @structure requireSchemaLockCaller(storage)
  * @usage router.put('/v1/memory/:key/schema', requireAuth(), requireSchemaLockCaller(storage), handler)
  * @version-history
+ *   2026-12-25 — lockKindRefusal moved into services/schema-lock/write.ts, which the MCP tool calls too
+ *     (security review, item E1.7).
  *   v1.0.1 — 2026-11-07 — The 401 also refuses the shared anonymous identity (code scanning alert
  *     1782, invariant 6), as requireAuth() ahead of it does.
  *   v1.0.0 — 2026-11-06 — Initial (decision 13a of 2026-11-05).
@@ -29,7 +31,6 @@ import { requireScope } from './middleware.js';
 import { deny401, deny403 } from './deny.js';
 import { isAnonymousPrincipal } from './anonymous-principal.js';
 import { isForeignPrincipal } from '../utils/gaii.js';
-import { credentialKind } from '../services/caller-facts.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 
 const REFUSAL = 'Setting or removing a structure lock needs the account holder, an agent of theirs holding memory:write, or the operator.';
@@ -55,16 +56,4 @@ export function requireSchemaLockCaller(storage: Storage) {
     }
     byScope(req, res, next);
   };
-}
-
-/**
- * The handler's half of the rule: an app grant or an ecosystem app acts only on a lock it already
- * holds (`holdsIt`). Null when the caller may go on, else the refusal's code and message.
- */
-export function lockKindRefusal(auth: NonNullable<Request['auth']>, holdsIt: boolean): { code: string; message: string } | null {
-  const kind = credentialKind(auth);
-  if ((kind === 'app' || kind === 'ecosystem') && !holdsIt) {
-    return { code: 'ACCESS_DENIED', message: `${REFUSAL} An app changes or removes only a lock it set itself.` };
-  }
-  return null;
 }

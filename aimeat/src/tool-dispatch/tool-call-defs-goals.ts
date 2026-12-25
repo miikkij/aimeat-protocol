@@ -6,6 +6,7 @@
  *   thin REST proxy over /v1/goals/*, so the node decides everything (services/goals/goals-ops.ts).
  *   Each action is one route; the tables below are the whole mapping.
  * @version-history
+ *   v1.2.0 — 2026-12-25 — aimeat_goal_set forwards action "approve" (security review, item E1.6).
  *   v1.1.0 — 2026-10-25 — The goal's and the work's fields are forwarded from the top level too.
  *   v1.0.0 — 2026-10-25 — Initial (session cc-jouni-goals).
  */
@@ -45,9 +46,9 @@ export const goalCliTools: ConnectCliToolDefinition[] = [
         case 'preview': return client.patch(at(id()), { ...body, preview: true });
         case 'attach': return client.post(`${at(id())}/material`, body);
         case 'delete': return client.delete(at(id()));
-        case 'pause': case 'resume': case 'stop': case 'done': case 'renew': case 'start_round': case 'decline':
+        case 'pause': case 'resume': case 'stop': case 'done': case 'renew': case 'start_round': case 'approve': case 'decline':
           return client.post(`${at(id())}/actions/${action}`, reason ? { reason } : {});
-        default: throw new Error('action is one of propose, create, update, preview, pause, resume, stop, done, renew, start_round, attach, decline, delete.');
+        default: throw new Error('action is one of propose, create, update, preview, pause, resume, stop, done, renew, start_round, attach, approve, decline, delete.');
       }
     },
   },

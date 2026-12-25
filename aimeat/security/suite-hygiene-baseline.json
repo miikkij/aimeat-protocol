@@ -730,9 +730,6 @@
   "test/e2e-capability-update-fields.ts": {
    "ownHarness": 1
   },
-  "test/e2e-capability-visibility-word.ts": {
-   "ownHarness": 1
-  },
   "test/e2e-capability-webhook-update.ts": {
    "ownHarness": 1
   },
@@ -1211,8 +1208,7 @@
   "test/e2e-federation.ts": {
    "ownHarness": 1,
    "looseRefusal": 1,
-   "lines": 1330,
-   "lintErrors": 1
+   "lines": 1329
   },
   "test/e2e-file-store-direct.ts": {
    "ownHarness": 1
@@ -1954,7 +1950,7 @@
   },
   "test/e2e-profile-tabs.ts": {
    "ownHarness": 1,
-   "lines": 1614,
+   "lines": 1612,
    "lintErrors": 3
   },
   "test/e2e-projects.ts": {

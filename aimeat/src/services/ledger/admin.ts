@@ -25,6 +25,8 @@
  * @usage
  *   import { getAdminLedger } from './admin.js';
  * @version-history
+ *   2026-12-25 — Reads the newest rows of the window, ten times as many as before, and says when older ones were
+ *     left out (security review, item E7).
  *   v2.0.1 — 2026-12-22 — A day's per-model sums are kept in an object with no inherited names, so a
  *     model reported as `__proto__` is one more row (security review portion 31, F-0856a54d03).
  *   2026-12-22 — A day's per_model has no prototype, so a model an agent reports as `__proto__` is a
@@ -34,7 +36,7 @@
  *   v1.0.0 — 2026-07-11 — Initial: operator dashboard cross-user agent-ledger aggregate.
  */
 import type { Storage, UsageRollupRow } from '../../storage/interface.js';
-import { queryUsageRollupLive } from '../usage/usage-read.js';
+import { readUsageRollup } from '../usage/usage-read.js';
 import { nameMap } from '../../utils/name-map.js';
 
 interface Totals {
@@ -65,6 +67,10 @@ export interface AdminLedger {
   per_agent: Array<{ agent_gaii: string; owner_ghii: string } & Totals>;
   /** Per model, highest cost first; `providers` = where the model ran (openrouter/nvidia/…). */
   per_model: Array<{ model: string; providers: string[] } & Totals>;
+  /** The window holds more than one read takes: the oldest use is not in the figures. */
+  rows_left_out: boolean;
+  /** The first day from which every figure is whole; null when there is none. */
+  complete_from: string | null;
 }
 
 const isoDay = (offsetDays = 0): string =>
@@ -96,12 +102,14 @@ export async function getAdminLedger(
 
   // LIVE, not merely folded: an operator who just watched a spend happen must see it. The top-up is
   // bounded by the fold interval, so this stays two small reads however long the node has run.
-  const [modelRows, actorRows] = await Promise.all([
+  const [models, actors] = await Promise.all([
     // (bucket × model × provider) — carries the time axis, the model axis, and the grand totals.
-    queryUsageRollupLive(storage, { cut: 'llm.model', grain: 'day', from, to }, 'llm'),
+    readUsageRollup(storage, { cut: 'llm.model', grain: 'day', from, to }, 'llm'),
     // (owner × agent) per day — carries the per-agent and per-user axes.
-    queryUsageRollupLive(storage, { cut: 'llm.actor', grain: 'day', from, to }, 'llm'),
+    readUsageRollup(storage, { cut: 'llm.actor', grain: 'day', from, to }, 'llm'),
   ]);
+  const modelRows = models.rows;
+  const actorRows = actors.rows;
 
   const totals = blank();
   const dayMap = new Map<string, AdminLedgerDay>();
@@ -164,5 +172,9 @@ export async function getAdminLedger(
     .map(({ providers, ...rest }) => ({ ...rest, providers: [...providers].sort() }))
     .sort((a, b) => b.cost_usd - a.cost_usd);
 
-  return { from, to, totals, days, per_user, per_agent, per_model };
+  // Whole from the later of the two starts; from no day when one read has none.
+  const starts = [models.completeFrom, actors.completeFrom];
+  const complete_from = starts.includes(null) ? null : (starts as string[]).sort()[1];
+
+  return { from, to, totals, days, per_user, per_agent, per_model, rows_left_out: models.rowsLeftOut || actors.rowsLeftOut, complete_from };
 }

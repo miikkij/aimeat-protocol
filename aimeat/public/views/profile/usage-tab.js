@@ -29,6 +29,7 @@
  *   (PageStart id "usage") gives the prompt that has one's own AI read the same reports.
  * @usage Registered in views/profile.js as the `usage` tab; menu entry in landing-page.cards.js.
  * @version-history
+ *   2026-12-25 -- A line says when the period holds more than one report reads, and from which day the figures are whole.
  *   v1.14.1 -- 2026-12-22 -- The report by app names the row of the apps past a day's 200 names "Other apps".
  *   v1.14.0 -- 2026-12-05 -- The report list has the value report (what the person's AI made and the
  *     time counted as saved, with where each minute comes from) and the data report (what data
@@ -311,6 +312,10 @@ export default function UsageTab() {
           : !ownItems ? html`<${Note} kind="quiet">${t(`profile.usage.empty${current.kind === 'value' ? 'Value' : 'Data'}`, { days: t(`profile.usage.period${period}`) })}<//>`
           : current.kind === 'value' ? html`<${ValueReport} data=${data} />` : html`<${DataReport} data=${data} />`}
       <//>` : null}
+
+      ${data?.rows_left_out ? html`<${Note} kind="state" tone="attention">${data.complete_from
+        ? t('profile.usage.leftOutFrom', { day: dayOf(data.complete_from) })
+        : t('profile.usage.leftOut')}<//>` : null}
 
       ${data && !own ? html`<${TabPanel} value=${`${report}-${period}`} label=${t(REPORTS.find(r => r.id === report)?.label || '')}>
         ${chart}

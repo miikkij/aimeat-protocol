@@ -9,6 +9,7 @@
  * @structure goalSummary() · goalView() · waitingItems()
  * @usage res.json(success(nodeId, { goal: goalView(goal) }));
  * @version-history
+ *   v1.5.0 — 2026-12-25 — goalView says who approved a proposal, and when (security review, item E1.6).
  *   v1.4.0 — 2026-11-20 — goalSummary carries the baseline (value signals).
  *   v1.3.0 — 2026-10-29 — A model work waiting for the owner's answer on spending the AI allowance
  *     shows `spend_request` (secaudit2026oct26 round 8c).
@@ -84,7 +85,8 @@ export function goalView(goal: GoalRecord) {
     material: goal.material,
     log: goal.log,
     changes: goal.changes,
-    planned_by: goal.plannedBy, created_by: goal.createdBy, settled_at: goal.settledAt ?? null,
+    planned_by: goal.plannedBy, created_by: goal.createdBy,
+    approved_at: goal.approvedAt ?? null, approved_by: goal.approvedBy ?? (goal.approvedAt ? 'owner' : null), settled_at: goal.settledAt ?? null,
   };
 }
 

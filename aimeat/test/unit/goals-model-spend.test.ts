@@ -17,6 +17,7 @@
  *   - the uses kept, unchanged: the owner in person, and an agent holding ai:use.
  * @usage cd aimeat && pnpm exec vitest run test/unit/goals-model-spend.test.ts
  * @version-history
+ *   2026-12-25 -- A goal another agent approved spends on that agent's ai:use (security review, item E1.6).
  *   v1.0.0 -- 2026-10-29 -- Initial (secaudit2026oct26 round 8c, background-05).
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
@@ -188,5 +189,14 @@ describe('a goal\'s model work and the permission to spend the owner\'s AI allow
         const w = await addModelWork(g.id, 'node');
         await runModelWork(deps, GHII, g.id, w);
         expect(started).toHaveLength(1);
+    });
+
+    it.each([[WITHAI, 1], [NOAI, 0]])('a goal the agent %s approved spends on that agent\'s ai:use: %i job started', async (approver, jobs) => {
+        const g = await goalBy(asAgent(approver === NOAI ? WITHAI : NOAI), { works: [{ title: 'Human first', kind: 'human', human_kind: 'answer' }] });
+        await updateGoal(deps, GHII, g.id, cur => ({ ...cur, approvedAt: new Date().toISOString(), approvedBy: approver }));
+        const w = await addModelWork(g.id, 'node');
+        await runModelWork(deps, GHII, g.id, w);
+        expect(started).toHaveLength(jobs);
+        expect((await readGoal(deps, GHII, g.id))!.works.find(x => x.id === w)!.status === 'waiting').toBe(jobs === 0);
     });
 });

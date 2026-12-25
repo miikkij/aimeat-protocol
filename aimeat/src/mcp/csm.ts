@@ -12,6 +12,8 @@
  * @structure registerCsmTool(mcp, config, storage, caller)
  * @usage registerCsmTool(mcp, config, storage, caller);   // from registerAllServerTools
  * @version-history
+ *   2026-12-25 — Actions lock_get, lock_set and lock_remove (services/schema-lock/write.ts; security
+ *     review, item E1.7).
  *   v1.0.0 — 2026-11-07 — Initial (CSM owner prefix, visibility, versions, csm:write, draft; Jouni, 2026-11-07).
  */
 import type { McpServer } from '@modelcontextprotocol/server';
@@ -29,6 +31,7 @@ import {
     csmTemplates, listCsmsFor, getCsmFor, listCsmVersionsFor, getCsmVersionFor,
     createCsmAs, updateCsmAs, setCsmVisibilityAs, deleteCsmAs, draftCsmFromSample, type CsmAnswer,
 } from '../services/csm-service.js';
+import { readSchemaLock, removeSchemaLock, writeSchemaLock, type SchemaLockAnswer } from '../services/schema-lock/write.js';
 
 const text = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
 
@@ -38,7 +41,7 @@ export function registerCsmTool(
     caller: () => CallerContext,
 ): void {
     const deps = { storage, config };
-    const answer = <T>(out: CsmAnswer<T>) => out.ok ? text(out.data) : toolError(out.code, out.message);
+    const answer = <T>(out: CsmAnswer<T> | SchemaLockAnswer<T>) => out.ok ? text(out.data) : toolError(out.code, out.message);
 
     mcp.registerTool('aimeat_csm', {
         description: descriptionFor('aimeat_csm'), inputSchema: zodShapeFor('aimeat_csm'),
@@ -74,6 +77,13 @@ export function registerCsmTool(
             case 'update': return answer(await updateCsmAs(deps, who, name, { yaml: a.yaml, definition: a.definition, expected_version: a.expected_version }));
             case 'set_visibility': return answer(await setCsmVisibilityAs(deps, who, name, a.visibility));
             case 'delete': return answer(await deleteCsmAs(deps, who, name));
+            // The lock on a memory key: the functions PUT, DELETE and GET /v1/memory/{key}/schema call.
+            case 'lock_get': return text(await readSchemaLock(deps, who.anonymous ? null : who, String(a.key)));
+            case 'lock_set': {
+                const { schema, apply_to, schema_mode, semantic_context } = a;
+                return answer(await writeSchemaLock(deps, who, String(a.key), { schema, apply_to, schema_mode, semantic_context }));
+            }
+            case 'lock_remove': return answer(await removeSchemaLock(deps, who, String(a.key), a.apply_to));
             default: return toolError('INVALID_INPUT', `action "${action}" is not handled`);
         }
     });

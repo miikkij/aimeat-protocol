@@ -9,14 +9,17 @@
  *
  *   WHO. The agent itself, or its own owner in person (mayActOnAgent, utils/gaii.ts), as on
  *   /v1/agents/:name/capabilities. The shared anonymous principal is refused on every write. A
- *   write from the agent is `claimed`, from the owner `added_by_owner`; removing one is the owner's
- *   alone. A caller never sets `verified`: only POST .../verify does, by the node's own check.
+ *   write from the agent is `claimed`, from the owner `added_by_owner`. Removing one is also open to
+ *   another agent of the owner holding agent:write, because an entry gives no right (Jouni, 2026-12-25).
+ *   A caller never sets `verified`: only POST .../verify does, by the node's own check.
  * @structure
  *   - GET    /v1/agents/:name/identities         -- the list
  *   - PUT    /v1/agents/:name/identities         -- the agent reports, or the owner adds (merge by system + id)
- *   - DELETE /v1/agents/:name/identities         -- the owner removes one { system, id }
+ *   - DELETE /v1/agents/:name/identities         -- remove one { system, id }
  *   - POST   /v1/agents/:name/identities/verify  -- the node checks one { system, id } (key on web)
  * @version-history
+ *   2026-12-25 — DELETE is open to the agent itself and to the owner's other agents holding agent:write
+ *     (security review, item E1.1).
  *   2026-12-16 — POST .../verify answers `message`, "Checked at <host>: …" when the check passed, and the
  *     identity carries `verifiedHost` (decision-an-agent-identity-check-shows-the-host-it-was-checked-at,
  *     security review portion 20).
@@ -32,10 +35,11 @@ import { requireAuth } from '../../auth/middleware.js';
 import { requireScopeUnlessSelf } from '../../auth/self-or-scope.js';
 import { refuseAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { agentGaiiFromIdentifier, isOwnerInPerson, mayActOnAgent } from '../../utils/gaii.js';
+import { callerOf } from '../../middleware/caller.js';
 import { validateBody } from '../../models/schemas.js';
 import { AgentIdentitiesPutSchema, AgentIdentityRefSchema } from '../../models/agent-identity-schemas.js';
 import {
-    listIdentities, reportIdentities, removeIdentity, verifyIdentity,
+    listIdentities, reportIdentities, removeIdentityFor, verifyIdentity,
     type IdentityFailureCode,
 } from '../../services/agent/identities.js';
 
@@ -97,22 +101,16 @@ export function agentIdentitiesRouter(config: AimeatConfig, storage: Storage): R
             ]));
         });
 
-    /* ── DELETE /v1/agents/:name/identities -- the owner in person removes one ── */
-    // The same guards as PUT; the handler then admits only the owner in person, so neither the agent
-    // nor a sibling agent removes an entry.
+    /* ── DELETE /v1/agents/:name/identities -- remove one ── */
+    // The same guards as PUT. The service admits the owner in person, the agent itself, and another
+    // agent of the owner holding agent:write; an app grant holding the word is refused there.
     router.delete('/v1/agents/:name/identities', requireAuth(), refuseAnonymousPrincipal(),
         requireScopeUnlessSelf('agent:write', config.nodeId), validateBody(AgentIdentityRefSchema, config.nodeId),
         async (req, res) => {
             const name = req.params.name as string;
-            if (!isOwnerInPerson(req.auth)) {
-                res.status(403).json(error(config.nodeId, 'ACCESS_DENIED',
-                    'Removing an identity of an agent is reserved to the agent\'s owner, signed in as themselves.'));
-                return;
-            }
-            const agentGaii = targetOf(req, res);
-            if (!agentGaii) return;
             const body = (req as typeof req & { validated: { system: string; id: string } }).validated;
-            const out = await removeIdentity(deps, agentGaii, body.system, body.id);
+            const out = await removeIdentityFor({ storage, config }, callerOf(req, config.nodeId, storage), name, body);
+            if (!out.ok && 'status' in out) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
             if (!out.ok) { fail(res, name, out); return; }
             res.json(success(config.nodeId, { identities: out.identities }, [listLink(name)]));
         });

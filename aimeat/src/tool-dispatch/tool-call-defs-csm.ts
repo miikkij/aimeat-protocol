@@ -7,6 +7,8 @@
  *   and the in-use refusal are the node's answer here too. Nothing in this file decides anything.
  * @structure csmCliTools
  * @version-history
+ *   2026-12-25 — Actions lock_get, lock_set and lock_remove, over /v1/memory/{key}/schema (security
+ *     review, item E1.7).
  *   2026-12-14 — aimeat_csm runs checkCsmInput, the node MCP tool's check, before any request: a field
  *     the action does not take is refused instead of ignored (CLI ↔ MCP parity run).
  *   v1.0.0 — 2026-11-07 — Initial (CSM owner prefix, visibility, versions, csm:write, draft; Jouni, 2026-11-07).
@@ -22,7 +24,7 @@ const pick = (input: JsonObject, keys: readonly string[]): JsonObject =>
 export const csmCliTools: ConnectCliToolDefinition[] = [
     {
         // → GET /v1/csm, GET/PUT/PATCH/DELETE /v1/csm/{name}, GET .../versions(/{n}), GET /v1/csm/templates(/{type}),
-        //   POST /v1/csm/draft, POST /v1/csm
+        //   POST /v1/csm/draft, POST /v1/csm, GET/PUT/DELETE /v1/memory/{key}/schema
         name: 'aimeat_csm',
         handler: ({ client }, input) => {
             // The node MCP tool's own check: an unknown action, every missing field and every field the
@@ -32,6 +34,7 @@ export const csmCliTools: ConnectCliToolDefinition[] = [
             const action = requiredString(input, 'action');
             // The name, path-encoded; read only by the actions that take one.
             const n = () => encodeURIComponent(requiredString(input, 'name'));
+            const lockPath = () => `/v1/memory/${encodeURIComponent(requiredString(input, 'key'))}/schema`;
             switch (action) {
                 case 'list': return client.get(`/v1/csm${query({ service_type: typeof input.service_type === 'string' ? input.service_type : undefined })}`);
                 case 'get': return client.get(`/v1/csm/${n()}`);
@@ -43,7 +46,10 @@ export const csmCliTools: ConnectCliToolDefinition[] = [
                 case 'update': return client.put(`/v1/csm/${n()}`, pick(input, ['yaml', 'definition', 'expected_version']));
                 case 'set_visibility': return client.patch(`/v1/csm/${n()}`, pick(input, ['visibility']));
                 case 'delete': return client.delete(`/v1/csm/${n()}`);
-                default: throw new Error('action is one of list, get, versions, templates, from_sample, create, update, set_visibility, delete');
+                case 'lock_get': return client.get(lockPath());
+                case 'lock_set': return client.put(lockPath(), pick(input, ['schema', 'apply_to', 'schema_mode', 'semantic_context']));
+                case 'lock_remove': return client.delete(`${lockPath()}${query({ apply_to: typeof input.apply_to === 'string' ? input.apply_to : undefined })}`);
+                default: throw new Error('action is one of list, get, versions, templates, from_sample, create, update, set_visibility, delete, lock_get, lock_set, lock_remove');
             }
         },
     },

@@ -26,6 +26,7 @@
  * @version-history
  *   2026-12-25 — registerConnectionTools gets the caller, so a stored attachment names who writes it
  *     (security review portion 54).
+ *   2026-12-25 — registerSecretTools gets the caller (security review, items E2.1 and E2.2).
  *   2026-12-22 — registerAiProviderTools gets the caller, so an app reads no name of the owner's agents
  *     (security review portion 31).
  *   2026-12-23 — registerLearnedRuleTool (aimeat_learned_rule: a correction as a rule for every AI, mcp/learned-rules.ts).
@@ -366,7 +367,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerConsentTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerAccessTools(mcp, storage, config, agentGaii);
     registerEcosystemAppTools(mcp, storage, config, caller);
-    registerSecretTools(mcp, storage, config, agentGaii);
+    registerSecretTools(mcp, storage, config, agentGaii, caller);
     registerSecretShareTools(mcp, storage, config, caller);
     registerHelpTools(mcp, storage, config, caller);
     registerMatterTool(mcp, storage, config, caller);

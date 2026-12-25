@@ -15,6 +15,7 @@
  * @structure GoalRecord · GoalWork · GoalLogEntry · limits and caps · goalKey() · trackingCode() · parseTrackingCode()
  * @usage import { type GoalRecord, goalKey } from './goals-types.js';
  * @version-history
+ *   2026-12-25 — GoalRecord.approvedBy: the agent that approved a proposal (security review, item E1.6).
  *   2026-11-20 — GoalRecord.baseline: what the work costs without AI (value signals).
  *   v1.3.0 — 2026-10-29 — GoalWork.spendAsk, GoalRecord.modelSpendAllowed and approvedAt: a model work
  *     an agent without ai:use asked for waits for the owner's one press (secaudit2026oct26 round 8c).
@@ -288,8 +289,13 @@ export interface GoalRecord {
    * month, and the number it should move. The value report counts the saving from it.
    */
   baseline?: { minutes: number; per: 'result' | 'week' | 'month'; note?: string; measure?: string; setAt: string } | null;
-  /** When the owner approved this goal as a proposal (goals-ops.ts goalActionOp 'approve'). */
+  /** When this goal was approved as a proposal (goals-ops.ts goalActionOp 'approve'). */
   approvedAt?: string;
+  /**
+   * The agent that approved it in the owner's place, as a GAII; absent when the owner did. The works
+   * the node makes then spend on that agent's own permission (goals-model-spend.ts).
+   */
+  approvedBy?: string;
   /**
    * Agents the owner allowed to have AIMEAT's model do this goal's works on the AI allowance, although
    * they do not hold ai:use themselves (services/goals/goals-model-spend.ts), as GAIIs.

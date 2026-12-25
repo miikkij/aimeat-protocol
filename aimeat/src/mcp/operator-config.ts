@@ -17,6 +17,7 @@
  * @usage
  *   import { registerOperatorConfigTools } from './operator-config.js';
  * @version-history
+ *   2026-12-25 — aimeat_operator_agent_configure passes purchase_limit (security review, item E2.4).
  *   2026-12-24 — A caller holding agent:permissions-add hands that word on and raises another agent's
  *     clearance up to its own (services/agent/scope-add.ts, clearance.ts; security review, item 50.5e).
  *   2026-12-23 — aimeat_operator_ai_config passes app_allowlist (security review portion 31, decision D3).
@@ -111,10 +112,10 @@ export function registerOperatorConfigTools(
             inputSchema: zodShapeFor('aimeat_operator_agent_configure'),
             annotations: annotationsFor('aimeat_operator_agent_configure'),
         },
-        async ({ agent_name, display_name, description, mode, tags, scopes, clearance, confirm_token }) => {
+        async ({ agent_name, display_name, description, mode, tags, scopes, clearance, confirm_token, purchase_limit }) => {
             // services/agent/operator-configure.ts, which POST /v1/agents/:name/configure runs for the CLI and connector tool.
             const r = await operatorAgentConfigure({ storage, config }, { agentGaii, callerOwner, caller },
-                { agent_name, display_name, description, mode, tags, scopes, clearance, confirm_token });
+                { agent_name, display_name, description, mode, tags, scopes, clearance, confirm_token, purchase_limit });
             if (r.ok) return ok(r.data);
             return err(r.code ? `${r.code}: ${r.message}` : r.message);
         },

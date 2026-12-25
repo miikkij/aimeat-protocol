@@ -15,6 +15,7 @@
  *   agent, each act in the account's own history; a wrong password is refused and makes nothing.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=operator-anchor
  * @version-history
+ *   2026-12-25 — The operator's agent holding operator:admin does both acts, on REST and over MCP, and the person's history names it (security review, item E2.5).
  *   2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts) before its rows are read.
  *   2026-12-21 — The admin password's acts on the operator's own account.
  *   2026-12-21 — Initial (crewfive recommendation 09, phase B, option A).
@@ -29,7 +30,7 @@ import { ownNodeDb, type OwnNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { waitForDaemon } from './helpers/wait-for-daemon.js';
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
-import { makeAgent } from './helpers/mcp-session.js';
+import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 import { generateAgentKey } from '../src/cli/connect/agent-key.js';
 
@@ -78,6 +79,8 @@ try {
     let B!: RegisteredOwner;
     const ANCHOR = `anc-${TAG}`;
     const WORKER = `conc-${TAG}`;
+    const WORKER_REST = `conr-${TAG}`;
+    const WORKER_MCP = `conm-${TAG}`;
     const anchorKey = await generateAgentKey();
     // The operator's own account as the person, reached with the admin password only.
     const OP_ANCHOR = `anco-${TAG}`;
@@ -97,6 +100,13 @@ try {
         mkdirSync(join(home, 'agents', OP.name, OP_WORKER), { recursive: true });
         writeFileSync(join(home, 'tokens', `${OP_WORKER}@${OP.name}.token`), opDev.token, { mode: 0o600 });
         writeFileSync(join(home, 'agents', OP.name, OP_WORKER, 'config.yaml'), `node_url: ${BASE}\n`);
+        // Two more agents of the person, for the acts of the operator's agent.
+        for (const name of [WORKER_REST, WORKER_MCP]) {
+            const more = await connectAgentByDevice(BASE, { owner: B.name, ownerToken: B.token, name, scopes: ['memory:read'] });
+            mkdirSync(join(home, 'agents', B.name, name), { recursive: true });
+            writeFileSync(join(home, 'tokens', `${name}@${B.name}.token`), more.token, { mode: 0o600 });
+            writeFileSync(join(home, 'agents', B.name, name, 'config.yaml'), `node_url: ${BASE}\n`);
+        }
         const list = await json(`/v1/agents?owner=${B.name}`, { headers: auth(B.token) });
         const row = (list.body?.data?.agents ?? []).find((a: any) => a.name === WORKER);
         assert(row && (row.identity_version ?? 1) !== 2, `the agent is on a device credential: ${JSON.stringify(row?.identity_version)}`);
@@ -215,6 +225,48 @@ try {
         const events = await json('/v1/account/events?limit=50', { headers: auth(OP.token) });
         const moved = (events.body?.data?.events ?? []).some((e: any) => e.kind === 'operator_acted' && e.data?.action === 'migrate' && String(e.subject ?? '').includes(OP_WORKER));
         assert(moved === true, `the operator's own history names the move: ${JSON.stringify(events.body?.data ?? {}).slice(0, 300)}`);
+    });
+
+    // Security review, item E2.5: the operator's agent does both acts itself, on REST and over MCP.
+    await test('the operator\'s agent holding operator:admin makes an anchor and moves an agent, on REST and over MCP; the person\'s history names that agent', async () => {
+        const opAdmin = await makeAgent(BASE, OP, ['operator:admin'], `opai-${TAG}`);
+        const opPlain = await makeAgent(BASE, OP, ['*'], `opplain-${TAG}`);
+        const mcp = await openSession(BASE, opAdmin.token, 'operator-anchor');
+        const plainMcp = await openSession(BASE, opPlain.token, 'operator-anchor-plain');
+        const named = async (person: RegisteredOwner, action: string, subject: string) => {
+            const ev = await json('/v1/account/events?limit=100', { headers: auth(person.token) });
+            const row = (ev.body?.data?.events ?? []).find((e: any) => e.kind === 'operator_acted' && e.data?.action === action && String(e.subject ?? '').includes(subject));
+            assert(row && JSON.stringify(row).includes(opAdmin.name), `${person.name}'s history names the agent for ${action} ${subject}: ${JSON.stringify(row)}`);
+        };
+        const version = async (name: string) => {
+            const list = await json(`/v1/agents?owner=${B.name}`, { headers: auth(B.token) });
+            return (list.body?.data?.agents ?? []).find((a: any) => a.name === name)?.identity_version ?? 1;
+        };
+        const C = await registerOwner(BASE, `pq${TAG}`);
+        const restAnchor = `ancr-${TAG}`;
+        const mcpAnchor = `ancm-${TAG}`;
+        const rest = await json(`/v1/admin/owners/${C.name}/connector-anchor`, { method: 'POST', headers: auth(opAdmin.token), body: JSON.stringify({ name: restAnchor, public_key: (await generateAgentKey()).publicKey }) });
+        assert(rest.status === 201 && rest.body?.data?.agent?.name === restAnchor, `anchor by the agent on REST: ${rest.status} ${JSON.stringify(rest.body?.error)}`);
+        await named(C, 'anchor', restAnchor);
+        const viaMcp = await callTool(mcp, 'aimeat_admin_agents', { action: 'anchor', owner: B.name, public_key: (await generateAgentKey()).publicKey, anchor_name: mcpAnchor });
+        assert(!viaMcp.isError && viaMcp.data?.agent?.name === mcpAnchor, `anchor by the agent over MCP: ${viaMcp.text.slice(0, 300)}`);
+        await named(B, 'anchor', mcpAnchor);
+
+        // Without operator:admin the same agent of the operator moves nothing, on either surface.
+        const refusedRest = await json(`/v1/admin/owners/${B.name}/agents/migrate`, { method: 'POST', headers: auth(opPlain.token), body: JSON.stringify({ agents: [WORKER_REST] }) });
+        expectRefusal(refusedRest, 403, 'SCOPE_DENIED');
+        const refusedMcp = await callTool(plainMcp, 'aimeat_admin_agents', { action: 'move_to_key', owner: B.name, agents: [WORKER_MCP] });
+        assert(refusedMcp.isError && refusedMcp.text.includes('SCOPE_DENIED'), `the move over MCP is refused: ${refusedMcp.text.slice(0, 300)}`);
+        assert(await version(WORKER_REST) !== 2 && await version(WORKER_MCP) !== 2, 'read back: a refused call moved an agent');
+
+        const moveRest = await json(`/v1/admin/owners/${B.name}/agents/migrate`, { method: 'POST', headers: auth(opAdmin.token), body: JSON.stringify({ agents: [WORKER_REST] }) });
+        assert(moveRest.status === 200 && (moveRest.body?.data?.moved ?? []).includes(WORKER_REST), `move by the agent on REST: ${moveRest.status} ${JSON.stringify(moveRest.body?.error ?? moveRest.body?.data)}`);
+        assert(await version(WORKER_REST) === 2, 'read back as the person: the agent moved on REST is on its own key');
+        await named(B, 'migrate', WORKER_REST);
+        const moveMcp = await callTool(mcp, 'aimeat_admin_agents', { action: 'move_to_key', owner: B.name, agents: [WORKER_MCP] });
+        assert(!moveMcp.isError && (moveMcp.data?.moved ?? []).includes(WORKER_MCP), `move by the agent over MCP: ${moveMcp.text.slice(0, 300)}`);
+        assert(await version(WORKER_MCP) === 2, 'read back as the person: the agent moved over MCP is on its own key');
+        await named(B, 'migrate', WORKER_MCP);
     });
 } finally {
     await stop(daemon);

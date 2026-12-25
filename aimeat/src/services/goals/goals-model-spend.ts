@@ -14,7 +14,9 @@
  *   WHO ASKED. The work's `createdBy` when it is an agent of this owner. A work the node made (a
  *   reaction, a clock round, a step after a held chain) carries the goal's own author: the agent that
  *   created the goal, unless the owner approved that goal as a proposal, which is the owner's own act
- *   (purpose rule 4). The owner in person asks nothing. An agent holding ai:use, or one the owner
+ *   (purpose rule 4). When another of the owner's agents approved the proposal, those works carry the
+ *   agent that approved it: its yes opened them, so its ai:use is what they spend on, read at each
+ *   work and not only at the approval (Jouni, 2026-12-25). The owner in person asks nothing. An agent holding ai:use, or one the owner
  *   already allowed for this goal (`modelSpendAllowed`), runs as before.
  *
  *   THE ONE PRESS (services/approval-standard.ts). The work waits (`status: 'waiting'`, `spendAsk`, a
@@ -24,11 +26,13 @@
  *   did before this rule; later model works that agent asks for in this goal run without asking.
  *   Don't allow, or no answer before the request expires (settleModelSpendAsks, from the minute
  *   sweep): this work stops with the reason. The agent hears the answer either way.
- * @structure modelWorkRequester · modelWorkSpendNeed · askOwnerForModelSpend · answerModelSpend · settleModelSpendAsks
+ * @structure goalRunsModel · modelWorkRequester · modelWorkSpendNeed · askOwnerForModelSpend · answerModelSpend · settleModelSpendAsks
  * @usage
  *   const agent = await modelWorkSpendNeed(deps, ownerGhii, goal, work);   // goals-model.ts, before the take
  *   if (agent) return askOwnerForModelSpend(deps, ownerGhii, goal, work, agent);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — goalRunsModel(), and the works of a goal an agent approved spend on that
+ *     agent's permission (security review, item E1.6).
  *   v1.0.0 — 2026-10-29 — Initial (secaudit2026oct26 round 8c, background-05).
  */
 import { localAccountName, localAccountOf, parseGAII, isGEAI } from '../../utils/gaii.js';
@@ -52,8 +56,15 @@ function ownAgent(principal: string | undefined, ownerName: string): boolean {
   return !!principal && !!parseGAII(principal) && !isGEAI(principal) && localAccountOf(principal) === ownerName;
 }
 
+/** True when a part of this goal, made now or by its reactions and rounds, runs on the node's own model. */
+export function goalRunsModel(goal: GoalRecord): boolean {
+  return goal.works.some(w => w.runner === 'model') || goal.reactions.some(r => r.then.runner === 'model')
+    || (goal.rounds?.template ?? []).some(w => w.runner === 'model');
+}
+
 /** True when the owner approved this goal as a proposal: the works in it are the owner's own yes. */
 function approvedByOwner(goal: GoalRecord): boolean {
+  if (goal.approvedBy) return false;
   if (goal.approvedAt) return true;
   // A goal approved before approvedAt was kept: the approve action's log line, by the owner.
   return goal.log.some(e => e.who === 'owner' && e.kind === 'changed' && e.what.startsWith('The owner approved the proposed goal'));
@@ -62,8 +73,9 @@ function approvedByOwner(goal: GoalRecord): boolean {
 /** The agent whose permission `work` spends the owner's allowance under, or null for the owner's own. */
 export function modelWorkRequester(goal: GoalRecord, work: GoalWork, ownerName: string): string | null {
   if (ownAgent(work.createdBy, ownerName)) return work.createdBy;
-  if (work.createdBy === 'node' && ownAgent(goal.createdBy, ownerName) && !approvedByOwner(goal)) return goal.createdBy;
-  return null;
+  if (work.createdBy !== 'node') return null;
+  if (goal.approvedBy && ownAgent(goal.approvedBy, ownerName)) return goal.approvedBy;
+  return ownAgent(goal.createdBy, ownerName) && !approvedByOwner(goal) ? goal.createdBy : null;
 }
 
 /**

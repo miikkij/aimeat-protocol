@@ -16,7 +16,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { emitAccountErased, emitAccountSessionsClose } from '../../src/services/event-bus.js';
 import { RealtimeManager } from '../../src/services/realtime/manager.js';
 import {
-  REENTRY_WAIT_MS, isKeptOut, keepOut, letBackIn, mayRemoveParticipants, newRemovals, whoJoins,
+  REENTRY_WAIT_MS, isKeptOut, keepOut, letBackIn, mayManageRoom, newRemovals, whoJoins,
 } from '../../src/services/realtime/removal.js';
 import type { Storage } from '../../src/storage/interface.js';
 
@@ -50,12 +50,12 @@ describe('who a participant is', () => {
 describe('who removes a participant', () => {
   const caller = (principal: string, ...words: string[]) => ({ principal, has: (w: string) => words.includes(w) });
   it('is anybody of the account that made the room, with the permission that makes one', () => {
-    expect(mayRemoveParticipants(ALICE, caller(ALICE, 'social:write'))).toBe(true);
-    expect(mayRemoveParticipants(ALICE, caller(`helper#${ALICE}`, 'social:write'))).toBe(true);
-    expect(mayRemoveParticipants(`helper#${ALICE}`, caller(ALICE, 'social:write'))).toBe(true);
-    expect(mayRemoveParticipants(ALICE, caller(`helper#${ALICE}`, 'social:read'))).toBe(false);
-    expect(mayRemoveParticipants(ALICE, caller(BOB, 'social:write'))).toBe(false);
-    expect(mayRemoveParticipants('echat-anonymous', caller(ALICE, 'social:write'))).toBe(false);
+    expect(mayManageRoom(ALICE, caller(ALICE, 'social:write'))).toBe(true);
+    expect(mayManageRoom(ALICE, caller(`helper#${ALICE}`, 'social:write'))).toBe(true);
+    expect(mayManageRoom(`helper#${ALICE}`, caller(ALICE, 'social:write'))).toBe(true);
+    expect(mayManageRoom(ALICE, caller(`helper#${ALICE}`, 'social:read'))).toBe(false);
+    expect(mayManageRoom(ALICE, caller(BOB, 'social:write'))).toBe(false);
+    expect(mayManageRoom('echat-anonymous', caller(ALICE, 'social:write'))).toBe(false);
   });
 });
 

@@ -22,6 +22,10 @@
  *   hole cli-tool-param-forwarding.test.ts had to close in its own v1.1.0.
  * @usage pnpm exec vitest run test/unit/connect-mcp-error-flag.test.ts
  * @version-history
+ *   2026-12-25 — PROBE_SETUP for aimeat_secret_approval_withdraw, whose installer is optional now that the
+ *     tool also reads and answers the question (security review, item E2.2).
+ *   2026-12-25 — PROBE_SETUP for aimeat_agent_description_set, whose description is optional now that the
+ *     tool also writes another agent's directives (security review, item E1.2).
  *   2026-12-24 — PROBE_SETUP for aimeat_agent_start (one agent; a reach is the other form) and
  *     aimeat_board_rules_set (one change a call), as aimeat_agent_stop has it (security review, items 50.5c and 32.6).
  *   2026-12-23 — PROBE_SETUP for aimeat_finance_voucher (a voucher id).
@@ -93,6 +97,8 @@ const NEVER_CALLS_THE_NODE = new Map<string, string>([
  * REFUSES_A_GENERIC_PROBE untested; with them the node-refusal path is actually measured.
  */
 const PROBE_SETUP: Record<string, Record<string, unknown>> = {
+  // The question names the installer when it is withdrawn; reading or answering one names none.
+  aimeat_secret_approval_withdraw: { installer: 'probe' },
   // A key or a path of the app space, one of the two: the handler builds no address without one.
   aimeat_app_space_read: { key: 'probe' },
   aimeat_app_space_delete: { key: 'probe' },
@@ -105,6 +111,8 @@ const PROBE_SETUP: Record<string, Record<string, unknown>> = {
   // One agent or a reach, never neither: the handler refuses an empty stop before any call.
   aimeat_agent_stop: { target_agent_name: 'probe' },
   aimeat_agent_start: { target_agent_name: 'probe' },
+  // One of three a call: a description, the directives or their removal.
+  aimeat_agent_description_set: { target_agent_name: 'probe', description: 'Writes the week report' },
   // One change a call: the rules, the visibility or a post to remove.
   aimeat_board_rules_set: { rules: { posting: 'owner' } },
   // An action and its required fields (tool-catalog/definitions/mandate.ts checkMandateInput).

@@ -12,6 +12,8 @@
  *   aimeat_organism_agent_detach.
  * @usage registerOrganismNameInviteTools(mcp, storage, config, getOwnerName, agentGaii, emitResourceUpdated);
  * @version-history
+ *   2026-12-25 — aimeat_organism_invitation_respond: the person's agent with organism:write accepts for
+ *     them (acceptNameInvitationAs; security review, item E2.7).
  *   2026-12-22 — An edit of a waiting invitation makes the admin who edits its sender, and an accept
  *     answers INVITE_WAITS or INVITE_NOT_VALID when the sender may not give it now, as REST does
  *     (security review portion 37, F-7e7ef5d457).
@@ -48,7 +50,7 @@ import { organismForManager, organismForOwner } from '../services/organism-read/
 import { nameInvitationsOf, nameInvitationTo } from '../services/organism-read/name-invitations.js';
 import {
     InvitationError, createNameInvitation, updateNameInvitation, cancelNameInvitation,
-    acceptNameInvitation, declineNameInvitation, addOrganismMember, NAMED_INVITE_ACCEPT_REFUSAL,
+    acceptNameInvitationAs, declineNameInvitation, addOrganismMember,
 } from '../services/invitations.js';
 import { removeOrganismMember, MemberRemoveError } from '../services/organism/member-remove.js';
 import { attachOrganismAgent, detachOrganismAgent, AgentListError } from '../services/organism-agents/attach.js';
@@ -64,7 +66,7 @@ export function registerOrganismNameInviteTools(
     getOwnerName: () => string,
     agentGaii: string,
     emitResourceUpdated: (agentGaii: string, uri: string) => void,
-    /** The session's caller: accepting asks whether it is the person in person (isOwnerPrincipal). */
+    /** The session's caller: who accepts an invitation, and whether it may add an agent under "listed". */
     caller?: () => CallerContext,
 ): void {
     /** Creator/admin gate shared by the invite/add/edit tools. Returns the organism or an error string. */
@@ -338,15 +340,12 @@ export function registerOrganismNameInviteTools(
                 }
                 return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'declined', organism_id }) }] };
             }
-            // THE PERSON ACCEPTS IN PERSON, as on POST /:id/invitations/accept and the emailed link
-            // (routes/invite-accept.ts): joining an organism is the account holder's own decision. An
-            // agent session passes only holding account:security (feature-list audit #57).
-            if (!caller || !isOwnerPrincipal(caller().auth)) {
-                return toolError('ACCESS_DENIED', NAMED_INVITE_ACCEPT_REFUSAL);
-            }
-            // Shared accept core: activates the row, syncs members/admins, applies invite-time ws grants.
+            if (!caller) return toolError('ACCESS_DENIED', 'This session has no account to accept the invitation for.');
+            // Shared accept core with POST /:id/invitations/accept: the person's agent with organism:write
+            // accepts in the person's name, the row becomes active, members/admins follow, and the
+            // invite-time ws grants apply.
             try {
-                const { role, workspaces } = await acceptNameInvitation(storage, config, { organism, membership });
+                const { role, workspaces } = await acceptNameInvitationAs(storage, config, caller(), { organism, membership });
                 emitResourceUpdated(agentGaii, `aimeat://organisms/${encodeURIComponent(organism_id)}`);
                 return { content: [{ type: 'text' as const, text: JSON.stringify({ status: 'joined', organism_id, role, workspaces }) }] };
             } catch (e) {

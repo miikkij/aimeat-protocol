@@ -6,6 +6,8 @@
  *   email-per-account-per-node invariant that the resolver relies on (a duplicate verified email is
  *   refused, so an email can never map to two accounts).
  * @version-history
+ *   v1.0.3 — 2026-12-25 — Test 6: a code key for the taken address is made as for a free one; it asserted
+ *     409 EMAIL_TAKEN, which told the minter that the address has an account (security review, item E3).
  *   v1.0.2 — 2026-11-15 — Audit L006: the duplicate address is refused with exactly 409 EMAIL_TAKEN,
  *     not with any status other than 201.
  *   v1.0.1 — 2026-10-06 — A code key's account starts unverified (secaudit 2026-10 follow-up, A1), so
@@ -126,9 +128,18 @@ await test('5. Malformed email (has @, not valid) → 400 INVALID_EMAIL', async 
 });
 
 await test('6. Invariant: a second account cannot claim the SAME verified email', async () => {
-    const dupMint = await provisionVerifiedEmailAccount(inviter.token, email, `cxdup${Date.now()}`);
-    assert(dupMint.status === 409 && dupMint.body.error?.code === 'EMAIL_TAKEN',
-        `duplicate verified email: expected 409 EMAIL_TAKEN, got ${dupMint.status} ${dupMint.body.error?.code}`);
+    // Assertion changed on the developer's decision of 2026-12-25 (item E3): it was 409 EMAIL_TAKEN. A key
+    // for the taken address answers as one for an address nobody holds, and binds the address to nobody.
+    const org = await json('/v1/organisms', { method: 'POST', headers: auth(inviter.token), body: JSON.stringify({ name: 'Connect Org 6', type: 'project', join_policy: 'invite_only', visibility: 'public' }) });
+    assert(org.status === 201, `org ${org.status}`);
+    const mint = (address: string, username: string) => json(`/v1/organisms/${org.body.data.organism.id}/invitations/code`, {
+        method: 'POST', headers: auth(inviter.token), body: JSON.stringify({ email: address, username, code: 'SuperSecret99' }),
+    });
+    const free = await mint(`free-${Date.now()}@example.com`, `cxfre${Date.now()}`);
+    const taken = await mint(email, `cxdup${Date.now()}`);
+    assert(free.status === 201 && taken.status === 201, `free ${free.status}, taken ${taken.status} ${taken.body.error?.code}`);
+    const shape = (v: any): string => JSON.stringify(v, (k, x) => (x && typeof x === 'object' ? x : typeof x === 'boolean' ? x : typeof x));
+    assert(shape(free.body.data) === shape(taken.body.data), `the answers differ: ${JSON.stringify(free.body.data)} and ${JSON.stringify(taken.body.data)}`);
     // …and the email still resolves to the ORIGINAL account (never became ambiguous).
     const r = await deviceAuthorize(email);
     assert(r.status === 200, `authorize after dup ${r.status}: ${JSON.stringify(r.body.error)}`);

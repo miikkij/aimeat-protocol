@@ -189,7 +189,7 @@ export function adminFeaturesRouter(
 
     // What the person's public profile shows, and the operator's act of clearing parts of it.
     router.get('/v1/admin/ghii/:ghii/profile', ...auth, handle(async (req, res) => {
-        const r = await readProfileContent(storage, param(req.params.ghii));
+        const r = await readProfileContent(storage, config, param(req.params.ghii));
         if (!r.ok) {
             res.status(r.status).json(error(config.nodeId, r.code, r.message));
             return;

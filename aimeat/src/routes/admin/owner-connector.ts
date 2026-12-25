@@ -24,11 +24,12 @@
  *   WHAT THE PERSON SEES. Each act is the operator's in their account history (`operator_acted`,
  *   services/operator/access-audit.ts recordOperatorAction), in the operator's usage stream and in the
  *   SIEM export. The anchor shows on the computer's row (`anchors`), and the person deletes it like an
- *   agent. The move runs runMigration (routes/agents-v2/migrate.ts), the same code as the person's own
+ *   agent. The move runs runMigration (services/agent/key-migration.ts), the same code as the person's own
  *   press: the agents keep their name, scopes, tags and history, and only how they prove who they are
  *   changes. Only named agents are moved, never "every stuck one", so the operator says which.
  *
- *   WHO MAY CALL. The operator signed in (in person, or their agent holding operator:admin), or, while
+ *   WHO MAY CALL. The operator signed in (in person, or their agent holding operator:admin, which does
+ *   both acts itself here, over MCP and in the CLI with aimeat_admin_agents; Jouni, 2026-12-25), or, while
  *   the switch is on, whoever holds the node's admin password in X-Admin-Password, compared by the one
  *   rate-limited check every admin-password route takes (services/node-admin/password.ts). The fleet
  *   service calls these routes with the password: on a place bought from the store the node's operator
@@ -43,6 +44,8 @@
  * @structure ADMIN_PASSWORD_ACTOR · adminOwnerConnectorRouter(config, storage)
  * @usage router.use(adminOwnerConnectorRouter(config, storage)); in routes/admin.ts
  * @version-history
+ *   2026-12-25 — Both acts are services/operator/owner-connector.ts, which the MCP tool runs too; the
+ *     answers here are unchanged (security review, item E2.5).
  *   2026-12-22 — createAnchor() comes from services/agent/anchor-create.ts.
  *   2026-12-21 — Both routes also take the node's admin password while agents.operator_anchors is on.
  *   2026-12-21 — Initial (crewfive recommendation 09, phase B, option A).
@@ -54,14 +57,9 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireOperator } from '../../auth/middleware.js';
 import { validateBody } from '../../models/schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
-import { success, error } from '../../middleware/envelope.js';
-import { ANCHOR_SCOPES } from '../../services/agent/anchor.js';
-import { createAnchor } from '../../services/agent/anchor-create.js';
-import { recordOperatorAction } from '../../services/operator/access-audit.js';
-import { emitChange } from '../../services/event-bus.js';
+import { error } from '../../middleware/envelope.js';
+import { anchorOwnerConnector, moveOwnerAgentsToKey, type ConnectorActor } from '../../services/operator/owner-connector.js';
 import { resolveIdentity } from '../../utils/gaii.js';
-import { runMigration } from '../agents-v2/migrate.js';
-import { ANONYMOUS_ACCOUNT } from '../../auth/anonymous-principal.js';
 import { checkAdminPasswordOnNode, adminPasswordLimitedMessage } from '../../services/node-admin/password.js';
 
 /**
@@ -83,31 +81,6 @@ const MigrateBody = z.object({
 
 export function adminOwnerConnectorRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
-
-  /** The switch and the account, asked before anything is written. True when the route may go on. */
-  async function gate(req: Request, res: Response): Promise<string | null> {
-    if (!config.agentOperatorAnchors) {
-      res.status(403).json(error(config.nodeId, 'OPERATOR_ANCHORS_OFF',
-        'This node does not let its operator act on a person\'s connector (agents.operator_anchors is off). The person does it signed in themselves: aimeat connect anchor, and Move to a key on their Agents page.'));
-      return null;
-    }
-    const name = req.params.name as string;
-    // The shared anonymous account is no person and runs no connector (change-prover, 2026-12-21).
-    if (name === ANONYMOUS_ACCOUNT) {
-      res.status(403).json(error(config.nodeId, 'ANONYMOUS_ACCOUNT', 'The shared anonymous account has no connector of its own, so nothing is added to it.'));
-      return null;
-    }
-    const owner = await storage.getOwner(name);
-    if (!owner) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No account named ${name} on this node.`));
-      return null;
-    }
-    if (owner.disabledAt) {
-      res.status(409).json(error(config.nodeId, 'ACCOUNT_DISABLED', `The account ${name} is closed, so nothing is added to it.`));
-      return null;
-    }
-    return name;
-  }
 
   /** Marks a request the admin password let in, for `actor`. */
   const byPassword = new WeakSet<Request>();
@@ -141,7 +114,7 @@ export function adminOwnerConnectorRouter(config: AimeatConfig, storage: Storage
   const operatorOrAdminPassword = [adminPasswordOr(requireAuth(), requireOperator(storage))];
 
   /** Who acted, for the person's history: the admin password, or the signed-in operator. */
-  function actor(req: Request): { operatorGhii: string; actorGaii: string } {
+  function actor(req: Request): ConnectorActor {
     if (byPassword.has(req)) {
       const who = `${ADMIN_PASSWORD_ACTOR}:${config.nodeId}`;
       return { operatorGhii: who, actorGaii: who };
@@ -150,44 +123,12 @@ export function adminOwnerConnectorRouter(config: AimeatConfig, storage: Storage
   }
 
   router.post('/v1/admin/owners/:name/connector-anchor', operatorOrAdminPassword, validateBody(AnchorBody, config.nodeId), async (req: Request, res: Response) => {
-    const owner = await gate(req, res);
-    if (!owner) return;
-    const body = req.body as z.infer<typeof AnchorBody>;
-    const made = await createAnchor({ config, storage }, owner, { name: body.name, publicKeyX: body.public_key });
-    if (!made.ok) {
-      res.status(made.status).json(error(config.nodeId, made.code, made.message));
-      return;
-    }
-    const { agent } = made;
-    await recordOperatorAction(storage, config, {
-      ...actor(req),
-      ownerOf: `${owner}@${config.nodeId}`, area: 'connector', action: 'anchor', subject: agent.name,
-      data: { agent: agent.gaii },
-    });
-    emitChange('agents');
-    res.status(201).json(success(config.nodeId, {
-      agent: { name: agent.name, gaii: agent.gaii, scopes: [...ANCHOR_SCOPES], identity_version: 2 },
-      next_step: `${agent.name} is made for ${owner}. Put its key in that person's connector home with anchor: true in its config, and the connector holds it from its next start.`,
-    }, [
-      { description: 'The person\'s computers and what holds each', method: 'GET', url: '/v1/agents/v2/connectors' },
-    ]));
+    const r = await anchorOwnerConnector({ config, storage }, actor(req), req.params.name as string, req.body as z.infer<typeof AnchorBody>);
+    res.status(r.status).json(r.body);
   });
 
   router.post('/v1/admin/owners/:name/agents/migrate', operatorOrAdminPassword, validateBody(MigrateBody, config.nodeId), async (req: Request, res: Response) => {
-    const owner = await gate(req, res);
-    if (!owner) return;
-    const body = req.body as z.infer<typeof MigrateBody>;
-    // The operator's act carries no access token of the person's, so no approval mark ties the new keys
-    // to one: null, as for the person's own sign-in.
-    const r = await runMigration(config, storage, owner, body.agents, (body.install_id ?? '').trim(), async () => null);
-    const moved = r.status === 200 ? ((r.body as { data?: { moved?: string[] } }).data?.moved ?? []) : [];
-    if (moved.length) {
-      await recordOperatorAction(storage, config, {
-        ...actor(req),
-        ownerOf: `${owner}@${config.nodeId}`, area: 'connector', action: 'migrate', subject: moved.join(', '),
-        data: { agents: moved.join(',') },
-      });
-    }
+    const r = await moveOwnerAgentsToKey({ config, storage }, actor(req), req.params.name as string, req.body as z.infer<typeof MigrateBody>);
     res.status(r.status).json(r.body);
   });
 

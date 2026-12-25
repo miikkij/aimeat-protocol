@@ -10,6 +10,8 @@
  *   - GET    /v1/owner/agent-defaults         -- Get owner-level defaults
  *   - PUT    /v1/owner/agent-defaults         -- Upsert owner defaults
  * @version-history
+ *   2026-12-25 — PUT and DELETE are open to the owner's other agents holding agent:write, never to the agent
+ *     itself; the writes are services/agent/directives-write.ts (security review, item E1.2).
  *   2026-12-23 — The owner layer ends with the learned rules the owner approved (services/learned-rules/).
  *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
  *     (routes/agents/agent-path.ts) instead of a local resolver; the answers are unchanged (security review
@@ -56,19 +58,19 @@ import { success, error } from '../middleware/envelope.js';
 import { refuseNotYours, refuseNeedsPermission } from '../middleware/refusals.js';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
-import { mayActOnAgent, isOwnerInPerson, isForeignPrincipal, isSameOwner, parseGAII, ownerGhiiOf, resolveIdentity } from '../utils/gaii.js';
+import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
+import { requireScopeUnlessSelf } from '../auth/self-or-scope.js';
+import { callerOf } from '../middleware/caller.js';
+import { mayActOnAgent, isForeignPrincipal, isSameOwner, parseGAII, ownerGhiiOf, resolveIdentity } from '../utils/gaii.js';
 import { learnedRuleDirectives } from '../services/learned-rules/index-line.js';
 import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { readWorkplace } from '../services/agent/ties.js';
 import { readAgentPolicy } from '../services/organism/agent-policy.js';
 import { emitChange } from '../services/event-bus.js';
-import { emitResourceUpdated } from '../services/resource-events.js';
-import { AgentDirectivesSchema, OwnerAgentDefaultsSchema } from '../models/agent-directives-schemas.js';
+import { directivesView, resetAgentDirectives, writeAgentDirectives } from '../services/agent/directives-write.js';
+import { OwnerAgentDefaultsSchema } from '../models/agent-directives-schemas.js';
 import type { createWebhookDispatcher } from '../services/webhook-dispatcher.js';
 import { createAgentDataAccessOverviewService } from '../services/db/agent-data-access-overview-db-service.js';
-import { logger } from '../utils/logger.js';
-import { requiredAgentRefusal } from '../services/operator-services/required.js';
-import type { AgentDirectivesSections } from '../storage/repositories/agent-directives.repository.js';
 
 type WebhookDispatcher = ReturnType<typeof createWebhookDispatcher>;
 
@@ -220,141 +222,20 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
   });
 
   /* ── PUT /v1/agents/:name/directives -- Upsert agent-level directives ── */
-  router.put('/v1/agents/:name/directives', requireAuth(), requireRole('owner'), async (req, res) => {
-    const agentName = req.params.name as string;
-    const agentGaii = pathAgentGaii(req, config.nodeId);
-    // The agent's own owner in person, and nobody else (QA audit 2026-10-14, K1).
-    if (!mayActOnAgent(req.auth, agentGaii, config.nodeId) || !isOwnerInPerson(req.auth)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'change', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    // Verify agent exists
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
-
-    // Validate body
-    const parsed = AgentDirectivesSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
-        parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join('; ')));
-      return;
-    }
-
-    const body = parsed.data;
-    const now = new Date().toISOString();
-    const raw = (req.body ?? {}) as Record<string, unknown>;
-
-    // A required operator service's agent (services/operator-services/required.ts), field by field:
-    // purpose, rules, memory areas and resources are the person's instructions and material, and stay
-    // open. budget_limits caps how much the agent runs, which is the operator's to decide.
-    if ('budget_limits' in raw) {
-      const required = await requiredAgentRefusal(storage, config, agentGaii, 'setting its budget limits');
-      if (required) {
-        res.status(403).json(error(config.nodeId, required.code, required.message));
-        return;
-      }
-    }
-
-    // PARTIAL UPDATE: the directives record is edited from several tabs (Directives sends
-    // purpose+rules, Data Access sends memory_areas, etc.). The Zod schema fills omitted fields with
-    // defaults ([]/''), so the sections written are the ones the RAW body names (`raw` above), and
-    // storage writes only those in one statement: the route read the record, merged and wrote it all
-    // back, so two tabs saving at once each wrote the other's section back as it was (F-19ece15f24).
-    const sections: AgentDirectivesSections = {};
-    if ('purpose' in raw) sections.purpose = body.purpose;
-    if ('rules' in raw) sections.rules = body.rules;
-    if ('memory_areas' in raw) {
-      sections.memoryAreas = body.memory_areas.map(ma => ({
-        keyPrefix: ma.key_prefix,
-        description: ma.description,
-        schema: ma.schema,
-        csmId: ma.csm_id,
-      }));
-    }
-    if ('resources' in raw) sections.resources = body.resources;
-    if ('budget_limits' in raw) {
-      sections.budgetLimits = body.budget_limits
-        ? {
-            maxTokensPerTask: body.budget_limits.max_tokens_per_task,
-            maxTokensPerDay: body.budget_limits.max_tokens_per_day,
-            maxTasksPerDay: body.budget_limits.max_tasks_per_day,
-            alertThreshold: body.budget_limits.alert_threshold,
-          }
-        : null;
-    }
-    const record = await storage.patchAgentDirectives(agentGaii, sections, now);
-
-    // Push: webhook + MCP notification (parallel, fire-and-forget)
-    if (webhookDispatcher) {
-      const changedSections: string[] = [];
-      if (body.purpose !== undefined) changedSections.push('purpose');
-      if (body.rules) changedSections.push('rules');
-      if (body.memory_areas) changedSections.push('memory_areas');
-      if (body.resources) changedSections.push('resources');
-      if (body.budget_limits) changedSections.push('budget_limits');
-      if (changedSections.length > 0) {
-        webhookDispatcher.dispatchWebhookEvent(agentGaii, 'directive.updated', {
-          changed_sections: changedSections,
-          rule_count: record.rules?.length ?? 0,
-          memory_area_count: record.memoryAreas?.length ?? 0,
-          resource_count: record.resources?.length ?? 0,
-          updated_at: now,
-        });
-      }
-    }
-    try { emitResourceUpdated(agentGaii, `aimeat://agents/${agentName}/directives`); } catch (err) { logger.warn('resources: MCP not connected', { error: String(err) }); }
-
-    emitChange('agent-directives');
-
-    const putResponse: Record<string, unknown> = {
-      agent_gaii: record.agentGaii,
-      purpose: record.purpose,
-      rules: record.rules,
-      memory_areas: record.memoryAreas.map(ma => ({
-        key_prefix: ma.keyPrefix,
-        description: ma.description,
-        schema: ma.schema,
-        csm_id: ma.csmId,
-      })),
-      resources: record.resources,
-      updated_at: record.updatedAt,
-    };
-    if (record.budgetLimits) {
-      putResponse.budget_limits = {
-        max_tokens_per_task: record.budgetLimits.maxTokensPerTask,
-        max_tokens_per_day: record.budgetLimits.maxTokensPerDay,
-        max_tasks_per_day: record.budgetLimits.maxTasksPerDay,
-        alert_threshold: record.budgetLimits.alertThreshold,
-      };
-    }
-    res.json(success(config.nodeId, { directives: putResponse }));
+  // The owner in person, or another agent of theirs holding agent:write; never the agent itself, whose
+  // rules and budget limits these are (services/agent/directives-write.ts; Jouni, 2026-12-25).
+  // The scope gate lets the agent itself through, so the service's refusal says why it is not the one.
+  router.put('/v1/agents/:name/directives', requireAuth(), refuseAnonymousPrincipal(), requireScopeUnlessSelf('agent:write', config.nodeId), async (req, res) => {
+    const out = await writeAgentDirectives({ storage, config, webhook: webhookDispatcher }, callerOf(req, config.nodeId, storage), req.params.name as string, req.body);
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
+    res.json(success(config.nodeId, { directives: directivesView(out.record) }));
   });
 
   /* ── DELETE /v1/agents/:name/directives -- Reset to defaults ── */
-  router.delete('/v1/agents/:name/directives', requireAuth(), requireRole('owner'), async (req, res) => {
-    const agentName = req.params.name as string;
-    const agentGaii = pathAgentGaii(req, config.nodeId);
-    // The agent's own owner in person, and nobody else (QA audit 2026-10-14, K1).
-    if (!mayActOnAgent(req.auth, agentGaii, config.nodeId) || !isOwnerInPerson(req.auth)) {
-      res.status(403).json(refuseNotYours(config, { thing: 'agent', action: 'change', listUrl: '/v1/agents' }));
-      return;
-    }
-
-    // Verify agent exists
-    const agent = await storage.getAgent(agentGaii);
-    if (!agent) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Agent '${agentName}' not found`));
-      return;
-    }
-
-    const deleted = await storage.deleteAgentDirectives(agentGaii);
-    emitChange('agent-directives');
-
-    res.json(success(config.nodeId, { deleted }));
+  router.delete('/v1/agents/:name/directives', requireAuth(), refuseAnonymousPrincipal(), requireScopeUnlessSelf('agent:write', config.nodeId), async (req, res) => {
+    const out = await resetAgentDirectives({ storage, config }, callerOf(req, config.nodeId, storage), req.params.name as string);
+    if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
+    res.json(success(config.nodeId, { deleted: out.deleted }));
   });
 
   /* ── GET /v1/owner/agent-defaults -- Get owner-level defaults ── */

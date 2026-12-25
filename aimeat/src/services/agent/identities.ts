@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description An agent's identities in other systems (AgentRecord.identities): the list, the
- *   merge of what the agent or its owner reports, the owner's removal, and the node's check.
+ *   merge of what the agent or its owner reports, the removal of one, and the node's check.
  *   GET/PUT/DELETE /v1/agents/:name/identities, POST /v1/agents/:name/identities/verify, the MCP
  *   tool aimeat_agent_identities and the identify_platform onboarding step all call this.
  *
@@ -23,10 +23,12 @@
  *   - ONE WRITER AT A TIME. Every write reads the list and writes it whole, so report, remove and the
  *     end of a check queue per agent (withKeyLock), and a check reads the list again after its fetch
  *     and changes only its own entry: a removal made while a slow server answered stays removed.
- * @structure listIdentities · reportIdentities · removeIdentity · verifyIdentity · plannedMethodFor ·
+ * @structure listIdentities · reportIdentities · removeIdentityFor · removeIdentity · verifyIdentity · plannedMethodFor ·
  *   holdsEd25519Key · agentKeyAsBase64Url · checkedAtSentence · IdentityDeps · IdentityOutcome · VerifyOutcome
  * @usage const out = await reportIdentities({ storage }, gaii, body.identities, 'agent');
  * @version-history
+ *   2026-12-25 — removeIdentityFor: the agent itself and another agent of the owner holding agent:write
+ *     remove an entry too (security review, item E1.1).
  *   2026-12-16 — A passed check stores `verifiedHost`, the host the document came from, and the answer
  *     says "Checked at <host>" (`message`; Lifecycle Central decision
  *     decision-an-agent-identity-check-shows-the-host-it-was-checked-at, F-29e66c5251, security review
@@ -39,6 +41,12 @@ import { emitChange } from '../event-bus.js';
 import { defaultFetchJson, didWebUrl, type FetchJson } from '../dataspace/did-resolve.js';
 import { AGENT_IDENTITIES_MAX, AgentIdentityListSchema, isHttpsUrl, type AgentIdentityInput } from '../../models/agent-identity-schemas.js';
 import { withKeyLock } from '../signals/signal-service.js';
+import type { AimeatConfig } from '../../config.js';
+import type { CallerContext } from '../caller-context.js';
+import { agentGaiiFromIdentifier, mayActOnAgent, parseGAII } from '../../utils/gaii.js';
+import type { OwnerActRefusal } from './acts-for-owner.js';
+import { siblingActRefusal } from './sibling-act.js';
+import { recordAgentAct } from './act-feed.js';
 
 export interface IdentityDeps {
     storage: Storage;
@@ -143,7 +151,33 @@ async function mergeIdentities(
     return writeIdentities(deps, agentGaii, merged);
 }
 
-/** Remove one identity. The route admits the owner in person only. */
+/**
+ * Remove one identity of the agent `identifier` names, for this caller: the owner in person, the agent
+ * itself, or another agent of the owner holding agent:write. An entry gives no right, so taking one
+ * away widens nothing (Jouni, 2026-12-25; removing was the owner's alone before).
+ */
+export async function removeIdentityFor(
+    deps: IdentityDeps & { config: AimeatConfig }, caller: CallerContext, identifier: string, ref: { system: string; id: string },
+): Promise<IdentityOutcome | OwnerActRefusal> {
+    const agentGaii = agentGaiiFromIdentifier(identifier, caller.owner, deps.config.nodeId);
+    const itself = mayActOnAgent(caller.auth, agentGaii, deps.config.nodeId);
+    if (!itself) {
+        const refused = await siblingActRefusal(deps, caller, agentGaii, ['agent:write'], {
+            what: 'Removing an identity of another agent', own: 'This identity cannot be removed with this sign-in.',
+        });
+        if (refused) return refused;
+    }
+    const out = await removeIdentity(deps, agentGaii, ref.system, ref.id);
+    if (out.ok) {
+        await recordAgentAct(deps, caller, {
+            act: caller.principal === agentGaii ? 'own_identity_removed' : 'identity_removed',
+            name: parseGAII(agentGaii)?.agent ?? agentGaii, what: `${ref.system} ${ref.id}`, subject: agentGaii,
+        });
+    }
+    return out;
+}
+
+/** Remove one identity. Who may is asked by removeIdentityFor. */
 export async function removeIdentity(deps: IdentityDeps, agentGaii: string, system: string, id: string): Promise<IdentityOutcome> {
     return withKeyLock(lockKey(agentGaii), async () => {
         const agent = await loadAgent(deps, agentGaii);

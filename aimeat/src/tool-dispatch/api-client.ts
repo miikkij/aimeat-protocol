@@ -10,6 +10,8 @@
  *   MCP tool call flows over the single persistent WS without per-tool changes.
  * @usage Imported by `aimeat connect` subcommands and MCP tools.
  * @version-history
+ *   2026-12-25 -- `delete` takes an optional body: DELETE /v1/agents/:name/identities names the entry in
+ *     one (security review, item E1.1).
  *   2026-11-27 -- A node-relative path with a dot segment is refused before it is sent
  *     (utils/same-origin-path.ts hasDotSegment; secaudit2026nov26).
  *   2026-11-04 -- `setFetch` replaces `setNodeHeaders`: the node's own dispatcher sends its
@@ -301,7 +303,7 @@ export class AimeatClient {
   async post(path: string, body?: unknown): Promise<ApiResponse> { return this.send('POST', path, body); }
   async put(path: string, body?: unknown): Promise<ApiResponse> { return this.send('PUT', path, body); }
   async patch(path: string, body?: unknown): Promise<ApiResponse> { return this.send('PATCH', path, body); }
-  async delete(path: string): Promise<ApiResponse> { return this.send('DELETE', path); }
+  async delete(path: string, body?: unknown): Promise<ApiResponse> { return this.send('DELETE', path, body); }
 
   getBaseUrl(): string { return this.baseUrl; }
   getTokenValue(): string | null { return this.token; }

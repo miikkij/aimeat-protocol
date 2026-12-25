@@ -7,6 +7,8 @@
  *   invite-time role + workspace grants, pending-invite edit/cancel), DIRECT member add, and agent
  *   attach/detach. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — POST /:id/invitations/accept: the person's agent with organism:write accepts for them
+ *     (services/invitations.ts acceptNameInvitationAs; security review, item E2.7).
  *   2026-12-22 — PATCH /:id/invitations/:ghii makes the admin who edits the invitation's sender, and
  *     POST /:id/invitations/accept answers INVITE_WAITS or INVITE_NOT_VALID when the sender may not give
  *     it now; GET /:id/invitations says so beside each row (security review portion 37, F-7e7ef5d457).
@@ -93,12 +95,13 @@ import { organismRosterFor } from '../../services/organism-read/member.js';
 import { removeOrganismMember, MemberRemoveError } from '../../services/organism/member-remove.js';
 import {
   InvitationError, createNameInvitation, updateNameInvitation, cancelNameInvitation,
-  acceptNameInvitation, declineNameInvitation, addOrganismMember, NAMED_INVITE_ACCEPT_REFUSAL,
+  acceptNameInvitationAs, declineNameInvitation, addOrganismMember,
 } from '../../services/invitations.js';
 import { agentAccessOf } from '../../services/organism/agent-access.js';
 import { attachOrganismAgent, detachOrganismAgent, AgentListError } from '../../services/organism-agents/attach.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
 import { requireRestScope } from '../../auth/rest-scope-gate.js';
+import { callerFromAuth } from '../../services/caller-context.js';
 import { readAvatarsOrEmpty } from '../../services/agent/avatar.js';
 import { readJoinRequests, decideJoinRequest } from '../../services/organism-join-requests/requests.js';
 import { logger } from '../../utils/logger.js';
@@ -582,16 +585,12 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
       return;
     }
     const { organism, membership } = inv;
-    // The person accepts in person, as on the emailed link (routes/invite-accept.ts) and the MCP tool:
-    // an agent, an app grant or an ecosystem token acts in the account's name and is refused here.
-    // Checked after the invitation lookup, so a refusal says nothing a 404 would not (feature-list audit #57).
-    if (!isOwnerPrincipal(req.auth)) {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', NAMED_INVITE_ACCEPT_REFUSAL));
-      return;
-    }
-    // Shared accept core: activates the row, syncs members/admins, applies invite-time ws grants.
+    // Shared accept core: who may accept (the person, or their agent with organism:write; asked after
+    // the invitation lookup, so a refusal says nothing a 404 would not), then activates the row, syncs
+    // members/admins, applies invite-time ws grants.
     try {
-      const { role, workspaces } = await acceptNameInvitation(storage, config, { organism, membership });
+      const caller = callerFromAuth(req.auth!, config.nodeId, storage);
+      const { role, workspaces } = await acceptNameInvitationAs(storage, config, caller, { organism, membership });
       res.json(success(config.nodeId, { status: 'joined', role, workspaces }));
     } catch (e) {
       if (e instanceof InvitationError) { res.status(e.status).json(error(config.nodeId, e.code, e.message)); return; }

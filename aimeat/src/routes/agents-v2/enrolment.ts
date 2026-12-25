@@ -34,6 +34,8 @@
  * @structure registerAgentV2EnrolRoute(router, config, storage)
  * @usage registerAgentV2EnrolRoute(router, config, storage);
  * @version-history
+ *   2026-12-25 — MAX_CARDS_PER_SUBMIT is defined in services/agent/key-migration.ts, which batches by it
+ *     (security review, item E2.5).
  *   2026-12-21 — The route takes agent:enrol beside agent:write: the word a connector's anchor holds
  *     for this route and nothing else (services/agent/anchor.ts; crewfive recommendation 09).
  *   2026-12-16 — A migration ends the delivery targets the agent's old credentials registered and keeps
@@ -77,6 +79,7 @@ import type { Storage, AgentRecord } from '../../storage/interface.js';
 import { requireAuth, requireRole } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
 import { buildGAII } from '../../utils/gaii.js';
+import { MAX_CARDS_PER_SUBMIT } from '../../services/agent/key-migration.js';
 import { readCardJws, verifyCardJws, cardUri, jwksUri, cardIdentityDefects } from '../../services/agent/card.js';
 import { endAgentCredentials, newAgentKey } from '../../services/agent/credential-cut.js';
 import type { CardDefect } from '../../models/agent-card.js';
@@ -102,7 +105,7 @@ import { closeMcpSessionsForGaii } from '../../mcp/session-registry.js';
  * The press reads this rather than being kept in step with it: two numbers a person has to
  * reconcile are two numbers that will disagree the day one of them changes.
  */
-export const MAX_CARDS_PER_SUBMIT = 20;
+export { MAX_CARDS_PER_SUBMIT };
 
 /** One card that did not pass, in the shape the caller can act on. */
 interface RejectedCard {

@@ -17,6 +17,8 @@
  * @structure secretTools[] — the shell handler table, registered by tool-call.ts
  * @usage import { secretTools } from './tool-call-defs-secrets.js';
  * @version-history
+ *   v1.4.0 -- 2026-12-25 -- aimeat_secret_approval_withdraw forwards `action` to the read, allow and
+ *     decline routes (security review, item E2.2).
  *   v1.3.0 -- 2026-10-25 -- aimeat_secret_host_ask (GET/PUT /v1/ghii/me/secret-host-ask; secaudit2026oct22).
  *   v1.2.0 -- 2026-10-21 -- aimeat_secret_host_set (PATCH) and aimeat_secret_approval_withdraw (DELETE
  *     .../approvals).
@@ -59,13 +61,21 @@ export const secretTools: ConnectCliToolDefinition[] = [
     },
     {
         name: 'aimeat_secret_approval_withdraw',
+        // `action`: read → GET .../approval, allow → POST .../approvals, decline → POST
+        // .../approvals/decline, withdraw (the default) → DELETE .../approvals.
         handler: ({ client }, input) => {
-            const q = new URLSearchParams({
-                extension: requiredString(input, 'extension'),
-                installer: requiredString(input, 'installer'),
-                host: requiredString(input, 'host'),
-            });
-            return client.delete(`/v1/secrets/${encodeURIComponent(requiredString(input, 'name'))}/approvals?${q.toString()}`);
+            const name = encodeURIComponent(requiredString(input, 'name'));
+            const action = optionalString(input, 'action') ?? 'withdraw';
+            const extension = requiredString(input, 'extension');
+            const host = requiredString(input, 'host');
+            const installer = optionalString(input, 'installer');
+            const question = { extension, host, ...(installer ? { installer } : {}) };
+            if (action === 'read') return client.get(`/v1/secrets/${name}/approval?${new URLSearchParams({ extension, host }).toString()}`);
+            if (action === 'allow') return client.post(`/v1/secrets/${name}/approvals`, question);
+            if (action === 'decline') return client.post(`/v1/secrets/${name}/approvals/decline`, question);
+            if (action !== 'withdraw') throw new Error('action must be read, allow, decline or withdraw');
+            const q = new URLSearchParams({ extension, installer: requiredString(input, 'installer'), host });
+            return client.delete(`/v1/secrets/${name}/approvals?${q.toString()}`);
         },
     },
     {

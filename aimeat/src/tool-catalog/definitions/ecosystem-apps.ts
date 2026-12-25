@@ -13,6 +13,7 @@
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
  *   2026-12-25 — The removal's description says what ends with the app and what stays (security review portion 54).
+ *   2026-12-25 — aimeat_ecosystem_app_revoke takes `capability` and `answer` (security review, item E2.3).
  *   2026-12-24 — The list carries `data_map`, what each app says it keeps and sends elsewhere.
  *   v1.0.0 — 2026-11-19 — Initial: an AI could not say which outside apps read the owner's data, nor
  *     remove one (feature audit 2026-11-19, 4.4 item 2).
@@ -33,7 +34,7 @@ export const ecosystemAppTools = [
     },
     {
         name: 'aimeat_ecosystem_app_revoke',
-        description: 'Remove one outside application (ecosystem app) from your owner\'s account, when the person tells you to. The app is told first, every sign-in it holds ends at once, and the accounts it connected, its event subscriptions, its record, its automation rule, its schedules and its waiting advisories are deleted (`removed` counts them). What it stored stays (`data_kept`), and an app the person approves under the same name later can read it: say so to the person. The incoming webhooks it made stay too and keep working: the answer names them in `receivers_kept`; say so to the person. Connecting the app again needs a new approval, which offers to delete what was stored. Refusals: NOT_FOUND (no such app on this account). Needs account:security.',
+        description: 'Remove one outside application (ecosystem app) from your owner\'s account, when the person tells you to; or, with `capability` and `answer` together, decide what another account\'s capability may have that app do, and remove nothing. aimeat_ecosystem_app_list shows each app\'s `capability_approvals`; one without approvedAt waits. answer read: the question, with the action asked for and what the call sent; read it before you answer, and send its `action` with your answer. allow: that capability may ask this app for that action from now on. decline: the question is dropped and the one who asked is told. withdraw: what was allowed is taken back. A question your own call caused is not yours to answer (OWN_QUESTION); one that changed since you read it takes no answer (APPROVAL_CHANGED): read it again. Removing: the app is told first, every sign-in it holds ends at once, and the accounts it connected, its event subscriptions, its record, its automation rule, its schedules and its waiting advisories are deleted (`removed` counts them). What it stored stays (`data_kept`), and an app the person approves under the same name later can read it: say so to the person. The incoming webhooks it made stay too and keep working: the answer names them in `receivers_kept`; say so to the person. Connecting the app again needs a new approval, which offers to delete what was stored. Refusals: NOT_FOUND (no such app on this account). Needs account:security.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Remove an Outside App', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
@@ -42,6 +43,10 @@ export const ecosystemAppTools = [
         surfaces: ['agent', 'admin'],
         input: {
             app: { type: 'string', required: true, description: 'The app\'s name (`app` from aimeat_ecosystem_app_list).' },
+            capability: { type: 'string', description: 'The capability\'s id, to answer its question instead of removing the app. Always with answer.' },
+            answer: { type: 'string', enum: ['read', 'allow', 'decline', 'withdraw'], description: 'What to do with that capability\'s question or approval. Always with capability.' },
+            action: { type: 'string', description: 'With allow or decline: the action you read in the question. The answer then counts for that question only.' },
+            registrant: { type: 'string', description: 'With allow or decline: the account the question named, when two accounts ask.' },
         },
     },
 ] as const satisfies readonly AimeatToolDefinition[];

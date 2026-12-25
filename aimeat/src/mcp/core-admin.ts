@@ -13,6 +13,8 @@
  *   import { registerCoreAdminTools } from './core-admin.js';
  *   registerCoreAdminTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes);
  * @version-history
+ *   2026-12-25 — aimeat_admin_agents: actions "anchor" and "move_to_key", the operator's two acts on one
+ *     person's connector (services/operator/owner-connector.ts; security review, item E2.5).
  *   2026-12-22 — aimeat_admin_stats answers `over_quota`, as GET /v1/admin/stats does (Jouni, 2026-12-22).
  *   2026-12-16 — aimeat_admin_organism_owner_add runs repairOrganismOwnership (services/organism/ownership.ts),
  *     which POST /v1/admin/organisms/:id/ownership runs too: it emits `organisms`, so the operator's open
@@ -96,6 +98,7 @@ import { importToolList } from '../services/ai-tools-inventory/import.js';
 import { inviteToConnect } from '../services/ai-tools-inventory/invite.js';
 import { askToolsQuestionAgain, toolsQuestionStanding } from '../services/team/tools-question.js';
 import { closeMcpSessionsForGaii } from './session-registry.js';
+import { anchorOwnerConnector, moveOwnerAgentsToKey } from '../services/operator/owner-connector.js';
 import { accountsOverQuota } from '../services/quota/over-quota.js';
 
 export function registerCoreAdminTools(
@@ -165,8 +168,27 @@ export function registerCoreAdminTools(
             inputSchema: zodShapeFor('aimeat_admin_agents'),
             annotations: annotationsFor('aimeat_admin_agents'),
         },
-        async ({ limit, view, action, state, q, cursor, csv, program, owners }) => {
+        async ({ limit, view, action, state, q, cursor, csv, program, owners, owner, public_key: publicKey, anchor_name: anchorName, agents, install_id: installId }) => {
             if (!(await isOperator())) return notOperator;
+            // One person's connector: the two acts of POST /v1/admin/owners/:name/connector-anchor and
+            // …/agents/migrate (services/operator/owner-connector.ts), under the same switch. The person's
+            // history names this agent.
+            if (action === 'anchor' || action === 'move_to_key') {
+                if (!owner) return toolError('INVALID_INPUT', `Action ${action} takes \`owner\`: the account name.`);
+                if (!caller) return notOperator;
+                const actor = { operatorGhii: caller().ownerGhii, actorGaii: caller().principal };
+                let r;
+                if (action === 'anchor') {
+                    if (!publicKey) return toolError('INVALID_INPUT', 'Action anchor takes `public_key`: the anchor\'s Ed25519 public key.');
+                    r = await anchorOwnerConnector({ config, storage }, actor, owner, { name: anchorName, public_key: publicKey });
+                } else {
+                    if (!agents?.length) return toolError('INVALID_INPUT', 'Action move_to_key takes `agents`: the names of the agents to move.');
+                    r = await moveOwnerAgentsToKey({ config, storage }, actor, owner, { agents, install_id: installId });
+                }
+                const body = r.body as { data?: unknown; error?: { code: string; message: string } };
+                if (body.error) return toolError(body.error.code, body.error.message);
+                return { content: [{ type: 'text' as const, text: JSON.stringify(body.data) }] };
+            }
             // The inventory of AI tools: the three functions the /v1/admin/ai-tools routes call (services/ai-tools-inventory/).
             if (action === 'import') {
                 const out = await importToolList({ storage, config }, csv);

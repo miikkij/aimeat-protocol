@@ -13,11 +13,12 @@
  *
  *   WHO. `who.owner` is the account the caller acts in (req.auth.owner, or the session's owner name
  *   over MCP), the name both surfaces asked by before the move; `who.principal` is the session's own
- *   identity, which the organism's agent list is asked about. Whether the caller may ACCEPT in
- *   person stays with each surface, after this read, as it was.
+ *   identity, which the organism's agent list is asked about. Whether the caller may ACCEPT is
+ *   asked after this read, by services/invitations.ts acceptNameInvitationAs.
  * @structure nameInvitationsOf(storage, who) · nameInvitationTo(storage, id, who)
  * @usage const inv = await nameInvitationTo(storage, id, { owner: req.auth!.owner }); if (!inv.ok) refuse(inv.code);
  * @version-history
+ *   2026-12-25 — The header names where the accept is decided now (security review, item E2.7).
  *   2026-12-13 — nameInvitationsOf takes the asking principal and leaves out an organism that does not
  *     admit the calling agent, as the waiting list does (F-a5f3e4fbf8).
  *   v1.1.0 — 2026-12-07 — nameInvitationTo answers ALREADY_MEMBER for an active member, so an Accept on

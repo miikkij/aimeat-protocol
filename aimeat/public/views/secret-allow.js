@@ -10,12 +10,14 @@
  *   the reason are the ones the node recorded when the call was refused.
  *
  *   Allow is POST /v1/secrets/:name/approvals; Don't allow is POST .../approvals/decline. Both are the
- *   account holder's own, signed in: an agent or an app gets a refusal from the node.
+ *   account holder's own, signed in; their agent holding secrets:manage answers with
+ *   aimeat_secret_approval_withdraw or the same routes, and an app gets a refusal from the node.
  * @structure default export SecretAllow() — signed out: sign in; gone; ready: the question; done
  * @usage routed at /v1/secret-allow by spa.html (and a spaRoute in routes/portal.ts)
  * @version-history
  *   v1.4.1 — 2026-12-25 — The page opens the live stream itself: without it no live event reached it
  *     (security review portion 54).
+ *   2026-12-25 — The header says that an agent holding secrets:manage answers too (security review, item E2.2).
  *   v1.4.0 — 2026-12-24 — The answer names the installer the page shows (security review portion 53).
  *   v1.3.0 — 2026-10-25 — The question is read again on the live `secrets` and `notifications` events,
  *     and an Allow that finds it answered elsewhere shows it as it stands, never a failure (the developer's review).

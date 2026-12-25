@@ -19,6 +19,9 @@
  * @structure liaDraftOp() · liaApproveOp() · liaDocumentOp() · LIA_APPROVAL_KIND · liaLang()
  * @usage const out = await liaDraftOp(deps, caller, { scope: 'app', app: 'crm.html' }, 'fi');
  * @version-history
+ *   v1.4.0 — 2026-12-25 — The owner's agent with compliance:write switches `ownerApproves` on; switching it
+ *     off and the approval of such a test stay the owner's (security review, item E2.6; Jouni, 2026-12-25,
+ *     in place of the ruling of 2026-11-14 for the switch on).
  *   v1.3.0 — 2026-12-24 — Security review portion 52: an approval takes the digest of the text that was
  *     read (F-21a5d03c9a) and its answer names the facts that changed since the save (F-09aca2a0cb).
  *   v1.2.0 — 2026-12-17 — Scope "node": the draft, the approval and the file of a test of one of the
@@ -35,6 +38,9 @@ import { LIA_LABELS, LIA_SECTIONS, type LiaLang } from '../../data/compliance-li
 import { NOT_LEGAL_ADVICE } from '../../data/compliance-questionnaire.js';
 import type { CallerContext } from '../caller-context.js';
 import type { OperatorCaller } from '../operator/principal.js';
+import { COMPLIANCE_WRITE_SCOPE } from '../../utils/scope-coverage.js';
+import { recordAgentAct } from '../agent/act-feed.js';
+import { ownerActRefusal } from '../agent/acts-for-owner.js';
 import { fileAsk, publishRequestedBody, requesterOf } from '../publish-requests/ask.js';
 import { complianceDocAccess } from './docs-access.js';
 import { patchDocItem, type ComplianceScope } from './docs.js';
@@ -192,7 +198,7 @@ export async function liaApproveOp(
   const approve = s.status === 'approved' && keys.every(k => k === 'status' || k === 'review_months' || (k === 'digest' && typeof s.digest === 'string'));
   const digest = typeof s.digest === 'string' ? s.digest : undefined;
   if (!choice && !approve) {
-    throw new ComplianceDocError(400, 'INVALID_INPUT', 'One entry of a balancing test is not changed in place. To change answers, notes or the outcome, send the whole test as value. To approve it, send set { "status": "approved" }, with "review_months" when the review is not in 12 months. The owner, signed in themselves, sends set { "ownerApproves": true } to approve the test only themselves.');
+    throw new ComplianceDocError(400, 'INVALID_INPUT', 'One entry of a balancing test is not changed in place. To change answers, notes or the outcome, send the whole test as value. To approve it, send set { "status": "approved" }, with "review_months" when the review is not in 12 months. So that only the owner approves the test, the owner or their agent with compliance:write sends set { "ownerApproves": true }; only the owner, signed in themselves, sends false.');
   }
   const off = liaOff(deps.config);
   if (off) return raise(off);
@@ -285,25 +291,34 @@ async function nodeApproveOp(
   return { kind: 'lias', scope, stored: true, item: done.item, ...factsNote(done.factsChanged) };
 }
 
-/** The owner's choice to approve one test only themselves. Only the account holder in person makes it. */
+/**
+ * The choice that only the owner approves one test. The owner makes it either way. Their agent with
+ * compliance:write may switch it on, which gives the agent less; switching it off, which would let an
+ * agent approve again, stays the owner's own act, signed in (Jouni, 2026-12-25).
+ */
 async function ownerChoiceOp(
   deps: Deps, caller: CallerContext, scope: AppScope, lia: ComplianceLia, on: boolean, dryRun: boolean,
 ): Promise<Record<string, unknown>> {
-  if (!caller.inPerson) {
-    throw new ComplianceDocError(403, 'NOT_ALLOWED', 'Whether only the owner approves this test is the owner\'s own choice: they make it signed in themselves, on the app\'s page.');
+  if (!on && !caller.inPerson) {
+    throw new ComplianceDocError(403, 'NOT_ALLOWED', 'Only the owner lets agents approve this test again: they do it signed in themselves, on the app\'s page. An agent with compliance:write may switch the choice on, not off.');
   }
+  const refused = await ownerActRefusal(deps, caller, [COMPLIANCE_WRITE_SCOPE], { what: 'Keeping the approval of a balancing test for the owner', code: 'NOT_ALLOWED' });
+  if (refused) throw new ComplianceDocError(refused.status, refused.code, refused.message);
   const next: ComplianceLia = { ...lia };
   if (on) next.ownerApproves = true;
   else delete next.ownerApproves;
   if (dryRun) return { kind: 'lias', scope, item: next, stored: false, note: 'Nothing was written.' };
   const saved = await patchDocItem(deps.storage, deps.config.nodeId, 'lias', scope, lia.id, (item) => {
-    // The choice makes the owner the last writer of the entry, not the one who prepared its text.
+    // The choice makes its maker the last writer of the entry, not the one who prepared its text.
     const changed: Record<string, unknown> = { ...item, ...preparedOf(item as unknown as ComplianceLia) };
     if (on) changed.ownerApproves = true;
     else delete changed.ownerApproves;
     return changed;
-  }, d => DOC_SCHEMAS.lias.parse(d), caller.ownerGhii);
+  }, d => DOC_SCHEMAS.lias.parse(d), caller.inPerson ? caller.ownerGhii : caller.principal);
   if (!saved) throw new ComplianceDocError(404, 'NOT_FOUND', `No balancing test ${lia.id} for this app.`);
+  if (!lia.ownerApproves) {
+    await recordAgentAct(deps, caller, { act: 'lia_owner_choice', what: scope.app, link: `/v1/appcat?app=${scope.ownerName}/${scope.app}`, subject: lia.id });
+  }
   return { kind: 'lias', scope, stored: true, item: saved };
 }
 

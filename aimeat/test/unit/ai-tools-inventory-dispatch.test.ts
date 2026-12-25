@@ -11,6 +11,7 @@
  *   conditional and measured here, with the route each branch must reach.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-tools-inventory-dispatch.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The actions anchor and move_to_key (security review, item E2.5).
  *   v1.0.0 — 2026-12-05 — Initial (wish-varjoagenttien-kartoitus).
  */
 import { describe, it, expect } from 'vitest';
@@ -55,6 +56,14 @@ describe('aimeat_admin_agents from /local/call', () => {
     it('action invite posts the program and the owners', async () => {
         const { sent } = await run({ action: 'invite', program: 'cursor', owners: ['alice', 'bob'] });
         expect(sent).toEqual([{ method: 'POST', path: '/v1/admin/ai-tools/invite', body: { program: 'cursor', owners: ['alice', 'bob'] } }]);
+    });
+    it('action anchor posts the key and the name to the person\'s connector-anchor', async () => {
+        const { sent } = await run({ action: 'anchor', owner: 'alice', public_key: 'pk', anchor_name: 'home' });
+        expect(sent).toEqual([{ method: 'POST', path: '/v1/admin/owners/alice/connector-anchor', body: { public_key: 'pk', name: 'home' } }]);
+    });
+    it('action move_to_key posts the agents and the install to the person\'s migrate', async () => {
+        const { sent } = await run({ action: 'move_to_key', owner: 'alice', agents: ['helper'], install_id: 'pc-1' });
+        expect(sent).toEqual([{ method: 'POST', path: '/v1/admin/owners/alice/agents/migrate', body: { agents: ['helper'], install_id: 'pc-1' } }]);
     });
     it('an action or a view it does not know sends nothing and says which ones exist', async () => {
         const action = await run({ action: 'remove' });

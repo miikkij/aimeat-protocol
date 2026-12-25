@@ -12,7 +12,9 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-25 -- Add e2e-agent-acts-alone-work.ts: an agent does the owner's acts on the account's work alone (security review, items E1.1 to E1.7).
  *   2026-12-25 -- A green suite is recorded with the change it ran on, so pnpm ready does not run it again.
+ *   2026-12-25 -- Add e2e-agent-acts-alone-account.ts: an agent does the owner's acts on the account alone (security review, items E2.1 to E2.7).
  *   2026-12-24 -- Add e2e-operator-profile.ts: an operator clears a person's profile content and never deletes the profile of an account that exists (security review, item 45.1).
  *   2026-12-24 -- Add e2e-push-signout.ts and e2e-realtime-participants.ts: a device after the sign-out, and what
  *     the maker of a realtime room decides about its participants (security review, items 32.1, 32.3 and 32.4).
@@ -1988,6 +1990,12 @@ const ALL_SUITES = [
     // An agent that holds the permission for an act does it alone: node settings, the node's MCP
     // servers, the start after a stop, classification, permissions, help questions and boards.
     'test/e2e-agent-acts-alone.ts',
+    // The owner's acts on the account by an agent that holds the permission: secrets, outside apps,
+    // purchase limits, balancing tests and invitations.
+    'test/e2e-agent-acts-alone-account.ts',
+    // The owner's acts on the account's work by an agent that holds the permission: another agent's
+    // identities, directives, capability test and tasks, a proposed goal and a structure lock.
+    'test/e2e-agent-acts-alone-work.ts',
     // "Allow always": the owner gives a permission to every one of their AIs, the agents' lists follow,
     // and each act without asking is a line on the owner's feed (services/ai-standing/).
     'test/e2e-ai-standing.ts',

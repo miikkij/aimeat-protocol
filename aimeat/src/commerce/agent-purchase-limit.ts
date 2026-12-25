@@ -8,10 +8,10 @@
  *
  *   WHY. An agent completing a checkout charged the owner with no limit at all: appSpendRefusal fences
  *   granted APPS (contract:spend and a per-app morsel cap), and nothing fenced an agent. Now an agent
- *   pays in money only within the daily limit its owner set, signed in themselves, on the agent's
- *   card. With no limit set the agent does not spend money: the safe answer to a question nobody has
- *   answered yet. A person's own purchases are untouched, and so are morsel prices, which pace and
- *   buy nothing.
+ *   pays in money only within the daily limit its owner set on the agent's card, or another of the
+ *   owner's agents set within its own (services/agent/purchase-limit.ts; Jouni, 2026-12-25). With no
+ *   limit set the agent does not spend money: the safe answer to a question nobody has answered yet. A
+ *   person's own purchases are untouched, and so are morsel prices, which pace and buy nothing.
  *
  *   TWO RECORDS, BOTH THE OWNER'S, NEITHER GROWS. `commerce.agent-limits` holds the limits, per agent
  *   GAII and currency, in the currency's 6-decimal micro-units. `commerce.agent-spend` holds today's
@@ -29,6 +29,8 @@
  *   endPurchaseLimit · spentToday · agentPurchaseRefusal · reserveAgentPurchase · releaseAgentPurchase
  * @usage const refusal = await reserveAgentPurchase(storage, config, session, caller); if (refusal) throw refusal;
  * @version-history
+ *   2026-12-25 — setPurchaseLimit takes the agent that sets the limit, which gives at most its own
+ *     (security review, item E2.4).
  *   2026-12-24 — endPurchaseLimit: the removal of an agent took its limit away, and with it the renewals of
  *     what it had bought (security review portion 34, F-8d8224d48c).
  *   2026-12-23 — Giving back a purchase of an account that was erased meanwhile makes no record for it again
@@ -117,13 +119,27 @@ async function limitOfSpend(storage: Storage, spend: Spend, gaii: string): Promi
   return (buyer?.limits ?? own)[spend.currency];
 }
 
-/** Set or clear one agent's limit in one currency. `micros` null removes it, which means no spending. */
-export async function setPurchaseLimit(storage: Storage, ownerGhii: string, agentGaii: string, currency: string, micros: number | null): Promise<PurchaseLimits> {
+/**
+ * Set or clear one agent's limit in one currency. `micros` null removes it, which means no spending.
+ * `by` is the agent that sets it, when the owner does not: it gives at most its own limit in the
+ * currency, read from the record version this write replaces, so a limit the owner lowers in between
+ * counts. Above it nothing is written and the answer is `above`, the setter's own limit or null.
+ */
+export async function setPurchaseLimit(
+  storage: Storage, ownerGhii: string, agentGaii: string, currency: string, micros: number | null, by?: string,
+): Promise<{ limits: PurchaseLimits } | { above: number | null }> {
   const agent = await storage.getAgent(agentGaii);
+  const setter = by ? await storage.getAgent(by) : null;
   let limits: PurchaseLimits = {};
+  let above: { above: number | null } | null = null;
   // On the record's version: the limits of two agents set at the same moment both stay.
   await updateMemoryRecord(storage, ownerGhii, LIMITS_KEY, rec => {
     const v = (rec?.value ?? {}) as Partial<LimitsRecord>;
+    above = null;
+    if (by && micros !== null) {
+      const most = limitsFor(rec, by, setter).own[currency];
+      if (most === undefined || micros > most) { above = { above: most ?? null }; return UNCHANGED; }
+    }
     const { own, former: earlier } = limitsFor(rec, agentGaii, agent);
     const mine = { ...own };
     if (micros === null) delete mine[currency]; else mine[currency] = micros;
@@ -136,7 +152,7 @@ export async function setPurchaseLimit(storage: Storage, ownerGhii: string, agen
     const former = { ...(v.former ?? {}), ...(earlier.length ? { [agentGaii]: earlier.slice(-FORMER_KEPT) } : {}) };
     return { value: { limits, since, ...(Object.keys(former).length ? { former } : {}) } satisfies LimitsRecord, tags: ['commerce'], visibility: 'owner', ttlHours: null };
   });
-  return limits;
+  return above ?? { limits };
 }
 
 /**
@@ -186,7 +202,7 @@ export async function agentPurchaseRefusal(
 function limitRefusal(config: AimeatConfig, gaii: string, session: Spend, limit: number | undefined, spent: number): CommerceError | null {
   if (limit === undefined) {
     return new CommerceError('PURCHASE_LIMIT_NOT_SET', 403,
-      `This agent has no daily purchase limit in ${session.currency}, so it cannot spend money. The owner sets one, signed in themselves, on the agent's card: ${cardUrl(config, gaii)}`);
+      `This agent has no daily purchase limit in ${session.currency}, so it cannot spend money. The owner sets one on the agent's card, or another agent of theirs that may spend and may hand out permissions does: ${cardUrl(config, gaii)}`);
   }
   if (spent + session.total <= limit) return null;
   const what = session.kind === 'hold' ? 'hold' : 'purchase';

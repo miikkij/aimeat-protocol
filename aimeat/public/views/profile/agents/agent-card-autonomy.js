@@ -17,6 +17,7 @@
  *   AutonomyLine({ agent, showToast }) · StoppedLine({ agent, showToast }) · WildcardLine({ agent, showToast })
  * @usage <${FactsLine} agent=${agent} /> <${PurchaseLimitLine} agent=${agent} showToast=${showToast} />
  * @version-history
+ *   2026-12-25 — The comment on PurchaseLimitLine says who else sets the limit (security review, item E2.4).
  *   v1.9.0 — 2026-11-19 — AppWaitsLine under AutonomyLine: the person makes work that waits for them
  *     wait also when an app starts it (task_start_app_waits; feature audit 2026-11-19, item 2.1).
  *   v1.8.1 — 2026-10-28 — WildcardLine says the agent keeps all permissions until the owner narrows
@@ -107,8 +108,9 @@ export function LastTaskLine({ agent }) {
 /**
  * "Purchases per day": how much money this agent may spend on purchases in a day, and what it spent
  * today (GET/PUT /v1/agents/:name/purchase-limit). With no limit the agent does not spend money; the
- * node refuses its checkout and names this card (commerce/agent-purchase-limit.ts). Setting it
- * needs the owner signed in themselves, which this page is.
+ * node refuses its checkout and names this card (commerce/agent-purchase-limit.ts). The owner
+ * sets it here; another agent of theirs that may spend and hand out permissions sets it up to its own
+ * limit (services/agent/purchase-limit.ts), and never its own (security review, item E2.4).
  */
 export function PurchaseLimitLine({ agent, showToast }) {
   const [view, setView] = useState(null);

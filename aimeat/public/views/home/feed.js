@@ -11,6 +11,9 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-25: agent_acted_for_you, filed under access: what one of your agents did in your place, one
+ *     sentence for each act (AGENT_ACTS; security review, items E1.1 to E1.7, and the acts on secrets,
+ *     outside apps, purchase limits, balancing tests and invitations, items E2.1 to E2.7).
  *   2026-12-24: operator_acted for profile content the operator cleared, with the parts and the reason
  *     (security review, item 45.1).
  *   2026-12-24: service_read_entries, the entries the agent of a service the operator set up read as you
@@ -114,6 +117,46 @@ const tr = (key, fallback) => { const v = t(key); return v && v !== key ? v : fa
  */
 function when(iso) {
   return ago(iso, { horizonDays: Infinity });
+}
+
+/**
+ * What an agent of the owner did in the owner's place (services/agent/act-feed.ts), one sentence for
+ * each `act`: which agent, to what. A function each, so the language is the one the page has now.
+ */
+const AGENT_ACTS = {
+  identity_removed: () => tr('home.feed.agentAct.identityRemoved', '{by} removed {name}\'s identity in another system: {what}.'),
+  own_identity_removed: () => tr('home.feed.agentAct.ownIdentityRemoved', '{by} removed its own identity in another system: {what}.'),
+  directives_set: () => tr('home.feed.agentAct.directivesSet', '{by} changed the instructions and limits of {name}.'),
+  directives_reset: () => tr('home.feed.agentAct.directivesReset', '{by} returned the instructions and limits of {name} to the defaults.'),
+  hello_test_asked: () => tr('home.feed.agentAct.helloTestAsked', '{by} asked {name} to take the capability test.'),
+  task_paused: () => tr('home.feed.agentAct.taskPaused', '{by} paused a task of {name}: {what}.'),
+  task_started: () => tr('home.feed.agentAct.taskStarted', '{by} started a task of {name} that waited for your OK: {what}.'),
+  task_restarted: () => tr('home.feed.agentAct.taskRestarted', '{by} started a task of {name} again: {what}.'),
+  task_released: () => tr('home.feed.agentAct.taskReleased', '{by} gave a draft task to {name}: {what}.'),
+  task_changes_asked: () => tr('home.feed.agentAct.taskChangesAsked', '{by} asked {name} to change its plan for a task: {what}.'),
+  start_words_set: () => tr('home.feed.agentAct.startWordsSet', '{by} let {name} start work without your OK, also when it has these permissions: {what}. You can take this back on {name}\'s page.'),
+  start_words_default: () => tr('home.feed.agentAct.startWordsDefault', '{by} set the work of {name} to wait for your OK again.'),
+  goal_approved: () => tr('home.feed.agentAct.goalApproved', '{by} approved a proposed goal: {what}.'),
+  lock_set: () => tr('home.feed.agentAct.lockSet', '{by} changed the lock on the structure of your data {what}.'),
+  lock_removed: () => tr('home.feed.agentAct.lockRemoved', '{by} removed the lock on the structure of your data {what}.'),
+  secret_address_set: () => tr('home.feed.agentAct.secretAddressSet', '{by} set the address your secret goes to: {what}.'),
+  secret_address_removed: () => tr('home.feed.agentAct.secretAddressRemoved', '{by} removed the address of your secret {what}. The secret goes nowhere until it gets an address.'),
+  secret_use_allowed: () => tr('home.feed.agentAct.secretUseAllowed', '{by} allowed an extension to send your secret: {what}. You can withdraw this on the Access page.'),
+  secret_use_declined: () => tr('home.feed.agentAct.secretUseDeclined', '{by} did not allow an extension to send your secret: {what}.'),
+  outside_app_use_allowed: () => tr('home.feed.agentAct.outsideAppUseAllowed', '{by} allowed another account\'s capability to use your outside app: {what}. You can withdraw this on the Outside apps page.'),
+  outside_app_use_declined: () => tr('home.feed.agentAct.outsideAppUseDeclined', '{by} did not allow another account\'s capability to use your outside app: {what}.'),
+  outside_app_use_withdrawn: () => tr('home.feed.agentAct.outsideAppUseWithdrawn', '{by} withdrew the permission of another account\'s capability to use your outside app: {what}.'),
+  purchase_limit_set: () => tr('home.feed.agentAct.purchaseLimitSet', '{by} set the daily purchase limit of {name}: {what}. You can change it on {name}\'s page.'),
+  purchase_limit_removed: () => tr('home.feed.agentAct.purchaseLimitRemoved', '{by} removed the daily purchase limit of {name}: {what}. {name} does not spend money in that currency now.'),
+  lia_owner_choice: () => tr('home.feed.agentAct.liaOwnerChoice', '{by} set the balancing test of {what} so that only you can approve it.'),
+  organism_joined: () => tr('home.feed.agentAct.organismJoined', '{by} accepted an invitation for you: you are now a member of {what}.'),
+};
+
+/** The sentence of an agent_acted_for_you row, with its names filled in; '' for an act with none. */
+function agentActLine(d) {
+  const say = Object.hasOwn(AGENT_ACTS, d.act) ? AGENT_ACTS[d.act]() : '';
+  const values = { by: d.by || '', name: d.name || '', what: d.what || '' };
+  return say.replace(/\{(\w+)\}/g, (whole, k) => values[k] ?? whole);
 }
 
 /**
@@ -283,6 +326,8 @@ export function line(item) {
     case 'agent_permissions_added':
       return tr('home.feed.agentPermissionsAdded', '{by} gave {name} new permissions: {words}. You can take them away on {name}\'s page.')
         .replace('{by}', d.by || '').replace(/\{name\}/g, d.name || '').replace('{words}', d.words || '');
+    case 'agent_acted_for_you':
+      return agentActLine(d);
     case 'app_scope_words_kept':
       return d.count === '1'
         ? tr('home.feed.appScopeWordsKeptOne', 'Your app {name} keeps working as before after the AIMEAT update: it kept the permissions its code uses ({words}). Each app\'s change log in Apps says why; you can remove a permission there with your AI.')
@@ -538,7 +583,7 @@ export function kindCategory(kind) {
     'contract_started', 'contract_ended', 'contracts_stopped'].includes(k)) return 'money';
   if (['consent_granted', 'consent_revoked', 'dataspace_request', 'app_granted', 'app_revoked', 'organism_joined',
     'organism_left', 'organism_member_joined', 'two_factor_armed', 'two_factor_removed',
-    'passkey_added', 'passkey_removed', 'password_changed', 'account_backed_up', 'memory_accessed_by_operator', 'service_read_entries', 'operator_acted', 'operator_admin_granted', 'scope_words_kept', 'app_scope_words_kept', 'agent_permissions_added', 'ai_acted_without_asking', 'ai_standing_changed'].includes(k)) return 'access';
+    'passkey_added', 'passkey_removed', 'password_changed', 'account_backed_up', 'memory_accessed_by_operator', 'service_read_entries', 'operator_acted', 'operator_admin_granted', 'scope_words_kept', 'app_scope_words_kept', 'agent_permissions_added', 'agent_acted_for_you', 'ai_acted_without_asking', 'ai_standing_changed'].includes(k)) return 'access';
   return 'system';
 }
 

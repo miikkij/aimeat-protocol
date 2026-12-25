@@ -12,6 +12,8 @@
  * @usage
  *   import { RUNBOOK_SKILL_ENTRIES } from './builtin-skills.runbooks.js';
  * @version-history
+ *   2026-12-25 -- manage-my-agents: steering another agent's task, its directives, its capability test and
+ *     the permissions its work may start with (security review, items E1.2 to E1.5).
  *   2026-12-24 -- manage-my-agents: what a service read of the owner's entries is in aimeat_home_feed
  *     (security review, item 49.5).
  *   2026-12-22 -- node-operations: aimeat_admin_stats names the accounts over a quota (Jouni, 2026-12-22).
@@ -377,11 +379,14 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
 - **Starts work by itself** is \`aimeat_agent_task_start_set\` with \`automatic\`: the agent proposes
   its plan and goes on, and the owner sees what was done. \`confirm\` makes each task wait for the
   owner's OK. Say that in those words before you set it. An agent that can spend money, send mail
-  or delete things in the owner's name always waits, whatever this says. An agent made from an
+  or delete things in the owner's name always waits, whatever this says, until the owner says it may
+  work without their OK: then name those permissions in \`task_start_floor\` (you need
+  \`agent:permissions-add\` too, and name only permissions you hold yourself). An agent made from an
   approved proposal starts by itself unless the approval asked \`task_start: "confirm"\`. A task that
   waits for the owner with its plan is in \`aimeat_home_waiting\` (kind \`agent_task\`) and on their
   home under "Waiting for you". When a task waits and the owner says "go ahead", start it with
-  \`aimeat_task_start\`.
+  \`aimeat_task_start\`; one held for money, mail or deleting starts when you hold that same
+  permission, \`agent:write\` and \`agent:permissions-add\`.
 - **An app the owner let start tasks** (\`task:write\`) can start such a waiting task, and the owner
   gets a notification each time. When the owner says "don't let apps start its tasks", call
   \`aimeat_agent_task_start_set\` with \`task_start_app_waits: true\`; \`false\` lets the app start it
@@ -404,6 +409,13 @@ Ask what the agent should do, then name the kind, where it runs and who pays:
 - **See and clear what an agent has waiting:** \`aimeat_task_list\` with \`target_agent_name\` lists
   another agent's tasks, and \`aimeat_task_delete\` removes one that is not running, when the owner
   says so (both need \`agent:write\` beside the task permission).
+- **Steer another agent's task** with \`aimeat_task_start\`, the same two permissions:
+  \`action: "release"\` lets the agent see a draft, \`"pause"\` pauses a running task,
+  \`"request_changes"\` with \`message\` sends its plan back, and \`"start"\` starts a paused one again.
+- **What another agent is told and tested on** (\`agent:write\`): \`aimeat_agent_description_set\` with
+  \`directives\` sets its purpose, rules and budget limits, and \`aimeat_hello_test\` with
+  \`action: "request"\` asks it to take its capability test. None of these is for yourself, and the
+  owner's feed names you for each.
 - **Remove an agent for good** is a different act from stopping it. \`aimeat_agent_delete\` removes
   an agent you registered yourself (one you proposed and they approved), on their word: name the
   agent and say what stops with it before you call it, and read them the answer (the schedules that

@@ -5697,6 +5697,8 @@
     "usage": {
       "loading": "Loading costs",
       "failed": "Loading the usage data failed.",
+      "leftOutFrom": "This period has more usage records than one report reads, so the oldest are left out. The figures are complete from {day}. Choose a shorter period to see complete figures.",
+      "leftOut": "This period has more usage records than one report reads, so the figures are not complete. Choose a shorter period to see complete figures.",
       "period": {
         "label": "Period",
         "7d": "7 days",
@@ -24522,6 +24524,34 @@
       "operatorAdminGrantedMany": "{names} got the permission to administer this installation because they had full access. You can take it away in each agent's settings.",
       "scopeWordsKeptOne": "{name} keeps working as before after the AIMEAT update: it got the permissions the update now asks for ({words}). You can take them away in the agent's settings.",
       "agentPermissionsAdded": "{by} gave {name} new permissions: {words}. You can take them away on {name}'s page.",
+      "agentAct": {
+        "identityRemoved": "{by} removed {name}'s identity in another system: {what}.",
+        "ownIdentityRemoved": "{by} removed its own identity in another system: {what}.",
+        "directivesSet": "{by} changed the instructions and limits of {name}.",
+        "directivesReset": "{by} returned the instructions and limits of {name} to the defaults.",
+        "helloTestAsked": "{by} asked {name} to take the capability test.",
+        "taskPaused": "{by} paused a task of {name}: {what}.",
+        "taskStarted": "{by} started a task of {name} that waited for your OK: {what}.",
+        "taskRestarted": "{by} started a task of {name} again: {what}.",
+        "taskReleased": "{by} gave a draft task to {name}: {what}.",
+        "taskChangesAsked": "{by} asked {name} to change its plan for a task: {what}.",
+        "startWordsSet": "{by} let {name} start work without your OK, also when it has these permissions: {what}. You can take this back on {name}'s page.",
+        "startWordsDefault": "{by} set the work of {name} to wait for your OK again.",
+        "goalApproved": "{by} approved a proposed goal: {what}.",
+        "lockSet": "{by} changed the lock on the structure of your data {what}.",
+        "lockRemoved": "{by} removed the lock on the structure of your data {what}.",
+        "secretAddressSet": "{by} set the address your secret goes to: {what}.",
+        "secretAddressRemoved": "{by} removed the address of your secret {what}. The secret goes nowhere until it gets an address.",
+        "secretUseAllowed": "{by} allowed an extension to send your secret: {what}. You can withdraw this on the Access page.",
+        "secretUseDeclined": "{by} did not allow an extension to send your secret: {what}.",
+        "outsideAppUseAllowed": "{by} allowed another account's capability to use your outside app: {what}. You can withdraw this on the Outside apps page.",
+        "outsideAppUseDeclined": "{by} did not allow another account's capability to use your outside app: {what}.",
+        "outsideAppUseWithdrawn": "{by} withdrew the permission of another account's capability to use your outside app: {what}.",
+        "purchaseLimitSet": "{by} set the daily purchase limit of {name}: {what}. You can change it on {name}'s page.",
+        "purchaseLimitRemoved": "{by} removed the daily purchase limit of {name}: {what}. {name} does not spend money in that currency now.",
+        "liaOwnerChoice": "{by} set the balancing test of {what} so that only you can approve it.",
+        "organismJoined": "{by} accepted an invitation for you: you are now a member of {what}."
+      },
       "aiActedStanding": "{name} acted without asking you: {words} ({call}). It may, because your \"Allow always\" setting has allowed it since {date}.",
       "aiActedAgent": "{name} acted without asking you: {words} ({call}). It may, because you gave it this permission on its page.",
       "aiStandingChanged": "You changed what all of your AIs may do without asking. Allowed always now: {added}. No longer: {removed}.",
@@ -32195,7 +32225,9 @@
       "colMaxAnswer": "Largest answer",
       "loading": "Loading your usage…",
       "loadFailed": "Could not read your usage.",
-      "emptyFor": "Nothing recorded for {report} over the last {days}. Each call that you or your agents make to an AI model, a tool or an app is counted here. Choose a longer time window or another report to see earlier use."
+      "emptyFor": "Nothing recorded for {report} over the last {days}. Each call that you or your agents make to an AI model, a tool or an app is counted here. Choose a longer time window or another report to see earlier use.",
+      "leftOutFrom": "This period has more usage records than one report reads, so the oldest are left out. The figures are complete from {day}. Choose a shorter period to see complete figures.",
+      "leftOut": "This period has more usage records than one report reads, so the figures are not complete. Choose a shorter period to see complete figures."
     },
     "pnl": {
       "title": "Profit & loss",
@@ -38503,7 +38535,7 @@
       "self_start": {
         "title": "Automatic start",
         "short": "On: work sent to the agent starts at once. Off: the work waits until you start it.",
-        "what": "Work reaches an agent as tasks: from you, from a schedule or from another agent. With this switch on, the agent starts each task at once, and you see afterwards what it did. With the switch off, each task waits in the queue until you press Start, or ask your AI to start it. An agent that can spend money, send mail or delete things in your name always waits for your OK, and the switch does not turn on, unless you, signed in yourself, let it start anyway with those permissions (\"Let it start anyway\" on the card). An app that you let start tasks can still start such a task, and you get a notification each time; \"Approval of app-started tasks\" on the card stops that. The agent cannot change this setting for itself.",
+        "what": "Work reaches an agent as tasks: from you, from a schedule or from another agent. With this switch on, the agent starts each task at once, and you see afterwards what it did. With the switch off, each task waits in the queue until you press Start, or ask your AI to start it. An agent that can spend money, send mail or delete things in your name always waits for your OK, and the switch does not turn on, unless you let it start anyway with those permissions (\"Let it start anyway\" on the card). Another agent of yours can allow that too, when it may manage your agents and their permissions, and only for permissions it has itself. An app that you let start tasks can still start such a task, and you get a notification each time; \"Approval of app-started tasks\" on the card stops that. The agent cannot change this setting for itself.",
         "range": "On or off. When nobody has set it, an agent made to run tasks starts by itself, and every other agent waits.",
         "ex1": "On: an agent that writes a news summary every morning from a schedule. Nobody needs to be awake to start it.",
         "ex2": "Off: a new agent that you do not know well yet. You read its plan and press Start.",
@@ -38513,7 +38545,7 @@
       "app_start_waits": {
         "title": "Approval of app-started tasks",
         "short": "On: a task that waits for your OK waits also when an app starts it. Off: the app can start it, and you get a notification.",
-        "what": "Some tasks wait for you, signed in yourself: a task of an agent that can spend money, send mail or delete things in your name, a task whose plan says it will do one of those, and a task that is paused or stalled. Your AI and your other agents cannot start such a task. An app that you let start tasks for your agents can, so that the app can do the work you use it for. Each time it does, you get a notification that says which app started which task and why the task waited, and the start shows in your Activity log under the app's name. With this switch on, such a task waits for you also when an app starts it, and the app gets a refusal. The agent cannot change this setting for itself, and an app cannot change it at all.",
+        "what": "Some tasks wait for you, signed in yourself: a task of an agent that can spend money, send mail or delete things in your name, a task whose plan says it will do one of those, and a task that is paused or stalled. Your AI and your other agents can start such a task only when you gave them more permissions. An agent that may manage your tasks and your agents can start a paused or stalled task again. When the task can spend money, send or delete in your name, the agent must also hold that same permission itself and the permission to give your agents permissions. Then it starts the task without asking you, and your home page tells you about it. An app that you let start tasks for your agents can, so that the app can do the work you use it for. Each time it does, you get a notification that says which app started which task and why the task waited, and the start shows in your Activity log under the app's name. With this switch on, such a task waits for you also when an app starts it, and the app gets a refusal. The agent cannot change this setting for itself, and an app cannot change it at all.",
         "range": "On or off. Off when nobody has set it: an app you let start tasks can start the task.",
         "ex1": "Off: an app that runs your purchasing agent on the schedule you set in the app. You read the notification afterwards.",
         "ex2": "On: an agent that pays invoices. Every payment waits for your own press, whichever app asks.",
@@ -38539,7 +38571,7 @@
         "ex1": "20 EUR: an agent that buys single reports or data sets. A wrong purchase costs at most 20 euros a day.",
         "ex2": "50 EUR and no limit in USD: the agent can pay in euros, and a purchase priced in dollars is refused.",
         "ex3": "500 EUR: an agent that orders supplies for your company. Each day's orders stay under 500 euros.",
-        "tip": "Set the lowest limit that lets the agent do its job, and check on the card what it spent today. The limit does not apply to your own purchases or to pacing. Only you can change the limit, signed in yourself."
+        "tip": "Set the lowest limit that lets the agent do its job, and check on the card what it spent today. The limit does not apply to your own purchases or to pacing. An agent never changes its own limit. You change it here, and so can another agent of yours that may both buy and give permissions, up to the limit it has itself."
       },
       "clearance": {
         "title": "Highest readable classification",
@@ -42147,7 +42179,7 @@
   "explain.concept.agent_other_identities.ex1": "Your company's IT asks which Entra object your agent is. You see it here and ask your AI: \"Which Entra identity does this agent have?\"",
   "explain.concept.agent_other_identities.ex2": "An outside agent says that an A2A agent card is its own. You press Check, and AIMEAT compares the key on the card with the agent's key.",
   "explain.concept.agent_other_identities.tipLabel": "Good to know",
-  "explain.concept.agent_other_identities.tip": "Remove an identity you do not recognise. Only you can remove one; the agent cannot.",
+  "explain.concept.agent_other_identities.tip": "Remove an identity you do not recognise. The agent can remove its own, and so can another agent of yours that may manage your agents.",
   "explain.concept.capability_map.title": "Capability map",
   "explain.concept.capability_map.short": "How well the agent uses AIMEAT: eight things it did for real in a short test, each checked by AIMEAT.",
   "explain.concept.capability_map.what": "In the test the agent reads the handbook and answers questions, finds a skill for a situation, writes and deletes a record in its own memory, corrects a refused call, lists its permissions and takes a refusal without working around it, finishes a task, tells you what it did and, if it has a webhook URL or a computer, starts when a task arrives. AIMEAT checks each result by rule, not with another AI, so the same run always gets the same result. Nothing is published and nothing costs money. The level tells you what you can leave to the agent; it never limits the agent by itself.",

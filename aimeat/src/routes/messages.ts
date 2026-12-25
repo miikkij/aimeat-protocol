@@ -21,6 +21,8 @@
  *   - GET    /v1/messages/contacts                         -- list contacts + states
  * @usage import { messagesRouter } from '../routes/messages.js'; app.use(messagesRouter(config, storage));
  * @version-history
+ *   2026-12-25 — The accept of a contact is services/contact/accept.ts: a name whose account is gone is
+ *     not accepted (security review, item E2).
  *   2026-12-23 — An agent answers only a question newer than itself (services/agent/dm-since.ts; security
  *     review portion 31, D6).
  *   2026-12-22 — A voice message's transcription checks the recording's stored size and counts the AI call
@@ -157,6 +159,7 @@ import { deleteOwnerMessage } from '../services/direct-message-delete.js';
 import { dismissConversationNotifications } from '../services/notify.js';
 import { MessageSendSchema, BroadcastSendSchema } from '../models/message-schemas.js';
 import { sendReadReceipts } from '../services/message/delivery.js';
+import { acceptContact } from '../services/contact/accept.js';
 import { blockContact } from '../services/contact/block.js';
 import { sendDirectMessage, mapMessageAttachments } from '../services/message/send.js';
 import { takeSendTurn } from '../services/message/send-limit.js';
@@ -849,12 +852,11 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
   router.post('/v1/messages/requests/:contactId/accept', requireAuth(), requireLocalSession(), requireRole('owner'), async (req, res) => {
     const ghii = resolve(req);
     const contactId = req.params.contactId as string;
-    const contact = await storage.getContact(ghii, contactId);
-    if (!contact) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such contact request'));
+    const accepted = await acceptContact({ storage, config }, ghii, contactId);
+    if (!accepted.ok) {
+      res.status(accepted.status).json(error(config.nodeId, accepted.code, accepted.message));
       return;
     }
-    const updated = await storage.setContactState(ghii, contactId, 'accepted');
 
     // Now that the contact is accepted, duplicate any attachments that were held as reference
     // while the request was pending (DECISION #3/#10).
@@ -868,7 +870,7 @@ export function messagesRouter(config: AimeatConfig, storage: Storage, peers: Ma
     }
 
     emitChange('messages', ghii);
-    res.json(success(config.nodeId, { contact: updated }));
+    res.json(success(config.nodeId, { contact: accepted.contact }));
   });
 
   /* ── POST /v1/messages/contacts/:contactId/block — block (or proactive hard block) ── */

@@ -32,6 +32,8 @@
  *   import { buildUsagePage } from './page.js';
  *   const data = await buildUsagePage(config, storage, { from, to, includeKeySpend: false });
  * @version-history
+ *   2026-12-25 — rows_left_out and complete_from say when the oldest use of the window is not in the model
+ *     and people figures (security review, item E7).
  *   v1.2.2 — 2026-12-22 — A call an agent reports is in `own`, never in `house` (key-scope.ts; security
  *     review portion 31).
  *   v1.2.1 — 2026-11-01 — The house key is nodeOpenRouterKey: not configured on the own-key choice (ai.region_mode own).
@@ -260,5 +262,8 @@ export async function buildUsagePage(
     },
     days: [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date)),
     people: ledger.per_user,
+    // The model and people figures come from the ledger read, which says when it left older use out.
+    rows_left_out: ledger.rows_left_out,
+    complete_from: ledger.complete_from,
   };
 }

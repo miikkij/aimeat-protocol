@@ -10,7 +10,8 @@
  *   action and what the call sent are the ones the node recorded when it refused the call.
  *
  *   Allow is POST /v1/ecosystem-apps/:app/capability-approvals; Don't allow is POST
- *   .../capability-approvals/decline. Both are the account holder's own, signed in: an agent or an app
+ *   .../capability-approvals/decline. Both are the account holder's own, signed in; their agent
+ *   holding account:security answers with aimeat_ecosystem_app_revoke or the same routes, and an app
  *   gets a refusal from the node.
  * @structure default export EcoCapabilityAllow() — signed out: sign in; gone; ready: the question; done
  * @usage routed at /v1/eco-capability-allow by spa.html (and a spaRoute in routes/portal.ts)
@@ -19,6 +20,7 @@
  *     question that changes while the page is open is said in words (security review portion 54).
  *   v1.3.0 — 2026-12-25 — Both answers name the action and the account on the screen. When the question
  *     changed meanwhile, the page shows the new one and says so (security review portion 54).
+ *   2026-12-25 — The header says that an agent holding account:security answers too (security review, item E2.3).
  *   v1.2.0 — 2026-10-25 — The question is read again on the live `ecosystem-apps` and `notifications`
  *     events, and an Allow that finds it answered elsewhere shows it as it stands (the developer's review).
  *   v1.1.0 — 2026-10-22 — Browser check: a decline the node did not record (allowed meanwhile) reloads

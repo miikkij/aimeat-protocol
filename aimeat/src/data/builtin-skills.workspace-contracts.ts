@@ -58,6 +58,7 @@
  *     expected_version on aimeat_workspace_update.
  *   v1.1.5 — 2026-11-19 — Section 9: an app's start of a waiting task waits too when the owner set
  *     task_start_app_waits (services/agent/task-rules.ts appStartWaits).
+ *   2026-12-25 — An agent that holds the permission starts a held task (security review, item E1.8).
  *   v1.1.4 — 2026-10-28 — The task-start floor reads permissions given by name; `*` holds no task.
  *   v1.1.3 — 2026-10-17 — A document space's own strict schema lists `id`: the node writes it into every
  *     document, and a schema without it refuses every page.
@@ -307,8 +308,8 @@ created without it is a draft and never starts. A queued task starts on its own 
 owner lets that agent start tasks by itself (\`aimeat_agent_task_start_set\`, or a \`task-runner\` agent
 when the owner has said nothing); otherwise it waits for the owner's OK. An agent given by name a
 permission to spend money, or to send or delete in its owner's name, waits for the owner whatever that
-setting says, unless the owner has let it start work with that permission on its card. All
-permissions (\`*\`) does not hold a task: the owner gave it. An app the owner gave \`task:write\`
+setting says, unless the owner has let it start work with that permission on its card, or an agent of
+the owner that holds the same permission starts it (\`aimeat_task_start\`). All permissions (\`*\`) does not hold a task: the owner gave it. An app the owner gave \`task:write\`
 may start a task that waits, and the owner gets a notification that names the app and the task. When
 the owner sets \`task_start_app_waits\` on the agent (\`aimeat_agent_task_start_set\`), the task waits
 for the owner also when an app starts it. For an agent of another

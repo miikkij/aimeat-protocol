@@ -8,6 +8,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-agent-capabilities
  * @version-history
+ *   2026-12-25 — 14: the agent removes an identity of its own (Jouni, 2026-12-25; security review, item
+ *     E1.1). It was refused with 403 until then.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-14 — 20b: aimeat_hello_test runs start to finish over MCP; the owner reads the run open, then the
  *     returned map, on GET /v1/agents/:name/capability-map; a sibling's finish is refused while the run is open
@@ -452,12 +454,19 @@ await test('13b. A sibling agent of the same owner can neither read nor write th
     assert(!JSON.stringify(back.body.data).includes('sibling-planted'), 'the refused sibling write landed anyway');
 });
 
-await test('14. The agent itself cannot remove an identity (403); the owner can', async () => {
+await test('14. The agent itself removes an identity of its own, and so does the owner', async () => {
     const byAgent = await json(`/v1/agents/${agentName}/identities`,{
         method: 'DELETE', headers: { Authorization: `Bearer ${agentToken}` },
         body: JSON.stringify({ system: 'entra', id: 'obj-123' }),
     });
-    assert(byAgent.status === 403, `agent DELETE: ${byAgent.status} ${JSON.stringify(byAgent.body?.error)}`);
+    assert(byAgent.status === 200, `agent DELETE: ${byAgent.status} ${JSON.stringify(byAgent.body?.error)}`);
+    const without = await json(`/v1/agents/${agentName}/identities`,{ headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(!without.body.data.identities.some((i: any) => i.system === 'entra'), 'the owner reads the list without it');
+    const again = await json(`/v1/agents/${agentName}/identities`,{
+        method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` },
+        body: JSON.stringify({ identities: [{ system: 'entra', id: 'obj-123' }] }),
+    });
+    assert(again.status === 200, `owner puts it back: ${again.status} ${JSON.stringify(again.body?.error)}`);
     const byOwner = await json(`/v1/agents/${agentName}/identities`,{
         method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ system: 'entra', id: 'obj-123' }),

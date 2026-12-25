@@ -40,6 +40,7 @@
  *   - The account's own tools: secrets, access, usage report, agent statistics
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-admin-tools
  * @version-history
+ *   2026-12-25 — aimeat_secret_host_set changes and removes an address for an agent holding secrets:manage (security review, item E2.1).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the operator's hook binding reads back on aimeat_admin_hooks.
  *   v1.5.1 — 2026-12-14 — aimeat_admin_sso_update read back on aimeat_admin_sso_get: the name and the
@@ -430,13 +431,14 @@ await test("aimeat_secret_list / _delete: another owner's agent neither sees nor
     assert(still.data.secrets.some((s: any) => s.name === SECRET), 'the secret is gone after another owner\'s delete');
 });
 
-await test('aimeat_secret_host_set / _approval_withdraw: an agent gives only a first address; a withdraw of nothing is refused', async () => {
-    // The secret has an address from aimeat_secret_set: changing or removing it is the owner's in person (R62).
+await test('aimeat_secret_host_set / _approval_withdraw: an agent changes, removes and gives an address; a withdraw of nothing is refused', async () => {
+    // The secret has an address from aimeat_secret_set. An agent holding secrets:manage changes and
+    // removes it; both were refused IN_PERSON_ONLY until 2026-12-25 (security review, item E2.1).
     const change = await callTool(opSecrets, 'aimeat_secret_host_set', { name: SECRET, host: 'api2.example.test' });
-    assert(change.isError && /IN_PERSON_ONLY/.test(change.text), `an agent changed the address: ${change.text.slice(0, 300)}`);
+    assert(!change.isError && change.data.hosts[0] === 'api2.example.test', `the agent could not change the address: ${change.text.slice(0, 300)}`);
     const clear = await callTool(opSecrets, 'aimeat_secret_host_set', { name: SECRET, host: '' });
-    assert(clear.isError && /IN_PERSON_ONLY/.test(clear.text), `an agent removed the address: ${clear.text.slice(0, 300)}`);
-    // Stored again without a host, the secret has none, and the agent may give it its first one.
+    assert(!clear.isError && clear.data.hosts.length === 0, `the agent could not remove the address: ${clear.text.slice(0, 300)}`);
+    // Stored again without a host, the secret has none, and the agent gives it its first one.
     const again = await callTool(opSecrets, 'aimeat_secret_set', { name: SECRET, value: 'sk-mcp-e2e-value-456' });
     assert(!again.isError && again.data.hosts.length === 0, `restore: ${again.text.slice(0, 300)}`);
     const set = await callTool(opSecrets, 'aimeat_secret_host_set', { name: SECRET, host: 'api2.example.test' });

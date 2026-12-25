@@ -7,6 +7,7 @@
  *   checkout, and the memory/storage a listing lives in. Self-contained; the tool list mirrors
  *   MCP_SURFACES.commerce.
  * @version-history
+ *   2026-12-25 — The daily purchase limit: an agent sets another agent's, up to its own (security review, item E2.4).
  *   2026-12-23 — A send of an invoice or a quote names the draft the owner saw (content_hash).
  *   2026-12-22 — GET /v1/commerce/feed answers in pages: `truncated` and `next` (security review portion 34).
  *   2026-12-22 — The daily purchase limit and EXCHANGE contracts: what an agent accepts itself, and what its
@@ -90,8 +91,10 @@ per currency; with no limit you buy nothing yourself: a checkout in money, and a
 contract that costs money, answer PURCHASE_LIMIT_NOT_SET. A contract your owner accepted you may use
 within the budget they set for it. With a limit, every call of yours that costs money counts. Read it before you buy: \`aimeat_memory_read { key: "commerce.agent-limits",
 owner_scope: true }\` (per agent GAII and currency, in 6-decimal micro-units) and today's spending
-under \`commerce.agent-spend\`. Only the owner changes it, signed in, on the Agents page; give them
-that link. The limit counts money only; pacing is paced by the morsel balance itself.
+under \`commerce.agent-spend\`. You never change your own: the owner does it on the Agents page, so give
+them that link. For another agent of your owner you may set a limit up to your own in that currency,
+when you hold commerce:buy and agent:permissions-add: \`PUT /v1/agents/:name/purchase-limit
+{ currency, per_day }\`, or the \`purchase_limit\` field of the operator tool that configures an agent. The limit counts money only; pacing is paced by the morsel balance itself.
 
 **Where the buyers come from (scope signals:read).** \`aimeat_visibility_report\` — people by
 channel (an AI answer, search, social, another site, direct), which AIs fetched which pages, who read

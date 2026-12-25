@@ -6,6 +6,8 @@ e2e-access-token-presets
 e2e-admin-acts-recorded
 e2e-app-domains-holder
 e2e-agent-acts-alone
+e2e-agent-acts-alone-account
+e2e-agent-acts-alone-work
 e2e-agent-capabilities
 e2e-agent-checkout-feeds
 e2e-agent-dm-new-agent
@@ -185,6 +187,7 @@ e2e-memory-hands-readers
 e2e-memory-read-back-as-owner
 e2e-node-backup-doors
 e2e-notice-permissions
+e2e-operator-anchor
 e2e-operator-app-delete-mcp
 e2e-operator-profile
 e2e-operator-service-phase2

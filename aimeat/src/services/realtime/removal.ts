@@ -17,10 +17,12 @@
  *   one of its own connections closes that connection. An erased account's name may be registered again
  *   by someone else, so the erasure takes the name off every room's removals (letBackIn).
  * @structure PeerWho · NOBODY · whoJoins() · RoomRemovals · newRemovals() · REMOVED_CLOSE · REENTRY_WAIT_MS ·
- *   mayRemoveParticipants() · isMakers() · keepOut() · isKeptOut() · letBackIn()
+ *   mayManageRoom() · isMakers() · keepOut() · isKeptOut() · letBackIn()
  * @usage
  *   if (isKeptOut(room.removals, who)) { ws.close(REMOVED_CLOSE.code, REMOVED_CLOSE.reason); return null; }
  * @version-history
+ *   2026-12-25 — mayRemoveParticipants is mayManageRoom: closing the room asks it too (security review,
+ *     item E4).
  *   2026-12-24 — Initial (security review, items 32.3 and 32.4).
  */
 import { createHash } from 'node:crypto';
@@ -71,10 +73,10 @@ export function isMakers(createdBy: string, account: string | null): boolean {
 }
 
 /**
- * May this caller remove a participant of a room? The person who made it, and every agent and app that
- * acts for that person, each with the permission that makes a room (`social:write`).
+ * May this caller remove a participant of a room, or close the room? The person who made it, and every
+ * agent and app that acts for that person, each with the permission that makes a room (`social:write`).
  */
-export function mayRemoveParticipants(createdBy: string, caller: { principal: string; has(word: string): boolean }): boolean {
+export function mayManageRoom(createdBy: string, caller: { principal: string; has(word: string): boolean }): boolean {
   return isMakers(createdBy, caller.principal) && caller.has('social:write');
 }
 

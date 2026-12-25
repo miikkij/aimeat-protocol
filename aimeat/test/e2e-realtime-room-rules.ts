@@ -16,6 +16,7 @@
  *   What a flooding, a stalled or a long-named peer meets is in test/unit/realtime-room-rules.test.ts.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-realtime-room-rules
  * @version-history
+ *   2026-12-25 -- An agent of the account closes a room its person opened, and another account's agent does not (item E4).
  *   2026-12-22 -- Initial (security review portion 32).
  */
 import { WebSocket } from 'ws';
@@ -131,12 +132,26 @@ await test('A person closes a room their own agent opened; another account canno
     assert((await room(id, alice.token)).status === 404, 'the room still stands');
 });
 
-await test('FAILURE: an agent does not close a room its person opened', async () => {
+// Assertion changed on the developer's decision of 2026-12-25 (item E4): the agent was refused 403 FORBIDDEN.
+await test('An agent closes the room its person opened, and the room another agent of that person opened', async () => {
+    const sibling = await makeAgent(BASE, alice, ['social:read', 'social:write'], `rrsi${STAMP}`);
+    for (const maker of [alice.token, sibling.token]) {
+        const id = await made(maker);
+        const r = await closeRoom(helper.token, id);
+        assert(r.status === 200, `the agent: ${r.status} ${JSON.stringify(r.body?.error)}`);
+        assert((await room(id, alice.token)).status === 404, 'the room still stands');
+    }
+});
+
+await test('FAILURE: an agent without social:write, and another person\'s agent, do not close the room', async () => {
     const id = await made(alice.token);
-    const r = await closeRoom(helper.token, id);
-    assert(r.status === 403 && r.body?.error?.code === 'FORBIDDEN', `the agent: ${r.status} ${JSON.stringify(r.body?.error)}`);
-    assert((await room(id, alice.token)).status === 200, 'the room is gone');
-    assert((await closeRoom(alice.token, id)).status === 200, 'its creator closes it');
+    const reader = await makeAgent(BASE, alice, ['social:read'], `rrre${STAMP}`);
+    const narrow = await closeRoom(reader.token, id);
+    assert(narrow.status === 403 && narrow.body?.error?.code === 'SCOPE_DENIED', `without the word: ${narrow.status} ${JSON.stringify(narrow.body?.error)}`);
+    const other = await makeAgent(BASE, bob, ['social:read', 'social:write'], `rrbo${STAMP}`);
+    const foreign = await closeRoom(other.token, id);
+    assert(foreign.status === 403 && foreign.body?.error?.code === 'FORBIDDEN', `bob's agent: ${foreign.status} ${JSON.stringify(foreign.body?.error)}`);
+    assert((await room(id, alice.token)).status === 200, 'the room is gone after the refusals');
 });
 
 // ── Who sees the peers ──────────────────────────────────────────────────────

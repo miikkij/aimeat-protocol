@@ -17,9 +17,12 @@
  *
  *   BEHIND secrets:manage, the same word the routes use, so the tool surface and the HTTP door
  *   answer alike — and out of every wildcard, so "Full access" does not carry it.
- * @structure registerSecretTools(mcp, storage, config, getAgentGaii)
- * @usage registerSecretTools(mcp, storage, config, agentGaii) — from mcp/register-all.ts
+ * @structure registerSecretTools(mcp, storage, config, getAgentGaii, caller)
+ * @usage registerSecretTools(mcp, storage, config, agentGaii, caller) — from mcp/register-all.ts
  * @version-history
+ *   2026-12-25 — aimeat_secret_host_set changes and removes an address, and
+ *     aimeat_secret_approval_withdraw takes `action` (read, allow, decline, withdraw): the same
+ *     services as the routes (security review, items E2.1 and E2.2).
  *   2026-10-21 — aimeat_secret_host_set (PATCH /v1/secrets/:name) and aimeat_secret_approval_withdraw
  *     (DELETE /v1/secrets/:name/approvals): the address without the value, and withdrawing an approval.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -37,7 +40,10 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 import { emitChange } from '../services/event-bus.js';
 import { putOwnerSecret, deleteOwnerSecret, setOwnerSecretHost } from '../services/owner/secrets.js';
-import { withdrawSecretApproval, listOwnerSecretsWithUses } from '../services/secret/approvals.js';
+import {
+    withdrawSecretApproval, listOwnerSecretsWithUses, readApprovalRequest, approveSecretUse, declineSecretUse,
+} from '../services/secret/approvals.js';
+import type { CallerContext } from '../services/caller-context.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 
 export function registerSecretTools(
@@ -45,6 +51,7 @@ export function registerSecretTools(
     storage: Storage,
     config: AimeatConfig,
     getAgentGaii: () => string,
+    caller: () => CallerContext,
 ): void {
     // The vault belongs to the HUMAN behind this session. An agent asking about "my secrets" is
     // asking about the account it acts within, exactly as aimeat_access_list does.
@@ -69,9 +76,7 @@ export function registerSecretTools(
     mcp.registerTool('aimeat_secret_host_set', { description: descriptionFor('aimeat_secret_host_set'), inputSchema: zodShapeFor('aimeat_secret_host_set'), annotations: annotationsFor('aimeat_secret_host_set') }, async ({ name, host }) => {
         const ownerGhii = vaultOf();
         // An empty string removes the address, as null does on PATCH /v1/secrets/:name.
-        // An MCP session is an agent's, never the account holder in person: it may give a secret its
-        // first address and nothing more (secaudit 2026-10, R62).
-        const r = await setOwnerSecretHost(storage, ownerGhii, name, host === '' ? null : host, getAgentGaii(), { inPerson: false });
+        const r = await setOwnerSecretHost({ storage, config }, caller(), name, host === '' ? null : host);
         if (!r.ok) {
             return { content: [{ type: 'text' as const, text: `${r.code}: ${r.message}` }], isError: true };
         }
@@ -79,8 +84,26 @@ export function registerSecretTools(
         return { content: [{ type: 'text' as const, text: JSON.stringify(r.data) }] };
     });
 
-    mcp.registerTool('aimeat_secret_approval_withdraw', { description: descriptionFor('aimeat_secret_approval_withdraw'), inputSchema: zodShapeFor('aimeat_secret_approval_withdraw'), annotations: annotationsFor('aimeat_secret_approval_withdraw') }, async ({ name, extension, installer, host }) => {
-        const withdrawn = await withdrawSecretApproval(storage, vaultOf(), name, { extension, installer, host: host.toLowerCase() });
+    mcp.registerTool('aimeat_secret_approval_withdraw', { description: descriptionFor('aimeat_secret_approval_withdraw'), inputSchema: zodShapeFor('aimeat_secret_approval_withdraw'), annotations: annotationsFor('aimeat_secret_approval_withdraw') }, async ({ name, extension, installer, host: rawHost, action }) => {
+        const host = rawHost.toLowerCase();
+        const say = (body: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(body) }] });
+        const refuse = (r: { code: string; message: string }) => ({ content: [{ type: 'text' as const, text: `${r.code}: ${r.message}` }], isError: true });
+        const deps = { storage, config };
+        const question = { extension, host, ...(installer ? { installer } : {}) };
+        if (action === 'read') {
+            const r = await readApprovalRequest(deps, caller(), name, extension, host);
+            return r.ok ? say(r.view) : refuse(r);
+        }
+        if (action === 'allow') {
+            const r = await approveSecretUse(deps, caller(), name, question);
+            return r.ok ? say({ approval: r.approval }) : refuse(r);
+        }
+        if (action === 'decline') {
+            const r = await declineSecretUse(deps, caller(), name, question);
+            return r.ok ? say({ declined: r.declined }) : refuse(r);
+        }
+        if (!installer) return refuse({ code: 'INVALID_INPUT', message: 'Name the approval to withdraw with its installer, as aimeat_secret_list shows it.' });
+        const withdrawn = await withdrawSecretApproval(storage, vaultOf(), name, { extension, installer, host });
         if (!withdrawn) {
             return { content: [{ type: 'text' as const, text: 'APPROVAL_NOT_FOUND: No approval for that extension, installer and host on this secret.' }], isError: true };
         }

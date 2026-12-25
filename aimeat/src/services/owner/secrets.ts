@@ -41,6 +41,8 @@
  *   const r = await putOwnerSecret(storage, config, ownerGhii, name, value);
  *   if (!r.ok) res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-25 — setOwnerSecretHost takes the caller: an agent of the owner holding secrets:manage changes
+ *     and removes an address as the owner does; an app still gives only a first one (security review, item E2.1).
  *   2026-12-14 — putOwnerSecret takes `onlyIfAbsent`: the secret is written only when the vault does not
  *     hold the name, in one storage step (409 VAULT_NAME_TAKEN otherwise), for a caller that may not
  *     replace a secret (secaudit 2026-12, portion 9, change-prover on secret-shares/pickup.ts).
@@ -88,6 +90,10 @@ import type { SecretApproval, SecretBinding, SecretRecord } from '../../storage/
 import { createHmac } from 'node:crypto';
 import { encrypt, decrypt, getEncryptionKey, keyRingOf } from '../encryption.js';
 import { logger } from '../../utils/logger.js';
+import { SECRETS_MANAGE_SCOPE } from '../../utils/scope-coverage.js';
+import { ownerActRefusal } from '../agent/acts-for-owner.js';
+import { recordAgentAct } from '../agent/act-feed.js';
+import type { CallerContext } from '../caller-context.js';
 import { answerNotifications } from '../notifications/answers.js';
 
 /**
@@ -296,18 +302,19 @@ async function endSecretQuestions(storage: Storage, ownerGhii: string, name: str
  * Set or change the address a secret may be sent to, without typing the value again: the Access
  * page's address field, PATCH /v1/secrets/:name, aimeat_secret_host_set. A host binds it now; null or
  * an empty string unbinds it, so its next first use binds again. The approvals stay as they are.
- * Changing or removing an address the secret already has is the account holder's in person; anyone
- * else may only give a secret with no address its first one (secaudit 2026-10, R62).
+ * The account holder changes and removes an address, and so does their agent holding secrets:manage
+ * (Jouni, 2026-12-25; until then R62 of secaudit 2026-10 left an agent only the first address). An app,
+ * an outside app and an operator service's agent may only give a secret with no address its first one.
  */
 export async function setOwnerSecretHost(
-  storage: Storage,
-  ownerGhii: string,
+  deps: { storage: Storage; config: AimeatConfig },
+  /** Whose vault it is (`ownerGhii`), and who sets the address: the principal is recorded with it. */
+  caller: CallerContext,
   name: unknown,
   rawHost: unknown,
-  by: string,
-  /** The account holder signed in: only they change or remove an address a secret already has. */
-  opts: { inPerson: boolean },
 ): Promise<{ ok: true; data: SecretSummary } | SecretRefusal> {
+  const { storage } = deps;
+  const { ownerGhii } = caller;
   if (typeof name !== 'string' || !SECRET_NAME_RE.test(name)) {
     return { ok: false, status: 400, code: 'INVALID_SECRET_NAME', message: 'A secret name is letters, digits, underscore and hyphen, 1 to 64 characters.' };
   }
@@ -323,14 +330,14 @@ export async function setOwnerSecretHost(
   const missing = { ok: false as const, status: 404, code: 'SECRET_NOT_FOUND', message: `You hold no secret called ${name}.` };
   const inPersonOnly = (what: string) => ({
     ok: false as const, status: 403, code: 'IN_PERSON_ONLY',
-    message: `Only the account holder, signed in, can ${what} a secret's address. An agent allowed to manage the secrets may `
-      + 'give a secret its first address when it has none, and nothing more. Nothing was changed. Ask the owner to change it '
+    message: `Only the account holder, signed in, or their own agent allowed to manage the secrets can ${what} a secret's address. `
+      + 'An app may give a secret its first address when it has none, and nothing more. Nothing was changed. Ask the owner to change it '
       + 'on the Access page under Secrets.',
   });
-  const binding: SecretBinding = { how: 'set', by, at: new Date().toISOString() };
-  if (!opts.inPerson) {
-    // Ruling 6 gives a secrets:manage holder the FIRST address and nothing more (secaudit 2026-10, R62):
-    // the bind is conditional on the secret having none, so a race cannot move an address either.
+  const binding: SecretBinding = { how: 'set', by: caller.principal, at: new Date().toISOString() };
+  if (await ownerActRefusal(deps, caller, [SECRETS_MANAGE_SCOPE], { what: 'Changing a secret\'s address' })) {
+    // An app holding secrets:manage gives the FIRST address and nothing more: the bind is conditional
+    // on the secret having none, so a race cannot move an address either.
     if (!host) return inPersonOnly('remove');
     const bound = await storage.bindSecretHost(ownerGhii, name, host, binding);
     if (!bound.length) return missing;
@@ -338,8 +345,13 @@ export async function setOwnerSecretHost(
     const now = await storage.getSecret(ownerGhii, name);
     return now ? { ok: true, data: toSummary(now) } : missing;
   }
+  // One write of the address and of who set it: two writers at once leave one of the two pairs, never a mix.
   const updated = await storage.setSecretHosts(ownerGhii, name, host ? [host] : [], host ? binding : null);
   if (!updated) return missing;
+  await recordAgentAct(deps, caller, {
+    act: host ? 'secret_address_set' : 'secret_address_removed', what: host ? `${name}: ${host}` : name,
+    link: '/v1/profile?tab=access', subject: name,
+  });
   return { ok: true, data: toSummary(updated) };
 }
 
@@ -483,7 +495,8 @@ export function secretHostMessage(headerName: string, secretName: string, boundT
 /** The sentence that tells the person how to allow a refused first use: one press, or the address. */
 function allowSentence(allowUrl: string | undefined): string {
   return allowUrl
-    ? `The owner can allow this with one press at ${allowUrl}, or set the secret's address on the Access page under Secrets.`
+    ? `The owner can allow this with one press at ${allowUrl}, or set the secret's address on the Access page under Secrets. `
+      + 'Another agent of theirs that holds secrets:manage can answer it too (aimeat_secret_approval_withdraw with action "allow").'
     : 'The owner can set the secret\'s address on the Access page under Secrets.';
 }
 

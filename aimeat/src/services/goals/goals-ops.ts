@@ -15,11 +15,14 @@
  *   agent answering its own question would make the question mean nothing, so that is refused.
  *
  *   A PROPOSAL. A goal made with `propose` (the person's AI proposing it) waits as `proposed`: nothing
- *   in it moves, its steps do not ask, no work is taken, until the owner in person approves it; the
- *   owner, or the AI that proposed it, declines it, which removes it.
+ *   in it moves, its steps do not ask, no work is taken, until the owner approves it, or another of
+ *   their agents than the one that proposed it (mayApprove; Jouni, 2026-12-25); the owner, or the AI
+ *   that proposed it, declines it, which removes it.
  * @structure listOp · getOp · waitingOp · createOp · patchOp · goalActionOp · attachOp · workOp · answerOp
  * @usage res.json(success(nodeId, await createOp(deps, callerOf(req, nodeId, storage), req.body)));
  * @version-history
+ *   v1.4.0 — 2026-12-25 — approve: another of the owner's agents than the proposer, with ai:use when the
+ *     goal runs on the node's model; the goal keeps who approved it (security review, item E1.6).
  *   v1.3.0 — 2026-12-12 — stop and done cancel the taken works too and end their tasks and the
  *     coordinator's wake task; a work a change ends gets its task ended, not only a line on it
  *     (goals-work.ts endTasks). Before, the task stayed live and a runtime ran it again.
@@ -36,6 +39,9 @@ import type { CallerContext } from '../caller-context.js';
 import { emitDelivery } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { UNCHANGED } from '../record-cas.js';
+import { recordAgentAct } from '../agent/act-feed.js';
+import { ownerActRefusal } from '../agent/acts-for-owner.js';
+import { AI_USE_SCOPE, goalRunsModel } from './goals-model-spend.js';
 import {
   GoalError, actsForOwner, createGoalRecord, goalAccess, listGoals, logEntry, newId, readGoal, updateGoal,
   type GoalAccess, type GoalDeps,
@@ -154,6 +160,22 @@ async function tellTasks(deps: GoalDeps, works: GoalWork[], message: string): Pr
   }
 }
 
+/**
+ * May this caller approve `goal`, a proposal? The owner in person, or another of their agents holding
+ * task:write, and ai:use too when a part of the goal runs on AIMEAT's own model: the yes opens those
+ * works on the owner's AI allowance (goals-model-spend.ts). Never the principal that proposed it: a
+ * proposal its maker approves asks nobody (Jouni, 2026-12-25).
+ */
+async function mayApprove(deps: GoalDeps, caller: CallerContext, access: GoalAccess, goal: GoalRecord): Promise<void> {
+  if (access.person) return;
+  if (goal.createdBy === access.who || goal.plannedBy === access.who) {
+    throw new GoalError(403, 'FORBIDDEN', 'You proposed this goal, so the owner or another of their agents approves it.');
+  }
+  const words = goalRunsModel(goal) ? ['task:write', AI_USE_SCOPE] : ['task:write'];
+  const refused = await ownerActRefusal(deps, caller, words, { what: 'Approving a proposed goal', code: 'FORBIDDEN' });
+  if (refused) throw new GoalError(refused.status, refused.code, refused.message);
+}
+
 /** approve, decline (a proposed goal), pause, resume, stop, done, renew, start_round, delete. */
 export async function goalActionOp(deps: GoalDeps, caller: CallerContext, id: string, action: string, body: { reason?: unknown } = {}) {
   const access = goalAccess(caller, 'write');
@@ -163,18 +185,28 @@ export async function goalActionOp(deps: GoalDeps, caller: CallerContext, id: st
   const now = new Date().toISOString();
   const who = access.person ? 'The owner' : access.agent ?? 'An agent';
   if (goal.status === 'proposed' && action !== 'approve' && action !== 'decline') {
-    throw new GoalError(409, 'CONFLICT', 'This goal is a proposal: the owner approves or declines it first.');
+    throw new GoalError(409, 'CONFLICT', 'This goal is a proposal. It is approved or declined first.');
   }
   switch (action) {
     case 'approve': {
-      // The yes is the person's own: an AI that proposed a goal does not approve it for them.
-      if (!access.person) throw new GoalError(403, 'FORBIDDEN', 'The owner approves a proposed goal, signed in themselves.');
       if (goal.status !== 'proposed') throw new GoalError(409, 'CONFLICT', `The goal is ${goal.status}, not a proposal.`);
-      const changed = await updateGoal(deps, access.ownerGhii, id, cur => cur.status !== 'proposed' ? UNCHANGED : ({
-        // approvedAt: the works in the goal are the owner's own yes (goals-model-spend.ts).
-        ...cur, status: 'active', approvedAt: now,
-        log: [...cur.log, logEntry(access.who, 'changed', `The owner approved the proposed goal${reason ? `: ${reason}` : '.'}`)],
-      }));
+      let approved = false;
+      const changed = await updateGoal(deps, access.ownerGhii, id, async cur => {
+        approved = false;
+        if (cur.status !== 'proposed') return UNCHANGED;
+        // Asked of the goal being written: a proposal changed since the read may now run on the model.
+        await mayApprove(deps, caller, access, cur);
+        approved = true;
+        return {
+          // approvedAt, and approvedBy for an agent: on whose yes the goal's model works spend
+          // (goals-model-spend.ts).
+          ...cur, status: 'active' as const, approvedAt: now, ...(access.person ? {} : { approvedBy: access.who }),
+          log: [...cur.log, logEntry(access.who, 'changed', `${who} approved the proposed goal${reason ? `: ${reason}` : '.'}`)],
+        };
+      });
+      if (approved) {
+        await recordAgentAct(deps, caller, { act: 'goal_approved', what: changed.title, subject: id, link: `/v1/home?goal=${encodeURIComponent(id)}` });
+      }
       return { goal: goalView((await advanceGoal(deps, access.ownerGhii, id)) ?? changed) };
     }
     case 'decline': {

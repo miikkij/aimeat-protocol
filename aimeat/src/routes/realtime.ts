@@ -13,6 +13,8 @@
  *   - additional room listing/lookup routes over realtimeManager
  *
  * @version-history
+ *   2026-12-25 — DELETE /v1/realtime/rooms/:roomId is open to every agent and app of the account that made
+ *     the room, with social:write, as removing a participant is (security review, item E4; Jouni, 2026-12-25).
  *   2026-12-24 — DELETE /v1/realtime/rooms/:roomId/peers/:peerId removes a participant: the account that made
  *     the room, its agents and its apps with social:write, or an operator. POST /v1/realtime/rooms takes
  *     show_accounts, and the answers about such a room carry it and each peer's account (security review,
@@ -56,7 +58,7 @@ import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { emitChange } from '../services/event-bus.js';
 import { OwnerRoomLimitError, type RealtimeManager } from '../services/realtime/manager.js';
 import { readRoomInput } from '../services/realtime/room-input.js';
-import { isKeptOut, isMakers, mayRemoveParticipants, whoJoins } from '../services/realtime/removal.js';
+import { isKeptOut, isMakers, mayManageRoom, whoJoins } from '../services/realtime/removal.js';
 import { PeerRoomsBusyError } from '../services/realtime/relay.js';
 import { maySeePeers } from '../services/realtime/upgrade-guards.js';
 import type { PeerInfo } from '../services/federation.js';
@@ -64,7 +66,7 @@ import { operatorOverride } from '../services/operator/override.js';
 import { turnEntryFor, type IceServer } from '../services/turn-credentials.js';
 import { callerOf } from '../middleware/caller.js';
 import { ipRateKey } from '../middleware/rate-limit.js';
-import { isOwnerInPerson, personOwnsPrincipal, resolveIdentity } from '../utils/gaii.js';
+import { resolveIdentity } from '../utils/gaii.js';
 import { signedInOnly } from '../config/visibility.js';
 
 export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeManager: RealtimeManager, peers?: Map<string, PeerInfo>): Router {
@@ -222,7 +224,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
     ]));
   });
 
-  // DELETE /v1/realtime/rooms/:roomId — close a room (its creator, the person whose agent opened it, or an operator)
+  // DELETE /v1/realtime/rooms/:roomId — close a room (the account that made it, its agents and its apps, or an operator)
   router.delete('/v1/realtime/rooms/:roomId', requireAuth(), async (req, res) => {
     if (!config.realtimeEnabled) {
       res.status(503).json(error(config.nodeId, 'FEATURE_DISABLED', 'Realtime is disabled on this node'));
@@ -236,20 +238,17 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
       return;
     }
 
-    // The creator closes the room with the permission that opened it, and a person in person closes a
-    // room their own agent opened: it counts against their share of rooms. The operator closing
-    // another person's room writes the operator trail.
-    const caller = resolveIdentity(req.auth!, config.nodeId);
-    const holdsRoom = room.createdBy === caller || (isOwnerInPerson(req.auth) && personOwnsPrincipal(caller, room.createdBy));
-    const mayClose = holdsRoom && callerOf(req, config.nodeId, storage).has('social:write');
-    if (!mayClose && !(await operatorOverride(storage, config, req.auth, {
+    // The rule a participant's removal asks (services/realtime/removal.ts). The operator closing another
+    // person's room writes the operator trail.
+    const caller = callerOf(req, config.nodeId, storage);
+    if (!mayManageRoom(room.createdBy, caller) && !(await operatorOverride(storage, config, req.auth, {
       ownerOf: room.createdBy, area: 'realtime-room', action: 'close', subject: roomId,
     }))) {
-      if (holdsRoom) {
+      if (isMakers(room.createdBy, caller.principal)) {
         denyScope403(req, res, ['social:write'], 'Closing a room needs the permission "social:write", as opening one does.');
         return;
       }
-      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the room creator or an operator can close this room'));
+      res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Only the account that made this room, or an operator, can close it'));
       return;
     }
 
@@ -279,7 +278,7 @@ export function realtimeRouter(config: AimeatConfig, storage: Storage, realtimeM
     if (!room.peers.has(peerId)) { nobody(); return; }
 
     const caller = callerOf(req, config.nodeId, storage);
-    if (!mayRemoveParticipants(room.createdBy, caller) && !(await operatorOverride(storage, config, req.auth, {
+    if (!mayManageRoom(room.createdBy, caller) && !(await operatorOverride(storage, config, req.auth, {
       ownerOf: room.createdBy, area: 'realtime-room', action: 'remove-participant', subject: roomId,
     }))) {
       if (isMakers(room.createdBy, caller.principal)) {

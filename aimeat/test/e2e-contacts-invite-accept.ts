@@ -19,6 +19,8 @@
  *   inviter wrote the person down first, and only once the address is proven.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=contacts-invite-accept
  * @version-history
+ *   2026-12-25 — A waiting request whose agent is gone is neither accepted nor saved, and the answer says so
+ *     (security review, item E2).
  *   2026-12-22 — The sender cancels an open invitation, on REST and over MCP (security review portion 37, C10).
  *   2026-12-14 — Initial, moved out of e2e-contacts.ts (45, 46), which is past the 800-line limit (Rule 2b,
  *     stub scan round 2 B1).
@@ -230,6 +232,20 @@ await test('MCP: J\'s agent finds the invitation on the row and cancels it, and 
     const again = await callTool(bot, 'aimeat_contact_invite', { email: unsaved });
     assert(!again.isError && await linkStatus(again) === 200, `invited again, and the new link opens: ${again.text.slice(0, 200)}`);
     assert((await json(`/v1/invitations/${new URL(again.data.accept_url).searchParams.get('token')}`)).body.data.invitation.email === unsaved, 'the new link is the address\'s');
+});
+
+await test('A request from an agent that is gone is neither accepted nor saved, and says so', async () => {
+    const agent = await makeAgent(BASE, J, ['messages:send'], `gone${STAMP}`);
+    const ask = await json('/v1/messages', { method: 'POST', headers: auth(agent.token), body: JSON.stringify({ to: A.ghii, body: 'hello from an agent' }) });
+    assert(ask.status < 300, `the agent writes: ${ask.status} ${JSON.stringify(ask.body.error)}`);
+    assert((await contactsOf(A.token, '?state=pending')).some(c => c.contact_id === agent.gaii), 'the request waits');
+    const removed = await json(`/v1/agents/${encodeURIComponent(agent.gaii.split('#')[0])}`, { method: 'DELETE', headers: auth(J.token) });
+    assert(removed.status === 200, `the agent is removed: ${removed.status} ${JSON.stringify(removed.body.error)}`);
+    const accepted = await json(`/v1/messages/requests/${encodeURIComponent(agent.gaii)}/accept`, { method: 'POST', headers: auth(A.token), body: '{}' });
+    assert(accepted.status === 404 && accepted.body.error?.code === 'CONTACT_NOT_FOUND' && /no longer exists/.test(accepted.body.error.message), `accept: ${accepted.status} ${JSON.stringify(accepted.body.error)}`);
+    const saved = await json('/v1/contacts', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ contact_id: agent.gaii }) });
+    assert(saved.status === 404 && saved.body.error?.code === 'CONTACT_NOT_FOUND', `save: ${saved.status} ${JSON.stringify(saved.body.error)}`);
+    assert(!(await contactsOf(A.token, '?state=accepted')).some(c => c.contact_id === agent.gaii), 'nobody was accepted');
 });
 
 finish();

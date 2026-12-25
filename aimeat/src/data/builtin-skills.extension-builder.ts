@@ -27,6 +27,8 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-25 — An agent holding secrets:manage changes a secret's address and answers an extension's question,
+ *     except one its own call or its own extension asked (security review, items E2.1 and E2.2).
  *   2026-12-23 — What a manifest schedule's cron, time zone and input must be (security review portion 40).
  *   2026-12-23 — The node contacts a Central only for an app (an extension's calls, a service's roles); the skill said it never connects.
  *   2026-12-21 — A named refusal's status: _CLOSED, _EXPIRED, _TAKEN and ALREADY_ answer 409, _NOT_YOURS,
@@ -440,8 +442,8 @@ Every action can have two values, and they do different jobs:
   installed, whoever calls: the call is refused with \`SECRET_HOST\`, naming the extension, its
   installer and the host, and nothing is sent. Tell your users to store the secret FOR the host
   your extension calls: "store NAME for host api.example.com" (Access page, Secrets, or
-  \`aimeat_secret_set { name, value, host }\`; \`aimeat_secret_host_set\` gives a secret with no address
-  its first one, and only the owner signed in changes or removes an address it already has).
+  \`aimeat_secret_set { name, value, host }\`; \`aimeat_secret_host_set\` sets, changes or removes the
+  address without the value, by the owner or an agent of theirs holding \`secrets:manage\`).
 - **Declare every vault secret your scripts name**, beside \`network\`, with the hosts it goes to and
   why: \`uses_secrets: [{ name: OPENWEATHER_KEY, hosts: [api.openweathermap.org], why: "read the
   weather for your saved places" }]\`. It is public with the extension (GET /v1/extensions/{name},
@@ -471,9 +473,9 @@ Every action can have two values, and they do different jobs:
 - **Every refused first use asks the owner.** The \`SECRET_HOST\` text names a page
   (/v1/secret-allow?...) where the owner, signed in, allows that extension to send that secret to
   that host with one press, and the owner gets the same question in the bell. Give that address to
-  the person. An approval does not bind the secret; it lets that extension, installed by that
-  account, reach that host, and the owner withdraws it on the Access page.
-  Never put a key in a script or a return value.
+  the person. Their agent holding \`secrets:manage\` answers too (\`aimeat_secret_approval_withdraw\`,
+  \`action\`), never a question its own call or extension caused. The owner withdraws an approval on
+  the Access page. It binds nothing. Never put a key in a script or a return value.
 - Files: a client uploads through the storage API and passes the keys; \`ctx.files\` reads and writes
   stored files by reference. Return references, not large payloads. A file \`ctx.files.write\` stores
   is private unless the script asks \`visibility: 'public'\`, or \`'owner'\`, which opens it to the

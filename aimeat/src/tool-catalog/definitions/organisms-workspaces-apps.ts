@@ -5,6 +5,8 @@
  * @description Public memory reads, organism + workspace lifecycle, wallet transactions, HTML apps, extensions, IAM design, and cortex tool definitions (incl. operator-only aimeat_admin_mint).
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-25 — aimeat_organism_invitation_respond: accepting is the agent's to do for its owner
+ *     (security review, item E2.7).
  *   2026-12-17 — aimeat_organism_invite_email: external_days marks only an account made for the invitation.
  *   2026-12-17 — aimeat_organism_invite_email: sign_in google only where the server offers Google sign-in (SIGN_IN_NOT_OFFERED).
  *   2026-12-15 — aimeat_organism_invite_email sends in one call when the owner already named the address
@@ -346,7 +348,7 @@ export const organismsWorkspacesAppsTools = [
     },
     {
         name: 'aimeat_organism_invitation_respond',
-        description: 'Accept or decline an invitation to an organism that was extended to your owner. Declining removes the invitation. Accepting makes the account an active member, and only the person decides that: an agent session is refused ACCESS_DENIED, so tell the person to accept it themselves, signed in, from their notifications or the organism\'s page.',
+        description: 'Accept or decline an invitation to an organism that was extended to your owner. Declining removes the invitation. Accepting makes your owner\'s account an active member with the role and workspaces the invitation gives; you act in their name and get nothing of your own. Accept when your owner wants to join. Their activity feed names you, and they can leave at any time.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Respond to Invitation', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

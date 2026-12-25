@@ -14,6 +14,8 @@
  *   const out = await setAgentTaskStart({ storage, config }, req.auth!.owner, resolve(req), name, req.body?.task_start);
  *   res.json(success(nodeId, { name: out.agent.name, ...taskStartView(out.agent) }));
  * @version-history
+ *   v1.6.0 — 2026-12-25 — setAgentTaskStartFloor takes the caller, and admits another of the owner's agents
+ *     holding agent:write and agent:permissions-add, for words it holds itself (security review, item E1.5).
  *   v1.5.0 — 2026-11-26 — task_start of a required operator service's agent is the operator's
  *     (requiredAgentFence, 403 OPERATOR_SERVICE_REQUIRED); the floor and app waits stay the person's.
  *   v1.4.0 — 2026-11-19 — setAgentTaskStartSettings() and `task_start_app_waits` in the view: the owner
@@ -28,7 +30,12 @@
  *     joins task_start_held_by once it holds the agent.
  *   v1.0.0 — 2026-10-02 — Initial.
  */
+import type { AimeatConfig } from '../../config.js';
 import type { AgentRecord } from '../../storage/interface.js';
+import type { CallerContext } from '../caller-context.js';
+import { PERMISSIONS_ADD_SCOPE } from '../../utils/scope-coverage.js';
+import { recordAgentAct } from './act-feed.js';
+import { siblingActRefusal, type SiblingActRefusal } from './sibling-act.js';
 import { emitChange } from '../event-bus.js';
 import { resolveAgentTarget, requiredAgentFence, type AgentWriteDeps, type AgentWriteOutcome } from './profile-write.js';
 import { agentStartDefault, floorScopesOf, acceptedFloorOf, appStartWaits, TASK_START_FLOOR } from './task-rules.js';
@@ -49,7 +56,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
  *   task_start_wildcard for an agent holding `*`: how far its usage record is, what it used, and the
  *                       narrowing the owner may apply with one press (services/scope/use.ts); the
  *                       node never applies it. Null for every other agent.
- *   task_start_floor_accepted the floor permissions the owner in person accepted for this agent and it
+ *   task_start_floor_accepted the floor permissions accepted for this agent (setAgentTaskStartFloor) and it
  *                       holds: they no longer hold its tasks (agent-task-rules.ts acceptedFloorOf).
  *   task_start_app_waits true when a task that waits for the owner in person waits also when an app
  *                       starts it (task-rules.ts appStartWaits); false lets the app start it.
@@ -180,29 +187,30 @@ export async function setAgentTaskStartSettings(
  * Set the floor permissions `identifier` may start work with (`taskStartFloor`): a list of words from
  * TASK_START_FLOOR, or `null` / `[]` for none. The list replaces the stored one.
  *
- * THE OWNER IN PERSON ONLY (`ownerInPerson`, utils/gaii.ts isOwnerInPerson): not an agent, not an
- * app, not a visitor. Lifting the floor is the same act as pressing Start on a task the floor held,
- * which only the owner in person may do (agent-task-rules.ts mayStartWaitingTask), so no MCP tool
- * and no agent may set it. A word that is not on the floor is refused rather than stored, so the
- * list never claims more than it does. A word the agent does not hold yet is stored and takes effect
- * if the agent is granted it: the owner named it.
+ * THE OWNER IN PERSON, OR ANOTHER OF THEIR AGENTS holding agent:write and agent:permissions-add, the
+ * permission that already lets it give another agent permissions (scope-add.ts; Jouni, 2026-12-25;
+ * until then the owner in person only). Never the agent itself, not an app, not a visitor. An agent
+ * names only words it holds itself, and the whole list is asked, not the words it adds: the list it
+ * read may have changed, and a word the owner took out meanwhile must not come back through an agent
+ * that lacks it. A shorter list, or none, only makes the work wait again.
+ *
+ * A word that is not on the floor is refused rather than stored, so the list never claims more than
+ * it does. A word the target does not hold yet is stored and takes effect if it is granted.
  */
 export async function setAgentTaskStartFloor(
-    deps: AgentWriteDeps,
-    callerOwner: string,
-    ownerInPerson: boolean,
+    deps: AgentWriteDeps & { config: AimeatConfig },
+    caller: CallerContext,
     identifier: string,
     raw: unknown,
-): Promise<AgentWriteOutcome> {
-    if (!ownerInPerson) {
-        return { ok: false, code: 'ACCESS_DENIED', message: 'Only the owner, signed in themselves, can let an agent start work with these permissions.' };
-    }
-    const gaii = resolveAgentTarget(deps.config, callerOwner, identifier);
+): Promise<AgentWriteOutcome | SiblingActRefusal> {
+    const gaii = resolveAgentTarget(deps.config, caller.owner, identifier);
+    const refused = await siblingActRefusal(deps, caller, gaii, ['agent:write', PERMISSIONS_ADD_SCOPE], {
+        what: 'Letting an agent start work with these permissions',
+        own: 'An agent does not decide which of its own permissions let its work start without asking.',
+    });
+    if (refused) return refused;
     const agent = await deps.storage.getAgent(gaii);
     if (!agent) return { ok: false, code: 'AGENT_NOT_FOUND', message: `Agent not found: ${identifier}` };
-    if (agent.owner !== callerOwner) {
-        return { ok: false, code: 'ACCESS_DENIED', message: 'You can only set how the tasks of your own agents start' };
-    }
     const floorWords = TASK_START_FLOOR.map(f => f.scope);
     if (raw !== null && !(Array.isArray(raw) && raw.every(w => typeof w === 'string'))) {
         return { ok: false, code: 'INVALID_INPUT', message: `task_start_floor must be a list of permissions from: ${floorWords.join(', ')}; or null for none` };
@@ -212,8 +220,16 @@ export async function setAgentTaskStartFloor(
     if (unknown.length > 0) {
         return { ok: false, code: 'INVALID_INPUT', message: `Not a permission that holds tasks: ${unknown.join(', ')}. Allowed: ${floorWords.join(', ')}` };
     }
+    const notHeld = words.filter(w => !caller.has(w));
+    if (notHeld.length > 0) {
+        return { ok: false, code: 'SCOPE_NOT_HELD',
+            message: `An agent can only name permissions it has itself, and this one does not have ${notHeld.join(', ')}. The owner can name them on the agent's page.` };
+    }
     const updated = await deps.storage.updateAgent(gaii, { taskStartFloor: words.length ? words : null });
     if (!updated) return { ok: false, code: 'AGENT_NOT_FOUND', message: `Agent not found: ${identifier}` };
+    await recordAgentAct(deps, caller, {
+        act: words.length ? 'start_words_set' : 'start_words_default', name: agent.name, what: words.join(', '), subject: gaii,
+    });
     emitChange('agents');
     return { ok: true, agent: updated };
 }

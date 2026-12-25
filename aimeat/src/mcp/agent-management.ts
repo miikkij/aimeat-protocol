@@ -17,6 +17,8 @@
  *   import { registerAgentManagementTools } from './agent-management.js';
  *   registerAgentManagementTools(mcp, storage, config, getAgentGaii, emitU, emitL, scopes, caller);
  * @version-history
+ *   2026-12-25 — aimeat_agent_description_set writes and resets another agent's directives, through
+ *     services/agent/directives-write.ts (security review, item E1.2).
  *   2026-11-26 — aimeat_agent_runtime_report passes the calling agent too (the fence of S10); the mode and
  *     run-mode tools answer a refusal as `CODE: message` (toolError), so its code reaches the caller.
  *   2026-11-26 — aimeat_agent_run_mode_set passes the calling agent, so the fence for a required operator
@@ -79,6 +81,7 @@ import { scopeIsCovered } from '../utils/scope-coverage.js';
 import { toolError } from './tool-error.js';
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
 import { setAgentTags, setAgentMode, setAgentRunMode, setAgentRuntimeSource, setAgentDescription, setAgentConsoleUrl } from '../services/agent/profile-write.js';
+import { directivesView, resetAgentDirectives, writeAgentDirectives } from '../services/agent/directives-write.js';
 import { describeBasicAgents, requestBasicAgents } from '../services/basic-agents.js';
 import { proposeAgent, proposalApprovalUrl, proposalNextStep } from '../services/agent/proposals.js';
 import { connectorListAnswer, renameConnector } from '../services/connector/registry.js';
@@ -157,9 +160,23 @@ export function registerAgentManagementTools(
             inputSchema: zodShapeFor('aimeat_agent_description_set'),
             annotations: annotationsFor('aimeat_agent_description_set'),
         },
-        async ({ target_agent_name, description }) => {
+        async ({ target_agent_name, description, directives, reset_directives }) => {
             const callerParsed = parseGAII(agentGaii);
             if (!callerParsed) return { content: [{ type: 'text' as const, text: 'Could not resolve caller identity' }], isError: true };
+            // One of the three per call, so an answer says what was done and nothing is done by halves.
+            if ([description !== undefined, directives !== undefined, reset_directives === true].filter(Boolean).length !== 1) {
+                return toolError('INVALID_INPUT', 'Give one of description, directives or reset_directives: true.');
+            }
+            if (directives !== undefined) {
+                const set = await writeAgentDirectives({ storage, config }, caller(), target_agent_name, directives);
+                if (!set.ok) return toolError(set.code, set.message);
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ gaii: set.agent.gaii, name: set.agent.name, directives: directivesView(set.record) }) }] };
+            }
+            if (reset_directives) {
+                const reset = await resetAgentDirectives({ storage, config }, caller(), target_agent_name);
+                if (!reset.ok) return toolError(reset.code, reset.message);
+                return { content: [{ type: 'text' as const, text: JSON.stringify({ gaii: reset.agent.gaii, name: reset.agent.name, deleted: reset.deleted }) }] };
+            }
             const outcome = await setAgentDescription({ storage, config }, localAccountName(agentGaii), target_agent_name, description);
             if (!outcome.ok) return { content: [{ type: 'text' as const, text: outcome.message }], isError: true };
             return { content: [{ type: 'text' as const, text: JSON.stringify({ gaii: outcome.agent.gaii, name: outcome.agent.name, description: outcome.agent.description ?? '' }) }] };

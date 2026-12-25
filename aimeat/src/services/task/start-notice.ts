@@ -71,7 +71,11 @@ export interface StartAnswer {
     starts: 'now' | 'after_your_ok' | 'draft';
     waits_because: TaskStartDecision['waitsBecause'];
     reason: string;
-    /** Who may lift the wait: anyone the owner trusts to (their AI included), or the owner in person. */
+    /**
+     * Who may lift the wait: anyone the owner trusts to (their AI included), or the owner in person.
+     * `owner_in_person` is also the answer when an agent holding the permissions the task is held for
+     * could start it (start-op.ts holdRefusal): it names whom the person is told to expect.
+     */
     who_can_start: 'owner_or_their_ai' | 'owner_in_person' | null;
 }
 

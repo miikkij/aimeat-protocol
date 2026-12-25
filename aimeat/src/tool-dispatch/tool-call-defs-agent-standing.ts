@@ -12,6 +12,9 @@
  * @structure agentStandingCliTools[] — the handler table, spread by tool-call-defs-agent.ts
  * @usage import { agentStandingCliTools } from './tool-call-defs-agent-standing.js';
  * @version-history
+ *   2026-12-25 — aimeat_task_start and aimeat_agent_task_start_set move here from tool-call-defs-agent.ts
+ *     (max-file-lines): the first takes action and message, the second task_start_floor (security review,
+ *     items E1.4 and E1.5).
  *   2026-12-24 — aimeat_agent_start sends reach to POST /v1/agent-stop/start, and aimeat_agent_stop sends
  *     drill_minutes (security review, item 50.5c; Jouni, 2026-12-24).
  *   2026-12-14 — aimeat_agent_stop refuses target_agent_name and reach together, as the node MCP tool
@@ -22,9 +25,61 @@
  *     aimeat_agent_workplace_set → PUT or DELETE /v1/agents/:name/workplace.
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
-import { requiredString, optionalString, optionalBoolean, optionalNumber } from './tool-call-helpers.js';
+import { requiredString, optionalString, optionalArray, optionalBoolean, optionalNumber } from './tool-call-helpers.js';
+
+/** A refusal of the dispatch itself, for two parameters that contradict each other. */
+const badInput = (message: string) => Promise.resolve({ ok: false as const, error: { code: 'INVALID_INPUT', message } });
 
 export const agentStandingCliTools: ConnectCliToolDefinition[] = [
+    {
+        name: 'aimeat_task_start',
+        description: "Start a task that waits for the owner's OK, on the owner's word. Never your own task; a task held because its agent can spend, send or delete as the owner is refused, and only the owner can start it. action \"release\" lets the agent see a draft, \"pause\" pauses a running task, \"request_changes\" with message sends its plan back; these, and starting a paused or stalled task, need agent:write beside task:write.",
+        input: {
+            task_id: { type: 'string', required: true, description: 'The task.' },
+            action: { type: 'string', enum: ['start', 'release', 'pause', 'request_changes'], description: 'What to do with it. Default: start.' },
+            message: { type: 'string', description: 'With request_changes: what to change.' },
+        },
+        // The routes read the task by id; the name segment is the caller's own and decides nothing.
+        handler: ({ client, agentPath }, input) => {
+            const id = encodeURIComponent(requiredString(input, 'task_id'));
+            const action = optionalString(input, 'action') ?? 'start';
+            if (input.message !== undefined && action !== 'request_changes') return badInput('message goes with action "request_changes".');
+            switch (action) {
+                case 'start': return client.post(`/v1/agents/${agentPath}/tasks/${id}/start`, {});
+                case 'release': return client.post(`/v1/agents/${agentPath}/tasks/${id}/queue`, {});
+                case 'pause': return client.post(`/v1/agents/${agentPath}/tasks/${id}/pause`, {});
+                case 'request_changes': return client.post(`/v1/agents/${agentPath}/tasks/${id}/request-changes`, { message: input.message });
+                default: return badInput('action is start, release, pause or request_changes.');
+            }
+        },
+    },
+    {
+        name: 'aimeat_agent_task_start_set',
+        description: "Set whether one of the owner's agents starts its tasks on its own ('automatic') or waits for the owner's OK on each ('confirm'); null leaves it to the agent's mode. On its own, task_start_floor names the permissions that no longer hold its tasks (needs agent:permissions-add, and only permissions you hold). Never for yourself.",
+        input: {
+            target_agent_name: { type: 'string', required: true, description: 'The agent this is about.' },
+            task_start: { type: 'string', enum: ['automatic', 'confirm'], description: "'automatic', 'confirm', or null; leave it out to change only task_start_app_waits." },
+            task_start_app_waits: { type: 'boolean', description: 'true: a task that waits for the owner waits also when an app starts it; false or null: the app may start it.' },
+            task_start_floor: { type: 'array', description: 'On its own: the whole list of permissions that no longer hold its tasks; null or [] = every one holds them again.' },
+        },
+        // null is a VALUE here: read explicitly, the route decides the vocabulary. A field left out is
+        // not sent, so the route tells "leave it" from "clear it".
+        handler: ({ client }, input) => {
+            const name = encodeURIComponent(requiredString(input, 'target_agent_name'));
+            if (input.task_start_floor !== undefined) {
+                if (input.task_start !== undefined || input.task_start_app_waits !== undefined) return badInput('Send task_start_floor on its own.');
+                return client.patch(`/v1/agents/${name}/task-start-floor`, {
+                    task_start_floor: input.task_start_floor === null ? null : optionalArray(input, 'task_start_floor') ?? null,
+                });
+            }
+            return client.patch(`/v1/agents/${name}/task-start`, {
+                ...(input.task_start === undefined ? {}
+                    : { task_start: input.task_start === null ? null : requiredString(input, 'task_start') }),
+                ...(input.task_start_app_waits === undefined ? {}
+                    : { task_start_app_waits: input.task_start_app_waits === null ? null : optionalBoolean(input, 'task_start_app_waits') ?? null }),
+            });
+        },
+    },
     {
         name: 'aimeat_agent_stop',
         description: "Stop one of the owner's agents (target_agent_name), or with reach more than one: \"own\" every agent of the account except you, \"place\" the agents' work in one shared place (organism_id; leads only), \"node\" every agent on this server (operators only, while agents.operator_stop_all is on). A stopped agent starts no new work, the work it is doing finishes, scheduled runs are skipped, and what it is given waits. dry_run true lists what would stop and stops nothing. drill_minutes is a test stop for that many minutes, after which the server starts the agents again. aimeat_agent_start with the same reach starts them again. Never for yourself.",

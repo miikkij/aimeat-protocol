@@ -26,6 +26,8 @@
  *   resolveContactEmail; resolveOwnerByVerifiedEmail; promoteContactsForVerifiedEmail.
  * @usage const { contacts } = await listContactsMerged(storage, config, ownerGhii, { q });
  * @version-history
+ *   2026-12-25 — An identity whose account is gone is not saved, a contact the book already has included
+ *     (security review, item E2).
  *   2026-12-25 — A contact is accepted only while both accounts stand; one erased meanwhile answers
  *     CONTACT_NOT_FOUND (security review, item 51.4b).
  *   2026-12-24 — An identity is saved, and a removed contact keeps its messaging state, for the account
@@ -522,16 +524,14 @@ async function addIdentityContact(
       ? `"${contactId}" is an email address — save them as a person with a name and an email instead`
       : `"${contactId}" is not an AIMEAT identity (expected owner@node, agent#owner@node, or eco:app#owner@node)`);
   }
-  // Validate the target exists when it is a LOCAL identity of any kind. Rows the gate already
-  // knows may always be saved: whoever it is, they have already reached this owner.
-  if (!existing) {
-    const exists = await localIdentityExists(storage, config, contactId);
-    if (exists === false) {
-      const kind = identityKind(contactId);
-      const what = kind === 'gaii' ? 'agent' : kind === 'geai' ? 'app' : 'owner';
-      throw new ContactsError(404, kind === 'ghii' ? 'OWNER_NOT_FOUND' : 'CONTACT_NOT_FOUND',
-        `No ${what} "${contactId}" on this server — check the id, or add them as a person with a name and an email`);
-    }
+  // The target exists when it is a LOCAL identity of any kind, one the gate already knows too: a saved
+  // name whose account was erased would let the next holder of the name through.
+  if (await localIdentityExists(storage, config, contactId) === false) {
+    const kind = identityKind(contactId);
+    const what = kind === 'gaii' ? 'agent' : kind === 'geai' ? 'app' : 'owner';
+    throw new ContactsError(404, kind === 'ghii' ? 'OWNER_NOT_FOUND' : 'CONTACT_NOT_FOUND', existing
+      ? `"${contactId}" no longer exists on this server, so it was not saved`
+      : `No ${what} "${contactId}" on this server — check the id, or add them as a person with a name and an email`);
   }
   const settled = await storage.settleContactState(ownerGhii, contactId, 'accepted', undefined, 'saved',
     account === null ? holdOn<'accepted' | 'pending'>([ownerGhii], async () => null)

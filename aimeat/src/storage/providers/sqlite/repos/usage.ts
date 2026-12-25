@@ -18,6 +18,7 @@
  *   - getUsageCursor / setUsageCursor / advanceUsageRollup
  *   - queryUsageRollup / clearUsageRollupRange
  * @version-history
+ *   2026-12-25 — queryUsageRollup answers the newest rows when there are more than its limit (security review, item E7).
  *   2026-12-24 — queryUsageRollup takes UsageRollupFilter.appIds.
  *   2026-12-23 — listFederationMoneyCalls: the calls between two servers metered in money, hot or archived, by (ts, id)
  *     pages, for the settlement's money statement (security review portion 47, F-996a1caa48).
@@ -56,7 +57,7 @@ import type {
   UsageActorKind,
   UsageOutcome,
 } from '../../../interface.js';
-import { USAGE_FOLDED_VISITOR, APP_VISIT_ROLLUP_CUTS, APP_USE_CUT } from '../../../types/usage.js';
+import { USAGE_FOLDED_VISITOR, APP_VISIT_ROLLUP_CUTS, APP_USE_CUT, USAGE_ROLLUP_READ_MAX } from '../../../types/usage.js';
 
 type Row = Record<string, unknown>;
 
@@ -614,11 +615,11 @@ export function queryUsageRollup(db: Database.Database, filter: UsageRollupFilte
   if (filter.appIds) { clauses.push('appId IN (SELECT value FROM json_each(?))'); params.push(JSON.stringify(filter.appIds)); }
   if (filter.actorGaii) { clauses.push('actorGaii = ?'); params.push(filter.actorGaii); }
   if (filter.counterpartyGhii) { clauses.push('counterpartyGhii = ?'); params.push(filter.counterpartyGhii); }
-  const limit = Math.min(Math.max(filter.limit ?? 5000, 1), 50_000);
+  const limit = Math.min(Math.max(filter.limit ?? USAGE_ROLLUP_READ_MAX, 1), USAGE_ROLLUP_READ_MAX);
   const rows = db.prepare(
-    `SELECT * FROM usage_rollup WHERE ${clauses.join(' AND ')} ORDER BY bucket ASC LIMIT ?`
+    `SELECT * FROM usage_rollup WHERE ${clauses.join(' AND ')} ORDER BY bucket DESC LIMIT ?`
   ).all(...params, limit) as Row[];
-  return rows.map(toRollup);
+  return rows.reverse().map(toRollup);
 }
 
 export function clearUsageRollupRange(

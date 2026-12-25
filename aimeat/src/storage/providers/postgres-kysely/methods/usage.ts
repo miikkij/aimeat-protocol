@@ -18,6 +18,7 @@
  *   - usageMethods.queryUsageRollup / clearUsageRollupRange
  * @usage Object.assign(PostgresKyselyStorage.prototype, usageMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — queryUsageRollup answers the newest rows when there are more than its limit (security review, item E7).
  *   2026-12-24 — queryUsageRollup takes UsageRollupFilter.appIds.
  *   2026-12-23 — listFederationMoneyCalls: the calls between two servers metered in money, hot or archived, by (ts, id)
  *     pages, for the settlement's money statement (security review portion 47, F-996a1caa48).
@@ -55,7 +56,7 @@ import type {
   UsageActorKind,
   UsageOutcome,
 } from '../../../interface.js';
-import { USAGE_FOLDED_VISITOR, APP_VISIT_ROLLUP_CUTS, APP_USE_CUT } from '../../../types/usage.js';
+import { USAGE_FOLDED_VISITOR, APP_VISIT_ROLLUP_CUTS, APP_USE_CUT, USAGE_ROLLUP_READ_MAX } from '../../../types/usage.js';
 import type { DB } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 
@@ -605,9 +606,9 @@ export const usageMethods = {
     if (filter.appIds) { const ids = filter.appIds; q = q.where(sql<boolean>`"appId" = ANY(${ids}::text[])`); }
     if (filter.actorGaii) q = q.where('actorGaii', '=', filter.actorGaii);
     if (filter.counterpartyGhii) q = q.where('counterpartyGhii', '=', filter.counterpartyGhii);
-    const limit = Math.min(Math.max(filter.limit ?? 5000, 1), 50_000);
-    const rows = await q.orderBy('bucket', 'asc').limit(limit).execute();
-    return rows.map(r => toRollup(r as unknown as Record<string, unknown>));
+    const limit = Math.min(Math.max(filter.limit ?? USAGE_ROLLUP_READ_MAX, 1), USAGE_ROLLUP_READ_MAX);
+    const rows = await q.orderBy('bucket', 'desc').limit(limit).execute();
+    return rows.reverse().map(r => toRollup(r as unknown as Record<string, unknown>));
   },
 
   async clearUsageRollupRange(

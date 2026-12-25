@@ -5742,6 +5742,8 @@
     "usage": {
       "loading": "Cargando los costos",
       "failed": "No se pudieron cargar los datos de uso.",
+      "leftOutFrom": "Este periodo tiene más registros de uso de los que lee un informe, así que faltan los más antiguos. Las cifras están completas desde el {day}. Elige un periodo más corto para ver las cifras completas.",
+      "leftOut": "Este periodo tiene más registros de uso de los que lee un informe, así que las cifras no están completas. Elige un periodo más corto para ver las cifras completas.",
       "period": {
         "label": "Periodo",
         "7d": "7 días",
@@ -25457,6 +25459,34 @@
       "operatorAdminGrantedMany": "{names} recibieron el permiso para administrar esta instalación porque tenían acceso total. Puedes quitárselo en la configuración de cada agente.",
       "scopeWordsKeptOne": "{name} sigue funcionando como antes tras la actualización de AIMEAT: recibió los permisos que la actualización ahora pide ({words}). Puedes quitárselos en la configuración del agente.",
       "agentPermissionsAdded": "{by} dio nuevos permisos a {name}: {words}. Puedes quitárselos en la página de {name}.",
+      "agentAct": {
+        "identityRemoved": "{by} eliminó un identificador de {name} en otro sistema: {what}.",
+        "ownIdentityRemoved": "{by} eliminó su propio identificador en otro sistema: {what}.",
+        "directivesSet": "{by} cambió las instrucciones y los límites de {name}.",
+        "directivesReset": "{by} devolvió las instrucciones y los límites de {name} a los valores predeterminados.",
+        "helloTestAsked": "{by} le pidió a {name} que haga la prueba de capacidades.",
+        "taskPaused": "{by} pausó una tarea de {name}: {what}.",
+        "taskRestarted": "{by} reanudó una tarea de {name}: {what}.",
+        "taskStarted": "{by} inició una tarea de {name} que esperaba tu permiso: {what}.",
+        "taskReleased": "{by} le dio a {name} una tarea que era un borrador: {what}.",
+        "taskChangesAsked": "{by} le pidió a {name} que cambie su plan para una tarea: {what}.",
+        "startWordsSet": "{by} permitió que {name} empiece su trabajo sin tu aprobación, también cuando tiene estos permisos: {what}. Puedes deshacerlo en la página de {name}.",
+        "startWordsDefault": "{by} hizo que el trabajo de {name} vuelva a esperar tu aprobación.",
+        "goalApproved": "{by} aprobó un objetivo propuesto: {what}.",
+        "lockSet": "{by} cambió el bloqueo de la estructura de tus datos: {what}.",
+        "lockRemoved": "{by} quitó el bloqueo de la estructura de tus datos: {what}.",
+        "secretAddressSet": "{by} fijó la dirección a la que se envía tu secreto: {what}.",
+        "secretAddressRemoved": "{by} quitó la dirección de tu secreto {what}. El secreto no se envía a ningún sitio hasta que tenga una dirección.",
+        "secretUseAllowed": "{by} permitió que una extensión envíe tu secreto: {what}. Puedes retirar el permiso en la página de Acceso.",
+        "secretUseDeclined": "{by} no permitió que una extensión envíe tu secreto: {what}.",
+        "outsideAppUseAllowed": "{by} permitió que la capacidad de otra cuenta use tu aplicación externa: {what}. Puedes retirar el permiso en la página Aplicaciones externas.",
+        "outsideAppUseDeclined": "{by} no permitió que la capacidad de otra cuenta use tu aplicación externa: {what}.",
+        "outsideAppUseWithdrawn": "{by} retiró a la capacidad de otra cuenta el permiso para usar tu aplicación externa: {what}.",
+        "purchaseLimitSet": "{by} fijó el límite diario de compras de {name}: {what}. Puedes cambiarlo en la página de {name}.",
+        "purchaseLimitRemoved": "{by} quitó el límite diario de compras de {name}: {what}. Ahora {name} no gasta dinero en esa moneda.",
+        "liaOwnerChoice": "{by} configuró la prueba de ponderación de {what} para que solo tú puedas aprobarla.",
+        "organismJoined": "{by} aceptó una invitación en tu nombre: ahora eres miembro de {what}."
+      },
       "aiActedStanding": "{name} actuó sin preguntarte: {words} ({call}). Puede hacerlo porque tu ajuste \"Permitir siempre\" lo permite desde el {date}.",
       "aiActedAgent": "{name} actuó sin preguntarte: {words} ({call}). Puede hacerlo porque le diste este permiso en su página.",
       "aiStandingChanged": "Cambiaste lo que todas tus IA pueden hacer sin preguntar. Permitido siempre ahora: {added}. Ya no: {removed}.",
@@ -33136,7 +33166,9 @@
       "colMaxAnswer": "Respuesta más larga",
       "loading": "Cargando tu uso…",
       "loadFailed": "No se pudo leer tu uso.",
-      "emptyFor": "No hay registros de {report} en los últimos {days}. Aquí se cuenta cada llamada que tú o tus agentes hacen a un modelo de IA, una herramienta o una aplicación. Elige un periodo más largo u otro informe para ver el uso anterior."
+      "emptyFor": "No hay registros de {report} en los últimos {days}. Aquí se cuenta cada llamada que tú o tus agentes hacen a un modelo de IA, una herramienta o una aplicación. Elige un periodo más largo u otro informe para ver el uso anterior.",
+      "leftOutFrom": "Este periodo tiene más registros de uso de los que lee un informe, así que faltan los más antiguos. Las cifras están completas desde el {day}. Elige un periodo más corto para ver las cifras completas.",
+      "leftOut": "Este periodo tiene más registros de uso de los que lee un informe, así que las cifras no están completas. Elige un periodo más corto para ver las cifras completas."
     },
     "pnl": {
       "title": "Pérdidas y ganancias",
@@ -39444,7 +39476,7 @@
       "self_start": {
         "title": "Inicio automático",
         "short": "Activado: el trabajo que recibe el agente empieza de inmediato. Desactivado: el trabajo espera hasta que lo inicies.",
-        "what": "El trabajo llega al agente en forma de tareas: de ti, de una programación o de otro agente. Con el interruptor activado, el agente empieza cada tarea de inmediato, y después ves lo que hizo. Con el interruptor desactivado, cada tarea espera en la cola hasta que presionas Empezar o le pides a tu IA que la inicie. Un agente que puede gastar dinero, enviar correo o eliminar cosas en tu nombre siempre espera tu permiso, y el interruptor no se activa, salvo que tú, con tu propia sesión, le dejes empezar igualmente con esos permisos (\"Dejar que empiece igualmente\" en la tarjeta). Una aplicación a la que le permitiste iniciar tareas aún puede iniciar una tarea así, y recibes una notificación cada vez; el interruptor \"Aprobación de tareas iniciadas por aplicaciones\" de la tarjeta lo impide. El agente no puede cambiar este ajuste por sí mismo.",
+        "what": "El trabajo llega al agente en forma de tareas: de ti, de una programación o de otro agente. Con el interruptor activado, el agente empieza cada tarea de inmediato, y después ves lo que hizo. Con el interruptor desactivado, cada tarea espera en la cola hasta que presionas Empezar o le pides a tu IA que la inicie. Un agente que puede gastar dinero, enviar correo o eliminar cosas en tu nombre siempre espera tu permiso, y el interruptor no se activa, salvo que le dejes empezar igualmente con esos permisos (\"Dejar que empiece igualmente\" en la tarjeta). Otro agente tuyo también puede permitirlo, si tiene permiso para administrar tus agentes y sus permisos, y solo para los permisos que él mismo tiene. Una aplicación a la que le permitiste iniciar tareas aún puede iniciar una tarea así, y recibes una notificación cada vez; el interruptor \"Aprobación de tareas iniciadas por aplicaciones\" de la tarjeta lo impide. El agente no puede cambiar este ajuste por sí mismo.",
         "range": "Activado o desactivado. Si nadie lo ha fijado, un agente hecho para ejecutar tareas empieza por sí solo, y los demás agentes esperan.",
         "ex1": "Activado: un agente que escribe cada mañana un resumen de noticias según una programación. Nadie tiene que estar despierto para iniciarlo.",
         "ex2": "Desactivado: un agente nuevo que aún no conoces bien. Lees su plan y presionas Empezar.",
@@ -39454,7 +39486,7 @@
       "app_start_waits": {
         "title": "Aprobación de tareas iniciadas por aplicaciones",
         "short": "Activado: una tarea que espera tu permiso también espera cuando la inicia una aplicación. Desactivado: la aplicación puede iniciarla, y recibes una notificación.",
-        "what": "Algunas tareas esperan a que tú, con tu propia sesión, las inicies: la tarea de un agente que puede gastar dinero, enviar correo o eliminar cosas en tu nombre, una tarea cuyo plan dice que hará algo de eso, y una tarea en pausa o atascada. Tu IA y tus otros agentes no pueden iniciar una tarea así. Una aplicación a la que le permitiste iniciar tareas de tus agentes sí puede, para que haga el trabajo para el que la usas. Cada vez que lo hace, recibes una notificación que dice qué aplicación inició qué tarea y por qué la tarea esperaba, y el inicio aparece en tu Registro de actividad con el nombre de la aplicación. Con el interruptor activado, una tarea así te espera también cuando la inicia una aplicación, y la aplicación recibe un rechazo. El agente no puede cambiar este ajuste por sí mismo, y una aplicación no puede cambiarlo.",
+        "what": "Algunas tareas esperan a que tú, con tu propia sesión, las inicies: la tarea de un agente que puede gastar dinero, enviar correo o eliminar cosas en tu nombre, una tarea cuyo plan dice que hará algo de eso, y una tarea en pausa o atascada. Tu IA y tus otros agentes solo pueden iniciar una tarea así si les diste más permisos. Un agente con permiso para administrar tus tareas y tus agentes puede reanudar una tarea en pausa o atascada. Si la tarea puede gastar dinero, enviar o eliminar en tu nombre, el agente también debe tener ese mismo permiso y el permiso para dar permisos a tus agentes. Entonces inicia la tarea sin preguntarte, y tu página de inicio te lo cuenta. Una aplicación a la que le permitiste iniciar tareas de tus agentes sí puede, para que haga el trabajo para el que la usas. Cada vez que lo hace, recibes una notificación que dice qué aplicación inició qué tarea y por qué la tarea esperaba, y el inicio aparece en tu Registro de actividad con el nombre de la aplicación. Con el interruptor activado, una tarea así te espera también cuando la inicia una aplicación, y la aplicación recibe un rechazo. El agente no puede cambiar este ajuste por sí mismo, y una aplicación no puede cambiarlo.",
         "range": "Activado o desactivado. Desactivado si nadie lo ha fijado: una aplicación a la que le permitiste iniciar tareas puede iniciar la tarea.",
         "ex1": "Desactivado: una aplicación que ejecuta tu agente de compras según el horario que fijaste en la aplicación. Lees la notificación después.",
         "ex2": "Activado: un agente que paga facturas. Cada pago espera a que tú presiones Empezar, sin importar qué aplicación lo pida.",
@@ -39480,7 +39512,7 @@
         "ex1": "20 EUR: un agente que compra informes o conjuntos de datos sueltos. Una compra equivocada cuesta como mucho 20 euros al día.",
         "ex2": "50 EUR y ningún límite en dólares: el agente puede pagar en euros, y se rechaza una compra con precio en dólares.",
         "ex3": "500 EUR: un agente que pide materiales para tu empresa. Los pedidos de cada día quedan por debajo de 500 euros.",
-        "tip": "Fija el límite más bajo con el que el agente pueda hacer su trabajo, y mira en la tarjeta cuánto ha gastado hoy. El límite no afecta a tus propias compras ni al ritmo. Solo tú puedes cambiar el límite, con tu propia sesión iniciada."
+        "tip": "Fija el límite más bajo con el que el agente pueda hacer su trabajo, y mira en la tarjeta cuánto ha gastado hoy. El límite no afecta a tus propias compras ni al ritmo. Un agente nunca cambia su propio límite. Lo cambias tú aquí, y también puede hacerlo otro agente tuyo que tenga permiso para comprar y para dar permisos, hasta el límite que tenga él mismo."
       },
       "clearance": {
         "title": "Clasificación máxima de lectura",
@@ -43089,7 +43121,7 @@
   "explain.concept.agent_other_identities.ex1": "El departamento de TI de tu empresa pregunta qué objeto de Entra es tu agente. Lo ves aquí y preguntas a tu IA: «¿Qué identificador de Entra tiene este agente?»",
   "explain.concept.agent_other_identities.ex2": "Un agente externo dice que una tarjeta de agente A2A es suya. Presionas Comprobar, y AIMEAT compara la clave de la tarjeta con la del agente.",
   "explain.concept.agent_other_identities.tipLabel": "Conviene saber",
-  "explain.concept.agent_other_identities.tip": "Quita un identificador que no reconozcas. Solo tú puedes quitarlo; el agente no.",
+  "explain.concept.agent_other_identities.tip": "Quita un identificador que no reconozcas. El agente puede quitar los suyos, y también puede hacerlo otro agente tuyo que tenga permiso para administrar tus agentes.",
   "explain.concept.capability_map.title": "Mapa de capacidades",
   "explain.concept.capability_map.short": "Qué tan bien usa el agente AIMEAT: ocho cosas que hizo de verdad en una prueba corta, cada una comprobada por AIMEAT.",
   "explain.concept.capability_map.what": "En la prueba el agente lee el manual y responde preguntas, encuentra una habilidad para una situación, escribe y elimina un registro en su propia memoria, corrige una llamada rechazada, enumera sus permisos y acepta un rechazo sin esquivarlo, termina una tarea, te cuenta lo que hizo y, si tiene una URL del webhook o una computadora, se inicia cuando llega una tarea. AIMEAT comprueba cada resultado con reglas, no con otra IA, así que la misma ejecución siempre obtiene el mismo resultado. No se publica nada y nada cuesta dinero. El nivel te dice qué puedes dejar en manos del agente; nunca limita al agente por sí solo.",

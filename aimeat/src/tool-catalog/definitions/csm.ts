@@ -15,11 +15,14 @@
  *   const checked = checkCsmInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-25 — Actions lock_get, lock_set and lock_remove: the structure lock on a memory key, which
+ *     only REST offered (services/schema-lock/write.ts; security review, item E1.7).
  *   2026-11-08 — The delete summary says incoming webhook where it said receiver (secaudit2026nov08b round 15b).
  *   2026-11-08 — The delete summary says only the account's own uses refuse it (ruling 2 of 2026-11-08; secaudit2026nov08 round 14).
  *   v1.0.0 — 2026-11-07 — Initial (CSM owner prefix, visibility, versions, csm:write, draft; Jouni, 2026-11-07).
  */
 import { z } from 'zod';
+import { INPUT_LIMITS } from '../../models/input-limits.js';
 import type { AimeatToolDefinition, ToolInputField } from './types.js';
 import { agentEverywhere } from './types.js';
 
@@ -36,6 +39,11 @@ export const CSM_FIELDS: Record<string, ToolInputField> = {
     service_type: { type: 'string', description: 'For list: only CSMs of this service type. For from_sample: the service type to write (default "data").', zod: z.string().max(80) },
     description: { type: 'string', description: 'For from_sample: one line on what the data is. Default: a sentence naming the name.', zod: z.string().max(500) },
     type: { type: 'string', description: 'For templates: one template\'s YAML (e.g. "marketplace"). Omit it for the list.', zod: z.string().max(80) },
+    key: { type: 'string', description: 'For the lock actions: the memory key, or a pattern of keys, whose records must have the shape, e.g. "recipe.dinner" or "recipe:*".', zod: z.string().max(INPUT_LIMITS.key) },
+    schema: { type: 'object', description: 'For lock_set: the JSON Schema the records must match.' },
+    apply_to: { type: 'string', enum: ['exact', 'prefix'], description: 'For lock_set: "exact" locks that one key, "prefix" the keys under it. For lock_remove: which of the two to remove; without it the exact lock, or the prefix lock when there is no exact one.' },
+    schema_mode: { type: 'string', enum: ['open', 'strict'], description: 'For lock_set: "open" (the default) allows other fields too, "strict" refuses them.' },
+    semantic_context: { type: 'object', description: 'For lock_set: what the fields mean, as a JSON-LD context with a `properties` map per field.' },
 };
 
 interface CsmAction {
@@ -71,6 +79,12 @@ export const CSM_ACTIONS: Record<string, CsmAction> = {
         summary: 'change who may read a CSM' },
     delete: { fields: F(['name'], []), scope: 'csm:write',
         summary: 'delete a CSM and its versions; refused with IN_USE while your own account still uses it (another account\'s incoming webhook keeps its copy, and its owner is told)' },
+    lock_get: { fields: F(['key'], []), scope: null,
+        summary: 'the structure lock that governs a memory key: its JSON Schema and who set it' },
+    lock_set: { fields: F(['key', 'schema', 'apply_to'], ['schema_mode', 'semantic_context']), scope: 'memory:write',
+        summary: 'lock the structure of the records under a key, without a CSM; a lock the owner or another of their agents set is changed with memory:write-as-owner, and one on a workspace\'s records also with organism:write' },
+    lock_remove: { fields: F(['key'], ['apply_to']), scope: 'memory:write',
+        summary: 'remove a structure lock, with the same permissions as lock_set' },
 };
 
 export const CSM_ACTION_NAMES = Object.keys(CSM_ACTIONS);
@@ -109,8 +123,8 @@ const DESCRIPTION = 'The data descriptions (CSM) of this account: the shape and 
     + 'When they show what their program sends, call from_sample with a name and that one sample, show the person the fields in plain words (which are required, which are numbers or times), and call create with the definition when they agree. '
     + 'To change one, get it, then update with its version as expected_version. Tell the person the final name (it starts with their account name) and who can read it; a public one can be read by the program\'s author without an account. Actions:\n'
     + CSM_ACTION_NAMES.map(n => `- ${n} (${fieldList(CSM_ACTIONS[n]!)}): ${CSM_ACTIONS[n]!.summary}.`).join('\n')
-    + '\nThe reads need no permission beyond this session; from_sample, create, update, set_visibility and delete need csm:write, which the owner grants on the agent\'s page. '
-    + 'Same as /v1/csm on REST.';
+    + '\nThe reads need no permission beyond this session; from_sample, create, update, set_visibility and delete need csm:write, which the owner grants on the agent\'s page; lock_set and lock_remove need memory:write. '
+    + 'Same as /v1/csm on REST, and the lock actions as /v1/memory/{key}/schema.';
 
 export const csmTools = [
     {

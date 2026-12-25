@@ -8,6 +8,7 @@
  * @structure AGENT_GOALS_MD
  * @usage import { AGENT_GOALS_MD } from './agent-goals.js';
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Who may approve a proposed goal (security review, item E1.6).
  *   v1.0.0 — 2026-12-24 — Moved from handbooks/agent.ts.
  */
 
@@ -15,7 +16,8 @@ export const AGENT_GOALS_MD = `**Goals — what the owner wants done, done by th
 \`aimeat_goal_set\` · \`aimeat_goal_work\` · \`aimeat_goal_answer\`. When the person asks for an outcome
 ("find out our competitors and write a comparison"), plan it and give it as a goal: \`aimeat_goal_set\`
 action \`propose\`, which waits on the person's home for their one-press yes (\`create\` only when they
-said yes in this conversation). Plan with what they have (\`aimeat_agents_list\`): a work to an agent that
+said yes in this conversation). \`approve\` starts a goal ANOTHER of the owner's agents proposed, never your
+own. Plan with what they have (\`aimeat_agents_list\`): a work to an agent that
 fits, open work for a skill, or, when no agent or computer fits, \`runner: "model"\`: the node's own model
 does it with the person's key inside the goal's spending limit (writing, summaries, research from what
 the model knows; no tools). Tell them which agent they lack, and why. For a capable agent give the whole

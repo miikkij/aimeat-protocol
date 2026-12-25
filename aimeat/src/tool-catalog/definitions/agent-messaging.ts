@@ -5,6 +5,8 @@
  * @description Handbook/onboarding, agent self-management (capabilities, activity, telemetry, tags, mode), owner-agent messaging, and federated direct-message (DM) tool definitions, plus aimeat_agents_list.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-25 — aimeat_agent_identities takes "remove", and aimeat_agent_description_set writes another
+ *     agent's directives (security review, items E1.1 and E1.2).
  *   2026-12-24 — aimeat_message_send's linked_task_id says what it does for a question about a task.
  *   2026-12-22 — aimeat_contact_invite_cancel, and aimeat_contact_invite names it (security review
  *     portion 37, C10; Jouni, 2026-12-22).
@@ -118,6 +120,7 @@ import { CONVERSATION_ID, InboxRuleInputSchema } from '../../models/inbox-organi
 import { LinkSchema } from '../input-schemas.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { AgentIdentityListSchema } from '../../models/agent-identity-schemas.js';
+import { AgentDirectivesInputSchema } from '../../models/agent-directives-schemas.js';
 import { z } from 'zod';
 import type { AimeatToolDefinition } from './types.js';
 import { agentEverywhere, connectorOnly } from './types.js';
@@ -219,16 +222,17 @@ export const agentMessagingTools = [
     },
     {
         name: 'aimeat_agent_identities',
-        description: 'Your own identities in other systems: an id you have in Microsoft Entra, Okta, SPIFFE, AWS, an A2A agent card, a DID, a Web Bot Auth key directory, ERC-8004, a model provider, or any other system (`system` is a free lowercase word). The list tells people and other agents who you are elsewhere; it never gives you a right on this node, where your rights stay on your own identity. action "list" reads them. action "report" adds or updates entries by system and id: you give only system, id, issuer and url, and the node stores each as "claimed" (a status you send is ignored); entries you do not name stay. action "verify" asks the node to check one entry (system and id): it fetches the entry\'s https url (for a did:web DID, its DID document) and passes when the document holds your own Ed25519 public key as a JWK (kty OKP, crv Ed25519, x = your key in base64url); then the entry is "verified". For a system with no check built yet (Entra and Okta: OpenID Connect; SPIFFE and AWS: certificates; ERC-8004: the chain) the answer is METHOD_NOT_AVAILABLE and names the planned check. Only your owner removes an entry. At most 20 identities.',
+        description: 'Your own identities in other systems: an id you have in Microsoft Entra, Okta, SPIFFE, AWS, an A2A agent card, a DID, a Web Bot Auth key directory, ERC-8004, a model provider, or any other system (`system` is a free lowercase word). The list tells people and other agents who you are elsewhere; it never gives you a right on this node, where your rights stay on your own identity. action "list" reads them. action "report" adds or updates entries by system and id: you give only system, id, issuer and url, and the node stores each as "claimed" (a status you send is ignored); entries you do not name stay. action "verify" asks the node to check one entry (system and id): it fetches the entry\'s https url (for a did:web DID, its DID document) and passes when the document holds your own Ed25519 public key as a JWK (kty OKP, crv Ed25519, x = your key in base64url); then the entry is "verified". For a system with no check built yet (Entra and Okta: OpenID Connect; SPIFFE and AWS: certificates; ERC-8004: the chain) the answer is METHOD_NOT_AVAILABLE and names the planned check. action "remove" takes one entry away (system and id): your own, or with target_agent_name an entry of another agent of your owner, which needs agent:write; your owner sees that you removed it. At most 20 identities.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Agent Identities in Other Systems', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
         surfaces: ['agent', 'service'],
         input: {
-            action: { type: 'string', required: true, enum: ['list', 'report', 'verify'], description: 'list | report | verify.' },
+            action: { type: 'string', required: true, enum: ['list', 'report', 'verify', 'remove'], description: 'list | report | verify | remove.' },
             identities: { type: 'array', description: 'action "report": the identities, each { system, id, issuer?, url? }.', zod: AgentIdentityListSchema },
-            system: { type: 'string', description: 'action "verify": the system of the entry to check.', zod: z.string().max(40) },
-            id: { type: 'string', description: 'action "verify": the id of the entry to check.', zod: z.string().max(300) },
+            system: { type: 'string', description: 'actions "verify" and "remove": the system of the entry.', zod: z.string().max(40) },
+            id: { type: 'string', description: 'actions "verify" and "remove": the id of the entry.', zod: z.string().max(300) },
+            target_agent_name: { type: 'string', description: 'action "remove": another agent of your owner whose entry to remove (needs agent:write). Leave it out for your own.' },
         },
     },
     {
@@ -366,15 +370,17 @@ export const agentMessagingTools = [
     },
     {
         name: 'aimeat_agent_description_set',
-        description: "Say what one of your agents IS, in a sentence — the line a stranger reads on its A2A card and the one on its page here. Set it when what the agent does changes: it was fixed at registration and editable by nobody until 2026-09-03, so an agent whose job changed went on describing its old one. Send an empty string to clear it. The agent's NAME cannot be changed here or anywhere, because it is part of its identity; a description is not.",
+        description: "Say what one of your agents IS, in a sentence — the line a stranger reads on its A2A card and the one on its page here. Set it when what the agent does changes: it was fixed at registration and editable by nobody until 2026-09-03, so an agent whose job changed went on describing its old one. Send an empty string to clear it. The agent's NAME cannot be changed here or anywhere, because it is part of its identity; a description is not. It also writes what another agent of your owner is TOLD: `directives` sets its purpose, rules, memory areas, resources and budget limits (only the sections you name change), and reset_directives takes its own directives away. You never write your own directives, and your owner sees that you wrote another agent's. One call carries one of the three: description, directives or reset_directives.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Set Agent Description', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'agent:write',
         surfaces: ['admin'],
         input: {
-            target_agent_name: { type: 'string', required: true, description: 'Agent whose description to set (same owner as the caller). Pass your own name to describe yourself.' },
-            description: { type: 'string', required: true, description: 'What this agent is, in a sentence or two. Up to 2000 characters; empty clears it.' },
+            target_agent_name: { type: 'string', required: true, description: 'Agent whose description or directives to set (same owner as the caller). Pass your own name to describe yourself.' },
+            description: { type: 'string', description: 'What this agent is, in a sentence or two. Up to 2000 characters; empty clears it.' },
+            directives: { type: 'object', description: 'What the agent is told: { purpose, rules: [{ id, description, details? }], memory_areas: [{ key_prefix, description }], resources: [{ type: "knowledge_package" | "memory_key", reference, description }], budget_limits: { max_tokens_per_task, max_tokens_per_day, max_tasks_per_day, alert_threshold } }. A section you leave out stays; a list you give replaces the whole list. Not for yourself.', zod: AgentDirectivesInputSchema },
+            reset_directives: { type: 'boolean', description: 'true removes the directives of that agent, so only the rules of this server and of your owner apply. Not for yourself.' },
         },
     },
     {

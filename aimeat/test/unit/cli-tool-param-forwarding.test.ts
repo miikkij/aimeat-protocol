@@ -26,6 +26,8 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-25 — aimeat_admin_agents: the parameters of anchor and move_to_key ride on those two actions and are
+ *     measured in ai-tools-inventory-dispatch.test.ts (security review, item E2.5).
  *   2026-12-24 — aimeat_reuse is probed on 'share'; the fields of its other actions are measured in reuse-dispatch.test.ts.
  *   2026-12-24 — aimeat_commerce_beneficiary_paid_outside: the mark and the contest each reach their route.
  *   2026-12-23 — aimeat_matter is probed on 'add' and aimeat_learned_rule on 'propose'; the fields of their
@@ -568,6 +570,12 @@ const UNREACHABLE: Record<string, Record<string, string>> = {
             + "and the probe holds `view` at 'inventory' with no action. Measured in test/unit/ai-tools-inventory-dispatch.test.ts.",
         program: "Conditional, not dropped: it rides only on action='invite', in the body of POST /v1/admin/ai-tools/invite; the same test.",
         owners: "Same condition (action='invite') and the same test.",
+        owner: "Conditional, not dropped: it rides only on action='anchor' and 'move_to_key', in the path of "
+            + 'POST /v1/admin/owners/:name/connector-anchor and /agents/migrate; the same test.',
+        public_key: "Same condition (action='anchor', in the body) and the same test.",
+        anchor_name: "Same condition (action='anchor', in the body as name) and the same test.",
+        agents: "Same condition (action='move_to_key', in the body) and the same test.",
+        install_id: "Same condition (action='move_to_key', in the body) and the same test.",
     },
     aimeat_dataspace: {
         state: "Conditional, not dropped: it rides only on action='list', and the probe holds `action` at 'decline'. "

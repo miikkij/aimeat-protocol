@@ -19,9 +19,10 @@
  *
  *     1. THE SAFETY FLOOR. An agent that can spend money, send mail as the owner, or speak or delete
  *        as the owner never starts a task by itself. Read from its permissions, live, on every call.
- *        UNLESS THE OWNER DECIDED OTHERWISE: the owner in person may name, per agent, the floor
- *        permissions it may start work with (`taskStartFloor`), and those stop holding it, paid or
- *        free (Jouni, 2026-10-23). A floor permission they did not name still holds.
+ *        UNLESS THE OWNER DECIDED OTHERWISE: the owner, or another of their agents that may give
+ *        permissions (task-start-write.ts setAgentTaskStartFloor; Jouni, 2026-12-25), names per agent
+ *        the floor permissions it may start work with (`taskStartFloor`), and those stop holding it,
+ *        paid or free (Jouni, 2026-10-23). A floor permission not named still holds.
  *     2. THE PLAN'S OWN WORD. A proposed todo that declares a guarded effect holds the task too,
  *        except an effect whose floor permissions the owner accepted for this agent.
  *     3. The task's `startPolicy`, the creator's own word when the task was given ("check with me
@@ -52,6 +53,8 @@
  *   const d = decideTaskStart(agent, { policy: task.startPolicy, todos });
  *   if (!canProposeTodos(task)) return refuse(TODO_PROPOSE_REFUSAL(task.status));
  * @version-history
+ *   2026-12-25 — Comments only: who names the accepted floor permissions, and who starts a paused or a
+ *     held task (security review, items E1.4, E1.5 and E1.8).
  *   2026-12-16 — mayManageSiblingTasks(): the target is an AGENT (isValidGAII). The account holder's
  *     own identity passed isSameOwner, so a sibling with task:read and agent:write read a v2 task the
  *     owner had filed for themselves (security review portion 20, change-prover; v2-task-sibling-read.test.ts).
@@ -132,7 +135,7 @@ type StartAgent = Pick<AgentRecord, 'mode'> & Partial<Pick<AgentRecord, 'taskSta
 type FloorAgent = Partial<Pick<AgentRecord, 'defaultScopes' | 'taskStartFloor'>>;
 
 /**
- * The floor permissions this agent holds AND its owner in person accepted for it (`taskStartFloor`):
+ * The floor permissions this agent holds AND that were accepted for it (`taskStartFloor`):
  * the ones that no longer hold its tasks. A word the owner named that the agent does not hold is
  * not answered, and `*` is never acceptable, so a wildcard agent cannot slip past the floor this way.
  */
@@ -155,7 +158,7 @@ export function acceptedFloorOf(agent: FloorAgent | null | undefined): string[] 
  * the node notes what a `*` agent uses and offers the narrowing on its card (services/scope/use.ts),
  * and only the owner applies it. The words a `*` agent's record names are read like any agent's.
  *
- * A floor permission the owner in person accepted for this agent (acceptedFloorOf) is not in the
+ * A floor permission accepted for this agent (acceptedFloorOf) is not in the
  * answer: it no longer holds the agent. Everything that reads "what holds this agent" reads this.
  */
 export function floorScopesOf(agent: FloorAgent | null | undefined): string[] {
@@ -191,9 +194,10 @@ export interface TaskStartDecision {
      * Why it waits, when it waits. `stopped`: the agent itself is stopped (services/agent/stop.ts),
      * and nothing starts until it is started again; it comes before every other reason, because no
      * setting and no OK makes a stopped agent work. `setting`: the owner asked to confirm. `floor`:
-     * the agent can spend, send or delete as the owner. `effects`: the plan says it will. Only
-     * `setting` may be lifted by another of the owner's agents; `floor` and `effects` wait for the
-     * owner in person, and `stopped` is lifted by starting the agent, never by starting the task.
+     * the agent can spend, send or delete as the owner. `effects`: the plan says it will. `setting`
+     * may be lifted by another of the owner's agents holding task:write; `floor` and `effects` wait
+     * for the owner in person or for an agent holding the permissions that hold the task
+     * (services/task/start-op.ts holdRefusal), and `stopped` is lifted by starting the agent, never by starting the task.
      */
     waitsBecause: null | 'stopped' | 'setting' | 'floor' | 'effects';
     floorScopes: string[];
@@ -221,7 +225,7 @@ export function decideTaskStart(
     return { policy, source, startsNow: waitsBecause === null, waitsBecause, floorScopes, effects };
 }
 
-/** A wait the owner in person has to lift: the floor or a declared effect, never the setting. */
+/** A wait that task:write alone does not lift: the floor or a declared effect, never the setting. */
 export function isHeldForOwner(d: Pick<TaskStartDecision, 'waitsBecause'>): boolean {
     return d.waitsBecause === 'floor' || d.waitsBecause === 'effects';
 }
@@ -264,8 +268,9 @@ export function appStartWaits(agent: Partial<Pick<AgentRecord, 'taskStartAppWait
  * May this caller start a task that waits? The owner in person and their app: always (an app
  * unless the agent's owner set appStartWaits; start-op.ts then asks this with `app: false`). Another of
  * the owner's agents holding task:write (the person's own chat AI, acting on their word): only a
- * task that waits because of the setting. Never the task's own agent, and never a task the floor
- * or a declared effect holds; those wait for the owner in person.
+ * task that waits because of the setting, and never the task's own agent. For a paused or stalled
+ * task and for one the floor or a declared effect holds, services/task/start-op.ts asks more
+ * permissions of that agent (restartRefusal, holdRefusal).
  */
 export function mayStartWaitingTask(caller: StartCaller, targetGaii: string, decision: Pick<TaskStartDecision, 'waitsBecause'>): boolean {
     // Nobody starts a task of a stopped agent: the agent is started, and its waiting tasks follow.

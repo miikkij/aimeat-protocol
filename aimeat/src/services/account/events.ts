@@ -30,6 +30,7 @@
  * @usage
  *   void recordAccountEvent(storage, { ownerGhii, kind: 'app_published', data: { name } });
  * @version-history
+ *   2026-12-25 — agent_acted_for_you holds at most a fifth of the window too (security review, item E1.4).
  *   2026-12-24 — service_read_entries holds at most a fifth of the window, as one app does (security review, item 49.5).
  *   2026-12-15 — One app holds at most a fifth of the window (appShare): its own oldest rows go to the
  *     archive first, so a burst of an app's events no longer pushes the node's sign-in and approval
@@ -84,8 +85,8 @@ export function appKindPrefix(kind: string): string | null {
   return end > 'app:'.length ? kind.slice(0, end + 1) : null;
 }
 
-/** The node's own kinds that can come often, held to appShare as one app's rows are (security review, item 49.5). */
-const SHARED_KINDS: ReadonlySet<string> = new Set<AccountEventRecord['kind']>(['service_read_entries']);
+/** The node's own kinds that can come often, held to appShare as one app's rows are (security review, items 49.5 and E1.4). */
+const SHARED_KINDS: ReadonlySet<string> = new Set<AccountEventRecord['kind']>(['service_read_entries', 'agent_acted_for_you']);
 
 /**
  * Record one event and keep the window at KEEP_HOT. Never throws: the caller's own work has already
