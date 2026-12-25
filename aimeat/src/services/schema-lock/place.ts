@@ -18,7 +18,8 @@
  * @structure LockPlace · operatorNodeWideLocks() · lockPlace() · storeLocks()
  * @usage
  *   const place = await lockPlace(storage, config.nodeId, { keyPattern, applyTo, owner, isOperator });
- *   if (!(await storeLocks(storage, [{ record, place }], MAX_ACCOUNT_LOCKS))) return refuse(accountLockLimit());
+ *   const max = await accountLockMax(storage, config.nodeId, owner);
+ *   if (!(await storeLocks(storage, [{ record, place }], max))) return refuse(accountLockLimit(max));
  * @version-history
  *   v1.1.0 — 2026-12-25 — operatorNodeWideLocks(): a redeploy by the operator's agent keeps the operator's
  *     lock on every account. storeLocks() takes the place of storeLock(): several locks at once, inside the

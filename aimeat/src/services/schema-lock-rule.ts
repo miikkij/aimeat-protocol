@@ -42,7 +42,8 @@
  *        the registering account, not a later account of an erased author's name (round 15), and the
  *        prefix row at a CSM's own key is removed only by those who may set it (csmLockRemovalRefusal).
  *   The operator passes 3 and 4 through the operator override, which writes the operator trail.
- *     6. One account holds at most MAX_ACCOUNT_LOCKS locks on its own records. Changing one it has is
+ *     6. One account holds at most MAX_ACCOUNT_LOCKS locks on its own records, or the larger number it held
+ *        when its locks moved to it (services/schema-lock/limit.ts accountLockMax). Changing one it has is
  *        always possible, and the operator's locks and every node-wide one are outside the count. A
  *        cortex and a package bring several locks, so they ask rules 1 to 5 per lock (`limitAsked`) and
  *        rule 6 once for all of them (services/schema-lock/limit.ts).
@@ -56,6 +57,7 @@
  *   const refusal = await schemaLockRefusal({ storage, config }, caller, key, applyTo, ownerOf => operatorPass(ownerOf));
  *   if (refusal) return res.status(refusal.status).json(error(nodeId, refusal.code, refusal.message, refusal.status, refusal.details));
  * @version-history
+ *   2026-12-25 — Rule 6 leaves an account that held more locks before it with that number.
  *   2026-12-25 — Rule 6: one account holds at most MAX_ACCOUNT_LOCKS locks on its own records, because
  *     every write of the account reads them (413 QUOTA_EXCEEDED; services/schema-lock/limit.ts).
  *   2026-12-25 — An ordinary account's lock governs its own records (Core 6.6), so rules 3 and 4 meet
@@ -296,5 +298,5 @@ export async function schemaLockRefusal(
 
     // Rule 6: a new row beside the ones the account has.
     const account = limitAsked ? undefined : lockAccountFor(keyPattern, caller.owner, caller.isOperator);
-    return account ? accountLockLimitRefusal(storage, account, [{ keyPattern, applyTo }]) : null;
+    return account ? accountLockLimitRefusal(storage, config.nodeId, account, [{ keyPattern, applyTo }]) : null;
 }

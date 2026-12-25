@@ -27,6 +27,7 @@
  *   const refusal = await cortexLockRuleRefusal({ storage, config }, lockCaller, comp.content, comp.id);
  *   if (refusal) return { ok: false, status: refusal.status, code: refusal.code, message: refusal.message };
  * @version-history
+ *   2026-12-25 — The limit question names the node, for an account that keeps a larger number (accountLockMax).
  *   2026-12-25 — The account's limit is asked for all the locks together (services/schema-lock/limit.ts).
  *   2026-11-08 — Initial (secaudit2026nov08 round 14).
  */
@@ -107,5 +108,5 @@ export async function packageLockLimitRefusal(
         if (held && !isOwnersLock(held.lockedBy, caller.owner, `${caller.owner}@${config.nodeId}`)) continue;
         if ((await lockPlace(storage, config.nodeId, { ...row, owner: caller.owner, isOperator: false, stays })).account) adds.push(row);
     }
-    return accountLockLimitRefusal(storage, caller.owner, adds, leaves);
+    return accountLockLimitRefusal(storage, config.nodeId, caller.owner, adds, leaves);
 }

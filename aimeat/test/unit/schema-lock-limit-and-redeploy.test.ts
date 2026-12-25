@@ -7,12 +7,14 @@
  *
  *   LIMIT. One account holds at most MAX_ACCOUNT_LOCKS locks on its own records (openapi.yaml, 413
  *   QUOTA_EXCEEDED): one cortex with more schema components than there is room for is refused before
- *   anything is written, and simultaneous sets at the last free place store one lock.
+ *   anything is written, and simultaneous sets at the last free place store one lock. An account that held
+ *   more when its locks moved to it (move-to-accounts.ts) redeploys its cortex and keeps that number.
  *
  *   REDEPLOY. The operator's node-wide lock from the operator's cortex still governs every account after
  *   the operator's own agent, which is not the operator, redeploys the cortex (services/schema-lock/place.ts).
- * @usage cd aimeat && pnpm exec vitest run test/unit/schema-lock-limit-and-redeploy.test.ts
+ * @usage cd aimeat && AIMEAT_UNIT_PG_FRESH=1 pnpm exec vitest run test/unit/schema-lock-limit-and-redeploy.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — An account over the limit from before locks were per account keeps its number.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -29,9 +31,11 @@ vi.mock('../../src/utils/logger.js', async (importOriginal) => {
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { activationRefusal, activateExtension } from '../../src/services/cortex/activation.js';
-import { activateCortex } from '../../src/services/cortex/lifecycle.js';
+import { activateCortex, deactivateCortex } from '../../src/services/cortex/lifecycle.js';
 import { upsertCortex } from '../../src/services/cortex/upsert.js';
-import { MAX_ACCOUNT_LOCKS } from '../../src/services/schema-lock/limit.js';
+import { accountLockMax, MAX_ACCOUNT_LOCKS } from '../../src/services/schema-lock/limit.js';
+import { moveLocksToAccountsOnce } from '../../src/services/schema-lock/move-to-accounts.js';
+import { storeLocks } from '../../src/services/schema-lock/place.js';
 import { writeSchemaLock } from '../../src/services/schema-lock/write.js';
 import type { CortexExtensionRecord, Storage } from '../../src/storage/interface.js';
 
@@ -106,6 +110,69 @@ describe.each([['sqlite'], ...(PG_URL ? [['postgres-kysely']] : [])])('per-accou
         expect(held.length).toBe(MAX_ACCOUNT_LOCKS);
         expect(held).toEqual(expect.arrayContaining([`f${s}.c`, `f${s}.d`]));
         expect(held).not.toContain(`f${s}.a`);
+    });
+
+    it('lets an account that held more than the limit before locks were per account go on with its number', async () => {
+        const { storage, s, name, config, clean } = await setup(['owner']);
+        const { nodeId } = config as { nodeId: string };
+        const cortex = `kept-${s}`;
+        const count = MAX_ACCOUNT_LOCKS + 1;
+        const patterns = Array.from({ length: count }, (_, i) => `k${s}.k${i}`);
+        const manifest = (version: string, keys: string[]) => JSON.stringify({ apiVersion: 'cortex.aimeat.org/v1', kind: 'Extension',
+            metadata: { name: cortex, namespace: name }, spec: { version, description: 'locks many families', components: keys.map(part) } });
+        const caller = { ownerName: name, gaii: name, identity: `${name}@${nodeId}`, isOperator: false };
+        const deploy = (version: string, keys: string[]) => upsertCortex({ storage, config }, caller, { name: cortex, manifest: manifest(version, keys), libs: {} } as never);
+        const state = async () => ({ status: (await storage.getCortexExtension(cortex))?.status, held: (await storage.listAccountSchemas(name)).length });
+        // As the version before stored it: an active cortex, and its locks node-wide.
+        expect((await deploy('1.0.0', patterns)).ok).toBe(true);
+        const stored = (await storage.getCortexExtension(cortex))!;
+        await storage.updateCortexExtension(cortex, { status: 'active', activatedAt: AT, activationArtifacts: { ...stored.activationArtifacts, schemaKeys: patterns } });
+        // The holder names this test's node, so the step of another file on the same database leaves the lock.
+        for (const keyPattern of patterns) {
+            await storage.setSchema({ keyPattern, applyTo: 'prefix', schemaJson: SHAPE, schemaMode: 'strict', lockedBy: `${name}@${nodeId}`, setAt: AT, updatedAt: AT });
+        }
+        try {
+            expect((await moveLocksToAccountsOnce(storage, { nodeId }))?.moved).toBeGreaterThanOrEqual(count);
+            expect(await state()).toEqual({ status: 'active', held: count });
+
+            const again = await deploy('1.0.1', patterns);
+            expect(again.ok, JSON.stringify(again).slice(0, 400)).toBe(true);
+            expect(await state()).toEqual({ status: 'active', held: count });
+            // Turned off and on again: the account goes through no locks at all.
+            expect((await deactivateCortex({ storage, config } as never, caller as never, cortex)).ok).toBe(true);
+            expect((await state()).held).toBe(0);
+            const on = await activateCortex({ storage, config } as never, caller as never, cortex);
+            expect(on.ok, JSON.stringify(on).slice(0, 400)).toBe(true);
+            expect(await state()).toEqual({ status: 'active', held: count });
+
+            // Its number is where it stops: by one more in the cortex, and by one more by hand.
+            const over = await deploy('1.0.2', [...patterns, `k${s}.more`]);
+            expect(over).toMatchObject({ ok: false, refusal: { status: 413, code: 'QUOTA_EXCEEDED' } });
+            expect(JSON.stringify(over)).toContain(`can hold ${count} structure locks`);
+            const me = callerFromAuth({ sub: name, owner: name, roles: ['owner'], scopes: [] }, nodeId, storage);
+            expect(await writeSchemaLock({ storage, config }, me, `k${s}.more`, { schema: SHAPE, apply_to: 'prefix' })).toMatchObject({ ok: false, status: 413 });
+            expect(await state()).toEqual({ status: 'active', held: count });
+        } finally {
+            await clean();
+            for (const keyPattern of patterns) await storage.deleteSchema(keyPattern, 'prefix');
+            await storage.deleteCortexExtension(cortex);
+        }
+    });
+
+    it('gives no more room to an account that was under the limit then, or came later', async () => {
+        const { storage, s, name, config, clean } = await setup(['owner']);
+        const { nodeId } = config as { nodeId: string };
+        await storage.setSchema({ keyPattern: `u${s}.k`, applyTo: 'prefix', schemaJson: SHAPE, schemaMode: 'strict', lockedBy: `${name}@${nodeId}`, setAt: AT, updatedAt: AT });
+        await moveLocksToAccountsOnce(storage, { nodeId });
+        const rows = Array.from({ length: MAX_ACCOUNT_LOCKS + 1 }, (_, i) => ({
+            record: { keyPattern: `u${s}.n${i}`, applyTo: 'prefix' as const, schemaJson: SHAPE, schemaMode: 'strict' as const, lockedBy: name, setAt: AT, updatedAt: AT },
+            place: { account: name, replacesNodeWide: false },
+        }));
+        await storage.deleteSchema(`u${s}.k`, 'prefix', name);
+        expect(await storeLocks(storage, rows, await accountLockMax(storage, nodeId, name))).toBe(false);
+        expect(await storage.listAccountSchemas(name)).toEqual([]);
+        expect(await storeLocks(storage, rows.slice(1), await accountLockMax(storage, nodeId, name))).toBe(true);
+        await clean();
     });
 
     it('stores one lock when several are set at once at the last free place', async () => {

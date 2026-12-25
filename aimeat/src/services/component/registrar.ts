@@ -15,6 +15,7 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-25 — The lock limit a refusal names is the account's own number (accountLockMax).
  *   2026-12-25 — A package's schema lock governs the installer's own records; the operator's governs
  *     every account (Core 6.6; services/schema-lock/place.ts). The locks of a cortex part are stored
  *     together inside the account's limit (413 QUOTA_EXCEEDED), and an update by the operator's agent
@@ -120,7 +121,7 @@ import { installPackageAppTools } from '../packages/install/package-app-tools.js
 import { forgetDependencies, appRef } from '../dependency-map.js';
 import { removeCortex } from '../cortex/lifecycle.js';
 import { schemaLocksOf } from '../cortex/activation.js';
-import { accountLockLimit } from '../schema-lock/limit.js';
+import { accountLockLimit, accountLockMax } from '../schema-lock/limit.js';
 import { operatorNodeWideLocks } from '../schema-lock/place.js';
 import { storeCortexPartLocks } from './cortex-part-locks.js';
 import { shelfRefusal } from '../cortex/library.js';
@@ -526,7 +527,7 @@ export async function registerComponent(
         if (!locked) {
           // Another request took the account's last places since the question above: this part goes too.
           await deleteComponent(storage, 'cortex', registeredAs, ownerGaii);
-          return noRoom(accountLockLimit());
+          return noRoom(accountLockLimit(await accountLockMax(storage, input.config.nodeId, owner)));
         }
         artifacts.schemaKeys.push(...locked);
         for (const comp of cortexComponents) {

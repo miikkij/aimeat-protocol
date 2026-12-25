@@ -61916,7 +61916,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '413':
-          description: 'QUOTA_EXCEEDED: the account holds 500 locks on its own records, the most one account can. Changing one of them is still possible.'
+          description: 'QUOTA_EXCEEDED: the account holds 500 locks on its own records, the most one account can; an account that held more when locks became per account (2026-12-25) keeps that number, and `details.limit` says it. Changing one of them is still possible.'
         '422':
           description: Invalid JSON Schema
           content:
@@ -78175,7 +78175,7 @@ paths:
         '409':
           description: BOARD_ID_TAKEN, a board-template's board id is a board of another account.
         '413':
-          description: QUOTA_EXCEEDED, the account would hold more than 500 locks on its own records with the ones this cortex sets; nothing is activated.
+          description: QUOTA_EXCEEDED, the account would hold more than 500 locks (or the larger number it held when locks became per account) on its own records with the ones this cortex sets; nothing is activated.
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -88365,7 +88365,7 @@ paths:
         '404':
           description: Instance or target version not found
         '413':
-          description: QUOTA_EXCEEDED, the account would hold more than 500 locks on its own records with the ones the new version sets; nothing is changed.
+          description: QUOTA_EXCEEDED, the account would hold more than 500 locks (or the larger number it held when locks became per account) on its own records with the ones the new version sets; nothing is changed.
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -88474,7 +88474,7 @@ paths:
         '404':
           description: Instance not found, or the package has no published version
         '413':
-          description: QUOTA_EXCEEDED, the account would hold more than 500 locks on its own records with the ones the new version sets; nothing is changed.
+          description: QUOTA_EXCEEDED, the account would hold more than 500 locks (or the larger number it held when locks became per account) on its own records with the ones the new version sets; nothing is changed.
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 

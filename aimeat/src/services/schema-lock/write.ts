@@ -32,6 +32,7 @@
  *   const out = await writeSchemaLock({ storage, config }, caller, key, { schema, apply_to: 'prefix', schema_mode: 'open' });
  *   if (!out.ok) return refuse(out);
  * @version-history
+ *   v1.1.2 — 2026-12-25 — The limit is the account's own number where it held more before (accountLockMax).
  *   v1.1.1 — 2026-12-25 — The operator's NO_SCHEMA answer says to name the account whose lock is meant.
  *   v1.1.0 — 2026-12-25 — An ordinary account's lock governs its own records and no other account reads
  *     or meets it (Core 6.6). The operator names an account to read or remove its lock. listSchemaLocks,
@@ -58,7 +59,7 @@ import { csmLockRemovalRefusal, schemaLockRefusal } from '../schema-lock-rule.js
 import { removeFromCache, validateSchemaItself } from '../schema-validator.js';
 import { managesPlaceHeld } from '../workspace/place-held.js';
 import { accountOfNamespace, lockAccountFor } from './account.js';
-import { accountLockLimit, MAX_ACCOUNT_LOCKS } from './limit.js';
+import { accountLockLimit, accountLockMax } from './limit.js';
 import { lockPlace, storeLocks } from './place.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
@@ -216,8 +217,9 @@ export async function writeSchemaLock(
       : undefined,
   };
   // The rule above counted; another request may have taken the last place since.
-  if (!(await storeLocks(storage, [{ record, place }], MAX_ACCOUNT_LOCKS))) {
-    const full = accountLockLimit();
+  const max = await accountLockMax(storage, config.nodeId, place.account ?? caller.owner);
+  if (!(await storeLocks(storage, [{ record, place }], max))) {
+    const full = accountLockLimit(max);
     return refuse(full.status, full.code, full.message, full.details);
   }
   // The operator's node-wide lock takes the place of one on the operator's own records.

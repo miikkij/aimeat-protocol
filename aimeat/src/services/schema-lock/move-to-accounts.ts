@@ -26,12 +26,17 @@
  *   one's active cortex gets the same lock on its own account's records, so its records stay checked and
  *   the lock is still there to read (Jouni, 2026-12-25).
  *
+ *   THE LIMIT. An account that holds the limit of locks or more after the move keeps its number as its own
+ *   limit (limit.ts keepAccountLockCount), written as its locks arrive, so a run that stopped halfway and
+ *   its next one record the same number.
+ *
  *   WHEN. Once, recorded under `system@<nodeId>` (services/once-only-step.ts), before the node serves. The
  *   new row is written before the old one goes, and a row that changed between the read and the write is
  *   left as it is. A failed run leaves no record, so the next start tries again.
  * @structure ACCOUNT_LOCKS_KEY · moveLocksToAccountsOnce(storage, config)
  * @usage await moveLocksToAccountsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.2.0 — 2026-12-25 — An account over the limit of locks after the move keeps its number (limit.ts).
  *   v1.1.0 — 2026-12-25 — keepSharedLock(): another account's cortex that shared a moved lock gets its own.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -44,6 +49,7 @@ import { lockHolderAccount } from '../csm/erased-lock-holders.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
 import { isSameLock, schemaOfPart } from '../packages/compose/package-component-collisions.js';
 import { lockAccountFor } from './account.js';
+import { keepAccountLockCount } from './limit.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const ACCOUNT_LOCKS_KEY = 'migrations.schema-locks-to-accounts';
@@ -60,6 +66,7 @@ export async function moveLocksToAccountsOnce(
   try {
     let moved = 0, stayed = 0, shared = 0;
     let cortexes: CortexExtensionRecord[] | null = null;
+    const given = accountLocks(storage, config.nodeId);
     for (const lock of await storage.listSchemas()) {
       const holder = lockHolderAccount(lock.lockedBy, config.nodeId);
       const account = holder ? lockAccountFor(lock.keyPattern, holder, false) : undefined;
@@ -69,9 +76,9 @@ export async function moveLocksToAccountsOnce(
       const now = await storage.getSchema(lock.keyPattern, lock.applyTo);
       if (!now || now.lockedBy !== lock.lockedBy) { stayed++; continue; }
       cortexes ??= await storage.listCortexExtensions({ status: 'active', lean: true });
-      shared += await keepSharedLock(storage, config.nodeId, now, account, cortexes);
+      shared += await keepSharedLock(storage, config.nodeId, now, account, cortexes, given);
       // A lock the account already holds on its own records is newer: it stays, and the old row goes.
-      if (!(await storage.getSchema(lock.keyPattern, lock.applyTo, account))) await storage.setSchema({ ...now, account });
+      await given({ ...now, account });
       await storage.deleteSchema(lock.keyPattern, lock.applyTo);
       moved++;
     }
@@ -84,6 +91,23 @@ export async function moveLocksToAccountsOnce(
   }
 }
 
+/** Stores a lock on an account's own records unless it holds one there, and keeps the account's count. */
+type GiveLock = (lock: SchemaRecord & { account: string }) => Promise<void>;
+
+function accountLocks(storage: Storage, nodeId: string): GiveLock {
+  const counts = new Map<string, number>();
+  return async lock => {
+    const { account } = lock;
+    const before = counts.get(account) ?? (await storage.listAccountSchemas(account)).length;
+    const holds = !!(await storage.getSchema(lock.keyPattern, lock.applyTo, account));
+    const held = holds ? before : before + 1;
+    // The number first: a run that stopped between the two finds the lock still node-wide and goes on.
+    if (!holds || !counts.has(account)) await keepAccountLockCount(storage, nodeId, account, held);
+    if (!holds) await storage.setSchema(lock);
+    counts.set(account, held);
+  };
+}
+
 /**
  * Give each other account whose active cortex carries the same structure on the same pattern a lock of its
  * own, and record it on that cortex, as an install today does. Called before the lock leaves the node-wide
@@ -91,7 +115,7 @@ export async function moveLocksToAccountsOnce(
  * @returns how many cortexes got one
  */
 async function keepSharedLock(
-  storage: Storage, nodeId: string, lock: SchemaRecord, holder: string, cortexes: readonly CortexExtensionRecord[],
+  storage: Storage, nodeId: string, lock: SchemaRecord, holder: string, cortexes: readonly CortexExtensionRecord[], give: GiveLock,
 ): Promise<number> {
   let kept = 0;
   for (const ext of cortexes) {
@@ -100,9 +124,7 @@ async function keepSharedLock(
     const carries = (ext.components as unknown as Record<string, unknown>[]).some(c => c.type === 'schema' && c.key_pattern === lock.keyPattern
       && (c.apply_to === 'exact' ? 'exact' : 'prefix') === lock.applyTo && isSameLock(lock, schemaOfPart(c)));
     if (!carries || !(await storage.getOwner(account))) continue;
-    if (!(await storage.getSchema(lock.keyPattern, lock.applyTo, account))) {
-      await storage.setSchema({ ...lock, account, lockedBy: `${account}@${nodeId}` });
-    }
+    await give({ ...lock, account, lockedBy: `${account}@${nodeId}` });
     ext.activationArtifacts = { ...ext.activationArtifacts, schemaKeys: [...ext.activationArtifacts.schemaKeys, lock.keyPattern] };
     await storage.updateCortexExtension(ext.name, { activationArtifacts: ext.activationArtifacts });
     kept++;

@@ -7,6 +7,8 @@
  *   from src/routes/cortex.ts to satisfy max-file-lines.
  * @version-history
  *   2026-12-25 — A board is stored only while the activating account stands (security review portion 58, C1).
+ *   2026-12-25 — The limit is the account's own number where it held more before locks were per account
+ *     (accountLockMax), so its cortex redeploys.
  *   2026-12-25 — A schema component locks the activating account's own records; an operator's activation
  *     locks node-wide, and so does its redeploy (`nodeWideLocks`). A deactivation removes the rows of
  *     either kind (Core 6.6; services/schema-lock/place.ts). An operator who activates another person's
@@ -71,7 +73,7 @@ import { accountPrincipals } from '../db/owner-identity.js';
 import { schemaLockRefusal } from '../schema-lock-rule.js';
 import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
 import { lockAccountFor } from '../schema-lock/account.js';
-import { accountLockLimitRefusal, MAX_ACCOUNT_LOCKS, SchemaLockLimitError, type LockRow } from '../schema-lock/limit.js';
+import { accountLockLimitRefusal, accountLockMax, SchemaLockLimitError, type LockRow } from '../schema-lock/limit.js';
 import { lockPlace, storeLocks } from '../schema-lock/place.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
@@ -237,7 +239,7 @@ async function activationSchemaRefusal(
     if ((await lockPlace(storage, config.nodeId, { ...row, owner, isOperator: false, stays: locks.stays })).account) adds.push(row);
   }
   const recorded = new Set(replacing?.activationArtifacts.schemaKeys ?? []);
-  const full = await accountLockLimitRefusal(storage, owner, adds, replacing ? schemaLocksOf(replacing).filter(r => recorded.has(r.keyPattern)) : []);
+  const full = await accountLockLimitRefusal(storage, config.nodeId, owner, adds, replacing ? schemaLocksOf(replacing).filter(r => recorded.has(r.keyPattern)) : []);
   return full ? { ok: false, status: full.status, code: full.code, message: full.message } : null;
 }
 
@@ -313,7 +315,9 @@ async function storeActivationLocks(
       lockedBy: holder.lockedBy, setAt: now, updatedAt: now,
     } });
   }
-  if (!(await storeLocks(storage, rows, locks.nodeWide ? null : MAX_ACCOUNT_LOCKS))) throw new SchemaLockLimitError();
+  if (rows.length === 0) return;
+  const max = await accountLockMax(storage, config.nodeId, localAccountName(gaii));
+  if (!(await storeLocks(storage, rows, locks.nodeWide ? null : max))) throw new SchemaLockLimitError(max);
 }
 
 export async function activateExtension(

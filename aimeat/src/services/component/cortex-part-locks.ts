@@ -10,11 +10,12 @@
  *   const keys = await storeCortexPartLocks(storage, config.nodeId, { components, owner, ownerGaii, isOperator, stays, now });
  *   if (!keys) return refusal;   // no room in the account
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The limit is the account's own number where it held more before (accountLockMax).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { Storage } from '../../storage/interface.js';
 import { isOwnersLock, schemaOfPart } from '../packages/compose/package-component-collisions.js';
-import { MAX_ACCOUNT_LOCKS } from '../schema-lock/limit.js';
+import { accountLockMax } from '../schema-lock/limit.js';
 import { lockPlace, storeLocks } from '../schema-lock/place.js';
 
 /** The key patterns locked, for the uninstall to remove, or null when the account has no room and nothing was stored. */
@@ -42,5 +43,6 @@ export async function storeCortexPartLocks(
   }
   // No catch: a failure here is storage failing, and the registration has to say so instead of
   // reporting a cortex whose structure lock was never set.
-  return await storeLocks(storage, rows, isOperator ? null : MAX_ACCOUNT_LOCKS) ? rows.map(r => r.record.keyPattern) : null;
+  const max = isOperator || rows.length === 0 ? null : await accountLockMax(storage, nodeId, owner);
+  return await storeLocks(storage, rows, max) ? rows.map(r => r.record.keyPattern) : null;
 }
