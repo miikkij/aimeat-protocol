@@ -21,6 +21,10 @@
  *   const out = await reviewAppeal({ storage, config }, req.auth!, id, { decision, note });
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.2.0 — 2026-12-25 — A flag's and an appeal's decision is written only on the status it read, and
+ *     the second of two decisions at once answers 409 ALREADY_REVIEWED; an appeal is checked and stored
+ *     under the run lock of its flag, so two at once store one. One decision was lost before, and the
+ *     record could say upheld for content that shows (security review portion 61a, coherence C2).
  *   v1.1.0 — 2026-12-17 — A flag decided as actioned tells the content's owner why and how to appeal,
  *     as the privacy notice's section 13 promises.
  *   v1.0.1 — 2026-11-19 — getContentOwner finds a bare key by key (listMemoryKeysByPrefix), not by
@@ -37,7 +41,7 @@ import { notify } from '../notify.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
 import { isOperatorCaller, operatorOverride } from '../operator/override.js';
 import { archiveRoleOf } from '../archive.js';
-import { resolveOrganismForFlag } from '../moderation-flags.js';
+import { resolveOrganismForFlag, inAppealOrder } from '../moderation-flags.js';
 
 /** The caller as a token carries it: what req.auth and an MCP session's caller().auth both hold. */
 export interface ModerationAuth {
@@ -108,7 +112,14 @@ export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, n
     if (!isOperator && !isOrganismAdmin) return refuse(403, 'FORBIDDEN', 'Only operators or organism admins can moderate flags');
 
     const now = new Date().toISOString();
-    const updated = await storage.updateFlag(id, { status: newStatus as typeof VALID_REVIEW_STATUSES[number], reviewedBy: auth.sub, reviewedAt: now });
+    // Written only on the status read above: of two decisions at once, one holds, and the other is
+    // refused and tells nobody (security review portion 61a, coherence C2). A later decision reads the
+    // status the earlier one wrote, so a flag can still be decided again.
+    const updated = await storage.updateFlag(id, { status: newStatus as typeof VALID_REVIEW_STATUSES[number], reviewedBy: auth.sub, reviewedAt: now }, existing.status);
+    if (!updated) {
+        const nowFlag = await storage.getFlag(id);
+        return refuse(409, 'ALREADY_REVIEWED', `The flag was decided by someone else at the same moment: ${nowFlag?.status ?? 'removed'}`);
+    }
     // A decision against the content tells its owner why and how to appeal, as the privacy notice
     // promises (section 13). Before 2026-12-17 the owner heard nothing (usage watch brief, E6).
     if (newStatus === 'actioned' && existing.status !== 'actioned') await tellContentOwner(deps, existing);
@@ -222,27 +233,31 @@ export async function appealFlag(deps: Deps, auth: ModerationAuth, flagId: strin
         return refuse(403, 'ACCESS_DENIED', 'Only the content owner can appeal a flag');
     }
 
-    // Check if already appealed. Asked after the ownership check, so a non-owner never learns
-    // that an appeal exists.
-    const existing = await storage.getAppealByFlagId(flagId);
-    if (existing) return refuse(409, 'ALREADY_APPEALED', 'This flag has already been appealed');
+    // The check for an earlier appeal and the insert run under the run lock of this flag, so two
+    // appeals sent at once store one (security review portion 61a, coherence C2).
+    return inAppealOrder(storage, config, flagId, async () => {
+        // Check if already appealed. Asked after the ownership check, so a non-owner never learns
+        // that an appeal exists.
+        const existing = await storage.getAppealByFlagId(flagId);
+        if (existing) return refuse(409, 'ALREADY_APPEALED', 'This flag has already been appealed');
 
-    // An operator's appeal for content whose owner is known writes the operator trail in that
-    // owner's account; with no owner found, there is no account to write it in.
-    if (!isOwner && contentOwner
-        && !(await operatorOverride(storage, config, auth, { ownerOf: contentOwner, area: 'appeal', action: 'create', subject: flagId }))) {
-        return refuse(403, 'ACCESS_DENIED', 'Only the content owner can appeal a flag');
-    }
+        // An operator's appeal for content whose owner is known writes the operator trail in that
+        // owner's account; with no owner found, there is no account to write it in.
+        if (!isOwner && contentOwner
+            && !(await operatorOverride(storage, config, auth, { ownerOf: contentOwner, area: 'appeal', action: 'create', subject: flagId }))) {
+            return refuse(403, 'ACCESS_DENIED', 'Only the content owner can appeal a flag');
+        }
 
-    const appeal = await storage.createAppeal({
-        id: `appeal-${randomBytes(8).toString('hex')}`,
-        flagId,
-        appealedBy: caller,
-        reason,
-        status: 'pending',
-        createdAt: new Date().toISOString(),
+        const appeal = await storage.createAppeal({
+            id: `appeal-${randomBytes(8).toString('hex')}`,
+            flagId,
+            appealedBy: caller,
+            reason,
+            status: 'pending',
+            createdAt: new Date().toISOString(),
+        });
+        return { ok: true as const, appeal };
     });
-    return { ok: true as const, appeal };
 }
 
 /** The appeals the caller decides: every one for the operator, an organism's for its creator or admins. */
@@ -340,17 +355,33 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
 
     const now = new Date().toISOString();
     const reviewer = auth.sub;
-    if (decision === 'overturned') {
-        // Flag status -> "dismissed", content is restored
-        await storage.updateFlag(appeal.flagId, { status: 'dismissed', reviewedBy: reviewer, reviewedAt: now });
-    }
-    // If "upheld", the flag stays active (content remains hidden)
+    const decided = decision as 'upheld' | 'overturned';
+    // The appeal is decided first, in one write made only while it is pending: of two decisions at
+    // once, one holds and the other is refused, and only the one that held changes the flag (security
+    // review portion 61a, coherence C2).
     const updated = await storage.updateAppeal(id, {
-        status: decision as 'upheld' | 'overturned',
+        status: decided,
         reviewedBy: reviewer,
         reviewNote: (note as string | undefined) ?? undefined,
         reviewedAt: now,
-    });
+    }, 'pending');
+    if (!updated) {
+        const nowAppeal = await storage.getAppeal(id);
+        return refuse(409, 'ALREADY_REVIEWED', `Appeal has already been reviewed with decision: ${nowAppeal?.status ?? 'removed'}`);
+    }
+    if (decided === 'overturned') {
+        // Flag status -> "dismissed", content is restored. When that write fails, the appeal is pending
+        // again, so the decision can be made again and the record does not say overturned for content
+        // that stays hidden.
+        try {
+            await storage.updateFlag(appeal.flagId, { status: 'dismissed', reviewedBy: reviewer, reviewedAt: now });
+        } catch (err) {
+            await storage.updateAppeal(id, { status: 'pending' }, decided)
+                .catch((e: Error) => logger.warn('An appeal could not be made pending again after its flag write failed', { appeal: id, error: e.message }));
+            throw err;
+        }
+    }
+    // If "upheld", the flag stays active (content remains hidden)
     const relatedFlag = await storage.getFlag(appeal.flagId);
     return { ok: true as const, appeal: updated, relatedFlag };
 }

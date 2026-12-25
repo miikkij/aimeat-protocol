@@ -8,6 +8,7 @@
  * @structure moderationMethods
  * @usage Object.assign(SqliteStorage.prototype, moderationMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateFlag and updateAppeal take `ifStatus`, asked in the same read (security review portion 61a, coherence C2).
  *   2026-12-25 — updateFlag and updateAppeal read the row they write with no await between them (security
  *     review portion 58, coherence C6).
  *   v1.1.0 — 2026-11-19 — eraseModerationParty: an account erasure removes the flags on the person's
@@ -75,10 +76,11 @@ export const moderationMethods = {
     };
   },
 
-  async updateFlag(this: SqliteStorage, id: string, updates: Partial<FlagRecord>): Promise<FlagRecord | null> {
-    // Read and written with no await between them: every column is written (see updateGHII).
+  async updateFlag(this: SqliteStorage, id: string, updates: Partial<FlagRecord>, ifStatus?: FlagRecord['status']): Promise<FlagRecord | null> {
+    // Read and written with no await between them: every column is written (see updateGHII). The
+    // status condition is asked in that read, so it holds for the write.
     const row = this.db.prepare('SELECT * FROM flags WHERE id = ?').get(id) as Record<string, unknown> | undefined;
-    if (!row) return null;
+    if (!row || (ifStatus !== undefined && row.status !== ifStatus)) return null;
     const updated = { ...this.deserializeFlag(row), ...updates };
     this.db.prepare(
       `UPDATE flags SET targetType = ?, targetId = ?, flaggedBy = ?, reason = ?,
@@ -165,10 +167,11 @@ export const moderationMethods = {
     return rows.map(r => this.deserializeAppeal(r));
   },
 
-  async updateAppeal(this: SqliteStorage, id: string, updates: Partial<AppealRecord>): Promise<AppealRecord | null> {
-    // Read and written with no await between them: every column is written (see updateGHII).
+  async updateAppeal(this: SqliteStorage, id: string, updates: Partial<AppealRecord>, ifStatus?: AppealRecord['status']): Promise<AppealRecord | null> {
+    // Read and written with no await between them: every column is written (see updateGHII), and the
+    // status condition is asked in that read.
     const row = this.db.prepare('SELECT * FROM appeals WHERE id = ?').get(id) as Record<string, unknown> | undefined;
-    if (!row) return null;
+    if (!row || (ifStatus !== undefined && row.status !== ifStatus)) return null;
     const existing = this.deserializeAppeal(row);
     const updated = { ...existing, ...updates, id: existing.id };
     this.db.prepare(

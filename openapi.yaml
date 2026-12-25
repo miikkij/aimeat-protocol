@@ -67322,7 +67322,9 @@ paths:
         flag points at (a memory flag whose key starts with organism.<id>.), signed in as the account
         holder in person. An organism admin's agent, an app, an ecosystem principal and a visitor
         signed in from another node get 403 on the organism branch. The reviewer and the time are
-        stored on the flag (reviewedBy, reviewedAt).
+        stored on the flag (reviewedBy, reviewedAt). The decision is written only on the status the
+        review read: when another reviewer decided the flag at the same moment, the second answers
+        409 ALREADY_REVIEWED and changes nothing. A later review decides the flag again.
       tags: [Flags]
       security:
         - BearerAuth: []
@@ -67365,6 +67367,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
 
   # Phase 1.6: Hobby Portal — SSR routes removed (2026-03-03), replaced by SPA at /v1/hobbies
 

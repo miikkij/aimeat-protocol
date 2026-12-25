@@ -34,12 +34,15 @@
  *   - FLAG_TARGET_TYPES / FLAG_REASONS / FLAG_LIMITS — what a flag may say, shared by both doors
  *   - resolveOrganismForFlag() — the organism a flagged memory key belongs to, or null
  *   - createModerationFlag() — validation, duplicate check, organism gate, record, side effects
+ *   - inAppealOrder() — the run lock of one flag's appeal
  *   - reporterAccount() / activeReporterCount() — one reporting account, one vote toward a hide
  *   - withoutFlagHiddenMemory() — memory records minus the ones review or the threshold hides
  * @usage
  *   const out = await createModerationFlag({ storage, config }, flaggedBy, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-25 — inAppealOrder: the same run lock for one flag's appeal (security review portion 61a,
+ *     coherence C2).
  *   2026-12-25 — The check for an earlier flag of the same reporter and the insert run under one run
  *     lock, so two reports sent at once store one flag (security review portion 61a, lead of u002).
  *   2026-10-31 — One account is one reporter toward a hide: activeReporterCount, which the board hide
@@ -67,12 +70,25 @@ const locks = new WeakMap<Storage, RunLock>();
  * The lease is named by a hash, because a target id may be 256 characters long.
  */
 function inReporterOrder<T>(storage: Storage, config: AimeatConfig, reporterAndTarget: string, fn: () => Promise<T>): Promise<T> {
+    return inModerationOrder(storage, config, 'flag', reporterAndTarget, fn);
+}
+
+/**
+ * Run `fn` while no other appeal of this flag is checked or stored, in any process of the node, by the
+ * same run lock: an appeal is made once per flag (services/moderation/review.ts appealFlag; security
+ * review portion 61a, coherence C2).
+ */
+export function inAppealOrder<T>(storage: Storage, config: AimeatConfig, flagId: string, fn: () => Promise<T>): Promise<T> {
+    return inModerationOrder(storage, config, 'appeal', flagId, fn);
+}
+
+function inModerationOrder<T>(storage: Storage, config: AimeatConfig, kind: 'flag' | 'appeal', name: string, fn: () => Promise<T>): Promise<T> {
     let lock = locks.get(storage);
     if (!lock) {
         lock = new RunLock(storage, config);
         locks.set(storage, lock);
     }
-    return lock.run(`flag.${createHash('sha256').update(reporterAndTarget).digest('hex').slice(0, 32)}`, fn);
+    return lock.run(`${kind}.${createHash('sha256').update(name).digest('hex').slice(0, 32)}`, fn);
 }
 
 /**

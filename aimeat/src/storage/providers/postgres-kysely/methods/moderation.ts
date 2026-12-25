@@ -7,6 +7,7 @@
  *   against the same tables. Covers flag CRUD + per-target summary aggregation, the appeal ledger, and
  *   the match lifecycle (create/get/list/update + expiry cleanup + per-profile cleanup).
  * @version-history
+ *   2026-12-25 — updateFlag and updateAppeal take `ifStatus`, a condition in the UPDATE (security review portion 61a, coherence C2).
  *   v1.1.0 — 2026-11-19 — eraseModerationParty: an account erasure removes the flags on the person's
  *     content with their appeals and the person's appeals, and renames their reviews.
  *   v1.0.0 — 2026-07-15 — Phase 5: moderation (flags/appeals/matches) on Postgres+Kysely.
@@ -67,13 +68,15 @@ export const moderationMethods = {
     }
     return { targetType, targetId, totalFlags: matching.length, byReason, latestFlag };
   },
-  async updateFlag(this: PostgresKyselyStorage, id: string, updates: Partial<FlagRecord>): Promise<FlagRecord | null> {
+  async updateFlag(this: PostgresKyselyStorage, id: string, updates: Partial<FlagRecord>, ifStatus?: FlagRecord['status']): Promise<FlagRecord | null> {
     const data: Record<string, unknown> = {};
     if (updates.status) data.status = updates.status;
     if (updates.reviewedBy) data.reviewedBy = updates.reviewedBy;
     if (updates.reviewedAt) data.reviewedAt = new Date(updates.reviewedAt);
     if (Object.keys(data).length === 0) return this.getFlag(id);
-    const rows = await this.db.updateTable('Flag').set(data as never).where('id', '=', id).returningAll().execute();
+    let q = this.db.updateTable('Flag').set(data as never).where('id', '=', id);
+    if (ifStatus !== undefined) q = q.where('status', '=', ifStatus);
+    const rows = await q.returningAll().execute();
     return rows[0] ? toFlag(rows[0]) : null;
   },
   async listFlags(this: PostgresKyselyStorage, opts?: { status?: string; targetType?: string; page?: number; perPage?: number }): Promise<FlagRecord[]> {
@@ -107,14 +110,16 @@ export const moderationMethods = {
     const rows = await q.orderBy('createdAt', 'desc').limit(perPage).offset((page - 1) * perPage).execute();
     return rows.map(toAppeal);
   },
-  async updateAppeal(this: PostgresKyselyStorage, id: string, updates: Partial<AppealRecord>): Promise<AppealRecord | null> {
+  async updateAppeal(this: PostgresKyselyStorage, id: string, updates: Partial<AppealRecord>, ifStatus?: AppealRecord['status']): Promise<AppealRecord | null> {
     const data: Record<string, unknown> = {};
     if (updates.status) data.status = updates.status;
     if (updates.reviewedBy) data.reviewedBy = updates.reviewedBy;
     if (updates.reviewNote) data.reviewNote = updates.reviewNote;
     if (updates.reviewedAt) data.reviewedAt = new Date(updates.reviewedAt);
     if (Object.keys(data).length === 0) return this.getAppeal(id);
-    const rows = await this.db.updateTable('Appeal').set(data as never).where('id', '=', id).returningAll().execute();
+    let q = this.db.updateTable('Appeal').set(data as never).where('id', '=', id);
+    if (ifStatus !== undefined) q = q.where('status', '=', ifStatus);
+    const rows = await q.returningAll().execute();
     return rows[0] ? toAppeal(rows[0]) : null;
   },
 

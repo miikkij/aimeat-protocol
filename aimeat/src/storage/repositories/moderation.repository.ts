@@ -10,6 +10,8 @@
  *     appeal ops (createAppeal/getAppealByFlagId/...)
  *
  * @version-history
+ *   v1.2.0 — 2026-12-25 — updateFlag and updateAppeal take `ifStatus`: a decision written only on the
+ *     status it read (security review portion 61a, coherence C2).
  *   v1.1.0 — 2026-11-19 — eraseModerationParty: what an account erasure does to flags and appeals.
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
@@ -21,13 +23,18 @@ export interface ModerationRepository {
   getFlagsByTarget(targetType: string, targetId: string): Promise<FlagRecord[]>;
   getFlagByUser(targetType: string, targetId: string, flaggedBy: string): Promise<FlagRecord | null>;
   getFlagSummary(targetType: string, targetId: string): Promise<FlagSummary | null>;
-  updateFlag(id: string, updates: Partial<FlagRecord>): Promise<FlagRecord | null>;
+  /**
+   * A partial update. With `ifStatus`, made only while the flag has that status, in one statement: of
+   * two decisions at once on the status both read, one changes the row, and the other gets null.
+   */
+  updateFlag(id: string, updates: Partial<FlagRecord>, ifStatus?: FlagRecord['status']): Promise<FlagRecord | null>;
   listFlags(opts?: { status?: string; targetType?: string; page?: number; perPage?: number }): Promise<FlagRecord[]>;
   createAppeal(record: AppealRecord): Promise<AppealRecord>;
   getAppeal(id: string): Promise<AppealRecord | null>;
   getAppealByFlagId(flagId: string): Promise<AppealRecord | null>;
   listAppeals(opts?: { status?: string; page?: number; perPage?: number }): Promise<AppealRecord[]>;
-  updateAppeal(id: string, updates: Partial<AppealRecord>): Promise<AppealRecord | null>;
+  /** A partial update; with `ifStatus` only while the appeal has that status, as updateFlag. */
+  updateAppeal(id: string, updates: Partial<AppealRecord>, ifStatus?: AppealRecord['status']): Promise<AppealRecord | null>;
   /**
    * An account erasure (storage/erased-logs.ts): the flags on the person's own content go with their
    * appeals, the person's own appeals go, and a review the person made names `pseudonym`.
