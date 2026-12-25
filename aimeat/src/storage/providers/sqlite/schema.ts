@@ -12,6 +12,9 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-25 — The first value of direct_messages.ownerReadAt is set only in the start that adds the
+ *     column, and the provider_clients rebuild moved to schema-rebuilds.ts, in one transaction (security
+ *     review portion 59, F-2b1fda1034 and F-2cc8d274ab).
  *   2026-12-24 — push_subscriptions.sessionId (migration 0185; security review, item 32.1).
  *   2026-12-24 — outbound_contacts.unsubscribedAt, resubscribedAt and senderOptOutAt (migration 0184).
  *   2026-12-24 — idx_agent_tasks_work, and the tasks of requesters erased earlier take the pseudonym (migration 0183).
@@ -133,7 +136,7 @@ import { applySchemaTables1 } from './schema-tables-1.js';
 import { applySchemaTables2 } from './schema-tables-2.js';
 import { applySchemaTables3 } from './schema-tables-3.js';
 import { applySchemaTables4 } from './schema-tables-4.js';
-import { splitPushSubscriptionsPerDevice, relaxPushLastUsedAt, relaxInvitationsOrganismId } from './schema-rebuilds.js';
+import { splitPushSubscriptionsPerDevice, relaxPushLastUsedAt, relaxInvitationsOrganismId, relaxProviderClientsInstance } from './schema-rebuilds.js';
 import { moveActionsAndWorkToFullIdentity } from './schema-identity-backfill.js';
 import { renameErasedRequestersInTasks } from './repos/work-texts.js';
 import { settleOncePerTrackingCode, settleOutOncePerTrackingCode } from './schema-settlement-once.js';
@@ -484,14 +487,19 @@ export function initializeSchema(db: Database.Database): void {
   // agent's sent copy in its OWNER's mailbox, and the RECIPIENT reading it stamps readAt there. An
   // unread count keyed on readAt was therefore cleared by somebody else's reading. Backfill keeps
   // today's badge exactly: inbound copies inherit readAt, everything else is stamped seen so the
-  // whole history does not light up at once.
-  safeAddColumn('direct_messages', 'ownerReadAt', 'TEXT');
+  // whole history does not light up at once. ONLY in the start that adds the column, as migration 0043
+  // runs once: a message the person has not opened holds NULL, and filling it at every start marked it seen.
+  if (!(db.prepare("PRAGMA table_info('direct_messages')").all() as Array<{ name: string }>).some(c => c.name === 'ownerReadAt')) {
+    db.transaction(() => {
+      safeAddColumn('direct_messages', 'ownerReadAt', 'TEXT');
+      db.exec("UPDATE direct_messages SET ownerReadAt = readAt WHERE direction = 'inbound'");
+      db.exec("UPDATE direct_messages SET ownerReadAt = createdAt WHERE direction <> 'inbound'");
+    })();
+  }
   // The agent that sent a message in its owner's name, and its name as the owner sees it. NULL =
   // the sender wrote it themself, or the sending node did not say. Mirrors Postgres migration 0105.
   safeAddColumn('direct_messages', 'sentByAgent', 'TEXT');
   safeAddColumn('direct_messages', 'sentByAgentName', 'TEXT');
-  db.exec("UPDATE direct_messages SET ownerReadAt = readAt WHERE ownerReadAt IS NULL AND direction = 'inbound'");
-  db.exec("UPDATE direct_messages SET ownerReadAt = createdAt WHERE ownerReadAt IS NULL AND direction <> 'inbound'");
   db.exec('CREATE INDEX IF NOT EXISTS idx_direct_messages_owner_unread ON direct_messages(ownerGhii, conversationId) WHERE ownerReadAt IS NULL');
   // A board post/reply and an agent message were stamped from Phase 4 onward with nowhere to keep
   // the id, so the record was findable by content hash and a label could not be rendered FROM the
@@ -684,36 +692,11 @@ export function initializeSchema(db: Database.Database): void {
   // next to the ALTERs it belongs with, which costs nothing and keeps the change readable in one place.
   db.exec('CREATE INDEX IF NOT EXISTS idx_agent_usage_event_cursor ON agent_usage_event(ts, id);');
 
-  // provider_clients was created with `instance TEXT NOT NULL`, which was right when the only rows
-  // were per-instance registrations. A principal's own client for a fixed-endpoint provider has no
-  // instance, and SQLite cannot relax NOT NULL with ALTER. So: rebuild, once, guarded by reading the
-  // column's own notnull flag rather than by a version number that can be wrong.
-  const pcCols = db.prepare("PRAGMA table_info('provider_clients')").all() as
-    Array<{ name: string; notnull: number }>;
-  const instanceCol = pcCols.find(c => c.name === 'instance');
-  if (instanceCol && instanceCol.notnull === 1) {
-    db.exec(`
-      DROP INDEX IF EXISTS idx_provider_clients_key;
-      DROP INDEX IF EXISTS idx_provider_clients_principal;
-      CREATE TABLE provider_clients_new (
-        id           TEXT PRIMARY KEY,
-        provider     TEXT NOT NULL,
-        instance     TEXT,
-        principal    TEXT,
-        clientId     TEXT NOT NULL,
-        clientSecret TEXT NOT NULL,
-        registeredAt TEXT NOT NULL
-      );
-      INSERT INTO provider_clients_new (id, provider, instance, principal, clientId, clientSecret, registeredAt)
-        SELECT id, provider, instance, NULL, clientId, clientSecret, registeredAt FROM provider_clients;
-      DROP TABLE provider_clients;
-      ALTER TABLE provider_clients_new RENAME TO provider_clients;
-    `);
-  } else {
-    safeAddColumn('provider_clients', 'principal', 'TEXT');
-  }
-  // Which directory a principal's own Microsoft app lives in. Added in BOTH branches: the rebuild
-  // above only runs on a database old enough to still have instance NOT NULL, so a database that
+  // instance may be NULL since a principal can bring a client of their own (schema-rebuilds.ts).
+  relaxProviderClientsInstance(db);
+  safeAddColumn('provider_clients', 'principal', 'TEXT');
+  // Which directory a principal's own Microsoft app lives in. Added after the rebuild, not in it: the rebuild
+  // only runs on a database old enough to still have instance NOT NULL, so a database that
   // already went through it would otherwise never get this column. Mirrors Postgres 0053.
   safeAddColumn('provider_clients', 'tenant', 'TEXT');
 

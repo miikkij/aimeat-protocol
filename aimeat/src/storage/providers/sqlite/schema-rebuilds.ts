@@ -2,16 +2,20 @@
  * @file src/storage/providers/sqlite/schema-rebuilds.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The two SQLite migrations that ALTER TABLE cannot express, so they rebuild the table:
- *   re-keying push_subscriptions per device, and relaxing invitations.organismId. Pure extraction
- *   from schema.ts, which crossed the 800-line ceiling; both functions are unchanged from the day
- *   they moved, and each is gated on PRAGMA table_info so a fresh database pays nothing.
+ * @description The SQLite migrations that ALTER TABLE cannot express, so they rebuild the table: re-keying
+ *   push_subscriptions per device, and relaxing push_subscriptions.lastUsedAt, invitations.organismId
+ *   and provider_clients.instance. Each rebuild is one transaction and is gated on PRAGMA table_info,
+ *   so a fresh database pays nothing.
  * @structure
  *   - splitPushSubscriptionsPerDevice(db)
+ *   - relaxPushLastUsedAt(db)
  *   - relaxInvitationsOrganismId(db)
+ *   - relaxProviderClientsInstance(db)
  * @usage
  *   import { splitPushSubscriptionsPerDevice, relaxInvitationsOrganismId } from './schema-rebuilds.js';
  * @version-history
+ *   v1.1.0 -- 2026-12-25 -- relaxProviderClientsInstance: moved from schema.ts into one transaction, and it
+ *     takes back what a start that ended inside the earlier version left (security review portion 59).
  *   v1.0.0 -- 2026-09-06 -- Extracted from schema.ts (max-file-lines).
  */
 import type Database from 'better-sqlite3';
@@ -150,4 +154,50 @@ export function relaxInvitationsOrganismId(db: Database.Database): void {
   });
   tx();
   db.exec('PRAGMA foreign_keys=ON');
+}
+
+/**
+ * Drop the NOT NULL on provider_clients.instance. It was right when every row was a registration at one
+ * provider instance; a principal's own client for a provider with one fixed endpoint has no instance.
+ *
+ * Until 2026-12-25 the rebuild ran without a transaction, so a start that ended inside it left
+ * provider_clients_new behind, and nothing else makes a table of that name. When the old table still
+ * stands, the leftover is a copy of it: it is dropped and the rebuild runs. When the old table was gone,
+ * the schema made an empty provider_clients and the leftover holds the only rows: they are moved in, and
+ * a client registered for the same instance since then stays.
+ */
+export function relaxProviderClientsInstance(db: Database.Database): void {
+  const columnsOf = (table: string) => db.prepare(`PRAGMA table_info('${table}')`).all() as Array<{ name: string; notnull: number }>;
+  const strict = columnsOf('provider_clients').some(c => c.name === 'instance' && c.notnull === 1);
+  const leftover = columnsOf('provider_clients_new').length > 0;
+  if (!strict && !leftover) return;
+
+  db.transaction(() => {
+    if (!strict) {
+      db.exec(`
+        INSERT OR IGNORE INTO provider_clients (id, provider, instance, principal, clientId, clientSecret, registeredAt)
+          SELECT id, provider, instance, principal, clientId, clientSecret, registeredAt FROM provider_clients_new;
+        DROP TABLE provider_clients_new;
+      `);
+      return;
+    }
+    db.exec(`
+      DROP TABLE IF EXISTS provider_clients_new;
+      DROP INDEX IF EXISTS idx_provider_clients_key;
+      DROP INDEX IF EXISTS idx_provider_clients_principal;
+      CREATE TABLE provider_clients_new (
+        id           TEXT PRIMARY KEY,
+        provider     TEXT NOT NULL,
+        instance     TEXT,
+        principal    TEXT,
+        clientId     TEXT NOT NULL,
+        clientSecret TEXT NOT NULL,
+        registeredAt TEXT NOT NULL
+      );
+      INSERT INTO provider_clients_new (id, provider, instance, principal, clientId, clientSecret, registeredAt)
+        SELECT id, provider, instance, NULL, clientId, clientSecret, registeredAt FROM provider_clients;
+      DROP TABLE provider_clients;
+      ALTER TABLE provider_clients_new RENAME TO provider_clients;
+    `);
+  })();
 }
