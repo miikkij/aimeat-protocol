@@ -80,8 +80,9 @@
  *   WHEN CODEQL IS NOT HERE. CI measures in its own step before check:fast and fails this gate if it
  *   cannot. On a workstation without the CLI the gate says NOT MEASURED, in those words, and under
  *   --strict it refuses: `pnpm codeql:install` installs the pinned bundle once per machine (or
- *   registers one already on disk), and from then on every worktree measures locally (about 155 s
- *   cold on 2026-09-24, a file read after that until something under src/ changes).
+ *   registers one already on disk), and from then on every worktree measures locally.
+ *   A plain `pnpm check:fast` passes --if-installed: without the CLI it says NOT MEASURED in one line
+ *   and stays green, because CI measures on main after the push.
  * @structure main(): measure, compare against the exemption file, report, gate under --strict
  * @usage
  *   cd aimeat && pnpm check:field-reach                              # the gate (CI runs it)
@@ -89,6 +90,8 @@
  *   cd aimeat && pnpm exec tsx scripts/check-field-reach.ts          # report only, never fails
  *   cd aimeat && pnpm exec tsx scripts/check-field-reach.ts --seed   # rewrite the exemption file
  * @version-history
+ *   v2.5.0 — 2026-12-25 — --if-installed, for the plain check:fast that now runs this check when the
+ *     change reaches it.
  *   v2.4.0 — 2026-11-21 — `unread:` joins the ratchet: a tool parameter no handler of its route reads
  *     (docs/pitfalls.md §44). Its entries only shrink; a stale one fails under --strict.
  *   v2.3.2 — 2026-11-21 — The header says what the measurement cannot see, and a new finding's
@@ -173,6 +176,10 @@ function main(): void {
         if (process.env.CI) {
             console.error(`✖ field reach NOT MEASURED in CI: ${got.reason}. CI must measure this; see the field-reach step in ci.yml.`);
             process.exit(1);
+        }
+        if (process.argv.includes('--if-installed')) {
+            console.log(`NOT MEASURED: ${got.reason}; CI measures it on main`);
+            return;
         }
         console.log('');
         console.log(`  field reach NOT MEASURED on this machine: ${got.reason}.`);

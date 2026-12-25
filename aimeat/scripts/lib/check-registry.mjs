@@ -3,6 +3,7 @@
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
  *  - 2026-12-25: check:suite-hygiene also counts the tests that return before their assertion and the assertions that accept a success and a refusal alike; both stand at zero.
+ *  - 2026-12-25: `reach` on check:field-reach and check:test-types: the files each one reads. A plain check:fast runs a slow check when the change holds such a file; field-reach was red in 46 of the 90 red CI runs before it, and nothing local ran it.
  *  - 2026-12-20: check:migration-expand, a Postgres migration from 0171 on only expands the schema, so the previous release's code keeps working while both versions serve; a contraction comes one release later in a file with a `-- contract:` line.
  *  - 2026-12-20: check:docs-a11y, the repository's Markdown has alt text on every image and no heading that skips a level (ACCESSIBILITY.md).
  *  - 2026-12-20: check:invariants in AUDIT_CHECKS is marked slow, and pnpm ready's check:fast modes (--before-push, --slow-only, --only=) run AUDIT_CHECKS, so the five compiler gates CI runs are run before a push too.
@@ -76,6 +77,28 @@
  *  - 1.1.0 (2026-09-13): Refuse new copies of the shared poster shapes.
  *  - 1.0.0 (2026-09-08): A4: share the CI check registry with audit consumers.
  */
+/**
+ * What check:field-reach reads, from the repository root: every request read, route, tool and record type
+ * of the server source (the CodeQL database and the compiler program are src/), the contract the route
+ * capabilities come from, its own scripts and its exemptions. The browser code under src/static/ holds no
+ * route and no tool.
+ */
+export const FIELD_REACH_INPUTS = [
+    /^aimeat\/src\/(?!static\/)(?!.*(?:\/__tests__\/|\.test\.ts$)).*\.(?:ts|js|mjs)$/,
+    /^openapi\.yaml$/,
+    /^aimeat\/scripts\/(?:check-field-reach\.ts|inventory\/)/,
+    /^aimeat\/security\/field-reach-exemptions\.json$/,
+];
+
+/** What check:test-types reads: the test tree, the source and the scripts whose types it uses, and its counts. */
+export const TEST_TYPES_INPUTS = [
+    /^aimeat\/(?:src|test|scripts)\/.*\.m?ts$/,
+    /^aimeat\/(?:tsconfig(?:\.tests)?\.json|security\/test-types-baseline\.json)$/,
+];
+
+/** Whether `file`, from the repository root, is one of `inputs`. */
+export const reaches = (inputs, file) => inputs.some(r => r.test(file));
+
 export const FAST_CHECKS = [
     { script: 'typecheck:audit-tests', label: 'Architecture regression tests use the current typed contracts', slow: true },
     { script: 'check:docs', label: 'Documentation catalog, links, data syntax and help copies agree' },
@@ -249,11 +272,11 @@ export const FAST_CHECKS = [
     { script: 'check:doc-links', label: 'Served text links no repository file the node does not serve' },
     // Built on 2026-09-03 for exactly this axis and wired into nothing until 2026-09-14, when an
     // agent's company update dropped organism_id in silence: REST took the field and MCP did not.
-    { script: 'check:field-reach', label: 'A record field REST can set, an agent can set too, and a tool parameter is read by its route', slow: true, githubOnly: true },
+    { script: 'check:field-reach', label: 'A record field REST can set, an agent can set too, and a tool parameter is read by its route', slow: true, githubOnly: true, reach: FIELD_REACH_INPUTS, plainArgs: '--if-installed' },
     // About 100 s and a 12 GB heap: tsc over src/ and test/ together (docs/pitfalls.md §26). Until
     // 2026-12-16 only `pnpm gate` ran it, which the finishing order no longer runs, and 128 test
     // files had gained 317 type errors by then. CI runs it after the push; `pnpm ready` does not.
-    { script: 'check:test-types', label: 'No test file gains a type error against the current code; the per-file baseline only shrinks', slow: true, githubOnly: true },
+    { script: 'check:test-types', label: 'No test file gains a type error against the current code; the per-file baseline only shrinks', slow: true, githubOnly: true, reach: TEST_TYPES_INPUTS },
     { script: 'check:liaison-surface', label: 'Published surfaces match, and neither needs a release' },
     // About 85 s: it builds the compiler's call graph of src/ to follow each public route's handler.
     { script: 'check:mail-mint-routes', label: 'A route without a credential that mails or mints asks whether the account is deactivated, whether two-step sign-in covers it and a rate limiter, or the skip is listed with its reason', slow: true },
