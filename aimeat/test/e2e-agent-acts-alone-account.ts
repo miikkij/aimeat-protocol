@@ -277,7 +277,9 @@ await test('3b. Over MCP the agent withdraws it, declines the next question and 
   assert(await capRow() === undefined, 'declined: the question is gone');
   await onFeed(alice, keeper, 'outside_app_use_declined', DESK);
   await asks(alice.token);
-  await tool(keeperMcp, 'aimeat_ecosystem_app_revoke', { ...args, answer: 'allow' });
+  await refusedTool(keeperMcp, 'aimeat_ecosystem_app_revoke', { ...args, answer: 'allow', action: 'another' }, 'APPROVAL_CHANGED');
+  assert(!(await capRow())?.approvedBy, 'an answer to another action allowed this one');
+  await tool(keeperMcp, 'aimeat_ecosystem_app_revoke', { ...args, answer: 'allow', action: 'act', registrant: bob.name });
   assert((await capRow())?.approvedBy === keeper.gaii, `allowed over MCP: ${short(await capRow())}`);
   assert(((await ok('GET', '/v1/ecosystem-apps', alice.token)).ecosystem_apps as Body[]).some(a => a.app === DESK), 'the outside app itself was removed');
   await refusedTool(keeperMcp, 'aimeat_ecosystem_app_revoke', { app: DESK, capability: cap }, 'INVALID_INPUT');

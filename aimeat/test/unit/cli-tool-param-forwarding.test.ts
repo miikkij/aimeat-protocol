@@ -26,6 +26,7 @@
  *   on the fleet door with this suite green.
  * @usage pnpm test -- cli-tool-param-forwarding
  * @version-history
+ *   2026-12-25 — aimeat_ecosystem_app_revoke gets a PROBE_SETUP entry (security review, item E2.3).
  *   2026-12-25 — aimeat_admin_agents: the parameters of anchor and move_to_key ride on those two actions and are
  *     measured in ai-tools-inventory-dispatch.test.ts (security review, item E2.5).
  *   2026-12-24 — aimeat_reuse is probed on 'share'; the fields of its other actions are measured in reuse-dispatch.test.ts.
@@ -367,6 +368,8 @@ const PROBE_SETUP: Record<string, { shaped?: Record<string, unknown>; always?: J
     aimeat_workflow_run: { shaped: { mode: 'full' }, always: { mode: 'full' } },
     // workflow_id is NOT held: the handler prefers it to `id`, its older spelling, so holding it would
     // hide `id`. The schema requires workflow_id, so a probe without it is refused and not measured.
+    // answer='withdraw' and 'read' (the enum sentinels) name only the capability; 'allow' carries the question.
+    aimeat_ecosystem_app_revoke: { always: { capability: 'zqxcapabilityzqx', answer: 'allow' } },
     aimeat_workflow_answer: { always: { run_id: 'zqxrun_idzqx', step_id: 'zqxstep_idzqx', picks: ['zqxpickszqx'] } },
     aimeat_workflow_consent_set: { shaped: { decision: 'allow' }, always: { decision: 'allow' } },
     aimeat_decision_review: { shaped: { outcome: 'overridden' }, always: { outcome: 'overridden' } },
