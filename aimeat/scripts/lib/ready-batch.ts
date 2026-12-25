@@ -22,8 +22,8 @@
  *   same red (the red unit files, the red suites). The candidate is a chain of commits, one tip per
  *   entry, so the probe is run on each tip in order, and the first tip where it is red belongs to the
  *   entry that brought the red. That entry is refused, the candidate is built again without it, and
- *   every stage runs again from the first: the commit that lands was tested whole, never assembled
- *   from parts that were tested apart. When the probe is green on every tip, the last one included,
+ *   the next round runs what was red and the stages that had not run; a stage that was green does not
+ *   run again (Jouni, 2026-12-25; ready-left.ts). When the probe is green on every tip, the last one included,
  *   the red did not repeat on the same tree; that is what a second run alone already means for a unit
  *   file or a suite, so it is noted and the stages go on. A session waiting alone has one tip, and
  *   the same holds for it: red again, it is refused; green, the red is noted and the stages go on.
@@ -42,6 +42,7 @@
  *   const verdicts = await runBatch(deps, queue.waiting().slice(0, MAX_BATCH), batchId);
  *   for (const e of entries) queue.settle(e, verdicts.get(e.id)!);
  * @version-history
+ *   v1.5.0 — 2026-12-25 — After a refusal the other sessions' green stages do not run again: plan() gets the round.
  *   v1.4.0 — 2026-12-25 — A test that main fails too refuses no session (StageResult.onMain).
  *   v1.3.0 — 2026-12-20 — BatchDeps.rebase: the candidate is built through a stop on a computed file
  *     (security/skill-reviews.json, public/data/everything.*), which refused finished work three times in
@@ -54,6 +55,7 @@
  *     waiting session's commits applies.
  *   v1.0.0 — 2026-11-23 — Initial (wish-pnpm-ready-valmis-ty-mainiin-nopeasti-yht-turvallisesti).
  */
+import type { Part, RedItems } from './ready-left.js';
 import type { QueueEntry, Verdict } from './ready-queue.js';
 
 /** The most entries one batch takes: enough for a busy day, few enough that a red one is found soon. */
@@ -77,7 +79,13 @@ export type StageResult =
         onMain?: () => Promise<{ same: boolean; beyond: () => Promise<boolean> } | null>;
     };
 
-export interface Stage { name: string; run: () => Promise<StageResult> }
+export interface Stage {
+    name: string;
+    run: () => Promise<StageResult>;
+    /** Which part of a run it is, and the named items it runs when it does not run the part whole (ready-left.ts). */
+    part?: Part;
+    owes?: Partial<RedItems>;
+}
 
 export interface BatchDeps {
     /** Git in the batch's worktree; throws when git exits non-zero. */
@@ -92,8 +100,11 @@ export interface BatchDeps {
     fetchMain: () => string;
     /** Put the batch's worktree on a commit, with that commit's dependencies installed. */
     checkout: (commit: string) => Promise<void>;
-    /** The stages the candidate checked out now needs, in the order they run. */
-    plan: (entries: QueueEntry[]) => Promise<Stage[]>;
+    /**
+     * The stages the candidate checked out now needs, in the order they run. From the second round on, a
+     * session was refused in the round before: only what was red there and what had not run is needed.
+     */
+    plan: (entries: QueueEntry[], round: number) => Promise<Stage[]>;
     /** Bring the tested commit to main (`base` is the main it was built on). Null main: not pushed, by request. */
     push: (tip: string, base: string) => Promise<{ ok: true; main: string | null } | { ok: false; reason: string }>;
     /** One line for the batch's log and the driving session's output. */
@@ -200,7 +211,7 @@ export async function runBatch(deps: BatchDeps, entries: QueueEntry[], batch: st
         await deps.checkout(final);
         let blamed: Applied | null = null;
         let why = '';
-        for (const stage of await deps.plan(tips.map(t => t.entry))) {
+        for (const stage of await deps.plan(tips.map(t => t.entry), round)) {
             await deps.checkout(final);
             const result = await stage.run();
             if (result.ok) { notes.push(...(result.notes ?? [])); continue; }
@@ -252,7 +263,7 @@ export async function runBatch(deps: BatchDeps, entries: QueueEntry[], batch: st
         if (blamed) {
             refuse(blamed.entry, why);
             remaining = tips.filter(t => t !== blamed).map(t => t.entry);
-            if (remaining.length > 0) deps.log(`building the candidate again without ${blamed.entry.session}; every stage runs again.`);
+            if (remaining.length > 0) deps.log(`building the candidate again without ${blamed.entry.session}; what was red runs again, then what had not run. What was green does not.`);
             continue;
         }
 

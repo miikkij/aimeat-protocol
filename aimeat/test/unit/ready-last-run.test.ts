@@ -3,8 +3,9 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description When a refused `pnpm ready` is continued from its reds (scripts/lib/ready-last-run.ts):
- *   after an added or an amended commit and after a rebase, never after a run that left a stage out.
+ *   always, also after a rebase, with no new commit and when a stage never ran.
  * @version-history
+ *   v2.0.0 — 2026-12-25 — An early stop no longer starts over (the rule changed that day).
  *   v1.1.0 — 2026-12-25 — A rebase, and a run on the same commit, continue it too.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
@@ -43,21 +44,21 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 describe('a refused run', () => {
     it('is continued after an added commit, with the files that commit changed', () => {
         change('work.txt', 'work, fixed'); git('commit', '-qm', 'fix');
-        expect(again()).toEqual({ onlyFiles: ['work.txt'], red: RED });
+        expect(again()).toEqual({ fix: ['work.txt'], red: RED });
     });
     it('is continued after the commit was amended, with the files that differ', () => {
         change('work.txt', 'work, fixed'); git('commit', '-q', '--amend', '--no-edit');
-        expect(again()).toEqual({ onlyFiles: ['work.txt'], red: RED });
+        expect(again()).toEqual({ fix: ['work.txt'], red: RED });
     });
     it('is continued with nothing but its reds after a rebase onto another main, and on the same commit', () => {
-        expect(again()).toEqual({ onlyFiles: [], red: RED });
+        expect(again()).toEqual({ fix: [], red: RED });
         rebased(() => change('theirs.txt', 'theirs'));
-        expect(again()).toEqual({ onlyFiles: [], red: RED });
+        expect(again()).toEqual({ fix: [], red: RED });
     });
     it('names only the fix after a rebase with a fix on top', () => {
         rebased(() => change('theirs.txt', 'theirs'));
         change('work.txt', 'work, fixed'); git('commit', '-qm', 'fix');
-        expect(again()).toEqual({ onlyFiles: ['work.txt'], red: RED });
+        expect(again()).toEqual({ fix: ['work.txt'], red: RED });
     });
     it('does not count main moving the lines of a file the session changed too', () => {
         change('main.txt', 'one\ntwo\nthree\nfour\nFIVE\n'); git('commit', '-q', '--amend', '--no-edit');
@@ -65,20 +66,27 @@ describe('a refused run', () => {
         writeLastRun(join(root, '.git'), 's', { head, red: RED });
         rebased(() => change('main.txt', 'zero\none\ntwo\nthree\nfour\nfive\n'));
         expect(git('show', 'HEAD:main.txt')).toBe('zero\none\ntwo\nthree\nfour\nFIVE');
-        expect(again()).toEqual({ onlyFiles: [], red: RED });
+        expect(again()).toEqual({ fix: [], red: RED });
     });
     it('names a binary file whose bytes changed', () => {
         writeFileSync(join(root, 'a.bin'), Buffer.from([0, 1, 2])); git('add', 'a.bin'); git('commit', '-q', '--amend', '--no-edit');
         writeLastRun(join(root, '.git'), 's', { head: git('rev-parse', 'HEAD'), red: RED });
         writeFileSync(join(root, 'a.bin'), Buffer.from([0, 1, 3])); git('add', 'a.bin'); git('commit', '-q', '--amend', '--no-edit');
-        expect(again()).toEqual({ onlyFiles: ['a.bin'], red: RED });
+        expect(again()).toEqual({ fix: ['a.bin'], red: RED });
     });
-    it('is a new start when a stage never ran, when the refusal named nothing red, and when there was none', () => {
+    it('is a new start when an older record names nothing: its red could not be read', () => {
+        const file = join(root, '.git', 'last', 's.json');
+        writeFileSync(file, JSON.stringify({ head, red: { ...RED, unit: [] } }));
+        expect(again()).toBeNull();
         writeLastRun(join(root, '.git'), 's', { head, red: { ...RED, unit: [] } });
-        expect(again()).toBeNull();
-        change('work.txt', 'work, fixed'); git('commit', '-qm', 'fix');
-        writeLastRun(join(root, '.git'), 's', { head, red: { ...RED, unrun: ['the suites'] } });
-        expect(again()).toBeNull();
+        expect(again()).toEqual({ fix: [], red: { ...RED, unit: [] } });
+    });
+    it('is continued with no new commit, and when a stage never ran', () => {
+        expect(again()).toEqual({ fix: [], red: RED });
+        writeLastRun(join(root, '.git'), 's', { head, red: { ...RED, unrun: ['postgres'] } });
+        expect(again()).toEqual({ fix: [], red: { ...RED, unrun: ['postgres'] } });
+    });
+    it('is a new start when there was none', () => {
         writeLastRun(join(root, '.git'), 's', null);
         expect(again()).toBeNull();
     });

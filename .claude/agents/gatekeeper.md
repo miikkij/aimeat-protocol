@@ -29,7 +29,7 @@ You never run `pnpm ready` (it pushes), `pnpm gate`, a guard or purpose tier, a 
 3. Search the tests for every string the change rewrote (`git diff origin/main...HEAD`, then `git grep` under `aimeat/test/` for the old text). A test that still quotes the old text is a red line.
 4. The E2E suites of the area the change reaches, named by the lead or chosen from the touched paths, one at a time: `pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=<suite>`. On SQLite too (`.env.test.sqlite`) only when the change is under `aimeat/src/storage/`, as `pnpm ready` does. A change to `scripts/sandbox.ts` or `scripts/sandbox-demos/` reaches `e2e-sandbox-demos`, which runs every `pnpm sandbox --demo` twice against the E2E node.
 
-Red: report every red line of the run, all of them. The lead fixes them in one go and asks for one more run; never a run per fixed line.
+Red: report every red line of the run, all of them. The lead fixes them in one go and asks for one more run, which runs only what was red (`check:fast` and `test:changed` do so by themselves; of the E2E suites, name only the red ones). What was green never runs again (Jouni, 2026-12-25).
 
 ## Reading a result
 

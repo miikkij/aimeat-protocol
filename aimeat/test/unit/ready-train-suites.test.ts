@@ -17,7 +17,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { capSuites, everyStageRan, MAX_SUITES, suiteArgs, suitesByBackend, trackUnrun, type RedRecord } from '../../scripts/lib/ready-train.js';
+import { trackUnrun, type RedRecord } from '../../scripts/lib/ready-left.js';
+import { capSuites, MAX_SUITES, suiteArgs, suitesByBackend } from '../../scripts/lib/ready-train.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'aimeat-ready-suites-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -91,31 +92,27 @@ describe('which backend runs the picked suites', () => {
 });
 
 describe('what a refused batch leaves for the next run', () => {
-  const stage = (name: string, ok: boolean, ran: string[]) => ({
+  // A red stage names what was red, as the real ones do; one that names nothing is still owed (ready-left.test.ts).
+  const stage = (name: string, ok: boolean, ran: string[], red: RedRecord) => ({
     name,
-    run: async () => { ran.push(name); return ok ? { ok: true as const } : { ok: false as const, detail: name, probe: async () => true }; },
+    run: async () => { ran.push(name); if (!ok) red.checks.push(name); return ok ? { ok: true as const } : { ok: false as const, detail: name, probe: async () => true }; },
   });
   const until = async (oks: boolean[]) => {
     const red: RedRecord = { checks: [], unit: [], suites: [] };
     const ran: string[] = [];
-    for (const s of trackUnrun(oks.map((ok, i) => stage(`stage ${i}`, ok, ran)), red)) if (!(await s.run()).ok) break;
+    for (const s of trackUnrun(oks.map((ok, i) => stage(`stage ${i}`, ok, ran, red)), red)) if (!(await s.run()).ok) break;
     return { red, ran };
   };
 
-  it('a batch that stopped at its first stage left the others not run, and is not continued from its reds', async () => {
+  it('a batch that stopped at its first stage left the others not run', async () => {
     const { red, ran } = await until([false, true, true]);
     expect(ran).toEqual(['stage 0']);
     expect(red.unrun).toEqual(['stage 1', 'stage 2']);
-    expect(everyStageRan(red)).toBe(false);
   });
 
-  it('a batch whose last stage was red ran them all, and is continued from its reds', async () => {
+  it('a batch whose last stage was red ran them all', async () => {
     const { red } = await until([true, true, false]);
-    expect(everyStageRan(red)).toBe(true);
-  });
-
-  it('a record that does not say what ran is not continued', () => {
-    expect(everyStageRan({ checks: ['check:x'], unit: [], suites: [] })).toBe(false);
+    expect(red.unrun).toEqual([]);
   });
 });
 

@@ -28,7 +28,9 @@
  *   cd aimeat && pnpm check:fast --only=check:deps,check:locales   # those checks alone (pnpm ready's second look)
  *   cd aimeat && pnpm check:fast --skip=check:field-reach   # all but those (CI's checks job; field-reach has its own job)
  *   cd aimeat && pnpm check:fast --all --write-durations    # rewrite scripts/lib/check-durations.json from this run
+ *   cd aimeat && pnpm check:fast --fresh      # the whole set also after a red one; without it only the red ones run again
  * @version-history
+ *   v1.7.0 — 2026-12-25 — A plain run after a red one runs only what was red (scripts/lib/red-left.ts).
  *   v1.6.0 — 2026-12-20 — The longest checks start first, by the seconds in scripts/lib/check-durations.json
  *     (CI's checks job: 7.3 min wall over 19.6 min of check time, where four at a time can reach about
  *     5); `--write-durations` rewrites that file. `--skip=` leaves checks out: CI runs check:field-reach
@@ -49,12 +51,13 @@
  *  - 2026-09-08: implement the A1-A6 audit reliability and sampling corrections.
  *   v1.0.0 — 2026-09-05 — Initial. Written from the pipeline-cost analysis of the same day.
  */
-import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { cpus } from 'node:os';
-import { delimiter, join, relative, resolve } from 'node:path';
+import { delimiter, join, relative } from 'node:path';
 import { AUDIT_CHECKS, FAST_CHECKS } from './lib/check-registry.mjs';
 import { acquireMachineLock, releaseMachineLock } from './lib/machine-lock.js';
+import { recordGreen, redLeft, writeRedLeft } from './lib/red-left.js';
 
 interface Check {
     /** The pnpm script, with its arguments as the hook passed them. */
@@ -78,13 +81,17 @@ const BEFORE_PUSH = !ALL && process.argv.includes('--before-push');
 // session's own run skipped, the slow checks but the CodeQL pass.
 const SLOW_ONLY = !ALL && process.argv.includes('--slow-only');
 // `--only=check:a,check:b` (pnpm ready, a second look at what was red): those checks and no other.
-const ONLY = process.argv.find(a => a.startsWith('--only='))?.slice('--only='.length).split(',').filter(Boolean) ?? null;
+const NAMED = process.argv.find(a => a.startsWith('--only='))?.slice('--only='.length).split(',').filter(Boolean) ?? null;
 // `--skip=check:a,check:b` (CI's checks job): every check of the mode but those. CI runs
 // check:field-reach in a job of its own, after the CodeQL measurement it reads.
 const SKIP = process.argv.find(a => a.startsWith('--skip='))?.slice('--skip='.length).split(',').filter(Boolean) ?? [];
+const PLAIN = !NAMED && !ALL && !BEFORE_PUSH && !SLOW_ONLY && SKIP.length === 0;
+// A plain run after a red one in this worktree runs only the checks that were red (Jouni, 2026-12-25;
+// scripts/lib/red-left.ts). `--fresh` runs the whole set.
+const RED_BEFORE = PLAIN && !process.argv.includes('--fresh') ? redLeft(process.cwd(), 'checks') : null;
+const ONLY = NAMED ?? RED_BEFORE;
 const skip = (c: Check): boolean => SKIP.includes(c.script.split(' ')[0]!) || (ONLY ? !ONLY.includes(c.script.split(' ')[0]!)
     : !ALL && (SLOW_ONLY ? !c.slow || !!c.githubOnly : BEFORE_PUSH ? !!c.githubOnly : !!c.slow));
-const PLAIN = !ONLY && !ALL && !BEFORE_PUSH && !SLOW_ONLY && SKIP.length === 0;
 const WRITE_DURATIONS = process.argv.includes('--write-durations');
 
 /**
@@ -173,7 +180,8 @@ async function main(): Promise<void> {
     if (SKIP.length) console.log(`[check:fast] left out with --skip: ${SKIP.join(', ')}\n`);
     const modeSkipped = SKIPPED.filter(c => !SKIP.includes(c.script.split(' ')[0]!));
     // Under --only the rest is simply not named, and listing a hundred of them says nothing.
-    if (ONLY && modeSkipped.length) console.log(`[check:fast] ${modeSkipped.length} checks not named with --only\n`);
+    if (RED_BEFORE) console.log('[check:fast] after a red: only what was red the last time runs again. --fresh runs the whole set.\n');
+    else if (ONLY && modeSkipped.length) console.log(`[check:fast] ${modeSkipped.length} checks not named with --only\n`);
     else if (modeSkipped.length) console.log(`[check:fast] ${modeSkipped.length} ${SLOW_ONLY ? 'checks ran green in the session on this tree' : BEFORE_PUSH ? 'check runs on GitHub only' : "slow checks run in CI and on pnpm ready's branch, not here (--all runs them)"}:${modeSkipped.map(c => c.script).join(', ')}\n`);
 
     const worker = async (): Promise<void> => {
@@ -196,8 +204,10 @@ async function main(): Promise<void> {
     const slow = [...done].sort((a, b) => b.ms - a.ms).slice(0, 5);
     console.log(`  slowest: ${slow.map(o => `${o.check.script} ${(o.ms / 1000).toFixed(1)}s`).join(', ')}`);
     if (WRITE_DURATIONS) writeDurations(done);
+    if (PLAIN) writeRedLeft(process.cwd(), 'checks', failed.map(o => o.check.script.split(' ')[0]!));
     if (failed.length > 0) {
         console.error(`\n✖ ${failed.length} check(s) refused: ${failed.map(o => o.check.script).join(', ')}`);
+        if (PLAIN) console.error('  Fix them and run it again: only these run.');
         process.exit(1);
     }
     console.log('  ✓ all pass');
@@ -230,12 +240,8 @@ function writeDurations(done: Outcome[]): void {
  * runs only the slow checks for that tree instead of the whole set again (scripts/ready.ts).
  */
 function recordGreenTree(): void {
-    const git = (...a: string[]): string => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     try {
-        if (git('status', '--porcelain', '--untracked-files=no')) return; // what passed is not what is committed
-        const dir = join(resolve(git('rev-parse', '--git-common-dir')), 'aimeat-ready', 'checks');
-        mkdirSync(dir, { recursive: true });
-        writeFileSync(join(dir, `${git('rev-parse', 'HEAD^{tree}')}.json`), `${JSON.stringify({ at: new Date().toISOString(), session: process.env.AIMEAT_SESSION ?? null })}\n`, 'utf-8');
+        recordGreen(process.cwd(), 'checks');
     } catch (e) {
         console.log(`  (the green run could not be recorded for pnpm ready: ${(e as Error).message.split('\n')[0]})`);
     }

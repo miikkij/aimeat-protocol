@@ -40,25 +40,26 @@
  *
  *   WHEN A BATCH IS RED. The stage's narrowest red (the red unit files, the red suites) is run on the
  *   candidate's commits in order, and the first where it shows belongs to the session that brought it.
- *   That session is refused, the candidate is built again without it, and every stage runs again: a
- *   commit that lands was tested whole. A session whose commits do not apply is refused before any
- *   stage runs. The others are not held up by either.
+ *   That session is refused, the candidate is built again without it, and what was red runs again, then
+ *   what had not run. A stage that was green does not run again. A session whose commits do not apply is
+ *   refused before any stage runs. The others are not held up by either.
+ *
+ *   AFTER A RED, ONLY WHAT WAS RED (Jouni, 2026-12-25; scripts/lib/ready-left.ts). The refused session's
+ *   next run does the checks, unit files and suites that were red, the test files the fix itself changed,
+ *   and once the parts the refused run never came to. A rebase onto a newer main changes nothing in
+ *   that. Something a fix breaks elsewhere is found by CI on main and by the nightly sweep.
  *
  *   A TEST THAT IS RED ON MAIN REFUSES NOBODY. A red that main shows without the session's commits is
  *   named in the verdict with the [main-red] mark, and the commits land (scripts/lib/ready-main-red.ts;
  *   Jouni, 2026-12-25).
- *
- *   AFTER A REFUSAL, ONLY THE FIX AND WHAT WAS RED. The next run compares the session's own change with
- *   the refused one's, so a rebase onto a newer main keeps what was green
- *   (scripts/lib/ready-last-run.ts; Jouni, 2026-12-25). `--fresh` starts anew.
  *
  *   WHAT THE SCREEN SHOWS. One line when a step starts and one when it ends. Everything a step printed
  *   is in the batch's log, whose path a refusal names beside the red step's last lines.
  *
  *   A SECOND RUN ON THE SAME TREE STARTS WHERE THE FIRST WAS RED. The unit suite and each sweep that
  *   were green on a tree are recorded (scripts/lib/ready-passed.ts) and not run again while the
- *   candidate's tree is the same; a fix, a rebase or another session in the batch gives another tree
- *   and every step runs. The checks always run. `--fresh` runs every step.
+ *   candidate's tree is the same. `--fresh` runs every step. The unit files a session's own
+ *   `pnpm test:changed` saw green on its tree do not run again either.
  *
  *   THE SWEEP. Its lanes follow the machine and, on PostgreSQL, the server's connection limit
  *   (scripts/lib/ready-lanes.ts). Its nodes start from the compiled build (`pnpm build`, under a minute;
@@ -102,6 +103,8 @@
  *   changed since it was green on this machine, in this run or in a session's own
  *   (scripts/lib/unit-green.ts; Jouni, 2026-12-23). --fresh and --full skip none, and CI runs them all.
  * @version-history
+ *   v4.0.0 — 2026-12-25 — After a red only what was red runs again, also after a rebase, an early stop and
+ *     another session's refusal. The run after a red ran every suite the fix reached, up to fifty.
  *   v3.9.0 — 2026-12-25 — A rebase keeps the green results of a refused run, and a test main fails too
  *     refuses nobody.
  *   v3.8.1 — 2026-12-24 — A batch keeps the machine while its process lives, also past eight hours.
@@ -157,7 +160,8 @@ import { postgresLaneNote, postgresLanes, postgresMaxConnections, sweepLanes } f
 import { rebaseKeepingDerived, scriptRunners } from './lib/ready-derived.js';
 import { againAfterRed, writeLastRun } from './lib/ready-last-run.js';
 import { readyQueue, type QueueEntry, type ReadyQueue, type Verdict } from './lib/ready-queue.js';
-import { ensureTrain, everyStageRan, trainDeps, type RedRecord, type TrainConfig } from './lib/ready-train.js';
+import type { RedRecord } from './lib/ready-left.js';
+import { ensureTrain, trainDeps, type TrainConfig } from './lib/ready-train.js';
 
 const sh = (cmd: string, args: string[]): string =>
     execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }) ?? '';
@@ -204,12 +208,11 @@ async function driveBatch(queue: ReadyQueue, mine: QueueEntry, commonDir: string
     const settle = (entry: QueueEntry, verdict: Verdict): void => {
         if (answered.has(entry.id)) return;
         answered.add(entry.id);
-        // A session refused for something found red starts its next run from that; a refusal before
-        // anything ran (a conflict, a fault of the batch), one that stopped before every stage had run
-        // (what never ran is not green) and every other verdict clear it, so the next run tests the
-        // whole reach.
-        const found = red.checks.length + red.unit.length + red.suites.length > 0;
-        writeLastRun(stateDir, entry.session, verdict.status === 'refused' && found && everyStageRan(red) ? { head: entry.sha, red } : null);
+        // A refused session's next run does what was red and what never ran, and nothing that was green
+        // (Jouni, 2026-12-25). A refusal before the batch had planned anything (a conflict, a fault of
+        // the batch) says nothing new, so what an earlier run left stays. Landed, the record goes.
+        if (verdict.status !== 'refused') writeLastRun(stateDir, entry.session, null);
+        else if (red.unrun) writeLastRun(stateDir, entry.session, { head: entry.sha, red });
         queue.settle(entry, verdict);
     };
     const started = Date.now();
@@ -270,11 +273,16 @@ async function main(): Promise<void> {
     // A tree the session's own check:fast passed on (scripts/check-fast.ts records it): the batch runs
     // only the slow checks that run skipped, not the whole set again.
     const checked = existsSync(path.join(stateDir, 'checks', `${git('rev-parse', 'HEAD^{tree}')}.json`));
+    // The same for its `pnpm test:changed` (scripts/test-changed.ts).
+    const unitDone = !flag('--fresh') && existsSync(path.join(stateDir, 'units', `${git('rev-parse', 'HEAD^{tree}')}.json`));
     const again = flag('--full') || flag('--fresh') ? null : againAfterRed({ stateDir, session: session!, head, git });
-    if (again) console.log(`[ready] again after a red: ${again.onlyFiles.length} file(s) changed since, and what was red; what was green is not run again.`);
+    if (again) {
+        const { checks, unit, suites, unrun } = again.red;
+        console.log(`[ready] after a red: only what was red runs again (${[...checks, ...unit, ...suites].join(', ') || 'nothing was'})${unrun?.length ? `, and what has not run yet: ${unrun.join(', ')}` : ''}. What was green does not run again; --fresh runs everything.`);
+    }
     const mine = queue.enqueue({
         session: session!, worktree: process.cwd(), sha: head,
-        flags: { full: flag('--full'), fresh: flag('--fresh'), noChecks: flag('--no-checks'), noMerge: flag('--no-merge'), checked, ...(again ?? {}) },
+        flags: { full: flag('--full'), fresh: flag('--fresh'), noChecks: flag('--no-checks'), noMerge: flag('--no-merge'), checked, unitDone, ...(again ? { again } : {}) },
     });
     process.on('exit', () => {
         queue.forget(mine);
@@ -284,7 +292,7 @@ async function main(): Promise<void> {
     console.log(`[ready] ${ahead} commit(s) at ${short(head)} in the queue. One run tests every waiting session's commits together, on this machine.`);
 
     const owner = { session: session!, worktree: process.cwd() };
-    let verdict: Verdict | null = null;
+    let verdict: Verdict | null;
     let told = '';
     for (;;) {
         verdict = queue.verdictFor(mine);
@@ -316,7 +324,7 @@ async function main(): Promise<void> {
     if (verdict.status === 'refused') {
         console.error(`[ready] REFUSED (${verdict.batch}): ${verdict.reason}`);
         if (verdict.log) console.error(`[ready] Everything the run printed: ${verdict.log}`);
-        console.error('[ready] Main is not touched by these commits. Fix every red line in one go, commit, and run pnpm ready again.');
+        console.error('[ready] Main is not touched by these commits. Fix what is red, run that test, commit, and run pnpm ready again: it runs only what was red and what has not run yet.');
         process.exit(1);
     }
     if (verdict.status === 'green') {

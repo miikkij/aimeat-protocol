@@ -16,10 +16,11 @@
  *   the one that imports the least: a test of one module before one that starts a server. The order never
  *   depends on a draw, so a run after a red picks the same files, and unit-green.ts leaves out those that
  *   were green.
- * @structure UNIT_CAP · importsIn() · importGraph() · changedFiles() · closestUnitFiles()
+ * @structure UNIT_CAP · importsIn() · importGraph() · changedFiles() · testsReaching() · closestUnitFiles()
  * @usage
  *   const { run, left } = closestUnitFiles({ aimeat, files, changed: changedFiles(aimeat, 'origin/main') });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — testsReaching: which test files one session's changes reach in a batch of several.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { execFileSync } from 'node:child_process';
@@ -76,6 +77,15 @@ function distances(from: string, edges: Map<string, string[]>): Map<string, numb
         for (const next of edges.get(at) ?? []) if (!seen.has(next)) { seen.set(next, seen.get(at)! + 1); queue.push(next); }
     }
     return seen;
+}
+
+/** The test files among `changed` and those whose imports lead to a file of `changed`. */
+export function testsReaching(graph: Map<string, string[]>, changed: string[]): Set<string> {
+    const importedBy = new Map<string, string[]>();
+    for (const [file, to] of graph) for (const t of to) importedBy.set(t, [...(importedBy.get(t) ?? []), file]);
+    const reached = new Set<string>();
+    for (const f of changed) for (const at of distances(f, importedBy).keys()) if (TEST.test(at)) reached.add(at);
+    return reached;
 }
 
 /**

@@ -39,6 +39,8 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v2.0.0 — 2026-12-25 — After a red only what was red runs again, and what never ran: in a refused session's
+ *     next run and in the batch's next round (scripts/lib/ready-left.ts, which holds the choice).
  *   v1.16.0 — 2026-12-25 — The unit stages and the sweeps answer whether main fails the same tests
  *     (onMain, scripts/lib/ready-main-red.ts). A run again with no file changed runs only what was red.
  *     The push names no CI state: a red CI stops no push.
@@ -98,14 +100,15 @@ import path from 'node:path';
 import { flakyLine, readRunResults } from './e2e-run-results.js';
 import type { BatchDeps, Stage, StageResult } from './ready-batch.js';
 import { rebaseKeepingDerived, scriptRunners } from './ready-derived.js';
+import { trackUnrun, whatIsLeft, type Part, type RedRecord } from './ready-left.js';
 import { comparedWithMain, MAIN_LOOK, suiteReds, unitReds, type RedTests } from './ready-main-red.js';
 import { passedStore, type PassedStore } from './ready-passed.js';
 import type { QueueEntry } from './ready-queue.js';
-import { rankSuites } from './ready-reach.js';
-import { changedFiles, readyScope } from './ready-scope.js';
+import { rankSuites, registeredSuites } from './ready-reach.js';
+import { readyScope, type ReadyScope } from './ready-scope.js';
 import { postgresUnitFiles } from './postgres-unit-files.js';
 import { PG_UNIT_WORKERS, pgUnitEnv, unitFilesReached, writeUnitFiles } from './ready-pg-unit.js';
-import { closestUnitFiles, importGraph } from './unit-use.js';
+import { closestUnitFiles, importGraph, testsReaching } from './unit-use.js';
 import { pruneGreen, selectUnproven } from './unit-green.js';
 import { failedFiles, runUnitWithRerun, type RunCommand } from './unit-rerun.js';
 import { envPortOf, pgAccountOf, TRAIN_PORT, TRAIN_WORKTREE } from './worktree-ports.js';
@@ -196,33 +199,6 @@ export interface TrainConfig {
     /** What this batch found red, filled by the stages: a refused session's next run starts from it. */
     red?: RedRecord;
 }
-
-/** What was red: check scripts, unit files, and suites as `sqlite:<name>` or `postgres:<name>`. */
-export interface RedRecord {
-    checks: string[]; unit: string[]; suites: string[];
-    /** The planned stages that never ran, because an earlier one was red. A stage here is not green. */
-    unrun?: string[];
-}
-
-/**
- * The same stages, each struck off `red.unrun` when it has run. A batch stops at its first red stage,
- * and a run that starts from "what was red" may skip only what ran (2026-12-22).
- */
-export function trackUnrun(stages: Stage[], red: RedRecord | undefined): Stage[] {
-    if (!red) return stages;
-    red.unrun = stages.map(s => s.name);
-    return stages.map(s => ({
-        ...s,
-        run: async () => {
-            const result = await s.run();
-            red.unrun = red.unrun!.filter(n => n !== s.name);
-            return result;
-        },
-    }));
-}
-
-/** Whether a refused run may be continued from its reds alone: every planned stage ran. */
-export const everyStageRan = (red: RedRecord | undefined): boolean => Array.isArray(red?.unrun) && red.unrun.length === 0;
 
 interface RunOptions { cwd: string; env?: Record<string, string> }
 
@@ -383,6 +359,8 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
         const run = (m = mode): Promise<number | null> => runLogged(cfg, 'the checks', process.execPath, ['--import', 'tsx', 'scripts/check-fast.ts', m], { cwd: aimeat });
         return {
             name,
+            part: 'checks',
+            ...(only.length ? { owes: { checks: only } } : {}),
             run: async (): Promise<StageResult> => {
                 const from = logSize(cfg);
                 if (await timed(cfg, name, () => run(), s => s === 0) === 0) return { ok: true };
@@ -412,10 +390,15 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
     // (`passed` null) skips none. CI and the nightly run every unit file.
     // `pg`: the ones with a PostgreSQL half, run against the batch's server, each file on a database of its
     // own. CI's job for them runs only after the push.
-    const unitStage = (passed: PassedStore | null, o: { all?: boolean; pg?: boolean; changed?: string[]; red?: string[]; redOnly?: boolean } = {}): Stage => {
-        const name = o.pg ? 'the unit files with a PostgreSQL half, on PostgreSQL' : 'the unit suite';
+    // `only`: after a red, the files that were red and the fix's own test files, and no other.
+    // `changed` are the files of the sessions the stage has never run for: in a batch beside a continued
+    // session, the files that reach only the continued one are left out (`partly`).
+    interface UnitOptions { all?: boolean; pg?: boolean; changed?: string[]; red?: string[]; only?: string[]; partly?: boolean }
+    const unitStage = (passed: PassedStore | null, o: UnitOptions = {}): Stage => {
+        const name = `${o.pg ? 'the unit files with a PostgreSQL half, on PostgreSQL' : 'the unit suite'}${o.only ? ' (only what was red)' : ''}`;
         const key = o.pg ? 'pg-unit' : 'unit';
-        return { name, run: async (): Promise<StageResult> => {
+        const owes = o.only ? { owes: { unit: o.only.map(f => (o.pg ? `postgres:${f}` : f)) } } : {};
+        return { name, part: key, ...owes, run: async (): Promise<StageResult> => {
             const before = passed?.at(key);
             if (before) { cfg.say(`${name}: green on this same tree at ${before}, not run again`); return { ok: true }; }
             const env: Record<string, string> = o.pg ? { ...pgUnitEnv(pgAccountOf(aimeat)!.url), AIMEAT_VITEST_NO_LOCK: '1' } : {};
@@ -425,9 +408,14 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 let all: number;
                 try {
                     const pgFiles = o.pg ? new Set(postgresUnitFiles(aimeat)) : null;
-                    const reach = unitReach().filter(f => !pgFiles || pgFiles.has(f));
-                    const near = o.redOnly ? { run: reach.filter(f => o.red?.includes(f)), left: [] } : closestUnitFiles({ files: reach, changed: o.changed ?? [], graph: importGraph(aimeat), always: o.red ?? [] });
-                    const files = near.run;
+                    const graph = o.only ? null : importGraph(aimeat);
+                    const mine = graph && o.partly ? testsReaching(graph, o.changed ?? []) : null;
+                    const always = o.red ?? [];
+                    const reach = (o.only ? o.only.filter(f => existsSync(path.join(aimeat, f))) : unitReach())
+                        .filter(f => (!pgFiles || pgFiles.has(f)) && (!mine || mine.has(f) || always.includes(f)));
+                    const near = graph ? closestUnitFiles({ files: reach, changed: o.changed ?? [], graph, always }) : { run: reach, left: [] };
+                    // A file that was red runs also when the change of today no longer reaches it.
+                    const files = [...new Set([...near.run, ...always.filter(f => existsSync(path.join(aimeat, f)))])].sort();
                     left = near.left.length;
                     all = reach.length;
                     chosen = passed ? selectUnproven({ aimeat, files, kind: o.pg ? 'pg' : 'unit' }) : { run: files, proven: [] };
@@ -435,7 +423,7 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                     return { ok: false, detail: `could not list the unit files the change reaches: ${e instanceof Error ? e.message : String(e)}`, probe: async () => true };
                 }
                 const { run, proven } = chosen;
-                cfg.say(`${name}: the change reaches ${all} file(s)${left ? `, and CI runs the ${left} farthest from it after the push` : ''}; ${proven.length} green on the same code already, ${run.length} to run`);
+                cfg.say(o.only ? `${name}: ${run.length} file(s) to run, ${proven.length} green on the same code already` : `${name}: the change reaches ${all} file(s)${left ? `, and CI runs the ${left} farthest from it after the push` : ''}; ${proven.length} green on the same code already, ${run.length} to run`);
                 if (run.length === 0) { passed?.add(key); return { ok: true }; }
                 env.AIMEAT_UNIT_FILES = writeUnitFiles(run);
                 // A chosen set is short and runs few files at a time, so it takes no turn after a whole unit run.
@@ -488,8 +476,11 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
         } };
     };
 
-    const sweepStage = (passed: PassedStore | null, name: string, script: string, lanes: number, suites: string[], key: string): Stage => ({
+    // `onlyRed`: the suites are what was red and the fix's own, not a part run for the first time.
+    const sweepStage = (passed: PassedStore | null, name: string, script: string, lanes: number, suites: string[], key: string, onlyRed = false): Stage => ({
         name,
+        part: script.includes('postgres') ? 'postgres' : 'sqlite',
+        ...(onlyRed ? { owes: { suites: suites.map(s => `${script.includes('postgres') ? 'postgres' : 'sqlite'}:${s}`) } } : {}),
         run: async (): Promise<StageResult> => {
             const before = passed?.at(key);
             if (before) { cfg.say(`${name}: green on this same tree at ${before}, not run again`); return { ok: true }; }
@@ -576,66 +567,102 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 if (envPortOf(aimeat) !== TRAIN_PORT) throw new Error(`the batch's worktree has E2E port ${envPortOf(aimeat)}, not ${TRAIN_PORT}, and pnpm test:env:init --force did not change it; log: ${cfg.logFile}`);
             }
         },
-        plan: async (entries: QueueEntry[]) => {
+        plan: async (entries: QueueEntry[], round: number) => {
             const full = entries.some(e => e.flags.full);
             const passed = entries.some(e => e.flags.fresh) ? null : passedStore(cfg.stateDir, tree());
             const stages: Stage[] = [];
             pruneGreen(aimeat);
+            // WHAT IS LEFT (scripts/lib/ready-left.ts; Jouni, 2026-12-25). A session that was refused before
+            // owes what was red and what never ran; from the second round on, so does everyone in the batch.
+            const carry = round > 1 && cfg.red ? structuredClone(cfg.red) : undefined;
+            if (cfg.red) Object.assign(cfg.red, { checks: [], unit: [], suites: [], unrun: undefined });
+            const sessions = entries.map(e => ({ files: git('diff', '--name-only', `origin/main...${e.sha}`).split('\n').filter(Boolean), flags: e.flags }));
+            const left = whatIsLeft(sessions, carry);
+            const { red } = left;
+            const never = (p: Part): boolean => !carry || (carry.unrun ?? []).includes(p);
+            const whole = (p: Part): boolean => (full ? never(p) : left.whole.has(p));
+            const postgres = existsSync(path.join(aimeat, '.env.test.postgres-kysely'));
+            const noChecks = entries.every(e => e.flags.noChecks);
+
             if (full) {
                 cfg.say(`--full: the checks, every unit file and the full sweep on both backends, ${cfg.lanes} lanes on SQLite and ${cfg.pgLanes} on PostgreSQL`);
-                stages.push(checksStage(false), unitStage(passed, { all: true }));
-                stages.push(sweepStage(passed, 'the full E2E sweep on SQLite', 'test:e2e:sqlite', cfg.lanes, [], 'sqlite:full'));
-                stages.push(sweepStage(passed, 'the full E2E sweep on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, [], 'postgres:full'));
-                return trackUnrun(stages, cfg.red);
+                if (whole('checks')) stages.push(checksStage(false));
+                if (whole('unit')) stages.push(unitStage(passed, { all: true }));
+                if (whole('sqlite')) stages.push(sweepStage(passed, 'the full E2E sweep on SQLite', 'test:e2e:sqlite', cfg.lanes, [], 'sqlite:full'));
+                if (whole('postgres')) stages.push(sweepStage(passed, 'the full E2E sweep on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, [], 'postgres:full'));
+                if (!carry) return trackUnrun(stages, cfg.red);
             }
-            // AGAIN AFTER A RED. Every session ran before and was refused: what its own change since
-            // then reaches plus what was red, and nothing that was green (Jouni, 2026-11-29), after a
-            // rebase too (scripts/lib/ready-last-run.ts; Jouni, 2026-12-25).
-            const again = entries.every(e => e.flags.onlyFiles && e.flags.red);
-            const red: RedRecord = { checks: [], unit: [], suites: [] };
-            for (const e of again ? entries : []) for (const k of ['checks', 'unit', 'suites'] as const) red[k].push(...e.flags.red![k]);
-            const only = again ? [...new Set(entries.flatMap(e => e.flags.onlyFiles!))] : undefined;
-            // What the candidate (or, again, its new commits) reaches (scripts/lib/ready-scope.ts).
-            const scope = readyScope(root, 'origin/main', only);
-            const checked = entries.every(e => e.flags.checked);
-            const storage = scope.code.some(f => f.startsWith('aimeat/src/storage/'));
-            const postgres = existsSync(path.join(aimeat, '.env.test.postgres-kysely'));
-            // At most MAX_SUITES of the reached suites, the ones that use the change most; what was red
-            // always runs again. The nightly and --full run the rest. CI runs the guard tier on both
-            // backends on main after the push.
-            // Every changed file, words included: a suite whose own file changed is the change's own test.
-            const changedAll = only ?? changedFiles(root, 'origin/main');
-            const ownFileChanged = (s: string): boolean => changedAll.includes(`aimeat/test/${s}.ts`);
-            const slowLeft = scope.suites.filter(s => NIGHTLY_ONLY_SUITES.has(s) && !ownFileChanged(s));
-            const capped = capSuites(scope.suites.filter(s => !slowLeft.includes(s)), changedAll, { weight: scope.weight, seed: tree() });
-            const { postgres: pgSuites, sqlite: sqliteSuites } = suitesByBackend(capped.run, { storage, postgres, red: red.suites });
-            const frontOnly = scope.code.every(f => FRONT_ONLY.test(f));
+            // What the files of the sessions that owe a part whole reach (scripts/lib/ready-scope.ts).
+            const scopes = new Map<string, ReadyScope>();
+            const scopeOf = (p: Part): ReadyScope => {
+                const files = left.files[p];
+                const key = files.join('\n');
+                if (!scopes.has(key)) scopes.set(key, readyScope(root, 'origin/main', files));
+                return scopes.get(key)!;
+            };
 
-            // The checks. Again: only those that were red. A tree every session's check:fast passed:
-            // only the slow ones that run skips, and none for words, pages, styles and locales.
-            if (!entries.every(e => e.flags.noChecks)) {
-                if (again) { if (red.checks.length) stages.push(checksStage(false, [...new Set(red.checks)])); }
-                else if (!(frontOnly && checked)) stages.push(checksStage(checked));
+            // The checks: those that were red, and for a session whose checks never ran, all of them. A tree
+            // its check:fast passed runs only the slow ones that run skips, and none for words, pages, styles
+            // and locales.
+            if (!noChecks) {
+                const owing = entries.filter(e => !e.flags.again || (e.flags.again.red.unrun ?? []).includes('checks'));
+                const checked = owing.every(e => e.flags.checked);
+                const run = !full && whole('checks') && !(checked && scopeOf('checks').code.every(f => FRONT_ONLY.test(f)));
+                if (red.checks.length && !(run && !checked)) stages.push(checksStage(false, red.checks));
+                if (run) stages.push(checksStage(checked));
             }
-            // Words only, quoted by no suite, checked: nothing it changed can be tested here.
-            const textNothing = scope.code.length === 0 && scope.suites.length === 0 && checked && !red.suites.length && !red.unit.length;
-            const unitOf = (pg: boolean): { changed: string[]; red: string[]; redOnly: boolean } => ({
-                redOnly: only?.length === 0,
-                changed: changedAll.filter(f => f.startsWith('aimeat/')).map(f => f.slice('aimeat/'.length)),
-                red: red.unit.filter(f => f.startsWith('postgres:') === pg).map(f => f.replace(/^postgres:/, '')),
-            });
-            if (!textNothing) stages.push(unitStage(passed, unitOf(false)));
-            // A change to code or tests: its unit files with a PostgreSQL half, on PostgreSQL too.
-            if (!textNothing && (scope.code.length > 0 || unitOf(true).red.length > 0) && postgres) stages.push(unitStage(passed, { pg: true, ...unitOf(true) }));
-            if (pgSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on PostgreSQL', 'test:e2e:postgres-kysely', cfg.pgLanes, pgSuites, `postgres:${pgSuites.join(',')}`));
-            if (sqliteSuites.length) stages.push(sweepStage(passed, 'the suites the change reaches on SQLite', 'test:e2e:sqlite', cfg.lanes, sqliteSuites, `sqlite:${sqliteSuites.join(',')}`));
+
+            // The unit files. After a red: the red ones and the fix's own test files.
+            const inPackage = (files: string[]): string[] => files.filter(f => f.startsWith('aimeat/')).map(f => f.slice('aimeat/'.length));
+            const ownTests = inPackage(left.fix).filter(f => /^test\/unit\/.*\.test\.ts$/.test(f));
+            for (const pg of postgres ? [false, true] : [false]) {
+                const part: Part = pg ? 'pg-unit' : 'unit';
+                const wasRed = red.unit.filter(f => f.startsWith('postgres:') === pg).map(f => f.replace(/^postgres:/, ''));
+                const again = [...new Set([...wasRed, ...(never(part) ? ownTests : [])])].sort();
+                let run = !full && whole(part);
+                if (run) {
+                    const scope = scopeOf(part);
+                    // Words only, quoted by no suite, checked: nothing it changed can be tested here. And
+                    // only a change to code or tests runs the PostgreSQL halves.
+                    if (scope.code.length === 0 && (pg || (scope.suites.length === 0 && entries.every(e => e.flags.checked)))) run = false;
+                }
+                const partly = sessions.some(s => s.files.some(f => !left.files[part].includes(f)));
+                if (run) stages.push(unitStage(passed, { pg, changed: inPackage(left.files[part]), red: again, partly }));
+                else if (again.length) stages.push(unitStage(passed, { pg, only: again }));
+            }
+
+            // The suites. For a session whose suites never ran: at most MAX_SUITES of those its change
+            // reaches, the ones that use it most; the nightly and --full run the rest, and CI runs the guard
+            // tier on both backends on main after the push. After a red: the red ones and the fix's own.
+            const notes: string[] = [];
+            const ownSuites = registeredSuites(aimeat).map(s => path.basename(s, '.ts')).filter(s => left.fix.includes(`aimeat/test/${s}.ts`));
+            const suitesOf = (backend: 'postgres' | 'sqlite'): string[] => {
+                const first = never(backend) && backend === (postgres ? 'postgres' : 'sqlite') ? ownSuites : [];
+                const again = [...red.suites.filter(s => s.startsWith(`${backend}:`)).map(s => s.slice(backend.length + 1)), ...first]
+                    .filter(s => existsSync(path.join(aimeat, 'test', `${s}.ts`)));
+                if (full || !whole(backend)) return [...new Set(again)].sort();
+                const scope = scopeOf(backend);
+                const files = left.files[backend];
+                // A suite whose own file changed is the change's own test, words included.
+                const slow = scope.suites.filter(s => NIGHTLY_ONLY_SUITES.has(s) && !files.includes(`aimeat/test/${s}.ts`));
+                const capped = capSuites(scope.suites.filter(s => !slow.includes(s)), files, { weight: scope.weight, seed: tree() });
+                if (capped.left) notes.push(`${capped.left} more reached suite(s) wait for the nightly or --full`);
+                if (slow.length) notes.push(`the slow ${slow.join(', ')} wait for the nightly`);
+                const storage = scope.code.some(f => f.startsWith('aimeat/src/storage/'));
+                return [...new Set([...suitesByBackend(capped.run, { storage, postgres, red: [] })[backend], ...again])].sort();
+            };
+            const pgSuites = suitesOf('postgres');
+            const sqliteSuites = suitesOf('sqlite');
+            const title = (p: Part): string => (whole(p) ? 'the suites the change reaches' : 'only the suites that were red,');
+            if (pgSuites.length) stages.push(sweepStage(passed, `${title('postgres')} on PostgreSQL`, 'test:e2e:postgres-kysely', cfg.pgLanes, pgSuites, `postgres:${pgSuites.join(',')}`, !whole('postgres')));
+            if (sqliteSuites.length) stages.push(sweepStage(passed, `${title('sqlite')} on SQLite`, 'test:e2e:sqlite', cfg.lanes, sqliteSuites, `sqlite:${sqliteSuites.join(',')}`, !whole('sqlite')));
+            const count = entries.filter(e => e.flags.again).length;
             cfg.say([
-                again ? `again after a red: the ${only!.length} file(s) changed since, and what was red (${red.checks.length} check(s), ${red.unit.length} unit file(s), ${red.suites.length} suite(s))` : `the candidate: ${scope.code.length} code file(s)`,
+                carry || count ? `after a red (${carry ? 'in this batch' : `${count} of ${entries.length} session(s)`}): ${red.checks.length} check(s), ${red.unit.length} unit file(s) and ${red.suites.length} suite(s) were red and run again; what was green does not` : `the candidate: ${sessions.reduce((n, s) => n + s.files.length, 0)} changed file(s)`,
                 stages.length ? `runs ${stages.map(s => s.name).join('; ')}` : 'nothing to run',
                 pgSuites.length ? `PostgreSQL: ${pgSuites.join(', ')}` : (sqliteSuites.length && !postgres ? 'no PostgreSQL test environment here (.env.test.postgres-kysely), so the suites run on SQLite' : ''),
                 sqliteSuites.length ? `SQLite: ${sqliteSuites.join(', ')}` : (pgSuites.length ? 'SQLite only for a storage change' : ''),
-                capped.left ? `${capped.left} more reached suite(s) wait for the nightly or --full` : '',
-                slowLeft.length ? `the slow ${slowLeft.join(', ')} wait for the nightly` : '',
+                ...new Set(notes),
                 'CI runs on main after the push; the nightly runs the full sweep.',
             ].filter(Boolean).join('. '));
             return trackUnrun(stages, cfg.red);

@@ -60,12 +60,14 @@ approver, and uses industry terms (endpoint, route, MCP tool).
 then one push: no step of a plan is pushed alone or waits for a run or for CI. Three steps:
 
 1. While developing: after a fix, its own test and the changed files' tests; after a portion, its
-   area's suites once. A green set never runs again after a small fix (`CLAUDE.md`, Git, the table).
-2. When it looks done: `git add` every new file, commit, then `pnpm check:fast` once with
-   `pnpm test:changed` beside it, and search the tests for every string
-   you rewrote. Red: read every red line, fix them all, run once more.
+   area's suites once (`CLAUDE.md`, Git, the table). **When a test is red, fix what it found and run
+   only that test again. What was green never runs again (Jouni, 2026-12-25).**
+2. When it looks done: `git add` new files, commit, then `pnpm check:fast` once with
+   `pnpm test:changed` beside it, and search the tests for each string
+   you rewrote. Red: fix every red line and run it again: it runs only what was red.
 3. `pnpm ready` from `aimeat/`. It decides what runs, tests every waiting session's commits
-   together on this machine, and pushes to `main` when green. Start it once and go on working;
+   together, and pushes to `main` when green. Red: fix it and run it again: it runs
+   only what was red and what never ran. Never `--fresh` or `--full`. Go on working meanwhile;
    only a sweep or `pnpm gate` never runs beside it. Read CI's result once, at the end.
 
 ## When to stop

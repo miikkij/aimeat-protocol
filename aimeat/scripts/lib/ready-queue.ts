@@ -35,9 +35,11 @@
  *   v1.0.0 — 2026-11-23 — Initial (wish-pnpm-ready-valmis-ty-mainiin-nopeasti-yht-turvallisesti).
  *   v1.1.0 — 2026-11-29 — lost(): a replaced entry's pnpm ready stops instead of waiting without end;
  *     flags `checked`, `onlyFiles` and `red` carry what the session already proved.
+ *   v1.2.0 — 2026-12-25 — flags `again` and `unitDone` in place of `onlyFiles` and `red`.
  */
 import { mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { RedRecord } from './ready-left.js';
 
 /** How long a verdict nobody read and a batch's log are kept. */
 export const KEEP_MS = 3 * 24 * 60 * 60_000;
@@ -59,14 +61,18 @@ export interface QueueEntry {
      * What the session asked for. `noMerge` (test, do not push) is run alone by its own session and
      * joins no batch; the others hold for the batch when any entry asks (`full`, `fresh`) or when
      * every entry does (`noChecks`). `checked`: the session's own check:fast was green on this tree,
-     * so the batch runs only the slow checks when every entry has it.
+     * so the batch runs only the slow checks when every entry that owes the checks has it.
      */
     flags: {
         full: boolean; fresh: boolean; noChecks: boolean; noMerge: boolean; checked?: boolean;
-        /** Again after a refusal: the files the session's commits changed since the refused run. */
-        onlyFiles?: string[];
-        /** Again after a refusal: what that run found red (scripts/lib/ready-train.ts RedRecord). */
-        red?: { checks: string[]; unit: string[]; suites: string[] };
+        /** The session's own `pnpm test:changed` was green on this tree, so the unit files do not run again. */
+        unitDone?: boolean;
+        /**
+         * After a refusal: the files the fix changed, and what that run found red or never ran
+         * (scripts/lib/ready-left.ts). A name of its own, so that a driver from before 2026-12-25, which
+         * read `red` and `onlyFiles` and not what never ran, tests the entry whole.
+         */
+        again?: { fix: string[]; red: RedRecord };
     };
 }
 
