@@ -6,6 +6,8 @@
  *   Extracted from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage
  *   via prototype merge.
  * @version-history
+ *   2026-12-25 — updatePackage and updateInstance read the row they write with no await between them
+ *     (security review portion 58, coherence C6).
  *   v1.6.0 — 2026-12-05 — listPackages `latestPerGroup`: one row per group, the highest version.
  *   v1.5.0 — 2026-12-05 — An instance carries setInstall and dependencyInstances (a JSON column).
  *   v1.4.0 — 2026-10-05 — 10 methods (deserializeSystemPrompt, deserializeSystemPromptVersion,
@@ -138,9 +140,10 @@ export const packageMethods = {
   },
 
   async updatePackage(this: SqliteStorage, id: string, updates: Partial<PackageRecord>): Promise<PackageRecord | null> {
-    const existing = await this.getPackage(id);
-    if (!existing) return null;
-    const merged = { ...existing, ...updates, id };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM packages WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const merged = { ...this.deserializePackage(row), ...updates, id };
     this.db.prepare(
       `UPDATE packages SET packageGroupId = ?, name = ?, author = ?, authorGhii = ?, version = ?,
        changelog = ?, description = ?, category = ?, tags = ?, visibility = ?, status = ?,
@@ -243,9 +246,10 @@ export const packageMethods = {
   },
 
   async updateInstance(this: SqliteStorage, id: string, updates: Partial<PackageInstanceRecord>): Promise<PackageInstanceRecord | null> {
-    const existing = await this.getInstance(id);
-    if (!existing) return null;
-    const merged = { ...existing, ...updates, id };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM package_instances WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const merged = { ...this.deserializeInstance(row), ...updates, id };
     this.db.prepare(
       `UPDATE package_instances SET packageGroupId = ?, packageVersion = ?, packageRecordId = ?,
        owner = ?, ownerGhii = ?, label = ?, installedComponents = ?, status = ?, mode = ?, forkedAt = ?, autoUpdate = ?,

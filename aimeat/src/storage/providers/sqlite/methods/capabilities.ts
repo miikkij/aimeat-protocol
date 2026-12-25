@@ -8,6 +8,8 @@
  * @structure capabilityMethods
  * @usage Object.assign(SqliteStorage.prototype, capabilityMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateCapability and incrementCapabilityStats read the row they write with no await between
+ *     them (security review portion 58, coherence C6).
  *   2026-12-22 — An account's calls and vouches are listed and removed, old log rows are removed by age,
  *     and a source ref two rows name answers the node's own row first; the statistics keep whose
  *     words the last error text is (security review portion 33).
@@ -145,8 +147,10 @@ export const capabilityMethods = {
   },
 
   async updateCapability(this: SqliteStorage, id: string, updates: Partial<CapabilityRecord>): Promise<CapabilityRecord | null> {
-    const existing = await this.getCapability(id);
-    if (!existing) return null;
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM capabilities WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const existing = this.deserializeCapability(row);
     // The fields the UPDATE below names, the set the PostgreSQL provider writes: a key that is no
     // such field is not merged, and a field that is undefined stays as stored. id, scope and
     // createdAt are never updated.
@@ -274,8 +278,10 @@ export const capabilityMethods = {
   },
 
   async incrementCapabilityStats(this: SqliteStorage, id: string, delta: { success: number; error: number; totalMs: number; lastError?: string; lastErrorReported?: boolean }): Promise<void> {
-    const cap = await this.getCapability(id);
-    if (!cap) return;
+    // Counted on the row as it is, with no await before the write: two calls that end together both count.
+    const row = this.db.prepare('SELECT * FROM capabilities WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return;
+    const cap = this.deserializeCapability(row);
     const s = cap.stats;
     const reported = delta.lastError === undefined ? s.lastErrorReported : delta.lastErrorReported;
     const newTotal = s.totalInvocations + delta.success + delta.error;

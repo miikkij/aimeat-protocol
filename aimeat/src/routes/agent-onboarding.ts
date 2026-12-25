@@ -12,6 +12,8 @@
  *   - DELETE /v1/agents/:name/onboarding/override    -- Clear readiness override
  *   - DELETE /v1/agents/:name/onboarding           -- Cancel onboarding
  * @version-history
+ *   2026-12-25 — A restart clears the previous run's completion date, score and level on PostgreSQL too: they
+ *     stayed there until the new run wrote its own (security review portion 58, coherence remark 4).
  *   2026-12-16 — The agent named in the path is read with pathAgentGaii and agentFromPath
  *     (routes/agents/agent-path.ts) instead of a local resolver; the answers, this file's own translated
  *     ones, are unchanged (security review portion 20, coherence remark 1).
@@ -285,10 +287,11 @@ export function agentOnboardingRouter(config: AimeatConfig, storage: Storage, we
       onboarding = await storage.updateOnboarding(agentGaii, {
         status: 'in_progress',
         startedAt: now,
-        completedAt: undefined,
+        // Null clears what the previous run left; undefined would keep it.
+        completedAt: null,
         steps,
-        readinessScore: undefined,
-        readinessLevel: undefined,
+        readinessScore: null,
+        readinessLevel: null,
         detectedPlatform: detected?.id,
       });
     } else {
@@ -435,7 +438,7 @@ export function agentOnboardingRouter(config: AimeatConfig, storage: Storage, we
 
     const readiness = await calculateReadiness(agentGaii, onboarding.steps, storage);
     const updated = await storage.updateOnboarding(agentGaii, {
-      readinessOverride: undefined,
+      readinessOverride: null,
       readinessLevel: readiness.level,
     });
 

@@ -9,6 +9,7 @@
  * @structure templateListingMethods
  * @usage Object.assign(SqliteStorage.prototype, templateListingMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateTemplateListing reads the row it writes with no await between them (security review portion 58, coherence C6).
  *   v1.0.0 — 2026-10-05 — 18 methods (deserializeTemplateListing, deserializeReview, deserializeDiscussion,
  *     …) moved here from packages.ts so the file mirrors postgres-kysely/methods/template-listings.ts
  *     (secaudit 2026-10, M8).
@@ -144,9 +145,10 @@ export const templateListingMethods = {
   },
 
   async updateTemplateListing(this: SqliteStorage, id: string, updates: Partial<TemplateListingRecord>): Promise<TemplateListingRecord | null> {
-    const existing = await this.getTemplateListing(id);
-    if (!existing) return null;
-    const merged = { ...existing, ...updates, id };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM template_listings WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const merged = { ...this.deserializeTemplateListing(row), ...updates, id };
     this.db.prepare(
       `UPDATE template_listings SET packageGroupId = ?, packageName = ?, packageAuthor = ?,
        publishedBy = ?, publishedByGhii = ?, title = ?, description = ?, screenshots = ?,

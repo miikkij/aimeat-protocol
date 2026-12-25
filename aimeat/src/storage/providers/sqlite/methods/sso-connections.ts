@@ -9,6 +9,8 @@
  *   unlinkOfOrganism / clearOrganismIf / getByScimTokenHash / getByMcpIssuer
  * @usage Object.assign(SqliteStorage.prototype, ssoConnectionMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateSsoConnection reads the row it writes with no await between them, and keeps a field
+ *     sent as undefined, as on PostgreSQL (security review portion 58, coherence C6).
  *   v1.4.0 — 2026-12-15 — clearSsoConnectionOrganismIf: one conditional UPDATE for an organism owner's detach.
  *   v1.3.0 — 2026-12-05 — mcpAccess on create, update and read, JSON in TEXT, and getSsoConnectionByMcpIssuer (migration 0150).
  *   v1.2.0 — 2026-12-05 — listSsoConnectionsOfOrganism: the connections bound to one organism, without reading the whole table.
@@ -17,6 +19,7 @@
  */
 import type { SsoConnectionRecord, SsoConnectionSaml, SsoConnectionMcpAccess } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
+import { namedFields } from '../patch-fields.js';
 
 function toRecord(row: Record<string, unknown>): SsoConnectionRecord {
   return {
@@ -76,11 +79,13 @@ export const ssoConnectionMethods = {
   },
 
   async updateSsoConnection(this: SqliteStorage, id: string, updates: Partial<SsoConnectionRecord>): Promise<SsoConnectionRecord | null> {
-    const existing = await this.getSsoConnection(id);
-    if (!existing) return null;
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM sso_connections WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const existing = toRecord(row);
     // id, createdBy and createdAt never change; everything else spreads over the existing row.
     const updated: SsoConnectionRecord = {
-      ...existing, ...updates,
+      ...existing, ...namedFields(updates),
       id: existing.id, createdBy: existing.createdBy, createdAt: existing.createdAt,
       updatedAt: new Date().toISOString(),
     };

@@ -8,6 +8,7 @@
  * @structure nodeInfraMethods
  * @usage Object.assign(SqliteStorage.prototype, nodeInfraMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateRealtimeRoom reads the row it writes with no await between them (security review portion 58, coherence C6).
  *   v1.6.0 — 2026-12-24 — A push device's sessionId (security review, item 32.1).
  *   v1.5.0 — 2026-12-23 — A trusted issuer's credentialTypes (security review portion 51, F-64acf4a30d).
  *   v1.4.0 — 2026-12-22 — A push device's failure count, its registrant, and one endpoint for one account
@@ -226,9 +227,10 @@ export const nodeInfraMethods = {
   },
 
   async updateRealtimeRoom(this: SqliteStorage, id: string, updates: Partial<RealtimeRoomRecord>): Promise<RealtimeRoomRecord | null> {
-    const existing = await this.getRealtimeRoom(id);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM realtime_rooms WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializeRealtimeRoom(row), ...updates };
     this.db.prepare(
       `UPDATE realtime_rooms SET appType = ?, name = ?, createdBy = ?, maxPeers = ?,
        isPublic = ?, tags = ?, peerCount = ?, createdAt = ?, lastActivityAt = ? WHERE id = ?`

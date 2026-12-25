@@ -6,6 +6,7 @@
  *   agentGaii). Agent registration creates one, so this unblocks POST /v1/agents. Translated 1:1 from the
  *   Prisma implementation.
  * @version-history
+ *   2026-12-25 — updateOnboarding's type takes null, which it wrote already (security review portion 58).
  *   v1.2.1 — 2026-12-16 — updateOnboarding clears readinessOverride when the update names it with no value,
  *     as SQLite does; it skipped the field, so an owner's clear answered 200 and the override stayed (nightly
  *     2026-12-16, e2e-refusals-agents on PostgreSQL).
@@ -14,7 +15,7 @@
  *   v1.0.0 — 2026-07-15 — Phase 5: agent onboarding on Postgres+Kysely.
  */
 import type { Selectable } from 'kysely';
-import type { AgentOnboardingRecord, AgentOnboardingStep } from '../../../interface.js';
+import type { AgentOnboardingPatch, AgentOnboardingRecord, AgentOnboardingStep } from '../../../interface.js';
 import type { AgentOnboarding } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
@@ -89,7 +90,7 @@ export const agentOnboardingMethods = {
     return rows.map(toRecord);
   },
 
-  async updateOnboarding(this: PostgresKyselyStorage, agentGaii: string, updates: Partial<AgentOnboardingRecord>): Promise<AgentOnboardingRecord | null> {
+  async updateOnboarding(this: PostgresKyselyStorage, agentGaii: string, updates: AgentOnboardingPatch): Promise<AgentOnboardingRecord | null> {
     const data: Record<string, unknown> = {};
     if (updates.status !== undefined) data.status = updates.status;
     if (updates.startedAt !== undefined) data.startedAt = new Date(updates.startedAt);

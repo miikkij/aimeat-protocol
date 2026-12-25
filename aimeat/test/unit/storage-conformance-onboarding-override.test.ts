@@ -11,12 +11,15 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-conformance-onboarding-override.test.ts
  *   (with DATABASE_URL=postgresql://… for the PostgreSQL half)
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A platform reported with no version: another platform's version is cleared, the
+ *     same platform's stays (security review portion 58, coherence remark 4).
  *   v1.0.0 — 2026-12-16 — Initial.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
+import { recordSelfReportedPlatform } from '../../src/services/agent/profile-write.js';
 import type { Storage } from '../../src/storage/interface.js';
 
 const SQLITE_PATH = `./test/.conformance-onboarding-override-${process.pid}.db`;
@@ -43,6 +46,30 @@ afterAll(async () => {
     const p = SQLITE_PATH + suffix;
     if (existsSync(p)) { try { rmSync(p); } catch { /* the test's own scratch */ } }
   }
+});
+
+describe('the platform an agent reports with no version', () => {
+  it('clears the version of another platform, and keeps the version of the same one', async () => {
+    for (const { name, storage } of provs) {
+      const gaii = `plat${randomUUID().slice(0, 8)}#alice@conf-node`;
+      const now = new Date().toISOString();
+      await storage.createAgent({
+        name: gaii.split('#')[0], owner: 'alice', gaii, capabilities: [], publicKey: `pk-${gaii}`, trustScore: 0,
+        morselBalance: 0, createdAt: now, lastSeen: now,
+      } as never);
+      try {
+        await recordSelfReportedPlatform(storage, gaii, { platform: 'hermes', platform_version: '2.1.0' });
+        await recordSelfReportedPlatform(storage, gaii, { platform: 'hermes' });
+        expect((await storage.getAgent(gaii))?.platformVersion, `${name}: the same platform keeps its version`).toBe('2.1.0');
+        await recordSelfReportedPlatform(storage, gaii, { platform: 'codex' });
+        const after = await storage.getAgent(gaii);
+        expect(after?.platform, name).toBe('codex');
+        expect(after?.platformVersion ?? null, `${name}: another platform carries the old one's version`).toBeNull();
+      } finally {
+        await storage.deleteAgent(gaii);
+      }
+    }
+  });
 });
 
 describe('updateOnboarding and the readiness override', () => {

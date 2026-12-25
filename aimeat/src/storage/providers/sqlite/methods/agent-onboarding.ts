@@ -9,13 +9,16 @@
  * @structure agentOnboardingMethods
  * @usage Object.assign(SqliteStorage.prototype, agentOnboardingMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateOnboarding reads the row it writes with no await between them, and keeps a field sent
+ *     as undefined, as on PostgreSQL; null clears it (security review portion 58, coherence C6).
  *   v1.1.0 — 2026-11-09 — getOnboardingMany: many agents' records in one IN query.
  *   v1.0.0 — 2026-10-05 — deserializeOnboarding, createOnboarding, getOnboarding, updateOnboarding,
  *     deleteOnboarding, listOnboardingByStatus moved here from messaging.ts so the file mirrors
  *     postgres-kysely/methods/agent-onboarding.ts (secaudit 2026-10, M8).
  */
-import type { AgentOnboardingRecord } from '../../../interface.js';
+import type { AgentOnboardingPatch, AgentOnboardingRecord } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
+import { namedFields } from '../patch-fields.js';
 
 export const agentOnboardingMethods = {
 
@@ -99,11 +102,15 @@ export const agentOnboardingMethods = {
     return rows.map(r => this.deserializeOnboarding(r));
   },
 
-  async updateOnboarding(this: SqliteStorage, agentGaii: string, updates: Partial<AgentOnboardingRecord>): Promise<AgentOnboardingRecord | null> {
-    const existing = await this.getOnboarding(agentGaii);
-    if (!existing) return null;
+  async updateOnboarding(this: SqliteStorage, agentGaii: string, updates: AgentOnboardingPatch): Promise<AgentOnboardingRecord | null> {
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM agent_onboarding WHERE agentGaii = ?').get(agentGaii) as Record<string, unknown> | undefined;
+    if (!row) return null;
 
-    const merged = { ...existing, ...updates, agentGaii };
+    const merged = { ...this.deserializeOnboarding(row), ...namedFields(updates), agentGaii };
+    // The override is the one field an update clears by naming it with no value, on both backends
+    // (DELETE /v1/agents/:name/onboarding/override).
+    if ('readinessOverride' in updates) merged.readinessOverride = updates.readinessOverride;
     this.db.prepare(
       `UPDATE agent_onboarding SET
          status = ?, startedAt = ?, completedAt = ?, steps = ?,

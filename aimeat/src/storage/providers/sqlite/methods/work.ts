@@ -6,6 +6,7 @@
  *   to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype merge. The board
  *   history below now belongs to methods/boards.ts.
  * @version-history
+ *   2026-12-25 — updateWork reads the row it writes with no await between them (security review portion 58, coherence C6).
  *   2026-12-24 — listWorkToForget, setWorkForgetAsk and forgetWorkParty (../repos/work-forget.ts; Jouni, 2026-12-24).
  *   2026-12-24 — Work round-trips deliveredAt, when the provider delivered (migration 0181).
  *   2026-12-23 — listUnsettledWorkNodes; appendWorkStep brings no name or words of an erased party back (security
@@ -98,9 +99,10 @@ export const workMethods = {
   },
 
   async updateWork(this: SqliteStorage, trackingCode: string, updates: Partial<WorkRecord>): Promise<WorkRecord | null> {
-    const existing = await this.getWork(trackingCode);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM work WHERE trackingCode = ?').get(trackingCode) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializeWork(row), ...updates };
     this.db.prepare(
       `UPDATE work SET status = ?, actionId = ?, providerGaii = ?, requesterGaii = ?,
        input = ?, output = ?, cost = ?, ttlExpiresAt = ?, callbackUrl = ?, rating = ?,

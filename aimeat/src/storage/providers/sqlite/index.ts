@@ -15,6 +15,10 @@
  *   held by `pnpm check:storage-file-parity`.
  * @usage new SqliteStorage(dbPath) — dbPath may be ':memory:' or a file path.
  * @version-history
+ *   2026-12-25 — Every asynchronous method but the named reads waits for another request's open transaction
+ *     (transaction-guard.ts). The guard named the writes by their first word, and a spend, a take or a
+ *     claim did not wait (security review portion 58, coherence C6).
+ *   2026-12-25 — accountHoldMethods bound (withAccounts, holdAccountForErasure; security review portion 58).
  *   2026-12-25 — erasedAppRemainsMethods bound (security review, decisions of portions 53 and 54; no new table).
  *   2026-12-22 — agentProfileMethods bound (updateAgentProfileIf; no new table).
  *   2026-12-23 — Work started inside a transaction that runs after its end is outside it: it waits for an
@@ -89,6 +93,7 @@ import { TransactionBinding } from '../../transaction-binding.js';
 import { initializeSchema } from './schema.js';
 import { applyMemoryQueryIndexes } from './schema-memory-indexes.js';
 import { applyMemoryTotals } from './schema-memory-totals.js';
+import { guardOpenTransaction } from './transaction-guard.js';
 
 import type { SqliteInternals } from './methods/internal.js';
 import { accountEventMethods } from './methods/account-events.js';
@@ -124,6 +129,7 @@ import { federationMethods } from './methods/federation.js';
 import { fileMethods } from './methods/files.js';
 import { financeMethods } from './methods/finance.js';
 import { heldNameMethods } from './methods/held-names.js';
+import { accountHoldMethods } from './methods/account-hold.js';
 import { ephemeralClaimMethods } from './methods/ephemeral-claims.js';
 import { erasedAppRemainsMethods } from './methods/erased-app-remains.js';
 import { sealedColumnMethods } from './methods/sealed-columns.js';
@@ -180,11 +186,11 @@ export class SqliteStorage {
   chunkedUploads = new ChunkedUploadStore();
 
   /**
-   * Depth of the transaction open on this instance. SQLite gives the whole process ONE connection, so
-   * a transaction here is process-wide: this counter is what tells an inner call it is already inside
-   * one (join, do not re-BEGIN) and what tells the write guard below to let it through.
+   * How many transactions are open or queued on this instance. SQLite gives the whole process ONE
+   * connection, so a transaction here is process-wide. Zero is what lets a call skip the wait
+   * (transaction-guard.ts); whether a call is INSIDE the open one is `insideTransaction`'s answer.
    */
-  private txDepth = 0;
+  private pendingTransactions = 0;
   /**
    * Marks the async context of an open transaction, so a write can tell whether it is a step OF the
    * transaction or a bystander that merely started while one was open. A global flag cannot: both
@@ -225,14 +231,19 @@ export class SqliteStorage {
 
   /**
    * True when the CALLER is running inside this instance's open transaction. The async-context
-   * marker, not the depth counter, is what distinguishes "a step of the transaction" from "another
+   * marker, not the counter, is what distinguishes "a step of the transaction" from "another
    * request that happens to be running while it is open" — and only the second one must wait.
    */
   get insideTransaction(): boolean {
     return this.tx.current() === true;
   }
 
-  /** Resolves when no transaction is open. Awaited by every async write made from outside one. */
+  /** True while a transaction is open or queued on this instance, whoever began it. */
+  get transactionPending(): boolean {
+    return this.pendingTransactions > 0;
+  }
+
+  /** Resolves when no transaction is open. Awaited by every async method but the reads, from outside one. */
   waitForNoTransaction(): Promise<unknown> {
     return this.txQueue;
   }
@@ -240,13 +251,12 @@ export class SqliteStorage {
   /**
    * Run `fn` in one transaction. Nested calls join the open one. See the contract on
    * `Storage.transaction`; the SQLite-specific part of it is enforced here rather than trusted:
-   * transactions are serialised against each other, and `guardWrites` below makes an async write
+   * transactions are serialised against each other, and transaction-guard.ts makes an async write
    * started outside the transaction wait until it commits instead of landing inside it.
    */
   async transaction<T>(fn: () => Promise<T>): Promise<T> {
     if (this.insideTransaction) return this.tx.join(fn);
     const run = async (): Promise<T> => {
-      this.txDepth = 1;
       // IMMEDIATE: the write lock is taken here, not at the first write (see the constructor).
       this.db.exec('BEGIN IMMEDIATE');
       try {
@@ -259,13 +269,14 @@ export class SqliteStorage {
         // eslint-disable-next-line aimeat/no-silent-catch -- see above: nothing was open to roll back
         try { this.db.exec('ROLLBACK'); } catch { /* nothing was open */ }
         throw err;
-      } finally {
-        this.txDepth = 0;
       }
     };
-    // Queue behind any transaction already running, whether it succeeded or threw.
+    // Queue behind any transaction already running, whether it succeeded or threw. It counts from here,
+    // and not from its BEGIN, so a write called in between does not run half before it and half in it.
+    this.pendingTransactions += 1;
+    const ended = (): void => { this.pendingTransactions -= 1; };
     const mine = this.txQueue.then(run, run);
-    this.txQueue = mine.then(() => undefined, () => undefined);
+    this.txQueue = mine.then(ended, ended);
     return mine;
   }
 
@@ -296,32 +307,6 @@ export class SqliteStorage {
   /** Close the database connection */
   close(): void {
     this.db.close();
-  }
-}
-
-/**
- * Make every ASYNC write on the prototype wait while a transaction is open. better-sqlite3 runs each
- * statement synchronously, so the only way another request's write lands inside somebody else's
- * transaction is by being scheduled at an `await` boundary — which is exactly what this closes. A
- * call made from INSIDE the transaction passes straight through, or it would wait on the
- * transaction that is waiting on it.
- *
- * Only async functions are wrapped: several internal helpers (cascadeDeleteAgentData, the
- * deserialize* mappers) are synchronous and callers depend on that, and wrapping them would turn a
- * plain value into a promise.
- */
-const WRITE_METHOD = /^(create|set|update|delete|add|remove|insert|upsert|write|debit|credit|transfer|enqueue|revoke|grant|mint|save|publish|archive|deactivate|activate|link|unlink|bulk|record|append|clear|reset|mark|increment|decrement)/;
-
-function guardWrites(proto: Record<string, unknown>): void {
-  for (const name of Object.keys(proto)) {
-    if (!WRITE_METHOD.test(name)) continue;
-    const fn = proto[name];
-    if (typeof fn !== 'function' || fn.constructor.name !== 'AsyncFunction') continue;
-    const original = fn as (this: SqliteStorage, ...args: unknown[]) => Promise<unknown>;
-    proto[name] = async function (this: SqliteStorage, ...args: unknown[]): Promise<unknown> {
-      if (!this.insideTransaction) await this.waitForNoTransaction();
-      return original.apply(this, args);
-    };
   }
 }
 
@@ -371,6 +356,7 @@ Object.assign(
   fileMethods,
   financeMethods,
   heldNameMethods,
+  accountHoldMethods,
   ephemeralClaimMethods,
   erasedAppRemainsMethods,
   sealedColumnMethods,
@@ -424,4 +410,4 @@ Object.assign(
 );
 
 // Applied after the merge so it wraps every method group, including any added later.
-guardWrites(SqliteStorage.prototype as unknown as Record<string, unknown>);
+guardOpenTransaction(SqliteStorage.prototype as unknown as Record<string, unknown>);

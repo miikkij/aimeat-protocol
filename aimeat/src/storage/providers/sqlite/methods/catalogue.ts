@@ -8,6 +8,7 @@
  * @structure catalogueMethods
  * @usage Object.assign(SqliteStorage.prototype, catalogueMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateMsm reads the row it writes with no await between them (security review portion 58, coherence C6).
  *   v1.1.0 — 2026-11-07 — CSM visibility and versions: createCsm writes both, replaceCsmVersion keeps
  *     the replaced version in csm_versions and raises the version in one transaction, setCsmVisibility,
  *     listCsmVersions, getCsmVersion; deleteCsm removes the kept versions too.
@@ -171,8 +172,10 @@ export const catalogueMethods = {
   },
 
   async updateMsm(this: SqliteStorage, name: string, updates: Partial<MsmRecord>): Promise<MsmRecord | null> {
-    const existing = await this.getMsm(name);
-    if (!existing) return null;
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM msms WHERE name = ?').get(name) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const existing = this.deserializeMsm(row);
     const updated = { ...existing, ...updates, name: existing.name, updatedAt: new Date().toISOString() };
     this.db.prepare(
       `UPDATE msms SET definition = ?, category = ?, authType = ?, actionsCount = ?,

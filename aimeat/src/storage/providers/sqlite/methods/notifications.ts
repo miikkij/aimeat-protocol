@@ -8,6 +8,8 @@
  * @structure notificationMethods
  * @usage Object.assign(SqliteStorage.prototype, notificationMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updatePersonalPushSubscription reads the row it writes with no await between them (security
+ *     review portion 58, coherence C6).
  *   v1.0.0 — 2026-10-05 — 17 methods (createPersonalPushSubscription, getPersonalPushSubscription,
  *     listPersonalPushSubscriptions, …) moved here from extensions-notify.ts so the file mirrors
  *     postgres-kysely/methods/notifications.ts (secaudit 2026-10, M8).
@@ -51,9 +53,10 @@ export const notificationMethods = {
   },
 
   async updatePersonalPushSubscription(this: SqliteStorage, id: string, updates: Partial<PersonalPushSubscriptionRecord>): Promise<boolean> {
-    const existing = await this.getPersonalPushSubscription(id);
-    if (!existing) return false;
-    const merged = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM personal_push_subscriptions WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return false;
+    const merged = { ...this.deserializePersonalPushSubscription(row), ...updates };
     this.db.prepare(
       `UPDATE personal_push_subscriptions
        SET personalNodeId = ?, ownerName = ?, endpoint = ?, keys = ?, failureCount = ?, createdAt = ?, lastUsedAt = ?

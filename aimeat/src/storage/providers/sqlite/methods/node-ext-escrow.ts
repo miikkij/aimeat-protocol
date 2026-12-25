@@ -8,6 +8,8 @@
  * @structure nodeExtEscrowMethods
  * @usage Object.assign(SqliteStorage.prototype, nodeExtEscrowMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateExtension, updateCortexExtension and updateExtensionInstance read the row they write
+ *     with no await between them (security review portion 58, coherence C6).
  *   2026-12-21 — listExtensions and listCortexExtensions take `nameEndsWith`, a literal suffix
  *     matched with GLOB, with regard to case (security review portion 29, F-d5728f246f).
  *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
@@ -87,9 +89,10 @@ export const nodeExtEscrowMethods = {
   },
 
   async updateExtension(this: SqliteStorage, name: string, updates: Partial<ExtensionRecord>): Promise<ExtensionRecord | null> {
-    const existing = await this.getExtension(name);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM extensions WHERE name = ?').get(name) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializeExtension(row), ...updates };
     this.db.prepare(
       `UPDATE extensions SET version = ?, description = ?, author = ?, status = ?,
        requiredApis = ?, actions = ?, config = ?, limits = ?, federation = ?,
@@ -213,9 +216,10 @@ export const nodeExtEscrowMethods = {
   },
 
   async updateCortexExtension(this: SqliteStorage, name: string, updates: Partial<CortexExtensionRecord>): Promise<CortexExtensionRecord | null> {
-    const existing = await this.getCortexExtension(name);
-    if (!existing) return null;
-    const merged = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM cortex_extensions WHERE name = ?').get(name) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const merged = { ...this.deserializeCortexExtension(row), ...updates };
     this.db.prepare(`UPDATE cortex_extensions SET namespace=?, shortName=?, apiVersion=?, version=?, description=?, author=?, license=?, tags=?, labels=?, aimeatCompat=?, status=?, visibility=?, installedAt=?, activatedAt=?, installedBy=?, manifest=?, components=?, activationArtifacts=? WHERE name=?`).run(
       merged.namespace, merged.shortName, merged.apiVersion, merged.version,
       merged.description, merged.author, merged.license ?? null,
@@ -317,9 +321,11 @@ export const nodeExtEscrowMethods = {
   },
 
   async updateExtensionInstance(this: SqliteStorage, extensionName: string, instanceId: string, updates: Partial<ExtensionInstanceRecord>): Promise<ExtensionInstanceRecord | null> {
-    const existing = await this.getExtensionInstance(extensionName, instanceId);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM extension_instances WHERE extensionName = ? AND id = ?')
+      .get(extensionName, instanceId) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializeExtensionInstance(row), ...updates };
     // `translations` and `createdByAgent` were in the record and in neither the SET nor the columns,
     // so this answered 200 with the caller's own translations echoed back and the next read served
     // none. Review item 5.4, 2026-09-06.

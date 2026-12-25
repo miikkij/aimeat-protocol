@@ -7,6 +7,7 @@
  *   progress tracking, DELETE cancellation, role enforcement, full 11-step
  *   completion flow, readiness score verification, and auto-check on GET.
  * @version-history
+ *   2026-12-25 -- 31b: a re-start clears the previous run's completion date, score and level (security review portion 58).
  *   2026-12-25 -- Rule 2b: the deleted onboarding is read as gone.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 -- 3b: a step's `description` is its words, equal to descriptionText. The test asserted
@@ -908,18 +909,18 @@ await test('31b. Re-running onboarding/start preserves already-passed steps (no 
 
     // Re-start onboarding -- this must NOT discard legitimately-passed api_call/config steps
     // (the reset that stranded agents at 4/7). The test-task pair is the only thing reset.
-    const { status } = await json(`/v1/agents/${agentName}/onboarding/start`, {
+    const { status, body: restarted } = await json(`/v1/agents/${agentName}/onboarding/start`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${ownerToken}` },
     });
     assert(status === 200, `re-start status ${status}`);
+    const endLeft = ['completedAt', 'readinessScore', 'readinessLevel'].filter(field => (restarted.data.onboarding[field] ?? null) !== null);
+    assert(typeof before.body.data.onboarding.completedAt === 'string' && endLeft.length === 0, `the completed run (${before.body.data.onboarding.completedAt}) left ${endLeft.join(', ')} after the re-start`);
 
     const after = await json(`/v1/agents/${agentName}/onboarding`, {
         headers: { Authorization: `Bearer ${ownerToken}` },
     });
-    const statusById = new Map<string, string>(
-        after.body.data.onboarding.steps.map((s: any) => [s.id, s.status]),
-    );
+    const statusById = new Map<string, string>(after.body.data.onboarding.steps.map((s: any) => [s.id, s.status]));
     for (const id of passedBefore) {
         assert(statusById.get(id) === 'passed',
             `step '${id}' must stay passed across a re-start, got '${statusById.get(id)}'`);

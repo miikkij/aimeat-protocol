@@ -11,6 +11,8 @@
  * @structure consentMethods
  * @usage Object.assign(SqliteStorage.prototype, consentMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateConsent reads the row it writes with no await between them, and keeps a field sent
+ *     as undefined, as on PostgreSQL (security review portion 58, coherence C6).
  *   v1.0.0 — 2026-08-23 — Pure extraction from governance.ts (BR-02 pushed it past 800 lines).
  *   v1.1.0 — 2026-10-05 — Bound in ../index.ts directly: governance.ts, which spread consentMethods
  *     into its own group, is gone, its methods moved to the files that mirror postgres-kysely/methods
@@ -26,6 +28,7 @@ import { consentMatchPattern } from '../../../pattern-utils.js';
 import { matchesRecipient } from '../../../consent-recipient.js';
 import { parseGaiiLoose } from '../../../../utils/gaii.js';
 import { consentReachOf } from '../../../../utils/consent-reach.js';
+import { namedFields } from '../patch-fields.js';
 
 export const consentMethods = {
   // ── Consent Layer ──
@@ -86,9 +89,10 @@ export const consentMethods = {
   },
 
   async updateConsent(this: SqliteStorage, id: string, updates: Partial<ConsentRecord>): Promise<ConsentRecord | null> {
-    const existing = await this.getConsent(id);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM consents WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializeConsent(row), ...namedFields(updates) };
     this.db.prepare(
       `UPDATE consents SET ownerGaii = ?, dataPattern = ?, recipient = ?, purpose = ?,
        scope = ?, expires = ?, status = ?, grantedAt = ?, revokedAt = ?, metadata = ? WHERE id = ?`

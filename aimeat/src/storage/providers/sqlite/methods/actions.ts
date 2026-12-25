@@ -8,6 +8,7 @@
  * @structure actionMethods
  * @usage Object.assign(SqliteStorage.prototype, actionMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateAction reads the row it writes with no await between them (security review portion 58, coherence C6).
  *   v1.1.0 — 2026-10-11 — deserializeAction reads the pricing JSON through readStoredActionPricing, so a
  *     stored `baseMorsels` is the pacing amount `tollMorsels` (a morsel is pacing, not a price).
  *   v1.0.0 — 2026-10-05 — createAction, getAction, listActions, deleteAction, listActionsByProvider,
@@ -82,9 +83,10 @@ export const actionMethods = {
   },
 
   async updateAction(this: SqliteStorage, id: string, providerGaii: string, updates: Partial<ActionRecord>): Promise<ActionRecord | null> {
-    const existing = await this.getAction(id, providerGaii);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM actions WHERE providerGaii = ? AND id = ?').get(providerGaii, id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializeAction(row), ...updates };
     this.db.prepare(
       `UPDATE actions SET displayName = ?, description = ?, category = ?, inputSchema = ?,
        outputSchema = ?, pricing = ?, estimatedTimeSeconds = ?, maxInputSizeBytes = ?,

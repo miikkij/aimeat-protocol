@@ -8,6 +8,9 @@
  * @structure identityExtraMethods
  * @usage Object.assign(SqliteStorage.prototype, identityExtraMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateChatInstance and updateEmailVerification read the row they write with no await
+ *     between them, and keep a field sent as undefined, as on PostgreSQL (security review portion 58,
+ *     coherence C6).
  *   2026-12-25 — spendTotpBackupCode (security review portion 53).
  *   2026-10-27 — reserveEmailVerificationAttempt (secaudit2026oct26, password-reset-attempt-cap-read-then-write).
  *   v1.0.0 — 2026-10-05 — 12 methods (createChatInstance, getChatInstance, listChatInstances, …) moved here
@@ -16,6 +19,7 @@
  */
 import type { EmailVerificationRecord, ChatInstanceRecord } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
+import { namedFields } from '../patch-fields.js';
 
 export const identityExtraMethods = {
 
@@ -57,9 +61,10 @@ export const identityExtraMethods = {
   },
 
   async updateChatInstance(this: SqliteStorage, id: string, updates: Partial<ChatInstanceRecord>): Promise<ChatInstanceRecord | null> {
-    const existing = await this.getChatInstance(id);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM chat_instances WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializeChatInstance(row), ...namedFields(updates) };
     this.db.prepare(
       `UPDATE chat_instances SET platform = ?, appName = ?, ownerName = ?, ghii = ?,
        nodeId = ?, isAnonymous = ?, createdAt = ?, lastSeen = ?, agentGaii = ?, mcpClientId = ? WHERE id = ?`
@@ -123,9 +128,10 @@ export const identityExtraMethods = {
   },
 
   async updateEmailVerification(this: SqliteStorage, id: string, updates: Partial<EmailVerificationRecord>): Promise<EmailVerificationRecord | null> {
-    const existing = await this.getEmailVerification(id);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM email_verifications WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializeEmailVerification(row), ...namedFields(updates) };
     this.db.prepare(
       `UPDATE email_verifications SET ownerName = ?, emailHash = ?, code = ?, purpose = ?,
        status = ?, attempts = ?, expiresAt = ?, createdAt = ?, verifiedAt = ? WHERE id = ?`

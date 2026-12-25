@@ -8,6 +8,8 @@
  * @structure federationMethods · rowToFederationPeer(row)
  * @usage Object.assign(SqliteStorage.prototype, federationMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updatePeeringRequest and updateGenesisPeer read the row they write with no await between
+ *     them (security review portion 58, coherence C6).
  *   v1.5.0 — 2026-12-22 — createMailboxItemWithinQuota(): one conditional add of the size and the insert in
  *     one transaction. Two deletes of one item subtract its size once, and updatePersonalNode keeps the
  *     used size (security review portion 37, F-d955a71de0).
@@ -65,9 +67,10 @@ export const federationMethods = {
   },
 
   async updatePeeringRequest(this: SqliteStorage, id: string, updates: Partial<PeeringRequestRecord>): Promise<PeeringRequestRecord | null> {
-    const existing = await this.getPeeringRequest(id);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM peering_requests WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializePeeringRequest(row), ...updates };
     this.db.prepare(
       `UPDATE peering_requests SET fromNodeUrl = ?, fromNodeId = ?, toNodeId = ?, targetUrl = ?,
        publicKey = ?, message = ?, status = ?, tier = ?, createdAt = ?, updatedAt = ? WHERE id = ?`
@@ -343,8 +346,10 @@ export const federationMethods = {
   },
 
   async updateGenesisPeer(this: SqliteStorage, id: string, updates: Partial<GenesisPeerRecord>): Promise<GenesisPeerRecord | null> {
-    const existing = await this.getGenesisPeer(id);
-    if (!existing) return null;
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM genesis_peers WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const existing = this.deserializeGenesisPeer(row);
     const updated = { ...existing, ...updates };
     // A new Ed25519 key drops the ML-DSA-65 pin, which was derived from the old one's seed.
     if (updates.publicKey !== undefined && updates.publicKey !== existing.publicKey && updates.pqPublicKey === undefined) {

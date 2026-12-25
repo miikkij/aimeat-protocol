@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Capability, agent-task, directive, sharing, usage-ledger, and messaging record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — AgentOnboardingPatch: null clears an optional onboarding field (security review portion 58).
  *   v1.8.1 — 2026-12-24 — AgentUsageDailyRecord.reported: a read marks the row of reported node-key calls.
  *   v1.8.0 — 2026-12-08 — AgentTaskRecord.telemetry.costUsd: what the agent reported the work cost on completion
  *     (the same JSON column, no migration; workflow pipelines plan, landing L4b).
@@ -670,4 +671,9 @@ export interface AgentOnboardingRecord {
     reason?: string;
   };
 }
+
+/** Onboarding updates: absent/undefined preserves; null clears an optional field; a value replaces. */
+export type AgentOnboardingPatch = {
+  [K in keyof AgentOnboardingRecord]?: AgentOnboardingRecord[K] | (undefined extends AgentOnboardingRecord[K] ? null : never);
+};
 

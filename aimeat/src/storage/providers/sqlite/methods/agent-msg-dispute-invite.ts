@@ -9,6 +9,7 @@
  * @structure agentMessageMethods, disputeMethods, invitationMethods
  * @usage Object.assign(SqliteStorage.prototype, agentMessageMethods, disputeMethods, invitationMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateDispute reads the row it writes with no await between them (security review portion 58, coherence C6).
  *   2026-12-23 — lockDispute, listDisputesPage and the reading options of getDisputeAuditLog (security review portion 43).
  *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo, which reads a
  *     renewed invitation's time from its renewal.
@@ -100,9 +101,10 @@ export const disputeMethods = {
   },
 
   async updateDispute(this: SqliteStorage, id: string, updates: Partial<DisputeRecord>): Promise<DisputeRecord | null> {
-    const existing = await this.getDispute(id);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM disputes WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializeDispute(row), ...updates };
     this.db.prepare(
       `UPDATE disputes SET trackingCode = ?, status = ?, openedBy = ?, reason = ?, ruling = ?,
        createdAt = ?, updatedAt = ? WHERE id = ?`
