@@ -6,7 +6,7 @@
  *
  *   IT ASKS THE SAME QUESTION THE HTTP DOOR ASKS, of the same function. The decision lives in
  *   services/compliance/access.ts and both doors call it: the route through
- *   requireOperatorPrincipal(), this through complianceRefusal(). A tool surface and an HTTP door
+ *   requireOperatorPrincipal(), this through complianceDenial(). A tool surface and an HTTP door
  *   that gate differently is invariant 15, and it has already happened once here with
  *   organism:write.
  *
@@ -25,6 +25,8 @@
  *   import { registerComplianceTools } from './compliance.js';
  *   registerComplianceTools(mcp, storage, config, getAgentGaii);
  * @version-history
+ *   2026-12-25 — Every refusal starts with the code the REST route gives. A missing permission answers
+ *     SCOPE_DENIED with the agent's page and is noted for the owner, as in the other tool groups.
  *   2026-12-25 — The snapshot tool's list says when each kept report is deleted, the answer the REST list
  *     gives (services/compliance/stored-reports.ts; security review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-24 — Security review portion 52: the register and the question set are read with
@@ -68,7 +70,7 @@ import { COMPLIANCE_READ_SCOPE, COMPLIANCE_WRITE_SCOPE, scopeIsCovered } from '.
 
 /** The word the owner's slice asks of an agent, the one GET /v1/compliance/report/mine asks. */
 const OWN_ACTIVITY_SCOPE = 'wallet:read';
-import { complianceRefusal } from '../services/compliance/access.js';
+import { complianceDenial } from '../services/compliance/access.js';
 import { buildComplianceReport, MONTH_RE } from '../services/compliance/report.js';
 import { keepSnapshot, readKeptReport, readNodeReport, readRegisterDraft } from '../services/compliance/operator-reads.js';
 import {
@@ -82,6 +84,7 @@ import { replaceQuestionnaire, replaceUseCases } from '../services/compliance/us
 import { actsForSomeone } from '../services/operator/principal.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
+import { scopeDeniedText } from './scope-denied-answer.js';
 import {
   ComplianceDocError, catalogOp, draftOp, gapsOp, patchItemOp, readDocOp, writeDocOp,
 } from '../services/compliance/docs-ops.js';
@@ -94,7 +97,6 @@ import { approvalsExportStatus, cancelApprovalsExport, startApprovalsExport, typ
 const OPERATOR_PARTS = new Set(['draft', 'usecases', 'questionnaire']);
 
 const text =(value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] });
-const refuse = (message: string) => ({ content: [{ type: 'text' as const, text: message }], isError: true });
 
 export function registerComplianceTools(
   mcp: McpServer, storage: Storage, config: AimeatConfig, getAgentGaii: () => string,
@@ -120,7 +122,14 @@ export function registerComplianceTools(
    * every account's AI activity in one document, so it is checked where it is used rather than only
    * where the tool is offered.
    */
-  const gate = (scope: string) => complianceRefusal(storage, { gaii: agentGaii, scopes: sessionScopes }, scope);
+  const gate = async (tool: string, scope: string) => {
+    const denied = await complianceDenial(storage, { gaii: agentGaii, scopes: sessionScopes }, scope);
+    if (!denied) return null;
+    return denied.code === 'SCOPE_DENIED' ? missingWord(tool, scope) : toolError(denied.code, denied.message);
+  };
+  /** The answer every tool gives for a missing permission: SCOPE_DENIED with the agent's page; it is noted for the owner. */
+  const missingWord = (tool: string, word: string) =>
+    ({ content: [{ type: 'text' as const, text: scopeDeniedText(tool, [word], { baseUrl: config.baseUrl, agentGaii }) }], isError: true });
   const docDeps = { storage, config };
   const docCaller = { sub: agentGaii, scopes: sessionScopes };
   // A write of the register or the question set: its refusal goes out with the service's code.
@@ -156,25 +165,25 @@ export function registerComplianceTools(
         return out.ok ? text(out.data) : toolError(out.code, out.message);
       }
       if (month && !MONTH_RE.test(month)) {
-        return refuse('The month has to look like 2026-08. Leave it out to get a rolling window instead.');
+        return toolError('VALIDATION_ERROR', 'The month has to look like 2026-08. Leave it out to get a rolling window instead.');
       }
       // "mine" is the default on purpose: least privilege, and it is the answer almost every caller
       // wants. The whole installation is the deliberate ask, and it is the one that is gated.
       if (scope === 'node') {
-        const denied = await gate(COMPLIANCE_READ_SCOPE);
-        if (denied) return refuse(denied);
+        const denied = await gate('aimeat_compliance_report', COMPLIANCE_READ_SCOPE);
+        if (denied) return denied;
         const report = await readNodeReport(docDeps, agentGaii, { sinceDays: since_days, month });
         // One section alone: the AI Act status (services/compliance/ai-act-status.ts).
         return text(section === 'ai_act' ? { scope: report.scope, ai_act: report.ai_act } : report);
       }
       if (section === 'ai_act') {
-        return refuse('The AI Act status of the whole installation is in scope "node". For one company of your owner, call aimeat_company_list with ai_act set to the company id.');
+        return toolError('INVALID_INPUT', 'The AI Act status of the whole installation is in scope "node". For one company of your owner, call aimeat_company_list with ai_act set to the company id.');
       }
       // The owner's slice asks the word GET /v1/compliance/report/mine asks (OWN_ACTIVITY_SCOPE in
       // routes/compliance.ts): an agent session reads its owner's AI activity only on wallet:read.
       // This tool asked nothing (feature-list audit 159).
       if (!scopeIsCovered(sessionScopes, OWN_ACTIVITY_SCOPE)) {
-        return refuse(`Reading your owner's compliance slice needs the "${OWN_ACTIVITY_SCOPE}" permission, which this session does not have. Ask your owner to grant it.`);
+        return missingWord('aimeat_compliance_report', OWN_ACTIVITY_SCOPE);
       }
       const ownerGhii = ownerGhiiOf(agentGaii);
       return text(await buildComplianceReport(storage, config, { ownerGhii, sinceDays: since_days, month }));
@@ -204,8 +213,8 @@ export function registerComplianceTools(
           throw err;
         }
       }
-      const denied = await gate(COMPLIANCE_READ_SCOPE);
-      if (denied) return refuse(denied);
+      const denied = await gate('aimeat_compliance_register_read', COMPLIANCE_READ_SCOPE);
+      if (denied) return denied;
       if (part === 'draft') {
         return text(await readRegisterDraft(docDeps, agentGaii, { sinceDays: since_days }));
       }
@@ -246,8 +255,8 @@ export function registerComplianceTools(
           throw err;
         }
       }
-      const denied = await gate(COMPLIANCE_WRITE_SCOPE);
-      if (denied) return refuse(denied);
+      const denied = await gate('aimeat_compliance_register_write', COMPLIANCE_WRITE_SCOPE);
+      if (denied) return denied;
 
       // One use case changed, added or removed (services/compliance/usecase-patch.ts),
       // the same function PATCH /v1/admin/compliance/usecases/:id calls.
@@ -261,7 +270,7 @@ export function registerComplianceTools(
       if (part === 'questionnaire') {
         const parsed = QuestionnaireSchema.safeParse(value);
         if (!parsed.success) {
-          return refuse('That question set was not stored: '
+          return toolError('VALIDATION_ERROR', 'That question set was not stored: '
             + parsed.error.issues.map(i => `${i.path.join('.')} — ${i.message}`).join('; '));
         }
         // The dry run answers AFTER validation, so what it shows is what would actually land rather
@@ -285,7 +294,7 @@ export function registerComplianceTools(
 
       const parsed = UseCasesSchema.safeParse(value);
       if (!parsed.success) {
-        return refuse('That register was not stored: '
+        return toolError('VALIDATION_ERROR', 'That register was not stored: '
           + parsed.error.issues.map(i => `${i.path.join('.')} — ${i.message}`).join('; '));
       }
       return registerWrite(async () => {
@@ -316,8 +325,8 @@ export function registerComplianceTools(
       // Saving adds a node-wide document to what the installation keeps, and the mailing list decides
       // who outside gets the report, so both ask for the write word. Reading asks for the read one.
       const reads = action === 'list' || action === 'read' || action === 'mail_list';
-      const denied = await gate(reads ? COMPLIANCE_READ_SCOPE : COMPLIANCE_WRITE_SCOPE);
-      if (denied) return refuse(denied);
+      const denied = await gate('aimeat_compliance_snapshot', reads ? COMPLIANCE_READ_SCOPE : COMPLIANCE_WRITE_SCOPE);
+      if (denied) return denied;
 
       // The report by email: the functions the REST routes call (services/compliance/report-mail.ts).
       if (action === 'mail_list') return text(await reportMailView({ storage, config }));
@@ -336,11 +345,11 @@ export function registerComplianceTools(
       }
       if (action === 'read') {
         if (!id || !storedReportKind(id)) {
-          return refuse('Say which stored report to read: 2026-08 for a month, or 2026-08-23-1930 for a saved moment. '
+          return toolError('VALIDATION_ERROR', 'Say which stored report to read: 2026-08 for a month, or 2026-08-23-1930 for a saved moment. '
             + 'action="list" shows what exists.');
         }
         const stored = await readKeptReport(docDeps, agentGaii, id);
-        if (!stored) return refuse(`Nothing is stored under ${id}. action="list" shows what exists.`);
+        if (!stored) return toolError('NOT_FOUND', `Nothing is stored under ${id}. action="list" shows what exists.`);
         return text({ id, kind: storedReportKind(id), report: stored });
       }
       return text(await storedReportsView(storage, config));

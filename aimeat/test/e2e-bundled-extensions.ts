@@ -427,6 +427,10 @@ await test('400 INVALID_INPUT: a group with a wrong field is not made, and a wro
     for (const k of [key, `${key}.members`]) {
         assert(await publicRecord('membership-behaviors', k) === null, `no group was made under ${k}`);
     }
+    // Twice: an invitation stored under no name would answer the second call 409 ALREADY_INVITED.
+    for (let i = 0; i < 2; i++) await refused(sellerName, `${GRP}/invite`, { organismKey: club }, 400, 'INVALID_INPUT');
+    await refused(sellerName, `${GRP}/promote`, { organismKey: club, role: 'admin' }, 400, 'INVALID_INPUT');
+    await refused(sellerName, `${GRP}/review-request`, { organismKey: club, decision: 'approve' }, 400, 'INVALID_INPUT');
     await refused(sellerName, `${GRP}/promote`, { organismKey: club, memberGhii: ghii(buyerName), role: 'boss' }, 400, 'INVALID_INPUT');
     // The buyer is still a plain member.
     await refused(buyerName, `${GRP}/invite`, { organismKey: club, inviteeGhii: ghii(operatorName) }, 403, 'ROLE_DENIED');
@@ -443,7 +447,8 @@ await test('403 ROLE_DENIED: a member who is no admin invites, promotes and revi
 await test('404: a member, a request or a group that does not exist', async () => {
     const none = `org.none${stamp}`;
     for (const action of ['invite', 'leave', 'promote', 'review-request']) {
-        await refused(sellerName, `${GRP}/${action}`, { organismKey: none }, 404, 'ORGANISM_NOT_FOUND');
+        await refused(sellerName, `${GRP}/${action}`,
+            { organismKey: none, inviteeGhii: ghii(buyerName), memberGhii: ghii(buyerName), requestId: 'nosuch' }, 404, 'ORGANISM_NOT_FOUND');
     }
     assert(await publicRecord('membership-behaviors', none) === null, 'the refused calls made no group');
     await refused(sellerName, `${GRP}/promote`, { organismKey: club, memberGhii: ghii(operatorName), role: 'admin' }, 404, 'MEMBER_NOT_FOUND');

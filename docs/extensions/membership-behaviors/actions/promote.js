@@ -1,5 +1,6 @@
 export default async function(ctx, input) {
   if (!input.organismKey || typeof input.organismKey !== 'string') throw new Error('INVALID_INPUT: organismKey is required');
+  if (!input.memberGhii || typeof input.memberGhii !== 'string') throw new Error('INVALID_INPUT: memberGhii is required');
   const organism = await ctx.memory.get(input.organismKey);
   if (!organism) throw new Error('ORGANISM_NOT_FOUND: Organism not found');
 

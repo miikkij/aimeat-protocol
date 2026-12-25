@@ -25,11 +25,13 @@
  *   Audit AI-triage 2026-08-23, invariant 13.
  * @structure
  *   - ComplianceCaller — the caller as both doors can describe it
- *   - complianceRefusal(storage, caller, scope) — null when allowed, the sentence when not
+ *   - complianceDenial(storage, caller, scope) — null when allowed, the code and the sentence when not
+ *   - complianceRefusal(storage, caller, scope) — the same decision, the sentence alone
  * @usage
  *   const refusal = await complianceRefusal(storage, { gaii, scopes }, COMPLIANCE_READ_SCOPE);
  *   if (refusal) return refuse(refusal);
  * @version-history
+ *   v1.3.0 — 2026-12-25 — complianceDenial() says which refusal it is, so the MCP tools answer the route's code.
  *   v1.2.2 — 2026-11-05 — Moved unchanged from src/services/compliance-access.ts to src/services/compliance/access.ts (codebase analysis 2026-11-03, item D-h).
  *   v1.2.1 — 2026-09-26 — The identity check names the account with localAccountName (utils/gaii.ts),
  *     the one cut of an identity to an account name (secaudit 2026-09, F-1). Nothing it answers changed.
@@ -51,18 +53,26 @@ export interface ComplianceCaller {
   scopes?: string[];
 }
 
-/**
- * `null` when the caller may proceed, otherwise the sentence to give them.
- *
- * A sentence rather than a code, because both callers put it in front of a person or an agent that
- * has to decide what to do next, and "ACCESS_DENIED" tells neither of them anything.
- */
+/** A refusal with the code the HTTP route gives: a missing permission, or an account that does not run the node. */
+export interface ComplianceDenial {
+  code: 'SCOPE_DENIED' | 'ACCESS_DENIED';
+  message: string;
+}
+
+/** `null` when the caller may proceed, otherwise the sentence of complianceDenial(). */
 export async function complianceRefusal(
   storage: Storage, caller: ComplianceCaller, scope: string,
 ): Promise<string | null> {
+  return (await complianceDenial(storage, caller, scope))?.message ?? null;
+}
+
+/** `null` when the caller may proceed, otherwise which of the two refusals it is and the sentence to give them. */
+export async function complianceDenial(
+  storage: Storage, caller: ComplianceCaller, scope: string,
+): Promise<ComplianceDenial | null> {
   const ownerName = localAccountName(caller.gaii);
   if (!ownerName) {
-    return 'This is for whoever runs this installation, and this session has no identity to check.';
+    return { code: 'ACCESS_DENIED', message: 'This is for whoever runs this installation, and this session has no identity to check.' };
   }
   // The operator question, asked the one way every door asks it (services/operator/principal.ts):
   // the account first, then the exact word from anything acting for it. A delegated principal, an
@@ -71,8 +81,14 @@ export async function complianceRefusal(
   const answer = await askOperator(storage, { sub: caller.gaii, scopes: caller.scopes ?? [] }, scope);
   if (answer.ok) return null;
   if (answer.why === 'needs-word') {
-    return `This needs the "${scope}" permission. Whoever runs this installation grants it per agent, `
-      + 'and "Full access" does not include it.';
+    return {
+      code: 'SCOPE_DENIED',
+      message: `This needs the "${scope}" permission. Whoever runs this installation grants it per agent, `
+        + 'and "Full access" does not include it.',
+    };
   }
-  return 'This is the compliance report for the whole installation. The account behind this session does not run it.';
+  return {
+    code: 'ACCESS_DENIED',
+    message: 'This is the compliance report for the whole installation. The account behind this session does not run it.',
+  };
 }

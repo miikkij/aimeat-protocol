@@ -32,6 +32,7 @@
  *   - Cleanup: the register back to empty
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-compliance-tools
  * @version-history
+ *   2026-12-25 — A refusal is held to its code, and the one for a missing permission is read back by the owner.
  *   2026-12-25 — aimeat_compliance_snapshot is offered to a holder of the read word alone, who lists and
  *     reads and may not save.
  *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
@@ -40,7 +41,7 @@
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, toolNames, type McpSession } from './helpers/mcp-session.js';
-import { ON_CLI, onSurface, nodeMcpOnly } from './helpers/surface.js';
+import { ON_CLI, onSurface, nodeMcpOnly, refusedWith } from './helpers/surface.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
@@ -57,11 +58,28 @@ function assertHandlerRefusal(r: { isError: boolean; offered: boolean; text: str
     assert(r.offered || ON_CLI, `${label}: the tool was not offered, so the handler line was never reached: ${r.text.slice(0, 200)}`);
 }
 
+/** A refusal for a missing permission, by the handler of a tool the session is offered: SCOPE_DENIED that names the word. */
+async function assertMissingWord(s: McpSession, tool: string, args: Record<string, unknown>, word: string, label: string): Promise<void> {
+    const r = await callTool(s, tool, args);
+    refusedWith(r, 'SCOPE_DENIED', label);
+    assert(r.text.includes(word), `${label}: the refusal should name ${word}: ${r.text.slice(0, 300)}`);
+    if (!ON_CLI) assert((await toolNames(s)).includes(tool), `${label}: ${tool} was not offered, so its handler was never reached`);
+}
+
+/** What the agent was refused, as its owner reads it in the agent list. */
+async function refusalsOf(owner: RegisteredOwner, name: string): Promise<Array<{ needed: string[] }>> {
+    const r = await json('/v1/agents', authed(owner.token));
+    const row = (r.body.data?.agents ?? []).find((a: any) => a.name === name);
+    assert(r.status === 200 && !!row, `agent list: ${r.status}, ${name} ${row ? 'found' : 'missing'}`);
+    return row.refusals ?? [];
+}
+
 let op: RegisteredOwner;
 let plain: RegisteredOwner;
 let opNone: McpSession;     // the operator's agent, no compliance word
 let opStar: McpSession;     // the operator's agent, '*' only
 let opRead: McpSession;     // compliance:read
+let opReadName = '';        // ...its agent's name
 let opWrite: McpSession;    // compliance:write
 let opBoth: McpSession;     // both words
 let plainBoth: McpSession;  // a NON-operator's agent holding both words
@@ -79,7 +97,9 @@ await test('Setup: the operator, an ordinary owner, and agents along the gate ta
         openSession(BASE, (await makeAgent(BASE, owner, scopes)).token, label);
     opNone = await session(op, ['memory:read'], 'op-none');
     opStar = await session(op, ['*'], 'op-star');
-    opRead = await session(op, ['compliance:read'], 'op-read');
+    const reader = await makeAgent(BASE, op, ['compliance:read']);
+    opReadName = reader.name;
+    opRead = await openSession(BASE, reader.token, 'op-read');
     opWrite = await session(op, ['compliance:write'], 'op-write');
     opBoth = await session(op, ['compliance:read', 'compliance:write'], 'op-both');
     plainBoth = await session(plain, ['compliance:read', 'compliance:write'], 'plain-both');
@@ -97,9 +117,7 @@ await test('aimeat_compliance_report is offered to every session: no permission 
 
 await test('scope "node": refused to the operator\'s agent with no word, with \'*\' only, and with the write word alone', async () => {
     for (const [session, label] of [[opNone, 'no word'], [opStar, "'*' only"], [opWrite, 'write word only']] as const) {
-        const r = await callTool(session, 'aimeat_compliance_report', { scope: 'node' });
-        assertHandlerRefusal(r, `node report, ${label}`);
-        assert(/compliance:read/.test(r.text), `${label}: the refusal should name the word: ${r.text.slice(0, 200)}`);
+        await assertMissingWord(session, 'aimeat_compliance_report', { scope: 'node' }, 'compliance:read', `node report, ${label}`);
     }
 });
 
@@ -119,13 +137,12 @@ await test('scope "node": the operator\'s agent holding compliance:read gets the
 
 await test('A month that is not YYYY-MM is refused before any read', async () => {
     const r = await callTool(opRead, 'aimeat_compliance_report', { scope: 'node', month: '2026-13-01' });
-    assert(r.isError && /2026-08/.test(r.text), `bad month: ${r.text.slice(0, 200)}`);
+    refusedWith(r, 'VALIDATION_ERROR', 'bad month');
+    assert(/2026-08/.test(r.text), `bad month: ${r.text.slice(0, 200)}`);
 });
 
 await test('scope "mine" (the default): an agent without wallet:read is refused its owner\'s slice', async () => {
-    const r = await callTool(plainBare, 'aimeat_compliance_report', {});
-    assertHandlerRefusal(r, 'mine without wallet:read');
-    assert(/wallet:read/.test(r.text), `the refusal should name the word: ${r.text.slice(0, 200)}`);
+    await assertMissingWord(plainBare, 'aimeat_compliance_report', {}, 'wallet:read', 'mine without wallet:read');
 });
 
 await test('scope "mine": an agent WITH wallet:read reads its OWNER\'s slice, not its own and not the node', async () => {
@@ -225,11 +242,10 @@ await test('aimeat_compliance_snapshot is not offered to an agent holding neithe
 });
 
 await test('aimeat_compliance_snapshot list: refused to the write word alone (listing asks compliance:read) and to a NON-operator', async () => {
-    const w = await callTool(opWrite, 'aimeat_compliance_snapshot', { action: 'list' });
-    assertHandlerRefusal(w, 'snapshot list, write word only');
-    assert(/compliance:read/.test(w.text), `the refusal should name the read word: ${w.text.slice(0, 200)}`);
+    await assertMissingWord(opWrite, 'aimeat_compliance_snapshot', { action: 'list' }, 'compliance:read', 'snapshot list, write word only');
     const p = await callTool(plainBoth, 'aimeat_compliance_snapshot', { action: 'list' });
     assertHandlerRefusal(p, 'snapshot list, non-operator');
+    refusedWith(p, 'ACCESS_DENIED', 'snapshot list, non-operator');
 });
 
 await test('aimeat_compliance_snapshot save: a NON-operator\'s agent holding both words is refused', async () => {
@@ -250,7 +266,8 @@ await test('aimeat_compliance_snapshot save: the operator\'s writer keeps one, a
     const read = await callTool(opBoth, 'aimeat_compliance_snapshot', { action: 'read', id: savedId });
     assert(!read.isError && read.data.id === savedId && read.data.report, `read: ${read.text.slice(0, 300)}`);
     const miss = await callTool(opBoth, 'aimeat_compliance_snapshot', { action: 'read', id: '1999-01' });
-    assert(miss.isError && /Nothing is stored/.test(miss.text), `missing id: ${miss.text.slice(0, 200)}`);
+    refusedWith(miss, 'NOT_FOUND', 'missing id');
+    assert(/Nothing is stored/.test(miss.text), `missing id: ${miss.text.slice(0, 200)}`);
 });
 
 await test('aimeat_compliance_snapshot: the read word alone lists and reads the kept report, and its save is refused and keeps nothing', async () => {
@@ -258,9 +275,17 @@ await test('aimeat_compliance_snapshot: the read word alone lists and reads the 
     assert(!list.isError && list.data.reports.some((r: any) => r.id === savedId), `list: ${list.text.slice(0, 300)}`);
     const read = await callTool(opRead, 'aimeat_compliance_snapshot', { action: 'read', id: savedId });
     assert(!read.isError && read.data.id === savedId && read.data.report, `read: ${read.text.slice(0, 300)}`);
-    const save = await callTool(opRead, 'aimeat_compliance_snapshot', { action: 'save', since_days: 7 });
-    assertHandlerRefusal(save, 'snapshot save, read word only');
-    assert(/compliance:write/.test(save.text), `the refusal should name the write word: ${save.text.slice(0, 200)}`);
+    await assertMissingWord(opRead, 'aimeat_compliance_snapshot', { action: 'save', since_days: 7 }, 'compliance:write', 'snapshot save, read word only');
+    await assertMissingWord(opRead, 'aimeat_compliance_snapshot', { action: 'mail_set', email: 'reader@example.com', every: 'month' }, 'compliance:write', 'mail_set, read word only');
+    const mails = await callTool(opRead, 'aimeat_compliance_snapshot', { action: 'mail_list' });
+    assert(!mails.isError && !mails.text.includes('reader@example.com'), `the refused address is not on the list: ${mails.text.slice(0, 200)}`);
+    // The owner reads what their agent was refused. The note is written after the answer, so it is waited for.
+    let noted: Array<{ needed: string[] }> = [];
+    for (let i = 0; i < 40 && !noted.some(n => n.needed.includes('compliance:write')); i++) {
+        if (i) await new Promise(r => setTimeout(r, 100));
+        noted = await refusalsOf(op, opReadName);
+    }
+    assert(noted.some(n => n.needed.includes('compliance:write')), `the owner sees no refusal of ${opReadName}: ${short(noted)}`);
     const after = await callTool(opRead, 'aimeat_compliance_snapshot', { action: 'list' });
     assert(sameJson(after.data.reports.map((r: any) => r.id), list.data.reports.map((r: any) => r.id)), 'the refused save kept a report');
 });

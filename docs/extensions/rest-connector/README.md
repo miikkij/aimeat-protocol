@@ -14,8 +14,9 @@ pattern.
 - The same `pull` action works as a **live action call** and as a **scheduled (cron) sync**; an
   instance-scoped schedule loads the instance's decrypted secret on each fire.
 - Outbound fetches go through `ctx.fetch`, which enforces the **SSRF guard** (internal/link-local
-  hosts are rejected, every redirect hop re-validated). A rejected address answers 403
-  `EXTENSION_REFUSED` with the reason `URL_NOT_ALLOWED`, and nothing is stored.
+  hosts are rejected, every redirect hop re-validated). A rejected address, and a host
+  name that does not resolve, answers 403 `EXTENSION_REFUSED` with the reason `URL_NOT_ALLOWED`, and
+  nothing is stored.
 
 ## Use
 
