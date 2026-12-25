@@ -12942,6 +12942,9 @@ paths:
         An ecosystem app (GEAI) emits an inbound event. The emitting app + GEAI are taken from the
         token (pinned at tunnel upgrade), never the body, so an app cannot spoof another's events.
         The event is audit-logged and replayed into the workflow engine's `ecosystem.event` triggers.
+        The log is the record `ecosystem.inbound.log` in the app's own memory. It keeps at most the
+        newest 50 events and 64 kB. An event whose data is over 4 kB is logged as
+        `{ _cut: true, bytes, start }`; the workflow engine gets the data whole.
       tags: [Ecosystem Apps]
       security:
         - BearerAuth: []
@@ -12987,7 +12990,9 @@ paths:
       description: |
         Subscribe one of the owner's connected GEAIs to an outbound AIMEAT event (e.g. memory.write),
         optionally filtered by a glob match. Best-effort tunnel delivery; the GEAI receives a `deliver`
-        frame when online. The owner's grant is the ceiling and is re-checked live at emit time.
+        frame when online. The owner's grant is the ceiling and is re-checked live at emit time: an event
+        about an organism key goes only to an app whose data areas may read that key, and binding.revoked
+        goes to the removed app only.
       tags: [Ecosystem Apps]
       security:
         - BearerAuth: []

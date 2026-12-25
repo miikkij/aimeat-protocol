@@ -320,12 +320,15 @@ event type. A workflow trigger pins it, and on a major mismatch it does not fire
 
 - **Outbound (AIMEAT to your subscribed GEAI):** `memory.write`, `memory.delete`, `offer.ordered`,
   `workflow.step`, `binding.revoked`. The owner's grant decides what is delivered, and the owner keeps
-  the subscriptions (`GET`, `POST` and `DELETE /v1/ecosystem/subscriptions`).
+  the subscriptions (`GET`, `POST` and `DELETE /v1/ecosystem/subscriptions`). A `memory.write` about an
+  organism key arrives only when your data areas may read that key.
 - **Inbound (your GEAI to AIMEAT):** an open set. Emit any event your manifest declares with
   `POST /v1/ecosystem/events` (scope `events:emit`). The initial catalog: `ticket.resolved`,
   `feedback.received`, `csat.dropped`, `table.updated`, `note.changed`. A workflow trigger of kind
   `ecosystem.event` matches on `{ app, event, version }`; consumers ignore unknown events, so a new
-  event type never breaks anyone.
+  event type never breaks anyone. A workflow gets your event whole; the log you read at
+  `ecosystem.inbound.log` keeps the newest events up to 50 and 64 kB, and of a payload over 4 kB only
+  its start.
 - The main transport is the tunnel's `deliver` frame; a signed webhook covers the time the GEAI is
   offline. Design your events to be workflow triggers, not just notifications.
 

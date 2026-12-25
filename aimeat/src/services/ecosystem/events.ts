@@ -18,6 +18,9 @@
  *   - appendInboundEcosystemLog (per-GEAI capped audit log)
  * @usage import { emitEcosystemMemoryWrite } from './events.js';
  * @version-history
+ *   2026-12-25 — The inbound log is bounded in bytes and keeps the start of a large event; an organism key
+ *     is named only to an app that may read it; binding.revoked goes to the removed app only (security
+ *     review portion 54).
  *   v1.1.0 — 2026-11-01 — The subscriptions are kept per owner (`ecosystem.subscriptions.of.{owner}`),
  *     so a memory write reads only its owner's list and no account grows what every write on the node
  *     reads; written on the version read (record-cas); addSubscription takes maxBytes
@@ -36,6 +39,7 @@ import { globToRegExp } from '../workflow/signal-eval.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { ecoAppMayReadKey } from './access.js';
 
 /** The node-wide record every account's subscriptions lived in before 2026-11-01; read only by the boot move. */
 export const LEGACY_SUBSCRIPTIONS_KEY = 'ecosystem.subscriptions';
@@ -43,6 +47,9 @@ const OWNER_SUBSCRIPTIONS_PREFIX = 'ecosystem.subscriptions.of.';
 const SUBSCRIPTIONS_TAG = 'ecosystem-index';
 const INBOUND_LOG_KEY = 'ecosystem.inbound.log';
 const INBOUND_LOG_KEEP = 50;
+/** The most one event's data, and the whole log, take in the store: each event reads and writes the log. */
+const INBOUND_LOG_DATA_BYTES = 4 * 1024;
+const INBOUND_LOG_BYTES = 64 * 1024;
 const systemGhiiFor = (nodeId: string): string => `system@${nodeId}`;
 
 export interface EcosystemSubscription {
@@ -163,20 +170,24 @@ function matchPasses(match: Record<string, string> | undefined, payload: Record<
 /**
  * Fan one outbound event to every subscribed, still-granted GEAI of `ownerGhii`. Best-effort: each
  * matching GEAI gets a tunnel `deliver`; if it is offline the push is dropped. The grant is re-checked
- * live here (the GEAI must still exist and be active/approved).
+ * live here (the GEAI must still exist and be active/approved). An event that names an organism key goes
+ * only to an app whose read areas cover that key, as a read of it asks (ecoMayReadKey); the owner's own
+ * keys go to every app the owner subscribed. `only` names the one app an event is about.
  */
 export async function emitOutboundEcosystemEvent(
-  storage: Storage, config: AimeatConfig, ownerGhii: string, event: string, payload: Record<string, unknown>,
+  storage: Storage, config: AimeatConfig, ownerGhii: string, event: string, payload: Record<string, unknown>, only?: string,
 ): Promise<void> {
   let subs: EcosystemSubscription[];
   try { subs = await readOwnerSubscriptions(storage, config.nodeId, ownerGhii); }
   catch (err) { logger.error('readOwnerSubscriptions failed', { event, error: String(err) }); return; }
 
-  const candidates = subs.filter(s => (s.event === event || s.event === '*') && matchPasses(s.match, payload));
+  const organismKey = typeof payload.key === 'string' && payload.key.startsWith('organism.') ? payload.key : null;
+  const candidates = subs.filter(s => (!only || s.geai === only) && (s.event === event || s.event === '*') && matchPasses(s.match, payload));
   for (const sub of candidates) {
     // Live grant re-check — a revoked / missing GEAI stops receiving immediately.
     const app = await storage.getEcosystemApp(sub.geai).catch(err => { logger.warn('emitOutboundEcosystemEvent: continuing after a suppressed failure', { error: String(err) }); return null; });
     if (!app || (app.status !== 'active' && app.status !== 'approved')) continue;
+    if (organismKey && !ecoAppMayReadKey(app, organismKey)) continue;
     if (!sub.transport.includes('tunnel')) continue; // webhook-only subs are no-ops this chunk (fallback deferred)
     const envelope = buildEcosystemEnvelope(event, config.nodeId, sub.geai, payload);
     emitDelivery({ target: sub.geai, kind: event, id: `${event}:${randomUUID()}`, payload: envelope });
@@ -192,19 +203,48 @@ export async function emitEcosystemMemoryWrite(storage: Storage, config: AimeatC
   await emitOutboundEcosystemEvent(storage, config, ownerGhii, 'memory.write', { key, owner_gaii: writerIdentity });
 }
 
-/** Outbound `binding.revoked` — lifecycle event sent when the owner revokes a GEAI. */
+/** Outbound `binding.revoked` — sent to the removed app itself, and to no other app of the owner. */
 export async function emitEcosystemBindingRevoked(storage: Storage, config: AimeatConfig, ownerGhii: string, geai: string, reason: string): Promise<void> {
-  await emitOutboundEcosystemEvent(storage, config, ownerGhii, 'binding.revoked', { geai, reason });
+  await emitOutboundEcosystemEvent(storage, config, ownerGhii, 'binding.revoked', { geai, reason }, geai);
 }
 
-// ── inbound audit log (per-GEAI, capped) ──
+// ── inbound audit log (per-GEAI, bounded in rows and in bytes) ──
+const jsonBytes = (v: unknown): number => Buffer.byteLength(JSON.stringify(v) ?? '', 'utf8');
+
+/** An event's data as the log keeps it: whole when small, else its first characters and its size. */
+function loggedData(data: unknown): unknown {
+  const bytes = jsonBytes(data);
+  if (bytes <= INBOUND_LOG_DATA_BYTES) return data;
+  // Cut by characters, at a quarter of the bytes, so three-byte letters leave it under the bound and a
+  // later event does not cut the same line again.
+  return { _cut: true, bytes, start: JSON.stringify(data).slice(0, INBOUND_LOG_DATA_BYTES / 4) };
+}
+
+/** The newest lines that fit the log's rows and bytes; the newest line is always kept. */
+function boundedLog(lines: unknown[]): unknown[] {
+  const kept: unknown[] = [];
+  let bytes = 2;
+  for (const line of lines.slice(-INBOUND_LOG_KEEP).reverse()) {
+    const row = line && typeof line === 'object' ? { ...line, data: loggedData((line as { data?: unknown }).data) } : line;
+    bytes += jsonBytes(row) + 1;
+    if (kept.length && bytes > INBOUND_LOG_BYTES) break;
+    kept.push(row);
+  }
+  return kept.reverse();
+}
+
+/**
+ * Add one event to the app's log. The log is what the owner and the app look back on, so it keeps the
+ * start of a large event and drops the oldest lines; the workflow engine gets the event whole from the
+ * route. A log written before the bound came is brought down by the next event.
+ */
 export async function appendInboundEcosystemLog(storage: Storage, geai: string, entry: { event: string; version: number; timestamp: string; data: Record<string, unknown> }): Promise<void> {
   try {
     const line = { id: randomUUID(), ...entry, receivedAt: new Date().toISOString() };
     // Appended to the log as stored, on its version (updateRecord): two events at once both land.
     await updateRecord(storage, geai, INBOUND_LOG_KEY,
       v => (Array.isArray(v) ? v as unknown[] : []),
-      arr => [...arr, line].slice(-INBOUND_LOG_KEEP),
+      arr => boundedLog([...arr, line]),
       { tag: 'ecosystem-inbound' });
   } catch (err) {
     logger.error('appendInboundEcosystemLog failed', { geai, error: String(err) });

@@ -17,6 +17,7 @@
  *   - ecoMayReadKey(storage, geai, key)  — read gate (area grant with 'read')
  * @usage import { ecoMayReadKey, ecoMayWriteKey } from './access.js';
  * @version-history
+ *   2026-12-25 — ecoAppMayReadKey: the read gate on a record already in hand (security review portion 54).
  *   2026-11-15 — approvableDataAreas: the `memory` area is left out of what the approval shows and
  *     stores, since no gate reads it; a request that carries one is accepted (audit 2026-11 L045).
  *   v1.0.0 — 2026-06-14 — Created for ecosystem capability & data-access (chunk 3).
@@ -24,7 +25,7 @@
  *     'read' data-area grant, mirroring the write gate. Closes the inert read-allowlist hole.
  */
 import type { Storage } from '../../storage/interface.js';
-import type { EcoDataAreaGrant } from '../../storage/interface.js';
+import type { EcoDataAreaGrant, EcosystemAppRecord } from '../../storage/interface.js';
 import { consentMatchPattern } from '../../storage/pattern-utils.js';
 
 /**
@@ -76,5 +77,10 @@ export async function ecoMayReadKey(storage: Storage, geai: string, key: string)
   if (!key.startsWith('organism.')) return true; // the GEAI's own namespace — free, no grant needed
   const app = await storage.getEcosystemApp(geai);
   if (!app) return false; // unknown GEAI — deny the cross-namespace read
-  return grantsCover(app.dataAreas ?? [], key, 'read');
+  return ecoAppMayReadKey(app, key);
+}
+
+/** {@link ecoMayReadKey} for a caller that already holds the app's record (the outbound event emitter). */
+export function ecoAppMayReadKey(app: Pick<EcosystemAppRecord, 'dataAreas'>, key: string): boolean {
+  return !key.startsWith('organism.') || grantsCover(app.dataAreas ?? [], key, 'read');
 }
