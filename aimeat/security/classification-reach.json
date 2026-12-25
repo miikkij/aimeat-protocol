@@ -4570,9 +4570,10 @@
     "src/services/surface-layout/service.ts": {
       "reads": {
         "getMemory": 3,
+        "listDeletedMemory": 1,
         "listMemoryHistory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 review), the node's own read: the node's layout records and their earlier versions."
+      "why": "Reviewed 2026-09-29 (TARGET-082 review), the node's own read: the node's layout records and their earlier versions. 2026-12-25: a layout write reads the node's own bin for the version number of a removed layout of the same page, so the history's numbers go on; no value is used or shown."
     },
     "src/services/task/outcome.ts": {
       "reads": {

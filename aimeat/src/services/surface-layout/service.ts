@@ -28,7 +28,8 @@
  *   const { layout, degraded } = await svc.resolve('home');
  * @version-history
  *   v1.5.0 — 2026-12-25 — A write answers `replacedVersion`, read from the write itself: a second read of the
- *     history named another writer's version when two set the page at the same moment.
+ *     history named another writer's version when two set the page at the same moment. The write is
+ *     conditioned on the version it read, so two at the same moment each archive and name their own.
  *   v1.4.0 — 2026-11-14 — keepContentsMenu(): write() and the import keep the home's stored
  *     `contentsMenu` when a submission leaves it out.
  *   v1.3.0 — 2026-10-16 — readFreeformWithProvenance: each passage's provenance record id beside its
@@ -45,9 +46,10 @@
  */
 import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
-import type { Storage, SiteChangeLogEntry } from '../../storage/interface.js';
+import type { Storage, MemoryRecord, SiteChangeLogEntry } from '../../storage/interface.js';
 import type { MemoryVersionRecord } from '../../storage/repositories/memory.repository.js';
 import { emitChange } from '../event-bus.js';
+import { CAS_ATTEMPTS, casPause } from '../record-cas.js';
 import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai/provenance.js';
 import type { DeclaredProvenance } from '../ai/provenance.js';
 import { SITE_OWNER_GAII, SiteError } from '../site.js';
@@ -411,26 +413,42 @@ export class SurfaceLayoutService {
         tags: string[],
         aiProvenanceId?: string,
     ): Promise<number | null> {
-        const now = new Date().toISOString();
-        const existing = await this.storage.getMemory(SITE_OWNER_GAII, key);
-        const stored = await this.storage.setMemory({
-            key,
-            ownerGaii: SITE_OWNER_GAII,
-            value,
-            visibility,
-            tags,
-            ttlHours: null,
-            version: existing ? existing.version + 1 : 1,
-            createdAt: existing?.createdAt ?? now,
-            updatedAt: now,
-            // The previous value is archived on overwrite, which is where undo comes from.
-            trackable: true,
-            // Write-through and never inherited: new words are new content, and carrying the old
-            // record forward would make this assert something about bytes that no longer exist.
-            ...(aiProvenanceId ? { aiProvenanceId } : {}),
-        });
-        // The storage counts the version from the row it overwrites, in the same step as it archives that row.
-        return existing ? stored.version - 1 : null;
+        for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+            if (attempt) await casPause(attempt - 1);
+            const existing = await this.storage.getMemory(SITE_OWNER_GAII, key);
+            const now = new Date().toISOString();
+            const record: MemoryRecord = {
+                key,
+                ownerGaii: SITE_OWNER_GAII,
+                value,
+                visibility,
+                tags,
+                ttlHours: null,
+                version: (existing?.version ?? 0) + 1,
+                createdAt: existing?.createdAt ?? now,
+                updatedAt: now,
+                // The previous value is archived on overwrite, which is where undo comes from.
+                trackable: true,
+                // Write-through and never inherited: new words are new content, and carrying the old
+                // record forward would make this assert something about bytes that no longer exist.
+                ...(aiProvenanceId ? { aiProvenanceId } : {}),
+            };
+            if (existing) {
+                if (await this.storage.setMemoryIfVersion(record, existing.version)) return existing.version;
+                continue;
+            }
+            const removed = (await this.storage.listDeletedMemory(SITE_OWNER_GAII)).find(r => r.key === key);
+            if (!removed) {
+                if (await this.storage.createMemoryIfAbsent(record)) return null;
+                continue;
+            }
+            // Over a removed record: setMemory archives it and goes on from its version number, while
+            // createMemoryIfAbsent starts at 1 again, where the history already has another value. A number
+            // past the next one means that another writer came first, and that this write archived theirs.
+            const stored = await this.storage.setMemory(record);
+            return stored.version > removed.version + 1 ? stored.version - 1 : null;
+        }
+        throw new SiteError('CONFLICT', 'The page changed while it was being saved. Try again.', 409);
     }
 
     private async log(action: SiteChangeLogEntry['action'], summary: string, changedBy: string): Promise<string> {
