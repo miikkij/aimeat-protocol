@@ -17,7 +17,6 @@
  * @version-history
  *   v2.0.0 — 2026-12-23 — unitFilesReached lists for both unit stages; writeUnitFiles and pgUnitEnv. Each
  *     file has a database of its own (scripts/lib/unit-pg-databases.ts), so nothing is emptied first.
- *     Which files a second look runs is unit-rerun.ts's answer, for both stages.
  *   v1.2.0 — 2026-12-23 — pgUnitArgs and pgUnitRedFiles: the second look runs only the red files.
  *   v1.1.0 — 2026-12-23 — emptyPgUnitDatabase. The batch's database had 2,305 accounts left by earlier
  *     runs, so two tests that send an announcement to every account passed their 20 s limit.

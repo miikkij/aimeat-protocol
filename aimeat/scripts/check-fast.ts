@@ -19,7 +19,7 @@
  *   block rather than interleaved lines. Every check runs; the exit code is 1 if any refused.
  *
  *   A SLOW CHECK THE CHANGE CAN REACH RUNS HERE TOO. check:field-reach and check:test-types carry the
- *   files they read (`reach` in scripts/lib/check-registry.mjs). A plain run takes each one when the
+ *   files that can alter their answer (`reach` in scripts/lib/check-registry.mjs). A plain run takes each one when the
  *   change since origin/main holds such a file, in one lane beside the pool: field-reach was
  *   red in 46 of 90 red CI runs up to 2026-12-25, and no session had seen it before its push.
  * @structure CHECKS: the hook's set, each with the sentence the hook printed for it; run(): one pnpm
@@ -29,14 +29,15 @@
  *   cd aimeat && pnpm check:fast              # the hook's set, four at a time
  *   cd aimeat && pnpm check:fast --jobs=8     # more, on a wider machine
  *   cd aimeat && pnpm check:fast --list       # the set, and nothing runs
- *   cd aimeat && pnpm check:fast --before-push  # every check but the CodeQL pass (pnpm ready runs it)
- *   cd aimeat && pnpm check:fast --slow-only    # the slow checks but CodeQL (pnpm ready, tree already green)
  *   cd aimeat && pnpm check:fast --only=check:deps,check:locales   # those checks alone (pnpm ready's second look)
  *   cd aimeat && pnpm check:fast --skip=check:field-reach   # all but those (CI's checks job; field-reach has its own job)
  *   cd aimeat && pnpm check:fast --all --write-durations    # rewrite scripts/lib/check-durations.json from this run
  *   cd aimeat && pnpm check:fast --fresh      # the whole set also after a red one; without it only the red ones run again
  *   cd aimeat && pnpm check:fast --main-red=check:locales   # main fails it without these commits (pnpm ready passes it on)
  * @version-history
+ *   v1.10.0 — 2026-12-25 — check:invariants runs in every local run; `--before-push` and `--slow-only` are
+ *     gone with the batch of pnpm ready, their only caller. check:field-reach runs for a change of the
+ *     routes, tools, CLI, models or the contract.
  *   v1.8.1 — 2026-12-25 — `--only=` with a name that is no check is refused; it ran nothing and passed.
  *   v1.9.0 — 2026-12-25 — After a red, new work runs the whole set and only a fix runs the red alone
  *     (scripts/lib/red-left.ts). check:field-reach and check:test-types run when the change reaches them.
@@ -75,11 +76,11 @@ interface Check {
     script: string;
     /** What the hook said while running it. */
     label: string;
-    /** Minutes on a workstation: run in CI and on `pnpm ready`'s branch, skipped locally unless --all. */
+    /** Minutes on a workstation: run in CI, skipped locally unless --all or the change reaches it. */
     slow?: boolean;
-    /** The CodeQL pass: run on GitHub only, also by --before-push. */
+    /** Runs on GitHub, and here only when the change reaches it. */
     githubOnly?: boolean;
-    /** What the check reads: a plain run takes a slow check when the change holds one of these files. */
+    /** A plain run takes a slow check when the change holds one of these files. */
     reach?: readonly RegExp[];
     /** Arguments a plain run adds to the script. */
     plainArgs?: string;
@@ -87,20 +88,13 @@ interface Check {
 
 // A workstation runs the quick set; CI (and `--all`) runs everything. The slow eight took 1527 of
 // 2158 s of check time on a quiet laptop on 2026-11-15, check:field-reach's CodeQL pass 793 s alone.
-// `--before-push` (pnpm ready, before it pushes): every check but the CodeQL pass. The other seven
-// slow ones took 101 s one after another on 2026-11-19; a red one found here costs minutes, found on
-// GitHub it cost a 40-minute run.
 const ALL = !!process.env.CI || process.argv.includes('--all');
-const BEFORE_PUSH = !ALL && process.argv.includes('--before-push');
-// `--slow-only` (pnpm ready, when the session ran check:fast green on the same tree): only what the
-// session's own run skipped, the slow checks but the CodeQL pass.
-const SLOW_ONLY = !ALL && process.argv.includes('--slow-only');
 // `--only=check:a,check:b` (pnpm ready, a second look at what was red): those checks and no other.
 const NAMED = process.argv.find(a => a.startsWith('--only='))?.slice('--only='.length).split(',').filter(Boolean) ?? null;
 // `--skip=check:a,check:b` (CI's checks job): every check of the mode but those. CI runs
 // check:field-reach in a job of its own, after the CodeQL measurement it reads.
 const SKIP = process.argv.find(a => a.startsWith('--skip='))?.slice('--skip='.length).split(',').filter(Boolean) ?? [];
-const PLAIN = !NAMED && !ALL && !BEFORE_PUSH && !SLOW_ONLY && SKIP.length === 0;
+const PLAIN = !NAMED && !ALL && SKIP.length === 0;
 // A plain run after a red one in this worktree runs only the checks that were red, when what came since
 // is the fix (Jouni, 2026-12-25; scripts/lib/red-left.ts). New work runs the whole set and the red.
 // `--fresh` runs the whole set.
@@ -116,7 +110,7 @@ const MAIN_RED = process.argv.filter(a => a.startsWith('--main-red=')).flatMap(a
 const reached = (c: Check): boolean => PLAIN && !!c.reach && (START?.files?.some(f => reaches(c.reach!, f)) ?? true);
 const nameOf = (c: Check): string => c.script.split(' ')[0]!;
 const skip = (c: Check): boolean => [...SKIP, ...MAIN_RED].includes(nameOf(c)) || (ONLY ? !ONLY.includes(nameOf(c))
-    : !ALL && (SLOW_ONLY ? !c.slow || !!c.githubOnly : BEFORE_PUSH ? !!c.githubOnly : !!c.slow && !reached(c) && !NEW_WORK?.red.includes(nameOf(c))));
+    : !ALL && !!c.slow && !reached(c) && !NEW_WORK?.red.includes(nameOf(c)));
 const WRITE_DURATIONS = process.argv.includes('--write-durations');
 
 /**
@@ -130,10 +124,8 @@ interface DurationsFile { about: string; measured: string; source: string; secon
 const DURATIONS = JSON.parse(readFileSync(DURATIONS_FILE, 'utf8')) as DurationsFile;
 const UNMEASURED_SECONDS = 30;
 const secondsOf = (c: Check): number => DURATIONS.seconds[c.script] ?? UNMEASURED_SECONDS;
-// pnpm ready's modes take the five compiler invariants too (AUDIT_CHECKS, marked slow): CI runs them
-// in its checks job, and before 2026-12-20 nothing local but `pnpm gate` did, so a new open write
-// passed ready and turned CI red on main. A plain run and CI (ALL) keep FAST_CHECKS.
-const POOL = (BEFORE_PUSH || SLOW_ONLY || ONLY) ? AUDIT_CHECKS : FAST_CHECKS;
+// CI runs check:invariants as a step of its own (.github/workflows/ci.yml), so only its pool is without it.
+const POOL = process.env.CI && !ONLY ? FAST_CHECKS : AUDIT_CHECKS;
 const SKIPPED: Check[] = POOL.filter(c => skip(c as Check));
 const CHECKS: Check[] = POOL.filter(c => !skip(c as Check));
 
@@ -220,7 +212,7 @@ async function main(): Promise<void> {
     if (lane.length) console.log(`[check:fast] the change reaches these slow checks, so they run beside the others: ${lane.map(nameOf).join(', ')}\n`);
     if (RED_BEFORE) console.log('[check:fast] after a red: what came since is its fix, so only what was red runs again. --fresh runs the whole set.\n');
     else if (ONLY && modeSkipped.length) console.log(`[check:fast] ${modeSkipped.length} checks not named with --only\n`);
-    else if (modeSkipped.length) console.log(`[check:fast] ${modeSkipped.length} ${SLOW_ONLY ? 'checks ran green in the session on this tree' : BEFORE_PUSH ? 'check runs on GitHub only' : "slow checks run in CI and on pnpm ready's branch, not here (--all runs them)"}:${modeSkipped.map(c => c.script).join(', ')}\n`);
+    else if (modeSkipped.length) console.log(`[check:fast] ${modeSkipped.length} slow checks run in CI, not here (--all runs them): ${modeSkipped.map(c => c.script).join(', ')}\n`);
 
     const take = async (check: Check): Promise<void> => {
         const o = await run(check);
@@ -278,7 +270,7 @@ function writeDurations(done: Outcome[]): void {
 
 /**
  * A plain run that passed on a clean tree is written down under git's common directory, so pnpm ready
- * runs only the slow checks for that tree instead of the whole set again (scripts/ready.ts).
+ * does not run the set again for that tree (scripts/ready.ts).
  */
 function recordGreenTree(start: WorkNow): void {
     try {

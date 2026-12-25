@@ -37,7 +37,7 @@ import { recordGreen, redLeft, workNow, writeRedLeft } from './lib/red-left.js';
 import { chooseUnitFiles } from './lib/unit-choice.js';
 import { changeBetween, selectUnproven, usesOnRecord, type Change } from './lib/unit-green.js';
 import { withoutImports, readHits, unitReads } from './lib/unit-reads.js';
-import { failedFiles } from './lib/unit-rerun.js';
+import { failedFiles } from './lib/vitest-report.js';
 import { changedInRepository, importGraph, testsReaching } from './lib/unit-use.js';
 
 const args = process.argv.slice(2);

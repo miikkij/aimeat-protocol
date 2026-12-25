@@ -78,13 +78,14 @@
  *  - 1.0.0 (2026-09-08): A4: share the CI check registry with audit consumers.
  */
 /**
- * What check:field-reach reads, from the repository root: every request read, route, tool and record type
- * of the server source (the CodeQL database and the compiler program are src/), the contract the route
- * capabilities come from, its own scripts and its exemptions. The browser code under src/static/ holds no
- * route and no tool.
+ * What makes a plain check:fast run check:field-reach, from the repository root: the files that declare a
+ * route, a tool, a CLI command, a record type or a schema, the contract, and the check's own scripts and
+ * exemptions. The check reads all of src/, and this list is narrower on purpose. In the 205 pushes to
+ * main up to 2026-12-25 the check turned red 13 times: this list held a file of all 13 and matched 103
+ * pushes, and all of src/ matched 144. What it misses CI finds after the push.
  */
-export const FIELD_REACH_INPUTS = [
-    /^aimeat\/src\/(?!static\/)(?!.*(?:\/__tests__\/|\.test\.ts$)).*\.(?:ts|js|mjs)$/,
+export const FIELD_REACH_TRIGGERS = [
+    /^aimeat\/src\/(?:routes|mcp|tool-dispatch|tool-catalog|cli|models|schemas)(?:\/(?!.*(?:__tests__\/|\.test\.ts$)).*)?\.(?:ts|js|mjs)$/,
     /^openapi\.yaml$/,
     /^aimeat\/scripts\/(?:check-field-reach\.ts|inventory\/)/,
     /^aimeat\/security\/field-reach-exemptions\.json$/,
@@ -272,10 +273,10 @@ export const FAST_CHECKS = [
     { script: 'check:doc-links', label: 'Served text links no repository file the node does not serve' },
     // Built on 2026-09-03 for exactly this axis and wired into nothing until 2026-09-14, when an
     // agent's company update dropped organism_id in silence: REST took the field and MCP did not.
-    { script: 'check:field-reach', label: 'A record field REST can set, an agent can set too, and a tool parameter is read by its route', slow: true, githubOnly: true, reach: FIELD_REACH_INPUTS, plainArgs: '--if-installed' },
+    { script: 'check:field-reach', label: 'A record field REST can set, an agent can set too, and a tool parameter is read by its route', slow: true, githubOnly: true, reach: FIELD_REACH_TRIGGERS, plainArgs: '--if-installed' },
     // About 100 s and a 12 GB heap: tsc over src/ and test/ together (docs/pitfalls.md §26). Until
-    // 2026-12-16 only `pnpm gate` ran it, which the finishing order no longer runs, and 128 test
-    // files had gained 317 type errors by then. CI runs it after the push; `pnpm ready` does not.
+    // 2026-12-16 only a command nobody ran had it, and 128 test
+    // files had gained 317 type errors by then. CI runs it after the push, and a plain check:fast when the change reaches it.
     { script: 'check:test-types', label: 'No test file gains a type error against the current code; the per-file baseline only shrinks', slow: true, githubOnly: true, reach: TEST_TYPES_INPUTS },
     { script: 'check:liaison-surface', label: 'Published surfaces match, and neither needs a release' },
     // About 85 s: it builds the compiler's call graph of src/ to follow each public route's handler.
@@ -286,8 +287,8 @@ export const FAST_CHECKS = [
     { script: 'check:silent-catch -- --strict', label: 'A caught error leaves a trace: no file holds more silent handlers or exemptions than before, src/static included, and every exemption gives its reason', slow: true },
 ];
 
-// The five compiler invariants share one program and run together, outside the fast pool. Marked slow:
-// a plain check:fast skips them, and pnpm ready's run (check:fast --before-push or --slow-only) takes
-// them, about 12 s (2026-12-20, after check:open-writes turned CI red on main past a green ready run).
+// The five compiler invariants share one program, about 12 s. CI runs them as a step of their own, so its
+// check:fast leaves them out; every run here takes them (check:open-writes turned CI red on 2026-12-20
+// past a local run that did not have it).
 export const AUDIT_CHECKS = [...FAST_CHECKS,
-    { script: 'check:invariants', label: 'Five compiler invariants (one shared TypeScript program)', slow: true }];
+    { script: 'check:invariants', label: 'Five compiler invariants (one shared TypeScript program)' }];
