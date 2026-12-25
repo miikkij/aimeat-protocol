@@ -12,6 +12,7 @@
  *   server is not sent when the detection rules find content in its arguments that the label hides
  *   from AI (mcp-egress.ts; the whole of that exit is test/unit/mcp-gateway-egress.test.ts).
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The written events of the app statistics join the exit sites.
  *   v1.2.0 — 2026-12-05 — The call to an attached MCP server joins the exit sites.
  *   v1.1.1 — 2026-10-14 — The tracked-reply case stores the message it replies to in Alice's mailbox:
  *     a contract acts only on a message of the account that stores it (QA audit 2026-10-14, K2).
@@ -34,6 +35,7 @@ import { dispatchDataPackageStep } from '../../src/services/workflow/engine-step
 import type { WorkflowRun } from '../../src/models/workflow-schemas.js';
 import { logger } from '../../src/utils/logger.js';
 import { hideFromAiOnNode } from './classification-fixtures.js';
+import { STATISTICS_EVENTS_KEY, readStatisticsEvents } from '../../src/services/app/statistics-events.js';
 import { leaveToMcpServer } from '../../src/services/classification/mcp-egress.js';
 
 const N = 'n';
@@ -108,6 +110,18 @@ describe('the classification check at the exit sites', () => {
     // The stored record is untouched.
     expect(((await storage.getMemory(ALICE, runKey('w1', 'r1')))!.value as WorkflowRun).steps.s1!.outputObserved)
       .toMatchObject({ all: [{ value: 'the secret' }, { value: 'fine' }] });
+  });
+
+  it('keeps the events of the app statistics from an agent when their record is hidden from AI', async () => {
+    const day = '2026-12-01';
+    await storage.setMemory(mem(ALICE, STATISTICS_EVENTS_KEY, { events: [{ id: 'e1', day, where: 'Fair', message: 'the secret' }] }));
+    const read = async (reader: ContentReader) => (await readStatisticsEvents(storage, config, {
+      ownerGhii: ALICE, filenames: new Set(), from: day, to: day, postHolders: null, readsAs: { principal: ALICE, all: true }, reader,
+    })).list.map((e) => e.message);
+    expect(await read(readerForAgent(d(), AGENT))).toEqual(['the secret']);
+    await setLabel(d(), alice, memoryTarget(ALICE, STATISTICS_EVENTS_KEY), { label: 'erittain-luottamuksellinen' });
+    expect(await read(readerForAgent(d(), AGENT))).toEqual([]);
+    expect(await read(readerFor(d(), aliceAuth))).toEqual(['the secret']);
   });
 
   it('reads a record an offer prerequisite may not show as missing, through the caller\'s reader', async () => {

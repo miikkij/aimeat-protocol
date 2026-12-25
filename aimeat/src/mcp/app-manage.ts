@@ -23,6 +23,7 @@
  * @structure registerAppManageTool
  * @usage registerAppManageTool(mcp, storage, config, agentGaii, scopes, caller, publishingApp)
  * @version-history
+ *   2026-12-25 — visitors without a filename passes the config and whose posts the session may read.
  *   2026-12-24 — visitors without a filename: the statistics of all the caller's apps (statistics.ts).
  *   2026-12-23 — The marks action passes `analytics`.
  *   2026-12-22 — subdomain_delete passes the config, so an app's own domains follow at once.
@@ -124,6 +125,8 @@ import { readerFor } from '../services/classification/reader.js';
 import { mintDraftPreview } from '../services/app/draft-preview.js';
 import { AppVisitorsError, clampDays, readAppVisitors, setAppMeasurement } from '../services/app/visitors.js';
 import { readAppStatistics } from '../services/app/statistics.js';
+import { postHoldersOf } from '../services/connections/access.js';
+import { readsAsOwner } from '../services/owner/scope-read.js';
 import { ownAppErrors } from '../services/app/error-reports.js';
 import { ownerAppErrorsOverview } from '../services/app/error-overview.js';
 import { buildUiCatalogueView } from '../services/app-ui/catalogue-index.js';
@@ -334,10 +337,11 @@ export function registerAppManageTool(
             case 'visitors':
                 // No app named: every app of the caller's account, as GET /v1/apps/visitors without one.
                 if (!filename) {
-                    return answer(await readAppStatistics(storage, {
+                    return answer(await readAppStatistics(storage, config, {
                         ownerGhii, days: clampDays(args.days as number | undefined),
                         limit: args.limit as number | undefined, offset: args.offset as number | undefined,
-                        geoAvailable: config.geoHeaders, geoAttribution: config.geoAttribution,
+                        postHolders: postHoldersOf(caller()), readsAs: { principal: caller().principal, all: readsAsOwner(caller()) },
+                        reader: readerFor({ storage, config }, caller().auth),
                     }));
                 }
                 return answer(await readAppVisitors(storage, {

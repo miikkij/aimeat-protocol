@@ -7,6 +7,7 @@
  *   over a curve. On a phone every other day is named.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The mark of an event, in ink at the top of the plot.
  *   v1.0.0 — 2026-12-24 — Initial (the app catalogue's Statistics).
  */
 .compare-lines { display: grid; grid-template-columns: 50px minmax(0, 1fr); gap: 6px 8px; }
@@ -35,6 +36,7 @@
 .compare-lines-area--3 { fill: var(--series-3); }
 .compare-lines-area--4 { fill: var(--series-4); }
 .compare-lines-mark { stroke-width: 4; }
+.compare-lines-mark--event { stroke: var(--text); }
 .compare-lines-days { grid-column: 2; position: relative; height: 20px; }
 .compare-lines-days > span { position: absolute; left: var(--at); transform: translateX(-50%); font-family: var(--font-mono); font-size: .75rem; color: var(--text-dim); white-space: nowrap; }
 

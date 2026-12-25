@@ -24,6 +24,7 @@
  * @structure cascadeSections(deps, who, reader, boards) · historyPages · handPages · valuePages · auditPages
  * @usage for await (const [key, value] of cascadeSections(deps, who, reader, boards)) yield [key, value];
  * @version-history
+ *   2026-12-25 — publish_history has the person's posts, with their text, on a channel they disconnected.
  *   2026-12-25 — publish_history and connection_delegations have what the person's outside apps made and
  *     connected (security review portion 55, change-prover).
  *   2026-12-25 — publish_history has the person's posts that wait on another person's account (security
@@ -133,7 +134,10 @@ async function allPages<T>(read: (page: { limit: number; offset: number }) => Pr
   }
 }
 
-/** The publish history and delegations of the accounts these identities of the person connected, and their posts that wait on another person's. */
+/**
+ * The publish history and delegations of the accounts these identities of the person connected, their
+ * posts that wait on another person's account, and their posts on a channel they have disconnected.
+ */
 async function connectionHistory(storage: Storage, principals: string[]) {
   const ids: string[] = [];
   for (const principal of principals) for (const c of await storage.listConnections({ principal })) ids.push(c.id);
@@ -145,10 +149,13 @@ async function connectionHistory(storage: Storage, principals: string[]) {
       attempts.push({ ...a, metrics: await storage.listPublishMetrics(a.id) });
     }
   }
-  // A post of theirs that waits on another person's account holds its text until that person answers.
+  // Two more hold a text of theirs: a post that waits on another person's account, until that person
+  // answers, and a post on a channel of their own that they have disconnected since (`caption`).
   for (const publisher of principals) {
-    for (const a of await storage.listPublishAttempts({ publisher, status: ['held', 'queued'] })) {
-      if (!ids.includes(a.connectionId)) attempts.push({ ...a, metrics: [] });
+    for (const a of await storage.listPublishAttempts({ publisher })) {
+      if (ids.includes(a.connectionId)) continue;
+      if (a.status === 'held' || a.status === 'queued') attempts.push({ ...a, metrics: [] });
+      else if (a.caption) attempts.push({ ...a, metrics: await storage.listPublishMetrics(a.id) });
     }
   }
   return { attempts, delegations };

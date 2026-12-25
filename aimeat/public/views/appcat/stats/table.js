@@ -10,6 +10,7 @@
  * @structure AppsSection({ s }) · QuietSection({ report })
  * @usage html`<${AppsSection} s=${s} />` (s: the page's readings, view.js)
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The sections have their new numbers.
  *   v1.0.0 — 2026-12-24 — Initial (wish-tilastosivu-sovelluskatalogiin).
  */
 import { h } from 'preact';
@@ -87,7 +88,7 @@ export function AppsSection({ s }) {
     x('stats.apps.app'), x('stats.apps.level'), x('stats.apps.curve'),
     ...['opens', 'share', 'people', 'ai', 'bots', 'change'].map((k) => ({ label: x('stats.apps.' + k), num: true })), { label: x('stats.apps.comparison'), num: true },
   ];
-  return html`<${PageSection} num="3" title=${x('stats.apps.title')}>
+  return html`<${PageSection} num="5" title=${x('stats.apps.title')}>
     <${Note} kind="lead">${x('stats.apps.lead')}<//>
     <${Line} wrap gap="medium" align="center" below="small">
       <${Tabs} tone="filter" label=${x('stats.apps.show')} value=${filter} onSelect=${setFilter} items=${[
@@ -109,7 +110,7 @@ export function AppsSection({ s }) {
 export function QuietSection({ report }) {
   const [shown, setShown] = useState(10);
   const { apps, total } = report.quiet;
-  return html`<${PageSection} num="3.1" title=${x('stats.quiet.title')} count=${total}>
+  return html`<${PageSection} num="5.1" title=${x('stats.quiet.title')} count=${total}>
     <${Note} kind="lead">${x('stats.quiet.lead')}<//>
     <${List} cols="name-n-when" keepCols head=${[x('stats.apps.app'), { label: x('stats.apps.opens'), num: true }, x('stats.quiet.published')]} empty=${x('stats.quiet.none')}>
       ${apps.slice(0, shown).map((a) => html`<${Row} key=${a.app}>

@@ -11,6 +11,7 @@
  *   eraseNamedPlacesDb(db, name, ghiis, holderSince)
  * @usage await eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.5.0 — 2026-12-25 — removedActorsDb: the rows of an agent removed before the account go too (change-prover).
  *   v1.4.3 — 2026-12-25 — eraseRecordsOfIdentitiesDb is a function of its own, for what removed apps of
  *     erased accounts left (methods/erased-app-remains.ts; security review, decisions of portions 53 and 54).
  *   v1.4.2 — 2026-12-24 — stopUsageRunsDb is exported for work-forget.ts.
@@ -29,7 +30,7 @@
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, ERASED_COUNTERPARTY_TABLES, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns, threadWithoutAccount } from '../../../erased-account-records.js';
-import { partyIdentities } from '../../../erased-party.js';
+import { isPartyIdentity, partyIdentities } from '../../../erased-party.js';
 
 /** Every receiver principal of the person that a row or an audit row names. The list is fixed, never a caller's. */
 async function receiverPrincipalsDb(db: Kysely<DB>, name: string, ghiis: string[]): Promise<string[]> {
@@ -157,10 +158,26 @@ export async function eraseRecordsOfIdentitiesDb(db: Kysely<DB>, ids: Array<{ id
   return touched + await eraseCounterpartiesDb(db, ids);
 }
 
+/**
+ * The agents and apps of the person that one of the 28 columns names and `known` does not: an agent
+ * removed before the account has no record to list it by, and an agent of the next holder of the name
+ * would have the same identity. The tables and columns come from the fixed list, never from a caller.
+ */
+async function removedActorsDb(db: Kysely<DB>, name: string, ghiis: string[], known: readonly string[]): Promise<string[]> {
+  const found = new Set<string>();
+  for (const like of partyIdentities(name, ghiis).suffixPatterns) {
+    const lookups = ERASED_ACCOUNT_RECORDS.map(({ pg, column }) => sql`SELECT ${sql.ref(column)} AS id FROM ${sql.table(pg)} WHERE ${sql.ref(column)} LIKE ${like}`);
+    const { rows } = await sql<{ id: string }>`${sql.join(lookups, sql` UNION `)}`.execute(db);
+    for (const r of rows) if (isPartyIdentity(r.id, name, ghiis) && !known.includes(r.id)) found.add(r.id);
+  }
+  return [...found].sort();
+}
+
 /** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
 export async function eraseAccountRecordsDb(
-  db: Kysely<DB>, name: string, ghiis: string[], actors: string[], pseudonym: string,
+  db: Kysely<DB>, name: string, ghiis: string[], listed: string[], pseudonym: string,
 ): Promise<number> {
+  const actors = [...listed, ...await removedActorsDb(db, name, ghiis, listed)];
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
   await stopUsageRunsDb(db);
   let touched = await eraseThreadMembershipDb(db, name, ghiis) + await eraseAcceptancesDb(db, name, ghiis);

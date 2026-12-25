@@ -11,9 +11,12 @@
  *   its server halls are inside `people` in every answer; `withDc` false takes them out.
  * @structure toggle · chosen · peopleOf · seriesOf · wholeSeries · shaped · dayOfPeak · changeOf ·
  *   levelOf · tableRows · newByDay · publishMarks · countryRows · appCountries ·
- *   dotsOf · dataCentreTowns · kindsOf · deviceRows · aiRows · channelRows · notices · csvTable
+ *   dotsOf · dataCentreTowns · kindsOf · deviceRows · aiRows · channelRows · eventRows · aroundEvent ·
+ *   campaignPeople · eventDays · changedEvents · trendPct · trendRows · sourceRows · namedRows ·
+ *   searchRows · unfound · thinPages · notices · csvTable
  * @usage import { tableRows, changeOf } from '/views/appcat/stats/model.js';
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Events, the trend of four weeks, sources and campaigns, and search engines.
  *   v1.0.0 — 2026-12-24 — Initial (wish-tilastosivu-sovelluskatalogiin).
  */
 
@@ -180,6 +183,104 @@ export function aiRows(report, picked, details) {
 
 export const channelRows = (channels) => Object.entries(channels || {}).map(([key, count]) => ({ key, count })).sort((a, b) => b.count - a.count);
 
+/* ── Events ── */
+
+/** The days an event is read beside: so many full days before it, and as many from its own day on. */
+export const AROUND_DAYS = 3;
+
+/** An event with what the page says beside it: `at` its day's index, `around` the opens a day before and after. */
+export function eventRows(report, picked = []) {
+  const at = new Map(report.day_list.map((d, i) => [d, i]));
+  const chosenFiles = new Set(picked.map((a) => a.filename));
+  return report.events.list
+    // An event that names no app is about the whole, so it stays when apps are chosen.
+    .filter((e) => !picked.length || !e.apps.length || e.apps.some((f) => chosenFiles.has(f)))
+    .map((e) => ({ ...e, at: at.get(e.day), around: aroundEvent(report, e), people: campaignPeople(report, e) }));
+}
+
+/** Opens a day before the event and from its day on, or null when the window does not hold those full days. */
+export function aroundEvent(report, event) {
+  const day = report.day_list.indexOf(event.day);
+  const lastFull = report.day_list.length - 2;
+  if (day < AROUND_DAYS || day + AROUND_DAYS - 1 > lastFull) return null;
+  const apps = report.apps.filter((a) => event.apps.includes(a.filename));
+  // An app the answer does not list was opened by nobody in 30 days, and has no curve to read.
+  if (event.apps.length && !apps.length) return null;
+  const series = apps.length ? report.day_list.map((_, i) => sum(apps.map((a) => a.opens.series[i]))) : report.series.opens;
+  const mean = (from) => sum(series.slice(from, from + AROUND_DAYS)) / AROUND_DAYS;
+  return { before: mean(day - AROUND_DAYS), after: mean(day) };
+}
+
+/** People who came with the event's campaign name on their link, or null for an event without one. */
+export function campaignPeople(report, event) {
+  if (!event.campaign) return null;
+  const lists = event.apps.length ? report.apps.filter((a) => event.apps.includes(a.filename)).map((a) => a.sources?.named || []) : [report.sources.named];
+  return sum(lists.flat().filter((l) => l.campaign === event.campaign).map((l) => l.people));
+}
+
+/** One mark a day for the whole's curve: [{ at, events }], oldest first. */
+export function eventDays(rows) {
+  const days = new Map();
+  for (const e of rows) if (e.at !== undefined) days.set(e.at, [...(days.get(e.at) || []), e]);
+  return [...days].map(([at, events]) => ({ at, events })).sort((a, b) => a.at - b.at);
+}
+
+/** The lines of the owner's record with one taken out, and `event` in its place or at the end when given. */
+export function changedEvents(list, id, event) {
+  // A line without an id of its own is known by its place, as the server names it (parseWrittenEvents).
+  const mine = (e, i) => id !== null && ((e && typeof e.id === 'string' && e.id.trim()) || `line-${i}`) === id;
+  const found = list.some(mine);
+  if (!event) return list.filter((e, i) => !mine(e, i));
+  return found ? list.map((e, i) => (mine(e, i) ? event : e)) : [...list, event];
+}
+
+/* ── Four weeks against four ── */
+
+/** The change of a trend in per cent, or null when the earlier weeks had no opens. */
+export const trendPct = (t) => (t && t.prev28 > 0 ? ((t.last28 - t.prev28) / t.prev28) * 100 : null);
+
+/** The whole and the chosen apps: [{ key, slot, name, trend, fresh }]; `fresh` for an app younger than the eight weeks. */
+export function trendRows(report, picked, wholeName) {
+  return [{ key: 'all', slot: 0, name: wholeName, trend: report.trends.whole, fresh: false },
+    ...picked.map((a) => ({ key: a.app, slot: a.slot, name: a.name, app: a.app, trend: a.trend, fresh: !a.trend }))];
+}
+
+/* ── Where they came from ── */
+
+/** People by channel for every app, with the chosen apps' own share: the most first, empty ones left out. */
+export function sourceRows(report, picked) {
+  return channelRows(report.sources.channels).filter((r) => r.count > 0)
+    .map((r) => ({ ...r, parts: picked.map((a) => ({ slot: a.slot, n: a.sources?.channels[r.key] || 0, name: a.name })) }));
+}
+
+/** The named sources and campaigns: the chosen apps' own added together, or the whole's. */
+export function namedRows(report, picked) {
+  if (!picked.length) return report.sources.named.map((l) => ({ ...l, parts: [] }));
+  const by = new Map();
+  for (const a of picked) {
+    for (const l of a.sources?.named || []) {
+      const key = `${l.source}|${l.campaign}`;
+      const held = by.get(key) || { source: l.source, campaign: l.campaign, people: 0, parts: picked.map((p) => ({ slot: p.slot, n: 0, name: p.name })) };
+      held.people += l.people;
+      held.parts[picked.indexOf(a)].n += l.people;
+      by.set(key, held);
+    }
+  }
+  return [...by.values()].sort((a, b) => b.people - a.people);
+}
+
+/* ── Search engines ── */
+
+/** Why apps cannot be found, and how many: the states in the order a person can act on them. */
+export const SEARCH_STATES = ['on', 'off', 'pending', 'gated', 'blocked', 'hidden'];
+export const searchRows = (report) => SEARCH_STATES.map((key) => ({ key, count: report.search[key] })).filter((r) => r.count > 0);
+
+/** The apps people open the most while their owner has not put them into search engines. */
+export const unfound = (report) => report.apps.filter((a) => a.search.state === 'off' && a.opens.total > 0)
+  .sort((a, b) => b.opens.total - a.opens.total);
+/** Found by search engines, with a page that says too little for the sitemap. */
+export const thinPages = (report) => report.apps.filter((a) => a.search.state === 'on' && a.search.missing.length);
+
 /* ── What to look at before drawing conclusions ── */
 
 /** A day is a peak for an app when it has this many times the app's other days, and at least so many opens. */
@@ -225,12 +326,13 @@ export function notices(report, behaviour) {
 /** One row an app, its opens by day at the end; what is not measured stays empty. */
 export function csvTable(report, withDc, words) {
   const heads = [words.app, words.file, words.level, words.opens, words.signedIn, words.anonymous, words.people, words.dc,
-    words.ai, words.bots, words.countries, words.last7, words.prev7, ...report.day_list];
+    words.ai, words.bots, words.countries, words.last7, words.prev7, words.last28, words.prev28, words.search, ...report.day_list];
   const rows = report.apps.map((a) => {
     const v = a.visitors;
     return [a.name, a.filename, words.levels[levelOf(a)], a.opens.total, a.opens.signed_in, a.opens.anonymous,
       v ? peopleOf(v, withDc) : '', v ? v.data_centre : '', v ? v.ai : '', v ? v.bots : '', v ? v.countries : '',
-      a.change.last7, a.change.prev7, ...a.opens.series];
+      a.change.last7, a.change.prev7, a.trend ? a.trend.last28 : '', a.trend ? a.trend.prev28 : '',
+      words.states[a.search.state], ...a.opens.series];
   });
   return { heads, rows };
 }

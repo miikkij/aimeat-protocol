@@ -24,6 +24,7 @@
  *   2026-12-23 — companies.vatStatus (migration 0177).
  *   2026-12-23 — outbound_contacts.mailedAt (migration 0175).
  *   2026-12-22 — outbound_contacts.optOutBy and removedAt, outbound_messages.companyId (migration 0174).
+ *   2026-12-25 — The publish_attempts columns moved to schema-columns-publish.ts (max-file-lines).
  *   2026-12-22 — The peer columns moved to schema-columns-peers.ts unchanged (max-file-lines).
  *   2026-12-22 — board_subscriptions.appGrantId and failureCount, and the reply index of board_posts (migration 0173).
  *   2026-12-22 — push_subscriptions.failureCount, failingSince and registeredBy (migration 0171).
@@ -143,6 +144,7 @@ import { applyExtensionColumns } from './schema-columns-extensions.js';
 import { applyAgentRuntimeColumns } from './schema-columns-agents.js';
 import { applyFileColumns } from './schema-columns-files.js';
 import { applyPeerColumns } from './schema-columns-peers.js';
+import { applyPublishColumns } from './schema-columns-publish.js';
 import { applyMemoryColumns } from './schema-columns-memory.js';
 
 export function initializeSchema(db: Database.Database): void {
@@ -772,10 +774,7 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('package_instances', 'setInstall', 'TEXT');
   safeAddColumn('package_instances', 'dependencyInstances', 'TEXT');
 
-  // The post itself while its attempt waits for the channel owner or for the provider's allowance
-  // (models/connection-schemas.ts WaitingPost), and the index what waits is read by. Mirrors Postgres 0186.
-  safeAddColumn('publish_attempts', 'post', 'TEXT');
-  db.exec('CREATE INDEX IF NOT EXISTS idx_publish_status ON publish_attempts(status, createdAt)');
+  applyPublishColumns(db, safeAddColumn); // publish_attempts.post and .caption (Postgres 0186 and 0187)
 
   // The language a person chose to be written to in. Postgres has had this column since the feature
   // shipped; SQLite never did, and `upsertNotificationPreferences` returned the CALLER's object, so

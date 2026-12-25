@@ -9,7 +9,8 @@
  *   string, no User-Agent. A page load becomes a channel from a closed list, an AI family from a
  *   closed table and a target the owner published (an app's filename, a fixed discovery file). That
  *   is why counting runs by default with no consent banner: there is nothing in the record that
- *   could single out a person.
+ *   could single out a person. Two names a link's author wrote (utm_source, utm_campaign) are kept
+ *   per app in a record of their own: models/app-source-schemas.ts.
  *
  *   ONE KEY PER MONTH, so a year of counting costs twelve keys of the owner's key budget however
  *   many apps they publish (CLAUDE.md, a memory value is a record). The per-day path table is

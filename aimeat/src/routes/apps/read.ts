@@ -9,6 +9,7 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-25 — A visit passes `utm_campaign` on, for the sources per app.
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-22 — A page view of a visitor who asked not to be followed counts in the total only (security
  *     review portion 37, C9).
@@ -827,7 +828,7 @@ export function registerReadRoutes(
             optedOut: optedOut((name) => req.get(name)),
         });
         // Where the visitor came from, counted for every owner by default (services/visibility/).
-        countVisit(storage, config, { ownerGaii: app.ownerGaii, target: filename, ...visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) });
+        countVisit(storage, config, { ownerGaii: app.ownerGaii, target: filename, app: true, ...visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl, req.query.utm_campaign) });
 
         res.send(body);
     });

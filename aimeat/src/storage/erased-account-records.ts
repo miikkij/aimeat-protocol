@@ -33,6 +33,8 @@
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.11.0 — 2026-12-25 — ERASED_ACCOUNT_CLEARED: the kept text of a post on a channel the person
+ *     disconnected before the erasure.
  *   v1.10.0 — 2026-12-25 — ERASED_ACCOUNT_CLEARED: the text of a waiting post (security review, decisions
  *     of portions 53 and 54).
  *   v1.9.0 — 2026-12-24 — OutboundMessage.sentBy, pseudonymised: a company's send log keeps the mail and
@@ -150,7 +152,9 @@ export const ERASED_ACCOUNT_CLEARED: readonly { pg: string; sqlite: string; colu
   { pg: 'Company', sqlite: 'companies', column: 'ownerGhii', clear: ['einvoiceAccountId', 'einvoiceAccountKeyEnc', 'signatories'] },
   // The text of a post the person had waiting on somebody else's channel. The attempt stays in that
   // channel's history; without the post and without its maker it is never sent (waiting-send.ts).
-  { pg: 'PublishAttempt', sqlite: 'publish_attempts', column: 'publisher', clear: ['post'] },
+  // `caption` is the text of a post on the person's own channel. The attempts of a connected channel are
+  // deleted with it; those of a channel the person disconnected earlier are still here.
+  { pg: 'PublishAttempt', sqlite: 'publish_attempts', column: 'publisher', clear: ['post', 'caption'] },
 ];
 
 /**

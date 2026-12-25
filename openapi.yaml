@@ -7768,6 +7768,13 @@ components:
           nullable: true
         storageKey:
           type: string
+        caption:
+          type: string
+          nullable: true
+          description: >
+            The text of the post, at most its first 5000 characters. Null when the post had none, for
+            a post made on another person's shared connection, and for a post made before the node
+            kept the text.
         error:
           type: string
           nullable: true
@@ -35712,7 +35719,21 @@ paths:
         apps, while `apps` and `quiet.apps` are one page of `limit` apps from `offset`. A `series`
         holds one number for each day of `day_list`, and the last day is today, so it is not full.
         `change` compares the last seven full days with the seven before them, whatever `days` is;
-        `quiet` holds the apps nobody opened in 30 days. Response `data` then:
+        `quiet` holds the apps nobody opened in 30 days. `trends` compares the last 28 full days with
+        the 28 before them, also whatever `days` is: `risers` and `fallers` hold at most five apps
+        each, and only apps published through both periods with 20 opens in one of them; an app's
+        `trend` is null when it was not. `sources` says where people came from, for every app with or
+        without measurement, counted from `sources.since` on: before that day the source is unknown,
+        not zero. `named` holds a known AI, social network or search engine, or the `utm_source` of the
+        link, with the link's `utm_campaign`; a value that looks like one person's own is counted as
+        `other`. `search` says whether a search engine may show each app (`on`, or why it may not);
+        rankings and search words are not known here. `events` holds what happened outside the apps
+        inside the window: `post` is a post published through a connected account, `written` is a line
+        of the owner's memory record `events.key`, which the owner or an agent writes through the
+        memory API as `{ events: [{ id, day, where, message, url, app, campaign }] }`. The owner's
+        posts are read for the owner and for an agent that holds `connections:read-as-owner`;
+        `events.posts` says whether they were read. An event beside a change is not its cause.
+        Response `data` then:
         `{ days, from, to, day_list, computed_through,
         totals: { apps, measured_apps, opens, signed_in, anonymous, people, data_centre, ai, bots, countries },
         series: { opens, people, data_centre, ai, bots }, countries: [{ country, people, data_centre }],
@@ -35720,8 +35741,15 @@ paths:
         ai_agents: [{ name, asked, crawled }], apps: [{ app, filename, name, new, measurement: { on, geo },
         opens: { total, signed_in, anonymous, series }, visitors: null | { people, data_centre, ai, bots,
         countries, people_series, data_centre_series }, change: { last7, prev7 },
-        publishes: [{ day, version, first }] }], apps_total, next_offset,
+        publishes: [{ day, version, first }], trend: null | { last28, prev28 },
+        sources: null | { channels, named }, search: { state, missing } }], apps_total, next_offset,
         quiet: { days, total, apps: [{ app, filename, name, lifetime, published }] },
+        trends: { days, whole: { last28, prev28 }, risers: [{ app, filename, name, last28, prev28 }], fallers },
+        sources: { counting, since, channels: { ai, search, social, referral, direct, internal },
+        named: [{ source, campaign, people, days }] },
+        search: { on, off, pending, blocked, hidden, gated, too_little_text, node_on },
+        events: { list: [{ id, kind, day, where, message, url, apps, campaign, reach }],
+        posts: { read, reason, cut }, key },
         measurement: { geo_available, geo_attribution }, unknown_country, reading }`.
       tags: [Apps]
       security:

@@ -4,6 +4,28 @@
     {
       "date": "2026-12-25",
       "kind": "feature",
+      "id": "2026-12-25-see-what-brought-people-to-your-apps",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent"
+      ],
+      "title": {
+        "en": "See what brought people to your apps",
+        "fi": "Näe, mikä toi kävijät sovelluksiisi"
+      },
+      "body": {
+        "en": "The statistics page shows sources, campaigns, posts on the curve, trends and search visibility, and your own AI can analyse the numbers.",
+        "fi": "Tilastosivu näyttää lähteet, kampanjat, julkaisut käyrällä, trendit ja hakunäkyvyyden, ja oma tekoälysi voi analysoida luvut."
+      },
+      "summary": {
+        "en": "Statistics show sources, campaigns, posts, trends and search visibility.",
+        "fi": "Tilastot näyttävät lähteet, kampanjat, julkaisut, trendit ja hakunäkyvyyden."
+      }
+    },
+    {
+      "date": "2026-12-25",
+      "kind": "feature",
       "id": "2026-12-25-you-accept-what-an-ai-proposes",
       "highlight": false,
       "audience": [

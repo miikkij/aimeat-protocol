@@ -18,10 +18,11 @@
  *   person which account it is — while the credential and the provider's own scope vocabulary never
  *   appear in it.
  * @structure listOwnConnections · requireOwnConnection · CONNECTIONS_READ_AS_OWNER_SCOPE ·
- *   connectionHoldersOf · listUsableConnections · requireUsableConnection · readAsOwnerRefusal ·
+ *   connectionHoldersOf · postHoldersOf · listUsableConnections · requireUsableConnection · readAsOwnerRefusal ·
  *   listAgentsConnections · requireAgentsConnection · toPublicConnection · toPublicClient
  * @usage const conn = await requireOwnConnection(storage, principal, id);
  * @version-history
+ *   2026-12-25 — postHoldersOf: whose published items the statistics of an owner's apps may show.
  *   2026-12-25 — The owner sees and ends the accounts their ecosystem apps connected, as their agents'
  *     (security review portion 54).
  *   2026-12-23 — connectionHoldersOf writes the owner's feed line for an agent admitted on
@@ -141,6 +142,18 @@ export function connectionHoldersOf(
   // The owner's feed line of an agent that reached the owner's accounts on the word given by name.
   noteStandingAdmission(principal, granted, words);
   return [principal, ownerGhii];
+}
+
+/**
+ * Whose published items this caller may read outside the connections routes (the statistics of an
+ * owner's apps show them as events), or null when it may read none: the words of
+ * GET /v1/connections/attempts, asked of a caller that was admitted on another word.
+ */
+export function postHoldersOf(caller: {
+  principal: string; ownerGhii: string; scopes: readonly string[]; has(word: string): boolean;
+}): string[] | null {
+  if (!caller.has('connections:read') && !caller.has('connections:use')) return null;
+  return connectionHoldersOf(caller.principal, caller.ownerGhii, caller.scopes, 'read');
 }
 
 /** The connections of every holder, each marked when it is the owner's rather than the caller's. */

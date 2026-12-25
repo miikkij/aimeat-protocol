@@ -8,6 +8,7 @@
  * @structure NoticesSection({ s })
  * @usage html`<${NoticesSection} s=${s} />` (s: the page's readings, view.js)
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The sections have their new numbers.
  *   v1.0.0 — 2026-12-24 — Initial (wish-tilastosivu-sovelluskatalogiin).
  */
 import { h } from 'preact';
@@ -40,7 +41,7 @@ export function NoticesSection({ s }) {
       ...(open ? { end: html`<${Action} small ariaLabel=${x('stats.notice.openApp', { app: n.name })} onClick=${open}>${x('stats.notice.open')}<//>`, beside: true } : {}),
     };
   });
-  return html`<${PageSection} num="8" title=${x('stats.notice.title')}>
+  return html`<${PageSection} num="12" title=${x('stats.notice.title')}>
     <${Note} kind="lead">${x('stats.notice.lead', { n: BEHAVIOUR_DAYS })}<//>
     ${rows.length ? html`<${Readings} rows=${rows.map((r, i) => ({ ...r, last: i === rows.length - 1 }))} />`
       : html`<${Note} kind="quiet">${x('stats.notice.none')}<//>`}

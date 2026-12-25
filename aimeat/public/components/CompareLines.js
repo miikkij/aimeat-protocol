@@ -16,7 +16,8 @@
  *
  *   CompareLines({ lines, days, marks, top, unit, area, at, onAt, label, say })
  *   - lines: [{ slot, values }], one number per day; days: the words of each day.
- *   - marks: [{ at, slot, title }]: a mark on the day with that index.
+ *   - marks: [{ at, slot, title, top }]: a mark on the day with that index; `top` draws it at the top
+ *     of the plot, in ink for slot 0 (something that happened outside what the curve counts).
  *   - top: the scale's top (from the numbers when left out); unit: words after a scale figure (" %").
  *   - area: the ground under the first line is filled (one line only).
  *   - at, onAt(i | null): the day read; null when the pointer leaves.
@@ -24,6 +25,7 @@
  * @structure niceTop(max) · labelStep(n) · CompareLines(props) · DayReadout(props)
  * @usage html`<${CompareLines} lines=${[{ slot: 0, values }]} days=${words} area at=${day} onAt=${setDay} label="…" say=${say} />`
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A mark's `top`, for the events of the app catalogue's Statistics.
  *   v1.0.0 — 2026-12-24 — Initial (the app catalogue's Statistics).
  */
 import { h } from 'preact';
@@ -62,7 +64,7 @@ const pathOf = (values, top) => values
 
 /**
  * @param {{ lines: Array<{ slot: number, values: number[] }>, days: string[], top?: number, unit?: string,
- *   marks?: Array<{ at: number, slot: number, title: string }>, area?: boolean, at: number,
+ *   marks?: Array<{ at: number, slot: number, title: string, top?: boolean }>, area?: boolean, at: number,
  *   onAt: (i: number|null) => void, label: string, say?: (i: number) => string }} props
  */
 export function CompareLines({ lines, days, marks = [], top, unit = '', area, at, onAt, label, say }) {
@@ -80,9 +82,14 @@ export function CompareLines({ lines, days, marks = [], top, unit = '', area, at
     e.preventDefault();
     onAt(Math.max(0, Math.min(n - 1, to)));
   };
-  // Marks of one day stand one over the other.
+  // Marks of one day stand one over the other, from the baseline up or, with `top`, from the top down.
   const stacked = {};
-  const placed = marks.map((m) => { stacked[m.at] = (stacked[m.at] || 0) + 1; return { ...m, level: stacked[m.at] - 1 }; });
+  const placed = marks.map((m) => {
+    const pile = `${m.top ? 'top' : 'base'} ${m.at}`;
+    stacked[pile] = (stacked[pile] || 0) + 1;
+    const off = 16 * (stacked[pile] - 1);
+    return { ...m, y1: m.top ? off : HEIGHT - off, y2: m.top ? off + 14 : HEIGHT - off - 14 };
+  });
   const first = lines[0];
   return html`<div class="compare-lines">
     <div class="compare-lines-scale" aria-hidden="true">
@@ -98,8 +105,8 @@ export function CompareLines({ lines, days, marks = [], top, unit = '', area, at
         ${area && first ? html`<path class=${`compare-lines-area compare-lines-area--${seriesSlot(first.slot)}`}
           d=${`${pathOf(first.values, max)} L${xOf(n - 1, n)} ${HEIGHT} L${xOf(0, n)} ${HEIGHT} Z`} />` : null}
         ${lines.map((l) => html`<path key=${l.slot} class=${`compare-lines-line compare-lines-line--${seriesSlot(l.slot)}`} d=${pathOf(l.values, max)} />`)}
-        ${placed.map((m, i) => html`<line key=${'m' + i} class=${`compare-lines-mark compare-lines-line--${seriesSlot(m.slot)}`}
-          x1=${xOf(m.at, n)} x2=${xOf(m.at, n)} y1=${HEIGHT - 16 * m.level} y2=${HEIGHT - 16 * m.level - 14}><title>${m.title}</title></line>`)}
+        ${placed.map((m, i) => html`<line key=${'m' + i} class=${`compare-lines-mark ${m.top && !m.slot ? 'compare-lines-mark--event' : `compare-lines-line--${seriesSlot(m.slot)}`}`}
+          x1=${xOf(m.at, n)} x2=${xOf(m.at, n)} y1=${m.y1} y2=${m.y2}><title>${m.title}</title></line>`)}
       </svg>
     </div>
     <div class="compare-lines-days" aria-hidden="true">

@@ -201,7 +201,7 @@
       "digest": "sha256:61acfc64ece22d60e2248540"
     },
     "10. Apps": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/services/app/config.ts",
         "aimeat/src/routes/apps/read.ts",
@@ -222,7 +222,7 @@
         "aimeat/src/services/dependency-map.ts",
         "aimeat/src/services/app/rollback-ops.ts"
       ],
-      "digest": "sha256:7aa3f2daee21411cfa43a3e4"
+      "digest": "sha256:e033d16bbe098ae66bde8df7"
     },
     "11. Served libraries and the Design Book": {
       "reviewedOn": "2026-12-25",
@@ -253,7 +253,7 @@
         "aimeat/src/services/message/broadcast.ts",
         "aimeat/src/tool-catalog/definitions/broadcast-summary.ts"
       ],
-      "digest": "sha256:075066021492026e43e3edd8"
+      "digest": "sha256:a9fa91c9cdd1e4715f40a75e"
     },
     "13. Notifications, boards and live updates": {
       "reviewedOn": "2026-12-25",
@@ -1136,8 +1136,8 @@
     },
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "28a0058e0aa54b59",
-      "aimeat/src/routes/apps/read.ts": "caca85502aa6750e",
-      "aimeat/src/tool-catalog/definitions/app-manage.ts": "b5086a58e9b018af",
+      "aimeat/src/routes/apps/read.ts": "f396327244dbaddb",
+      "aimeat/src/tool-catalog/definitions/app-manage.ts": "d17bb40d34ee2914",
       "aimeat/src/tool-catalog/definitions/apps-publish.ts": "9ed099cba2b75cb3",
       "aimeat/src/services/app/fork-gate.ts": "343dd5f19cb0980a",
       "aimeat/src/services/design-book/grown-genre.ts": "2c90599723ca8b18",
@@ -1199,7 +1199,7 @@
       "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "12927c897ec08697",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "778c59ff13f4258e",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "a5bf59327e3e8f8b",
-      "aimeat/src/tool-catalog/definitions/connections.ts": "3d369a872f8177b3",
+      "aimeat/src/tool-catalog/definitions/connections.ts": "496f5dafb2555edb",
       "aimeat/src/routes/message-groups.ts": "898a1abff8d44acf",
       "aimeat/src/routes/contacts.ts": "ce9d63758c21a65a",
       "aimeat/src/routes/connections.ts": "e2815dffa3e5feaa",

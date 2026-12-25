@@ -4,6 +4,7 @@
   count is decided, and what each number is worth. Named by `spec` inside every month record, so an
   agent or another system can read and honour the shape without our code.
 @version-history
+  v1.4.0 — 2026-12-25 — The record of sources and campaigns per app.
   v1.3.2 — 2026-10-11 — The banner's link to the privacy page.
   v1.3.1 — 2026-10-11 — What the cookie banner says and removes on a page with the owner's tags.
   v1.3.0 — 2026-10-08 — On-page behaviour per app and the fixing agent's runs (layer D).
@@ -100,10 +101,42 @@ report says so in its `reading.not_seen` line.
   It counts by family and outcome (`ok`, `refused`, `error`), and a call that did not succeed also
   by tool and reason, at most 100 such keys a day. The owner's own agents and people are not counted.
 
+## Where the people of each app came from
+
+`signals.visibility.sources.<YYYY-MM>`, beside the month record, visibility `owner`, counted from the
+same requests, so the owner's switch and the visitor's opt-out hold for both. People only.
+
+```jsonc
+{
+  "type": "aimeat.visibility.sources",
+  "spec": "/v1/specs/visibility-contract.md",
+  "month": "2026-12",
+  "apps": {
+    "shop.html": {
+      "d": { "25": { "social": 12, "direct": 5 } },                 // day of the month → channel → people
+      "s": { "mastodon|winter-sale": { "25": 9 }, "|flyer": { "25": 1 } }   // source|campaign → day → people
+    }
+  },
+  "appsOther": 0,
+  "updatedAt": "…"
+}
+```
+
+- **The source** is a known AI, social network or search engine, or the `utm_source` of the link.
+  **The campaign** is the link's `utm_campaign`. Either may be empty.
+- **A name** is kept in lower case with letters, digits, `.`, `_` and `-`, at most 60 characters. A
+  value with an `@`, a run of eight or more digits, a long hexadecimal run or a UUID could be made
+  for one person, so it is counted as `other`, and so is a longer value.
+- **Bounds.** 500 apps a month (the rest in `appsOther`), 40 names per app and 600 in the record (the
+  rest under `other|`).
+
+`GET /v1/apps/visitors` without an app and `aimeat_app_manage` action `visitors` without `filename`
+answer it as `sources`, for all apps together and for each one.
+
 ## What is never kept
 
-No IP address, no cookie, no identifier across page loads, no Referer, no query string, no
-User-Agent. That is why counting is on by default with no consent banner. The E2E suite
+No IP address, no cookie, no identifier across page loads, no Referer, no User-Agent, and nothing of
+the query string but the two names above. That is why counting is on by default with no consent banner. The E2E suite
 `test/e2e-ai-visibility.ts` reads every row of every table after requests that included an address, a
 Referer path and a User-Agent, and finds none of them.
 

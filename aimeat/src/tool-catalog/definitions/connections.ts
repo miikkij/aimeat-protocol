@@ -6,6 +6,7 @@
  *   connected, how to start one, and reading and sending through a connected mailbox.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-25 — aimeat_connection_history names the text of a post (`caption`).
  *   2026-12-25 — aimeat_connection_waiting, and aimeat_connection_history says what held, queued and
  *     refused mean (security review, decisions of portions 53 and 54).
  *   2026-12-25 — aimeat_connection_list says what connections_enabled false means (security review,
@@ -103,7 +104,7 @@ export const connectionTools = [
     },
     {
         name: 'aimeat_connection_history',
-        description: "What YOU have published through your connected accounts, newest first. Each item says its status (done, failed, rejected, held: waiting for the owner of the account to read it, queued: waiting for the provider's daily allowance and then sent by itself, refused: the owner of the account did not send it, in_flight, or unconfirmed: sent, and the provider did not confirm it, so it may be public), where it was posted (externalRef, the post's address at the provider), the account it was sent through, and the latest metric sample this node took of it, or null when nobody has asked yet. The item id is what aimeat_connection_replies takes. An event written into a connected calendar is listed too (kind 'calendar-event', with `event`: its title, start, end and calendar, `writer`: who wrote it, and externalRef: its address in the calendar); the holder of the calendar sees every event written into it, whoever wrote. Your own publishes are listed, marked holder 'own'. What your owner published, for example from LÄHETIN, appears too, marked holder 'owner', when you hold connections:read-as-owner, the permission your owner ticks by hand; without it you see only your own.",
+        description: "What YOU have published through your connected accounts, newest first. Each item says its status (done, failed, rejected, held: waiting for the owner of the account to read it, queued: waiting for the provider's daily allowance and then sent by itself, refused: the owner of the account did not send it, in_flight, or unconfirmed: sent, and the provider did not confirm it, so it may be public), where it was posted (externalRef, the post's address at the provider), the account it was sent through, the text of the post (caption, null when the node did not keep it), and the latest metric sample this node took of it, or null when nobody has asked yet. The item id is what aimeat_connection_replies takes. An event written into a connected calendar is listed too (kind 'calendar-event', with `event`: its title, start, end and calendar, `writer`: who wrote it, and externalRef: its address in the calendar); the holder of the calendar sees every event written into it, whoever wrote. Your own publishes are listed, marked holder 'own'. What your owner published, for example from LÄHETIN, appears too, marked holder 'owner', when you hold connections:read-as-owner, the permission your owner ticks by hand; without it you see only your own.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'What I Have Published', readOnlyHint: true },

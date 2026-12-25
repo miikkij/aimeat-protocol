@@ -12,9 +12,13 @@
  *   null`, and the totals of people cover the measured apps only (`totals.measured_apps`).
  *
  *   THE WINDOW AND THE FIXED PERIODS. The caller names a window of at most STATISTICS_DAYS_MAX days.
- *   Two facts do not follow it: `change` compares the last seven full days with the seven before
- *   them, and `quiet` lists the apps nobody opened in thirty days. The opens are therefore always
- *   read for at least thirty days.
+ *   Three facts do not follow it: `change` compares the last seven full days with the seven before
+ *   them, `trend` the last four full weeks with the four before them, and `quiet` lists the apps
+ *   nobody opened in thirty days. The opens are therefore always read for at least eight weeks.
+ *
+ *   BESIDE THE NUMBERS: where the people came from (visibility/app-sources.ts, counted for every app),
+ *   what was published or written down on those days (statistics-events.ts, the posts only for a
+ *   caller that may read them), and whether a search engine can find each app (statistics-parts.ts).
  *
  *   SIZE. An account can hold hundreds of apps. Everything is read in batches, never per app: the
  *   apps in pages, the opens in one query over all the ids (split only when an answer reaches the
@@ -24,10 +28,13 @@
  *
  *   COUNTS, NEVER IDENTITIES, as in visitors.ts: the visitor's identity stays in this function.
  * @structure STATISTICS_DAYS_MAX · readOpens · readAppStatistics(storage, args)
- * @usage const stats = await readAppStatistics(storage, { ownerGhii, days: 30, limit: 50, offset: 0, geoAvailable });
+ * @usage const stats = await readAppStatistics(storage, config, { ownerGhii, days: 30, limit: 50, offset: 0, postHolders, readsAs, reader });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Sources and campaigns per app, events, four-week trends and search state
+ *     (wish-tilastosivu-l-hteet-tapahtumat-trendit-hakun-kyvyys-ja-analy).
  *   v1.0.0 — 2026-12-24 — Initial: the Statistics page of the App Catalog (wish-tilastosivu-sovelluskatalogiin).
  */
+import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppSummaryRecord, UsageRollupRow } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { queryUsageRollupLive, usageComputedThrough, dayNDaysAgo } from '../usage/usage-read.js';
@@ -36,6 +43,15 @@ import { listStreams, readReports, type SignalReport } from '../signals/signal-s
 import { UNKNOWN_COUNTRY, type SignalGeoLevel, type SignalPlace } from '../../models/signal-schemas.js';
 import { isDataCentrePlace } from './data-centre-places.js';
 import { foldAiAgents } from './visitors.js';
+import { readAppSources } from '../visibility/app-sources.js';
+import { flushVisibility, nodeCountsVisibility } from '../visibility/visibility-counter.js';
+import { getVisibilitySettings } from '../visibility/visibility-settings.js';
+import type { ContentReader } from '../classification/reader.js';
+import { readStatisticsEvents, STATISTICS_EVENTS_KEY, type StatisticsEvents } from './statistics-events.js';
+import {
+  TREND_DAYS, TREND_FLOOR, appSourcesView, searchCounts, searchOf, sourcesOf, trendsOf,
+  type AppSearch, type AppSourcesView, type SearchCounts, type SourcesWhole, type Trend, type Trends,
+} from './statistics-parts.js';
 
 /** The widest window. Every app carries one number per day, so a year of hundreds of apps is not one answer. */
 export const STATISTICS_DAYS_MAX = 90;
@@ -76,6 +92,12 @@ export interface AppStatisticsRow {
   };
   /** Opens in the last seven full days, and in the seven before them. */
   change: { last7: number; prev7: number };
+  /** Opens in the last four full weeks, and in the four before them. Null for an app that is newer than that. */
+  trend: Trend | null;
+  /** Where its people came from. Counted for every app; null when nobody was counted in the window. */
+  sources: AppSourcesView | null;
+  /** Whether a search engine can find it. */
+  search: AppSearch;
   /** The days inside the window the app was published on, with the newest version of that day. `first`: its first day. */
   publishes: Array<{ day: string; version: number; first: boolean }>;
 }
@@ -106,6 +128,17 @@ export interface AppStatistics {
   places: Array<SignalPlace & { people: number; data_centre: boolean }>;
   places_total: number;
   ai_agents: Array<{ name: string; asked: number; crawled: number }>;
+  /** Four weeks against four: the whole, and the apps that rose and fell the most. */
+  trends: Trends;
+  /** Where the people of all apps came from. */
+  sources: SourcesWhole;
+  /** How many apps a search engine can find, and why it cannot find the rest. */
+  search: SearchCounts;
+  /** Posts and written events inside the window, the newest first. An event is not a cause. */
+  events: StatisticsEvents & {
+    /** The memory key of the owner's written events, for adding one. */
+    key: string;
+  };
   /** The apps that are not quiet, the most opened first, one page of them. */
   apps: AppStatisticsRow[];
   apps_total: number;
@@ -123,6 +156,10 @@ export interface AppStatistics {
 }
 
 const sum = (a: number[]): number => a.reduce((x, y) => x + y, 0);
+/** The last four full weeks of a series that ends today, and the four before them. */
+const fourWeeks = (total: number[]): Trend => ({
+  last28: sum(total.slice(-(TREND_DAYS + 1), -1)), prev28: sum(total.slice(-(2 * TREND_DAYS + 1), -(TREND_DAYS + 1))),
+});
 
 /** Every app of the account, parked and hidden ones too: they are the owner's own. */
 async function ownApps(storage: Storage, ownerGhii: string): Promise<AppSummaryRecord[]> {
@@ -200,26 +237,34 @@ const READING = {
   people: 'Only the apps whose visitors are measured. A program that does not say what it is counts as a person.',
   data_centre: 'People whose network is in a town known for its server halls. They are more likely programs, and they are inside `people`. Known only for an app that keeps the city.',
   change: 'Opens in the last seven full days against the seven days before them. A new app has nothing to compare with.',
+  trend: `Opens in the last ${TREND_DAYS} full days against the ${TREND_DAYS} days before them. An app published inside those eight weeks has none, and an app with under ${TREND_FLOOR} opens in both periods is not named as a riser or a faller.`,
+  sources: 'People of every app by the page or link that sent them, counted from `sources.since` on; the days before it are unknown and not zero. A name is an AI, a search engine, a social network, or what the link\'s author wrote in utm_source; the campaign is utm_campaign. `direct` is everybody whose browser did not say where they came from, so it also holds people who came from an app or a message.',
+  search: 'Whether a search engine may show the app, not whether it does. `on` with something in `missing`: the app can be found at its address, and the node does not point search engines at it because its page has no description or too few words.',
+  events: 'What was published through the connected accounts, and what the owner or their AI wrote down. An event and a change on the same day is a coincidence until something else supports it, such as the event\'s own campaign among the sources.',
   publishes: 'From the versions the node still keeps: the newest fifty of an app, and always its first.',
   place: 'Where the network is, which is not always where the person is: a VPN or a mobile carrier moves a person to another city or country.',
 };
 
-export async function readAppStatistics(storage: Storage, args: {
+export async function readAppStatistics(storage: Storage, config: AimeatConfig, args: {
   /** The account whose apps are read: the caller's own, resolved from the session. */
   ownerGhii: string;
   days: number;
   limit?: number;
   offset?: number;
-  geoAvailable: boolean;
-  geoAttribution?: string;
+  /** Whose published posts the caller may read (connectionHoldersOf), or null when it may read none. */
+  postHolders: readonly string[] | null;
+  /** Who asks, and whether they read the owner's private records (readsAsOwner). */
+  readsAs: { principal: string; all: boolean };
+  /** Who the answer goes to: the owner's written events pass the classification reader. */
+  reader: ContentReader;
 }): Promise<AppStatistics> {
   const days = Math.min(Math.max(0, Math.floor(args.days)), STATISTICS_DAYS_MAX);
   const limit = Math.min(Math.max(1, Math.floor(args.limit ?? STATISTICS_LIMIT_DEFAULT)), STATISTICS_LIMIT_MAX);
   const offset = Math.max(0, Math.floor(args.offset ?? 0));
   const owner = localAccountName(args.ownerGhii);
 
-  // `read` is the window or thirty days, whichever is longer; `dayList` is the window at its end.
-  const back = Math.max(days, QUIET_DAYS);
+  // `read` is the window or the eight weeks of the trend, whichever is longer; `dayList` is the window at its end.
+  const back = Math.max(days, QUIET_DAYS, 2 * TREND_DAYS);
   const read = Array.from({ length: back + 1 }, (_, i) => dayNDaysAgo(back - i));
   const dayList = read.slice(back - days);
   const skip = back - days;
@@ -228,6 +273,17 @@ export async function readAppStatistics(storage: Storage, args: {
 
   const apps = await ownApps(storage, args.ownerGhii);
   const idOf = (filename: string): string => `${owner}/${filename}`;
+  const filenames = new Set(apps.map((a) => a.filename));
+  // What this process counted and has not merged yet belongs in the answer.
+  await flushVisibility(storage, args.ownerGhii);
+  const [sources, visibility, events] = await Promise.all([
+    readAppSources(storage, args.ownerGhii, dayList[0], dayList[dayList.length - 1]),
+    getVisibilitySettings(storage, args.ownerGhii),
+    readStatisticsEvents(storage, config, {
+      ownerGhii: args.ownerGhii, filenames, from: dayList[0], to: dayList[dayList.length - 1],
+      postHolders: args.postHolders, readsAs: args.readsAs, reader: args.reader,
+    }),
+  ]);
   const [rows, publishes, streams, lifetime, computedThrough] = await Promise.all([
     readOpens(storage, apps.map((a) => idOf(a.filename)), read),
     storage.listAppPublishes(owner, `${read[0]}T00:00:00.000Z`, PUBLISH_LIMIT),
@@ -291,12 +347,15 @@ export async function readAppStatistics(storage: Storage, args: {
         people_series: perDay((c) => c.classes.human ?? 0), data_centre_series: perDay((c) => c.markedPeople ?? 0),
       } : null,
       change: { last7: sum(total.slice(-8, -1)), prev7: sum(total.slice(-15, -8)) },
+      trend: first && first > dayNDaysAgo(2 * TREND_DAYS) ? null : fourWeeks(total),
+      sources: appSourcesView(sources, a.filename),
+      search: searchOf(a, config),
       publishes: [...(publishedOn.get(a.filename) ?? [])].filter(([d]) => dayAt.has(d))
         .map(([day, version]) => ({ day, version, first: day === first })).sort((x, y) => x.day.localeCompare(y.day)),
     };
     // Nobody opened it in thirty days, and it was there to be opened the whole time.
     const quiet = sum(total.slice(-(QUIET_DAYS + 1))) === 0 && !(first && first >= dayNDaysAgo(QUIET_DAYS));
-    return { row, quiet, lifetime: lifetime[`${a.ownerGaii} ${a.filename}`] ?? 0, published: a.createdAt.slice(0, 10) };
+    return { row, quiet, whole: fourWeeks(total), lifetime: lifetime[`${a.ownerGaii} ${a.filename}`] ?? 0, published: a.createdAt.slice(0, 10) };
   });
 
   const awake = all.filter((a) => !a.quiet).map((a) => a.row)
@@ -320,6 +379,10 @@ export async function readAppStatistics(storage: Storage, args: {
     countries: whole.countries,
     places: whole.places.slice(0, PLACE_LIMIT), places_total: whole.places.length,
     ai_agents: foldAiAgents(whole.aiAgents),
+    trends: trendsOf(all.map((a) => ({ app: a.row.app, filename: a.row.filename, name: a.row.name, trend: a.row.trend, whole: a.whole }))),
+    sources: sourcesOf(sources, filenames, visibility.enabled && nodeCountsVisibility(config)),
+    search: searchCounts(all.map((a) => a.row.search), config),
+    events: { ...events, key: STATISTICS_EVENTS_KEY },
     apps: awake.slice(offset, offset + limit), apps_total: awake.length,
     next_offset: offset + limit < Math.max(awake.length, quiet.length) ? offset + limit : null,
     quiet: {
@@ -328,7 +391,7 @@ export async function readAppStatistics(storage: Storage, args: {
         app: q.row.app, filename: q.row.filename, name: q.row.name, lifetime: q.lifetime, published: q.published,
       })),
     },
-    measurement: { geo_available: args.geoAvailable, geo_attribution: args.geoAttribution ?? '' },
+    measurement: { geo_available: !!config.geoHeaders, geo_attribution: config.geoAttribution ?? '' },
     unknown_country: UNKNOWN_COUNTRY,
     reading: READING,
   };

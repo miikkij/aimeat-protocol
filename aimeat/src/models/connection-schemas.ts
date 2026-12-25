@@ -29,6 +29,7 @@
  *   - PublishAttempt — idempotency key + attribution + quota accounting, written BEFORE the attempt
  * @usage import type { ConnectionRecord } from '../models/connection-schemas.js';
  * @version-history
+ *   2026-12-25 — PublishAttempt and PublishHistoryItem carry the caption of an own publish.
  *   2026-12-25 — PublishAttempt.post, the post itself while it waits, and the status `refused` (security
  *     review, decisions of portions 53 and 54).
  *   2026-12-25 — PublishStatus has `unconfirmed`: the provider may have done it, and nobody knows (security
@@ -135,6 +136,8 @@ export interface PublishHistoryItem {
   externalRef: string | null;
   storageKey: string;
   error: string | null;
+  /** What the post said. Null when the node did not keep it (PublishAttempt.caption). */
+  caption: string | null;
   createdAt: string;
   /** The most recent sample, when one has been taken. Null means nobody has asked yet. */
   latest: PublishMetricSample | null;
@@ -218,6 +221,11 @@ export interface PublishAttempt {
   error: string | null;
   /** The post itself, only while it waits (`held`, `queued`). Absent on every other attempt. */
   post?: WaitingPost;
+  /**
+   * The text of a post through the publisher's own account, cut at CAPTION_KEPT characters. Null on a
+   * publish through somebody else's channel, on a calendar write and before 2026-12-25.
+   */
+  caption: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -349,4 +357,4 @@ export interface PublicProviderClient {
 export type NewPublishAttempt = Pick<
   PublishAttempt,
   'id' | 'idempotencyKey' | 'publisher' | 'connectionId' | 'delegationId' | 'storageKey' | 'status' | 'post'
->;
+> & Partial<Pick<PublishAttempt, 'caption'>>;

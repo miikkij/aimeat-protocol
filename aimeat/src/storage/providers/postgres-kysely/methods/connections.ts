@@ -17,6 +17,7 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.7.0 — 2026-12-25 — An attempt keeps the caption of an own publish (migration 0187).
  *   v1.6.0 — 2026-12-25 — The post of a waiting attempt (0186), endWaitingAttempt, channelOwner (security
  *     review, decisions of portions 53 and 54).
  *   v1.5.0 — 2026-12-25 — unconfirmStaleAttempts (security review, decisions of portions 53 and 54).
@@ -99,6 +100,7 @@ function toAttempt(r: Selectable<PublishAttemptRow>): PublishAttempt {
     externalRef: r.externalRef ?? null,
     error: r.error ?? null,
     ...(r.post ? { post: r.post as unknown as WaitingPost } : {}),
+    caption: r.caption ?? null,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
@@ -378,6 +380,7 @@ export const connectionMethods = {
       externalRef: null,
       error: null,
       post: (row.post ? jsonb(row.post) : null) as unknown as Json,
+      caption: row.caption ?? null,
       createdAt: now,
       updatedAt: now,
     }).onConflict((oc) => oc.column('idempotencyKey').doNothing()).execute();

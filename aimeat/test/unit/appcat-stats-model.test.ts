@@ -9,12 +9,14 @@
  *   peak on the same day in several apps, and the file leaves empty what was not measured.
  * @usage cd aimeat && pnpm exec vitest run test/unit/appcat-stats-model.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Events, the trend, sources and campaigns, and search engines.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { describe, expect, it } from 'vitest';
 import {
-  aiRows, appCountries, changeOf, channelRows, chosen, countryRows, csvTable, dataCentreTowns, deviceRows, dotsOf,
-  kindsOf, levelOf, newByDay, notices, peopleOf, publishMarks, seriesOf, shaped, tableRows, toggle, wholeSeries,
+  aiRows, appCountries, aroundEvent, campaignPeople, changedEvents, changeOf, channelRows, chosen, countryRows, csvTable,
+  dataCentreTowns, deviceRows, dotsOf, eventDays, eventRows, kindsOf, levelOf, namedRows, newByDay, notices, peopleOf,
+  publishMarks, searchRows, seriesOf, shaped, sourceRows, tableRows, thinPages, toggle, trendPct, trendRows, unfound, wholeSeries,
   // @ts-expect-error a browser module under public/ with no declaration file
 } from '../../public/views/appcat/stats/model.js';
 
@@ -178,10 +180,103 @@ describe('the shares', () => {
   });
 });
 
+describe('events', () => {
+  const NINE = Array.from({ length: 9 }, (_, i) => `2026-10-0${i + 1}`);
+  const busy = { ...app('busy', { opens: [1, 1, 1, 10, 10, 10, 1, 1, 50] }), sources: { channels: {}, named: [{ source: 'linkedin', campaign: 'spring', people: 7 }, { source: 'x', campaign: 'autumn', people: 2 }] } };
+  const event = (id: string, day: string, over: object = {}) => ({ id, kind: 'written', day, where: 'linkedin', message: 'Hi', url: null, apps: [] as string[], campaign: null, reach: null, ...over });
+  const report = (list: object[]) => ({
+    day_list: NINE, apps: [busy], series: { opens: [2, 2, 2, 20, 20, 20, 2, 2, 99] }, events: { list },
+    sources: { named: [{ source: 'linkedin', campaign: 'spring', people: 11 }] },
+  });
+
+  it('compare the full days before with the ones from the event\'s day, of its own app or of the whole', () => {
+    const own = event('a', NINE[3], { apps: ['busy.html'] });
+    expect(aroundEvent(report([]), own)).toEqual({ before: 1, after: 10 });
+    expect(aroundEvent(report([]), event('b', NINE[3]))).toEqual({ before: 2, after: 20 });
+  });
+
+  it('have no comparison when a day is missing or not over yet, or when the app has no curve', () => {
+    expect(aroundEvent(report([]), event('a', NINE[2]))).toBeNull();
+    expect(aroundEvent(report([]), event('a', NINE[5]))).toEqual({ before: 14, after: 8 });
+    // Its third day would be today.
+    expect(aroundEvent(report([]), event('a', NINE[6]))).toBeNull();
+    expect(aroundEvent(report([]), event('a', NINE[3], { apps: ['gone.html'] }))).toBeNull();
+  });
+
+  it('count the people of their own campaign and nobody else\'s', () => {
+    expect(campaignPeople(report([]), event('a', NINE[3], { campaign: 'spring' }))).toBe(11);
+    expect(campaignPeople(report([]), event('a', NINE[3], { campaign: 'spring', apps: ['busy.html'] }))).toBe(7);
+    expect(campaignPeople(report([]), event('a', NINE[3]))).toBeNull();
+  });
+
+  it('about another app leave the list when apps are chosen, and the ones about all apps stay', () => {
+    const list = [event('a', NINE[3], { apps: ['busy.html'] }), event('b', NINE[3], { apps: ['other.html'] }), event('c', NINE[4])];
+    const ids = (picked: object[]) => eventRows(report(list), picked).map((e: { id: string }) => e.id);
+    expect(ids([])).toEqual(['a', 'b', 'c']);
+    expect(ids([{ ...busy, slot: 1 }])).toEqual(['a', 'c']);
+    expect(eventDays(eventRows(report(list))).map((d: { at: number; events: object[] }) => [d.at, d.events.length])).toEqual([[3, 2], [4, 1]]);
+  });
+
+  it('are corrected and removed in the owner\'s record without touching another line, also one with no id', () => {
+    const list = [{ id: 'a', day: 'x' }, { day: 'y' }, { id: 'c', day: 'z' }];
+    expect(changedEvents(list, null, { id: 'n' })).toEqual([...list, { id: 'n' }]);
+    expect(changedEvents(list, 'line-1', null)).toEqual([list[0], list[2]]);
+    expect(changedEvents(list, 'c', { id: 'c', day: 'w' })).toEqual([list[0], list[1], { id: 'c', day: 'w' }]);
+    // Someone else removed the line while the person corrected it: the correction is kept.
+    expect(changedEvents(list, 'gone', { id: 'gone' })).toEqual([...list, { id: 'gone' }]);
+  });
+});
+
+describe('the trend, the sources and the search engines', () => {
+  const REST = {
+    ...REPORT,
+    apps: [
+      { ...planner, trend: { last28: 30, prev28: 20 }, sources: { channels: { social: 4, direct: 1 }, named: [{ source: 'linkedin', campaign: 'spring', people: 4 }] }, search: { state: 'on', missing: ['words'] } },
+      { ...orders, trend: null, sources: null, search: { state: 'off', missing: [] } },
+      { ...ferries, trend: { last28: 5, prev28: 0 }, sources: { channels: { social: 1 }, named: [{ source: 'linkedin', campaign: 'spring', people: 1 }, { source: 'x', campaign: null, people: 9 }] }, search: { state: 'gated', missing: [] } },
+    ],
+    trends: { days: 28, whole: { last28: 100, prev28: 80 }, risers: [], fallers: [] },
+    sources: { channels: { social: 5, direct: 1, ai: 0 }, named: [{ source: 'x', campaign: null, people: 9 }] },
+    search: { on: 1, off: 1, pending: 0, blocked: 0, hidden: 0, gated: 1 },
+  };
+  const slotted = (i: number, slot: number) => ({ ...REST.apps[i], slot });
+
+  it('a trend has no per cent without earlier opens, and an app younger than the periods is new', () => {
+    expect([trendPct({ last28: 30, prev28: 20 }), trendPct({ last28: 5, prev28: 0 }), trendPct(null)]).toEqual([50, null, null]);
+    expect(trendRows(REST, [slotted(1, 1)], 'All').map((r: { name: string; fresh: boolean }) => [r.name, r.fresh])).toEqual([['All', false], ['Orders', true]]);
+  });
+
+  it('the ways carry the chosen apps\' own part, and an app that is not measured has none', () => {
+    expect(sourceRows(REST, [slotted(0, 1), slotted(1, 2)])).toEqual([
+      { key: 'social', count: 5, parts: [{ slot: 1, n: 4, name: 'Planner' }, { slot: 2, n: 0, name: 'Orders' }] },
+      { key: 'direct', count: 1, parts: [{ slot: 1, n: 1, name: 'Planner' }, { slot: 2, n: 0, name: 'Orders' }] },
+    ]);
+  });
+
+  it('the named sources are the whole\'s, or the chosen apps\' added together', () => {
+    expect(namedRows(REST, [])).toEqual([{ source: 'x', campaign: null, people: 9, parts: [] }]);
+    expect(namedRows(REST, [slotted(0, 1), slotted(2, 2)]).map((l: { source: string; people: number }) => [l.source, l.people])).toEqual([['x', 9], ['linkedin', 5]]);
+    // An app that nobody came to from a source says 0 there, so each app's figure stays in its own column.
+    for (const l of namedRows(REST, [slotted(0, 1), slotted(2, 2)])) {
+      expect(l.parts.map((p: { slot: number }) => p.slot)).toEqual([1, 2]);
+      expect(total(l.parts.map((p: { n: number }) => p.n))).toBe(l.people);
+    }
+  });
+
+  it('search engines: the states that hold apps, the used apps that are off, and the thin pages', () => {
+    expect(searchRows(REST).map((r: { key: string }) => r.key)).toEqual(['on', 'off', 'gated']);
+    expect(unfound(REST).map((a: { name: string }) => a.name)).toEqual(['Orders']);
+    expect(thinPages(REST).map((a: { name: string }) => a.name)).toEqual(['Planner']);
+  });
+});
+
 it('the file has a row an app and a column a day, and leaves empty what was not measured', () => {
-  const words = { levels: { city: 'City', opens: 'Opens only', kind: 'Visitor type' } };
-  const { heads, rows } = csvTable(REPORT, false, words);
-  expect(heads).toHaveLength(13 + DAYS.length);
+  const words = { levels: { city: 'City', opens: 'Opens only', kind: 'Visitor type' }, states: { off: 'Not in search engines' } };
+  const withMore = { ...REPORT, apps: REPORT.apps.map((a) => ({ ...a, trend: a === planner ? { last28: 30, prev28: 20 } : null, search: { state: 'off', missing: [] } })) };
+  const { heads, rows } = csvTable(withMore, false, words);
+  expect(heads).toHaveLength(16 + DAYS.length);
+  expect(rows[1].slice(13, 16)).toEqual([30, 20, 'Not in search engines']);
+  expect(rows[2].slice(13, 16)).toEqual(['', '', 'Not in search engines']);
   for (const r of rows) expect(r).toHaveLength(heads.length);
   expect(rows[1].slice(2, 11)).toEqual(['City', 48, 0, 48, 18, 6, 3, 4, 1]);
   expect(rows[2].slice(2, 11)).toEqual(['Opens only', 34, 0, 34, '', '', '', '', '']);

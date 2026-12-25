@@ -15,6 +15,7 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   2026-12-25 — A visit to an app passes `utm_campaign` on, for the sources per app.
  *   2026-12-23 — A served welcome page and company page hand portfolioMarks who may open them, so the page
  *     anyone reads carries its AI label again (security review portion 38, coherence C1).
  *   2026-12-22 — A page view of a visitor who asked not to be followed counts in the total only (security
@@ -315,7 +316,7 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
   // page in by creating its stream. Never awaited.
   countPageView(storage, { ownerGaii: app.ownerGaii, name: app.filename, userAgent: protect.userAgent, geo: protect.geo, optedOut: protect.visit.optedOut });
   // And where the visitor came from, counted for every owner by default (services/visibility/).
-  countVisit(storage, protect.config, { ownerGaii: app.ownerGaii, target: app.filename, ...protect.visit });
+  countVisit(storage, protect.config, { ownerGaii: app.ownerGaii, target: app.filename, app: true, ...protect.visit });
 
   // Search visibility, decided once (services/app/seo.ts) and used twice below: the header here,
   // and the head metadata inside the marks pass. The header is the half that stops a LISTING —
@@ -626,7 +627,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       // same serve-time marks, same download accounting.
       await markCompanyOwner();
       await serveApp(res, storage, companyApp, csp, apexOrigin,
-        { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) },
+        { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl, req.query.utm_campaign) },
         { baseUrl: config.baseUrl, toolNames: await appToolNames(storage, companyApp.ownerGaii, companyApp.filename, config) },
         await loadServedProvenance(storage, config, companyApp.aiProvenanceId),
         { config, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) });
@@ -756,7 +757,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
       origin: primary ? `https://${primary}` : appOriginFor(req, config),
     };
     await serveApp(res, storage, app, appCspForRequest, apexOrigin,
-      { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) }, discover,
+      { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl, req.query.utm_campaign) }, discover,
       await loadServedProvenance(storage, config, app.aiProvenanceId),  // the SDK (aimeat-auth.js) does the silent SSO itself
       { config, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) });
   });
@@ -840,7 +841,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     // gets a stand-in for as long as it is open.
     const isolated = /text\/html/i.test(app.mimeType) ? { ...app, data: withFrameShim(app.data, { standalone: req.query.mode !== 'frame' }) } : app;
     await serveApp(res, storage, isolated, sandboxed, apexOrigin,
-      { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl) }, discoverShared,
+      { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl, req.query.utm_campaign) }, discoverShared,
       await loadServedProvenance(storage, config, app.aiProvenanceId), // no subdomain available → serve on the shared host (no SSO)
       { config, locale: servedPageLocale(req, config.siteLinks?.defaultLocale) });
   });

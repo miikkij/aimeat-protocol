@@ -224,7 +224,7 @@ export async function readVisibilityReport(
       purchases: 'Completed purchases by where the buyer came from. "page" is a person who bought on your page; "agent" is an AI that bought through your checkout for someone. "none" is a purchase whose buyer asked not to be followed, or that nothing could place.',
       not_seen: 'The questions people asked the AI are not visible here. Only whoever runs the AI sees them. This report shows which pages and tools the AI fetched, when, on whose behalf, and what followed.',
       opted_out: 'Visitors whose browser asks not to be followed (Global Privacy Control or Do Not Track) are in the request total only.',
-      privacy: 'No address, no cookie and no visitor id is kept. Each visit is a count under a channel and an AI name, nothing more.',
+      privacy: 'No address, no cookie and no visitor id is kept. Each visit is a count under a channel and an AI name. Per app the count is also kept under the name of the source and the campaign name its link carried (utm_source, utm_campaign); aimeat_app_manage with action visitors and no filename answers those.',
       agents: 'What AI agents met here: calls other people\'s agents made to your tools, by outcome and reason, and agents\' checkouts by stage, with where they stopped. Agents are counted by the AI they are, never named. A failed tool call or a checkout that stopped is an agent\'s version of a frustrated click.',
     },
   };

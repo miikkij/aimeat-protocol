@@ -20,6 +20,7 @@
  * @structure listPublishHistory · attemptOf · publishedItemOf · repliesForAttempt
  * @usage const items = await listPublishHistory(storage, holders, 50);
  * @version-history
+ *   v1.4.0 — 2026-12-25 — An item carries the text of the post (`caption`), when the node kept it.
  *   v1.3.0 — 2026-12-25 — attemptOf and publishedItemOf: the replies and the metrics ask one function
  *     whose item it is and whether it is public, so an agent on connections:read-as-owner reads the
  *     metrics of its owner's items as it reads their replies. An item with a public part and an unknown
@@ -92,6 +93,7 @@ export async function listPublishHistory(
       externalRef: a.externalRef,
       storageKey: a.storageKey,
       error: a.error,
+      caption: a.caption,
       createdAt: a.createdAt,
       latest: metrics.get(a.id) ?? null,
     };

@@ -34,8 +34,9 @@
  *   - Usage calls and their roll-ups: the metering ledger. Visits fold after thirteen months by the
  *     retention job (core:usage-visit-retention).
  *   - The owner's monthly visit counts, `signals.visibility.month.<month>`: one record per month with
- *     the totals of every app and page of the owner, and no visitor in it. It names the app until the
- *     month is thirteen months old, and goes with the account (services/visibility/visibility-counter.ts).
+ *     the totals of every app and page of the owner, and no visitor in it; and
+ *     `signals.visibility.sources.<month>`, the same visits by app, source and campaign. They name the app
+ *     until the month is thirteen months old, and go with the account (services/visibility/visibility-counter.ts).
  *   - The revoked grants: a grant is revoked, never removed (storage/repositories/app-grant.repository.ts),
  *     and the row is the proof of the consent the person gave, and when.
  *   - Sent app invitations (the invitations table): the record of a mail the node sent in the

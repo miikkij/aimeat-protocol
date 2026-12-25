@@ -11,6 +11,7 @@
  *   eraseNamedPlaces(db, name, ghiis, upTo)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.5.0 — 2026-12-25 — removedActors: the rows of an agent removed before the account go too (change-prover).
  *   v1.4.3 — 2026-12-25 — eraseRecordsOfIdentities is a function of its own, for what removed apps of
  *     erased accounts left (repos/erased-app-remains.ts; security review, decisions of portions 53 and 54).
  *   v1.4.2 — 2026-12-24 — stopUsageRuns is exported for work-forget.ts.
@@ -28,7 +29,7 @@
  */
 import type Database from 'better-sqlite3';
 import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, ERASED_COUNTERPARTY_TABLES, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns, threadWithoutAccount } from '../../../erased-account-records.js';
-import { partyIdentities } from '../../../erased-party.js';
+import { isPartyIdentity, partyIdentities } from '../../../erased-party.js';
 
 /** Every receiver principal of the person that a row or an audit row names. The list is fixed, never a caller's. */
 function receiverPrincipals(db: Database.Database, name: string, ghiis: string[]): string[] {
@@ -130,10 +131,24 @@ export function eraseRecordsOfIdentities(db: Database.Database, ids: Array<{ ide
   return touched + eraseCounterparties(db, ids);
 }
 
+/**
+ * The agents and apps of the person that one of the 28 columns names and `known` does not: an agent
+ * removed before the account has no record to list it by, and an agent of the next holder of the name
+ * would have the same identity. The tables and columns come from the fixed list, never from a caller.
+ */
+function removedActors(db: Database.Database, name: string, ghiis: string[], known: readonly string[]): string[] {
+  const lookup = db.prepare(ERASED_ACCOUNT_RECORDS.map(({ sqlite, column }) =>
+    `SELECT ${column} AS id FROM ${sqlite} WHERE ${column} LIKE @like ESCAPE '\\'`).join(' UNION '));
+  const found = partyIdentities(name, ghiis).suffixPatterns.flatMap(like => lookup.all({ like }) as { id: string }[]).map(r => r.id);
+  // LIKE ignores case here, so the exact test decides.
+  return [...new Set(found)].filter(id => isPartyIdentity(id, name, ghiis) && !known.includes(id)).sort();
+}
+
 /** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
 export function eraseAccountRecords(
-  db: Database.Database, name: string, ghiis: string[], actors: string[], pseudonym: string,
+  db: Database.Database, name: string, ghiis: string[], listed: string[], pseudonym: string,
 ): number {
+  const actors = [...listed, ...removedActors(db, name, ghiis, listed)];
   const ids = erasedIdentities(name, ghiis, actors, pseudonym);
   stopUsageRuns(db);
   let touched = eraseThreadMembership(db, name, ghiis) + eraseAcceptances(db, name, ghiis) + eraseRecordsOfIdentities(db, ids);

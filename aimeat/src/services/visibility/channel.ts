@@ -6,9 +6,10 @@
  *   its `utm_source`, and, when the channel is an AI, which AI.
  *
  *   ONLY THE ANSWER IS KEPT. The caller hands in the raw Referer and the raw `utm_source`, this file
- *   returns a channel from a closed list and an AI family from a closed table, and neither input is
- *   stored anywhere. A Referer can carry a search phrase or a private URL, so the class is the most
- *   that may leave this function.
+ *   returns a channel from a closed list and an AI family from a closed table, and the Referer is not
+ *   stored anywhere: it can carry a search phrase or a private URL, so the class and a name from a
+ *   table are the most that may leave this file. The `utm_source` of a link to an app may be kept as
+ *   the name of a source, after app-sources.ts cleaned it (cleanLabel).
  *
  *   `utm_source` WINS OVER THE REFERER. ChatGPT, Perplexity and Copilot add `utm_source` to the
  *   links in their answers, and a browser often sends no Referer for them at all (a link opened from
@@ -19,9 +20,11 @@
  *
  *   The tables are a guess about strings a client controls. Nothing here grants or refuses access;
  *   a forged Referer buys a visitor one wrong row in the owner's report.
- * @structure aiFamilyOfHost · classifyChannel (the closed lists are in models/visibility-schemas.ts)
+ * @structure aiFamilyOfHost · classifyChannel (the closed lists are in models/visibility-schemas.ts) ·
+ *   sourceNameOf
  * @usage const { channel, family } = classifyChannel({ referer, utmSource, selfHosts: [host] });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — sourceNameOf: which network, search engine or `utm_source`, for the sources per app.
  *   v1.0.0 — 2026-10-08 — Initial, for AI visibility (layer A).
  */
 
@@ -143,4 +146,37 @@ export function classifyChannel(args: {
   }
   if (SOCIAL_HOSTS.some((s) => hostMatches(host, s))) return { channel: 'social', family: null };
   return { channel: 'referral', family: null };
+}
+
+/** One name for a social network, whichever of its hosts or `utm_source` spellings was seen. */
+const SOCIAL_NAMES: Record<string, string> = {
+  'facebook.com': 'facebook', 'fb.com': 'facebook', fb: 'facebook', 'instagram.com': 'instagram', ig: 'instagram',
+  'threads.net': 'threads', 'threads.com': 'threads', 'x.com': 'x', 't.co': 'x', 'twitter.com': 'x', twitter: 'x',
+  'linkedin.com': 'linkedin', 'lnkd.in': 'linkedin', 'reddit.com': 'reddit', 'youtube.com': 'youtube', 'youtu.be': 'youtube',
+  'tiktok.com': 'tiktok', 'pinterest.com': 'pinterest', 'bsky.app': 'bluesky', 'mastodon.social': 'mastodon',
+  'snapchat.com': 'snapchat', 'whatsapp.com': 'whatsapp', 'telegram.org': 'telegram', 't.me': 'telegram',
+  'discord.com': 'discord', 'news.ycombinator.com': 'hackernews', 'vk.com': 'vk',
+};
+
+/**
+ * The name of the source of one page load, for the record of sources per app: the AI, the social
+ * network or the search engine from the closed tables above, else the `utm_source` as the link's
+ * author wrote it. Null when nothing names it. The host of another site is never returned: a Referer
+ * can be a private address, so only a name from a table or from the link itself leaves this file.
+ */
+export function sourceNameOf(args: { referer?: string | null; utmSource?: string | null }, verdict: ChannelVerdict): string | null {
+  if (verdict.family) return verdict.family;
+  const utm = (args.utmSource ?? '').trim().toLowerCase().slice(0, 100);
+  if (utm) return Object.hasOwn(SOCIAL_NAMES, utm) ? SOCIAL_NAMES[utm] : utm;
+  const host = refererHost(args.referer);
+  if (!host) return null;
+  if (verdict.channel === 'search') {
+    if (SEARCH_HOSTS[0] && hostMatches(host, SEARCH_HOSTS[0])) return 'brave';
+    return host.split('.').find((l) => SEARCH_LABELS.includes(l)) ?? null;
+  }
+  if (verdict.channel === 'social') {
+    const known = SOCIAL_HOSTS.find((s) => hostMatches(host, s));
+    return known ? SOCIAL_NAMES[known] ?? null : null;
+  }
+  return null;
 }

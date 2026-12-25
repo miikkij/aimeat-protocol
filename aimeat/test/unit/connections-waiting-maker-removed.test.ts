@@ -10,12 +10,13 @@
  *   are stand-ins.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/connections-waiting-maker-removed.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The kept text of a post on a disconnected channel: in the export, gone at erasure.
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 55, change-prover). The two removals and the export
  *     failed on the code before the fix.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { connectionNode, installUpstream, jsonAnswer, KEY, NODE, type ConnectionNode, type Upstream } from '../helpers/connection-fixture.js';
-import { openPublish } from '../../src/services/connections/publish-gate.js';
+import { openOwnPublish, openPublish } from '../../src/services/connections/publish-gate.js';
 import { dailyLimitOf, finishPublish } from '../../src/services/connections/publish-run.js';
 import { runPublishWaitingJob } from '../../src/services/connections/waiting-job.js';
 import { removeAgent } from '../../src/services/agents/remove-agent.js';
@@ -112,6 +113,45 @@ describe('the waiting post of a maker that was removed', () => {
   });
 });
 
+/** What the account export of `name` holds as its publish history. */
+async function exportedHistory(name: string): Promise<Array<{ publisher: string; caption: string | null }>> {
+  const owner = (await node.storage.getOwner(name))!;
+  const deps = { storage: node.storage, config: node.config };
+  const reader = readerFor(deps, { sub: name, owner: name, roles: ['owner'], scopes: [] });
+  let text = '';
+  for await (const piece of sectionsAsJsonObject(ownerExportSections(deps, { name, owner, reader, memories: true, provenance: false }))) text += piece;
+  return (JSON.parse(text) as { publish_history: Array<{ publisher: string; caption: string | null }> }).publish_history;
+}
+
+describe('the text of a post on a channel its owner disconnected', () => {
+  const postOnGoneChannel = async () => {
+    const conn = await node.connect({ provider: 'x', principal: BOB });
+    const caption = 'TEXT-ON-MY-CHANNEL';
+    const opened = await openOwnPublish(node.storage, { publisher: BOB, connectionId: conn.id, storageKey: '', caption, params: {}, file: null }, { sharedDailyLimit: dailyLimitOf(node.ctx) });
+    if (!opened.ok) throw new Error(opened.code);
+    const out = await finishPublish(node.ctx, opened, { caption, file: null });
+    if (!out.ok) throw new Error(out.code);
+    const { id } = out.attempt;
+    await node.storage.deleteConnection(conn.id);
+    expect((await node.storage.getPublishAttempt(id))!.caption).toBe('TEXT-ON-MY-CHANNEL');
+    return id;
+  };
+
+  it('is in the account export of the person, once, and in nobody else\'s', async () => {
+    await postOnGoneChannel();
+    expect((await exportedHistory('bob')).map(a => a.caption)).toEqual(['TEXT-ON-MY-CHANNEL']);
+    expect(await exportedHistory('alice')).toEqual([]);
+  });
+
+  it('is gone after the account is erased', async () => {
+    const id = await postOnGoneChannel();
+    await eraseOwner(node.storage, NODE, 'bob', node.config);
+    const row = (await node.storage.getPublishAttempt(id))!;
+    expect(row.caption).toBeNull();
+    expect(row.publisher).not.toContain('bob');
+  });
+});
+
 describe('the waiting post of an outside app on another person\'s account', () => {
   const waitingPost = async () => {
     await approveApp('bob', 'k');
@@ -124,15 +164,7 @@ describe('the waiting post of an outside app on another person\'s account', () =
 
   it('is in the account export of the person whose app it is', async () => {
     await waitingPost();
-    const exported = async (name: string): Promise<string> => {
-      const owner = (await node.storage.getOwner(name))!;
-      const deps = { storage: node.storage, config: node.config };
-      const reader = readerFor(deps, { sub: name, owner: name, roles: ['owner'], scopes: [] });
-      let text = '';
-      for await (const piece of sectionsAsJsonObject(ownerExportSections(deps, { name, owner, reader, memories: true, provenance: false }))) text += piece;
-      return text;
-    };
-    const history = (JSON.parse(await exported('bob')) as { publish_history: Array<{ publisher: string }> }).publish_history;
+    const history = await exportedHistory('bob');
     expect(JSON.stringify(history)).toContain('TEXT-OF-THE-OUTSIDE-APP');
     expect(history.map(a => a.publisher)).toEqual([outsideApp(BOB)]);
   });

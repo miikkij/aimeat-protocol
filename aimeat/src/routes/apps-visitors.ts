@@ -19,6 +19,7 @@
  *   import { appsVisitorsRouter } from './routes/apps-visitors.js';
  *   app.use(appsVisitorsRouter(config, storage));   // before appsRouter, like appsCostRouter
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The statistics carry the posts as events for a caller that may read them (postHoldersOf).
  *   v1.2.0 — 2026-12-24 — The read without an app answers the statistics of all the caller's apps.
  *   v1.1.0 — 2026-11-20 — Both routes take the app named without `.html` (services/app/app-ref.ts).
  *   v1.0.0 — 2026-09-18 — Initial: the Visitors section of the App Catalog.
@@ -38,6 +39,9 @@ import {
   AppVisitorsError, clampDays, parseAppId, readAppVisitors, setAppMeasurement, type AppRef,
 } from '../services/app/visitors.js';
 import { STATISTICS_LIMIT_MAX, readAppStatistics } from '../services/app/statistics.js';
+import { postHoldersOf } from '../services/connections/access.js';
+import { readsAsOwner } from '../services/owner/scope-read.js';
+import { readerFor } from '../services/classification/reader.js';
 import { callerOf } from '../middleware/caller.js';
 
 const MeasurementSchema = z.object({
@@ -102,9 +106,9 @@ export function appsVisitorsRouter(config: AimeatConfig, storage: Storage): Rout
         res.status(400).json(error(config.nodeId, 'BAD_REQUEST', `limit is 1 to ${STATISTICS_LIMIT_MAX}, offset is 0 or more`));
         return;
       }
-      res.json(success(config.nodeId, await readAppStatistics(storage, {
-        ownerGhii: caller.ownerGhii, days: clampDays(req.query.days), ...page.data,
-        geoAvailable: config.geoHeaders, geoAttribution: config.geoAttribution,
+      res.json(success(config.nodeId, await readAppStatistics(storage, config, {
+        ownerGhii: caller.ownerGhii, days: clampDays(req.query.days), ...page.data, postHolders: postHoldersOf(caller),
+        readsAs: { principal: caller.principal, all: readsAsOwner(caller) }, reader: readerFor({ storage, config }, req.auth),
       }), [{ description: 'One app: its places, countries and AIs', method: 'GET', url: '/v1/apps/visitors?filename={filename}' }]));
       return;
     }

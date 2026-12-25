@@ -21,6 +21,7 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-25 — visitors without a filename names the trends, sources, search state and events it answers.
  *   2026-12-24 — visitors without a filename answers the statistics of all the caller's apps, in pages.
  *   2026-12-23 — marks takes `analytics` (the owner's Clarity and Google Analytics tags on the app, absent = on).
  *   2026-12-22 — subdomain_list: heldSince also marks a redirect whose app was removed.
@@ -448,7 +449,7 @@ export const APP_MANAGE_ACTIONS: Record<string, AppManageAction> = {
     preview_link: { fields: F(['filename'], ['owner']), scope: 'app:write',
         summary: 'a short-lived link that opens the app\'s unpublished draft' },
     visitors: { fields: F([], ['filename', 'days', 'limit', 'offset']), scope: 'signals:read',
-        summary: 'who opened the app and from where; read the answer\'s `reading` block before repeating a number. Without filename: the statistics of all your apps together and each app beside the whole, over at most 90 days: opens, people, AIs and bots per day, countries and places, the change between the last two weeks, when each app was published, and in `quiet` the apps nobody opened in 30 days; a page of `limit` apps (default 50) from `offset`, and every total covers all apps' },
+        summary: 'who opened the app and from where; read the answer\'s `reading` block before repeating a number. Without filename: the statistics of all your apps together and each app beside the whole, over at most 90 days: opens, people, AIs and bots per day, countries and places, the change between the last two weeks, when each app was published, in `quiet` the apps nobody opened in 30 days, in `trends` four weeks against the four before them with the risers and fallers, in `sources` where people came from by channel and by the link\'s utm_source and utm_campaign (counted from `sources.since` on), in `search` whether search engines may show each app, and in `events` the posts and other events of the window (an event beside a change is not its cause; to add one, write a line into the owner\'s memory record named in `events.key`, visibility owner); a page of `limit` apps (default 50) from `offset`, and every total covers all apps' },
     errors: { fields: F([], ['filename']), scope: 'signals:read',
         summary: 'without filename: every app of yours that has errors, the one that broke last first, each with its counts and newest errors (no stacks). With filename: the app\'s uncaught page errors, each distinct error once with how many times, when first and last, the app versions, the first stack lines, the browsers it happened in, whether the page was signed in or the owner\'s own, and the scripts that had failed to load with their HTTP status (all of them failed: a network or the node, not the app\'s code); no user data. `collecting` says whether new errors arrive (the node\'s switch and the app\'s marks errorReports). Read it when the owner says the app breaks, then fix the code' },
     errors_clear: { fields: F(['filename'], []), scope: 'app:write',

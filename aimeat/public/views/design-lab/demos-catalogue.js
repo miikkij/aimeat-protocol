@@ -8,6 +8,7 @@
  * @structure CATALOGUE_DEMOS — { [id]: { variants: [{ name, render() }] } }
  * @usage import { CATALOGUE_DEMOS } from './demos-catalogue.js';
  * @version-history
+ *   v1.2.0 — 2026-12-25 — compare-lines with events at the top of the plot.
  *   v1.1.0 — 2026-12-24 — series-dot, compare-bar, compare-lines, compare-map, spark and split-bars.
  *   v1.0.0 — 2026-09-27 — Initial: index-frame, overlay, stops, slot-bars, world-map, world-map-model,
  *     data-map, day-window, list-tones and modal (the catalogue pass, appcat).
@@ -214,6 +215,8 @@ export const CATALOGUE_DEMOS = {
       <${CompareLines} area lines=${[COMPARED[0]]} days=${LINE_DAYS} at=${3} onAt=${noop} label="All apps" marks=${[{ at: 2, slot: 0, title: 'New app' }]} />` },
     { name: 'compared, with marks', render: () => html`<${CompareLines} lines=${COMPARED.slice(1)} days=${LINE_DAYS} at=${3} onAt=${noop} label="Chosen apps"
       marks=${[{ at: 3, slot: 1, title: 'Version 5' }, { at: 3, slot: 2, title: 'Version 2' }]} />` },
+    { name: 'events at the top', render: () => html`<${CompareLines} area lines=${[COMPARED[0]]} days=${LINE_DAYS} at=${3} onAt=${noop} label="All apps"
+      marks=${[{ at: 2, slot: 0, title: 'New app' }, { at: 3, slot: 0, title: 'Newsletter', top: true }, { at: 5, slot: 0, title: 'Trade fair', top: true }]} />` },
     { name: 'share of the whole', render: () => html`<${CompareLines} top=${100} unit=" %" lines=${[{ slot: 1, values: [20, 35, 40, 60, 55, 30, 25] }]} days=${LINE_DAYS} at=${1} onAt=${noop} label="Share" />` },
   ] },
   'compare-map': { height: 460, variants: [

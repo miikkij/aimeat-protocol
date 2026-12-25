@@ -8,9 +8,10 @@
  *   the sections read one object, `s`, so the map, the curves, the table and the shares never show
  *   different periods or colours. The same numbers answer the owner's AI (aimeat_app_manage, action
  *   "visitors" without a filename), and the head says how to ask for them. Writes no class.
- * @structure StatsView({ signedIn }) · AskBox · Figures · DataCentreLine · downloadCsv
+ * @structure StatsView({ signedIn }) · AskBox · Analysis · Figures · DataCentreLine · downloadCsv
  * @usage html`<${StatsView} signedIn=${!!cat.me} />`
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Events, the trend, sources and campaigns, search engines and the analysis prompt.
  *   v1.0.0 — 2026-12-24 — Initial (wish-tilastosivu-sovelluskatalogiin).
  */
 import { h } from 'preact';
@@ -30,7 +31,12 @@ import { EmptyState } from '/components/EmptyState.js';
 import { calendar, num, percent } from '/js/format.js';
 import { downloadBlob, toCsvBlob } from '/js/utils.js';
 import { x, lang } from '/views/appcat/i18n.js';
-import { COMPARED_MAX, PERIODS, chosen, csvTable, dataCentreTowns, peopleOf, toggle } from '/views/appcat/stats/model.js';
+import { PromptCard } from '/components/PromptCard.js';
+import { buildAnalysisPrompt } from '/views/appcat/stats/analysis.prompt.js';
+import { EventsSection } from '/views/appcat/stats/events.js';
+import { TrendsSection } from '/views/appcat/stats/trends.js';
+import { SearchSection, SourcesSection } from '/views/appcat/stats/sources.js';
+import { COMPARED_MAX, PERIODS, SEARCH_STATES, chosen, csvTable, dataCentreTowns, peopleOf, toggle } from '/views/appcat/stats/model.js';
 import { useDetails, useStatistics } from '/views/appcat/stats/data.js';
 import { WhereSection } from '/views/appcat/stats/where.js';
 import { CurvesSection } from '/views/appcat/stats/curves.js';
@@ -42,7 +48,14 @@ const html = htm.bind(h);
 const LEVELS = ['opens', 'kind', 'country', 'region', 'city'];
 const TOWNS_SHOWN = 5;
 
-/** Questions the person's own AI answers from the same numbers, each copied with a press. */
+/** The analysis the person's own AI makes of these numbers: one prompt, for the period and the apps on the page. */
+function Analysis({ s }) {
+  const prompt = buildAnalysisPrompt({ url: window.location.origin, days: s.days, apps: s.picked, eventsKey: s.report.events.key });
+  return html`<${Note}>${x('stats.analysis.lead')}<//>
+    <${PromptCard} loud label=${x('stats.analysis.label')} prompt=${prompt} />`;
+}
+
+/** The analysis, and single questions the person's own AI answers from the same numbers, each copied with a press. */
 function AskBox({ s }) {
   // The chosen apps first, then the most opened ones.
   const names = [...new Set([...s.picked, ...s.report.apps].map((a) => a.name))].slice(0, 2);
@@ -52,6 +65,7 @@ function AskBox({ s }) {
     names.length ? x('stats.ask.where', { a: names[0] }) : null,
   ].filter(Boolean);
   return html`<${Box} name=${x('stats.ask.title')}>
+    <${Analysis} s=${s} />
     <${Note} kind="hint">${x('stats.ask.lead')}<//>
     <${List} cols="name-doors" keepCols>
       ${asks.map((q) => html`<${Row} key=${q}><${Name}>${q}<//><${Doors}><${Action} small copy=${q}>${x('stats.ask.copy')}<//><//><//>`)}
@@ -92,6 +106,8 @@ function downloadCsv(s) {
     app: x('stats.apps.app'), file: x('stats.csv.file'), level: x('stats.apps.level'), opens: x('stats.apps.opens'), signedIn: x('visitors.signedIn'),
     anonymous: x('visitors.anonymous'), people: x('visitors.humans'), dc: x('stats.who.dc'), ai: x('visitors.ai'), bots: x('visitors.bots'),
     countries: x('stats.figure.countries'), last7: x('stats.csv.last7'), prev7: x('stats.csv.prev7'),
+    last28: x('stats.trend.last'), prev28: x('stats.trend.prev'), search: x('stats.search.title'),
+    states: Object.fromEntries(SEARCH_STATES.map((k) => [k, x('stats.search.state.' + k)])),
     levels: Object.fromEntries(LEVELS.map((l) => [l, x('stats.level.' + l)])),
   });
   downloadBlob(toCsvBlob(heads, rows), `${x('stats.csv.name')}-${s.report.from}-${s.report.to}.csv`);
@@ -111,7 +127,7 @@ export function StatsView({ signedIn }) {
   const dayWords = report ? report.day_list.map((d) => calendar(d, { day: 'numeric', month: 'numeric' })) : [];
 
   const onPick = (app) => { if (app) setSel((cur) => toggle(cur, app)); };
-  const s = { report, picked, sel, details, days: read, metric, withDc, dayWords, behaviour, channels, onPick };
+  const s = { report, picked, sel, details, days: read, metric, withDc, dayWords, behaviour, channels, onPick, reload };
   const ready = !!report && report.totals.apps > 0;
   const head = html`<${PageHead} low label=${x('header.title')} title=${x('stats.title')} help="concept.appStatistics" desc=${x('stats.lead')}
     actions=${ready ? html`<${Action} expanded=${ask} onClick=${() => setAsk(!ask)}>${x('stats.ask.open')}<//>
@@ -144,9 +160,13 @@ export function StatsView({ signedIn }) {
     <${DataCentreLine} s=${s} onWithDc=${setWithDc} />
     <${WhereSection} s=${s} />
     <${CurvesSection} s=${s} />
+    <${EventsSection} s=${s} />
+    <${TrendsSection} s=${s} />
     <${AppsSection} s=${s} />
     ${report.quiet.total ? html`<${QuietSection} report=${report} />` : null}
     <${SharesSections} s=${s} />
+    <${SourcesSection} s=${s} />
+    <${SearchSection} s=${s} />
     <${NoticesSection} s=${s} />`;
 }
 

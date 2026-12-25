@@ -32,6 +32,7 @@
  * @structure buildIdempotencyKey · claimDeadAttempt · openAttempt · openPublish · openOwnPublish · claimWaitingAttempt · quotaStatus
  * @usage import { openPublish } from './publish-gate.js';
  * @version-history
+ *   v1.5.0 — 2026-12-25 — A post through the person's own account keeps its text with the attempt.
  *   v1.4.0 — 2026-12-25 — A waiting attempt holds its post, claimWaitingAttempt takes one to be sent, and
  *     a post on a channel its owner reads first waits for the owner before it waits for the allowance
  *     (security review, decisions of portions 53 and 54).
@@ -60,6 +61,8 @@ import { settleAbandonedAttempts } from './abandoned-attempts.js';
 
 /** Window the shared ceiling is measured over. Providers publish daily allowances. */
 const SHARED_WINDOW_HOURS = 24;
+/** How much of an own post's text is kept with the attempt. A longer article keeps its beginning. */
+const CAPTION_KEPT = 5000;
 
 /**
  * What uses a person's place in a delegation's cap. A failed or rejected attempt published nothing
@@ -360,6 +363,8 @@ export async function openPublish(
       connectionId: connection.id,
       delegationId: delegation.id,
       storageKey: req.storageKey,
+      // The holder's own post through an app keeps its text; another person's text is not kept here.
+      ...(req.publisher === connection.principal ? { caption: req.caption.slice(0, CAPTION_KEPT) || null } : {}),
       status,
       ...(status === 'in_flight' ? {} : { post: waitingPost(req) }),
     }, req.retryUnconfirmed);
@@ -415,6 +420,7 @@ export async function openOwnPublish(
       // No delegation: this is the account holder using their own account.
       delegationId: null,
       storageKey: req.storageKey,
+      caption: req.caption.slice(0, CAPTION_KEPT) || null,
       ...(queued ? { status: 'queued', post: waitingPost(req) } : { status: 'in_flight' }),
     }, req.retryUnconfirmed);
     return {

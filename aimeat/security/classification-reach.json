@@ -1399,6 +1399,12 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Checks only whether an icon or screenshot exists."
     },
+    "src/services/app/statistics-events.ts": {
+      "reads": {
+        "getMemory": 1
+      },
+      "why": "Written 2026-12-25, checked: the owner's own list of events (apps.statistics.events) passes presentMemory (the classification reader) before a line of it is parsed or answered."
+    },
     "src/services/app/stray-agent-faces.ts": {
       "reads": {
         "listAllMemoryMeta": 1
@@ -4672,6 +4678,13 @@
         "getMemory": 1
       },
       "why": "Written 2026-10-25 (secaudit2026oct22, lead 3924), the node's own read: the record of the name an identity verification proved, under a service-owned key, read to keep its version when it is written again and read by the wallet seal to compare with the signing certificate. It is never shown to anyone and never sent to a model."
+    },
+    "src/services/visibility/app-sources.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemoryMeta": 1
+      },
+      "why": "Written 2026-12-25, the node's own read: the month count records of where each app's visitors came from, under the reserved signals. prefix, which only the visit counter writes. Counts only, no content."
     },
     "src/services/visibility/answer-test.ts": {
       "reads": {

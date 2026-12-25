@@ -26,6 +26,7 @@
  * @structure SELKEA_ID · SELKEA_COLOURS · styleTokens · SHAPES · themeCss · selkeaTheme
  * @usage import { selkeaTheme, SELKEA_ID } from './selkea.js';
  * @version-history
+ *   v1.6.3 — 2026-12-25 — The same for every list that keeps its heading row on a narrow screen (List keepHead).
  *   v1.6.2 — 2026-12-24 — On a narrow screen the figure heads of the app catalogue's Statistics end where their figures end.
  *   v1.6.1 — 2026-12-23 — In the dark, a chosen card's action and the masthead's button under the
  *     pointer have words that read (1.1:1 and 4.2:1 before), and a choice card under the pointer has the
@@ -322,8 +323,8 @@ function themeCss(): string {
   :root .listing--cols > .listing-row > * { padding-right: 6px; }
   :root .listing--cols > .listing-row > :last-child { padding-right: 0; }
   :root .listing--cols > .listing-row--head > * { padding-right: 0; }
-  /* This list keeps its heads on a phone, so a figure's head ends where its figures end. */
-  :root .listing--cols.listing--name-mark-spark-n6-doors > .listing-row--head > .listing-n:not(:last-child) { padding-right: 6px; }
+  /* These lists keep their heads on a phone, so a figure's head ends where its figures end. */
+  :root .listing--cols:is(.listing--keep-head, .listing--name-mark-spark-n6-doors) > .listing-row--head > .listing-n:not(:last-child) { padding-right: 6px; }
   .page-start { padding: 12px 12px; box-shadow: 4px 4px 0 var(--sun); }
   .og-strip { padding: 6px 8px; }
   .poster-section-title { font-size: 1.2rem; flex-wrap: wrap; }

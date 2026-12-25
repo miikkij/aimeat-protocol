@@ -6,8 +6,12 @@
  *   AI fetches by family and target, discovery-file fetches, and purchases by the channel they came
  *   from. The counts go into the owner's own month record (models/visibility-schemas.ts).
  *
+ *   For an app the same visit is also counted into the sources record: which network, search engine or
+ *   AI, and which campaign, the person came from (app-sources.ts, models/app-source-schemas.ts).
+ *
  *   ON BY DEFAULT, AND THAT IS ONLY POSSIBLE BECAUSE OF WHAT IS NOT KEPT. No address, no cookie, no
- *   visitor id, no Referer, no query string. The owner can switch it off (visibility-settings.ts)
+ *   visitor id, no Referer, and of the query string only the two names the link's author wrote in
+ *   `utm_source` and `utm_campaign`, cleaned. The owner can switch it off (visibility-settings.ts)
  *   and the operator can switch it off for the node (AIMEAT_AI_VISIBILITY). A request that sends
  *   `Sec-GPC: 1` or `DNT: 1` is counted in the day's total and nowhere else.
  *
@@ -26,6 +30,8 @@
  *   flushVisibility · mergeDay · resetVisibilityState (tests) · holdVisibilityForErasure
  * @usage countVisit(storage, config, { ownerGaii, target: app.filename, ...visit });
  * @version-history
+ *   v1.3.0 — 2026-12-25 — A visit to an app is also counted by source and campaign, in a month record of
+ *     its own (app-sources.ts), under the same switch, opt-out, merge and erasure hold.
  *   2026-12-23 — A deactivated operator account is not the place's owner (services/operators.ts).
  *   2026-12-16 — The place's owner is the oldest operator account (oldestOperatorAccount), not the
  *     row listOwners happened to return first.
@@ -57,7 +63,11 @@ import {
 import { monthOf, dayOf } from '../../models/signal-schemas.js';
 import { classifyVisitor } from '../signals/visitor-class.js';
 import { withKeyLock } from '../signals/signal-service.js';
-import { classifyChannel } from './channel.js';
+import { classifyChannel, sourceNameOf } from './channel.js';
+import { countSource, labelOf, mergeSources, type AppSourcesDelta } from './app-sources.js';
+import {
+  APP_SOURCES_PREFIX, appSourcesMonthKey, emptyAppSourcesMonth, type AppSourcesMonthRecord,
+} from '../../models/app-source-schemas.js';
 import { cachedVisibilitySettings, resetVisibilitySettingsCache } from './visibility-settings.js';
 import { ownerGhiiOf, localAccountOf } from '../../utils/gaii.js';
 import { activeOperators, oldestActiveOperator } from '../operators.js';
@@ -121,9 +131,12 @@ export async function resolvePlaceOwner(storage: Storage, config: AimeatConfig):
 
 // ── The buffer ────────────────────────────────────────────────────────────────────────────────
 
+/** A waiting day: the account's counts, and the sources of each app's people. */
+interface WaitingDay extends VisibilityDay { sources?: AppSourcesDelta }
+
 interface Pending {
   /** owner GHII → day → delta. */
-  owners: Map<string, Map<string, VisibilityDay>>;
+  owners: Map<string, Map<string, WaitingDay>>;
   count: number;
   timer: NodeJS.Timeout | null;
   /** A merge is already scheduled because the buffer reached its limit. */
@@ -142,7 +155,7 @@ function pendingFor(storage: Storage): Pending {
   return p;
 }
 
-function deltaDay(storage: Storage, ownerGhii: string, day: string): VisibilityDay {
+function deltaDay(storage: Storage, ownerGhii: string, day: string): WaitingDay {
   // An owner being erased: the caller fills a day that is never kept, and nothing is buffered.
   if (erasing.covers(ownerGhii)) return emptyVisibilityDay();
   const p = pendingFor(storage);
@@ -186,6 +199,9 @@ export interface VisitInput {
   userAgent?: string | null;
   referer?: string | null;
   utmSource?: string | null;
+  utmCampaign?: string | null;
+  /** The target is a published app: its people are counted by source and campaign as well. */
+  app?: boolean;
   /** `Sec-GPC: 1` or `DNT: 1` was sent. */
   optedOut?: boolean;
   /** Hosts that belong to this place, so a move between its pages reads as internal. */
@@ -220,6 +236,7 @@ export function countVisit(storage: Storage, config: AimeatConfig, input: VisitI
           const ch = classifyChannel({ referer: input.referer, utmSource: input.utmSource, selfHosts: input.selfHosts });
           bump(d.channels as Record<string, number>, ch.channel);
           if (ch.family) bump(d.aiReferrals, ch.family);
+          if (input.app && target) countSource((d.sources ??= new Map()), target, ch.channel, labelOf(sourceNameOf(input, ch), input.utmCampaign));
         }
       }
       if (input.doc && (VISIBILITY_DOCS as readonly string[]).includes(input.doc)) {
@@ -399,24 +416,37 @@ function normalizeDay(day: Partial<VisibilityDay> | undefined): VisibilityDay {
   return { ...emptyVisibilityDay(), ...(day ?? {}) } as VisibilityDay;
 }
 
+/** The two month records one merge writes: the counts of the account, and the sources of its apps. */
 async function mergeOwnerMonth(
-  storage: Storage, ownerGhii: string, month: string, days: Map<string, VisibilityDay>,
+  storage: Storage, ownerGhii: string, month: string, days: Map<string, WaitingDay>,
 ): Promise<void> {
-  const key = visibilityMonthKey(month);
+  await mergeMonthRecord<VisibilityMonthRecord>(storage, ownerGhii, VISIBILITY_MONTH_PREFIX, month, emptyVisibilityMonth, (rec) => {
+    rec.days = rec.days ?? {};
+    for (const [day, delta] of days) {
+      const stored = normalizeDay(rec.days[day]);
+      mergeDay(stored, delta);
+      rec.days[day] = stored;
+    }
+  });
+  if (![...days.values()].some((d) => d.sources?.size)) return;
+  await mergeMonthRecord<AppSourcesMonthRecord>(storage, ownerGhii, APP_SOURCES_PREFIX, month, emptyAppSourcesMonth, (rec) => {
+    for (const [day, delta] of days) if (delta.sources) mergeSources(rec, day, delta.sources);
+  });
+}
+
+/** Read one month record, add the waiting counts and write it on the version that was read. */
+async function mergeMonthRecord<T extends { updatedAt: string }>(
+  storage: Storage, ownerGhii: string, prefix: string, month: string,
+  empty: (month: string, now: string) => T, add: (rec: T) => void,
+): Promise<void> {
+  const key = `${prefix}${month}`;
   await withKeyLock(`${ownerGhii}|${key}`, async () => {
     for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
       const row = await storage.getMemory(ownerGhii, key);
       const version = row?.version ?? 0;
       const now = nowIso();
-      const rec: VisibilityMonthRecord = row
-        ? (row.value as unknown as VisibilityMonthRecord)
-        : emptyVisibilityMonth(month, now);
-      rec.days = rec.days ?? {};
-      for (const [day, delta] of days) {
-        const stored = normalizeDay(rec.days[day]);
-        mergeDay(stored, delta);
-        rec.days[day] = stored;
-      }
+      const rec: T = row ? (row.value as unknown as T) : empty(month, now);
+      add(rec);
       rec.updatedAt = now;
       const record = {
         key, ownerGaii: ownerGhii, value: rec as unknown as Record<string, unknown>,
@@ -430,25 +460,25 @@ async function mergeOwnerMonth(
         won = !!(await storage.setMemoryIfVersion(record, version));
       }
       if (won) {
-        if (version === 0) await pruneOldMonths(storage, ownerGhii, month);
+        if (version === 0) await pruneOldMonths(storage, ownerGhii, prefix, month);
         return;
       }
     }
-    logger.warn('visibility: gave up merging counts after repeated write conflicts', { ownerGhii, month });
+    logger.warn('visibility: gave up merging counts after repeated write conflicts', { ownerGhii, key });
   });
 }
 
 /** Drop months past the retention window. Runs when a new month record is created. */
-async function pruneOldMonths(storage: Storage, ownerGhii: string, currentMonth: string): Promise<void> {
+async function pruneOldMonths(storage: Storage, ownerGhii: string, prefix: string, currentMonth: string): Promise<void> {
   try {
-    const rows = await storage.listMemoryMeta(ownerGhii, { prefix: VISIBILITY_MONTH_PREFIX });
+    const rows = await storage.listMemoryMeta(ownerGhii, { prefix });
     const months = rows
-      .map((r) => r.key.slice(VISIBILITY_MONTH_PREFIX.length))
+      .map((r) => r.key.slice(prefix.length))
       .filter((m) => m < currentMonth)
       .sort()
       .reverse();
     for (const stale of months.slice(VISIBILITY_RETAIN_MONTHS - 1)) {
-      await storage.deleteMemory(ownerGhii, visibilityMonthKey(stale));
+      await storage.deleteMemory(ownerGhii, `${prefix}${stale}`);
     }
   } catch (e) {
     logger.warn('visibility: pruning old months failed', { ownerGhii, error: String(e) });
@@ -466,7 +496,7 @@ export async function flushVisibility(storage: Storage, onlyOwner?: string): Pro
   if (!onlyOwner) p.soon = false;
   if (p.owners.size === 0) return;
   const owners = onlyOwner ? [onlyOwner].filter((o) => p.owners.has(o)) : [...p.owners.keys()];
-  const taken = new Map<string, Map<string, VisibilityDay>>();
+  const taken = new Map<string, Map<string, WaitingDay>>();
   for (const owner of owners) {
     taken.set(owner, p.owners.get(owner)!);
     p.owners.delete(owner);
@@ -485,7 +515,7 @@ export async function flushVisibility(storage: Storage, onlyOwner?: string): Pro
   }
 }
 
-async function mergeTaken(storage: Storage, owner: string, days: Map<string, VisibilityDay>): Promise<void> {
+async function mergeTaken(storage: Storage, owner: string, days: Map<string, WaitingDay>): Promise<void> {
   // An account erased while its counts waited here gets no record back: a merge would recreate
   // data the erasure removed. One key read per owner per merge.
   const name = localAccountOf(owner);
@@ -496,7 +526,7 @@ async function mergeTaken(storage: Storage, owner: string, days: Map<string, Vis
     logger.warn('visibility: the owner could not be read before a merge', { owner, error: String(e) });
     return;
   }
-  const byMonth = new Map<string, Map<string, VisibilityDay>>();
+  const byMonth = new Map<string, Map<string, WaitingDay>>();
   for (const [day, delta] of days) {
     const m = monthOf(day);
     if (!byMonth.has(m)) byMonth.set(m, new Map());
@@ -514,7 +544,10 @@ async function mergeTaken(storage: Storage, owner: string, days: Map<string, Vis
   // back what this merge wrote when the owner is gone (finding F-6ead598f33).
   try {
     if (await storage.getOwner(name)) return;
-    for (const month of byMonth.keys()) await storage.deleteMemorySubtree(owner, visibilityMonthKey(month));
+    for (const month of byMonth.keys()) {
+      await storage.deleteMemorySubtree(owner, visibilityMonthKey(month));
+      await storage.deleteMemorySubtree(owner, appSourcesMonthKey(month));
+    }
   } catch (e) {
     logger.warn('visibility: the owner could not be read again after a merge', { owner, error: String(e) });
   }

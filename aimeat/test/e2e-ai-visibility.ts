@@ -14,6 +14,7 @@
  *   The refusals are measured: a second owner sees none of the first owner's counts, an agent
  *   holding the wrong scope is refused on REST and has no such tool on MCP, and no token is 401.
  * @version-history
+ *   2026-12-25 — Test 22 opens a link whose utm names point to one person and finds neither at rest.
  *   2026-12-23 — The owner's switch for one app (marks.analytics): the tag and the notice's section go
  *     from that app and stay on the owner's other app; another owner cannot; an agent switches it on
  *     over MCP (18f), and the notice says what the tag does unless it names the service itself (18g).
@@ -743,10 +744,13 @@ await test('21. the seller\'s report shows the three under claude by stage, the 
 console.log('\nPhase 8 — nothing that identifies a visitor is at rest');
 
 await test('22. no IP address, Referer path or User-Agent is stored in any table of the node', async () => {
+  // A link made for one person: its two names are kept as `other`, and never as they were written.
+  await open(`${appPath}?utm_source=carol.reader%40example.com&utm_campaign=358401234567`, CHROME);
+  await new Promise((r) => setTimeout(r, 600));   // the serve path does not await its counters
   await report(S.token);   // the report merges what this process still holds
   await report(OP.token);
   const provider = process.env.AIMEAT_DB ?? 'memory';
-  const needles = [VISITOR_IP, 'visibility-private-conversation', 'private+words', 'ChatGPT-User/1.0', 'ClaudeBot/1.0'];
+  const needles = [VISITOR_IP, 'visibility-private-conversation', 'private+words', 'ChatGPT-User/1.0', 'ClaudeBot/1.0', 'carol.reader', '358401234567'];
   let rows = 0;
   let control = 0;
   const hits: string[] = [];

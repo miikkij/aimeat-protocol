@@ -13,6 +13,8 @@
  *   one and writes no grid of its own.
  *   NOTE: this file must be linked in spa.html.
  * @version-history
+ *   v1.47.0 — 2026-12-25 — .listing--keep-head (List keepHead): the heading row stays in a narrow list that
+ *     keeps its columns.
  *   v1.46.0 — 2026-12-24 — The cut name-mark-spark-n6-doors, for the app catalogue's Statistics.
  *   v1.45.1 — 2026-12-24 — name-when-amount-doors, narrow: the amount stands beside the name at the right
  *     edge. It took a line of its own in the first column, with a short rule under it (Jouni, 2026-12-24).
@@ -839,6 +841,8 @@
 }
 
 :where(.listing--narrow) > .listing-row--head { display: none; }
+/* List keepHead: the heading row stays, for figures that nothing else on the row names. */
+:where(.listing--narrow).listing--keep-head > .listing-row--head { display: contents; }
 /* Stacked, the default: one column; a row's cells stack without a rule between them, and the rule
    falls after the last. A listing that keeps columns on a phone (.listing--cols) takes its cut's own
    narrow rules instead (they sit with the cut above). */

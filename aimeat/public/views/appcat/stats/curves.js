@@ -5,10 +5,12 @@
  * @description The Statistics section "Use by day": all apps together on the upper chart, the chosen
  *   apps on a lower one with a scale of their own, so a small app is still seen beside the whole. Both
  *   read the same day, and the line over them says that day in words. New apps are marked on the
- *   upper chart, the chosen apps' publishes on the lower. Writes no class.
+ *   upper chart, the chosen apps' publishes on the lower, and the events (events.js) at the top of
+ *   both. Writes no class.
  * @structure CurvesSection({ s })
  * @usage html`<${CurvesSection} s=${s} />` (s: the page's readings, view.js)
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The events' marks.
  *   v1.0.0 — 2026-12-24 — Initial (wish-tilastosivu-sovelluskatalogiin).
  */
 import { h } from 'preact';
@@ -22,7 +24,8 @@ import { Label } from '/components/Mark.js';
 import { Row, Space } from '/components/Layout.js';
 import { num, percent } from '/js/format.js';
 import { x, xn } from '/views/appcat/i18n.js';
-import { dayOfPeak, newByDay, publishMarks, seriesOf, shaped, wholeSeries } from '/views/appcat/stats/model.js';
+import { placeName } from '/views/appcat/stats/names.js';
+import { dayOfPeak, eventDays, eventRows, newByDay, publishMarks, seriesOf, shaped, wholeSeries } from '/views/appcat/stats/model.js';
 
 const html = htm.bind(h);
 /** A day with more new apps than this names these and counts the rest. */
@@ -45,7 +48,11 @@ export function CurvesSection({ s }) {
 
   const fresh = newByDay(report);
   const marks = publishMarks(report, picked);
+  const events = eventDays(eventRows(report, picked));
+  const eventWords = (d) => d.events.map((e) => x('stats.days.event', { what: placeName(e.where) || (e.message || '').slice(0, 60) }));
+  const eventMarks = events.map((d) => ({ at: d.at, slot: 0, top: true, title: `${dayWords[d.at]}: ${eventWords(d).join(' · ')}` }));
   const notes = [
+    ...events.filter((d) => d.at === at).flatMap(eventWords),
     ...fresh.filter((d) => d.at === at).map((d) => x('stats.days.new', { names: named(d.names) })),
     ...marks.filter((m) => m.at === at).map((m) => x('stats.days.published', { app: m.name, v: m.version })),
   ];
@@ -61,8 +68,9 @@ export function CurvesSection({ s }) {
     <${Space} below="small"><${Label} block>${x('stats.days.whole', { what })}<//><//>
     <${CompareLines} area lines=${[{ slot: 0, values: whole }]} days=${dayWords} at=${at} onAt=${setOver} say=${say}
       label=${x('stats.days.whole', { what })}
-      marks=${fresh.map((d) => ({ at: d.at, slot: 0, title: `${dayWords[d.at]}: ${x('stats.days.new', { names: named(d.names) })}` }))} />
+      marks=${[...fresh.map((d) => ({ at: d.at, slot: 0, title: `${dayWords[d.at]}: ${x('stats.days.new', { names: named(d.names) })}` })), ...eventMarks]} />
     ${newApps ? html`<${Note} kind="hint" size="note">${xn('stats.days.newCount', newApps)}<//>` : null}
+    ${events.length ? html`<${Note} kind="hint" size="note">${x('stats.days.events')}<//>` : null}
     ${curves.length ? html`<${Space} above="medium">
       <${Row} wrap justify="between" align="center" below="small">
         <${Label}>${x('stats.days.picked', { what })}<//>
@@ -72,7 +80,7 @@ export function CurvesSection({ s }) {
       <${CompareLines} lines=${curves.map((c) => ({ slot: c.a.slot, values: shaped(c.values, scale, whole) }))} days=${dayWords}
         top=${scale === 'peak' ? 100 : undefined} unit=${scale === 'count' ? '' : ' %'} at=${at} onAt=${setOver} say=${sayOwn}
         label=${x('stats.days.picked', { what })}
-        marks=${marks.map((m) => ({ at: m.at, slot: m.slot, title: `${dayWords[m.at]}: ${x('stats.days.published', { app: m.name, v: m.version })}` }))} />
+        marks=${[...marks.map((m) => ({ at: m.at, slot: m.slot, title: `${dayWords[m.at]}: ${x('stats.days.published', { app: m.name, v: m.version })}` })), ...eventMarks]} />
       ${marks.length ? html`<${Note} kind="hint" size="note">${x('stats.days.marks')}<//>` : null}
     <//>` : null}
     ${hidden.length ? html`<${Note} kind="hint" size="note">${x('stats.days.noPeople', { apps: hidden.map((a) => a.name).join(', ') })}<//>` : null}

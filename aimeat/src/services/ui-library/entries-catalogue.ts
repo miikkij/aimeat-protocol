@@ -10,6 +10,7 @@
  * @structure CATALOGUE_ENTRIES
  * @usage import { CATALOGUE_ENTRIES } from './entries-catalogue.js';
  * @version-history
+ *   v1.2.0 — 2026-12-25 — compare-lines: marks at the top of the plot, for events.
  *   v1.1.0 — 2026-12-24 — The parts of a page that compares things (appcat's Statistics): series-dot,
  *     compare-bar, compare-lines, compare-map, spark and split-bars.
  *   v1.0.1 — 2026-11-15 — Catalogue summaries name buttons and actions, not doors.
@@ -228,13 +229,13 @@ export const CATALOGUE_ENTRIES: UiEntryWritten[] = [
     },
     {
         id: 'compare-lines', name: 'CompareLines', kind: 'component', status: 'active',
-        summary: 'One curve or several over the same days in the comparison\'s colours: three figures at the left, the days under it, a line at the day that is read, and short marks on the baseline for the days something happened. The chart is a slider over its days (pointer, press, arrow keys), and DayReadout says the chosen day\'s numbers in words over the charts that share it.',
+        summary: 'One curve or several over the same days in the comparison\'s colours: three figures at the left, the days under it, a line at the day that is read, and short marks on the baseline, or at the top, for the days something happened. The chart is a slider over its days (pointer, press, arrow keys), and DayReadout says the chosen day\'s numbers in words over the charts that share it.',
         module: '/components/CompareLines.js', sheet: '/css/components/compare-lines.css',
         data: {
             shape: 'CompareLines({ lines, days, marks, top, unit, area, at, onAt, label, say }) · DayReadout({ day, items, notes }) · niceTop(max) · labelStep(n)',
             fields: {
                 lines: '[{ slot, values }], one number per day', days: 'the words of each day',
-                marks: '[{ at, slot, title }]: a mark on the day with that index; marks of one day stand one over the other',
+                marks: '[{ at, slot, title, top }]: a mark on the day with that index, on the baseline or, with top, at the top of the plot; marks of one day stand one over the other',
                 top: 'the scale\'s top, from the numbers when left out', unit: 'words after a scale figure (" %")',
                 area: 'the ground under the first line is filled', at: 'the index of the day that is read',
                 onAt: 'onAt(index | null): null when the pointer leaves', label: 'the chart\'s name', say: 'say(index): what a screen reader hears of a day',
@@ -245,6 +246,7 @@ export const CATALOGUE_ENTRIES: UiEntryWritten[] = [
         variants: [
             { name: 'area', prop: 'area', class: 'compare-lines-area', when: 'one line alone: the whole' },
             { name: 'marks', prop: 'marks', class: 'compare-lines-mark', when: 'days something happened (a version was published)' },
+            { name: 'events', prop: 'marks (top)', class: 'compare-lines-mark--event', when: 'days something happened outside what the curve counts (a post, an advertisement), in ink at the top' },
             { name: 'readout', prop: 'DayReadout', class: 'day-readout', when: 'the chosen day in words, once over the charts that share it' },
         ],
         example: { lines: [{ slot: 0, values: [12, 30, 18] }], days: ['1 Oct', '2 Oct', '3 Oct'], at: 1, label: 'Opens' },

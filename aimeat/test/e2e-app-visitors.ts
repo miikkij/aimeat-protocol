@@ -14,6 +14,7 @@
  *   database from this process, and the node's real job, fired through the operator's door, folds
  *   the fourteen-month one and leaves the twelve-month one and a call of another kind alone.
  * @version-history
+ *   2026-12-25 — 19g and 19h: sources and campaigns per app, and events an agent writes.
  *   2026-12-24 — Phase 4b: the statistics of every app of the account, read as owner, agent and CLI.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -445,8 +446,11 @@ console.log('\nPhase 4b — every app of the account in one answer (no app named
     });
     assert(pub.status === 201 || pub.status === 200, `publish failed: ${pub.status} ${JSON.stringify(pub.body)}`);
   };
-  /** The answer without the instant the counts were last folded, which moves between two reads. */
-  const still = (d: any): any => ({ ...d, computed_through: null });
+  /**
+   * The answer without the instant the counts were last folded, which moves between two reads, and
+   * without whether the owner's posts were read, which is the caller's own permission (19h).
+   */
+  const still = (d: any): any => ({ ...d, computed_through: null, events: { ...d?.events, posts: null } });
   const rowOf = (d: any, app: string): any => d.apps.find((a: any) => a.app === app);
 
   await test('19a. the owner reads the whole and each app: people, data-centre visits and AIs apart', async () => {
@@ -542,6 +546,66 @@ console.log('\nPhase 4b — every app of the account in one answer (no app named
     const narrowMcp = await mcpCall(narrowAgentToken, 'aimeat_app_manage', { action: 'visitors' });
     assert((narrowMcp.isError || narrowMcp.rpcError) && !narrowMcp.raw.includes(second), `expected a refusal, got ${narrowMcp.raw.slice(0, 200)}`);
     assert((await json('/v1/apps/visitors')).status === 401, 'no token is 401');
+  });
+
+  await test('19g. people are counted by source and campaign, and an app without measurement has them too', async () => {
+    const before = (await json('/v1/apps/visitors?days=7', { headers: authed(A.token) })).body.data;
+    const bareApp = before.apps.find((a: any) => a.filename.startsWith('unmeasured')) as { app: string; filename: string };
+    const barePath = `/v1/apps/${A.owner}/${bareApp.filename}`;
+    await open(`${barePath}?utm_source=mastodon&utm_campaign=Winter%20Sale`, CHROME);
+    await open(`${barePath}?utm_source=mastodon&utm_campaign=Winter%20Sale`, CHROME);
+    await open(`${barePath}?utm_source=mastodon&utm_campaign=Winter%20Sale`, CHROME, { 'Sec-GPC': '1' });
+    await open(`${barePath}?utm_source=mastodon&utm_campaign=Winter%20Sale`, GPTBOT);
+    await open(barePath, CHROME, { Referer: 'https://www.google.fi/search?q=a' });
+    await settle();
+    const d = (await json('/v1/apps/visitors?days=7', { headers: authed(A.token) })).body.data;
+    const row = rowOf(d, bareApp.app);
+    assert(row.visitors === null, 'the app is still not measured');
+    const label = row.sources.named.find((s: any) => s.campaign === 'winter-sale');
+    assert(label?.source === 'mastodon' && label.people === 2 && label.days[d.to] === 2,
+      `two people by the campaign; the opted-out one and the crawler are not in it: ${JSON.stringify(row.sources)}`);
+    assert(row.sources.channels.social === 2 && row.sources.channels.search === 1, `the channels say the same: ${JSON.stringify(row.sources.channels)}`);
+    assert(d.sources.counting === true && d.sources.since === d.to, `counted since today: ${JSON.stringify({ c: d.sources.counting, s: d.sources.since })}`);
+    assert(d.sources.channels.social === before.sources.channels.social + 2, `and the whole grew by them: ${JSON.stringify(d.sources.channels)}`);
+    assert(row.trend === null && d.trends.days === 28 && d.trends.whole.last28 === 0, `an app published today has no trend: ${JSON.stringify(d.trends)}`);
+    assert(typeof row.search.state === 'string' && typeof d.search.node_on === 'boolean', `the search state is there: ${JSON.stringify(row.search)}`);
+  });
+
+  await test('19h. an event the owner\'s agent writes is in the answer, and a caller of another account sees none of it', async () => {
+    const writer = await makeAgent(A, ['signals:read', 'memory:read', 'memory:write', 'memory:write-as-owner', 'memory:read-as-owner']);
+    const today = (await json('/v1/apps/visitors?days=7', { headers: authed(A.token) })).body.data;
+    const key = today.events.key as string;
+    const wrote = await mcpCall(writer, 'aimeat_memory_write', {
+      key, owner_scope: true, visibility: 'owner',
+      value: { events: [
+        { id: 'ad-1', day: today.to, where: 'Local paper', message: 'An advertisement of the demo', app: second },
+        { id: 'broken', day: 'yesterday', where: 'Nowhere' },
+      ] },
+    });
+    assert(!wrote.isError && !wrote.rpcError, `the agent writes the record: ${wrote.raw.slice(0, 300)}`);
+    const d = (await json('/v1/apps/visitors?days=7', { headers: authed(A.token) })).body.data;
+    assert(d.events.list.length === 1, `the line that is no event is left out: ${JSON.stringify(d.events.list)}`);
+    const [event] = d.events.list;
+    assert(event.kind === 'written' && event.day === d.to && event.where === 'Local paper' && sameJson(event.apps, [second]), `got ${JSON.stringify(event)}`);
+    const agents = await mcpCall(writer, 'aimeat_app_manage', { action: 'visitors', days: 7 });
+    assert(sameJson(agents.parsed?.events.list, d.events.list), `the agent reads the same events: ${agents.raw.slice(0, 200)}`);
+    // The owner's posts are another permission's to give (connections:read-as-owner).
+    assert(agents.parsed.events.posts.read === false && agents.parsed.events.posts.reason !== null, `the posts say they were not read: ${JSON.stringify(agents.parsed.events.posts)}`);
+    const other = await json('/v1/apps/visitors?days=7', { headers: authed(B.token) });
+    assert(other.body.data.events.list.length === 0 && !other.text.includes('Local paper'), 'nothing of it reaches the other account');
+
+    // The visibility of the record decides, on both interfaces: an agent that does not read as the owner loses a private one.
+    const eventsOf = async (token: string): Promise<number[]> => [
+      (await json('/v1/apps/visitors?days=7', { headers: authed(token) })).body.data.events.list.length,
+      (await mcpCall(token, 'aimeat_app_manage', { action: 'visitors', days: 7 })).parsed?.events.list.length,
+    ];
+    assert(sameJson(await eventsOf(signalsAgentToken), [1, 1]), 'an agent of the owner reads events kept for the owner\'s agents');
+    const hidden = await mcpCall(writer, 'aimeat_memory_write', {
+      key, owner_scope: true, visibility: 'private', value: { events: [{ id: 'ad-1', day: today.to, where: 'Local paper', message: 'An advertisement of the demo', app: second }] },
+    });
+    assert(!hidden.isError && !hidden.rpcError, `the record is made private: ${hidden.raw.slice(0, 300)}`);
+    assert(sameJson(await eventsOf(signalsAgentToken), [0, 0]), 'and then that agent reads none of them');
+    assert(sameJson(await eventsOf(writer), [1, 1]), 'while an agent that reads as the owner still does');
   });
 }
 

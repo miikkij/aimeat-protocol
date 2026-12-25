@@ -15,6 +15,7 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.7.0 — 2026-12-25 — An attempt keeps the caption of an own publish.
  *   v1.6.0 — 2026-12-25 — The post of a waiting attempt, endWaitingAttempt, channelOwner (security review,
  *     decisions of portions 53 and 54).
  *   v1.5.0 — 2026-12-25 — unconfirmStaleAttempts (security review, decisions of portions 53 and 54).
@@ -87,6 +88,7 @@ function toAttempt(r: Row): PublishAttempt {
     externalRef: (r.externalRef as string | null) ?? null,
     error: (r.error as string | null) ?? null,
     ...(r.post ? { post: JSON.parse(r.post as string) as WaitingPost } : {}),
+    caption: (r.caption as string | null) ?? null,
     createdAt: r.createdAt as string,
     updatedAt: r.updatedAt as string,
   };
@@ -327,12 +329,12 @@ export const connectionMethods = {
     this.db.prepare(`
       INSERT INTO publish_attempts
         (id, idempotencyKey, publisher, connectionId, delegationId, storageKey, status,
-         externalRef, error, post, createdAt, updatedAt)
-      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)
+         externalRef, error, post, createdAt, updatedAt, caption)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)
       ON CONFLICT(idempotencyKey) DO NOTHING
     `).run(
       row.id, row.idempotencyKey, row.publisher, row.connectionId, row.delegationId,
-      row.storageKey, row.status, row.post ? JSON.stringify(row.post) : null, now, now,
+      row.storageKey, row.status, row.post ? JSON.stringify(row.post) : null, now, now, row.caption ?? null,
     );
     const r = this.db.prepare('SELECT * FROM publish_attempts WHERE idempotencyKey = ?')
       .get(row.idempotencyKey) as Row;

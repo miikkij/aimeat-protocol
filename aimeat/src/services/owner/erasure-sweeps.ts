@@ -12,6 +12,7 @@
  * @structure ErasedAccount · SweepOutcome · lineAfterCommit(storage, name) · sweepAfterCommit(storage, account, outcome, config?)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices }, { failed, deletionLog }, config);
  * @version-history
+ *   2026-12-25 — The counters' sweep covers the record of sources per app (visibility/app-sources.ts).
  *   2026-12-24 — What a team's record took in the person's name beside the cascade (team/erasure.ts).
  *   2026-12-24 — lineAfterCommit is exported, for the erasure's late steps outside the sweeps (security
  *     review, item 51.4b).
@@ -53,6 +54,7 @@ import { eraseSubscriptionsOf } from '../ecosystem/events.js';
 import { forgetEarlierHomeLog } from '../identity/person-store.js';
 import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { forgetFullDaysOf } from '../signals/full-days.js';
+import { APP_SOURCES_BASE } from '../../models/app-source-schemas.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
 import { forgetPersonInTeams } from '../team/erasure.js';
@@ -132,7 +134,7 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   //    The streams whose day this process knows to be full are named by the GHII too: kept, they refused
   //    the first hits of the next holder's stream (signals/full-days.ts).
   forgetFullDaysOf(ghii);
-  for (const base of ['signals.visibility.month', 'signals.behaviour.app', 'signals.errors.app']) {
+  for (const base of ['signals.visibility.month', APP_SOURCES_BASE, 'signals.behaviour.app', 'signals.errors.app']) {
     const line = await sweepLine();
     if (!line) { failed.push('counters_after_commit'); continue; }
     await storage.deleteMemorySubtree(ghii, base, line)

@@ -61,7 +61,8 @@
  *   (+ `panelDoors`) what it shows opened; `id` is the anchor a page scrolls to (the first cell
  *   carries it, since the row draws no box of its own).
  *
- *   The List: `cols`, `keepCols`, `head` (the column labels; an entry { label, num, title } puts a
+ *   The List: `cols`, `keepCols`, `keepHead` (with keepCols: the heading row stays when the list is
+ *   narrow, for figures nothing else names), `head` (the column labels; an entry { label, num, title } puts a
  *   label over a figure column at the right), `empty` (the line when there is nothing), `loading`
  *   (true, or the words to say), `dense` (a list inside a panel or under a row: less air, smaller
  *   words), `under` (it belongs to the row above it: it stands indented), `small` (a checklist under a
@@ -100,6 +101,7 @@
  *          <//>`)}
  *        <//>`
  * @version-history
+ *   v1.21.0 — 2026-12-25 — List keepHead: the heading row stays when a list that keeps its columns is narrow.
  *   v1.20.3 — 2026-12-25 — A press in a dialog inside an opened row's panel no longer closes the row when
  *     the dialog goes away with the press (Row onClick; security review portion 54).
  *   v1.20.2 — 2026-12-13 — Row gives each child its column name and the first one the anchor by
@@ -441,7 +443,7 @@ function headCell(entry, i) {
    'log' and 'pages' added by sections-c (the old .mk-log and .lg-row). */
 const LIST_TONES = new Set(['history', 'switches', 'counts', 'entries', 'log', 'pages', 'tree']);
 
-export function List({ cols, keepCols, head, empty, loading, dense, under, small, scroll, apart, labels, stackWide, index, tone, id, rows, render, children }) {
+export function List({ cols, keepCols, keepHead, head, empty, loading, dense, under, small, scroll, apart, labels, stackWide, index, tone, id, rows, render, children }) {
   const [listRef, narrow] = useNarrow();
   if (loading) return html`<div class="list-empty"><${Note} kind="loading">${typeof loading === 'string' ? loading : null}<//></div>`;
   const items = rows ? rows.map((r, i) => (render ? render(r, i) : r)) : children;
@@ -449,7 +451,7 @@ export function List({ cols, keepCols, head, empty, loading, dense, under, small
   if (none && empty !== undefined && empty !== null) return html`<div class="list-empty">${typeof empty === 'string' ? html`<${Note} kind="quiet">${empty}<//>` : empty}</div>`;
   // index (added for appcat): the app catalogue's numbered index (list.css .list--index).
   // narrow (2026-12-05): the list's narrow layout, from the window or from its own measured columns (useNarrow).
-  const cls = cx('listing', cols && `listing--${cols}`, keepCols && 'listing--cols', narrow && 'listing--narrow', dense && 'list--dense',
+  const cls = cx('listing', cols && `listing--${cols}`, keepCols && 'listing--cols', keepCols && keepHead && 'listing--keep-head', narrow && 'listing--narrow', dense && 'list--dense',
     under && 'list--under', small && 'list--small', scroll && 'list--scroll', scroll === 'medium' && 'list--scroll-medium',
     apart && 'list--apart', labels && head && 'list--labels', stackWide && !keepCols && 'list--stack-wide', index && 'list--index',
     LIST_TONES.has(tone) && `list--${tone}`, tone === 'releases' && 'list--history list--releases',
