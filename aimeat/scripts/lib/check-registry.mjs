@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-25: check:import-cycles, no file of src/ in a run-time import cycle, and the dynamic imports that close one may only fall. check:deps reported 0 such cycles while 191 files were in one.
  *  - 2026-12-25: check:suite-hygiene also counts the tests that return before their assertion and the assertions that accept a success and a refusal alike; both stand at zero.
  *  - 2026-12-25: `reach` on check:field-reach and check:test-types: the files each one reads. A plain check:fast runs a slow check when the change holds such a file; field-reach was red in 46 of the 90 red CI runs before it, and nothing local ran it.
  *  - 2026-12-20: check:migration-expand, a Postgres migration from 0171 on only expands the schema, so the previous release's code keeps working while both versions serve; a contraction comes one release later in a file with a `-- contract:` line.
@@ -245,13 +246,16 @@ export const FAST_CHECKS = [
     { script: 'check:ext-entrypoints', label: 'Extension sandbox entry points use the shared context builder' },
     { script: 'check:shared-impl', label: 'MCP tools call what REST calls' },
     { script: 'check:surface-focus', label: 'The v2 surfaces are still projections' },
-    { script: 'check:deps', label: 'No new import cycle or layer inversion', slow: true },
+    { script: 'check:deps', label: 'No new layer inversion (run-time import cycles: check:import-cycles)', slow: true },
     // Codebase analysis 2026-11-03, D-g: an index over the classification family made 54 cycles in
     // October; check:deps sees such a cycle only after a module imports the index.
     { script: 'check:family-index', label: 'A family index exports no file that reaches a module importing the family back' },
     // Codebase analysis 2026-11-03, D-h: src/services/ grew 66 % in four weeks, half of it in the
     // top level. The flat-file count may only fall; new service code goes in a domain folder.
     { script: 'check:services-flat', label: 'No new flat file in src/services/, src/routes/ or src/config-*.ts: new code goes in a domain folder' },
+    // dependency-cruiser reports one path per import, and a path through an `import type` hid the
+    // run-time one: on 2026-12-25 check:deps reported 0 run-time cycles while 191 files were in one.
+    { script: 'check:import-cycles', label: 'No file in a run-time import cycle, and no new dynamic import that closes one' },
     { script: 'check:owner-agent-reads', label: "An owner's agent list is read through loadOwnerAgents, once per read scope; the direct calls only fall" },
     { script: 'check:sse-parity', label: 'An agent writes, and the open page hears about it' },
     { script: 'check:imports-tracked', label: 'Every relative import points at a tracked file' },

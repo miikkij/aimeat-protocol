@@ -23,6 +23,8 @@
  *   cd aimeat && pnpm deps:graph          # the same graph as an SVG, to look at
  *   cd aimeat && pnpm deps:baseline:shrink   # remove the baseline entries a fix made stale
  * @version-history
+ *   v1.3.2 — 2026-12-25 — The comments of no-circular and no-circular-type-only say what the two rules
+ *     miss, and that scripts/check-import-cycles.ts holds run-time cycles at 0. No rule changed.
  *   v1.3.1 — 2026-11-21 — no-circular's comment carries the fix for a new storage method file's
  *     cycle (`this: HasDb`), which docs/pitfalls.md §89 held until then.
  *   v1.3.0 — 2026-11-04 — routes-do-not-import-the-mcp-server, with no baseline entry: the 23 routes
@@ -58,17 +60,14 @@ module.exports = {
             name: 'no-circular',
             comment:
                 'A cycle means neither module can be understood, tested or moved without the other. '
-                + 'Nothing in this repo checked for one before 2026-09-04. This rule takes the cycles '
-                + 'whose every edge exists at run time: those are the ones that load in an order, so a '
-                + 'top-level call in one of their files can read a const of another before it is set. '
-                + 'A NEW storage provider method file that writes `import type { SqliteStorage } from '
-                + "'../index.js'` (or PostgresKyselyStorage) makes index.ts -> methods/x.ts -> index.ts; "
-                + 'the older method files do the same and sit in the baseline, a new one is refused. Do '
-                + 'not re-seed the baseline to admit it (that forgives every entry at once and is a '
-                + 'decision to ask about). These methods only touch this.db, so say so: '
-                + '`interface HasDb { db: Database.Database }` on SQLite, `interface HasDb { db: Kysely<DB> }` '
-                + 'on Postgres, and `this: HasDb` on each method. On Postgres `db` is a getter that returns '
-                + 'the open transaction, so the ambient transaction stays intact.',
+                + 'This rule reports a cycle whose every edge exists at run time: those are the ones that '
+                + 'load in an order, so a top-level call in one of their files can read a const of another '
+                + 'before it is set. IT DOES NOT FIND THEM ALL. dependency-cruiser reports ONE path per '
+                + 'edge, and when that path passes an `import type`, the edge goes to no-circular-type-only '
+                + 'also when a second path back is run-time all the way. On 2026-12-25 this rule reported 0 '
+                + 'cycles while 191 files were in one. The check that holds run-time cycles at 0 is '
+                + '`pnpm check:import-cycles` (scripts/check-import-cycles.ts): it removes the type-only '
+                + 'imports first and then looks for cycles. A green result here says nothing about cycles.',
             severity: 'error',
             from: { path: '^src' },
             to: { circular: true, viaOnly: { dependencyTypesNot: ['type-only'] } },
@@ -77,11 +76,19 @@ module.exports = {
             name: 'no-circular-type-only',
             comment:
                 'A cycle that closes through an `import type` compiles away and cannot fail at load '
-                + 'time, so it is a warning, not an error. Until 2026-11-04 both kinds shared one rule, '
-                + 'and 215 of its 238 entries were of this kind, which hid the 23 that matter. '
-                + 'dependency-cruiser reports ONE path per edge, so an edge that also sits on a run-time '
-                + 'cycle could be reported here; on 2026-11-04 none was (48 run-time cycle edges, all '
-                + 'reported by no-circular).',
+                + 'time, so it is a warning, not an error, and a new one passes the gate. Until 2026-11-04 '
+                + 'both kinds shared one rule, and 215 of its 238 entries were of this kind, which hid the '
+                + '23 that matter. dependency-cruiser reports ONE path per edge, so an edge that also sits '
+                + 'on a run-time cycle can be reported here and not by no-circular. On 2026-11-04 none was; '
+                + 'on 2026-12-25 191 files were in a run-time cycle and no-circular reported none of their '
+                + 'imports. So a warning of this rule is no proof that the cycle is type-only: '
+                + '`pnpm check:import-cycles` answers that. '
+                + 'A NEW storage provider method file that writes `import type { SqliteStorage } from '
+                + "'../index.js'` (or PostgresKyselyStorage) makes index.ts -> methods/x.ts -> index.ts, as "
+                + 'the older method files do. These methods only touch this.db, so say so instead: '
+                + '`interface HasDb { db: Database.Database }` on SQLite, `interface HasDb { db: Kysely<DB> }` '
+                + 'on Postgres, and `this: HasDb` on each method. On Postgres `db` is a getter that returns '
+                + 'the open transaction, so the ambient transaction stays intact.',
             severity: 'warn',
             from: { path: '^src' },
             to: { circular: true, via: { dependencyTypes: ['type-only'] } },
