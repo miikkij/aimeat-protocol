@@ -7,6 +7,7 @@
  *   control, an anonymous 401 is not a refusal of a second principal, a route is tied to the block
  *   that refuses it, and a tool name in a membership test is not a call.
  * @version-history
+ *   v1.0.5 — 2026-12-25 — The harness's expectHiddenFromOther counts as a route's refusal; a bare 404 does not.
  *   v1.0.4 — 2026-12-25 — A key that ends in `.delete` is no method, and a call beside a path lends it none.
  *   v1.0.3 — 2026-12-21 — The harness's expectRefusal(res, 401|403) counts as a block's refusal.
  *   v1.0.2 — 2026-12-15 — A path under /acp and /ucp is read as a route.
@@ -85,6 +86,12 @@ describe('route refusals', () => {
         expect(refusalIn("const r = await json('/v1/flags'); expectRefusal(r, 403, 'ACCESS_DENIED');")).toEqual({ s401: false, s403: true });
         expect(refusalIn("expectRefusal(r, 401);")).toEqual({ s401: true, s403: false });
         expect(refusalIn("expectRefusal(r, 404, 'NOT_FOUND'); expectRefusal(r, 409, 'NAME_TAKEN');")).toEqual({ s401: false, s403: false });
+    });
+    it('a route another account gets 404 from is refused by expectHiddenFromOther, and not by a bare 404', () => {
+        const call = "json(`/v1/flags/${id}`, { method: 'PUT' })";
+        const block = (line: string) => `await test('another account', async () => {\n    ${line}\n});`;
+        expect([...refusedRoutes([block(`expectHiddenFromOther(await ${call}, 'another account');`)], matchers)]).toEqual(['PUT /v1/flags/{id}']);
+        expect([...refusedRoutes([block(`const r = await ${call}; assert(r.status === 404, 'missing');`)], matchers)]).toEqual([]);
     });
     it('a negated status refuses nothing', () => {
         expect(refusalIn("assert(r.status !== 403, 'should pass');")).toEqual({ s401: false, s403: false });

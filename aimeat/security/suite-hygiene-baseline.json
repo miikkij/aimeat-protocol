@@ -8,7 +8,7 @@
   },
   "test/cortex-e2e.ts": {
    "eitherStatus": 2,
-   "lines": 839
+   "lines": 834
   },
   "test/e2e-access-page.ts": {
    "mcpOauth": 1

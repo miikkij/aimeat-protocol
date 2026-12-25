@@ -18,6 +18,8 @@
  *   attestation. The runner pins AIMEAT_FEDERATION_AUTH_POLICY=all_peers and private egress.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-namesake
  * @version-history
+ *   2026-12-25 — The refused delete of the namesake's private cortex answers 404 NOT_FOUND, as the
+ *     read of it does.
  *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the unapproved device agent is not on the namesake's list; after the refused
@@ -78,7 +80,7 @@ import { parse as parseYaml } from 'yaml';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
 import { homeSignIn } from './helpers/home-sign-in.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -736,8 +738,7 @@ spec:
         const detail = await json(`/v1/cortex/${enc}`, as(cortexToken));
         assert(detail.status === 404 && detail.body?.error?.code === 'NOT_FOUND', `the visitor opened it: ${detail.status} ${JSON.stringify(detail.body?.data ?? null).slice(0, 200)}`);
 
-        const gone = await json(`/v1/cortex/${enc}`, as(cortexToken, { method: 'DELETE' }));
-        assert(gone.status === 403 && gone.body?.error?.code === 'FORBIDDEN', `the visitor deleted it: ${gone.status}`);
+        expectHiddenFromOther(await json(`/v1/cortex/${enc}`, as(cortexToken, { method: 'DELETE' })), 'the visitor deletes it');
         const after = await json('/v1/cortex', as(alice.token));
         assert((after.body.data.extensions as any[]).some(e => e.name === cortexName),
             "the visitor's DELETE removed the namesake's cortex");

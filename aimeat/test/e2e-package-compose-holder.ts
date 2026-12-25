@@ -11,6 +11,7 @@
  *   - Phase 2: compose (what travels and what is named) and the ZIP export
  *   - Phase 3: another account's public cortex travels while active, and is named while inactive
  * @version-history
+ *   2026-12-25 — The composer's refused activation of a private cortex answers 404, as the read does.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: after the composer's refused activation the held cortex's lib is still not served.
  *   v1.1.0 — 2026-11-01 — Phase 3: another account's public, active cortex travels with a note naming
@@ -24,7 +25,7 @@
 import yauzl from 'yauzl';
 import { registerOwner } from './helpers/owner-login.js';
 import { sameJson } from './helpers/same-json.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 /** Every file entry of a ZIP, decompressed and joined as text. */
 function zipText(buffer: Buffer): Promise<string> {
@@ -124,8 +125,7 @@ await test('The holder installs two private cortexes, activates them once and le
         assert(r.status === 404, `the composer cannot read ${address} directly, got ${r.status}`);
         const lib = await fetch(`${BASE}/v1/cortex/${address}/libs/kit.js`);
         assert(lib.status === 404, `${address}'s lib is not served while inactive, got ${lib.status}`);
-        const act = await json(`/v1/cortex/${encodeURIComponent(address)}/activate`, { method: 'POST', headers: authed(composerToken), body: '{}' });
-        assert(act.status === 403, `the composer cannot activate ${address}, got ${act.status}`);
+        expectHiddenFromOther(await json(`/v1/cortex/${encodeURIComponent(address)}/activate`, { method: 'POST', headers: authed(composerToken), body: '{}' }), `the composer activates ${address}`);
         const after = await fetch(`${BASE}/v1/cortex/${address}/libs/kit.js`);
         assert(after.status === 404, `${address}'s lib is served after the refused activation, got ${after.status}`);
     }

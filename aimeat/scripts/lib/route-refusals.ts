@@ -23,6 +23,8 @@
  *   that answers an anonymous caller differently rather than refusing, has no refusal to test.
  * @structure authenticatedOperations · routeMatchers · testBlocks · preamble · refusalIn · namedRoutes · helperRoutes · refusedRoutes
  * @version-history
+ *   v1.0.7 -- 2026-12-25 -- A block's refusal is also the harness's `expectHiddenFromOther(res, what)`, as the
+ *     suite half reads it: a route that answers another account 404 had a refusal test the check could not see.
  *   v1.0.6 -- 2026-12-25 -- A method word is `'DELETE'` or `.delete(`: a key that ends in `.delete` is none, and the
  *     word of the call beside this one in a `Promise.all` is not this path's. A GET was read as that write.
  *   v1.0.6 -- 2026-12-25 -- What a suite writes above its first test (a table of calls, the helper that asserts their
@@ -245,7 +247,7 @@ export function refusedRoutes(sources: string[], matchers: Matcher[]): Set<Route
         const helpers = helperRoutes(source, matchers);
         for (const block of [preamble(source), ...testBlocks(source)]) {
             const r = refusalIn(block);
-            if (!r.s401 && !r.s403) continue;
+            if (!r.s401 && !r.s403 && !/\bexpectHiddenFromOther\s*\(/.test(block)) continue;
             for (const key of namedRoutes(block, matchers)) covered.add(key);
             for (const [name, routes] of helpers) {
                 // An identifier holds only `\w` and `$`, so escaping every regex metacharacter

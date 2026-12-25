@@ -11,8 +11,9 @@
  *     - a target changed after the request is not published by its approval (409 OUTDATED);
  *     - an agent holding publish:public, and the owner in person, make it public at once;
  *     - the MCP tool of the same door answers publish_request in its text, not as an error;
- *     - refusals: another owner changing A's organism (403) or A's cortex visibility (403).
+ *     - refusals: another owner changing A's organism (403) or A's private cortex's visibility (404).
  * @version-history
+ *   2026-12-25 — Another owner's visibility switch on a private cortex answers 404, as the read does.
  *   2026-12-15 — Rule 2b: what the MCP tools asked to publish, and a cortex after another owner's refused
  *     switch, read back as not public.
  *   2026-11-01 — A page whose end date has passed: an agent without publish:public removing or moving
@@ -27,7 +28,7 @@
 
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 const stamp = Date.now();
 const tag = stamp.toString(36);
@@ -303,8 +304,7 @@ await test('Cortex: the visibility switch keeps the level; a cortex redeployed s
     const d = await approve(pr.request_id);
     assert(d.status === 409 && d.body.error.code === 'OUTDATED', `approve: ${d.status} ${JSON.stringify(d.body.error)}`);
     assert((await otherReadsCortex(name)).status === 404, 'still private');
-    const other = await call(`/v1/cortex/${name}/visibility`, { token: B.token, method: 'POST', body: { visibility: 'public' } });
-    assert(other.status === 403, `another owner switches A's cortex: ${other.status}`);
+    expectHiddenFromOther(await call(`/v1/cortex/${name}/visibility`, { token: B.token, method: 'POST', body: { visibility: 'public' } }), "another owner switches A's cortex");
     assert((await otherReadsCortex(name)).status === 404, 'still private after the refused switch');
 });
 

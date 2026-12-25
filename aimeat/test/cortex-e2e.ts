@@ -2,6 +2,8 @@
 // Run: cd aimeat && pnpm exec tsx test/cortex-e2e.ts
 // Requires the AIMEAT server to be running on the configured port (default: 40251)
 // @version-history
+//   2026-12-25 — Another owner's export, activate, deactivate and delete of a private extension answer 404
+//     NOT_FOUND, as the read does.
 //   2026-12-25 — Rule 2b: each install and the re-install are read back.
 //   2026-12-15 — Rule 2b: the owner reads the stored status after each activate and deactivate, after the
 //     install with a warning and after the second owner's refused deactivate; the agent reads its recipe back.
@@ -15,7 +17,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
   new Uint8Array(createHash('sha512').update(m).digest());
@@ -698,7 +700,8 @@ await test('Activate non-existent returns 404', async () => {
 // ─── Cross-owner authorization (TARGET-020) ───
 // Owner sessions bypass requireScope, so the per-resource `installedBy` guards on
 // export/activate/deactivate/delete are the ONLY thing stopping a second owner from reading or
-// destroying the first owner's extension. Verify each returns 403 and the extension survives.
+// destroying the first owner's extension. The extension is private, so each answers 404, as the
+// read does, and the extension survives.
 console.log('\nCross-owner authorization');
 
 const otherOwnerName = `cortexother${Date.now()}`;
@@ -712,40 +715,32 @@ await test('Register second owner + token', async () => {
   assert(typeof otherToken === 'string', 'got second owner token');
 });
 
-await test('Second owner CANNOT export first owner\'s extension (403)', async () => {
-  const { status, body } = await json(`/v1/cortex/${RECIPE_ENC}/export`, {
+await test('Second owner CANNOT export first owner\'s private extension (404)', async () => {
+  expectHiddenFromOther(await json(`/v1/cortex/${RECIPE_ENC}/export`, {
     headers: { Authorization: `Bearer ${otherToken}` },
-  });
-  assert(status === 403, `status ${status}: ${JSON.stringify(body)}`);
-  assert(body.error?.code === 'FORBIDDEN', `code: ${body.error?.code}`);
+  }), 'another owner exports it');
 });
 
-await test('Second owner CANNOT deactivate first owner\'s extension (403)', async () => {
-  const { status, body } = await json(`/v1/cortex/${RECIPE_ENC}/deactivate`, {
+await test('Second owner CANNOT deactivate first owner\'s private extension (404)', async () => {
+  expectHiddenFromOther(await json(`/v1/cortex/${RECIPE_ENC}/deactivate`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${otherToken}` },
-  });
-  assert(status === 403, `status ${status}: ${JSON.stringify(body)}`);
-  assert(body.error?.code === 'FORBIDDEN', `code: ${body.error?.code}`);
+  }), 'another owner calls deactivate');
   assert(await storedStatus(RECIPE_ENC) === 'inactive', 'the record is as the re-install left it');
 });
 
-await test('Second owner CANNOT activate first owner\'s extension (403)', async () => {
-  const { status, body } = await json(`/v1/cortex/${RECIPE_ENC}/activate`, {
+await test('Second owner CANNOT activate first owner\'s private extension (404)', async () => {
+  expectHiddenFromOther(await json(`/v1/cortex/${RECIPE_ENC}/activate`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${otherToken}` },
-  });
-  assert(status === 403, `status ${status}: ${JSON.stringify(body)}`);
-  assert(body.error?.code === 'FORBIDDEN', `code: ${body.error?.code}`);
+  }), 'another owner calls activate');
 });
 
-await test('Second owner CANNOT delete first owner\'s extension (403); it survives', async () => {
-  const del = await json(`/v1/cortex/${RECIPE_ENC}`, {
+await test('Second owner CANNOT delete first owner\'s private extension (404); it survives', async () => {
+  expectHiddenFromOther(await json(`/v1/cortex/${RECIPE_ENC}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${otherToken}` },
-  });
-  assert(del.status === 403, `delete status ${del.status}: ${JSON.stringify(del.body)}`);
-  assert(del.body.error?.code === 'FORBIDDEN', `code: ${del.body.error?.code}`);
+  }), 'another owner deletes it');
   const get = await json(`/v1/cortex/${RECIPE_ENC}`, {
     headers: { Authorization: `Bearer ${ownerToken}` },
   });
