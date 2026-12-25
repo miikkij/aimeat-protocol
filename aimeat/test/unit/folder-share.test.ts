@@ -469,10 +469,12 @@ describe('nothing is left behind, and nobody is let in by an old address', () =>
     await w.share();
     const got = await project(file);
     await change(file, file.endsWith('csv') ? 'city,year,rent\nPori,2026,10\n' : Buffer.alloc(2048, 2));
-    const before = JSON.stringify((await w.deps.storage.listStorageFiles(`bob@${ONLINE}`)).map(f => [f.key, f.size, f.updatedAt]));
+    const stored = async () => Promise.all((await w.deps.storage.listStorageFiles(`bob@${ONLINE}`)).map(async f => [f.key, String((await w.deps.storage.getStorageFile(f.ownerGaii, f.key))?.data)]));
+    const before = await stored();
+    expect(before.some(([, bytes]) => bytes)).toBe(true);
     duringTheFile(async () => { await changeFolder(w.homeDeps, w.alice, FID, { license: 'CC-BY-NC-4.0' }); await w.sync(); });
     expect(await updateMaterial(w.deps, w.who('bob'), { receipt: got.receipt.id })).toMatchObject({ ok: false, code: 'CHANGED_MEANWHILE' });
-    expect(JSON.stringify((await w.deps.storage.listStorageFiles(`bob@${ONLINE}`)).map(f => [f.key, f.size, f.updatedAt]))).toBe(before);
+    expect(await stored()).toEqual(before);
   });
 
   it('a file saved at the wrong moment does not end the automatic fetching', async () => {

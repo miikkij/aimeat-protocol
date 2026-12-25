@@ -83,4 +83,5 @@ e2e-workflows-team  MCP-only or answer shape; first difference: a member's agent
 e2e-workspace-grant-invite  MCP-only or answer shape; first difference: 8. The MCP grant tool gives the same answer and sends the invitation: answer: {"grantee":"wgidmxo6ztdk","role":"viewer","granted":1,"total":
 e2e-workspace-read-bounded  MCP-only or answer shape; first difference: The usage report names the tool with the size of its largest answer, and none over the budget: no row for aimeat_workspace_read: ["POST /v1/
 e2e-home-account-third-server  starts four nodes of its own; the calls are signed by the home computer, not made by a CLI
+e2e-home-folders  starts two nodes of its own; its MCP calls go to them, not to the lane's node
 e2e-home-account  starts two nodes of its own and calls their MCP surfaces, not the lane's node; its CLI step runs the handler itself

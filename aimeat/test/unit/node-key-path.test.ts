@@ -14,6 +14,9 @@
  *
  * @usage cd aimeat && pnpm exec vitest run test/unit/node-key-path.test.ts
  * @version-history
+ *   v1.2.2 — 2026-12-25 — The children start together when each of them is ready, not at a time set
+ *     beforehand: on a loaded CI machine loading the module took longer than that time, a child ran
+ *     no round and the test was red. Which of three: the test was broken.
  *   v1.2.1 — 2026-10-31 — The reading child reads with the node's own reader (readKeyFileText), so
  *     the test measures what a starting node sees. Plain readFileSync got EPERM under load on
  *     Windows during a rename, which the node's reader now retries; the assertion is unchanged.
@@ -154,16 +157,20 @@ describe('who owns a key file', () => {
 });
 
 describe('several processes of one node on one key file', () => {
-    // One child process per role. They import the module first (a second or more), then wait for
-    // one shared start time, so the writes and the reads overlap for the whole window.
+    // One child process per role. They import the module first (seconds, on a loaded machine) and say
+    // so. When all have, they get one shared start time, so the writes and the reads overlap.
     //   write   stamps a claim over and over, alternating two claims so the file changes length
     //   read    parses the file over and over and counts the reads that were not whole JSON
     //   create  does what a starting node does with no key file, for 150 files in turn: writes its
     //           own key, or adopts the key in the file when another process was first
     const CHILD = `
+import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
-const [role, keyPath, startAt, ms, moduleUrl] = process.argv.slice(2);
+const [role, keyPath, ms, moduleUrl] = process.argv.slice(2);
 const { __testables } = await import(moduleUrl);
+process.stdout.write('READY\\n');
+const startAt = String((await once(process.stdin, 'data'))[0]);
+process.stdin.destroy();
 while (Date.now() < Number(startAt)) { /* wait for the shared start */ }
 const end = Number(startAt) + Number(ms);
 let runs = 0, bad = 0, firstError = '';
@@ -193,10 +200,16 @@ process.stdout.write('\\nRESULT ' + JSON.stringify({ role, runs, bad, firstError
 `;
 
     type ChildResult = { role: string; runs: number; bad: number; firstError: string; keys: string[] };
-    const runChild = (script: string, args: string[]) => new Promise<ChildResult>((done, fail) => {
-        const child = spawn(process.execPath, ['--import', 'tsx', script, ...args], { cwd: AIMEAT, stdio: ['ignore', 'pipe', 'pipe'] });
+    const runChild = (script: string, args: string[], ready: () => Promise<string>) => new Promise<ChildResult>((done, fail) => {
+        const child = spawn(process.execPath, ['--import', 'tsx', script, ...args], { cwd: AIMEAT, stdio: ['pipe', 'pipe', 'pipe'] });
         let out = '';
-        child.stdout.on('data', (c: Buffer) => { out += c.toString(); });
+        let started = false;
+        child.stdout.on('data', (c: Buffer) => {
+            out += c.toString();
+            if (started || !out.includes('READY\n')) return;
+            started = true;
+            void ready().then(startAt => { child.stdin.write(startAt); });
+        });
         child.stderr.on('data', (c: Buffer) => { out += c.toString(); });
         child.on('error', fail);
         child.on('close', () => {
@@ -206,6 +219,15 @@ process.stdout.write('\\nRESULT ' + JSON.stringify({ role, runs, bad, firstError
         });
     });
 
+    /** Run one child per list of arguments, all from one moment: when the last of them has said that it is ready. */
+    const runTogether = (script: string, children: string[][]): Promise<ChildResult[]> => {
+        let waiting = children.length;
+        let start: (at: string) => void = () => {};
+        const startAt = new Promise<string>((go) => { start = go; });
+        const ready = () => { if (--waiting === 0) start(String(Date.now() + 200)); return startAt; };
+        return Promise.all(children.map(args => runChild(script, args, ready)));
+    };
+
     it('never shows a reader a half-written file while the claim is stamped', async () => {
         const p = getLegacyNodeKeyPath();
         mkdirSync(join(home, '.aimeat'), { recursive: true });
@@ -213,9 +235,8 @@ process.stdout.write('\\nRESULT ' + JSON.stringify({ role, runs, bad, firstError
         const script = join(home, 'key-file-child.mjs');
         writeFileSync(script, CHILD);
         const moduleUrl = pathToFileURL(join(AIMEAT, 'src', 'auth', 'node-keys.ts')).href;
-        const startAt = String(Date.now() + 8000);
         const roles = ['write', 'write', 'read', 'read'];
-        const results = await Promise.all(roles.map(role => runChild(script, [role, p, startAt, '1500', moduleUrl])));
+        const results = await runTogether(script, roles.map(role => [role, p, '1500', moduleUrl]));
         for (const r of results) expect(r.runs).toBeGreaterThan(0);
         expect(results.filter(r => r.role === 'read').map(r => `${r.bad} ${r.firstError}`.trim())).toEqual(['0', '0']);
         const after = JSON.parse(readFileSync(p, 'utf-8'));
@@ -223,7 +244,7 @@ process.stdout.write('\\nRESULT ' + JSON.stringify({ role, runs, bad, firstError
         expect(after.privateKey).toBe('priv');
         // No temporary file is left beside the key file.
         expect(readdirSync(join(home, '.aimeat')).filter(f => f.endsWith('.tmp'))).toEqual([]);
-    }, 30_000);
+    }, 60_000);
 
     it('keeps the first key when a second process finds no file and writes its own', () => {
         const p = getNodeKeyPath(asConfig('aimeat-iso-001-a'));
@@ -244,13 +265,12 @@ process.stdout.write('\\nRESULT ' + JSON.stringify({ role, runs, bad, firstError
         const script = join(home, 'key-file-child.mjs');
         writeFileSync(script, CHILD);
         const moduleUrl = pathToFileURL(join(AIMEAT, 'src', 'auth', 'node-keys.ts')).href;
-        const startAt = String(Date.now() + 8000);
-        const results = await Promise.all([1, 2, 3, 4].map(() => runChild(script, ['create', base, startAt, '0', moduleUrl])));
+        const results = await runTogether(script, [1, 2, 3, 4].map(() => ['create', base, '0', moduleUrl]));
         for (let round = 0; round < 150; round++) {
             const onDisk = JSON.parse(readFileSync(`${base}.${round}.json`, 'utf-8'));
             expect(results.map(r => r.keys[round]), `round ${round}`).toEqual([onDisk.publicKey, onDisk.publicKey, onDisk.publicKey, onDisk.publicKey]);
             expect(onDisk.nodeId).toBe('aimeat-iso-001-a');
         }
         expect(readdirSync(dirname(base)).filter(f => f.endsWith('.tmp'))).toEqual([]);
-    }, 30_000);
+    }, 60_000);
 });

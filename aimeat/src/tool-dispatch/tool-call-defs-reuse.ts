@@ -36,8 +36,9 @@ export const reuseCliTools: ConnectCliToolDefinition[] = [
                 case 'untake': return client.delete(`/v1/reuse/uses/${encodeURIComponent(String(body.receipt))}`);
                 case 'update': {
                     const { receipt, auto, ...rest } = body;
-                    const at = `/v1/reuse/uses/${encodeURIComponent(String(receipt))}`;
-                    return auto === undefined ? client.post(`${at}/update`, rest) : client.patch(at, { auto });
+                    // Each path is written out where it is called: check:field-reach reads which route takes a field from it.
+                    if (auto !== undefined) return client.patch(`/v1/reuse/uses/${encodeURIComponent(String(receipt))}`, { auto });
+                    return client.post(`/v1/reuse/uses/${encodeURIComponent(String(receipt))}/update`, rest);
                 }
                 case 'take': return client.post('/v1/reuse/uses', body);
                 case 'import': return client.post('/v1/reuse/imports', body);
@@ -50,12 +51,13 @@ export const reuseCliTools: ConnectCliToolDefinition[] = [
                 case 'folders': {
                     const { folder, ...ask } = body;
                     const q = new URLSearchParams(Object.fromEntries(Object.entries(ask).map(([k, v]) => [k, String(v)])));
-                    return client.get(folder ? `/v1/home-folders/${encodeURIComponent(String(folder))}/files${q.size ? `?${q.toString()}` : ''}` : '/v1/home-folders');
+                    if (!folder) return client.get('/v1/home-folders');
+                    return client.get(`/v1/home-folders/${encodeURIComponent(String(folder))}/files${q.size ? `?${q.toString()}` : ''}`);
                 }
                 case 'folder': {
                     const { folder, stop, ...change } = body;
-                    const at = `/v1/home-folders/${encodeURIComponent(String(folder))}`;
-                    return stop ? client.delete(at) : client.patch(at, change);
+                    if (stop) return client.delete(`/v1/home-folders/${encodeURIComponent(String(folder))}`);
+                    return client.patch(`/v1/home-folders/${encodeURIComponent(String(folder))}`, change);
                 }
                 case 'share': return client.post('/v1/reuse/share', body);
                 default: return Object.keys(body).length ? client.post('/v1/reuse/rule/ask', { uses: [], ...body }) : client.get('/v1/reuse/rule');
