@@ -27506,6 +27506,7 @@
     "failed": "El mensaje no se envió. Inténtalo de nuevo en un momento."
   },
   "nav": {
+    "accountChanged": "En este navegador inició sesión {person}, así que la página se abrió de nuevo con esa cuenta. Es posible que lo último que hiciste no se haya guardado ni enviado.",
     "support": "Soporte",
     "devView": "Para desarrolladores",
     "signIn": "Iniciar sesión",
@@ -32754,6 +32755,7 @@
         "turnOn": "Activar",
         "notOnYet": "El inicio de sesión en dos pasos se activa solo cuando escribes un código aquí.",
         "armed": "El inicio de sesión en dos pasos está activado.",
+        "codeLabel": "Código de la aplicación de autenticación",
         "errCodeSix": "El código tiene seis dígitos.",
         "codesLeft": "Te quedan {n} códigos de respaldo.",
         "noCodesLeft": "No te quedan códigos de respaldo. Pide unos nuevos ahora: si pierdes el celular sin tenerlos, pierdes el acceso a la cuenta.",

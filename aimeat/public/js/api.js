@@ -17,7 +17,9 @@
  *   v1.12.0 -- 2026-12-25 -- A request goes out, and out again after a 401, only as the person it was made
  *     for: when another person has signed in meanwhile it throws ACCOUNT_CHANGED or keeps the 401.
  *     hasDotSegment reads a path without its tabs, line breaks and a space at its end, as the browser
- *     does (security review portion 55).
+ *     does. A 401 that refuses the code or password sent (PROOF_401_CODES) is not sent again: the
+ *     server counted one press twice toward the lock. stopRequests() ends the calls of a page that is
+ *     about to be read again as another person (security review portion 55).
  *   v1.10.1 -- 2026-12-22 -- A saved AI key that is held is said in its own shared words (refusalWordCode).
  *   v1.11.0 -- 2026-12-22 -- A write refused for a full quota throws with the page's own words and figures
  *     (quotaFullText in refusal-words.js, from error.details.quota).
@@ -91,6 +93,24 @@ async function isSettingRefusal(resp) {
 }
 
 /**
+ * 401 codes that refuse the code or the password in the body, not the session. The server counts each
+ * one toward the account's lock, so such a call is never sent again: until 2026-12-25 one press with a
+ * wrong two-step code was sent, and counted, twice.
+ */
+const PROOF_401_CODES = new Set(['INVALID_TOTP', 'TOTP_REPLAY', 'TOTP_REQUIRED', 'WRONG_PASSWORD']);
+
+/** True when a 401 response refuses the code or password sent. Reads a clone of the body. */
+async function isProofRefusal(resp) {
+  try {
+    const json = await resp.clone().json();
+    return PROOF_401_CODES.has(json?.error?.code);
+  } catch (err) {
+    swallowed('api.isProofRefusal', err);
+    return false;
+  }
+}
+
+/**
  * True when the path part of `path` (before `?` or `#`) holds a `.` or `..` segment, in any spelling
  * the browser's URL parser removes (`.`, `%2e`, `..`, `.%2e`, `%2e%2e`; a backslash separates too).
  * The browser resolves them before it sends the request, so the request goes to another path than
@@ -112,7 +132,18 @@ export function hasDotSegment(path) {
   });
 }
 
+let stopped = false;
+/**
+ * The page is about to be read again as another person (spa.html): every later call throws
+ * ACCOUNT_CHANGED. Without it a page that goes on after a refused read sends its next call, a write
+ * too, with the new person's token.
+ */
+export function stopRequests() { stopped = true; }
+
 export async function api(path, opts = {}) {
+  if (stopped) {
+    throw Object.assign(new Error('Another person is signed in now, so this request was not sent.'), { code: 'ACCOUNT_CHANGED' });
+  }
   // A page builds its path from values a link or a person chose: one with a dot segment is refused,
   // never sent, so the request always goes to the route the page named.
   if (hasDotSegment(path)) {
@@ -182,7 +213,7 @@ export async function api(path, opts = {}) {
       let resp = await fetch(path, { ...opts, method, headers, signal: controller.signal });
 
       // On 401, try refreshing token once and retry, as the same person only
-      if (resp.status === 401 && !refreshed) {
+      if (resp.status === 401 && !refreshed && !(await isProofRefusal(resp))) {
         const live = getSession();
         if (live?.refresh && (!sentAs || personOf(live) === sentAs)) {
           refreshed = true;

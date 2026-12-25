@@ -47,6 +47,7 @@ export interface WaitingDeps { storage: Storage; config: AimeatConfig }
 
 /** Why a waiting post is not sent now. `ended`: it never can be, so its wait is over. */
 export interface PostStop { code: string; reason: string; ended?: true }
+export const MAKER_GONE: Readonly<PostStop> = { code: 'MAKER_GONE', reason: 'The one who made this post is no longer on this server.', ended: true };
 
 export interface LoadedPost {
   attempt: PublishAttempt;
@@ -73,7 +74,7 @@ async function makerStop(
   const { storage, config } = deps;
   const { publisher } = attempt;
   const kind = askerKind(publisher);
-  const gone: PostStop = { code: 'MAKER_GONE', reason: 'The one who made this post is no longer on this server.', ended: true };
+  const gone = MAKER_GONE;
   // Another node's person has no account here to look up; a post of theirs on their own account stays theirs.
   const there = await localIdentityExists(storage, config, kind === 'person' ? publisher : ownerGhiiOf(publisher));
   if (there === false || (there === null && delegation)) return gone;

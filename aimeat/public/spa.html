@@ -1293,7 +1293,8 @@
     import { Mark } from '/components/Mark.js';
     import { useWaiting } from '/views/home/waiting-data.js';
     import { isRunnableActionEndpoint, thisBrowserSubscription } from '/js/services/notifications.js';
-    import { apiGet } from '/js/api.js';
+    import { apiGet, stopRequests } from '/js/api.js';
+    import { useToast } from '/components/Toast.js';
     import { pageOwnsTitle } from '/js/page-identity.js';
     import { OpenItemsButton } from '/components/OpenItemsButton.js';
     import { PageTour } from '/components/PageTour.js';
@@ -1620,6 +1621,9 @@
     }
 
     // ── App Component ──
+    /** Set when the page is read again as another person, so the page that opens can say why. */
+    const ACCOUNT_CHANGED_KEY = 'aimeat.account-changed';
+
     function App() {
       const [View, setView] = useState(null);
       const [viewError, setViewError] = useState(null);
@@ -1779,6 +1783,18 @@
         if (signedInOnly()) navigate(location.pathname + location.search, true);
       }, [signedIn, navigate]);
 
+      // The page was read again because another person had signed in in this browser: say so once.
+      const { showToast, ToastContainer } = useToast();
+      useEffect(() => {
+        if (!View) return;
+        try {
+          if (!sessionStorage.getItem(ACCOUNT_CHANGED_KEY)) return;
+          sessionStorage.removeItem(ACCOUNT_CHANGED_KEY);
+        } catch (e) { console.warn('[spa] account changed flag:', e.message); return; }
+        const now = getSession();
+        if (now) showToast(t('nav.accountChanged').replace('{person}', now.ghii || now.owner || ''), 'warning');
+      }, [View, showToast]);
+
       // Retry after a module that did not arrive is a page load: this page's module map keeps the
       // failure, so navigating again would fail the same way (loadView above).
       const retryView = useCallback(() => {
@@ -1822,6 +1838,7 @@
           }
           ${View && !viewError && html`<${SiteFooter} navigate=${navigate} />`}
         </main>
+        <${ToastContainer} />
       `;
     }
 
@@ -2443,7 +2460,13 @@
         let changed = false;
         window.AIMEAT.auth.on('logout', (why) => { changed = why?.reason === 'account_changed'; });
         window.AIMEAT.auth.on('login', (_session, how) => {
-          if (changed && how?.restored) location.reload();
+          if (changed && how?.restored) {
+            // What the first person's page still asks for is not sent in the new person's name, and
+            // the page that opens says why it changed (App).
+            stopRequests();
+            try { sessionStorage.setItem(ACCOUNT_CHANGED_KEY, '1'); } catch (e) { console.warn('[spa] account changed flag:', e.message); }
+            location.reload();
+          }
           changed = false;
           // Notifications another person turned on in this browser do not go on under this sign-in.
           thisBrowserSubscription({ register: false });

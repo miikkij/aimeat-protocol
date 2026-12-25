@@ -56,4 +56,16 @@ describe('whose request it is', () => {
         await expect(api('/v1/memory', { method: 'POST', body: '{}' })).resolves.toMatchObject({ ok: true });
         expect(bearers(send)[1]).toBe('Bearer fresh');
     });
+
+    it('is not sent at all once the page is about to be read again as another person', async () => {
+        vi.resetModules();
+        // @ts-expect-error a browser module the node serves as it is, with no declaration file
+        const page = await import('../../public/js/api.js');
+        held.session = person('carol');
+        const send = vi.fn().mockImplementation(async () => reply(200));
+        vi.stubGlobal('fetch', send);
+        page.stopRequests();
+        await expect(page.api('/v1/messages', { method: 'POST', body: '{}' })).rejects.toMatchObject({ code: 'ACCOUNT_CHANGED' });
+        expect(send).not.toHaveBeenCalled();
+    });
 });

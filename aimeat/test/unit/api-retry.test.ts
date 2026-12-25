@@ -2,6 +2,7 @@
  * @file test/unit/api-retry.test.ts
  * @description Executes the SPA client against ambiguous failures: a write must not run twice.
  * @version-history
+ *   v1.2.0 -- 2026-12-25 -- A 401 that refuses the code or password sent is not sent again.
  *   v1.1.0 -- 2026-12-12 -- A 503 that names a node setting (FEATURE_DISABLED) is not retried.
  *   v1.0.0 -- 2026-09-16 -- Regression tests for the shared retry policy.
  */
@@ -79,6 +80,16 @@ describe('ambiguous writes', () => {
         expect(await outcome({ method: 'POST' })).toMatchObject({ status: 401 });
         expect(send).toHaveBeenCalledTimes(1);
     });
+});
+
+it.each(['INVALID_TOTP', 'TOTP_REPLAY', 'TOTP_REQUIRED', 'WRONG_PASSWORD'])('a 401 that refuses the code or password sent (%s) is not sent again', async (code) => {
+    // The server counts each wrong code toward the account's lock: a second send counted one press twice.
+    const send = vi.fn().mockImplementation(async () => new Response(JSON.stringify({ ok: false, error: { code, message: 'Wrong' } }),
+        { status: 401, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', send);
+    expect(await outcome({ method: 'POST' })).toMatchObject({ code, status: 401 });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(session.refresh).not.toHaveBeenCalled();
 });
 
 it('a read refused with a 503 that names a setting is not retried; another 503 code still is', async () => {

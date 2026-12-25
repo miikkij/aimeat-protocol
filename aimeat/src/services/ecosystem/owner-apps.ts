@@ -15,6 +15,8 @@
  *   const apps = await listOwnerEcosystemApps(storage, owner);
  *   const out = await revokeOwnerEcosystemApp({ storage, config, scheduler }, owner, 'zendesk');
  * @version-history
+ *   2026-12-25 — The removal closes the app's posts that wait on a connected account (security review portion
+ *     55, change-prover).
  *   2026-12-25 — The providers of the accounts the app connected are told after the removal and within a time
  *     limit, and `provider_access_left` names those that did not end the access (connections/end-at-provider.ts;
  *     security review, decisions of portions 53 and 54).
@@ -37,6 +39,7 @@ import { endEcosystemAppCredentials } from '../agent/credential-cut.js';
 import { forgetRemovedDelegations } from '../connections/delegation-binding.js';
 import { accountsToEnd, endAtProviders, noticeAccessLeft, type AccessLeft } from '../connections/end-at-provider.js';
 import { announceConnectionChange } from '../connections/live.js';
+import { endWaitsOfMaker } from '../connections/waiting-send.js';
 import { emitEcosystemBindingRevoked, removeSubscriptions } from './events.js';
 import { outboxPrefix, pendingPrefix } from './automation-advisories.js';
 import { approvableDataAreas } from './access.js';
@@ -120,6 +123,8 @@ const REMOVAL_TAKES: ReadonlyArray<{ what: string; bestEffort?: true; take(r: Re
     // Every session, because each approval makes another, and before the record: a token made between
     // the two would outlive an app that is no longer on the owner's list.
     { what: 'its credentials', take: async r => { await endEcosystemAppCredentials(r.storage, r.owner, r.record.geai, { tunnel: 'deleted' }); } },
+    // While its connections are stored: the owner of the account a post waits on is told by them.
+    { what: 'its posts that wait', take: r => endWaitsOfMaker(r, r.record.geai) },
     { what: 'connections', take: endConnections },
     {
         what: 'provider_clients',

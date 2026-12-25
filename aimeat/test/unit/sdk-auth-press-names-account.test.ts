@@ -174,6 +174,20 @@ describe('an emailed sign-in link', () => {
         expect($('aimeat-lc-go').disabled).toBe(false);
     });
 
+    it('a link the node refuses gives the reason at once, not a press', async () => {
+        for (const code of ['INVALID_TOKEN', 'EXPIRED']) {
+            els = new Map();
+            draw(linkLib.linkConfirmViewHtml({}));
+            const refused = vi.fn();
+            const step = linkLib.wireLinkConfirmStep({ i: {}, showView() {}, refused, current: () => null, whose: async () => { throw refusal(code); } });
+            step.open({ token: TOKEN });
+            await settle();
+            expect(refused).toHaveBeenCalledWith(code);
+            expect($('aimeat-lc-go').disabled).toBe(true);
+            expect(linkLib.heldLoginLink(), 'no other sign-in button opens the refused link again').toBe(null);
+        }
+    });
+
     it('a slow answer for an earlier link does not name the account of the one on screen', async () => {
         draw(linkLib.linkConfirmViewHtml({}));
         let first: (v: string) => void = () => {};

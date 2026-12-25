@@ -24,7 +24,8 @@
  * @usage import { heldLoginLink, linkConfirmViewHtml, wireLinkConfirmStep } from './modal-link-confirm.js';
  * @version-history
  *   v1.2.0 — 2026-12-25 — The step names the account the link signs in to, asked from the node, and says
- *     when this browser is signed in as somebody else (security review portion 55).
+ *     when this browser is signed in as somebody else. A link the node refuses gives the reason and the
+ *     form for a new link at once, not a press that is refused (security review portion 55).
  *   v1.1.0 — 2026-12-13 — The page holds the checked link until it is posted, for 15 minutes at most
  *     (heldLoginLink), and the dialog opened by any other sign-in button returns to its press.
  *   v1.0.0 — 2026-12-01 — Initial.
@@ -35,6 +36,8 @@ import { signedInAsOther } from './modal-federated-return.js';
 
 /** How long a checked link stays held on the page: the life of an emailed link. */
 var HOLD_MS = 15 * 60 * 1000;
+/** The node's codes that refuse the link itself, so its press would only be refused too. */
+var REFUSED_LINK = ['INVALID_TOKEN', 'EXPIRED', 'ACCOUNT_DISABLED'];
 /** @type {{ link: { token: string, back?: string }, at: number } | null} */ var pending = null;
 
 /**
@@ -84,7 +87,7 @@ async function askAccount(/** @type {string} */ token) {
   try {
     var resp = await fetch(NODE_URL + '/v1/ghii/magic-link/open?token=' + encodeURIComponent(token), { headers: { Accept: 'application/json' } });
     var body = await resp.json();
-    if (!body.ok) throw new Error(body.error?.code || 'the node refused the link');
+    if (!body.ok) throw Object.assign(new Error(body.error?.code || 'the node refused the link'), { code: body.error?.code });
     return String(body.data.account);
   } catch (e) {
     asked = null; // the next opening asks again
@@ -98,6 +101,7 @@ async function askAccount(/** @type {string} */ token) {
  * @param {(view: string) => void} ctx.showView Shows one view of the modal.
  * @param {(token: string) => Promise<string>} [ctx.whose] The account a link signs in to (accountOfLink).
  * @param {() => string | null} [ctx.current] The full name of who is signed in in this browser, or null.
+ * @param {(code: string) => void} [ctx.refused] Called with the node's code when it refused the link itself.
  * @returns {{ open: (link: { token: string, back?: string }) => void, keep: () => any, resume: (state: any) => void, waiting: () => boolean }}
  */
 export function wireLinkConfirmStep(ctx) {
@@ -126,6 +130,15 @@ export function wireLinkConfirmStep(ctx) {
       answered(link, (i.linkConfirmAs || 'This link signs you in as {person}. If this is not your account, close this window.').split('{person}').join(account),
         signedInAsOther(i, ctx.current ? ctx.current() : null, account));
     }, function (e) {
+      // The node refused the link itself: there is nothing to press, and the dialog says why.
+      if (ctx.refused && e && REFUSED_LINK.indexOf(e.code) >= 0) {
+        if (held !== link || document.getElementById('aimeat-lc-go') !== goBtn) return;
+        held = null;
+        pending = null;
+        asking = false;
+        ctx.refused(e.code);
+        return;
+      }
       console.warn('[aimeat-auth] The node did not say which account the sign-in link is for:', e && e.message);
       answered(link, i.linkConfirmUnknown || 'We could not check which account this link is for. Continue only if you asked for it yourself.', '');
     });

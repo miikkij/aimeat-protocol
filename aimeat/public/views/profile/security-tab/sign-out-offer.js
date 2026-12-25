@@ -46,7 +46,7 @@ export function SignOutOffer({ showToast, onDismiss }) {
   return html`
     <${Space} below="large">
       <${Note} kind="aside" size="small">
-        ${t('profile.security.signOutOffer.body')}
+        <${Space} below="small">${t('profile.security.signOutOffer.body')}<//>
         <${Actions}>
           <${Action} small disabled=${busy} onClick=${askSignOut}>${t('profile.security.signOutOffer.act')}<//>
           <${Action} small soft disabled=${busy} onClick=${onDismiss}>${t('profile.security.signOutOffer.later')}<//>

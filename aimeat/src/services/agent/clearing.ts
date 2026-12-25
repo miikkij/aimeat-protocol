@@ -20,6 +20,7 @@
  *   clearStep(scope, left, what, run, note) · deleteFrom(storage, ownerGaii, key, before)
  * @usage await clearStep(scope, left, 'goals', () => forgetAgentInGoals(deps, ownerGhii, agent), { agent: gaii });
  * @version-history
+ *   2026-12-25 — The step 'waiting posts' (security review portion 55, change-prover).
  *   2026-12-23 — The step 'decision runs' (security review portion 42, F-b9de6a9a78).
  *   2026-12-23 — The step 'content facts' (security review portion 41, F-f7fd1ba68d).
  *   2026-12-23 — The step 'message marks' (security review portion 41).
@@ -78,6 +79,7 @@ export const REMOVAL_STEPS = {
   'group conversations': 'grants',
   'automation recipes': 'grants',
   proposals: 'grants',
+  'waiting posts': 'grants',       // a post it made would go out as one of the next agent of the name
   'mcp grants': 'grants',          // a limit set for the removed agent, and the servers it was given
 } as const satisfies Record<string, 'grants' | 'nothing'>;
 

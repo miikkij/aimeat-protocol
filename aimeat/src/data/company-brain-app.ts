@@ -609,7 +609,7 @@ ${BRAIN_WORDS}    var session = null, company = null, companies = [], CTX = null
               // reading the list. Rather than guess, point at the place that knows.
               if (s.kind === 'connection') {
                 return '<div class="text-xs mt-0.5 opacity-60">' + h('connected') + ' ' +
-                  '<a class="link" target="_top" href="/v1/profile?tab=connections">' + h('connectedLink') + '</a>.</div>';
+                  '<a class="link" target="_top" href="/v1/profile?tab=access">' + h('connectedLink') + '</a>.</div>';
               }
               return '<div class="text-xs mt-0.5 opacity-60">' + h('byHand') + '</div>';
             })() + '</div>' +

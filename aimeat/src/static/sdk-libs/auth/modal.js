@@ -16,7 +16,7 @@
  * @version-history
  *   v1.40.0 — 2026-12-25 — opts.federatedReturn opens the press of a sign-in from the person's home node
  *     that this browser did not start (modal-federated-return.js), and the emailed link's press is told
- *     who is signed in now (security review portion 55).
+ *     who is signed in now; a refused link opens the form for a new one (security review portion 55).
  *   v1.39.0 — 2026-12-22 — opts.notice: a sentence that stays on every step of the dialog. The window an app
  *     signs in with says there that the code that asks is not the app's published version.
  *   v1.38.0 — 2026-12-22 — A screen reader reads the dialog's errors and progress lines (modal-speech.js),
@@ -630,7 +630,9 @@ export function showLoginModal(opts, renderBtn, onClosed) {
     // A sign-in from the person's home node that this browser did not start (modal-federated-return.js).
     var fedReturn = wireFederatedReturnStep({ i: i, showView: showView, current: current, post: opts.postFederated, done: opts.onFederated, onCancel: function () { modal.remove(); renderBtn(); } });
     if (opts.federatedReturn) { var returned = opts.federatedReturn; opts.federatedReturn = null; fedReturn.open(returned); }
-    var linkConfirm = wireLinkConfirmStep({ i: i, showView: showView, current: current });
+    // A link the node refused: the form for a new one, or the sign-in form on a node with no mail, and why.
+    var linkRefused = function (/** @type {string} */ code) { opts.authError = code; showView('login'); linkStep.open(); showAuthErrorIn(i, code); };
+    var linkConfirm = wireLinkConfirmStep({ i: i, showView: showView, current: current, refused: linkRefused });
     if (opts.loginLink) { var checkedLink = opts.loginLink; opts.loginLink = null; linkConfirm.open(checkedLink); }
     // Another node asks this one to vouch for the person (modal-federated.js): the question at once
     // when they are signed in here, otherwise after the sign-in (finishLogin).

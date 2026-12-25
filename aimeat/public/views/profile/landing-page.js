@@ -207,8 +207,9 @@ const railMark = (key, label, panel, count = null) => html`
 /* ───── Tier heuristic ───── */
 
 const TIER_LEVELS = { 'new': 0, 'active': 1, 'experienced': 2 };
-/** Old tab ids that still arrive in links and in a remembered session ('generator' became 'ai'). */
-const TAB_ALIASES = { generator: 'ai' };
+/** Old tab ids that still arrive in links and in a remembered session ('generator' became 'ai'), with
+ *  the ids that notices sent before 2026-12-25 carry. The same list is in ../profile.js. */
+const TAB_ALIASES = { generator: 'ai', inbox: 'messages', connections: 'access', 'data-wallet': 'dataWallet', datawallet: 'dataWallet' };
 const canonicalTab = (id) => (id && TAB_ALIASES[id]) || id;
 
 /**

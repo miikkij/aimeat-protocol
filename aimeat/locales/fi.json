@@ -27506,6 +27506,7 @@
     "failed": "Viestiä ei lähetetty. Yritä hetken päästä uudelleen."
   },
   "nav": {
+    "accountChanged": "Tähän selaimeen on nyt kirjautunut {person}, joten sivu avattiin uudelleen hänen tilillään. Viimeisin toimintosi ei ehkä tallentunut tai lähtenyt.",
     "support": "Tuki",
     "devView": "Kehittäjille",
     "signIn": "Kirjaudu",
@@ -32754,6 +32755,7 @@
         "turnOn": "Ota käyttöön",
         "notOnYet": "Kaksivaiheinen kirjautuminen kytkeytyy päälle vasta, kun kirjoitat koodin tähän.",
         "armed": "Kaksivaiheinen kirjautuminen on käytössä.",
+        "codeLabel": "Todennussovelluksen koodi",
         "errCodeSix": "Koodissa on kuusi numeroa.",
         "codesLeft": "Varakoodeja jäljellä {n}.",
         "noCodesLeft": "Varakoodeja ei ole enää jäljellä. Luo uudet nyt: jos puhelimesi katoaa ilman varakoodeja, menetät pääsyn tilillesi.",

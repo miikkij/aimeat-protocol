@@ -10,6 +10,7 @@
  *   updateStats, navigate, renderTab) rendering LandingPage + a toast pill.
  * @usage Lazy-loaded route component for /v1/profile.
  * @version-history
+ *   2026-12-25 — TAB_ALIASES: the page ids that notices already sent carry open the page they meant.
  *   2026-12-25 — The page after an account's deletion names the services that still list this server's access
  *     (security review, decisions of portions 53 and 54).
  *   2026-12-24 — A person who deleted their account sees that it is gone (AccountDeleted, views/profile/door.js)
@@ -125,8 +126,9 @@ const loadAiTab = () => Promise.all([
         <${ComplianceCard} />`} />`;
   });
 
-/** Old tab ids that still arrive in links and in a remembered session. */
-const TAB_ALIASES = { generator: 'ai' };
+/** Old tab ids that still arrive in links, in notices already sent and in a remembered session. The
+ *  same list is in profile/landing-page.js. */
+const TAB_ALIASES = { generator: 'ai', inbox: 'messages', connections: 'access', 'data-wallet': 'dataWallet', datawallet: 'dataWallet' };
 const canonicalTab = (id) => TAB_ALIASES[id] || id;
 
 // Each tab has a minTier: 'new' | 'active' | 'experienced'

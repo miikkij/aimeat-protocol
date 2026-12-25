@@ -155,7 +155,7 @@ export function TwoFactorSection({ twoFactor, managed, showToast, onChanged, inR
     <${Space} above="section"><${SubHeading} level=${3}>${t('profile.security.twoFactor.title')}<//><//>`;
   // A six-digit code from the app: the code face, short, the phone's number pad.
   const appCode = (value, setValue, onEnter) => html`<${TextField} code size="short" inputMode="numeric" maxLength=${6}
-    autoComplete="one-time-code" placeholder="123456"
+    autoComplete="one-time-code" placeholder="123456" ariaLabel=${t('profile.security.twoFactor.codeLabel')}
     value=${value} onInput=${(v) => setValue(onlyDigits(v))} onEnter=${onEnter} />`;
   const working = t('profile.security.twoFactor.working');
 

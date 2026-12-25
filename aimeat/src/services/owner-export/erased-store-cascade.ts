@@ -24,6 +24,8 @@
  * @structure cascadeSections(deps, who, reader, boards) · historyPages · handPages · valuePages · auditPages
  * @usage for await (const [key, value] of cascadeSections(deps, who, reader, boards)) yield [key, value];
  * @version-history
+ *   2026-12-25 — publish_history and connection_delegations have what the person's outside apps made and
+ *     connected (security review portion 55, change-prover).
  *   2026-12-25 — publish_history has the person's posts that wait on another person's account (security
  *     review, decisions of portions 53 and 54).
  *   2026-12-25 — historyPages is exported and takes `skip`, for what the person's outside apps stored
@@ -131,7 +133,7 @@ async function allPages<T>(read: (page: { limit: number; offset: number }) => Pr
   }
 }
 
-/** The publish history and delegations of the person's own outside accounts, and their posts that wait on another's. */
+/** The publish history and delegations of the accounts these identities of the person connected, and their posts that wait on another person's. */
 async function connectionHistory(storage: Storage, principals: string[]) {
   const ids: string[] = [];
   for (const principal of principals) for (const c of await storage.listConnections({ principal })) ids.push(c.id);
@@ -214,10 +216,11 @@ export async function* cascadeSections(
   yield ['classification_audit', new ExportList(() => auditPages(storage, identities))];
 
   // Their outside accounts' publish history, their ecosystem apps, cortexes and OAuth consents.
-  const history = await connectionHistory(storage, identities);
+  const apps = await storage.getEcosystemAppsByOwner(who.name);
+  const history = await connectionHistory(storage, [...identities, ...apps.map(a => a.geai)]);
   yield ['publish_history', history.attempts];
   yield ['connection_delegations', history.delegations];
-  yield ['ecosystem_apps', await storage.getEcosystemAppsByOwner(who.name)];
+  yield ['ecosystem_apps', apps];
   yield ['ecosystem_recipes', await storage.listAutomationRecipesByOwner(who.name)];
   yield ['ecosystem_subscriptions', await listSubscriptions(storage, deps.config.nodeId, who.ghii)];
   const cortexes = [];

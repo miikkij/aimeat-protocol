@@ -19,9 +19,12 @@
  *   THE ROUND (services/core-jobs.ts, every ten minutes) sends a queued post when there is room again,
  *   oldest first; it puts one back to the owner when the owner has to read it (first); and it closes a
  *   post whose account, permission or maker is gone.
- * @structure answerWaitingPost(deps, caller, id, answer) · answerFields(out) · sendDuePosts(deps)
+ * @structure answerWaitingPost(deps, caller, id, answer) · answerFields(out) · sendDuePosts(deps) ·
+ *   endWaitsOfMaker(deps, publisher, before)
  * @usage const out = await answerWaitingPost({ storage, config }, caller, id, { decision: 'approve', fingerprint });
  * @version-history
+ *   2026-12-25 — endWaitsOfMaker, for the removal of an agent and of an outside app (security review
+ *     portion 55, change-prover).
  *   v1.0.0 — 2026-12-25 — Initial (security review, decisions of portions 53 and 54).
  */
 import type { ConnectionRecord, PublishAttempt, WaitingPost } from '../../models/connection-schemas.js';
@@ -37,7 +40,7 @@ import { claimWaitingAttempt } from './publish-gate.js';
 import { dailyLimitOf, finishPublish, type FinishedPublish } from './publish-run.js';
 import { closePostQuestion, tellMaker, tellPostWaits, WAITING_POSTS_LINK, type PostEnd } from './waiting-notices.js';
 import {
-  answersFor, endedStop, isWaiting, loadWaitingPost, NO_SUCH_POST, postOnOwnAccount, viewOf, wordsOf,
+  answersFor, endedStop, isWaiting, loadWaitingPost, MAKER_GONE, NO_SUCH_POST, postOnOwnAccount, viewOf, wordsOf,
   type LoadedPost, type PostStop, type Refusal, type WaitingDeps,
 } from './waiting-posts.js';
 
@@ -105,6 +108,17 @@ async function endWait(deps: WaitingDeps, attempt: PublishAttempt, connection: C
   }
   announce(attempt, connection);
   return true;
+}
+
+/**
+ * Close every waiting post of a removed agent or outside app. Its identity is built from its name, so a post
+ * left waiting would go out as the next one of that name. A post made after `before` is that next one's.
+ */
+export async function endWaitsOfMaker(deps: WaitingDeps, publisher: string, before?: string): Promise<void> {
+  for (const attempt of await deps.storage.listPublishAttempts({ publisher, status: ['held', 'queued'] })) {
+    if (before !== undefined && attempt.createdAt > before) continue;
+    await endWait(deps, attempt, (await deps.storage.getConnection(attempt.connectionId)) ?? null, MAKER_GONE);
+  }
 }
 
 /** Send or refuse one waiting post, as the person or an agent of theirs answers. */

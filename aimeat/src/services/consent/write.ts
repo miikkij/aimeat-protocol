@@ -30,6 +30,7 @@
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-25 — The notices of a grant and a withdrawal open the Data Wallet; the link named no page.
  *   2026-12-23 — `deps.after`: a grant made inside a storage transaction leaves its audit row, event and
  *     refresh for after the commit (security review portion 48).
  *   2026-12-14 — A consent to everyone (recipient `*`) is held to the label cap of each record, file and
@@ -533,7 +534,7 @@ export async function consentGranted(
         kind: 'consent_granted',
         actorGaii,
         subject: consent.id,
-        link: '/v1/profile?tab=datawallet',
+        link: '/v1/profile?tab=dataWallet',
         data: { who: consent.recipient, what: consent.dataPattern },
     }, deps.config);
 }
@@ -600,7 +601,7 @@ export async function revokeConsent(
         kind: 'consent_revoked',
         actorGaii: caller.ownerGaii,
         subject: consent.id,
-        link: '/v1/profile?tab=datawallet',
+        link: '/v1/profile?tab=dataWallet',
         data: { who: consent.recipient, what: consent.dataPattern },
     }, deps.config);
 

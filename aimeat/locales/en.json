@@ -26571,6 +26571,7 @@
     "failed": "The message was not sent. Try again in a moment."
   },
   "nav": {
+    "accountChanged": "{person} is signed in in this browser now, so the page was opened again as them. What you did last may not have been saved or sent.",
     "support": "Support",
     "devView": "For developers",
     "signIn": "Sign in",
@@ -31819,6 +31820,7 @@
         "turnOn": "Turn on",
         "notOnYet": "Two-step sign-in is not on until you enter a code here.",
         "armed": "Two-step sign-in is on.",
+        "codeLabel": "Code from the authenticator app",
         "errCodeSix": "The code is six digits.",
         "codesLeft": "{n} backup codes left.",
         "noCodesLeft": "No backup codes left. Get a new set now, or losing your phone means losing the account.",

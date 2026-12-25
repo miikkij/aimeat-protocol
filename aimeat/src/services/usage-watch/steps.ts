@@ -30,6 +30,7 @@
  * @structure configureSteps · plannedSteps · stepsForFinding · takeStep · decideStep · requestReview ·
  *   listSteps · stepsOfPerson · sweepSteps
  * @version-history
+ *   v1.1.2 — 2026-12-25 — The notice of a step opens the Data Wallet; its link named no page.
  *   v1.1.1 — 2026-12-23 — The end of a stop step starts the agent only while the step still holds the stop
  *     (change-prover, security review portion 49).
  *   v1.1.0 — 2026-12-23 — Security review portion 49: a stop that did not stop is not active
@@ -500,7 +501,7 @@ async function tellPerson(d: Deps, s: WatchStep, what: 'started' | 'ended' | 'pa
     const body = what === 'answered' ? (s.review?.answer ?? '')
       : `${s.reason}${until && what === 'started' ? ` It holds until ${until}.` : ''}${what === 'past' ? ` It held from ${from} to ${to}. The operator held this notice back until now.` : ''} You can still read and export your own data, and you can ask for this to be looked at again.`;
     await notify(d.storage, ghii, {
-      type: `usage_watch_step_${what}`, title, body: body.slice(0, 500), link: '/v1/profile?tab=data-wallet',
+      type: `usage_watch_step_${what}`, title, body: body.slice(0, 500), link: '/v1/profile?tab=dataWallet',
       // The started notice says what holds in words of its own per step; the rest are one each.
       i18n: { key: what === 'started' ? `usage_watch_step_started_${s.kind}` : `usage_watch_step_${what}`, vars: { kind: s.kind, until: until || '-', reason: s.reason, answer: s.review?.answer ?? '', ...(what === 'past' ? { from, to } : {}) } },
       ...(first ? { actions: [{ id: 'review', label: 'Ask for review', kind: 'api', method: 'POST', endpoint: `/v1/usage-watch/mine/${encodeURIComponent(s.id)}/review`, body: { note: 'Please look at this again.' }, confirm: true }] } : {}),

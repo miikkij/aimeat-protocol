@@ -22,6 +22,7 @@
  *     - a workspace it was put to work in or taken off
  *     - group conversations, and an outside app's recipe that starts it
  *     - a proposal it made that still waits, and a waiting question about its own crew model
+ *     - a post it made that waits on a connected account
  *
  *   A new record that lists agents and gives them something gets its step here, and its name and what it
  *   gives in clearing.ts REMOVAL_STEPS.
@@ -40,6 +41,8 @@
  * @structure forgetAgentGrants(deps, agent, scope) · forgetRemovedAgent(deps, agent, scope)
  * @usage const left = await forgetRemovedAgent({ storage, config }, agent);   // [] when all of it went
  * @version-history
+ *   2026-12-25 — Its posts that wait on a connected account are closed (security review portion 55,
+ *     change-prover).
  *   2026-12-23 — The content facts of its files and records go too (security review portion 41, F-f7fd1ba68d).
  *   v1.3.0 — 2026-12-22 — Runs when the agent's record is gone, and forgetRemovedAgent starts with what it
  *     left running (stop-removed-agent.ts; security review portion 31, round 11).
@@ -58,6 +61,7 @@ import { takeAgentOffFunctions } from '../ai-functions/erasure.js';
 import { forgetStandingAgent } from '../ai-standing/settings.js';
 import { forgetAgentMscRoles } from '../app/msc-roles/records.js';
 import { forgetCompanyPageWriter } from '../company/company-page-key.js';
+import { endWaitsOfMaker } from '../connections/waiting-send.js';
 import { forgetPlacement } from '../connector/registry.js';
 import { removeFactsWhere } from '../content/facts-store.js';
 import { takeRemovedAgentOutOfGroups } from '../conversation/group-manage.js';
@@ -123,6 +127,7 @@ export async function forgetAgentGrants(deps: Deps, agent: Pick<AgentRecord, 'na
     'group conversations': () => takeRemovedAgentOutOfGroups(deps, gaii),
     'automation recipes': () => leaveAutomationRecipes(storage, owner, name),
     proposals: () => forgetProposer(deps, owner, gaii),
+    'waiting posts': () => endWaitsOfMaker(deps, gaii, scope.before),
     'mcp grants': () => removeMcpGrantsOfGrantee(storage, gaii, scope.before),
   };
   const failed: RemovalStep[] = [];
