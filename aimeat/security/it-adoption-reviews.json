@@ -306,7 +306,7 @@
       "digest": "sha256:a85fe6897f88730026bb147d"
     },
     "18-scope-and-deployment-patterns.md": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/services/federation/network/member.ts",
         "aimeat/src/services/schedule/fire-claim.ts",
@@ -336,7 +336,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:77f32ebefea44a9de6c6a5a2"
+      "digest": "sha256:fdcb450011e5674b2444fccc"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",

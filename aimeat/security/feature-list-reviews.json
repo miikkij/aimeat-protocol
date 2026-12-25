@@ -360,7 +360,7 @@
         "aimeat/src/services/federation/network",
         "aimeat/src/tool-catalog/definitions/federation-network.ts"
       ],
-      "digest": "sha256:c21b2dddea0221d1ff19009b"
+      "digest": "sha256:2440adb9414a04e8bd2e0316"
     },
     "19. Operating a node": {
       "reviewedOn": "2026-12-24",
@@ -1372,6 +1372,7 @@
       "aimeat/src/routes/federation-peer/anchors.ts": "c716547b29221858",
       "aimeat/src/routes/federation-peer/directory.ts": "955fd1d1e66efebd",
       "aimeat/src/routes/federation-peer/home-computers.ts": "caf1feb0f314a791",
+      "aimeat/src/routes/federation-peer/home-folders.ts": "3b3a23cba3086062",
       "aimeat/src/routes/federation-peer/introduce.ts": "d0d5752a5d25f633",
       "aimeat/src/routes/federation-peer/lifecycle.ts": "3b9194401ebd9f03",
       "aimeat/src/routes/federation-peer/link-invites.ts": "9527ddb42c6c94ed",
