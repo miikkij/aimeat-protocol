@@ -15,6 +15,10 @@ on:
       - 'aimeat/src/models/odps-schemas.ts'
       - 'aimeat/src/commerce/money.ts'
       - 'aimeat/security/python-shape-parity.json'
+      # check:skills-standard runs the reference validator over the built-in skills (2026-12-25).
+      - 'aimeat/src/data/builtin-skills*'
+      - 'aimeat/scripts/check-skills-standard.ts'
+      - 'aimeat/scripts/skills-standard-validate.py'
       - '.github/workflows/python-aimeat-crewai.yml'
   pull_request:
     branches: [main]
@@ -26,6 +30,10 @@ on:
       - 'aimeat/src/models/odps-schemas.ts'
       - 'aimeat/src/commerce/money.ts'
       - 'aimeat/security/python-shape-parity.json'
+      # check:skills-standard runs the reference validator over the built-in skills (2026-12-25).
+      - 'aimeat/src/data/builtin-skills*'
+      - 'aimeat/scripts/check-skills-standard.ts'
+      - 'aimeat/scripts/skills-standard-validate.py'
       - '.github/workflows/python-aimeat-crewai.yml'
 
 # Least privilege: this workflow only reads the repo.
@@ -89,3 +97,10 @@ jobs:
       - name: Pytest
         working-directory: python/aimeat-crewai
         run: python -m pytest tests -q
+
+      # The built-in skills against the Agent Skills reference validator. uv is here already, and until
+      # 2026-12-25 only the removed pnpm gate ran it. `!cancelled()`: a red pytest does not hide it.
+      - name: Built-in skills pass the Agent Skills validator (check:skills-standard)
+        if: ${{ !cancelled() }}
+        working-directory: aimeat
+        run: pnpm check:skills-standard

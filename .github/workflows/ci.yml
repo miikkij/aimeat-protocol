@@ -382,7 +382,7 @@ jobs:
   # THE PURPOSE TIER BLOCKS TOO, on both backends. The guard tier proves that a refusal holds; this one
   # proves that what AIMEAT is for still works, on the same production settings: a failure here is a
   # designed use gone. The list is PURPOSE_SUITES in test/run-e2e-ci.ts, and a skipped test in it is
-  # red. Until 2026-12-25 only `pnpm gate` ran it, so no automatic run did.
+  # red. Until 2026-12-25 no automatic run ran it.
   purpose-sqlite:
     runs-on: ubuntu-latest
     timeout-minutes: 45

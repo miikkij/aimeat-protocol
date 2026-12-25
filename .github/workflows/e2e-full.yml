@@ -236,8 +236,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # WHICH SUITE EXECUTES WHICH FUNCTION (2026-11-15). `pnpm gate` chooses the E2E suites a change can
-  # have reached from this map (scripts/lib/gate-coverage.ts). Every suite runs once more on SQLite,
+  # WHICH SUITE EXECUTES WHICH FUNCTION (2026-11-15). `pnpm test:e2e:reach` chooses the E2E suites a
+  # change can have reached from this map (scripts/lib/e2e-reach.ts). Every suite runs once more on SQLite,
   # here with V8 coverage per suite: the runner starts one node per suite, so a node's coverage is
   # that suite's (AIMEAT_COVERAGE_PER_SUITE, test/coverage-preload.mjs). Kept apart from the sweep,
   # because the coverage preload delays every SIGTERM by its flush and the sweep measures the node as
