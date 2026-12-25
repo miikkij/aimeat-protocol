@@ -3,6 +3,31 @@
   "entries": [
     {
       "date": "2026-12-25",
+      "kind": "fix",
+      "id": "2026-12-25-the-sign-in-button-opens-sign-in-where-you-are",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "The sign-in button opens sign-in where you are",
+        "fi": "Kirjautumisnappi avaa kirjautumisen siinä, missä olet"
+      },
+      "body": {
+        "en": "On your home pages the sign-in button took you to the front page, and you lost the page you came to. Now it opens sign-in on that page. After a wrong password, the message stays on screen also on a slow connection. The Email page offers only sender addresses that Google has verified, because a message from any other address was refused.",
+        "fi": "Kotisi sivuilla kirjautumisnappi vei etusivulle, ja kadotit sivun, jolle olit tullut. Nyt nappi avaa kirjautumisen samalla sivulla. Väärän salasanan viesti jää näkyviin myös hitaalla yhteydellä. Sähköpostisivu tarjoaa lähettäjäksi vain osoitteita, jotka Google on vahvistanut, koska muista osoitteista lähetys ei onnistunut."
+      },
+      "summary": {
+        "en": "A wrong-password message stays on screen, and the Email page offers only verified sender addresses.",
+        "fi": "Väärän salasanan viesti jää näkyviin, ja sähköpostisivu tarjoaa vain vahvistetut lähettäjäosoitteet."
+      },
+      "impact": {
+        "en": "You sign in and send mail as before and do not need to do anything.",
+        "fi": "Kirjaudut ja lähetät sähköpostia kuten ennenkin. Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-25",
       "kind": "feature",
       "id": "2026-12-25-see-what-brought-people-to-your-apps",
       "highlight": false,
