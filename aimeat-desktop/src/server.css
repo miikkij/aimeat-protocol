@@ -5,7 +5,7 @@
  *   2026-12-20: a focused service choice also shows a ring, not only the coral line.
  *   2026-12-20: the danger word is in --accent-text, which reads at 5.1:1.
  *   2026-12-23: the Selkeä theme (house.css v2.0.0).
- *   2026-12-25: the choice "No AI on this computer".
+ *   2026-12-25: the choice "No AI on this computer", and the local AI switch.
  */
 /* This page's own layout. The faces, the tokens and the shapes are in house.css. */
 .state-line { display: flex; align-items: center; gap: .9rem; flex-wrap: wrap; font-size: 1.05rem; }
@@ -18,6 +18,22 @@
 .no-local-text p { color: var(--text-dim); font-size: .875rem; max-width: 62ch; }
 /* The last service ends the list above, so this row draws the line between them. */
 #services:not(:empty) + .no-local { margin-top: 1rem; }
+#power { border-block: 0; }
+#power + #services { margin-top: 0; }
+.switch-box { display: inline-flex; align-items: center; gap: 1rem; }
+.switch-word { font-weight: 700; }
+.switch {
+  position: relative; flex: none; width: 3.6rem; height: 2rem; padding: 0; cursor: pointer;
+  border: 1.5px solid var(--text); border-radius: 1rem; background: var(--bg-surface);
+}
+.switch::after {
+  content: ""; position: absolute; top: 50%; left: .25rem; width: 1.3rem; height: 1.3rem;
+  border-radius: 50%; background: var(--text); transform: translateY(-50%); transition: left .15s;
+}
+.switch[aria-checked="true"] { background: var(--sun); }
+.switch[aria-checked="true"]::after { left: calc(100% - 1.55rem); background: var(--on-sun); }
+.switch:disabled { opacity: .5; cursor: progress; }
+@media (prefers-reduced-motion: reduce) { .switch::after { transition: none; } }
 .poster-aside.danger { border-left-color: var(--accent); }
 .poster-action.danger { border-color: var(--accent); color: var(--accent); }
 .poster-action.danger:hover { background: var(--accent); color: var(--card-bg); }

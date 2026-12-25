@@ -29,6 +29,8 @@
  *   pnpm check:picture-words           (exit 1 on a new hit or a stale entry)
  *   pnpm check:picture-words --list    (every current hit with its key and text, always exit 0)
  * @version-history
+ *   2026-12-25 — The Desktop app's build folder (src-tauri/target) is skipped: a test profile there holds
+ *     system folders that cannot be read.
  *   2026-12-02 — public/bundle (the build's generated module bundles) is skipped; its sources are read.
  *   v1.2.0 — 2026-11-22 — PICTURE_CODE: the families the open read of the prose in code replaced
  *     (hand over and hand back, lives in and lands in, the far side, the paved path, the clock, the
@@ -113,7 +115,7 @@ function linesOf(file: string, text: string, out: Hit[], code = true): void {
  * inside a code fence or backticks, which names code.
  */
 const REPO = path.join(ROOT, '..');
-const MD_SKIP = /node_modules|[\\/]\.git[\\/]|[\\/]\.worktrees[\\/]|[\\/]dist[\\/]|[\\/]public[\\/]lib[\\/]|[\\/]public[\\/]data[\\/]|memory-archive|cold-agent[\\/]fixtures|[\\/]aeb[\\/]results[\\/]|AIMEAT-RFC-v4\.0-|CHANGELOG\.md$|LICENSE[^\\/]*\.md$|VENDORED\.md$/;
+const MD_SKIP = /node_modules|[\\/]\.git[\\/]|[\\/]\.worktrees[\\/]|[\\/]dist[\\/]|[\\/]src-tauri[\\/]target$|[\\/]public[\\/]lib[\\/]|[\\/]public[\\/]data[\\/]|memory-archive|cold-agent[\\/]fixtures|[\\/]aeb[\\/]results[\\/]|AIMEAT-RFC-v4\.0-|CHANGELOG\.md$|LICENSE[^\\/]*\.md$|VENDORED\.md$/;
 function* markdownFiles(dir: string, all: boolean): Generator<string> {
   for (const name of readdirSync(dir)) {
     const p = path.join(dir, name);

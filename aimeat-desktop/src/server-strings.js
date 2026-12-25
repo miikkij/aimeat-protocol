@@ -6,7 +6,7 @@
  *   2026-12-23: when the identifier can change, and a Federation section in place of the role.
  *   2026-12-24: joining an AIMEAT on the internet as a home computer.
  *   2026-12-24: the button that opens the search for data and content.
- *   2026-12-25: what an AI on this computer costs, and the choice to use none.
+ *   2026-12-25: what an AI on this computer costs, the choice to use none, and the local AI switch.
  */
 const STRINGS = {
   en: {
@@ -97,7 +97,11 @@ const STRINGS = {
     noModels: 'no models',
     ollama: 'No AI on this computer yet? Install Ollama, which is free, open it and download a model there. Then come back and look again.',
     getOllama: 'Get Ollama',
-    localCost: 'You do not have to choose an AI. An AI on this computer uses a lot of memory and processing power, and the computer can slow down while the AI answers. AIMEAT uses it only after you choose it. Desktop does not start or close Ollama or LM Studio.',
+    localCost: 'You do not have to choose an AI. An AI on this computer uses a lot of memory and processing power, and the computer can slow down while the AI answers. AIMEAT uses it only after you choose it.',
+    powerName: 'Local AI', powerOn: 'On', powerOff: 'Off',
+    powerOnHint: 'It uses memory and processing power until you turn it off.',
+    powerOffHint: 'It uses no memory or processing power. Desktop starts it only when you turn it on here.',
+    powerStarting: 'Starting…', powerStopping: 'Turning off…',
     noLocalName: 'No AI on this computer',
     noLocalHint: 'AIMEAT stops using the AI on this computer for the account you signed in with. Other AI services you saved stay in use.',
     noLocalOperator: 'The server settings of this AIMEAT (.env) name an AI on this computer. This choice does not change it.',
@@ -244,7 +248,11 @@ const STRINGS = {
     noModels: 'ei malleja',
     ollama: 'Ei vielä tekoälyä tällä koneella? Asenna ilmainen Ollama, avaa se ja lataa siinä malli. Palaa sitten tähän ja etsi uudelleen.',
     getOllama: 'Hae Ollama',
-    localCost: 'Tekoälyä ei ole pakko valita. Tällä koneella toimiva tekoäly käyttää paljon muistia ja tehoa, ja kone voi hidastua vastauksen ajaksi. AIMEAT käyttää sitä vasta, kun valitset sen. Desktop ei käynnistä eikä sulje Ollamaa tai LM Studiota.',
+    localCost: 'Tekoälyä ei ole pakko valita. Tällä koneella toimiva tekoäly käyttää paljon muistia ja tehoa, ja kone voi hidastua vastauksen ajaksi. AIMEAT käyttää sitä vasta, kun valitset sen.',
+    powerName: 'Paikallinen tekoäly', powerOn: 'Päällä', powerOff: 'Pois',
+    powerOnHint: 'Käyttää koneen muistia ja tehoa, kunnes laitat sen pois päältä.',
+    powerOffHint: 'Ei käytä koneen muistia eikä tehoa. Desktop käynnistää sen vain, kun laitat sen tästä päälle.',
+    powerStarting: 'Käynnistyy…', powerStopping: 'Sammuu…',
     noLocalName: 'Ei tekoälyä tällä koneella',
     noLocalHint: 'AIMEAT lakkaa käyttämästä tämän koneen tekoälyä sillä tilillä, jolla olet kirjautunut. Muut tallentamasi tekoälypalvelut jäävät käyttöön.',
     noLocalOperator: 'Tämän AIMEATin palvelinasetuksissa (.env) on tekoäly, joka toimii tällä koneella. Tämä valinta ei muuta sitä.',
@@ -391,7 +399,11 @@ const STRINGS = {
     noModels: 'sin modelos',
     ollama: '¿Todavía no tienes una IA en esta computadora? Instala Ollama, que es gratis, ábrelo y descarga un modelo ahí. Después vuelve aquí y busca otra vez.',
     getOllama: 'Descargar Ollama',
-    localCost: 'No tienes que elegir una IA. Una IA en esta computadora usa mucha memoria y mucho procesador, y la computadora puede ponerse lenta mientras la IA responde. AIMEAT la usa solo después de que la eliges. Desktop no abre ni cierra Ollama ni LM Studio.',
+    localCost: 'No tienes que elegir una IA. Una IA en esta computadora usa mucha memoria y mucho procesador, y la computadora puede ponerse lenta mientras la IA responde. AIMEAT la usa solo después de que la eliges.',
+    powerName: 'IA local', powerOn: 'Encendida', powerOff: 'Apagada',
+    powerOnHint: 'Usa memoria y procesador hasta que la apagues.',
+    powerOffHint: 'No usa memoria ni procesador. Desktop la inicia solo cuando la enciendes aquí.',
+    powerStarting: 'Iniciando…', powerStopping: 'Apagando…',
     noLocalName: 'Sin IA en esta computadora',
     noLocalHint: 'AIMEAT deja de usar la IA de esta computadora en la cuenta con la que iniciaste sesión. Los otros servicios de IA que guardaste siguen en uso.',
     noLocalOperator: 'Los ajustes del servidor de este AIMEAT (.env) incluyen una IA en esta computadora. Esta opción no la cambia.',

@@ -14,9 +14,11 @@ can do. Two things, in this order:
    over OAuth 2.1 with dynamic client registration.
 2. **The server page ([src/server.html](src/server.html)).** Run an AIMEAT of their own on this computer
    without a terminal: start and stop it, choose the AI that runs on this computer (LM Studio, Ollama or an
-   address of their own), change its settings and read its log. An AI on this computer is optional: Desktop never
-   starts LM Studio or Ollama, the page says what a local model costs the computer, and **No AI on this computer**
-   switches the signed-in account's local providers off and keeps their settings. Starting, ready, stopping and failed are
+   address of their own), change its settings and read its log. An AI on this computer is optional: the page
+   says what a local model costs the computer. On Windows the **Local AI** switch starts Ollama (or LM Studio, when
+   Ollama is not installed) and stops both with the models they hold in memory. Desktop starts them only on that
+   press. On macOS and Linux **No AI on this computer** switches the signed-in account's local providers off and
+   keeps their settings. Starting, ready, stopping and failed are
    separate states. A saved port stays pending until restart. Data is stored in **persistent SQLite**;
    the backup and restore controls include its configuration, private keys and stored files.
 
@@ -312,6 +314,7 @@ the app-data folder. To iterate on the **server** itself, run it the normal way 
 | [src-tauri/src/connectors.rs](src-tauri/src/connectors.rs) | Detect the AI tools on this machine; attach and detach by editing their config files |
 | [src-tauri/src/node_manager.rs](src-tauri/src/node_manager.rs) | Start/stop/status, path resolution, `.env` management, log tailing |
 | [src-tauri/src/ai_connector.rs](src-tauri/src/ai_connector.rs) | Auto-detect local AI services (LM Studio, Ollama) |
+| [src-tauri/src/local_ai_server.rs](src-tauri/src/local_ai_server.rs) | The local AI switch: start and stop Ollama or LM Studio (Windows) |
 | [src-tauri/src/tray.rs](src-tauri/src/tray.rs) | System tray icon, menu, tooltip |
 | [src-tauri/src/opener.rs](src-tauri/src/opener.rs) | Opens an address in the person's browser |
 | [src-tauri/src/updater.rs](src-tauri/src/updater.rs) | The in-app update check against the `desktop-latest` release |

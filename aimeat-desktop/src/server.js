@@ -7,6 +7,7 @@
  *   2026-12-24: a button that opens the search for data and content others offer.
  *   2026-12-24: a button that joins an AIMEAT on the internet as a home computer.
  *   2026-12-25: "No AI on this computer" stops AIMEAT from using a local AI.
+ *   2026-12-25: the local AI switch; what belongs to the local AI is in server-local-ai.js.
  */
 // Tauri v2 exposes the invoke API at window.__TAURI__.core.invoke. Opened in a plain browser
 // there is no backend, and the page says so rather than failing silently.
@@ -330,37 +331,6 @@ function showCurrentAi() {
   $('currentAi').hidden = !currentAi.provider;
 }
 
-// The choice "No AI on this computer". Signed out, or with settings that could not be read, the page
-// does not know the state, so it shows the button and no state.
-function showNoLocal() {
-  const known = !!(jwt && currentAi);
-  const inUse = known && (currentAi.local_ai || localCarried);
-  const operators = known && !!currentAi.local_ai_operator;
-  const done = known && !inUse && !currentAi.local_ai_node;
-  $('noLocalHint').textContent = t(operators ? 'noLocalOperator' : done ? 'noLocalOnHint' : 'noLocalHint');
-  $('noLocalState').hidden = !known || inUse || operators;
-  $('noLocalState').textContent = t(known && currentAi.local_ai_node ? 'noLocalRestart' : 'noLocalOn');
-  $('noLocalState').className = 'poster-chip' + (known && currentAi.local_ai_node ? ' poster-chip--dim' : ' poster-chip--on');
-  $('stopLocal').hidden = known && !inUse;
-}
-
-async function stopLocalAi() {
-  if (busy.ai) return;
-  if (!jwt) { toastKey('needSignIn', {}, 'error'); $('aiUser').focus(); return; }
-  busy.ai = true; syncControls(); renderServices(true);
-  try {
-    const done = await invoke('stop_local_ai', { port, token: jwt });
-    // An address that is not on this computer clears the choice the node would start with.
-    await invoke('remember_local_ai', { baseUrl: '', model: '' });
-    toastKey(done.restart ? 'localStoppedRestart' : 'localStopped');
-  } catch (e) {
-    toastKey('failed', { why: String(e) }, 'error');
-  } finally {
-    await refreshCurrentAi();
-    busy.ai = false; syncControls(); renderServices(true);
-  }
-}
-
 function serviceBase(s) { return s.url.replace(/\/+$/, '') + '/v1'; }
 
 // The Rust side names a service by its id; a person reads the product's own name.
@@ -377,6 +347,7 @@ function providerName(id) {
 
 function renderServices(preserve = false) {
   showNoLocal();
+  showPower();
   const box = $('services');
   const selected = services.map((_, i) => $('model-' + i)?.value);
   box.innerHTML = '';
@@ -427,6 +398,7 @@ async function detectAI() {
   if (!invoke || busy.scan) return;
   busy.scan = true; syncControls();
   $('services').textContent = t('scanning');
+  await readPower();
   try {
     services = await invoke('detect_ai_services');
   } catch (e) {
@@ -734,6 +706,7 @@ $('scan').addEventListener('click', detectAI);
 $('getOllama').addEventListener('click', () => openExternal('https://ollama.com/download'));
 $('saveCustom').addEventListener('click', saveCustom);
 $('stopLocal').addEventListener('click', stopLocalAi);
+$('powerSwitch').addEventListener('click', switchPower);
 $('saveSettings').addEventListener('click', saveSettings);
 $('resetSettings').addEventListener('click', showConfig);
 $('logReload').addEventListener('click', refreshLog);
@@ -753,7 +726,7 @@ $('restoreDialog').addEventListener('cancel', (event) => {
   restoreChoice = null; restorePassword = '';
 });
 document.addEventListener('desktop-preferences-change', showBackupStatus);
-document.addEventListener('visibilitychange', () => { pollLog(); if (!document.hidden) { refreshLog(); showBackupStatus(); } });
+document.addEventListener('visibilitychange', () => { pollLog(); if (!document.hidden) { refreshLog(); showBackupStatus(); followPower(); } });
 window.addEventListener('pagehide', () => {
   restorePassword = ''; restoreChoice = null;
   $('backupPassword').value = ''; $('backupPasswordRepeat').value = '';

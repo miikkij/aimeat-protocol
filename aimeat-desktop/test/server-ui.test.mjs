@@ -4,7 +4,7 @@
  * @version-history 2026-11-09: pending settings, readiness, failed AI saves and hidden logs.
  *   2026-12-21: Spanish renders the same results and keeps every key and substitution.
  *   2026-12-23: when the identifier can be changed, and the way to the federation page.
- *   2026-12-25: "No AI on this computer" and what each state of it shows.
+ *   2026-12-25: "No AI on this computer" and what each state of it shows; the local AI switch.
  */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -53,6 +53,7 @@ function screen(overrides = {}, options = {}) {
     setInterval(fn) { intervals.add(fn); return fn; }, clearInterval(fn) { intervals.delete(fn); },
   });
   vm.runInContext(source('server-strings.js'), context);
+  vm.runInContext(source('server-local-ai.js'), context);
   vm.runInContext(source('server.js'), context);
   return { elements, calls, intervals, listeners, document, context, config,
     run: code => vm.runInContext(code, context), rejectSave() { rejectSave = true; } };
@@ -251,6 +252,40 @@ test('no AI on this computer: a refusal keeps the button, and a carried choice w
   await settle(); operators.run("jwt='stub';"); await operators.run('refreshCurrentAi()'); operators.run('renderServices()');
   assert.equal(operators.elements.get('noLocalState').hidden, true, 'it does not claim that no AI is used here');
   assert.match(operators.elements.get('noLocalHint').textContent, /\.env/);
+});
+
+test('the local AI switch: nothing starts by itself, one press starts or stops, a failure keeps the real state', async () => {
+  let on = false; let fail = false; let release;
+  const s = screen({ local_ai_power: () => ({ available: true, on }),
+    set_local_ai_power: async args => { await new Promise(resolve => { release = resolve; });
+      if (fail) throw new Error('[LOCAL_AI_NOT_STOPPED] still running'); on = args.on; return { available: true, on }; } });
+  await settle(); await s.run('detectAI()');
+  const [row, button, hint] = ['power', 'powerSwitch', 'powerHint'].map(id => s.elements.get(id));
+  assert.equal(row.hidden, false); assert.equal(s.elements.get('noLocal').hidden, true);
+  assert.equal(button['aria-checked'], 'false'); assert.match(hint.textContent, /only when you turn it on/);
+  assert.equal(s.calls.some(c => c.name === 'set_local_ai_power'), false, 'opening the page starts nothing');
+
+  const first = s.run('switchPower()'); s.run('switchPower()');
+  assert.equal(button.disabled, true); assert.equal(hint.textContent, 'Starting…');
+  release(); await first;
+  assert.deepEqual(s.calls.filter(c => c.name === 'set_local_ai_power').map(c => c.args.on), [true]);
+  assert.equal(button['aria-checked'], 'true'); assert.equal(button.disabled, false);
+
+  fail = true; const off = s.run('switchPower()'); release(); await off;
+  assert.equal(button['aria-checked'], 'true'); assert.match(s.elements.get('toast').textContent, /NOT_STOPPED/);
+  fail = false; const again = s.run('switchPower()'); release(); await again;
+  assert.equal(button['aria-checked'], 'false');
+  assert.equal(s.elements.get('services').hidden, true, 'nothing to choose from while it is off');
+
+  on = true; s.listeners.visibilitychange(); for (let i = 0; i < 5; i++) await settle();
+  assert.equal(button['aria-checked'], 'true', 'a start by another program shows when the window comes back');
+  assert.equal(s.elements.get('services').hidden, false);
+});
+
+test('without a local AI that Desktop can switch, the switch is not shown', async () => {
+  const s = screen({ local_ai_power: () => ({ available: false, on: false }) });
+  await settle(); await s.run('detectAI()');
+  assert.equal(s.elements.get('power').hidden, true); assert.equal(s.elements.get('noLocal').hidden, false);
 });
 
 test('inspecting a backup never restores it until the separate confirmation', async () => {

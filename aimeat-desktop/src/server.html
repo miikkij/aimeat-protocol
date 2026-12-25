@@ -129,6 +129,16 @@
 
         <h3 class="poster-label below" id="t-foundTitle"></h3>
         <div class="poster-aside" id="t-localCost"></div>
+        <div class="poster-row no-local" id="power" hidden>
+          <div class="no-local-text">
+            <strong id="t-powerName"></strong>
+            <p id="powerHint" role="status"></p>
+          </div>
+          <span class="switch-box">
+            <span class="switch-word" id="powerWord" aria-hidden="true"></span>
+            <button class="switch" id="powerSwitch" type="button" role="switch" aria-checked="false" aria-labelledby="t-powerName" aria-describedby="powerHint"></button>
+          </span>
+        </div>
         <div id="services" class="below"></div>
         <div class="poster-row no-local" id="noLocal">
           <div class="no-local-text">
@@ -138,10 +148,10 @@
           <span class="poster-chip" id="noLocalState" hidden></span>
           <button class="poster-action" id="stopLocal"></button>
         </div>
-        <p class="below"><button class="poster-action" id="scan"></button></p>
+        <p class="below" id="scanRow"><button class="poster-action" id="scan"></button></p>
 
         <div class="poster-aside" id="t-ollama"></div>
-        <p class="below"><button class="poster-action" id="getOllama"></button></p>
+        <p class="below" id="getOllamaRow"><button class="poster-action" id="getOllama"></button></p>
 
         <h3 class="poster-label below" id="t-customTitle"></h3>
         <div class="field">
@@ -251,6 +261,7 @@
   </dialog>
 
   <script src="server-strings.js"></script>
+  <script src="server-local-ai.js"></script>
   <script src="server.js"></script>
   <script src="desktop-tools.js"></script>
   <script src="updates.js"></script>

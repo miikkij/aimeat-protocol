@@ -4,6 +4,31 @@
     {
       "date": "2026-12-25",
       "kind": "feature",
+      "id": "2026-12-25-desktop-turn-the-local-ai-on-and-off",
+      "highlight": false,
+      "audience": [
+        "user"
+      ],
+      "title": {
+        "en": "Desktop: turn the local AI on and off",
+        "fi": "Desktop: laita paikallinen tekoäly päälle ja pois"
+      },
+      "body": {
+        "en": "One switch starts the AI on this computer and turns it off, which frees the computer's memory. Desktop does not start it by itself. The switch works on Windows for now.",
+        "fi": "Yksi kytkin käynnistää tekoälyn tällä koneella ja sammuttaa sen, jolloin koneen muisti vapautuu. Desktop ei käynnistä sitä itse. Kytkin toimii toistaiseksi Windowsissa."
+      },
+      "summary": {
+        "en": "One switch turns the AI on your computer on and off.",
+        "fi": "Yksi kytkin laittaa tämän koneen tekoälyn päälle ja pois."
+      },
+      "impact": {
+        "en": "It comes with the next version of AIMEAT Desktop. You do not need to do anything.",
+        "fi": "Tämä tulee AIMEAT Desktopin seuraavassa versiossa. Sinun ei tarvitse tehdä mitään."
+      }
+    },
+    {
+      "date": "2026-12-25",
+      "kind": "feature",
       "id": "2026-12-25-desktop-an-ai-on-your-computer-is-your-choice",
       "highlight": false,
       "audience": [

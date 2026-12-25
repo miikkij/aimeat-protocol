@@ -10,6 +10,7 @@ mod node_manager;
 mod opener;
 mod ai_connector;
 mod local_ai;
+mod local_ai_server;
 mod connectors;
 mod updater;
 mod tray;
@@ -78,6 +79,8 @@ fn main() {
             ai_connector::off::stop_local_ai,
             ai_connector::off::local_ai_carried,
             local_ai::remember_local_ai,
+            local_ai_server::local_ai_power,
+            local_ai_server::set_local_ai_power,
             updater::check_update,
             updater::get_update_status,
             updater::install_update,
