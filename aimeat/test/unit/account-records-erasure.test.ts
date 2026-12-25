@@ -14,6 +14,8 @@
  *   A plain local run without DATABASE_URL checks SQLite only, as storage-conformance.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/account-records-erasure.test.ts
  * @version-history
+ *   2026-12-25 — A cleared column of a JSON type is filled with a JSON string on PostgreSQL (a waiting
+ *     post's text, PublishAttempt.post).
  *   2026-12-06 — The columns ERASED_ACCOUNT_CLEARED names are emptied on the person's row and kept on
  *     another person's (a company's own e-invoice account and key, its signatories).
  *   2026-10-16 — A run that asks for PostgreSQL and has no DATABASE_URL fails here instead of passing on SQLite alone (QA audit P4-02).
@@ -169,7 +171,12 @@ describe('account erasure decides the 28 identity columns (QA audit 2026-10-14, 
         const fill = async (provider: string, s: Storage, table: { pg: string; sqlite: string }, ref: string, col: string): Promise<void> => {
             const [idCol, id] = [ref.slice(0, ref.indexOf('=')), ref.slice(ref.indexOf('=') + 1)];
             if (provider === 'sqlite') sqliteDb(s).prepare(`UPDATE ${table.sqlite} SET ${col} = ? WHERE ${idCol} = ?`).run('kept', id);
-            else await pgPool(s).query(`UPDATE "${table.pg}" SET "${col}" = $1 WHERE "${idCol}"::text = $2`, ['kept', id]);
+            else {
+                // A JSON column takes the same text as a JSON string, and reads back as the text.
+                const type = (await pgPool(s).query('SELECT data_type FROM information_schema.columns WHERE table_name = $1 AND column_name = $2', [table.pg, col])).rows[0]?.data_type as string;
+                const kept = type === 'jsonb' || type === 'json' ? JSON.stringify('kept') : 'kept';
+                await pgPool(s).query(`UPDATE "${table.pg}" SET "${col}" = $1 WHERE "${idCol}"::text = $2`, [kept, id]);
+            }
         };
         for (const { name, storage } of provs) {
             const owner = `clear${Date.now().toString(36)}${Math.floor(Math.random() * 1000)}`;

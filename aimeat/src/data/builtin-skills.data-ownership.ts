@@ -28,6 +28,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-25 — Section 6: the lines on connected accounts are joined, so SKILL.md is 500 lines again.
  *   2026-12-25 — Section 1: the account export has what the person's outside apps stored in their name;
  *     the section on leaving says what an erasure does to connected accounts
  *     (security review, decisions of portions 53 and 54).
@@ -734,10 +735,7 @@ let knowledge age, and you should offer them, not wait to be asked:
   and their name stays reserved until the step runs again and succeeds, so nobody who registers it gets
   what the step left; the operator runs it again from the Security page. If that person later publishes an app at one of their old app addresses, or a
   portfolio at their old portfolio address, a visitor's browser clears what the old page stored there
-  on its first visit, so the new page never sees it. The accounts they and their agents and outside
-  apps had connected elsewhere are disconnected, and the node asks each service to end the access. The
-  answer's \`provider_access_left\` names those that did not: the person removes this server in that
-  service's own settings.
+  on its first visit, so the new page never sees it. The accounts they and their agents and outside apps had connected elsewhere are disconnected, and the node asks each service to end the access. The answer's \`provider_access_left\` names those that did not: the person removes this server in that service's own settings.
 - **A group they alone own** cannot be left without an owner, and an erasure cannot ask. It goes to
   the first admin, or else to the first member, who has an active account on this node, and that
   person becomes its creator. A name whose account is gone, a deactivated account, an agent and a

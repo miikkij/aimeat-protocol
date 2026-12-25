@@ -9,6 +9,8 @@
  *   it cannot run there. Without this, a new MCP suite would stay off the lane in silence, and the
  *   third surface would again go untested for the tools it adds.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A suite that loads the shared callTool with `await import` counts too: two such
+ *     suites were on neither list, and two listed ones read as unknown.
  *   v1.0.0 — 2026-12-15 — Initial (the CLI surface lane).
  */
 import { readFileSync, existsSync } from 'node:fs';
@@ -23,7 +25,8 @@ const names = (p: string): Array<{ name: string; reason: string }> => read(p).sp
     .map(l => l.trim()).filter(l => l && !l.startsWith('#'))
     .map(l => { const [name, ...rest] = l.split(/\s+/); return { name: name!, reason: rest.join(' ') }; });
 
-const SHARED_CALLTOOL = /\{[^}]*\bcallTool\b[^}]*\}\s*from\s*'\.\/helpers\/mcp-session\.js'/;
+/** A suite that starts its own node sets its environment first and then loads the helper with `await import`. */
+const SHARED_CALLTOOL = /\{[^}]*\bcallTool\b[^}]*\}\s*(?:from\s*|=\s*await\s+import\(\s*)'\.\/helpers\/mcp-session\.js'/;
 
 describe('the CLI surface lane lists', () => {
     const registered = registeredSuites(read('test/run-e2e-ci.ts'));

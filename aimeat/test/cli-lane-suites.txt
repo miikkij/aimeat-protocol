@@ -158,6 +158,7 @@ e2e-federation-network-hubs
 e2e-file-store
 e2e-file-store-direct
 e2e-file-store-named
+e2e-files-connections
 e2e-finance-company-books
 e2e-finance-books-held
 e2e-finance-mcp
