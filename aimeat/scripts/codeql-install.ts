@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Puts the CodeQL CLI that CI uses where check:field-reach finds it, once per machine.
  *
- *   WHY IT EXISTS. check:field-reach needs CodeQL, and without it a workstation's `pnpm gate` could not
- *   see what CI would refuse. On 2026-09-16 the bundle was unpacked on the developer machine and
+ *   WHY IT EXISTS. check:field-reach needs CodeQL, and without it a workstation could not see
+ *   what CI would refuse. On 2026-09-16 the bundle was unpacked on the developer machine and
  *   pitfall 90 recorded an environment variable as naming it, but nothing set the variable: eight red
  *   CI periods followed in eight days, each a finding the machine could have shown before the push.
  *   An environment variable reaches only the shells started after it; the pointer this writes,
@@ -52,7 +52,7 @@ function register(cli: string): void {
     mkdirSync(dirname(CODEQL_POINTER), { recursive: true });
     writeFileSync(CODEQL_POINTER, JSON.stringify({ cli, version: CODEQL_BUNDLE.version }, null, 2) + '\n');
     console.log(`✓ CodeQL ${CODEQL_BUNDLE.version} registered: ${cli}`);
-    console.log(`  (${CODEQL_POINTER}). pnpm gate now measures check:field-reach on this machine.`);
+    console.log(`  (${CODEQL_POINTER}). pnpm check:field-reach now measures on this machine.`);
 }
 
 async function sha256(file: string): Promise<string> {

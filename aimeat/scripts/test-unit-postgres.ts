@@ -5,7 +5,7 @@
  * @description Runs every unit file that has a PostgreSQL half (scripts/lib/postgres-unit-files.ts)
  *   against DATABASE_URL, with AIMEAT_CONFORMANCE_REQUIRE_POSTGRES=true so a missing URL fails the
  *   run instead of turning it into a SQLite-only pass. CI runs it in the job that has the Postgres
- *   service; `pnpm gate` runs it whenever its Postgres legs run (QA audit P4-02, F7c-02, F24-01).
+ *   service (QA audit P4-02, F7c-02, F24-01).
  *
  *   PG_UNIT_WORKERS files at a time, each on a database of its own copied from the run's template
  *   (scripts/lib/unit-pg-databases.ts), so no file meets the rows of another. DATABASE_URL names the

@@ -2,9 +2,9 @@
  * @file scripts/lib/suite-green.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Which E2E suites were green already with this same change, so `pnpm ready` does not run
- *   them again (Jouni, 2026-12-25). A session runs the suites of its area while it works; the run before
- *   main then ran the same suites on the same code once more.
+ * @description Which E2E suites were green already with this same change, so `pnpm test:e2e:reach --run`
+ *   does not run them again (Jouni, 2026-12-25). Every run of the E2E runner on this machine records
+ *   its green suites, whoever started it.
  *
  *   THE KEY is the change itself: what the branch adds to and removes from main under aimeat/, without
  *   the documents, the unit tests and the lines that only say where a hunk is (ownChange). Uncommitted and
@@ -19,13 +19,14 @@
  * @structure changeKey() · greenRecordHere() · recordGreenSuites() · greenSuites() · withoutGreen()
  * @usage const here = greenRecordHere(process.cwd()); if (here) recordGreenSuites(here.stateDir, here.key, 'sqlite', ['e2e-secrets']);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Read by pnpm test:e2e:reach; pnpm ready runs no suite.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { ownChange, type Git } from './ready-last-run.js';
+import { ownChange, type Git } from './own-change.js';
 
 const KEEP_DAYS = 14;
 /** What a suite can see: the package without its documents, its unit tests and the checks' own lists. */

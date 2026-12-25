@@ -2,7 +2,7 @@
  * @file python-parity-test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The Python half of the offer-shape comparison, as a step `pnpm gate` can run: the
+ * @description The Python half of the offer-shape comparison, as one command: the
  *   aimeat-crewai tests that build offers and signals with the package's builders and validate them
  *   against the node's schema (tests/test_node_schema_parity.py, against the fixture
  *   `pnpm check:python-shapes` keeps fresh) and the builders' own tests (tests/test_offers.py).

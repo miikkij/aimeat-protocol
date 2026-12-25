@@ -5,16 +5,15 @@
  * @description `--retry-red`: a suite that was red in the run is run once more, alone, on a node of its
  *   own and a database emptied for it (runLane empties it before the first suite too). Red again, the
  *   first result stands and the run is red. Green alone, the rerun's result replaces the first one,
- *   carries `flaky` with what the first run said, and the runner prints it with the `[e2e-flaky]` mark,
- *   which `pnpm ready` collects into its report.
+ *   carries `flaky` with what the first run said, and the runner prints it with the `[e2e-flaky]` mark.
  *
  *   WHY. On 2026-11-19 one branch took four pnpm ready runs of about 40 minutes each; two of them were
  *   stopped by suites that failed for timing and passed alone (two suites' far-side servers on one
  *   port on neighbouring CI lanes; twelve concurrent patches on PostgreSQL). Rerunning the whole sweep
  *   costs 40 minutes and may meet another such suite; rerunning the one suite costs seconds.
  *
- *   ONLY WHERE ASKED. pnpm ready dispatches the full sweep with the input `retry_red`; the nightly does
- *   not, so a suite that fails for timing stays red there, where it is seen and fixed. More than
+ *   ONLY WHERE ASKED. `pnpm test:e2e:reach --run` asks, and a dispatched sweep with the input `retry_red`;
+ *   the nightly does not, so a suite that fails for timing stays red there, where it is seen and fixed. More than
  *   MAX_RETRIES red suites is a broken change, not timing, and nothing is retried.
  * @structure MAX_RETRIES · retryRed()
  * @version-history

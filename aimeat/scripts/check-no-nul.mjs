@@ -14,7 +14,7 @@
  *   delimiter is a fine choice for a key; written as the escape sequence backslash-zero it is the
  *   same string at run time and the file stays text for every tool that opens it.
  * @structure trackedTextFiles() · main
- * @usage pnpm check:no-nul   (in check:fast, so pnpm gate and CI)
+ * @usage pnpm check:no-nul   (in check:fast, so CI too)
  * @version-history
  *   v1.0.0 -- 2026-11-21 -- Initial; replaces docs/pitfalls.md §69.
  */

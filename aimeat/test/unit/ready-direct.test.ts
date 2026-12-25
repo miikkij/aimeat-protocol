@@ -6,14 +6,16 @@
  *   or a conflict leaves main as it is, and a main that moved is met by one more round. Real git
  *   repositories in a temporary folder; the checks are stand-ins that record what was asked.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A removed or unknown flag is refused, by the function and by the script itself.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AFTER_REBASE, bringDirect, MAX_ROUNDS, type DirectDeps } from '../../scripts/lib/ready-direct.js';
+import { fileURLToPath } from 'node:url';
+import { AFTER_REBASE, bringDirect, MAX_ROUNDS, READY_USAGE, readyArgs, type DirectDeps } from '../../scripts/lib/ready-direct.js';
 
 let root: string;
 const run = (cwd: string, ...a: string[]): string =>
@@ -63,6 +65,43 @@ function deps(o: Partial<DirectDeps> & { green?: boolean } = {}): { d: DirectDep
     };
     return { d, ran };
 }
+
+describe('what the command line asks for', () => {
+    it('takes the flags of the direct run', () => {
+        expect(readyArgs([])).toEqual({ help: false, fresh: false, mainRed: [] });
+        expect(readyArgs(['--', '--fresh', '--main-red=check:locales,typecheck', '--main-red=check:changelog']))
+            .toEqual({ help: false, fresh: true, mainRed: ['check:locales', 'typecheck', 'check:changelog'] });
+        expect(readyArgs(['--help'])).toMatchObject({ help: true });
+    });
+
+    it.each([
+        ['--full', 'pnpm nightly:preflight --dispatch'],
+        ['--no-merge', 'pnpm test:e2e:reach --run'],
+        ['--no-checks', '--main-red=<check>'],
+        ['--workers=2', 'runs no E2E suite'],
+    ])('refuses %s, which is gone, and says what to do instead', (flag, instead) => {
+        const r = readyArgs(['--fresh', flag]);
+        expect(r).toEqual({ refusal: expect.stringContaining(`${flag.split('=')[0]} is removed: `) });
+        expect((r as { refusal: string }).refusal).toContain(instead);
+        expect((r as { refusal: string }).refusal).not.toContain('\n');
+    });
+
+    it('refuses a flag and a word it does not know, and --main-red with no check', () => {
+        for (const a of ['--fulll', '--dry-run', 'now', '--fresh=1']) expect(readyArgs([a]), a).toEqual({ refusal: expect.stringContaining(a) });
+        for (const a of ['--main-red', '--main-red=']) expect(readyArgs([a]), a).toEqual({ refusal: expect.stringContaining('names the check') });
+    });
+
+    it('the script itself prints the usage, and exits 1 on a removed flag, before it looks at git or a session', { timeout: 60_000 }, () => {
+        const aimeat = fileURLToPath(new URL('../..', import.meta.url));
+        const env = { ...process.env, AIMEAT_SESSION: '' };
+        const ready = (cwd: string, ...a: string[]) => spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), join(aimeat, 'scripts', 'ready.ts'), ...a], { cwd, env, encoding: 'utf8', timeout: 30_000 });
+        const help = ready(root, '--help');
+        expect([help.status, help.stdout.trim()]).toEqual([0, READY_USAGE]);
+        const gone = ready(root, '--no-merge');
+        expect(gone.status).toBe(1);
+        expect(gone.stderr.trim()).toMatch(/^\[ready\] --no-merge is removed: .*$/);
+    });
+});
 
 describe('pnpm ready brings finished commits to main at once', () => {
     it('runs nothing again when the session saw everything green and main did not move', () => {

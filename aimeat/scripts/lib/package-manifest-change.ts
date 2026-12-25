@@ -7,7 +7,7 @@
  *   whole unit suite for it and the nightly preflight runs no pack start for it.
  *
  *   WHY. vitest reruns every test file when package.json changes (its default forceRerunTriggers),
- *   so adding one script line cost `pnpm gate` twenty minutes of unit tests on 2026-11-14.
+ *   so adding one script line cost twenty minutes of unit tests on 2026-11-14.
  * @structure manifestChangedBeyondScripts(base, repoRoot)
  * @usage if (manifestChangedBeyondScripts(mergeBase, repoRoot)) { ...run the whole unit suite }
  * @version-history

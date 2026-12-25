@@ -10,7 +10,7 @@
  *   PostgreSQL run three assertions failed: PostgreSQL counted only pending rows, returned the payload
  *   as JSON text, and kept sent rows through a prune (QA audit P1-02). The PostgreSQL half fails on
  *   postgres-kysely/methods/system-extras.ts v1.0.0. PostgreSQL runs when DATABASE_URL is set
- *   (scripts/test-unit-postgres.ts in CI and pnpm gate), SQLite always.
+ *   (scripts/test-unit-postgres.ts in CI), SQLite always.
  * @version-history
  *   2026-10-16 — The process runs in Europe/Helsinki for this file, a row reads back with the time it was
  *     queued, and a prune one hour back keeps a fresh pending row. On PostgreSQL the creation time was

@@ -77,10 +77,9 @@ export default defineConfig({
         // (2026-12-20). 12 ran the 132 app unit files as fast as 31 (23 s both, 8 took 29 s), so the
         // default is 12 at most; AIMEAT_VITEST_WORKERS sets another number, --maxWorkers one run's.
         maxWorkers: Number(process.env.AIMEAT_VITEST_WORKERS) || Math.max(2, Math.min(12, Math.floor(cpus().length * 0.375))),
-        // vitest's default also reruns every file when package.json changes, so `pnpm gate` after a
-        // one-line script change ran all 1 391 files for twenty minutes (2026-11-14). package.json is
-        // left out here; the gate runs the whole suite itself when the manifest changed beyond
-        // `scripts` (scripts/lib/package-manifest-change.ts), and CI runs it on every push.
+        // vitest's default also reruns every file when package.json changes, so a one-line
+        // script change ran all 1 391 files for twenty minutes (2026-11-14). package.json is left out
+        // here, and CI runs the whole suite on every push.
         forceRerunTriggers: ['**/vitest.config.*/**', '**/vite.config.*/**'],
         coverage: {
             provider: 'v8',

@@ -21,11 +21,12 @@
  *
  *   A check that main fails without the session's commits is named with --main-red=<check>, and it does
  *   not stop the push.
- * @structure AFTER_REBASE · MAX_ROUNDS · DirectDeps · bringDirect()
+ * @structure AFTER_REBASE · MAX_ROUNDS · DirectDeps · READY_USAGE · readyArgs() · bringDirect()
  * @usage
  *   const r = bringDirect(deps);
  *   if (!r.ok) console.error(r.reason);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — readyArgs: a removed or unknown flag is refused with what to do instead.
  *   v1.0.1 — 2026-12-25 — --main-red also holds in the first run of check:fast, not only after a rebase.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -60,6 +61,36 @@ export interface DirectDeps {
 }
 
 export type DirectResult = { ok: true; main: string } | { ok: false; reason: string };
+
+export const READY_USAGE = [
+    'pnpm ready                     rebase onto main, run what this session has not seen green, push main',
+    '  --fresh                      run check:fast and test:changed also when they were green',
+    '  --main-red=<check>[,<check>] main fails these checks without your commits: do not stop on them',
+    '  --help                       these lines',
+].join('\n');
+
+/** The flags of the batch that is gone, and what to run instead. */
+const REMOVED: Record<string, string> = {
+    '--full': 'the full E2E sweep runs every night on GitHub, and pnpm nightly:preflight --dispatch starts it. A plain pnpm ready takes the commits to main.',
+    '--no-merge': 'to test without a push, run pnpm check:fast, pnpm test:changed and pnpm test:e2e:reach --run.',
+    '--no-checks': 'a plain pnpm ready runs check:fast only when this session has not seen it green; --main-red=<check> passes one that main itself fails.',
+    '--workers': 'pnpm ready runs no E2E suite. The E2E runner takes --workers=N.',
+};
+
+export type ReadyArgs = { help: boolean; fresh: boolean; mainRed: string[] } | { refusal: string };
+
+/** What the command line asks for. A flag that is gone or not known is refused, never passed over. */
+export function readyArgs(argv: string[]): ReadyArgs {
+    const args = argv.filter(a => a !== '--');
+    const nameOf = (a: string): string => a.split('=')[0]!;
+    const gone = args.find(a => Object.hasOwn(REMOVED, nameOf(a)));
+    if (gone) return { refusal: `${nameOf(gone)} is removed: ${REMOVED[nameOf(gone)]}` };
+    const mainRed = args.filter(a => nameOf(a) === '--main-red').flatMap(a => a.slice('--main-red='.length).split(',')).filter(Boolean);
+    if (args.some(a => nameOf(a) === '--main-red') && !mainRed.length) return { refusal: '--main-red names the check: --main-red=check:locales.' };
+    const other = args.find(a => !['--fresh', '--help', '-h'].includes(a) && nameOf(a) !== '--main-red');
+    if (other) return { refusal: `it does not know ${other}. pnpm ready --help lists what it takes.` };
+    return { help: args.includes('--help') || args.includes('-h'), fresh: args.includes('--fresh'), mainRed };
+}
 
 const CODE = /^aimeat\/(?:src|scripts)\/.*\.ts$/;
 

@@ -9,7 +9,7 @@
  *
  *   The nightly runs this per coverage shard (`build`) and once over the shards (`merge`), and
  *   publishes the result as the artifact e2e-coverage-map; `pnpm e2e:nightly coverage` fetches it
- *   for `pnpm gate`.
+ *   for `pnpm test:e2e:reach`.
  * @usage
  *   tsx scripts/e2e-coverage-map.ts build --raw=<dir> --out=<file> [--commit=<sha>]
  *   tsx scripts/e2e-coverage-map.ts merge --out=<file> <part.json>...

@@ -3,8 +3,8 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Which E2E suites execute which lines of src/: the map is built from per-suite V8
- *   coverage of the nodes a sweep starts, and `pnpm gate` reads it to choose the suites a change can
- *   have reached instead of leaving that choice to memory.
+ *   coverage of the nodes a sweep starts, and `pnpm test:e2e:reach` reads it to choose the suites a
+ *   change can have reached instead of leaving that choice to memory.
  *
  *   WHY (report of 2026-11-15, 4.2.6). The gate ran the suites a change edited, the guard tier and
  *   the purpose tier. A change to a route that 30 other suites drive ran none of those 30 unless the

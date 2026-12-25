@@ -184,7 +184,7 @@ function main(): void {
 
     const changed = porcelainPaths(execFileSync('git', ['status', '--porcelain', '--', ...CARRIERS, ...GENERATED], { cwd: REPO, encoding: 'utf-8' }));
     console.log(`\n✓ node ${version}: the version files, the notices and the capability map agree, and the checks that read the version are green.`);
-    console.log('  Commit these files together, then run pnpm gate before the push:');
+    console.log('  Commit these files together, then run pnpm check:fast before the push:');
     for (const f of changed) console.log(`    ${f}`);
     console.log('');
 }

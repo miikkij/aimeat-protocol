@@ -8,7 +8,7 @@
  *   WHY. CI on main was red for eleven days and 236 runs, across a release, and nobody was told:
  *   the rule is not to wait for GitHub, and nothing local read its answer (QA audit P2-01, P4-01,
  *   P8-01). The nightly sweep was red seven nights in a row the same way (P2-03). This prints both
- *   where a session and a person already look: the session-start hook, `pnpm gate`, `git push`.
+ *   where a session and a person already look: the session-start hook and `git push`.
  *
  *   A RED CI STOPS NO PUSH (Jouni, 2026-12-25). From 2026-10-16 a session's push on top of a red CI
  *   needed a named reason. Main is red often for a cause no pushed commit made (a test that failed

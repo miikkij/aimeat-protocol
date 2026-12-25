@@ -20,10 +20,10 @@
  *   commit, so every period comes out `unclassified`. The watch "CI-punaiset jaksot" in AIMEAT
  *   CODING CENTRAL reads the fixes, sets the causes and appends the rows to workspace
  *   `ws-muf3ib6hl4j` (its readme lists the fields and the causes). `gateRuns` is the one hint the
- *   script can give by itself: the failed step is one that `pnpm gate` or the pre-commit hook
+ *   script can give by itself: the failed step is one that `pnpm check:fast` or the pre-commit hook
  *   always runs, so a local run before the push would most likely have caught it.
  * @structure
- *   - GATE_STEPS: CI step names that the local gate or hook always runs
+ *   - GATE_STEPS: CI step names that check:fast or the hook always runs
  *   - gh() / listRuns() / firstFailure() / commitInfo(): read GitHub and git
  *   - redPeriods(): the periods from an ordered run list
  *   - weeks(): per-week totals
@@ -42,7 +42,7 @@ const WORKFLOW = 'ci.yml';
 const RUN_LIMIT = 3000;
 const DEFAULT_DAYS = 28;
 
-/** A failed CI step that the local gate (`pnpm gate`) or the pre-commit hook always runs. */
+/** A failed CI step that `pnpm check:fast` or the pre-commit hook always runs. */
 const GATE_STEPS: RegExp[] = [/^Lint$/, /^Type check/, /check:fast/, /check:invariants/, /check:licenses|check:notices/];
 
 interface Run {
@@ -316,7 +316,7 @@ function main(): void {
     const bySteps = new Map<string, number>();
     for (const p of periods) bySteps.set(`${p.job} :: ${p.step}`, (bySteps.get(`${p.job} :: ${p.step}`) ?? 0) + 1);
     const local = periods.filter(p => p.gateRuns).length;
-    console.log(`\nWhere the red periods started (${local} of ${periods.length} in a step \`pnpm gate\` or the hook always runs):\n`);
+    console.log(`\nWhere the red periods started (${local} of ${periods.length} in a step \`pnpm check:fast\` or the hook always runs):\n`);
     console.log(table([['Periods', 'Job :: step'], ...[...bySteps.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => [n, k])]));
 
     console.log('\nThe periods, newest first:\n');

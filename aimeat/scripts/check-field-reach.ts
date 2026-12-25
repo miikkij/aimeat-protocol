@@ -84,7 +84,7 @@
  *   cold on 2026-09-24, a file read after that until something under src/ changes).
  * @structure main(): measure, compare against the exemption file, report, gate under --strict
  * @usage
- *   cd aimeat && pnpm check:field-reach                              # the gate (check:fast, pnpm gate, CI)
+ *   cd aimeat && pnpm check:field-reach                              # the gate (CI runs it)
  *   cd aimeat && pnpm field-reach:measure                            # build the CodeQL facts for this tree, nothing else
  *   cd aimeat && pnpm exec tsx scripts/check-field-reach.ts          # report only, never fails
  *   cd aimeat && pnpm exec tsx scripts/check-field-reach.ts --seed   # rewrite the exemption file

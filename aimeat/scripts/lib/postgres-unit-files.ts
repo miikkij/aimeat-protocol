@@ -3,8 +3,9 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The unit files that have a PostgreSQL half: every *.test.ts under test/unit/, its
- *   folders included, that reads process.env.DATABASE_URL. Derived from the files, never kept by hand, so CI and `pnpm gate`
- *   cannot drift from the tree: a new two-provider test is in the Postgres run the day it lands.
+ *   folders included, that reads process.env.DATABASE_URL. Derived from the files, never kept by
+ *   hand, so the runs that read it cannot drift from the tree: a new two-provider test is in the
+ *   Postgres run the day it lands.
  *
  *   Until 2026-10-16 the one CI step that set DATABASE_URL named storage-conformance.test.ts alone,
  *   and the PostgreSQL half of the other fifteen ran in no automatic run, among them the regression

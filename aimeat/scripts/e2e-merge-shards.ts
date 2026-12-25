@@ -70,8 +70,8 @@ const failed = suites.reduce((a, s) => a + s.failed, 0);
 const total = suites.reduce((a, s) => a + s.total, 0);
 console.log(`E2E on ${db}: ${suites.length} suites from ${seen.size} of ${expected} shards; ${passed} passed, ${failed} failed out of ${total}; ${red.length} red suite(s).`);
 for (const s of red) console.log(`  ✗ ${s.name}  ${s.passed}/${s.total}${s.note ? `  ${s.note}` : ''}`);
-// A suite that was red in its shard and green alone (--retry-red): not red, and named, so pnpm ready
-// can list it and somebody fixes its timing.
+// A suite that was red in its shard and green alone (--retry-red): not red, and named, so somebody
+// fixes its timing.
 for (const s of suites) if (s.flaky) console.log(`  ${flakyLine(db, s.name, s.flaky)}`);
 
 // A shard with no file is reported as one red row per shard, in the same shapes, so the issue and

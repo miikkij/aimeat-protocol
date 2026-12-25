@@ -14,7 +14,7 @@
  *   by the command itself (after -o), the operator's own aimeat/.env, and the .env.test.* files
  *   `pnpm test:env:init` writes (scripts/test-env-init.ts names them as targets).
  * @structure trackedFiles() · envInitTargets() · segments(command) · checkScript() · main
- * @usage  pnpm check:package-scripts   (in check:fast, so pnpm gate and CI)
+ * @usage  pnpm check:package-scripts   (in check:fast, so CI too)
  * @version-history
  *   v1.0.0 — 2026-10-11 — Initial (wish-kuolleet-testiskriptit-pois-test-e2e-micro-memory-ja-muistib).
  */

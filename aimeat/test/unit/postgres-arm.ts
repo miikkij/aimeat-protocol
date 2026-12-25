@@ -8,7 +8,7 @@
  *
  *   WHY. Sixteen unit files add the postgres-kysely provider only when DATABASE_URL is set, and
  *   thirteen of them drop it from a list without a skipped test, so a run without the URL looked
- *   complete. CI and `pnpm gate` now run all of them with the URL and this flag
+ *   complete. CI and `pnpm test:unit:postgres` run all of them with the URL and this flag
  *   (scripts/test-unit-postgres.ts); a file that ignored the flag would turn a lost URL back into
  *   a green SQLite-only run (QA audit P4-02, F7c-02, F24-01).
  *

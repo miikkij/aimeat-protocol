@@ -3555,9 +3555,8 @@ const GUARD_SUITES = [
 ];
 
 /**
- * THE PURPOSE TIER: the suites that prove what AIMEAT is FOR still works. `--purpose` runs them, and
- * pnpm gate runs them whenever it runs the guard tier, on the same backends and the same
- * production-settings lane.
+ * THE PURPOSE TIER: the suites that prove what AIMEAT is FOR still works. `--purpose` runs them, on
+ * the guard tier's production-settings lane.
  *
  * WHY A SECOND TIER. The guard tier asks one question, "is a hole closed?", and every suite in it
  * asserts a refusal. The October 2026 audit's second wave fixed 21 holes and in the same change
@@ -3717,8 +3716,8 @@ function parseArgs(): string[] {
     if (args.includes('--guards')) return guardSuites();
     if (args.includes('--purpose')) return purposeSuites();
     const tests: string[] = [];
-    // `--tests-file=<path>`: one suite name a line, read as if each were a `--test=`. pnpm gate passes
-    // the suites a change touched this way when there are too many for one command line: Windows
+    // `--tests-file=<path>`: one suite name a line, read as if each were a `--test=`. test:e2e:reach passes
+    // the suites a change reaches this way when there are too many for one command line: Windows
     // refuses a command line past 32767 characters, and 404 `--test=` arguments are about 13000
     // more ("The command line is too long", 2026-10-12).
     const names: string[] = [];
@@ -4040,7 +4039,7 @@ async function main() {
         // lane either way (QA audit P1-09).
         // A purpose suite is held to the guard tier's verdict: a skipped test in it is red.
         const guards = new Set([...GUARD_SUITES, ...PURPOSE_SUITES].map(g => basename(g, '.ts')));
-        // `--stop-on-lost-lane` (pnpm ready's sweep): a lane that cannot restart its node stops the
+        // `--stop-on-lost-lane` (test:e2e:reach): a lane that cannot restart its node stops the
         // run (LaneOptions.stop in run-e2e-lane.ts). The retry below runs one suite alone and gets none.
         const stop = process.argv.includes('--stop-on-lost-lane') ? {} : undefined;
         const laneOpts = { session: RUN_SESSION, isGuard: (n: string) => guards.has(n), needsNode: needsRunnerNode };
@@ -4051,7 +4050,7 @@ async function main() {
             console.error(`Lane failed: ${(s.reason as Error).message}`);
             return lanes[k].map(suite => ({ name: basename(suite, '.ts'), passed: 0, failed: 0, skipped: 0, total: 0, time: '0.00s', exitCode: 1, lane: k, cycleMs: 0, anonymous: '-', notRun: reason }));
         });
-        // `--retry-red` (pnpm ready's sweep, never the nightly): a red suite runs once more, alone on
+        // `--retry-red` (test:e2e:reach, never the nightly): a red suite runs once more, alone on
         // lane 0's node, and one that passes alone is read as timing and named (test/run-e2e-retry.ts).
         if (process.argv.includes('--retry-red') && !TARGET.external) {
             results = await retryRed(results, suites, r => classify(r, { guard: guards.has(r.name) }), targets[0], laneOpts);
@@ -4117,7 +4116,7 @@ async function main() {
             suites: results.map(r => ({ ...r, red: verdicts.get(r.name)!.red, note: verdicts.get(r.name)!.note })),
         });
     }
-    // A green suite is not run again by pnpm ready on the same code (scripts/lib/suite-green.ts). One that
+    // A green suite is not run again by test:e2e:reach on the same code (scripts/lib/suite-green.ts). One that
     // skipped a test proved less than it could, so it is not recorded.
     if (ranOn && greenRecordHere(process.cwd())?.key === ranOn.key) {
         recordGreenSuites(ranOn.stateDir, ranOn.key, TARGET.dbType === 'sqlite' ? 'sqlite' : 'postgres',

@@ -315,7 +315,7 @@ function destructiveToolsWithoutScope(): string[] {
 if (process.argv.includes('--json')) {
     console.log(JSON.stringify(report, null, 2));
 } else if (process.argv.includes('--check')) {
-    // Gate mode (pnpm gate + CI): fail on any drift signal that must stay empty.
+    // Gate mode (check:fast and CI): fail on any drift signal that must stay empty.
     // cliFallbackWithoutServerMcp is intentionally NOT gated — a handful of tools are
     // connector-only convenience with no server /v1/mcp surface (see surfaces.ts V2_EXCLUDED).
     const drift: Record<string, string[]> = {

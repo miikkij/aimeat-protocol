@@ -10,7 +10,7 @@
  *   whose range overlaps the selector, so `">=2.1.4"` hands 5.x to a package that asked for ^2.0.2
  *   and the break shows weeks later in a tool the override never named.
  * @structure trackedManifests() · blocks(pkg) · main
- * @usage pnpm check:overrides   (in check:fast, so pnpm gate and CI)
+ * @usage pnpm check:overrides   (in check:fast, so CI too)
  * @version-history
  *   v1.0.0 -- 2026-11-21 -- Initial; replaces docs/pitfalls.md §59.
  */

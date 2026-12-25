@@ -22,15 +22,15 @@
  *   - The reviews: main's file is kept, and the skills the replayed commit itself stamped are stamped
  *     again on the tree as it now stands. A stamp says "the person who changed this code read the skill
  *     against it"; the replayed commit's author read the skills it stamped, and main's authors read
- *     theirs. A skill neither side stamped keeps main's entry, and `check:skill-reviews` in the batch's
- *     checks still refuses one whose watched code changed without a new reading.
+ *     theirs. A skill neither side stamped keeps main's entry, and `check:skill-reviews`, which pnpm
+ *     ready runs after the rebase, still refuses one whose watched code changed without a new reading.
  *   - The feature data: main's files are kept and the build writes them again from the feature list,
  *     which merged without a stop (a stop in the list itself is a source conflict and refuses).
  *   - The component facts: the same, from the merged pages, components and sheets, after every other file.
  *   - A commit whose whole change was a stamp main already had becomes empty, and is skipped.
  * @structure REVIEWS · EVERYTHING · FACTS · isDerived() · stampedReviews() · rebaseKeepingDerived() · scriptRunners()
  * @usage
- *   const notes = rebaseKeepingDerived({ git, ...scriptRunners(runScript) }, ['rebase', '-q', tip, sha]);
+ *   const notes = rebaseKeepingDerived({ git, ...scriptRunners(runScript) }, ['rebase', '-q', 'origin/main']);
  *   // throws as git did when a file that is not computed stops it; the rebase is then left open for the caller to abort
  * @version-history
  *   v1.3.0 — 2026-12-24 — The component library's facts are built again too: green runs of two sessions
@@ -135,7 +135,7 @@ function resolveStop(deps: DerivedDeps, conflicted: string[], history: Map<strin
     const did: string[] = [];
     if (conflicted.includes(REVIEWS)) {
         const names = stampedReviews(show(deps.git, `${commit}^`, REVIEWS), show(deps.git, commit, REVIEWS));
-        // During a rebase "ours" is the side being rebased onto: main, or the candidate built so far.
+        // During a rebase "ours" is the side being rebased onto: main.
         deps.git('checkout', '--ours', '--', top(REVIEWS));
         if (names.length) deps.recordReviews(names);
         deps.git('add', '--', top(REVIEWS));
@@ -219,7 +219,7 @@ export function rebaseKeepingDerived(deps: DerivedDeps, args: string[]): string[
 
 /**
  * The three scripts, run with `runScript(script, args)` in the package folder (aimeat/); a status that
- * is not 0 throws. `runScript` is the caller's, so a batch logs into its own log.
+ * is not 0 throws. `runScript` is the caller's: pnpm ready runs them without their output.
  */
 export function scriptRunners(runScript: (script: string, args: string[]) => number | null): Pick<DerivedDeps, 'recordReviews' | 'buildEverything' | 'buildUiLibrary'> {
     const must = (script: string, args: string[]): void => {

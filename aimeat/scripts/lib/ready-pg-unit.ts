@@ -3,8 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Which unit files a change reaches, and how a chosen set of them is run, with and without
- *   PostgreSQL. Used by pnpm ready's two unit stages (scripts/lib/ready-train.ts), pnpm test:changed and
- *   pnpm test:unit:postgres.
+ *   PostgreSQL. Used by pnpm test:changed, which pnpm ready also runs, and pnpm test:unit:postgres.
  *
  *   The files are what `vitest list --changed <ref>` names: the change's own test files and every file
  *   whose imports reach a changed file. The PostgreSQL stage keeps those with a PostgreSQL half

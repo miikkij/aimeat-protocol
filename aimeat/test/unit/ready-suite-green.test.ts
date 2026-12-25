@@ -2,7 +2,7 @@
  * @file test/unit/ready-suite-green.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A suite the session saw green is not run again by pnpm ready on the same code
+ * @description A suite the session saw green is not run again by test:e2e:reach on the same code
  *   (scripts/lib/suite-green.ts): the key of a change holds over the commit and over a rebase onto a
  *   newer main, and one changed line of code gives another.
  * @version-history

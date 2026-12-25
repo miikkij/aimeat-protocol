@@ -13,8 +13,8 @@
  *   gain an error, and a file with none may not get one.
  *
  *   COST. The program is src/ plus test/, and tsc needs more than its 4 GB default heap for it
- *   (measured 2026-11-21: out of memory at 4 GB, 48 s at 12 GB). It runs in `pnpm gate` when
- *   TypeScript under src/ or test/ changed, not in check:fast or the commit hook.
+ *   (measured 2026-11-21: out of memory at 4 GB, 48 s at 12 GB). It runs in CI on
+ *   every push, not in check:fast or the commit hook.
  * @usage
  *   cd aimeat && pnpm check:test-types            # gate: refuses a file above its count
  *   cd aimeat && pnpm check:test-types --update   # write the counts that FELL (never a rise)

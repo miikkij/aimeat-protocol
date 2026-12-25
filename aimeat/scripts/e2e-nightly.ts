@@ -3,11 +3,11 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What the nightly sweep publishes for this machine to use, fetched with the gh CLI:
- *   the per-suite coverage map `pnpm gate` selects suites from, and the measured suite times the
+ *   the per-suite coverage map `pnpm test:e2e:reach` selects suites from, and the measured suite times the
  *   runner balances lanes and shards with.
  *
  *     coverage  the artifact e2e-coverage-map of the newest completed nightly on main that has one,
- *               into coverage-e2e/coverage-map.json (gitignored); `pnpm gate` calls this when its
+ *               into coverage-e2e/coverage-map.json (gitignored); `pnpm test:e2e:reach` calls this when its
  *               copy is missing or older than a day
  *     times     the artifacts e2e-times-sqlite and e2e-times-postgres-kysely of the newest nightly,
  *               merged into test/e2e-suite-times.json (committed; a suite missing from the night,
@@ -15,7 +15,7 @@
  *               times under per-suite coverage, into its `coverage` table
  *
  *   GitHub serves a public repository's artifacts to a signed-in reader only, so this needs `gh auth
- *   login`; without it the command says so and exits 1, and the gate goes on without the map.
+ *   login`; without it the command says so and exits 1, and test:e2e:reach goes on without the map.
  * @usage pnpm e2e:nightly coverage [--quiet] · pnpm e2e:nightly times
  * @version-history
  *   v1.1.0 -- 2026-12-21 -- `times` also reads e2e-times-coverage into the `coverage` table, which the

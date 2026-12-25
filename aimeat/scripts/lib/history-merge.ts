@@ -10,7 +10,7 @@
  *   the @version-history tag, and both sides only ADD whole entries: the common ancestor has no line
  *   there, every line is a comment line, and each side begins with an entry (a version or a date). Any
  *   other conflict in the file answers null, and the rebase stops as before. The code outside the
- *   conflict is what git merged by itself, and the batch's checks and tests run on it.
+ *   conflict is what git merged by itself, and the checks pnpm ready runs after the rebase read it.
  * @structure HISTORY_FILES · mergeHistoryConflicts()
  * @usage
  *   const text = mergeHistoryConflicts(readFileSync(file, 'utf-8')); // diff3 markers; null = not only history

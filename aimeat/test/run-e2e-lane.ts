@@ -102,7 +102,7 @@ export interface LaneOptions {
     /** Whether a suite talks to the runner's node; false for RUNNER_NODE_FREE (test/run-e2e-plan.ts). */
     needsNode?: (name: string) => boolean;
     /**
-     * One object for every lane of a run, given with `--stop-on-lost-lane` (pnpm ready's sweep). A
+     * One object for every lane of a run, given with `--stop-on-lost-lane` (test:e2e:reach). A
      * lane that cannot restart its node writes the reason here, and every lane reads it before its
      * next suite and reports the rest NOT RUN. The run is red from the moment a lane is lost, so
      * going on only holds the machine: on 2026-11-23 a sweep with three of four lanes lost ran 75

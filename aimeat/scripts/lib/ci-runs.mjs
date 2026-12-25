@@ -76,7 +76,7 @@ let ghCliToken;
 /**
  * The token for the REST API: GH_TOKEN or GITHUB_TOKEN, else the signed-in `gh` CLI's token, read
  * once per process. Without one, GitHub allows 60 requests an hour per IP address, which every
- * session start, `pnpm gate` and release check on the machine share; on 2026-11-11 that limit ran
+ * session start, push and release check on the machine share; on 2026-11-11 that limit ran
  * out and `npm publish` was refused with 403. Null when neither is there: the request goes
  * unauthenticated as before.
  */
