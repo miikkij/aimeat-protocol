@@ -11,6 +11,7 @@
  *   v1.1.0 — 2026-07-29 — Add 2b: a DIFFERENT signed-in owner reading another owner's profile gets
  *            no roles and no agent roster (batch 01, hole 3). Make the private-capability creation
  *            in test 6 an explicit precondition instead of a silent skip that rendered as a tick.
+ *   2026-12-25 — Test 6 also asks as another signed-in owner, in the list and by the capability's own id.
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=anonymous-identity-leaks
 
@@ -117,7 +118,7 @@ await test('5. GET /v1/catalogue/directory requires a signed-in user (anon 401)'
     assert(anon.status === 401, `anon directory should be 401, got ${anon.status}`);
 });
 
-await test('6. GET /v1/capabilities — a PRIVATE capability is invisible to anon, visible to its owner', async () => {
+await test('6. GET /v1/capabilities — a PRIVATE capability is invisible to anon and to another owner, visible to its owner', async () => {
     const create = await json('/v1/capabilities', { method: 'POST', headers: auth(A.token), body: JSON.stringify({
         name: 'secret-cap', summary: 'private', visibility: 'private', source: { type: 'manual' },
     }) });
@@ -130,6 +131,14 @@ await test('6. GET /v1/capabilities — a PRIVATE capability is invisible to ano
     const anon = await json('/v1/capabilities');
     const anonHasPrivate = (anon.body.data?.capabilities || anon.body.data?.items || []).some((c: any) => c.id === capId);
     assert(!anonHasPrivate, `anon must NOT see the private capability: ${JSON.stringify(anon.body.data)}`);
+    for (const path of ['/v1/capabilities', '/v1/capabilities?owner=' + encodeURIComponent(A.gaii)]) {
+        const other = await json(path, { headers: auth(B.token) });
+        assert(other.status === 200 && !JSON.stringify(other.body.data).includes(capId), `B must NOT see A's private capability at ${path}: ${other.status}`);
+    }
+    const byId = await json(`/v1/capabilities/${encodeURIComponent(capId)}`, { headers: auth(B.token) });
+    assert(byId.status === 404 && !JSON.stringify(byId.body).includes('secret-cap'), `B asking by id is answered as if there were none: ${byId.status} ${JSON.stringify(byId.body)}`);
+    const own = await json(`/v1/capabilities/${encodeURIComponent(capId)}`, { headers: auth(A.token) });
+    assert(own.status === 200, `the owner opens it by id: ${own.status}`);
     const owner = await json('/v1/capabilities?owner=' + encodeURIComponent(A.gaii), { headers: auth(A.token) });
     const ownerHasPrivate = (owner.body.data?.capabilities || owner.body.data?.items || []).some((c: any) => c.id === capId);
     assert(ownerHasPrivate, `owner should see their private capability: ${JSON.stringify(owner.body.data)}`);

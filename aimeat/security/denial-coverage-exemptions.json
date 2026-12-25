@@ -96,19 +96,19 @@
       "sha": "571b61fb3aa6f56b"
     },
     "test/e2e-mcp-sse-parity.ts": {
-      "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
+      "reason": "REVIEWED 2026-12-25. A stream has no address that names its owner, so a second principal is not refused by a status: what they must not get is a frame. The suite asserts that: a second owner's open stream hears nothing of the first owner's private write, with the first owner's stream as the positive control. Its 401 is the stream ticket, used twice or never minted.",
       "sha": "ae03d38abc355f10"
     },
     "test/e2e-login-by-email.ts": {
-      "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
+      "reason": "REVIEWED 2026-12-25. The suite is the sign-in itself, where no caller is a principal yet, so 401 is the one right refusal and there is no second signed-in principal to answer 403. The refusals that matter are asserted: an unverified address selects no account, a wrong password, an unknown address with the same answer, and an address that looks like another node.",
       "sha": "e362fa1145529250"
     },
     "test/e2e-anonymous-identity-leaks.ts": {
-      "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
-      "sha": "d55330b1acc8ca87"
+      "reason": "REVIEWED 2026-12-25. These reads are open and leave fields out, so a second signed-in owner is answered 200 without them, or 404. The suite asserts that as B: no roles and no agent roster of A on both profile routes, no unlisted member in the directory, and A's private capability neither in the list nor by its id, each with A's own read as the control.",
+      "sha": "540dc690d21ff73b"
     },
     "test/e2e-organism-decision-cap.ts": {
-      "reason": "Seeded 2026-10-16 from the QA audit (P3-08). NOT YET REVIEWED: the only refusal this suite asserts is an anonymous 401, which proves the sign-in check and nothing about whether another signed-in principal is kept out. Add a cross-owner or cross-scope refusal (a 403 or a refused MCP call), or replace this line with why the surface has no second principal to refuse.",
+      "reason": "REVIEWED 2026-12-25. GET /v1/memory lists under the caller's own identity, so a stranger who asks for the decision log's prefix is answered 200 with an empty list and never a 403. The suite asserts that total as a second signed-in owner, with the owner's own read as the positive control.",
       "sha": "b4a0e1219cb7e8b8"
     },
     "test/e2e-unfurl.ts": {
