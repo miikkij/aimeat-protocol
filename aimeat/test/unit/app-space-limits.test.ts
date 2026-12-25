@@ -12,9 +12,10 @@
  *   - a list's cursor names no key or path its reader may not read (F-cfdd119996).
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-space-limits.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — Rows written in one millisecond: the newest ones stay in a drop-oldest space.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { appSpaceFixture, ALICE, ALICE_GHII, type AppSpaceFixture } from '../helpers/app-space-fixture.js';
 import { appendSpaceRows, deleteSpaceRow, listSpaceRows } from '../../src/services/app-space/rows.js';
 import { listSpaceKeys, writeSpaceKey } from '../../src/services/app-space/memory.js';
@@ -68,6 +69,24 @@ describe('writes at one moment', () => {
     expect(await ownRows(f, 'slow')).toHaveLength(4);
     const keys = await Promise.all(Array.from({ length: 8 }, (_, i) => writeSpaceKey(f.deps, { caller: f.owner(), appId: f.appId, key: `k${i}`, value: i })));
     expect(keys.filter(r => r.ok)).toHaveLength(3);
+  });
+
+  // FAILED FIRST, on 2026-12-25: a random id decided which of two rows of one millisecond was the older,
+  // so the row just written was dropped and the answer said it was stored.
+  it('a space that drops its oldest rows keeps the newest ones when all are written in one millisecond', async () => {
+    const f = await appSpaceFixture({ rows: [{ ...BOARD, name: 'feed', whenFull: 'drop-oldest', maxRows: 2 }] });
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    try {
+      for (let i = 1; i <= 12; i++) {
+        expect(codeOf(await append(f, f.owner(), 'feed', [{ rowId: `r${i}`, body: { i } }]))).toBe('ok');
+        expect((await ownRows(f, 'feed')).map(r => r.body.i), `after row ${i}`).toEqual(i === 1 ? [1] : [i, i - 1]);
+      }
+      // One call that brings more rows than the space keeps leaves the last of them.
+      expect(await append(f, f.owner(), 'feed', [20, 21, 22, 23, 24].map(i => ({ body: { i } })))).toMatchObject({ ok: true, dropped: 5 });
+      expect((await ownRows(f, 'feed')).map(r => r.body.i)).toEqual([24, 23]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('parallel uploads share the byte quota, and one that fits is stored', async () => {

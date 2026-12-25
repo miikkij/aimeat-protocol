@@ -29,6 +29,8 @@
  * @structure appendSpaceRows · listSpaceRows · deleteSpaceRow · rowView
  * @usage const out = await appendSpaceRows({ storage, config }, { caller, appClaim, appId, space: 'scores', rows: [{ body }] });
  * @version-history
+ *   v1.1.1 — 2026-12-25 — A new row gets its creation time and a time-ordered id at the write, so a space
+ *     that drops its oldest rows never drops the row it just stored for one of the same millisecond.
  *   v1.1.0 — 2026-12-22 — Security review portion 30. The limits, the author of a repeated row id and
  *     the write are one step (F-4dedf8a1b9, F-448cf789ee); a row that adds past the app's quota is
  *     refused, where the owner had paid in morsels for every such row (F-7b2703bbcd); the
@@ -36,6 +38,7 @@
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 2).
  */
 import { createHmac, randomUUID } from 'node:crypto';
+import { v7 as uuidv7 } from 'uuid';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppRowRecord } from '../../storage/types/app-rows.js';
@@ -252,7 +255,11 @@ export async function appendSpaceRows(
       : refusal(413, 'QUOTA_EXCEEDED', 'This app\'s own space is full, so it takes no new rows. The row was not stored. The app\'s owner or its builders make room: they remove rows, keys or files the app no longer needs, or ask the operator for more room.');
     // A space that drops its oldest rows may give up as much as it takes, which only the write shows.
     if (full && decl.whenFull !== 'drop-oldest') return full;
-    await storage.appendAppRows(toWrite);
+    // trimAppRows and listAppRows order by time and then by id. The time and the id are given here, under
+    // the lock, and the id grows with each row, so two rows of one millisecond keep the order they were
+    // written in. The storage method keeps the id and the creation time of a row it replaces.
+    const at = new Date().toISOString();
+    await storage.appendAppRows(toWrite.map(r => ({ ...r, id: uuidv7(), createdAt: at, updatedAt: at })));
     const dropped = decl.whenFull === 'drop-oldest' ? await storage.trimAppRows(app.appId, side, decl.name, maxRows) : 0;
     if (full && (await appSpaceUsage(storage, app.appId)).bytes > quota.app.bytes) throw new SpaceFullRollback(full);
     return { ok: true, written: toWrite.length, kept, dropped };
