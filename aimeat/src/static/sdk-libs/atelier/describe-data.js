@@ -399,6 +399,15 @@ export const PARTS = {
     fork: "Two columns of your own; copy .ak-promptpanel* out of workbench.css and keep the parse in parseAnswer.",
     file: "workbench-parts.js",
   },
+  "proposals": {
+    parts: ["root","group","title","changes","change"],
+    slots: [],
+    variants: [],
+    tokens: ["--ak-records-gap","--ak-records-pad-y"],
+    use: ["act","list","status"],
+    fork: "Do not fork it for a look: set `look` or `layout`. It is records() of `model.<kind>.proposals`, so for another shape give that collection to any component.",
+    file: "model-proposals.js",
+  },
   "propose": {
     parts: ["root","words","kicker","title","lead","body","source","steps","step","ways","accept","edit","reject","note"],
     slots: ["kicker()","title()","lead()","body()","note()"],
@@ -436,7 +445,7 @@ export const PARTS = {
     file: "hero.js",
   },
   "records": {
-    parts: ["root","tools","bulk","axis","list","row","picture","mark","body","title","person","when","note","extra","state","track","actions"],
+    parts: ["root","tools","bulk","axis","list","row","picture","mark","body","title","person","when","note","extra","origin","state","track","actions"],
     slots: ["mark(record)","title(record)","person(record)","when(record)","note(record)","extra(record)","state(record)"],
     variants: ["dense","plain"],
     tokens: ["--ak-records-gap","--ak-records-pad-y","--ak-records-mark-size","--ak-records-title-size","--ak-records-card-min","--ak-records-picture","--ak-records-bar"],

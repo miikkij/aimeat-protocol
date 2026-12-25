@@ -4,15 +4,19 @@
  *   `model.loan.view()` answers a collection like the kind itself, so rows, a calendar, a chart and a
  *   board take it as `from`, and a filter that is chosen once changes all of them.
  *
+ *   ONE RECORD IS CHOSEN HERE TOO. A press in a list is `select(rec)`, and the map, the calendar and the
+ *   opened record beside it read `selected`. A view made of a view shares the choice with it.
+ *
  *   Only what it lists is narrowed. Reading one record, saving, deleting and the rules are the kind's
  *   own, so a record the filter hides can still be opened by its address and still stops a double booking.
  * @structure viewOf(base) → the collection's own members, with items narrowed, and narrow(name, where) ·
- *   order(sort) · filtered · every() · without(name) · clear() · onClear(fn)
+ *   order(sort) · filtered · every() · without(name) · clear() · onClear(fn) · select(rec) · selected
  * @usage
  *   const seen = model.loan.view();
  *   AIMEAT.atelier.records({ from: seen });
  *   seen.narrow('mine', { owner: me });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The chosen record is shared: select(rec) and selected.
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { whereOf } from './model-asks.js';
@@ -28,6 +32,9 @@ export function viewOf(base) {
   const cleared = new Set();
   /** @type {any} */
   let sort = null;
+  /** @type {string|null} the chosen record's id, when the base has no choice of its own to share */
+  let chosen = null;
+  const shares = typeof base.select === 'function';
   /** @type {any} */
   let view = null;
 
@@ -72,6 +79,17 @@ export function viewOf(base) {
       listeners.add(fn);
       const off = base.on(function () { fn(view); });
       return function () { listeners.delete(fn); off(); };
+    },
+    /** The chosen record as it is now, or null; a filter that hides it does not take the choice away. */
+    get selected() { return shares ? base.selected : chosen === null ? null : base.get(chosen); },
+    /** Choose a record, given itself or its id, for every component that shares this view; null chooses none. @param {any} rec */
+    select(rec) {
+      if (shares) { base.select(rec); return view; }
+      const id = rec == null ? null : String(typeof rec === 'object' ? rec.id : rec);
+      if (id === chosen) return view;
+      chosen = id;
+      tell();
+      return view;
     },
     view() { return viewOf(view); },
   };

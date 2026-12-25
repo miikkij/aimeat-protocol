@@ -13,12 +13,13 @@
  *   AIMEAT.atelier.statRow({ from: model.loan, tiles: [{ where: 'late' }, { label: t('out'), where: { state: 'out' }, of: true }] });
  *   AIMEAT.atelier.chart({ from: model.sale, by: 'day', step: 'month', sum: 'price', last: 6, kind: 'line' });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — The band says what cannot be read instead of counting nothing; the note takes the chosen record.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el } from './dom.js';
 import { num } from '../_core/format.js';
 import { drawn } from './model-host.js';
-import { isCollection, follow } from './model-bind.js';
+import { aimed, cover, isCollection, follow } from './model-bind.js';
 import { actButton } from './fact-parts.js';
 import { tb } from './model-i18n.js';
 
@@ -182,10 +183,12 @@ export function boundBand(spec, draw) {
     };
   };
   const handle = draw(Object.assign({}, conf, words()));
-  const off = follow(col, function () { handle.set(words()); }, conf.with);
+  const over = cover([col], handle.el);
+  over.paint();
+  const off = follow(col, function () { if (over.paint()) handle.set(words()); }, conf.with, { after: handle.el });
   return Object.assign({}, handle, {
     set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); handle.set(words()); },
-    destroy: function () { off(); handle.destroy(); },
+    destroy: function () { off(); over.destroy(); handle.destroy(); },
   });
 }
 
@@ -200,7 +203,7 @@ export function boundCallout(spec, draw) {
   const col = conf.from;
   const fault = el('span', { role: 'alert' });
   const read = function () {
-    const one = conf.id != null ? col.get(conf.id) : null;
+    const one = conf.id != null ? col.get(aimed(conf)) : null;
     const rows = conf.id != null ? (one && col.is(one, conf.where) ? [one] : []) : col.state === 'ready' ? col.items({ where: conf.where, sort: conf.sort }) : [];
     const c = col.conditions.find(function (/** @type {any} */ x) { return x.id === conf.where; });
     const n = rows.length;
@@ -222,7 +225,7 @@ export function boundCallout(spec, draw) {
     handle.set(now.words);
     handle.el.hidden = !now.n;
   };
-  const off = follow(col, paint, conf.with);
+  const off = follow(col, paint, conf.with, { after: handle.el, small: true });
   return Object.assign({}, handle, {
     set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); said = ''; paint(); },
     destroy: function () { off(); handle.destroy(); },

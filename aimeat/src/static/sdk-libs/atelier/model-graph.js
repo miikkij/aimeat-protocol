@@ -9,10 +9,12 @@
  * @structure layout(nodes, edges) → { nodes with x and y, frame } · boundGraph(spec, draw)
  * @usage AIMEAT.atelier.graph({ target: '#who', from: [{ from: model.item }, { from: model.loan, between: ['item', 'who'] }] });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — `onPick: 'select'` and the chosen node.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { drawn } from './model-host.js';
-import { isCollection, toneBy } from './model-bind.js';
+import { chosenId, pick, toneBy } from './model-bind.js';
+import { sourcesOf } from './model-waits.js';
 import { pillWidth } from './graph.js';
 import { openRecord } from './detail.js';
 
@@ -121,7 +123,7 @@ export function layout(nodes, edges) {
  */
 export function boundGraph(spec, draw) {
   const conf = Object.assign({}, spec);
-  const sources = function () { return isCollection(conf.from) ? [conf] : conf.from; };
+  const sources = function () { return sourcesOf(conf) || []; };
   const cols = Array.from(new Set(sources().map(function (/** @type {any} */ s) { return s.from; })));
 
   function data() {
@@ -135,7 +137,7 @@ export function boundGraph(spec, draw) {
       const col = s.from;
       const tone = toneBy(col, s.tone, 'plain');
       col.items({ where: s.where, sort: s.sort }).forEach(function (/** @type {any} */ rec) {
-        nodes.set(col.name + '/' + rec.id, { id: col.name + '/' + rec.id, label: (s.title ? s.title(rec) : col.text(rec, col.title)) || col.label, tone: tone(rec), rec: rec, source: s });
+        nodes.set(col.name + '/' + rec.id, { id: col.name + '/' + rec.id, label: (s.title ? s.title(rec) : col.text(rec, col.title)) || col.label, tone: tone(rec), rec: rec, source: s, chosen: chosenId(col) === String(rec.id) });
       });
     });
     /** The node a field leads to; a value that is not a record gets a node of its own. @param {any} col @param {any} rec @param {string} name */
@@ -191,6 +193,7 @@ export function boundGraph(spec, draw) {
     },
     make: function (given, host) {
       return draw(Object.assign({ zoom: true }, conf, given, { target: host, onPick: function (/** @type {any} */ node) {
+        if (conf.onPick === 'select') { if (node.rec) pick(node.source.from, node.rec); return; }
         if (conf.onPick) { conf.onPick(node.rec || node, node); return; }
         if (node.rec) openRecord(node.source.from, node.rec, { actions: node.source.actions, related: node.source.related });
       } }));

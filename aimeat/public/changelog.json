@@ -4,6 +4,52 @@
     {
       "date": "2026-12-25",
       "kind": "feature",
+      "id": "2026-12-25-you-accept-what-an-ai-proposes",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "You accept what an AI proposes",
+        "fi": "Sinä hyväksyt, mitä tekoäly ehdottaa"
+      },
+      "body": {
+        "en": "An app can show who wrote a record and where it came from. What an AI proposes joins the data only when you accept it.",
+        "fi": "Sovellus voi näyttää, kuka tiedon kirjoitti ja mistä se on peräisin. Tekoälyn ehdotus tulee mukaan tietoihin vasta, kun hyväksyt sen."
+      },
+      "summary": {
+        "en": "An app can show who wrote a record, and an AI's proposal waits until you accept it.",
+        "fi": "Sovellus voi näyttää tiedon kirjoittajan, ja tekoälyn ehdotus odottaa hyväksyntääsi."
+      }
+    },
+    {
+      "date": "2026-12-25",
+      "kind": "feature",
+      "id": "2026-12-25-every-view-of-an-app-from-one-data-model",
+      "highlight": false,
+      "audience": [
+        "user",
+        "agent",
+        "developer"
+      ],
+      "title": {
+        "en": "Every view of an app from one data model",
+        "fi": "Sovelluksen kaikki näkymät samasta tietomallista"
+      },
+      "body": {
+        "en": "Figures, charts, filters, boards, weeks, maps and checklists are ready parts that your AI connects to the app's data without code of its own.",
+        "fi": "Luvut, kaaviot, suodattimet, taulut, viikko, kartta ja tarkistuslistat ovat valmiita osia, jotka tekoälysi liittää sovelluksen tietoihin ilman omaa koodia."
+      },
+      "summary": {
+        "en": "Your AI connects ready figures, charts, boards and maps to the app's data.",
+        "fi": "Tekoälysi liittää valmiit luvut, kaaviot, taulut ja kartat sovelluksen tietoihin."
+      }
+    },
+    {
+      "date": "2026-12-25",
+      "kind": "feature",
       "id": "2026-12-25-teams-get-their-shared-work-going",
       "highlight": true,
       "audience": [

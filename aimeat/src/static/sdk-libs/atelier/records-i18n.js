@@ -9,13 +9,14 @@
  *   import { tr } from './records-i18n.js';
  *   tr('late', { n: 3 });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — A save that never reached the node stands alone too.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-rivikomponentti).
  */
 import { i18n, t as kitWord } from './i18n.js';
 import { refusal } from './members-shared.js';
 
-/** The data model's own refusals: a rule of the app, or a record another device removed. */
-const MODEL_REFUSALS = new Set(['INVALID_RECORD', 'RECORD_GONE']);
+/** What the data model says in the page's language: a rule of the app, a record another device removed, a lost connection. */
+const MODEL_REFUSALS = new Set(['INVALID_RECORD', 'RECORD_GONE', 'RECORD_CHANGED', 'OFFLINE']);
 
 const STRINGS = {
   en: {

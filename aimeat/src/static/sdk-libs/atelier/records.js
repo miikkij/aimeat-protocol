@@ -36,13 +36,15 @@
  *   AIMEAT.atelier.records({ target: box, from: AIMEAT.data.model().loan, add: true, onPick: 'open',
  *     fields: { title: 'name', person: 'who', end: 'due' },
  *     actions: [{ id: 'back', label: 'Returned', set: { state: 'back' } }, 'edit', 'remove'] });
- * @parts records root · tools · bulk · axis · list · row · picture · mark · body · title · person · when · note · extra · state · track · actions
+ * @parts records root · tools · bulk · axis · list · row · picture · mark · body · title · person · when · note · extra · origin · state · track · actions
  * @slots records mark(record) · title(record) · person(record) · when(record) · note(record) · extra(record) · state(record)
  * @variants records dense · plain
  * @tokens records --ak-records-gap · --ak-records-pad-y · --ak-records-mark-size · --ak-records-title-size · --ak-records-card-min · --ak-records-picture · --ak-records-bar
  * @fork records Do not fork it for a layout or a look: set `layout`, `look` or a token. For content it does not have, fill the `extra` slot.
  * @use records list · view · act · status
  * @version-history
+ *   v0.81.0 — 2026-12-25 — `onPick: 'select'` chooses the record in the view the page's components share, and the
+ *     chosen one is marked; a record an AI or an agent wrote says so (`origin: false` leaves it out).
  *   v0.80.0 — 2026-12-25 — `bulk`: several records chosen and acted on at once; `related` for the opened record.
  *     A table whose words do not fit its width is drawn as rows; it broke the words before.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-rivikomponentti).
@@ -53,7 +55,7 @@ import { emptyState } from './state.js';
 import { t } from './i18n.js';
 import { partEl, slotInto, hasPart, applyVariant } from './parts-model.js';
 import { tr, actionFault } from './records-i18n.js';
-import { isCollection, boundFields, boundActions, standIn, follow } from './model-bind.js';
+import { isCollection, boundFields, boundActions, standIn, follow, pick, chosenId, markChosen, byMachine } from './model-bind.js';
 import { openRecord } from './detail.js';
 import { editRecord } from './model-form.js';
 import { addButton } from './fact-parts.js';
@@ -118,7 +120,7 @@ function oneOf(v, allowed, what) {
  *     picture?: any, more?: any[] },
  *   mark?: 'due'|'date'|'state'|'none'|false|{ from?: string, show?: (rec: any) => any }|((rec: any) => any),
  *   actions?: any[]|((rec: any) => any[]),
- *   onPick?: 'open'|'edit'|((rec: any) => void),
+ *   onPick?: 'open'|'edit'|'select'|((rec: any) => void), origin?: boolean,
  *   layout?: 'rows'|'cards'|'timeline'|'table',
  *   feel?: 'now'|'ask',
  *   look?: string,
@@ -171,6 +173,7 @@ export function records(spec) {
     conf.fields = boundFields(col, given.fields);
     conf.actions = boundActions(col, onRow(given.actions), openers);
     conf.mark = given.mark === undefined && !conf.fields.start && !conf.fields.end ? 'none' : given.mark;
+    if (given.onPick === 'select') conf.onPick = function (/** @type {any} */ rec) { pick(col, rec); };
     if (given.onPick === 'open' || given.onPick === 'edit') {
       const way = given.onPick;
       conf.onPick = function (/** @type {any} */ rec) { openers[way](rec, null); };
@@ -316,7 +319,9 @@ export function records(spec) {
     }
     // A table keeps the free lines under the name, where they have room.
     const words = asTable ? out[0] : null;
-    [['note', valueOf(rec, f.note)], ['extra', null]].forEach(function (p) {
+    // A person's own record needs no such line; what an AI wrote is told apart in every list.
+    const from = col && conf.origin !== false && typeof col.origin === 'function' && byMachine(rec) ? col.origin(rec) : null;
+    [['note', valueOf(rec, f.note)], ['extra', null], ['origin', from ? from.text : null]].forEach(function (p) {
       const node = put(p[0], 'ak-records__' + p[0], p[1], false);
       if (node && words) { out.pop(); words.appendChild(node); }
     });
@@ -397,6 +402,7 @@ export function records(spec) {
     if (tone) row.setAttribute('data-ak-tone', tone); else row.removeAttribute('data-ak-tone');
     if (asTable) row.setAttribute('role', 'row'); else row.removeAttribute('role');
     row.classList.toggle('ak-records__row--gone', gone(idOf(rec)));
+    if (col) markChosen(row, chosenId(col) === idOf(rec));
     // An app that sends the same records again on every live event keeps its elements: a press that
     // began before the event still lands, and a picture is not loaded twice.
     if (typeof next.innerHTML === 'string' && row.innerHTML === next.innerHTML) return;
@@ -677,7 +683,7 @@ export function records(spec) {
   if (watch) watch.observe(root);
 
   paint();
-  const unfollow = col ? follow(col, function () { items = chosen(); repaint(); }, conf.with) : null;
+  const unfollow = col ? follow(col, function () { items = chosen(); repaint(); }, conf.with, root) : null;
 
   return {
     el: root,

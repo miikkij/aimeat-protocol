@@ -6,6 +6,7 @@
  * @structure drawn(conf, cols, opts) → { el, set, destroy }
  * @usage return drawn(conf, [conf.from], { read: () => ({ data }), make: (own) => plainChart({ ...conf, ...own }) });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — Says when the records it draws are not new.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el, resolve } from './dom.js';
@@ -44,7 +45,7 @@ export function drawn(conf, cols, opts) {
     else inner = opts.make(own, host);
   }
 
-  const off = follow(cols[0], paint, cols.slice(1).concat(conf.with || []));
+  const off = follow(cols[0], paint, cols.slice(1).concat(conf.with || []), host);
   paint();
   return {
     el: host,

@@ -14,9 +14,10 @@
  * @structure mapFromModel(model, at) · followsModel(map)
  * @usage if (followsModel(existing)) await writeAppDataMap(deps, caller, appId, mapFromModel(model, at));
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The writers column follows the kind's own `writers`.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
-import type { AppModel, ModelKind, ModelStore, ModelText } from '../app/data-model.js';
+import type { AppModel, ModelKind, ModelStore, ModelText, ModelWriter } from '../app/data-model.js';
 import { DATA_MAP_SPEC, type DataMap, type DataMapForm, type DataMapRow } from './data-map-types.js';
 
 const wordsOf = (t: ModelText): string => (typeof t === 'string' ? t : t.en ?? Object.values(t)[0] ?? '');
@@ -29,6 +30,16 @@ const BY_STORE: Record<ModelStore, Pick<DataMapRow, 'where' | 'owner' | 'readers
   app: { where: 'extension-namespace', owner: 'extension', readers: 'the-app-itself', writers: ['an-extension-server-side'], shape: 'one-record' },
 };
 
+/** The writer of the model in the map's words. */
+const WRITER: Record<ModelWriter, DataMapRow['writers'][number]> = { person: 'person-in-the-ui', ai: 'the-app-for-the-person', agent: 'an-agent' };
+
+/** Who writes a kind: what its store says, or the writers it names, and the app's server code where that stores it. */
+function writersOf(kind: ModelKind): DataMapRow['writers'] {
+  if (!kind.writers) return BY_STORE[kind.store].writers;
+  const named = kind.writers.map((w) => WRITER[w]);
+  return kind.store === 'app' ? [...BY_STORE.app.writers, ...named] : named;
+}
+
 function rowOf(model: AppModel, name: string, kind: ModelKind): DataMapRow {
   return {
     what: kind.store === 'team' ? name : `${model.app}.${name}`,
@@ -36,6 +47,7 @@ function rowOf(model: AppModel, name: string, kind: ModelKind): DataMapRow {
     kind: 'register',
     usedFor: 'app-cannot-run-without',
     ...BY_STORE[kind.store],
+    writers: writersOf(kind),
     keptFor: 'until-deleted',
     lossRisk: 'only-copy',
     personalData: kind.personal === undefined ? 'unstated' : kind.personal ? 'yes' : 'no',

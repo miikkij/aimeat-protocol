@@ -13,11 +13,16 @@
  *   AN ACTION THAT CHANGES A RECORD IS DATA: `{ id: 'back', label: 'Returned', set: { state: 'back' } }`
  *   saves the change and offers Undo, which puts the earlier values back. 'edit' and 'remove' by name
  *   open the form and ask before a deletion.
+ *
+ *   THE CHOSEN RECORD IS THE VIEW'S. A press with onPick: 'select' chooses the record in the view the
+ *   components share; each marks it, and a part of one record without an `id` shows it.
  * @structure isCollection(v) · boundFields(col, fields) · autoFields(col) · boundActions(col, actions, openers) ·
- *   standIn(col, host, empty) · follow(col, fn)
+ *   chosenId(col) · pick(col, rec) · aimed(conf) · markChosen(node, on)
  * @usage
  *   const fields = boundFields(loans, { title: 'thing', end: 'due' });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — 'accept', 'edit' and 'reject' for what is proposed and 'check' for what an AI wrote; the
+ *     record chosen in a view (pick, chosenId, aimed, markChosen). standIn() and follow() moved to model-states.js.
  *   v0.80.0 — 2026-12-25 — 'moves' expands to the steps the model declares; a state place takes conditions
  *     and wears the tone the model gives it; the days to an end day are counted only while the
  *     condition that reads that day can still hold; toneBy() for every part that colours a record; a filter that
@@ -26,10 +31,9 @@
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { holds } from '../_core/condition.js';
-import { emptyState, skeleton } from './state.js';
-import { i18n, t } from './i18n.js';
-import { refusal } from './members-shared.js';
 import { tb } from './model-i18n.js';
+
+export { standIn, follow, cover } from './model-states.js';
 
 /** Fields the date line, the bar and the mark count days from: these stay as stored. */
 const DAY_PLACES = ['start', 'end'];
@@ -39,6 +43,36 @@ const MORE_SHOWN = 3;
 /** Whether a component's `from` is a collection of the data model. @param {any} v */
 export function isCollection(v) {
   return !!v && typeof v === 'object' && typeof v.items === 'function' && typeof v.on === 'function' && !!v.fields;
+}
+
+/** The id of the record chosen in a view, or '' for none and for a collection that is no view. @param {any} col @returns {string} */
+export function chosenId(col) {
+  const rec = col && typeof col.select === 'function' ? col.selected : null;
+  return rec ? String(rec.id) : '';
+}
+
+/** What a press with 'select' does. @param {any} col @param {any} rec */
+export function pick(col, rec) {
+  if (col && typeof col.select === 'function') { col.select(rec); return; }
+  console.warn('aimeat-atelier: \'select\' needs a view that the components share: const seen = model.' + (col ? col.name : 'kind') + '.view(), and from: seen in each');
+}
+
+/** Which record a part of one record shows: its `id`, else the one chosen in the view. @param {any} conf @returns {string|null} */
+export function aimed(conf) {
+  if (conf.id != null && conf.id !== 'selected') return conf.id;
+  return chosenId(conf.from) || null;
+}
+
+/** Mark a drawn record as the chosen one, for the eye and for a screen reader. @param {Element} node @param {boolean} on */
+export function markChosen(node, on) {
+  node.toggleAttribute('data-ak-chosen', on);
+  if (on) node.setAttribute('aria-current', 'true'); else node.removeAttribute('aria-current');
+}
+
+/** Whether an AI or an agent wrote the record or was the last to change it. @param {any} rec */
+export function byMachine(rec) {
+  const o = rec && rec.origin;
+  return !!o && ((!!o.by && o.by !== 'person') || (!!o.changed && o.changed.by !== 'person'));
 }
 
 /** @param {any} col @param {string} name @param {string} place @returns {boolean} */
@@ -219,9 +253,44 @@ function moveActions(col, a) {
 }
 
 /**
+ * What a person does to a proposal: accept it as it is, correct and accept it, or reject it, each with an
+ * Undo. One that lacks a required field opens its form at the acceptance.
+ * @param {any} col @param {any} a @param {(rec: any) => boolean} mine @param {(rec: any, opts: any) => void} ask
+ */
+function proposalAction(col, a, mine, ask) {
+  const kind = col.model[col.name];
+  const waits = function (/** @type {any} */ rec) { return mine(rec) && !!(rec.origin && rec.origin.proposed); };
+  /** @type {Map<string, any>} the proposals as they were */
+  const held = new Map();
+  const keep = function (/** @type {any} */ rec) { held.set(String(rec.id), kind.get(rec.id)); };
+  const undo = function (/** @type {any} */ rec) { return kind.unaccept(rec); };
+  const corrected = function (/** @type {any} */ rec, /** @type {string} */ text) {
+    return new Promise(function (resolve) {
+      ask(rec, Object.assign({}, a, { text: text || a.text, submitLabel: a.submitLabel || tb('acceptThis'), onClosed: resolve,
+        onSubmit: function (/** @type {any} */ values) { return kind.accept(rec, values); } }));
+    });
+  };
+  if (a.use === 'accept') {
+    return Object.assign({ id: 'accept', label: function () { return tb('accept'); }, tone: 'main', done: function () { return tb('accepted'); }, undo: undo }, a, {
+      feel: 'now', when: waits, run: function (/** @type {any} */ rec) {
+        return kind.accept(rec).catch(function (/** @type {any} */ e) {
+          if (!e || e.code !== 'INVALID_RECORD') throw e;
+          const f = e.field && col.fields[e.field];
+          return corrected(rec, (f ? f.label + ': ' : '') + e.message);
+        });
+      },
+    });
+  }
+  if (a.use === 'edit') return Object.assign({ id: 'edit', label: function () { return tb('edit'); }, tone: 'quiet', done: function () { return tb('accepted'); }, undo: undo }, a, { feel: 'now', when: waits, run: function (/** @type {any} */ rec) { return corrected(rec, ''); } });
+  return Object.assign({ id: 'reject', label: function () { return tb('reject'); }, tone: 'quiet', done: function () { return tb('rejected'); }, undo: function (/** @type {any} */ rec) { return kind.save(held.get(String(rec.id))); } }, a, {
+    feel: 'now', when: waits, run: function (/** @type {any} */ rec) { keep(rec); return kind.remove(rec.id); },
+  });
+}
+
+/**
  * The actions in the shape records() runs. `openers` opens what this file does not draw.
  * @param {any} col
- * @param {any} actions  names ('edit', 'remove', 'open', and 'moves' for the steps the model declares), `{ id, label, set }`, `{ id, label, fields, run }`, `{ use: 'edit', … }`, whole actions, or a function of the record
+ * @param {any} actions  names ('edit', 'remove', 'open', 'moves' for the steps the model declares, 'check' for what an AI wrote, and 'accept' and 'reject' for a proposal), `{ id, label, set }`, `{ id, label, fields, run }`, `{ use: 'edit', … }`, whole actions, or a function of the record
  * @param {{ edit: (rec: any, opts: any) => void, open: (rec: any, opts: any) => void }} openers
  */
 export function boundActions(col, actions, openers) {
@@ -233,6 +302,13 @@ export function boundActions(col, actions, openers) {
     const a = typeof given === 'string' ? { use: given } : given;
     const asked = a.when;
     const mine = function (/** @type {any} */ rec) { return col.owns(rec) && (!asked || asked(rec)); };
+    if (a.use === 'accept' || a.use === 'reject' || (a.use === 'edit' && col.proposed)) return proposalAction(col, a, mine, openers.edit);
+    if (a.use === 'check') {
+      return Object.assign({ id: 'check', label: function () { return tb('check'); }, tone: 'quiet', done: function () { return tb('checked'); } }, a, {
+        when: function (/** @type {any} */ rec) { return mine(rec) && byMachine(rec) && !rec.origin.checked && !rec.origin.proposed; },
+        run: function (/** @type {any} */ rec) { return col.checked(rec); }, undo: function (/** @type {any} */ rec) { return col.checked(rec, false); },
+      });
+    }
     if (a.use === 'edit') {
       return Object.assign({ id: 'edit', label: function () { return tb('edit'); }, tone: 'quiet' }, a, {
         feel: 'now', when: mine, run: function (/** @type {any} */ rec) { openers.edit(rec, a); },
@@ -255,7 +331,7 @@ export function boundActions(col, actions, openers) {
         run: function (/** @type {any} */ rec) { return col.removeUnused(rec); },
       });
     }
-    if (a.use) { console.warn('aimeat-atelier: records has no action "' + a.use + '"; by name it has: edit, open, remove, moves'); return a; }
+    if (a.use) { console.warn('aimeat-atelier: records has no action "' + a.use + '"; by name it has: edit, open, remove, moves, check, accept, reject'); return a; }
     if (!a.set && !a.fields) return a.run ? Object.assign({}, a, { run: function (/** @type {any} */ rec) { return ownStep(col, function () { return a.run(rec); }); } }) : a;
     if (a.set && typeof a.set === 'object') Object.keys(a.set).forEach(function (n) { known(col, n, 'the action ' + a.id); });
     const change = function (/** @type {any} */ rec) { return typeof a.set === 'function' ? a.set(rec) : a.set; };
@@ -265,42 +341,4 @@ export function boundActions(col, actions, openers) {
       undo: function (/** @type {any} */ rec) { return col.save(earlier(rec, change(rec))); },
     }, a, { when: mine });
   });
-}
-
-/** The sign-in button's work, when the page has the library. */
-function signIn() {
-  const auth = /** @type {any} */ (window).AIMEAT && /** @type {any} */ (window).AIMEAT.auth;
-  if (!auth || typeof auth.signIn !== 'function') return null;
-  return { label: t('signInAction'), onClick: function () {
-    Promise.resolve(auth.signIn()).catch(function (/** @type {any} */ e) { console.debug('aimeat-atelier: sign-in closed', e); });
-  } };
-}
-
-/**
- * What stands where the records would: the loading rows, the failure with Try again, the sign-in, the
- * missing workspace, or the app's own empty card.
- * @param {any} col @param {HTMLElement} host @param {any} [empty]  the app's `empty`
- * @returns {{ destroy: () => void }}
- */
-export function standIn(col, host, empty) {
-  if (col.state === 'idle' || col.state === 'loading') return skeleton({ target: host, rows: 3 });
-  if (col.state === 'signedOut') return emptyState({ target: host, title: tb('signedOut'), action: signIn() });
-  if (col.state === 'unset') return emptyState({ target: host, title: tb('unset'), hint: tb('unsetHint') });
-  if (col.state === 'failed') {
-    return emptyState({ target: host, tone: 'error', title: t('loadFailed'), hint: refusal(col.error) || t('loadFailedHint'),
-      action: { label: t('retry'), onClick: function () { col.load(); } } });
-  }
-  if (col.filtered) return emptyState({ target: host, tone: 'quiet', title: tb('noMatch'), action: { label: tb('showAll'), onClick: function () { col.clear(); } } });
-  const e = empty || {};
-  return emptyState({ target: host, tone: 'quiet', title: e.title || t('empty'), hint: e.title ? e.hint : e.hint || t('emptyHint'), action: e.action || null });
-}
-
-/**
- * Draw again after every change of the records and of the language. `others` are further collections
- * whose records the app's own places read, such as the loans that say where a thing is.
- * @param {any} col @param {() => void} fn @param {any} [others] @returns {() => void}
- */
-export function follow(col, fn, others) {
-  const offs = [col].concat(others || []).map(function (c) { return c.on(fn); }).concat(i18n.onChange(fn));
-  return function () { offs.forEach(function (off) { off(); }); };
 }

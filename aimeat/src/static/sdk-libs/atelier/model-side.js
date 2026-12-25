@@ -7,10 +7,11 @@
  * @usage AIMEAT.atelier.listDetail({ target: '#items', from: model.item, fields: { title: 'name', state: ['late', 'state'] },
  *          actions: ['edit', 'remove'], related: [{ from: model.loan, by: 'item', title: t('loans') }], add: true });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — The opened record is the one chosen in the view, when `from` is one.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el, resolve } from './dom.js';
-import { boundFields, follow, standIn } from './model-bind.js';
+import { boundFields, chosenId, follow, standIn } from './model-bind.js';
 import { textOf } from './records-data.js';
 import { detail, listsWith } from './detail.js';
 import { records } from './records.js';
@@ -38,6 +39,9 @@ export function boundListDetail(spec, draw) {
   /** @type {any} */
   let pane = null;
   let first = conf.selected;
+  const shares = typeof col.select === 'function';
+  /** @type {string|null} the record that is open */
+  let now = null;
 
   function rows() {
     const f = boundFields(col, conf.fields);
@@ -61,6 +65,7 @@ export function boundListDetail(spec, draw) {
   function make() {
     pane = draw(Object.assign({}, conf, {
       target: root, items: rows(),
+      onSelect: function (/** @type {string|null} */ id) { now = id; if (shares && (id || '') !== chosenId(col)) col.select(id); },
       // The opened record follows its own changes, so the pane is drawn again only for another one.
       detailKey: function (/** @type {any} */ item) { return item.id; },
       renderDetail: function (/** @type {any} */ item, /** @type {HTMLElement} */ body) {
@@ -69,6 +74,7 @@ export function boundListDetail(spec, draw) {
         open = detail(Object.assign({ actions: conf.actions, related: conf.related }, conf.detail, { target: body, from: col, id: item.id, onGone: function () { if (pane) pane.select(null); } }));
       },
     }));
+    if (first == null && shares) first = chosenId(col) || null;
     if (first != null) { const id = String(first); first = null; pane.select(id); }
   }
 
@@ -83,9 +89,14 @@ export function boundListDetail(spec, draw) {
       return;
     }
     if (pane) pane.set({ items: items }); else make();
+    // Chosen on the map or in another list: opened here without moving the page to it.
+    if (shares && pane && chosenId(col) !== (now || '')) {
+      const want = chosenId(col);
+      if (!want || items.some(function (/** @type {any} */ i) { return i.id === want; })) pane.select(want || null, { still: true });
+    }
   }
 
-  const off = follow(col, paint, conf.with);
+  const off = follow(col, paint, conf.with, root);
   paint();
   return {
     el: root,

@@ -234,7 +234,7 @@
         "aimeat/src/routes/themes.ts",
         "aimeat/src/routes/ui-components.ts"
       ],
-      "digest": "sha256:dda2b1a0f1614939f74a20dc"
+      "digest": "sha256:360791a4df42ba3142edde17"
     },
     "12. Messages, contacts and email": {
       "reviewedOn": "2026-12-25",
@@ -1176,11 +1176,11 @@
       "aimeat/src/data/library-packs/sdk-prompt.ts": "206aa7682b3c2ba0",
       "aimeat/src/data/library-packs/sdk-refinery.ts": "d9e47fb5c06d3cf9",
       "aimeat/src/data/library-packs/sdk-rows.ts": "1988c835af5b3232",
-      "aimeat/src/data/library-packs/sdk-ui.ts": "60ada4072b61fdb2",
+      "aimeat/src/data/library-packs/sdk-ui.ts": "ef2cd7ee941a6665",
       "aimeat/src/data/library-packs/sdk-validate.ts": "a505d0bd8ae331cd",
       "aimeat/src/data/library-packs/sdk-webhook.ts": "a4b5e7309e65bfc3",
       "aimeat/src/data/library-packs/sdk-workflows.ts": "8d082e1c706bc996",
-      "aimeat/src/data/library-packs/sdk.ts": "ccc699367ae4f93e",
+      "aimeat/src/data/library-packs/sdk.ts": "d8057d666dea5ae3",
       "aimeat/src/data/library-packs/translations.ts": "031b7bb201c43537",
       "aimeat/src/data/library-packs/types.ts": "bc9b8b6d9d7bc34b",
       "aimeat/src/data/library-packs/vendored-creative.ts": "e46102e928eddde5",

@@ -40,6 +40,8 @@
  *   fillable elements through slotInto, declare the lines — and describe() picks them up from
  *   the JSDoc on the next `pnpm build:atelier-parts`.
  * @version-history
+ *   v0.81.0 — 2026-12-25 — `chosen` on a card, a booking and a span: it is marked. In a plan and a schedule only what
+ *     was not there a moment ago enters, and a pressed booking keeps the keyboard when set() draws again.
  *   v0.80.0 — 2026-12-25 — kanban: `mayMove` decides where a card may go, and the card in use keeps the
  *     keyboard when set() draws the board again. schedule: days without a booking,
  *     bookings without hours and a press on an empty place, each only when asked for.
@@ -66,7 +68,7 @@
  *   v0.37.0 — 2026-08-30 — steps: the process tracker (done / current / ahead on one line).
  *   v0.36.0 — 2026-08-30 — Initial (basket two of the approved expansion).
  */
-import { el, clear, resolve, reducedMotion, motionOff } from './dom.js';
+import { el, clear, resolve, reducedMotion, motionOff, keepFocus } from './dom.js';
 import { t } from './i18n.js';
 import { partWords } from './part-words.js';
 import { emptyState } from './state.js';
@@ -176,6 +178,7 @@ export function kanban(spec) {
           tabindex: movable || opens ? '0' : undefined,
           role: movable || opens ? 'button' : undefined,
         });
+        if (card.chosen) { node.setAttribute('data-ak-chosen', ''); node.setAttribute('aria-current', 'true'); }
         const whole = partValue(spec, 'card', card);
         if (whole !== undefined) {
           fillPart(node, whole);
@@ -257,6 +260,7 @@ function day(value) { const d = new Date(value); return isNaN(d.getTime()) ? nul
  * @returns {{ el: HTMLElement, set: (patch: { data?: object|null }) => void, destroy: () => void }}
  */
 export function plan(spec) {
+  const news = arrivals();
   const root = el('div', { class: 'ak-root ak-plan', 'data-ak-part': 'root' });
   if (spec.target) resolve(spec.target).appendChild(root);
   let emptyCard = null;
@@ -268,7 +272,7 @@ export function plan(spec) {
       .map((r) => ({
         label: r && r.label || '',
         spans: (r && Array.isArray(r.spans) ? r.spans : [])
-          .map((s) => ({ from: day(s.from), to: day(s.to), label: s.label, tone: s.tone }))
+          .map((s) => ({ from: day(s.from), to: day(s.to), label: s.label, tone: s.tone, chosen: s.chosen }))
           .filter((s) => s.from && s.to && s.to.getTime() >= s.from.getTime()),
       }))
       .filter((r) => r.spans.length);
@@ -309,9 +313,10 @@ export function plan(spec) {
           class: 'ak-plan__span ak-plan__span--' + toneOf(s.tone, 'accent'),
           title: (s.label ? s.label + ' · ' : '') + `${s.from.toISOString().slice(0, 10)} → ${s.to.toISOString().slice(0, 10)}`,
         }, s.label && width > 8 ? [el('span', { class: 'ak-plan__spanlabel', text: s.label })] : []);
+        if (s.chosen) bar.setAttribute('data-ak-chosen', '');
         bar.style.left = left + '%';
         bar.style.width = width + '%';
-        if (!reducedMotion()) { bar.classList.add('ak-plan__span--enter'); bar.style.animationDelay = `${(ri * 2 + si) * 60}ms`; }
+        if (news.fresh([r.label, s.label, s.from.getTime(), s.to.getTime()].join('|')) && !reducedMotion()) { bar.classList.add('ak-plan__span--enter'); bar.style.animationDelay = `${(ri * 2 + si) * 60}ms`; }
         track.appendChild(bar);
       });
       lane.appendChild(track);
@@ -324,6 +329,7 @@ export function plan(spec) {
       body.appendChild(line);
     }
     root.appendChild(body);
+    news.done();
   }
 
   render(spec.data || null);
@@ -331,6 +337,16 @@ export function plan(spec) {
     el: root,
     set: (patch) => { if (patch && 'data' in patch) render(patch.data || null); },
     destroy: () => root.remove(),
+  };
+}
+
+/** What a drawing holds that the one before it did not: only that enters. */
+function arrivals() {
+  let before = new Set();
+  let now = new Set();
+  return {
+    fresh(/** @type {string} */ key) { now.add(key); return !before.has(key); },
+    done() { before = now; now = new Set(); },
   };
 }
 
@@ -352,6 +368,7 @@ function minutes(value) {
  * @returns {{ el: HTMLElement, set: (patch: { data?: object|null }) => void, destroy: () => void }}
  */
 export function schedule(spec) {
+  const news = arrivals();
   /** A booking in words. The second line is part of `grid`: a schedule without it draws what it always drew. */
   const said = (data, e) => (data.grid && e.sub ? e.label + ', ' + e.sub : e.label);
   /** An hour as `data.clock` writes it, else as it was given. */
@@ -399,7 +416,7 @@ export function schedule(spec) {
       if (data.today === di) col.classList.add('ak-schedule__day--today');
       if (most) {
         col.appendChild(el('div', { class: 'ak-schedule__all' }, allDay.filter((e) => e.day === di).map((e) => el(spec.onPick ? 'button' : 'span', {
-          class: 'ak-schedule__whole ak-schedule__event--' + toneOf(e.tone, 'accent'), type: spec.onPick ? 'button' : undefined, title: said(data, e),
+          class: 'ak-schedule__whole ak-schedule__event--' + toneOf(e.tone, 'accent'), type: spec.onPick ? 'button' : undefined, title: said(data, e), 'data-ak-key': spec.onPick ? [label, said(data, e)].join('|') : undefined, 'data-ak-chosen': e.chosen ? '' : undefined, 'aria-current': e.chosen ? 'true' : undefined,
           on: spec.onPick ? { click: () => spec.onPick(e) } : null,
         }, said(data, e)))));
       }
@@ -420,7 +437,7 @@ export function schedule(spec) {
         const block = el(spec.onPick ? 'button' : 'span', {
           class: 'ak-schedule__event ak-schedule__event--' + toneOf(e.tone, 'accent')
             + (lanes > 1 ? ' ak-schedule__event--shared' : '') + (lanes > 2 ? ' ak-schedule__event--tight' : ''),
-          type: spec.onPick ? 'button' : undefined,
+          type: spec.onPick ? 'button' : undefined, 'data-ak-chosen': e.chosen ? '' : undefined, 'aria-current': e.chosen ? 'true' : undefined,
           title: `${said(data, e)} · ${at(data, e.from)}–${at(data, e.to)}`,
           // A third of a narrow day has no room for the name, so the name is also said aloud.
           'aria-label': lanes > 2 ? `${said(data, e)} · ${at(data, e.from)}–${at(data, e.to)}` : undefined,
@@ -441,20 +458,22 @@ export function schedule(spec) {
           block.style.insetInlineEnd = 'auto';
           block.style.width = `calc((100% - 6px) / ${lanes} - ${lane < lanes - 1 ? 2 : 0}px)`;
         }
-        if (spec.onPick) block.addEventListener('click', () => spec.onPick(e));
-        if (!reducedMotion()) { block.classList.add('ak-schedule__event--enter'); block.style.animationDelay = `${(di * 3 + i) * 50}ms`; }
+        const key = [label, e.from, e.to, e.label].join('|');
+        if (spec.onPick) { block.addEventListener('click', () => spec.onPick(e)); block.setAttribute('data-ak-key', key); }
+        if (news.fresh(key) && !reducedMotion()) { block.classList.add('ak-schedule__event--enter'); block.style.animationDelay = `${(di * 3 + i) * 50}ms`; }
         well.appendChild(block);
       });
       col.appendChild(well);
       grid.appendChild(col);
     });
     root.appendChild(grid);
+    news.done();
   }
 
   render(spec.data || null);
   return {
     el: root,
-    set: (patch) => { if (patch && 'data' in patch) render(patch.data || null); },
+    set: (patch) => { if (patch && 'data' in patch) keepFocus(root, () => render(patch.data || null)); },
     destroy: () => root.remove(),
   };
 }

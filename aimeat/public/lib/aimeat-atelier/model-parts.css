@@ -7,9 +7,12 @@
  *   areas and gathered pins, the diagram's buttons and the choice of several records.
  *
  *   A narrow box is a CONTAINER query, as in records.css: a part adapts to where it stands.
- * @structure the box of a bound part · meter · action bar · filters · stages · checklist · several at once ·
- *   what waits · week · board · map · graph · a record's own lists
+ * @structure the box of a bound part · records that are not new · the chosen record · who wrote it and what is
+ *   proposed · meter · action bar · filters · stages · checklist · several at once · what waits · week · board ·
+ *   map · graph · a record's own lists
  * @version-history
+ *   v0.81.0 — 2026-12-25 — The line over records that are not new, the chosen record in every part, the origin line and
+ *     the changes a proposal would make.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 
@@ -18,6 +21,37 @@
 .ak-bound { display: contents; }
 .ak-bound--stack { display: block; min-width: 0; width: 100%; }
 .ak-bound[data-ak-look] { display: block; background: var(--ak-bg); color: var(--ak-ink); }
+
+/* Its records cannot be drawn, and what says why stands before it. */
+[data-ak-covered] { display: none !important; }
+
+/* ── Records that are not new ─────────────────────────────────────────────────────────────── */
+.ak-stale {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; grid-column: 1 / -1;
+  margin: 0 0 var(--ak-gap); padding: 8px 12px; min-width: 0; box-sizing: border-box; font-size: var(--ak-text-body); color: var(--ak-ink);
+  border-inline-start: 4px solid var(--ak-warn); border-radius: var(--ak-radius-sm); background: var(--ak-surface-2);
+}
+.ak-stale > span { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
+
+/* ── The chosen record ────────────────────────────────────────────────────────────────────── */
+:is(.ak-records__row, .ak-kanban__card, .ak-schedule__event, .ak-schedule__whole, .ak-week__piece, .ak-plan__span, .ak-calendar__day)[data-ak-chosen] {
+  box-shadow: 0 0 0 2px var(--ak-surface), 0 0 0 4px var(--ak-accent); z-index: 2;
+}
+/* A record in a list has room for the edge inside its own box, so its neighbour is not covered. */
+.ak-records__row[data-ak-chosen] { box-shadow: inset 4px 0 0 var(--ak-accent), inset 0 0 0 1px var(--ak-accent); background-color: color-mix(in oklab, var(--ak-accent) 8%, var(--ak-surface)); }
+.ak-checklist__item[data-ak-chosen] { box-shadow: inset 4px 0 0 var(--ak-accent); padding-inline-start: 12px; }
+.ak-graph__node[data-ak-chosen] .ak-graph__pill { stroke: var(--ak-accent); stroke-width: 3; }
+.ak-map__pinwrap--chosen .ak-map__pin { outline: 3px solid var(--ak-ink); outline-offset: 1px; }
+.ak-map__pinwrap--chosen .ak-map__own { outline: 3px solid var(--ak-ink); outline-offset: 1px; }
+
+/* ── Who wrote it, and what is proposed ───────────────────────────────────────────────────── */
+.ak-records__origin { font-size: var(--ak-text-fine); line-height: 1.4; color: var(--ak-ink-dim); font-weight: 400; overflow-wrap: anywhere; }
+.ak-changes { display: grid; gap: 4px; margin: 4px 0; }
+.ak-changes__one { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+.ak-changes dt { color: var(--ak-ink-dim); font-size: var(--ak-text-fine); }
+.ak-changes dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.ak-changes del { color: var(--ak-ink-dim); text-decoration-thickness: 1px; }
+.ak-changes ins { text-decoration: none; font-weight: 650; }
 
 /* A chart is as wide as it reads well: its height follows its width. */
 .ak-figure-of { display: block; min-width: 0; width: 100%; max-width: var(--ak-chart-max); }
@@ -125,6 +159,7 @@
 
 /* ── What waits ───────────────────────────────────────────────────────────────────────────── */
 .ak-waits { display: grid; gap: calc(var(--ak-gap) * 1.5); min-width: 0; width: 100%; }
+.ak-waits[hidden] { display: none; }
 .ak-waits__group { display: grid; gap: 8px; min-width: 0; }
 .ak-waits__title { margin: 0; font-family: var(--ak-font); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--ak-text-body); font-weight: 650; }
 .ak-waits__count { font-variant-numeric: tabular-nums; }
@@ -213,7 +248,6 @@
 .is-placing .ak-map__stage { cursor: crosshair; }
 
 /* ── Graph ────────────────────────────────────────────────────────────────────────────────── */
-.ak-graph { position: relative; }
 .ak-graph__tools { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
 .ak-graph__zoom {
   width: var(--ak-touch-min); height: var(--ak-touch-min); padding: 0; border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius-sm);

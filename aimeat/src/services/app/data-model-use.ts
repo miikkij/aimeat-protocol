@@ -19,6 +19,8 @@
  * @usage const use = modelUse(html, model);
  *        use.components[0]; // { component: 'records', line: 812, kind: 'loan', places: { title: ['thing'] } }
  * @version-history
+ *   v1.3.0 — 2026-12-25 — `origin` and `bulk` are switches of a component and name no field.
+ *     A list of sources counts the ones that are a bare name (`from: [model.spot, model.trip]`).
  *   v1.2.0 — 2026-12-25 — The places of the components that count, group, filter and draw (`by`, `sum`,
  *     `x`, a list of tiles or sources with a `from` each), a collection's view, and the fields that a
  *     named condition and a declared step read, where a component names one. Two variables of one name
@@ -53,7 +55,7 @@ const MAX_LINES = 200;
 /** The options that carry a kind's records into a component. */
 const SOURCE_OPTIONS = ['from', 'items', 'rows'];
 /** Options of a bound call that never read a field. */
-const NOT_PLACES = new Set(['from', 'items', 'rows', 'with', 'target', 'label', 'look', 'variant', 'layout', 'feel', 'id', 'data', 'submitLabel', 'submitId', 'empty', 'today', 'undoMs']);
+const NOT_PLACES = new Set(['from', 'items', 'rows', 'with', 'target', 'label', 'look', 'variant', 'layout', 'feel', 'id', 'data', 'submitLabel', 'submitId', 'empty', 'today', 'undoMs', 'origin', 'bulk']);
 /** Options that name fields outright, one or a list of them, so a wrong name there is a mistake. */
 const FIELD_OPTIONS = new Set(['by', 'split', 'sum', 'avg', 'least', 'most', 'over', 'x', 'y', 'between', 'links', 'field']);
 /** Options that name a field or a named condition, or hold an object of fields and values. */
@@ -336,10 +338,13 @@ function usesOf(p: Script, component: string, at: number, open: number, close: n
     const opts = optionsAt(p.bare, p.closeOf, open, close);
     const line = p.line(at);
     const source = opts.find((o) => SOURCE_OPTIONS.includes(o.name));
-    const several = source && depth === 0 && /^\s{0,400}\[/.test(p.bare.slice(source.from, Math.min(source.to, source.from + 410))) ? objectsAt(p, source.from, source.to) : null;
+    const listed = !!source && depth === 0 && /^\s{0,400}\[/.test(p.bare.slice(source.from, Math.min(source.to, source.from + 410)));
     const inner = (list: [number, number][] | null | undefined, name: string): ComponentUse[] =>
         (list ?? []).flatMap(([a, b]) => (hasSource(p, a, b) ? usesOf(p, name, a, a, b, depth + 1) : []));
-    if (several?.length) return inner(several, component);
+    if (source && listed) {
+        const several = [...inner(objectsAt(p, source.from, source.to), component), ...namedAt(p, component, line, source.from, source.to)];
+        if (several.length) return several;
+    }
     const kind = source ? p.kindIn(p.bare.slice(source.from, source.to), source.from) : null;
     const nested = depth > 1 ? [] : opts.flatMap((o) => (NESTED_OPTIONS.has(o.name) || o.name === 'related'
         ? inner(objectsAt(p, o.from, o.to), o.name === 'related' ? 'related' : component) : []));
@@ -348,6 +353,17 @@ function usesOf(p: Script, component: string, at: number, open: number, close: n
         { component, line, kind, ...placesOf(p, component, opts, kind) },
         ...openedBy(p.code, opts, p.model, kind, line), ...nested,
     ];
+}
+
+/** The sources of a list that are a collection's bare name: `from: [model.spot, model.trip]`. */
+function namedAt(p: Script, component: string, line: number, from: number, to: number): ComponentUse[] {
+    const at = from + /^\s*/.exec(p.bare.slice(from, Math.min(to, from + 410)))![0].length;
+    const end = p.closeOf.get(at);
+    if (end === undefined) return [];
+    return partsAt(p.bare, p.closeOf, at, end).flatMap(([a, b]) => {
+        const kind = /^\s{0,400}[{[]/.test(p.bare.slice(a, Math.min(b, a + 410))) ? null : p.kindIn(p.bare.slice(a, b), a);
+        return kind ? [{ component, line, kind, ...placesOf(p, component, [], kind) }] : [];
+    });
 }
 
 const hasSource = (p: Script, open: number, close: number): boolean => {

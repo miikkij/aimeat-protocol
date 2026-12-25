@@ -16,6 +16,7 @@
  * @usage
  *   AIMEAT.atelier.detail({ target: '#loan', from: loans, id, actions: ['edit', 'remove'] });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — Without `id`, the record chosen in the view; who wrote the record and who checked it.
  *   v0.80.0 — 2026-12-25 — `related`: the records that point at this one, under it.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
@@ -23,9 +24,9 @@ import { el, clear, resolve } from './dom.js';
 import { dialog } from './dialog.js';
 import { emptyState } from './state.js';
 import { partEl, slotInto, applyVariant } from './parts-model.js';
-import { boundActions, follow, standIn } from './model-bind.js';
+import { aimed, boundActions, follow, standIn } from './model-bind.js';
 import { editRecord } from './model-form.js';
-import { factNode, actButton } from './fact-parts.js';
+import { factLine, factNode, actButton } from './fact-parts.js';
 import { tb } from './model-i18n.js';
 
 /** @type {((spec: any) => any)|null} */
@@ -35,10 +36,11 @@ let drawList = null;
 export function listsWith(fn) { drawList = fn; }
 
 /**
- * @param {{ target?: string|Element, from: any, id: string, fields?: string[], actions?: any, title?: boolean,
+ * @param {{ target?: string|Element, from: any, id?: string, origin?: boolean, empty?: any, fields?: string[], actions?: any, title?: boolean,
  *   variant?: 'plain', look?: string, parts?: Record<string, any>, with?: any[], onGone?: () => void,
  *   related?: any[] }} spec
- *   `from` is a collection of AIMEAT.data.model(). `fields` names what is shown and in which order;
+ *   `from` is a collection of AIMEAT.data.model(). Without `id`, the record chosen in the view that `from`
+ *   is. `origin: false` leaves out who wrote the record. `fields` names what is shown and in which order;
  *   left out, every field with a value is. `actions` are records()'s own. `title: false` leaves the
  *   name out, for a place that already says it. `related` lists records of another kind that point at
  *   this one: `{ from: model.loan, by: 'item', title }` with anything records() takes.
@@ -51,6 +53,8 @@ export function detail(spec) {
   /** @type {any} */
   let card = null;
   let there = false;
+  /** @type {string|null} the record drawn last */
+  let last = null;
   if (conf.look) root.setAttribute('data-ak-look', conf.look);
   applyVariant(root, conf, ['plain']);
   if (conf.target) resolve(conf.target).appendChild(root);
@@ -64,7 +68,8 @@ export function detail(spec) {
   let lists = [];
   let listed = '';
   function drawRelated() {
-    const id = drawList && conf.related && col.get(conf.id) ? conf.id : '';
+    const at = aimed(conf);
+    const id = drawList && conf.related && at && col.get(at) ? at : '';
     if (id === listed) return;
     listed = id;
     lists.forEach(function (l) { l.destroy(); });
@@ -88,9 +93,12 @@ export function detail(spec) {
   }
 
   function paintOwn() {
-    const rec = col.get(conf.id);
+    const id = aimed(conf);
+    if (id !== last) { last = id; there = false; fault.textContent = ''; }
+    const rec = id == null ? null : col.get(id);
     if (!rec) {
       if (col.state !== 'ready') { card = standIn(col, own); return; }
+      if (id == null) { const e = conf.empty || {}; card = emptyState({ target: own, tone: 'quiet', title: e.title || tb('chooseOne'), hint: e.hint }); return; }
       card = emptyState({ target: own, title: tb('gone') });
       if (there && conf.onGone) conf.onGone();
       return;
@@ -110,6 +118,8 @@ export function detail(spec) {
       const row = factNode(col, rec, n, conf);
       if (row) facts.appendChild(row);
     });
+    const from = conf.origin !== false && typeof col.origin === 'function' ? col.origin(rec) : null;
+    if (from) facts.appendChild(factLine(tb('origin'), from.text, {}, [rec], { name: 'origin' }));
     if (facts.childNodes.length) own.appendChild(facts);
     const bound = boundActions(col, conf.actions, { edit: function (r, o) { editRecord(col, r, o); }, open: function () { /* it is open */ } });
     const now = (typeof bound === 'function' ? bound(rec) : bound).filter(function (/** @type {any} */ a) { return a.use !== 'open' && (!a.when || a.when(rec)); });
@@ -121,12 +131,12 @@ export function detail(spec) {
     own.appendChild(fault);
   }
 
-  const off = follow(col, paint, conf.with);
+  const off = follow(col, paint, conf.with, root);
   paint();
   return {
     el: root,
     /** Another record (`id`), other fields or other actions. @param {Record<string, any>} patch */
-    set(patch) { if (patch && patch.id && patch.id !== conf.id) there = false; Object.assign(conf, patch || {}); paint(); },
+    set(patch) { Object.assign(conf, patch || {}); paint(); },
     destroy() { off(); lists.forEach(function (l) { l.destroy(); }); if (card) card.destroy(); if (root.parentNode) root.parentNode.removeChild(root); },
   };
 }

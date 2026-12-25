@@ -57,6 +57,10 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — ONE CHOICE, ONE ORIGIN, ONE SET OF STATES. onPick: 'select' marks one record in every
+ *     component of a view, and detail, facts, actionBar and steps without an id show it. A record an AI or an
+ *     agent wrote says so. New: proposals, what an AI proposes for a person to accept. Every component with
+ *     from draws loading, empty, signed out, no permission and no connection itself (model-states.js).
  *   v0.80.0 — 2026-12-25 — THE DATA MODEL REACHES EVERY COMPONENT (bound.js). With `from`: chart, statRow,
  *     statusBand, callout, listDetail, kanban, steps, queue, notices, schedule, map and graph, beside the
  *     records, form, calendar and plan that had it. New: filters, badge, meter, facts, actionBar and
@@ -511,6 +515,7 @@ import {
 import { filters } from './filters.js';
 import { badge, meter, facts, actionBar } from './record-parts.js';
 import { checklist } from './model-steps.js';
+import { proposals } from './model-proposals.js';
 import { table, searchBar } from './table.js';
 import { timeline } from './timeline.js';
 import { dialog, confirm, prompt, sheet } from './dialog.js';
@@ -747,7 +752,7 @@ const atelier = {
   // ── Data (form, calendar, plan and thirteen more take the app's data model as `from`, bound.js) ──
   form, calendar, plan, table, searchBar,
   // ── The small parts of one record, and what narrows a collection for every part that shows it ──
-  badge, meter, facts, actionBar, checklist, filters,
+  badge, meter, facts, actionBar, checklist, filters, proposals,
 
   // ── Designed states ──
   emptyState, skeleton,

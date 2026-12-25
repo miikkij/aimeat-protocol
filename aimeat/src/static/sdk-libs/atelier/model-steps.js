@@ -17,11 +17,13 @@
  *   AIMEAT.atelier.steps({ target: head, from: model.order, id, actions: ['moves'] });
  *   AIMEAT.atelier.checklist({ target: box, from: model.task, where: { trip: id }, add: true });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — steps() without `id` and checklist() with `id: 'selected'` show the record chosen in the view;
+ *     `onPick: 'select'` chooses one.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el, clear, resolve, whileBusy } from './dom.js';
 import { partEl, slotInto, applyVariant } from './parts-model.js';
-import { boundActions, follow, isCollection, standIn } from './model-bind.js';
+import { aimed, boundActions, chosenId, follow, isCollection, markChosen, pick, standIn } from './model-bind.js';
 import { actButton, addButton } from './fact-parts.js';
 import { actionFault } from './records-i18n.js';
 import { editRecord } from './model-form.js';
@@ -63,7 +65,7 @@ export function boundSteps(spec, draw) {
     if (line) { line.destroy(); line = null; }
     if (waits) { waits.destroy(); waits = null; }
     clear(root);
-    const rec = col.get(conf.id);
+    const rec = col.get(aimed(conf));
     if (!rec) { if (col.state !== 'ready') waits = standIn(col, root); return; }
     const field = stageField(col, conf.field);
     const def = col.fields[field];
@@ -94,7 +96,7 @@ export function boundSteps(spec, draw) {
     root.appendChild(fault);
   }
 
-  const off = follow(col, paint, conf.with);
+  const off = follow(col, paint, conf.with, root);
   paint();
   return {
     el: root,
@@ -109,7 +111,7 @@ export function boundSteps(spec, draw) {
  *   target?: string|Element, from?: any, where?: any, sort?: any, id?: string,
  *   fields?: string[]|{ done?: string, title?: string, sub?: string }, items?: { id: string, label: string, sub?: string, done?: boolean }[],
  *   add?: boolean|string|{ label?: string, fields?: any[], values?: any }, onTick?: (item: any, done: boolean) => any,
- *   title?: string, progress?: boolean, onPick?: 'open'|((rec: any) => void), actions?: any, with?: any[],
+ *   title?: string, progress?: boolean, onPick?: 'open'|'select'|((rec: any) => void), actions?: any, with?: any[],
  *   empty?: { title?: string, hint?: string }, variant?: 'dense'|'plain', look?: string, parts?: Record<string, any>,
  * }} spec  three ways: records of a kind, one line each (`fields.done` is the yes-or-no field, left out the
  *   first one); one record with `id`, whose yes-or-no `fields` are the lines; or `items` of the app's own
@@ -134,7 +136,7 @@ export function checklist(spec) {
     if (!col) return (conf.items || []).map(function (/** @type {any} */ i) { return { key: String(i.id), label: i.label, sub: i.sub, done: !!i.done, rec: i, tick: function (/** @type {boolean} */ on) { return conf.onTick ? conf.onTick(i, on) : null; } }; });
     const yes = Object.keys(col.fields).filter(function (n) { return col.fields[n].type === 'yesno'; });
     if (conf.id != null) {
-      const rec = col.get(conf.id);
+      const rec = col.get(aimed(conf));
       const names = Array.isArray(conf.fields) ? conf.fields : yes;
       return !rec ? [] : names.map(function (/** @type {string} */ n) {
         return { key: n, label: col.fields[n].label, sub: col.fields[n].hint, done: !!rec[n], rec: rec, mine: col.owns(rec), tick: function (/** @type {boolean} */ on) { return col.save({ id: rec.id, [n]: on }); } };
@@ -166,11 +168,12 @@ export function checklist(spec) {
     text.appendChild(name);
     if (line.sub) text.appendChild(el('span', { class: 'ak-checklist__sub' }, line.sub));
     const row = partEl('li', 'ak-checklist__item' + (line.done ? ' is-done' : ''), 'item', { 'data-ak-id': line.key });
+    if (col && conf.id == null) markChosen(row, chosenId(col) === line.key);
     row.appendChild(el('label', { class: 'ak-checklist__line' }, [box, text]));
     slotInto(row, conf, 'extra', null, { cls: 'ak-checklist__extra', args: [line.rec] });
     if (conf.onPick && conf.id == null) {
       row.appendChild(el('button', { type: 'button', class: 'ak-btn ak-checklist__open', 'data-ak-act': 'open', 'data-ak-noguard': true, 'aria-label': tb('open') + ': ' + line.label,
-        on: { click: function () { if (conf.onPick === 'open' && col) openRecord(col, line.rec, { actions: conf.actions || ['edit', 'remove'] }); else conf.onPick(line.rec); } } }, tb('open')));
+        on: { click: function () { if (conf.onPick === 'open' && col) openRecord(col, line.rec, { actions: conf.actions || ['edit', 'remove'] }); else if (conf.onPick === 'select') pick(col, line.rec); else conf.onPick(line.rec); } } }, tb('open')));
     }
     return row;
   }
@@ -205,7 +208,7 @@ export function checklist(spec) {
     }
   }
 
-  const off = col ? follow(col, paint, conf.with) : null;
+  const off = col ? follow(col, paint, conf.with, root) : null;
   paint();
   return {
     el: root,

@@ -11,11 +11,12 @@
  * @structure boundKanban(spec, draw)
  * @usage AIMEAT.atelier.kanban({ target: '#work', from: model.task, by: 'state', fields: { sub: 'who' }, add: true });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — `onPick: 'select'` and the chosen card.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el } from './dom.js';
 import { drawn } from './model-host.js';
-import { boundActions, toneBy } from './model-bind.js';
+import { boundActions, chosenId, pick, toneBy } from './model-bind.js';
 import { stageField } from './model-steps.js';
 import { addButton } from './fact-parts.js';
 import { actionFault, tr } from './records-i18n.js';
@@ -100,7 +101,7 @@ export function boundKanban(spec, draw) {
     };
     return { data: { columns: cols, cards: rows.map(function (/** @type {any} */ rec) {
       const s = f.badge ? col.sign(rec, f.badge) : null;
-      return { id: String(rec.id), column: keyOf(rec), title: words(rec, f.title || col.title) || col.label, sub: words(rec, f.sub) || undefined, badge: s ? s.text : undefined, tone: tone(rec).trim() || undefined, rec: rec };
+      return { id: String(rec.id), column: keyOf(rec), title: words(rec, f.title || col.title) || col.label, sub: words(rec, f.sub) || undefined, badge: s ? s.text : undefined, chosen: chosenId(col) === String(rec.id), tone: tone(rec).trim() || undefined, rec: rec };
     }) } };
   }
 
@@ -112,7 +113,7 @@ export function boundKanban(spec, draw) {
         target: host,
         mayMove: function (/** @type {any} */ card, /** @type {string} */ to) { const rec = col.get(card.id); return !!rec && col.owns(rec) && !!stepTo(rec, to); },
         onMove: conf.readonly ? undefined : move,
-        onOpen: conf.onOpen ? function (/** @type {any} */ card) { conf.onOpen(card.rec); } : function (/** @type {any} */ card) {
+        onOpen: conf.onPick === 'select' ? function (/** @type {any} */ card) { pick(col, card.rec); } : conf.onOpen ? function (/** @type {any} */ card) { conf.onOpen(card.rec); } : function (/** @type {any} */ card) {
           const rec = col.get(card.id);
           if (rec) openRecord(col, rec, { fields: conf.shows, related: conf.related, actions: conf.actions || (conf.readonly ? [] : steps().concat('edit', 'remove')) });
         },

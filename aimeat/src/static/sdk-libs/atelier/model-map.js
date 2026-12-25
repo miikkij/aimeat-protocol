@@ -6,10 +6,11 @@
  * @structure boundMap(spec, draw)
  * @usage AIMEAT.atelier.map({ target: '#map', from: model.site, fields: { lat: 'lat', lon: 'lon' }, add: true });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — `onPick: 'select'` and the chosen pin.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el, resolve } from './dom.js';
-import { follow, standIn, toneBy } from './model-bind.js';
+import { chosenId, follow, pick, standIn, toneBy } from './model-bind.js';
 import { records } from './records.js';
 import { dialog } from './dialog.js';
 import { editRecord } from './model-form.js';
@@ -64,7 +65,7 @@ export function boundMap(spec, draw) {
       center: conf.center,
       markers: rows.filter(function (/** @type {any} */ r) { return typeof r[f.lat] === 'number' && typeof r[f.lon] === 'number'; }).map(function (/** @type {any} */ r) {
         return {
-          lat: r[f.lat], lon: r[f.lon], rec: r, tone: tone(r).trim() || undefined,
+          lat: r[f.lat], lon: r[f.lon], rec: r, chosen: chosenId(col) === String(r.id), tone: tone(r).trim() || undefined,
           label: (typeof f.title === 'function' ? f.title(r) : col.text(r, f.title || col.title)) || col.label,
           mark: !f.mark ? undefined : typeof f.mark === 'function' ? f.mark(r) : col.text(r, f.mark),
         };
@@ -72,7 +73,7 @@ export function boundMap(spec, draw) {
       areas: typeof conf.areas === 'function' ? conf.areas(rows) : conf.areas,
     };
   }
-  const open = function (/** @type {any} */ rec) { if (conf.onPick) conf.onPick(rec); else openRecord(col, col.get(rec.id) || rec, { actions: conf.actions || ['moves', 'edit', 'remove'], related: conf.related }); };
+  const open = function (/** @type {any} */ rec) { if (conf.onPick === 'select') pick(col, rec); else if (conf.onPick) conf.onPick(rec); else openRecord(col, col.get(rec.id) || rec, { actions: conf.actions || ['moves', 'edit', 'remove'], related: conf.related }); };
 
   const world = draw(Object.assign({ group: true }, conf, {
     target: root, data: data(), keepView: true, popup: false,
@@ -82,8 +83,8 @@ export function boundMap(spec, draw) {
       const ids = all.map(function (x) { return x.rec.id; });
       /** @type {any} */
       let list = null;
-      dialog({ title: tb('points', { n: all.length }), size: 'roomy',
-        body: function (host) { list = records({ target: host, from: col, where: function (/** @type {any} */ r) { return ids.indexOf(r.id) >= 0; }, actions: conf.actions, onPick: 'open' }); },
+      const box = dialog({ title: tb('points', { n: all.length }), size: 'roomy',
+        body: function (host) { list = records({ target: host, from: col, where: function (/** @type {any} */ r) { return ids.indexOf(r.id) >= 0; }, actions: conf.actions, onPick: conf.onPick === 'select' ? function (/** @type {any} */ r) { pick(col, r); box.close('picked'); } : 'open' }); },
         onClose: function () { if (list) list.destroy(); } });
     },
     onPlace: conf.add ? function (/** @type {{ lat: number, lon: number }} */ at) {
@@ -107,7 +108,7 @@ export function boundMap(spec, draw) {
     if (ready) world.set({ data: data() }); else waits = standIn(col, root, conf.empty);
   }
   place(false);
-  const off = follow(col, paint, conf.with);
+  const off = follow(col, paint, conf.with, root);
   paint();
   return {
     el: root,

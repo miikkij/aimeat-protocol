@@ -21,9 +21,11 @@
  *   answered, and one that scores a third of the best match or less is left out, so a need that names
  *   nothing answers nothing rather than six guesses.
  *   Deprecated packs are never answered.
- * @structure NEED_MAX_CHARS · NEED_MAX_MATCHES · needWords · wordMatch · librariesForNeed
+ * @structure NEED_MAX_CHARS · NEED_MAX_MATCHES · needWords · wordMatch · scoreWords · scoreLibraries · librariesForNeed
  * @usage const { items } = librariesForNeed('the app prints a weekly report', config.baseUrl);
  * @version-history
+ *   v1.2.0 — 2026-12-25 — scoreWords and scoreLibraries are exported for the search over every kind of part
+ *     (part-need.ts). What librariesForNeed answers is unchanged.
  *   v1.1.0 — 2026-12-19 — An item says when to use the library and when not (use_when, not_when), and
  *     points at the core of a long guide.
  *   v1.0.0 — 2026-12-19 — Initial (wish-tarvehaku-teko-ly-kertoo-tarpeen-node-vastaa-sopivat-kirjast).
@@ -66,6 +68,31 @@ export function wordMatch(a: string, b: string): 0 | 1 | 3 {
   return long.startsWith(short.slice(0, short.length - 1)) ? 1 : 0;
 }
 
+/**
+ * How well one part answers a need: its trigger words, and up to three plain words of its description.
+ * Zero without a trigger: plain words (list, text, every) are in too many descriptions, and they only
+ * order what a trigger found.
+ */
+export function scoreWords(need: string, triggers: readonly string[], about: string): { score: number; matched: string[] } {
+  const text = need.slice(0, NEED_MAX_CHARS).toLowerCase().normalize('NFKC');
+  const words = needWords(text);
+  let score = 0;
+  const matched = new Set<string>();
+  for (const raw of triggers) {
+    const trigger = raw.toLowerCase();
+    // A phrase is looked for whole; one word is compared with each word of the need.
+    const strength = trigger.includes(' ') ? (text.includes(trigger) ? 3 : 0) : Math.max(0, ...words.map(w => wordMatch(w, trigger)));
+    if (strength > 0) { score += strength; matched.add(raw); }
+  }
+  if (score === 0) return { score, matched: [] };
+  const own = new Set(needWords(about));
+  let plain = 0;
+  for (const w of words) {
+    if (plain < 3 && own.has(w)) { plain++; score++; matched.add(w); }
+  }
+  return { score, matched: [...matched] };
+}
+
 export interface LibraryMatch {
   id: string;
   kind: LibraryPack['kind'];
@@ -93,40 +120,23 @@ export interface LibraryNeedAnswer {
   note: string;
 }
 
-/** The libraries of this node that do what `need` says, best first, at most NEED_MAX_MATCHES. */
-export function librariesForNeed(need: string, nodeUrl: string): LibraryNeedAnswer {
-  const text = need.slice(0, NEED_MAX_CHARS).toLowerCase().normalize('NFKC');
-  const words = needWords(text);
-  const scored: Array<{ pack: LibraryPack; score: number; matched: Set<string> }> = [];
+/** The libraries that do what `need` says with how well each does it, best first, at most NEED_MAX_MATCHES. */
+export function scoreLibraries(need: string, nodeUrl: string): Array<{ item: LibraryMatch; score: number }> {
+  const scored: Array<{ pack: LibraryPack; score: number; matched: string[] }> = [];
   for (const pack of getLibraryPacks()) {
     if (pack.status === 'deprecated') continue;
-    let score = 0;
-    let triggers = 0;
-    const matched = new Set<string>();
-    for (const raw of pack.interviewTriggers ?? []) {
-      const trigger = raw.toLowerCase();
-      // A phrase is looked for whole; one word is compared with each word of the need.
-      const strength = trigger.includes(' ') ? (text.includes(trigger) ? 3 : 0) : Math.max(0, ...words.map(w => wordMatch(w, trigger)));
-      if (strength > 0) { score += strength; triggers++; matched.add(raw); }
-    }
-    const own = new Set(needWords(`${pack.title} ${pack.description} ${pack.promptLine ?? ''}`));
-    let plain = 0;
-    for (const w of words) {
-      if (plain < 3 && own.has(w)) { plain++; score++; matched.add(w); }
-    }
-    // A library is answered for a trigger word only: plain words (list, text, every) are in too many
-    // descriptions, and they only order the libraries a trigger found.
-    if (triggers > 0) scored.push({ pack, score, matched });
+    const s = scoreWords(need, pack.interviewTriggers ?? [], `${pack.title} ${pack.description} ${pack.promptLine ?? ''}`);
+    if (s.score > 0) scored.push({ pack, ...s });
   }
   scored.sort((a, b) => b.score - a.score || a.pack.id.localeCompare(b.pack.id));
   // A library that answered to one loose word, or that is far behind the best match, is left out.
   const best = scored[0]?.score ?? 0;
-  const items = scored.filter(s => s.score >= 3 && s.score * 3 > best).slice(0, NEED_MAX_MATCHES).map(({ pack, matched }) => ({
+  return scored.filter(s => s.score >= 3 && s.score * 3 > best).slice(0, NEED_MAX_MATCHES).map(({ pack, matched, score }) => ({ score, item: {
     id: pack.id,
     kind: pack.kind,
     title: pack.title,
     status: pack.status,
-    matched: [...matched],
+    matched,
     what: pack.description,
     include: pack.include.map(line => renderPackText(line, nodeUrl)),
     ...(pack.apiSurface ? { api: pack.apiSurface } : {}),
@@ -135,7 +145,12 @@ export function librariesForNeed(need: string, nodeUrl: string): LibraryNeedAnsw
     ...(pack.example ? { example: pack.example } : {}),
     // A long guide is read as its core first; the core lists the parts (data/library-packs/guide.ts).
     guide: `GET /v1/library-packs/${pack.id}` + (guideParts(pack).parts.length ? '?view=core' : ''),
-  }));
+  } }));
+}
+
+/** The libraries of this node that do what `need` says, best first, at most NEED_MAX_MATCHES. */
+export function librariesForNeed(need: string, nodeUrl: string): LibraryNeedAnswer {
+  const items = scoreLibraries(need, nodeUrl).map(s => s.item);
   return {
     need: need.slice(0, NEED_MAX_CHARS),
     items,

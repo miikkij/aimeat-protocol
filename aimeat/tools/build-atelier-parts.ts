@@ -39,6 +39,8 @@
  * @usage cd aimeat && pnpm exec tsx tools/build-atelier-parts.ts [--check]
  *   (or: pnpm build:atelier-parts / pnpm check:atelier-parts)
  * @version-history
+ *   v1.5.0 — 2026-12-25 — A line of the public object that also has a renamed member (`console: konsole`) is read:
+ *     the whole line was passed over, and with it the reference of map().
  *   v1.4.0 — 2026-12-25 — bound.js is read last: its one-line comments hid what the plain component takes.
  *   v1.3.0 — 2026-12-24 — A public member written as a method (`calendar(spec) { … }`) is in the reference too,
  *     and form(), calendar() and plan() also carry what they take with `from`.
@@ -213,8 +215,8 @@ function publicNames(index: string): string[] {
   for (const line of index.slice(from).split(/\r?\n/)) {
     const method = /^\s{2}([A-Za-z_$][\w$]*)\(spec\) \{/.exec(line);
     if (method) names.add(method[1]);
-    if (!/^\s{2}(?:[A-Za-z_$][\w$]*\s*,\s*)+$/.test(line)) continue;
-    for (const n of line.split(',').map((s) => s.trim()).filter(Boolean)) if (!/^[A-Z0-9_]+$/.test(n)) names.add(n);
+    if (!/^\s{2}(?:[A-Za-z_$][\w$]*(?::\s*[A-Za-z_$][\w$]*)?\s*,\s*)+$/.test(line)) continue;
+    for (const n of line.split(',').map((s) => s.split(':')[0].trim()).filter(Boolean)) if (!/^[A-Z0-9_]+$/.test(n)) names.add(n);
   }
   return [...names];
 }

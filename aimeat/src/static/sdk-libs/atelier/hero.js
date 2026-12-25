@@ -42,6 +42,8 @@
  * @fork rating Copy .ak-rating* out of content.css; the clip trick is four rules.
  * @use rating count
  * @version-history
+ *   v0.81.0 — 2026-12-25 — statRow: a figure of more than six characters says its length, so a look with very
+ *     large figures fits it to a narrow tile. 183,00 € ran over the next tile on a phone.
  *   v0.51.0 — 2026-09-05 — THE BAND AND THE TILE TAKE WHAT THE APP GIVES THEM. hero gains the
  *     kicker above the title (`parts.before`), the line under the actions (`parts.after`), the
  *     corner mark (`parts.aside`) and three variants; statRow's tiles gain `unit` and
@@ -325,6 +327,10 @@ export function statRow(spec) {
         entry.hint.textContent = tile.hint || '';
         entry.hint.hidden = !tile.hint;
       }
+      // A look with very large figures fits a long one to its tile (custom.css).
+      const long = fmt(tile.value).length;
+      if (long > 6) { entry.tile.setAttribute('data-ak-long', ''); entry.tile.style.setProperty('--ak-chars', String(long)); }
+      else entry.tile.removeAttribute('data-ak-long');
       drawTrend(entry, tile.trend);
       if (entry.value !== tile.value) {
         countUp(entry.node, entry.value, tile.value, { format: fmt });

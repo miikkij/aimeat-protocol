@@ -10,6 +10,7 @@
  *   OVERVIEW_SECTIONS · BENEFICIARIES_MAX · MEMORY_LIST_MAX_LIMIT · FONT_KINDS
  * @usage import { FLAG_REASONS } from '../models/tool-input-vocabulary.js';
  * @version-history
+ *   2026-12-25 — OVERVIEW_SECTIONS gains parts, the search over every kind of ready part.
  *   2026-12-23 — The limits of a revenue split declaration: weight, texts, splits per account (security review
  *     portion 43, F-dc545d91dd, F-fc3216e7c9).
  *   2026-11-20 — OWNER_REPORTS gains value, NODE_REPORTS value and rhythm (value signals, phase 2).
@@ -72,10 +73,10 @@ export const USAGE_REPORT_PARAMS = ['report', 'owner', 'grain', 'series', 'limit
 export const FLAG_TARGET_TYPES = ['memory', 'board_post', 'action', 'agent', 'app', 'ai_provenance'] as const;
 export const FLAG_REASONS = ['unreliable', 'inappropriate', 'illegal', 'spam', 'other', 'undisclosed_ai'] as const;
 
-/** The sections of aimeat_appdev_overview (services/appdev/overview.ts). */
+/** The sections of aimeat_appdev_overview (services/appdev/overview.ts). `parts` alone answers part_matches and nothing else. */
 export const OVERVIEW_SECTIONS = [
     'apps', 'library_packs', 'app_templates', 'skills',
-    'pitfalls_curated', 'pitfalls_learned', 'template_proposals',
+    'pitfalls_curated', 'pitfalls_learned', 'template_proposals', 'parts',
 ] as const;
 
 /** How many beneficiary rows one split may carry, static and dynamic together (commerce/beneficiary-split.ts). */

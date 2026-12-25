@@ -5,6 +5,7 @@
  * @description The data model an app declares in its page: what is refused, what a change is called,
  *   and which component and code line a change reaches (services/app/data-model*.ts).
  * @version-history
+ *   v1.2.0 — 2026-12-25 — Who writes a kind, and a bare kind in a list of sources.
  *   v1.1.0 — 2026-12-25 — Conditions, the steps of a choice, and the components that read them.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
@@ -108,6 +109,30 @@ describe('where the model is used', () => {
         const out = modelUse(page(block(), code), modelOf(block()));
         expect(out.components.map((c) => c.places)).toEqual([{ '*': ['thing', 'who', 'due', 'state'] }]);
         expect(fieldUse(page(block(), code), modelOf(block())).loan!.due).toEqual([{ component: 'records', line: expect.any(Number), places: ['*'] }]);
+    });
+});
+
+describe('who writes a kind', () => {
+    const by = (writers: unknown, over = {}) => block({ loan: { ...loan, ...over, writers } });
+    const error = (raw: unknown) => { const o = parseAppModel(page(raw)); return o && 'error' in o ? o.error : ''; };
+    it('is one of three, takes the name origin from the fields, and a change of it is named', () => {
+        expect(modelOf(by(['agent', 'person'])).kinds.loan!.writers).toEqual(['person', 'agent']);
+        expect([error(by(['robot'])), error(by([])), error(by('ai'))].every((e) => e.includes('kinds.loan.writers'))).toBe(true);
+        expect(error(by(['ai'], { fields: { ...loan.fields, origin: { type: 'text', label: 'x' } } }))).toContain('fields.origin');
+        expect(diffModels(modelOf(block()), modelOf(by(['person', 'ai'])))).toEqual([{ what: 'loan', change: 'writers', from: '', to: 'person, ai' }]);
+    });
+    it('is in the data map', () => {
+        const writers = (raw: unknown) => mapFromModel(modelOf(raw), '2026-12-25T00:00:00.000Z').held[0]!.writers;
+        expect(writers(block())).toEqual(['person-in-the-ui']);
+        expect(writers(by(['person', 'ai', 'agent']))).toEqual(['person-in-the-ui', 'the-app-for-the-person', 'an-agent']);
+    });
+});
+
+describe('a list of sources', () => {
+    it('counts each kind it names, a bare one too', () => {
+        const both = { loan, item: { ...loan, label: 'Item' } };
+        const code = 'const model = AIMEAT.data.model();\nAIMEAT.atelier.graph({ target: x, from: [model.loan, { from: model.item }] });';
+        expect(modelUse(page(block(both), code), modelOf(block(both))).components.map((c) => c.kind).sort()).toEqual(['item', 'loan']);
     });
 });
 

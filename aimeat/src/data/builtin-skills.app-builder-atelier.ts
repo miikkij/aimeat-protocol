@@ -13,6 +13,7 @@
  * @structure APP_BUILDER_ATELIER_SKILL_ENTRY
  * @usage import { APP_BUILDER_ATELIER_SKILL_ENTRY } from './builtin-skills.app-builder-atelier.js';
  * @version-history
+ *   2026-12-25 -- The research step asks part_matches for each thing the app does (sections parts). Additive.
  *   2026-12-25 -- Step 3 names the other views that take a kind as `from` (kit 0.80.0). Additive, in the same line.
  *   2026-12-24 -- Step 3 starts from the data model (aimeat-model): the kit's list, form and record view
  *     read it, and the draft write says what a changed field reaches. Additive, in one line, because
@@ -407,7 +408,7 @@ changed after you fetched it says so.
    each genre is and gives an address to LOOK at each; send the links, or recommend one and say
    why. A fixed genre can be made to follow by moving its colours to the theme's \`--ak-*\` tokens,
    shown in both modes beside the original before the owner decides.
-2. **Research first** — \`aimeat_appdev_overview\` with \`needs\` (what the app must do, in the person's words; use the \`library_matches\` it answers before you write a mechanism yourself, and show the person the \`similar_apps\` before you build: opening or copying one may be all they need), existing apps and skills, the pitfalls, and
+2. **Research first** — \`aimeat_appdev_overview\` with \`needs\` (what the app must do, in the person's words; use the \`library_matches\` it answers before you write a mechanism yourself, and show the person the \`similar_apps\` before you build: opening or copying one may be all they need; then ask again with \`sections: ["parts"]\` for each thing the app does: \`part_matches\` is every ready component, Design Book part, Cultivar part and library that does it, and the app is composed of those), existing apps and skills, the pitfalls, and
    **on an app that already exists, its design spec** (\`aimeat_app_manage\` \`{ action: "spec",
    owner, filename }\`: what it is for, its screens, where its data lives, what was decided and what
    is open; after the publish, write it back with \`spec_set\`), **its structure page**

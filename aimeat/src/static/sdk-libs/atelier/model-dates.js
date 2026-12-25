@@ -15,11 +15,12 @@
  * @structure spanOf(rec, fields) · boundCalendar(spec, draw) · boundPlan(spec, draw)
  * @usage calendar(spec) { return isCollection(spec.from) ? boundCalendar(spec, plainCalendar) : plainCalendar(spec); }
  * @version-history
+ *   v0.81.0 — 2026-12-25 — `onPick: 'select'` and the chosen record; what cannot be read is said in its place.
  *   v0.80.0 — 2026-12-25 — `tone` also names the conditions and fields of the model that give a day its colour.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { calendar as dateText } from '../_core/format.js';
-import { boundFields, follow, toneBy } from './model-bind.js';
+import { boundFields, chosenId, cover, follow, pick, toneBy } from './model-bind.js';
 import { textOf, valueOf, dayOf, dayNo } from './records-data.js';
 import { openRecord } from './detail.js';
 import { records } from './records.js';
@@ -62,15 +63,17 @@ function reader(spec) {
 /** The records of one day: opened at once, or listed first when there are several. @param {any} spec @param {string} day @param {any[]} recs */
 function openDay(spec, day, recs) {
   if (!recs.length) return;
+  const picks = spec.onPick === 'select';
+  if (picks && recs.length === 1) { pick(spec.from, recs[0]); return; }
   if (recs.length === 1) { openRecord(spec.from, recs[0], { actions: spec.actions }); return; }
   const ids = recs.map(function (r) { return r.id; });
   /** @type {any} */
   let drawn = null;
-  dialog({
+  const box = dialog({
     title: dateText(day), size: 'roomy',
     body: function (host) {
       drawn = records({ target: host, from: spec.from, where: function (/** @type {any} */ r) { return ids.indexOf(r.id) >= 0; }, sort: spec.sort, mark: 'none',
-        fields: spec.fields, actions: spec.actions, onPick: 'open' });
+        fields: spec.fields, actions: spec.actions, onPick: picks ? function (/** @type {any} */ r) { pick(spec.from, r); box.close('picked'); } : 'open' });
     },
     onClose: function () { if (drawn) drawn.destroy(); },
   });
@@ -92,7 +95,7 @@ export function boundCalendar(spec, draw) {
     now.rows().forEach(function (/** @type {any} */ s) {
       const to = Math.min(dayNo(s.to), last);
       for (let d = Math.max(dayNo(s.from), first); d <= to; d++) {
-        events.push({ id: s.rec.id + ' ' + d, date: dayAt(d), title: now.name(s.rec), tone: now.tone(s.rec), rec: s.rec });
+        events.push({ id: s.rec.id + ' ' + d, date: dayAt(d), title: now.name(s.rec), tone: now.tone(s.rec), rec: s.rec, chosen: chosenId(now.col) === String(s.rec.id) });
       }
     });
     return { month: month, events: events };
@@ -101,7 +104,7 @@ export function boundCalendar(spec, draw) {
     data: data(),
     onPick: function (/** @type {string} */ day, /** @type {any[]} */ events) {
       const recs = events.map(function (e) { return e.rec; });
-      if (spec.onPick) spec.onPick(day, recs);
+      if (typeof spec.onPick === 'function') spec.onPick(day, recs);
       else openDay(spec, day, recs);
     },
     onMonth: function (/** @type {string} */ m) {
@@ -110,7 +113,9 @@ export function boundCalendar(spec, draw) {
       if (spec.onMonth) spec.onMonth(m);
     },
   }));
-  const off = follow(now.col, function () { handle.set({ data: data() }); }, spec.with);
+  const over = cover([now.col], handle.el);
+  over.paint();
+  const off = follow(now.col, function () { if (over.paint()) handle.set({ data: data() }); }, spec.with, handle.el);
   return Object.assign({}, handle, {
     /** Another `where`, `month` or any other part of the spec. @param {any} patch */
     set: function (patch) {
@@ -118,7 +123,7 @@ export function boundCalendar(spec, draw) {
       if (patch && patch.month) month = String(patch.month).slice(0, 7);
       handle.set({ data: data() });
     },
-    destroy: function () { off(); handle.destroy(); },
+    destroy: function () { off(); over.destroy(); handle.destroy(); },
   });
 }
 
@@ -136,16 +141,18 @@ export function boundPlan(spec, draw) {
       if ((spec.start && s.to < spec.start) || (spec.end && s.from > spec.end)) return;
       const key = spec.by ? String(s.rec[spec.by] == null ? '' : s.rec[spec.by]) : s.rec.id;
       if (!lines.has(key)) lines.set(key, { label: spec.by ? now.col.text(s.rec, spec.by) || '–' : now.name(s.rec), spans: [] });
-      lines.get(key).spans.push({ from: spec.start && s.from < spec.start ? spec.start : s.from, to: spec.end && s.to > spec.end ? spec.end : s.to, label: now.name(s.rec), tone: now.tone(s.rec) });
+      lines.get(key).spans.push({ from: spec.start && s.from < spec.start ? spec.start : s.from, to: spec.end && s.to > spec.end ? spec.end : s.to, label: now.name(s.rec), tone: now.tone(s.rec), chosen: chosenId(now.col) === String(s.rec.id) });
     });
     const rows = Array.from(lines.values()).sort(function (a, b) { return a.label.localeCompare(b.label); });
     return rows.length ? { rows: rows, start: spec.start, end: spec.end, today: dayOf(Date.now()) } : null;
   };
   const handle = draw(Object.assign({}, spec, { data: data() }));
-  const off = follow(now.col, function () { handle.set({ data: data() }); }, spec.with);
+  const over = cover([now.col], handle.el);
+  over.paint();
+  const off = follow(now.col, function () { if (over.paint()) handle.set({ data: data() }); }, spec.with, handle.el);
   return Object.assign({}, handle, {
     /** @param {any} patch */
     set: function (patch) { Object.assign(spec, patch || {}); handle.set({ data: data() }); },
-    destroy: function () { off(); handle.destroy(); },
+    destroy: function () { off(); over.destroy(); handle.destroy(); },
   });
 }

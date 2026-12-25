@@ -17,16 +17,21 @@
  *   A RULE BETWEEN RECORDS IS STATED ONCE (`rule`), and every form, action and Undo obeys it. It is asked
  *   about the records as they are stored at that moment, so a change made on another device counts too.
  *
+ *   WHO WROTE IT STAYS WITH IT, for a kind that declares `writers`, and what an AI proposes is in no list
+ *   and no sum before a person accepts it (model-origin.js).
+ *
  *   IT FOLLOWS THE DATA. While something listens (`on`), a change made elsewhere arrives over
  *   AIMEAT.live, when aimeat-live is on the page, and the records are read again. Nothing polls.
  *   A PICTURE GOES WITH ITS RECORD. One that no record shows any more is deleted after the Undo has
  *   passed (model-pictures.js).
- * @structure Collection (items, get, text, sign, moves, tally, amount, view, condition, check, rule, form, on, load, save, run, link, usedBy, remove, removeUnused, upload) · appModel(data, opts) → { <kind>: Collection, kinds, app, loaded, today(), workspace(), reload() }
+ * @structure Collection (items, get, text, sign, moves, tally, amount, view, condition, check, rule, form, trouble, origin, checked, propose, proposals, changesOf, accept, unaccept, on, load, save, run, link, usedBy, remove, removeUnused, upload) · appModel(data, opts) → { <kind>: Collection, kinds, app, loaded, today(), workspace(), reload() }
  * @usage
  *   const { loan } = AIMEAT.data.model();
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.2.0 — 2026-12-25 — Origin and proposals (model-origin.js), and `trouble`: records that are shown while
+ *     the connection or the right to read them is gone say so (model-trouble.js).
  *   v1.1.0 — 2026-12-25 — Conditions by name, the moves of a choice, figures (tally, amount) and a view that
  *     several components share (model-asks.js, model-tally.js, model-view.js).
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
@@ -39,6 +44,8 @@ import { pictureCare } from './model-pictures.js';
 import { conditionsOf, whereOf, signOf, movesOf } from './model-asks.js';
 import { tallyOf, amountOf } from './model-tally.js';
 import { viewOf } from './model-view.js';
+import { putOrigin, isProposal, originText, check, propose, proposalsOf, changesOf, accept, unaccept } from './model-origin.js';
+import { troubleOf, saveError } from './model-trouble.js';
 import { StoreWaits, mineStore, publicStore, teamPlace, teamStore, appStore } from './model-stores.js';
 
 /** How soon a live event may cause the next read of the same collection. */
@@ -62,6 +69,10 @@ export class Collection {
     this.state = 'idle';
     /** @type {any} */
     this.error = null;
+    /** @type {number|null} when the records shown were read */
+    this.readAt = null;
+    /** @type {any} */
+    this.waiting = null;
     /** @type {Map<string, any>} the records as stored */
     this.stored = new Map();
     /** @type {Set<(c: Collection) => void>} */
@@ -96,9 +107,18 @@ export class Collection {
    * @returns {any[]}
    */
   items(opts) {
+    const fields = this.fields;
+    return this.listed(this.rows(Array.from(this.stored.values())).map(function (r) { return toView(r, fields); }), opts);
+  }
+
+  /** @private The stored records without what is only proposed. @param {any[]} stored */
+  rows(stored) { return this.raw.writers ? stored.filter(function (r) { return !isProposal(r); }) : stored; }
+
+  /** @private Records kept and ordered as items() is asked. @param {any[]} recs @param {any} [opts] */
+  listed(recs, opts) {
     const o = opts || {};
     const fields = this.fields;
-    let out = Array.from(this.stored.values()).map(function (r) { return toView(r, fields); });
+    let out = recs;
     const where = whereOf(this, o.where);
     if (where) out = out.filter(where);
     return o.sort ? orderOf(out, fields, o.sort, (rec, name) => this.text(rec, name)) : out;
@@ -109,6 +129,39 @@ export class Collection {
     const r = this.stored.get(String(id));
     return r ? toView(r, this.fields) : null;
   }
+
+  /**
+   * What is wrong while the records may still be shown: `{ kind: 'offline'|'denied'|'failed', since }`,
+   * `since` being when they were read, or null when all is well.
+   * @returns {{ kind: 'offline'|'denied'|'failed', since: number|null }|null}
+   */
+  get trouble() { return troubleOf(this.error, this.readAt); }
+
+  /** Who wrote a record, from what and who checked it: `{ by, who, at, source, checked, changed, proposed, text }`, or null. @param {any} rec */
+  origin(rec) { return originText(rec); }
+
+  /** Say that the signed-in person has checked a record an AI or an agent wrote; `false` takes it back. Refused with RECORD_CHANGED when it is not as they saw it any more. @param {any} rec @param {boolean} [on] */
+  checked(rec, on) { return check(this, rec, on); }
+
+  /**
+   * Store what an AI or an agent proposes, one record or a list. It is shown by `proposals` alone until a
+   * person accepts it. A record with the id of one that is there proposes a change of it. A ref is given by
+   * name or id and a choice by label or value; a value the field cannot take is left empty.
+   * @param {any} recs @param {{ by?: 'ai'|'agent', who?: string, source?: string }} [by]
+   */
+  propose(recs, by) { return propose(this, recs, by); }
+
+  /** What waits for a person, as a collection a component takes as `from`; a proposed change is shown on its record. */
+  get proposals() { return this.waiting || (this.waiting = proposalsOf(this)); }
+
+  /** What a proposal would change: `{ field, label, before, after }` per field, none for a new record. @param {any} rec */
+  changesOf(rec) { return changesOf(this, rec); }
+
+  /** Take a proposal, with `values` the person corrected. Refused as save() refuses. @param {any} rec @param {any} [values] */
+  accept(rec, values) { return accept(this, rec, values); }
+
+  /** Undo an acceptance made in this page: the proposal waits again. @param {any} rec  the proposal */
+  unaccept(rec) { return unaccept(this, rec); }
 
   /** Whether the signed-in person may change the record; only a public kind holds other people's. @param {any} rec */
   owns(rec) { return this.store.owns ? this.store.owns(rec) : true; }
@@ -182,7 +235,7 @@ export class Collection {
     const fields = this.fields;
     const wrong = problemOf(fields, rec);
     if (wrong || !this.asks) return wrong;
-    const views = rows.map(function (r) { return toView(r, fields); });
+    const views = this.rows(rows).map(function (r) { return toView(r, fields); });
     const id = String(rec.id);
     const said = this.asks(rec, ruleContext(rec, views.find(function (r) { return String(r.id) === id; }) || null, views.filter(function (r) { return String(r.id) !== id; })));
     if (!said) return null;
@@ -218,6 +271,7 @@ export class Collection {
 
   /** @private */
   async read() {
+    const trouble = this.trouble;
     const before = this.state === 'ready' ? JSON.stringify(Array.from(this.stored.values())) : null;
     if (before === null) { this.state = 'loading'; this.tell(); }
     try {
@@ -226,17 +280,20 @@ export class Collection {
       this.stored = new Map(rows.map(function (r) { return [String(r.id), r]; }));
       this.state = 'ready';
       this.error = null;
+      this.readAt = Date.now();
       this.model.followStore(this);
       this.model.pictures.later();
-      if (before === JSON.stringify(Array.from(this.stored.values()))) return;
+      if (!trouble && before === JSON.stringify(Array.from(this.stored.values()))) return;
     } catch (e) {
-      // A read that fails after records were shown keeps them: old records with a warning beat none.
+      // A read that fails after records were shown keeps them: old records with a warning beat none. The
+      // records of someone whose right to read them has ended are not kept.
       this.error = e;
       if (e instanceof StoreWaits) { this.state = e.state; this.stored = new Map(); }
       else {
         console.error('[aimeat-data] the records of "' + this.name + '" could not be read:', e);
-        if (before !== null) return;
-        this.state = 'failed';
+        const now = /** @type {any} */ (this.trouble);
+        if (before === null || now.kind === 'denied') { this.state = 'failed'; this.stored = new Map(); }
+        else if (trouble && trouble.kind === now.kind) return;
       }
     }
     this.tell();
@@ -257,12 +314,14 @@ export class Collection {
    * kept (null empties one); else a new record is made, with an id when it has none. Refused with
    * `{ field, message }` when the model says the record is not right, which the kit's form shows at
    * the field. A date field takes "today" and a datetime field "now". Answers the record as it now is.
-   * @param {Record<string, any>} rec
+   * `by` says who wrote it when it is not the signed-in person: `{ by: 'ai', who, source }`, for a kind that
+   * declares `writers`.
+   * @param {Record<string, any>} rec @param {{ by?: 'person'|'ai'|'agent', who?: string, source?: string, as?: (origin: any, stored: any, rows: any[]) => any }} [by]
    */
-  async save(rec) {
+  async save(rec, by) {
     const id = rec.id ? String(rec.id) : newId();
-    if (this.store.guarded && (this.asks || this.store.whole)) return this.saveGuarded(id, rec);
-    const change = this.change(id, rec, Array.from(this.stored.values()));
+    if (this.store.guarded && (this.asks || this.store.whole || (by && by.as))) return this.saveGuarded(id, rec, by);
+    const change = this.change(id, rec, Array.from(this.stored.values()), by);
     if (!change.patch) return change.next;
     const old = this.stored.get(id);
     const whole = applyPatch(old || {}, change.patch);
@@ -282,9 +341,9 @@ export class Collection {
     return this.get(answer && answer.id ? String(answer.id) : id);
   }
 
-  /** @private What the app's server code refuses is said in the app's words (`refusals`). @template T @param {Promise<T>} work @returns {Promise<T>} */
+  /** @private What the app's server code refuses is said in the app's words (`refusals`), and a lost connection in the page's language. @template T @param {Promise<T>} work @returns {Promise<T>} */
   async byServer(work) {
-    try { return await work; } catch (e) { throw this.raw.store === 'app' ? this.model.inOwnWords(e) : e; }
+    try { return await work; } catch (e) { throw saveError(this.raw.store === 'app' ? this.model.inOwnWords(e) : e); }
   }
 
   /**
@@ -301,19 +360,21 @@ export class Collection {
   /** A field a form asks beside the kind's own, read as the model reads its fields. @param {string} name @param {any} raw */
   ownField(name, raw) { return fieldsOf({ [name]: raw })[name]; }
 
-  /** @private The record after the change and the patch that makes it, or a refusal. @param {string} id @param {any} rec @param {any[]} rows */
-  change(id, rec, rows) {
+  /** @private The record after the change and the patch that makes it, or a refusal. @param {string} id @param {any} rec @param {any[]} rows @param {any} [by] */
+  change(id, rec, rows, by) {
     const old = rows.find(function (r) { return String(r.id) === id; }) || null;
     const next = Object.assign(old ? toView(old, this.fields) : {}, this.dated(rec), { id: id });
-    const wrong = this.problem(next, rows);
+    if (this.raw.writers) putOrigin(next, old, rows, by);
+    // A proposal may be incomplete: it is checked when a person accepts it.
+    const wrong = isProposal(next) ? null : this.problem(next, rows);
     if (wrong) throw Object.assign(new Error(wrong.message), { code: 'INVALID_RECORD', field: wrong.field });
     // Against the record as stored, so a renamed field is written under its new name and the old one goes.
     const patch = patchBetween(old || {}, next);
     return { next: next, patch: Object.keys(patch).length ? patch : null };
   }
 
-  /** @private @param {string} id @param {any} rec */
-  async saveGuarded(id, rec) {
+  /** @private @param {string} id @param {any} rec @param {any} [by] */
+  async saveGuarded(id, rec, by) {
     const old = this.stored.get(id) || null;
     // Only what the person changed goes on the newest record: a form gives back every field it shows, and
     // the ones they left alone may have been changed on another device.
@@ -326,11 +387,11 @@ export class Collection {
     }
     /** @type {any} */
     let patch = null;
-    const rows = await /** @type {any} */ (this.store).guarded(id, (/** @type {any[]} */ now) => {
+    const rows = await this.byServer(/** @type {any} */ (this.store).guarded(id, (/** @type {any[]} */ now) => {
       if (old && !now.some(function (r) { return String(r.id) === id; })) throw Object.assign(new Error(say('gone')), { code: 'RECORD_GONE' });
-      patch = this.change(id, asked, now).patch;
+      patch = this.change(id, asked, now, by).patch;
       return patch;
-    }, !!this.asks);
+    }, !!this.asks));
     // The newest records came along, so what another device changed is on the screen too.
     this.stored = new Map(rows.map(function (/** @type {any} */ r) { return [String(r.id), r]; }));
     const before = this.stored.get(id);
@@ -379,8 +440,8 @@ export class Collection {
   async putAll(patches) {
     const ids = Object.keys(patches);
     if (!ids.length) return;
-    if (this.store.saveAll) await this.store.saveAll(patches);
-    else for (const id of ids) await this.store.save(id, patches[id], applyPatch(this.stored.get(id) || {}, patches[id]), !this.stored.has(id));
+    if (this.store.saveAll) await this.byServer(this.store.saveAll(patches));
+    else for (const id of ids) await this.byServer(this.store.save(id, patches[id], applyPatch(this.stored.get(id) || {}, patches[id]), !this.stored.has(id)));
     ids.forEach((id) => { this.stored.set(id, applyPatch(this.stored.get(id) || {}, patches[id])); });
     this.tell();
   }
@@ -616,6 +677,12 @@ export function appModel(data, opts) {
       }),
     };
   };
+
+  // The browser says when the connection goes and comes back, so nothing asks on a timer.
+  window.addEventListener('offline', function () {
+    collections.forEach(function (c) { if (c.state === 'ready' && !c.trouble) { c.error = new TypeError('offline'); c.tell(); } });
+  });
+  window.addEventListener('online', function () { collections.forEach(function (c) { if (c.trouble) c.load(); }); });
 
   onAccountChange(function () { place.choose(null); reload(function () { return true; }); });
   window.addEventListener('aimeat-workspace-change', function (ev) {

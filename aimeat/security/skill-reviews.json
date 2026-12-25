@@ -307,7 +307,7 @@
         "aimeat/src/static/sdk-libs/atelier/describe-data.js",
         "aimeat/src/services/design-book/component.ts"
       ],
-      "digest": "sha256:478719825569c97ba1656129"
+      "digest": "sha256:dfd63a9c4eff63beeae97f26"
     },
     "node:aimeat-phaser": {
       "reviewedOn": "2026-12-24",
@@ -925,7 +925,7 @@
     "node:aimeat-app-builder-atelier": {
       "aimeat/src/services/builder/atelier-prompt.ts": "9e3ecdf11b40bbec",
       "aimeat/src/services/builder/atelier-layers.ts": "d2d5dfc526ffc180",
-      "aimeat/src/static/sdk-libs/atelier/describe-data.js": "5a7197e86fcb7d78",
+      "aimeat/src/static/sdk-libs/atelier/describe-data.js": "ad22b13e7601e679",
       "aimeat/src/services/design-book/component.ts": "12d4355f129e437f"
     },
     "node:aimeat-phaser": {

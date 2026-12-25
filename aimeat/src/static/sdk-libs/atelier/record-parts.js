@@ -30,29 +30,39 @@
  *   AIMEAT.atelier.badge({ target: head, from: model.loan, id, show: ['late', 'state'] });
  *   AIMEAT.atelier.meter({ target: box, label: t('budget'), from: model.cost, sum: 'price', of: 5000 });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — Without `id`, the record chosen in the view; what cannot be read is said, and so are records
+ *     that are not new.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el, clear, resolve } from './dom.js';
 import { num } from '../_core/format.js';
 import { partEl, slotInto, applyVariant } from './parts-model.js';
-import { isCollection, boundActions, follow, standIn } from './model-bind.js';
+import { aimed, isCollection, boundActions, cover, follow, standIn } from './model-bind.js';
 import { factLine, factNode, actButton } from './fact-parts.js';
 import { editRecord } from './model-form.js';
 import { openRecord } from './detail.js';
+import { tb } from './model-i18n.js';
 
 const TONES = ['ok', 'warn', 'err', 'quiet'];
 
-/** Put it on the page and keep it drawn. @param {any} conf @param {HTMLElement} root @param {() => void} paint @param {() => void} [end] */
-export function standing(conf, root, paint, end) {
+/**
+ * Put it on the page and keep it drawn.
+ * @param {any} conf @param {HTMLElement} root @param {() => void} draw @param {() => void} [end]
+ * @param {{ small?: boolean, covered?: boolean }} [opts]  `covered`: a part of one record, whose place says why it cannot be read
+ */
+export function standing(conf, root, draw, end, opts) {
+  const o = opts || {};
   if (conf.look) root.setAttribute('data-ak-look', conf.look);
   if (conf.target) resolve(conf.target).appendChild(root);
-  const off = isCollection(conf.from) ? follow(conf.from, paint, conf.with) : null;
+  const over = o.covered && isCollection(conf.from) ? cover([conf.from], root, { quiet: true }) : null;
+  const paint = function () { if (over) over.paint(); draw(); };
+  const off = isCollection(conf.from) ? follow(conf.from, paint, conf.with, { after: root, small: o.small }) : null;
   paint();
   return {
     el: root,
     /** Any part of the spec. @param {Record<string, any>} patch */
     set(patch) { Object.assign(conf, patch || {}); paint(); },
-    destroy() { if (off) off(); if (end) end(); if (root.parentNode) root.parentNode.removeChild(root); },
+    destroy() { if (off) off(); if (over) over.destroy(); if (end) end(); if (root.parentNode) root.parentNode.removeChild(root); },
   };
 }
 
@@ -70,12 +80,12 @@ export function badge(spec) {
   const conf = Object.assign({}, spec);
   const root = el('span', { class: 'ak-root ak-badge', 'data-ak-part': 'root' });
   return standing(conf, root, function () {
-    const s = isCollection(conf.from) ? conf.from.sign(conf.from.get(conf.id), conf.show) : { text: conf.text, tone: conf.tone };
+    const s = isCollection(conf.from) ? conf.from.sign(conf.from.get(aimed(conf)), conf.show) : { text: conf.text, tone: conf.tone };
     const tone = s && TONES.indexOf(s.tone || '') >= 0 ? ' ak-badge--' + s.tone : '';
     root.className = 'ak-root ak-badge' + tone;
     root.textContent = s && s.text ? s.text : '';
     root.hidden = !root.textContent;
-  });
+  }, undefined, { small: true });
 }
 
 /**
@@ -142,11 +152,14 @@ export function facts(spec) {
         .forEach(function (/** @type {any} */ i) { root.appendChild(factLine(i.label, i.value, conf, [i])); });
       return;
     }
-    const rec = conf.from.get(conf.id);
+    const rec = conf.from.get(aimed(conf));
     if (!rec) return;
     (conf.fields || Object.keys(conf.from.fields)).filter(function (/** @type {string} */ n) { return conf.from.fields[n] && conf.from.fields[n].type !== 'picture'; })
       .forEach(function (/** @type {string} */ n) { const row = factNode(conf.from, rec, n, conf); if (row) root.appendChild(row); });
-  });
+    // An app that names the fields has said what is shown.
+    const from = !conf.fields && typeof conf.from.origin === 'function' ? conf.from.origin(rec) : null;
+    if (from) root.appendChild(factLine(tb('origin'), from.text, {}, [rec], { name: 'origin' }));
+  }, undefined, { covered: true });
 }
 
 /**
@@ -167,11 +180,11 @@ export function actionBar(spec) {
   return standing(conf, root, function () {
     clear(root);
     const col = isCollection(conf.from) ? conf.from : null;
-    const rec = col ? col.get(conf.id) : null;
+    const rec = col ? col.get(aimed(conf)) : null;
     if (col && !rec) return;
     const all = col ? boundActions(col, conf.actions, { edit: function (r, o) { editRecord(col, r, o); }, open: function (r, o) { openRecord(col, r, o || undefined); } }) : conf.actions;
     const now = (typeof all === 'function' ? all(rec) : all || []).filter(function (/** @type {any} */ a) { return a && (!a.when || a.when(rec)); });
     now.forEach(function (/** @type {any} */ a, /** @type {number} */ i) { root.appendChild(actButton(a, rec, { first: i === 0, part: 'actionBar', fault: fault })); });
     root.appendChild(fault);
-  });
+  }, undefined, { small: true });
 }

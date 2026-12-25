@@ -7,6 +7,7 @@
  * @usage registered in test/run-e2e-ci.ts; run via the e2e harness
  *   (cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=appdev-overview).
  * @version-history
+ *   2026-12-25 — needs: one search over every source of parts, alone with sections=parts.
  *   2026-12-19 — needs: the need search over REST, MCP and the public pack index, and its quiet cases.
  *   v1.6.1 — 2026-11-21 — areas=mobile is proven by what it keeps and drops, not by a count of one: a
  *     second curated entry for phones (offline-parts-other-origin) is enforced at publish too.
@@ -84,7 +85,7 @@ let tokenA = '';
 let tokenB = '';
 
 async function makeOwner(name: string): Promise<string> {
-    const { status, body } = await json('/v1/ghii', {
+    const { status } = await json('/v1/ghii', {
         method: 'POST',
         body: JSON.stringify({ username: name, display_name: name, password: 'Overview1!' }),
     });
@@ -632,6 +633,26 @@ await test('needs: what the app must do answers the library that does it, with i
     // In Finnish, on the public index, with no sign-in: the same search.
     const fi = await json(`/v1/library-packs?need=${encodeURIComponent('ajanvaraus kalenteriin')}`);
     assert(fi.status === 200 && fi.body.data.items[0]?.id === 'aimeat-calendar', `the pack index answers a Finnish need: ${fi.status} ${JSON.stringify(fi.body.data).slice(0, 200)}`);
+});
+
+await test('needs: one search answers the components, the Design Book, Cultivar and the libraries, alone with sections=parts', async () => {
+    const need = 'huoneiden varaukset viikolla';
+    const rest = await json(`/v1/appdev/overview?sections=parts&needs=${encodeURIComponent(need)}`, { headers: { Authorization: `Bearer ${tokenA}` } });
+    assert(rest.status === 200, `overview ${rest.status}: ${JSON.stringify(rest.body?.error)}`);
+    const s = await openSession(BASE, ovAsOwner.token, 'ov-parts');
+    const mcp = await callTool(s, 'aimeat_appdev_overview', { sections: ['parts'], needs: need });
+    assert(!mcp.isError, `overview tool: ${mcp.text.slice(0, 300)}`);
+    for (const [who, d] of [['REST', rest.body.data], ['MCP', mcp.data]] as const) {
+        const week = d.part_matches?.items?.find((i: { id: string }) => i.id === 'schedule');
+        assert(week?.source === 'component' && week.takes_model === true && /kit-schedule/.test(week.guide), `${who}: the week is a component that takes the data model: ${JSON.stringify(d.part_matches).slice(0, 400)}`);
+        assert(d.part_matches.choose_from === undefined, `${who}: a component matched, so there is no list to choose from`);
+        assert(d.library_matches === undefined && d.apps === undefined && d.skills === undefined, `${who}: nothing but the parts: ${Object.keys(d).join()}`);
+    }
+});
+
+await test('needs: a need that names only its subject answers what each component does', async () => {
+    const r = await json(`/v1/appdev/overview?sections=parts&needs=${encodeURIComponent('koiran rokotukset ja eläinlääkärikäynnit')}`, { headers: { Authorization: `Bearer ${tokenA}` } });
+    assert(r.status === 200 && typeof r.body.data.part_matches?.choose_from?.records === 'string', `the list to choose from: ${r.status} ${JSON.stringify(r.body.data).slice(0, 300)}`);
 });
 
 await test('needs: a need that names nothing answers no library and says where the list is; without needs there is no such part', async () => {

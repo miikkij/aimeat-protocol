@@ -10,6 +10,8 @@
  *   2026-12-24 — aimeat_appdev_overview names similar_apps, which it answers with needs (services/app/similar.ts).
  *   2026-12-22 — aimeat_capabilities_invoke says that an extension action has no dry run, and
  *     aimeat_capabilities_create names the ids the node keeps for its own entries (security review portion 33).
+ *   2026-12-25 — aimeat_appdev_overview's `needs` answers part_matches: components, Design Book, Cultivar and
+ *     libraries in one list (services/appdev/part-need.ts).
  *   2026-12-19 — aimeat_appdev_overview takes `needs` (what the app must do) and answers library_matches
  *     (services/appdev/library-need.ts).
  *   2026-12-16 — aimeat_capabilities_create and _update take visibility network and tag:<tag> (federation phase C.2).
@@ -560,7 +562,7 @@ export const capabilitiesGroupsSkillsTools = [
     ...knowledgeTools,
     {
         name: 'aimeat_appdev_overview',
-        description: 'THE research call before building an app ON AIMEAT — one compact "big picture": the owner\'s existing apps (often the best template to fork/copy), library packs with per-model AEB proof summaries, the Atelier shells and genres a build starts from, loadable skills (node:aimeat-app-builder-atelier first), curated pitfalls, every active learned pitfall you can read (your own and those other owners shared, critical first), and prior template proposals. Indexes only with drill-down pointers; pass sections=[...] for a partial fetch and model=<YOUR OWN model id — self-identify, never ask the user> to mark proven packs and list the pitfalls your model wrote first (it never hides one). Flow: research (this) → frame → propose to the user → build. Pass needs=<what the app must do> to get library_matches: the libraries that already do it, with an example to start from, and similar_apps: the apps your owner can open that already do something like it. Show those to your owner before you build: using or copying one is often enough.',
+        description: 'THE research call before building an app ON AIMEAT — one compact "big picture": the owner\'s existing apps (often the best template to fork/copy), library packs with per-model AEB proof summaries, the Atelier shells and genres a build starts from, loadable skills (node:aimeat-app-builder-atelier first), curated pitfalls, every active learned pitfall you can read (your own and those other owners shared, critical first), and prior template proposals. Indexes only with drill-down pointers; pass sections=[...] for a partial fetch and model=<YOUR OWN model id — self-identify, never ask the user> to mark proven packs and list the pitfalls your model wrote first (it never hides one). Flow: research (this) → frame → propose to the user → build. Pass needs=<what the app must do> to get part_matches: every ready part that does it, in one list over the Atelier components, the Design Book, Cultivar and the libraries, each with an example and its guide; library_matches has the include lines of the libraries, and similar_apps names the apps your owner can open that already do something like it. Show those to your owner before you build: using or copying one is often enough.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'AppDev Research Overview', readOnlyHint: true },
@@ -569,9 +571,9 @@ export const capabilitiesGroupsSkillsTools = [
         surfaces: ['appdev', 'agent'],
         input: {
             model: { type: 'string', description: 'Your primary model (indicative), e.g. claude-haiku-4.5. Marks proven packs and orders learned pitfalls; filters nothing.', zod: z.string().max(64) },
-            sections: { type: 'array', description: 'Subset: apps, library_packs, app_templates, skills, pitfalls_curated, pitfalls_learned, template_proposals.', zod: z.array(z.enum(OVERVIEW_SECTIONS)) },
+            sections: { type: 'array', description: 'Subset: apps, library_packs, app_templates, skills, pitfalls_curated, pitfalls_learned, template_proposals. ["parts"] with `needs` answers part_matches alone.', zod: z.array(z.enum(OVERVIEW_SECTIONS)) },
             areas: { type: 'array', description: 'The areas your draft uses (app, auth, data, ext, cortex, ai, ui, mobile, atelier, realtime, iam, publish, games). Both pitfall sections then list only the entries that touch one of them.', zod: z.array(z.string().max(20)).max(12) },
-            needs: { type: 'string', description: 'What the app must do, in the person\'s own words and language ("prints a weekly report", "ajanvaraus kalenteriin", "a leaderboard every player sees"). The answer then carries library_matches: the libraries of this node that do it, each with its include lines, its smallest working example and where its guide is; and similar_apps: the apps your owner can open that already do something like it, with who made each and how many teams use it. Say it before you write a mechanism yourself.', zod: z.string().max(600) },
+            needs: { type: 'string', description: 'What the app must do, in the person\'s own words and language ("prints a weekly report", "ajanvaraus kalenteriin", "a leaderboard every player sees"). The answer then carries part_matches, the ready parts that do it (components, Design Book, Cultivar, libraries) best first, with choose_from when no component matched by word, and library_matches: the libraries of this node that do it, each with its include lines, its smallest working example and where its guide is; and similar_apps: the apps your owner can open that already do something like it, with who made each and how many teams use it. Say it before you write a mechanism yourself.', zod: z.string().max(600) },
         },
     },
     {

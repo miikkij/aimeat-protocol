@@ -5,6 +5,7 @@
  * @description Operating handbook for the v2 `appdev` surface (/v2/mcp/appdev · `aimeat connect serve
  *   --surface appdev`). Self-contained; tool list mirrors MCP_SURFACES.appdev.
  * @version-history
+ *   2026-12-25 — The research paragraph names the search for ready parts (needs with sections parts).
  *   2026-12-24 — The visitors action without a filename: the statistics of all the owner's apps.
  *   2026-12-24 — The research paragraph names similar_apps.
  *   2026-12-20 — The design spec paragraph: a replacing spec_set names expected_revision, removed_lines,
@@ -431,7 +432,9 @@ connects it, and \`aimeat_ai_roles\` shows which app roles wait. Skill: aimeat-a
 **Research & knowledge (the research-first flow).** \`aimeat_appdev_overview\` — ONE call before
 framing any build: the owner's apps + template proposals, library packs with per-model proofs,
 the Atelier shells and genres, curated + learned pitfalls (pass your model id); with \`needs\` also
-\`similar_apps\`, the apps your owner can open that already do something like it: show them first · \`aimeat_appdev_pitfall_list\`
+\`similar_apps\`, the apps your owner can open that already do something like it: show them first. Then ask it once for each thing the app does,
+\`{ needs: "<it, in the person's words>", sections: ["parts"] }\`: \`part_matches\` lists the ready
+components, Design Book parts, Cultivar parts and libraries that do it · \`aimeat_appdev_pitfall_list\`
 (scope own/platform/all, paginated) · \`aimeat_appdev_pitfall_report\` (record what bit you — model
 required, upserts by slug, share:true publishes platform-wide) · \`aimeat_app_template_propose\`/
 \`_list\`/\`_get\` (distill a reusable template after a publish; the next build starts from it, and

@@ -33,6 +33,7 @@
  *   or per plan `priceMicros` / `priceYearlyMicros`. Currency 'morsels' shows the amount as pacing
  *   ("pacing 40 morsels"): a morsel is never a price.
  * @version-history
+ *   v0.81.0 — 2026-12-25 — calendar: a day with a `chosen` event is marked.
  *   v0.74.1 — 2026-12-11 — Loads anime 5 (/lib/anime@5.min.js); animate and stagger keep their v4 form.
  *   v0.66.2 — 2026-10-11 — priceTable shows a 'morsels' amount as pacing, never as a price
  *     (decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
@@ -241,6 +242,7 @@ export function calendar(spec) {
           'aria-label': day + (events.length ? ' · ' + events.length : ''),
           'aria-current': day === today ? 'date' : null,
           title: hover || null,
+          'data-ak-chosen': events.some(function (e) { return e.chosen; }) ? '' : null,
           on: s.onPick ? { click: function () { s.onPick(day, events); } } : undefined,
         }, [
           el('span', { class: 'ak-calendar__num' }, String(cursor.getDate())),

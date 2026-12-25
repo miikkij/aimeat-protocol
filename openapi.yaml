@@ -25405,7 +25405,7 @@ paths:
         - name: sections
           in: query
           schema: { type: string }
-          description: Comma-separated subset of apps,library_packs,app_templates,skills,pitfalls_curated,pitfalls_learned,template_proposals
+          description: Comma-separated subset of apps,library_packs,app_templates,skills,pitfalls_curated,pitfalls_learned,template_proposals,parts. The value parts alone, with needs, answers part_matches and nothing else
         - name: areas
           in: query
           schema: { type: string, maxLength: 200 }
@@ -25417,6 +25417,9 @@ paths:
           schema: { type: string, maxLength: 600 }
           description: >-
             What the app must do, in the person's own words and language. The answer then carries
+            `part_matches`, one list over the Atelier components, the Design Book's components, the
+            Cultivar parts the caller may read and the libraries, best first, each with its guide
+            (with `choose_from`, what each component does, when no component matched by its words), and
             `library_matches`: the libraries of this node that do it, each with its include lines, its
             smallest working example and where its guide is read; and `similar_apps`: `items`, the apps the
             caller can open that already do something like it ({ app, name, description, url, made_by, yours, state,

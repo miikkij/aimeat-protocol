@@ -17,6 +17,7 @@
  *   pill is measured first, the layout insets by half of it, and each pill is then anchored
  *   inside the frame as a belt. The viewBox scales, so this holds at every rendered size.
  * @version-history
+ *   v0.81.0 — 2026-12-25 — `chosen` on a node: it is marked. A pressed node keeps the keyboard when the graph is drawn again.
  *   v0.80.0 — 2026-12-25 — `zoom` and a `frame` of its own for many nodes; Space opens a node as Enter does.
  *   v0.53.0 — 2026-09-05 — The pill is kept inside the frame: pillWidth() measures the label
  *     that is actually drawn, the layout insets by half the widest one, and a final clamp
@@ -24,7 +25,7 @@
  *   v0.20.0 — 2026-08-28 — Initial (TARGET-074, the harvest: suunta's node map becomes a kit
  *     component).
  */
-import { el, clear, resolve, enter } from './dom.js';
+import { el, clear, resolve, enter, keepFocus } from './dom.js';
 import { t } from './i18n.js';
 import { emptyState } from './state.js';
 import { graphView } from './graph-view.js';
@@ -36,6 +37,7 @@ import { graphView } from './graph-view.js';
  * @property {'ok'|'warn'|'err'|'accent'|'plain'} [tone]
  * @property {number} [x]
  * @property {number} [y]
+ * @property {boolean} [chosen]  marked as the one the page shows
  */
 /**
  * @typedef {object} GraphData
@@ -173,6 +175,7 @@ export function graph(spec) {
       const p = at.get(item.id);
       const width = widths.get(item.id);
       const g = svg('g', { class: 'ak-graph__node ak-graph__node--' + (item.tone || 'plain'), transform: `translate(${p.x}, ${p.y})` });
+      if (item.chosen) { g.setAttribute('data-ak-chosen', ''); g.setAttribute('aria-current', 'true'); }
       g.appendChild(svg('rect', { x: -width / 2, y: -PILL_H / 2, width, height: PILL_H, rx: PILL_H / 2, class: 'ak-graph__pill' }));
       const label = svg('text', { x: 0, y: 5, class: 'ak-graph__label', 'text-anchor': 'middle' });
       label.textContent = pillLabel(item.label);
@@ -180,6 +183,7 @@ export function graph(spec) {
       if (spec.onPick) {
         g.setAttribute('role', 'button');
         g.setAttribute('tabindex', '0');
+        g.setAttribute('data-ak-key', item.id);
         g.addEventListener('click', () => spec.onPick(item));
         g.addEventListener('keydown', (ev) => {
           const key = /** @type {KeyboardEvent} */ (ev).key;
@@ -202,7 +206,7 @@ export function graph(spec) {
     /** @param {{ data: GraphData|null }} patch */
     set(patch) {
       if (!patch) return;
-      render(patch.data);
+      keepFocus(root, function () { render(patch.data); });
     },
     destroy() {
       if (emptyCard) emptyCard.destroy();

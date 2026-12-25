@@ -519,9 +519,9 @@ export const appTools: ConnectCliToolDefinition[] = [
         description: 'One-call AppDev research tool: your apps, library packs (with proofs), templates, learned pitfalls.',
         input: {
             model: { type: 'string', description: 'Your own model (indicative): marks proven packs and orders learned pitfalls; filters nothing.' },
-            sections: { type: 'array', description: 'Section filter: apps, library_packs, app_templates, skills, pitfalls_curated, pitfalls_learned, template_proposals.' },
+            sections: { type: 'array', description: 'Section filter: apps, library_packs, app_templates, skills, pitfalls_curated, pitfalls_learned, template_proposals; parts with needs answers part_matches alone.' },
             areas: { type: 'array', description: 'The areas your draft uses; both pitfall sections keep the entries that touch one.' },
-            needs: { type: 'string', description: 'What the app must do, in the person\'s words: the answer names the libraries that do it (library_matches) and the apps you can open that already do something like it (similar_apps).' },
+            needs: { type: 'string', description: 'What the app must do, in the person\'s words: the answer names the ready parts (part_matches) and the libraries (library_matches) that do it, and the apps you can open that already do something like it (similar_apps).' },
         },
         // The catalog publishes sections as a list; the route reads one comma-separated string. A
         // list was dropped by optionalString, so every filtered call answered with every section.

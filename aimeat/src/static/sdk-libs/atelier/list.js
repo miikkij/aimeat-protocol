@@ -33,6 +33,7 @@
  * @fork listDetail Do not fork the container: mark your detail's own heading .ak-listdetail__title and the picked row's words travel into it. Its `variant` and `parts` are the list's, handed to the master pane.
  * @use listDetail list · open
  * @version-history
+ *   v0.81.0 — 2026-12-25 — listDetail: `onSelect(id)`, and select(id, { still: true }) leaves the page where it is.
  *   v0.80.0 — 2026-12-25 — A row whose badge changed only its tone is drawn again.
  *   v0.77.0 — 2026-12-21 — listDetail.set({ items }) keeps the open detail pane also when its item did
  *     not change (compared by the new `detailKey(item)` or by the item's fields). An app that repaints
@@ -298,12 +299,13 @@ function itemShape(item, detailKey) {
  *   detailEmpty?: { title?: string, hint?: string },
  *   keepDetail?: 'typed'|'always'|false,
  *   detailKey?: (item: ListItem) => unknown,
+ *   onSelect?: (id: string|null) => void,
  * }} spec  set({ items }) keeps the open detail pane while its item is still there and either did
  *   not change (compared by `detailKey(item)` when given, else by its fields) or the person typed
  *   in the pane (`keepDetail: 'typed'`, the default); 'always' keeps it on every set, false draws
  *   it every time.
  * @returns {{ el: HTMLElement, set: (patch: { items: ListItem[] }) => void,
- *   select: (id: string|null) => void, destroy: () => void }}
+ *   select: (id: string|null, opts?: { still?: boolean }) => void, destroy: () => void }}
  */
 export function listDetail(spec) {
   let selected = null;
@@ -396,9 +398,10 @@ export function listDetail(spec) {
       || detail);
   }
 
-  /** @param {string|null} id */
-  function select(id) {
+  /** @param {string|null} id @param {{ still?: boolean }} [opts]  `still` leaves the page where it is */
+  function select(id, opts) {
     selected = id;
+    if (spec.onSelect) spec.onSelect(id);
     const mark = function () {
       for (const row of root.querySelectorAll('.ak-list__row')) {
         const on = row.getAttribute('data-ak-id') === id;
@@ -433,7 +436,7 @@ export function listDetail(spec) {
     // The detail must be seen to have answered the click. When the pane sits outside the
     // viewport (wide layout, detail below the fold), bring it in; when it is visible, leave the
     // scroll position alone.
-    if (id != null) {
+    if (id != null && !(opts && opts.still)) {
       requestAnimationFrame(function () {
         const box = detail.getBoundingClientRect();
         const viewH = window.innerHeight || document.documentElement.clientHeight;

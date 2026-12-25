@@ -21,6 +21,7 @@
  * @structure REUSE_SECTION · ATELIER_REUSE_PROPOSAL_LINE · ATELIER_REUSE_KEEP_OFFER
  * @usage import { REUSE_SECTION } from './atelier-reuse.js';  // atelier-platform.ts section `reuse`
  * @version-history
+ *   2026-12-25 — The search before a library names the one over every kind of part.
  *   v1.0.0 — 2026-12-20 — Initial (wish-uudelleenk-ytt-oikein-milloin-sovelluksesta-tehd-n-cortex-ki).
  */
 
@@ -42,7 +43,7 @@ export const REUSE_SECTION = '## Reuse: when a part of an app becomes a genre, a
   + 'VERSIONS. An app loads a library by its PINNED address, relative to the node: `/v1/cortex/<name>@<x.y.z>/libs/<file>.js` (with the owner when two accounts hold the name: `/v1/cortex/<owner>/<name>@<x.y.z>/libs/<file>.js`). '
   + 'A change that keeps every call working is a new minor or patch version. A change that breaks a call is a NEW MAJOR version, and the old version stays on the node, so an app pinned to it keeps working; move each app to the new major on purpose. '
   + 'The node refuses to delete a library that published apps still load (409 `CORTEX_IN_USE`, naming them).\n\n'
-  + 'BEFORE YOU WRITE A LIBRARY, LOOK FOR ONE: the node\'s libraries and the community\'s (`GET /v1/library-packs?need=<what it does>` and `GET /v1/library-packs?scope=community`). A library someone already keeps is better than a second one.\n\n'
+  + 'BEFORE YOU WRITE A LIBRARY, LOOK FOR ONE: `aimeat_appdev_overview { needs: "<what it does>", sections: ["parts"] }` searches the kit, the Design Book, Cultivar and the libraries at once; and the node\'s libraries and the community\'s (`GET /v1/library-packs?need=<what it does>` and `GET /v1/library-packs?scope=community`). A library someone already keeps is better than a second one.\n\n'
   + 'HOW TO SAY IT TO THE OWNER, in their words and with the consequence, never in these terms:\n'
   + '- a genre: "Others can start their own app from this one. Their copies are theirs: a later change of yours does not reach them."\n'
   + '- a library: "Your other apps, or other people\'s, can use this part. When you improve it, every app that uses it gets the improvement, and a change that would break them comes as a new version they move to when they choose."\n'

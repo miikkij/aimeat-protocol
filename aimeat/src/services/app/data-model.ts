@@ -26,6 +26,8 @@
  *   const out = parseAppModel(html);
  *   if (out && 'error' in out) refuse(out.error);
  * @version-history
+ *   v1.4.0 — 2026-12-25 — `writers` of a kind: a person, an AI, an agent. A kind that names them keeps who wrote
+ *     each record under `origin`, so no field of it has that name.
  *   v1.3.0 — 2026-12-25 — `conditions` of a kind (a name for the records that meet something, with its
  *     words and tone) and `moves` of a choice (which value follows which, and what is asked on the way);
  *     `when` compares days and numbers too.
@@ -76,6 +78,10 @@ export interface ModelField {
 export type ModelRange = Partial<Record<typeof RANGE_WORDS[number], string | number | (string | number)[] | { field: string }>>;
 export type ModelWhen = string | number | boolean | (string | number)[] | ModelRange;
 
+/** Who may write a kind's records. */
+export const MODEL_WRITERS = ['person', 'ai', 'agent'] as const;
+export type ModelWriter = typeof MODEL_WRITERS[number];
+
 export const RANGE_WORDS = ['before', 'after', 'under', 'over', 'min', 'max', 'not'] as const;
 export const MODEL_TONES = ['ok', 'warn', 'err', 'accent', 'quiet'] as const;
 
@@ -106,6 +112,8 @@ export interface ModelKind {
     personal?: boolean;
     /** The regulated data domains of the personal data (data/compliance-domains.ts); [] says none. */
     domains?: string[];
+    /** Who writes the records. Named, each record keeps who wrote it, from what and who checked it; absent, a person does and nothing is kept. */
+    writers?: ModelWriter[];
     /** The field that names a record. */
     title: string;
     conditions?: Record<string, ModelCondition>;
@@ -315,10 +323,16 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | str
     }
     const title = raw.title === undefined ? names[0]! : raw.title;
     if (typeof title !== 'string' || !fields[title]) return `${at}.title names the field that names a record, one of ${names.join(', ')}`;
+    const writers = raw.writers;
+    if (writers !== undefined) {
+        if (!Array.isArray(writers) || !writers.length || writers.some((w) => !oneOf(MODEL_WRITERS, w))) return `${at}.writers lists who writes the records: ${MODEL_WRITERS.join(', ')}`;
+        if (fields.origin) return `${at}.fields.origin takes the name under which a kind with writers keeps who wrote a record; give the field another name and put "was": "origin" on it`;
+    }
     if (raw.personal !== undefined && typeof raw.personal !== 'boolean') return `${at}.personal is true when the records are about people, else false`;
     if (raw.domains !== undefined && !(Array.isArray(raw.domains) && raw.domains.every((d) => typeof d === 'string'))) return `${at}.domains is a list, [] when none applies`;
     return {
         label, store: raw.store, why, title, fields, ...(conditions ? { conditions } : {}),
+        ...(writers ? { writers: MODEL_WRITERS.filter((w) => (writers as unknown[]).includes(w)) } : {}),
         ...(raw.personal !== undefined ? { personal: raw.personal } : {}), ...(raw.domains ? { domains: raw.domains as string[] } : {}),
     };
 }
@@ -360,7 +374,7 @@ export function parseAppModel(html: string): { model: AppModel } | { error: stri
 export interface ModelChange {
     /** `loan.due`, `loan.?late` for a named condition, or `loan` for a whole kind. */
     what: string;
-    change: 'added' | 'removed' | 'renamed' | 'type' | 'required' | 'options' | 'when' | 'moves' | 'condition' | 'label' | 'store';
+    change: 'added' | 'removed' | 'renamed' | 'type' | 'required' | 'options' | 'when' | 'moves' | 'condition' | 'label' | 'store' | 'writers';
     /** The old and the new value where the change has one. */
     from?: string;
     to?: string;
@@ -399,6 +413,7 @@ export function diffModels(before: AppModel | null, after: AppModel | null): Mod
         const old = a[kind];
         if (!old) { out.push({ what: kind, change: 'added' }); continue; }
         if (old.store !== now.store) out.push({ what: kind, change: 'store', from: old.store, to: now.store });
+        if (!same(old.writers, now.writers)) out.push({ what: kind, change: 'writers', from: (old.writers ?? []).join(', '), to: (now.writers ?? []).join(', ') });
         const moved = new Set<string>();
         for (const [name, f] of Object.entries(now.fields)) {
             const was = f.was;

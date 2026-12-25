@@ -12,11 +12,12 @@
  *     { from: model.request, where: 'waiting', actions: ['moves'] },
  *     { from: model.loan, where: 'late', actions: ['moves'] }], onCount: (n) => tabs.set({ badge: n }) });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — `empty: false` hides the queue while nothing waits; the notices say what cannot be read.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el, resolve } from './dom.js';
 import { num } from '../_core/format.js';
-import { isCollection, follow, standIn } from './model-bind.js';
+import { cover, isCollection, follow, pick, standIn } from './model-bind.js';
 import { emptyState } from './state.js';
 import { records } from './records.js';
 import { openRecord } from './detail.js';
@@ -25,11 +26,14 @@ import { tb } from './model-i18n.js';
 /** The most read marks kept for one list. */
 const READ_MOST = 500;
 
-/** The sources a queue or a list of notices names, or null when `from` is not of a data model. @param {any} spec @returns {any[]|null} */
+/** The sources a queue, a graph or a list of notices names, or null when `from` is not of a data model.
+ *  In a list, a bare collection is a source with nothing beside it. @param {any} spec @returns {any[]|null} */
 export function sourcesOf(spec) {
   const from = spec && spec.from;
   if (isCollection(from)) return [spec];
-  return Array.isArray(from) && from.length > 0 && from.every(function (s) { return s && isCollection(s.from); }) ? from : null;
+  if (!Array.isArray(from) || !from.length) return null;
+  const all = from.map(function (s) { return isCollection(s) ? { from: s } : s; });
+  return all.every(function (s) { return s && isCollection(s.from); }) ? all : null;
 }
 
 /** What a source is called: the app's words, or the condition's. @param {any} s */
@@ -45,7 +49,7 @@ const rowsOf = (s) => s.from.items({ where: s.where, sort: s.sort });
 /**
  * @param {any} spec  `from` is a list of `{ from, where, title, sort, limit }` with what records() takes
  *   (`fields`, `actions`, `onPick`), or one collection with these beside it. `onCount(n)` hears how many wait,
- *   for a badge; `empty` says what stands when nothing does
+ *   for a badge; `empty` says what stands when nothing does, and `empty: false` leaves nothing there
  */
 export function boundQueue(spec) {
   const conf = Object.assign({}, spec);
@@ -73,7 +77,8 @@ export function boundQueue(spec) {
     const empty = groups.every(function (g) { return g.box.hidden; });
     if (card) { card.destroy(); card = null; }
     const e = conf.empty || {};
-    if (empty) card = late ? standIn(late, root) : emptyState({ target: root, tone: 'quiet', title: e.title || tb('nothingWaits'), hint: e.hint });
+    root.hidden = empty && conf.empty === false;
+    if (empty && !root.hidden) card = late ? standIn(late, root) : emptyState({ target: root, tone: 'quiet', title: e.title || tb('nothingWaits'), hint: e.hint });
     if (!late && total !== counted) { counted = total; if (conf.onCount) conf.onCount(total); }
   }
 
@@ -95,7 +100,7 @@ export function boundQueue(spec) {
       return { source: s, count: count, box: box, list: list, watch: watch };
     });
     const cols = groups.map(function (g) { return g.source.from; });
-    off = cols.length ? follow(cols[0], refresh, cols.slice(1).concat(conf.with || [])) : off;
+    off = cols.length ? follow(cols[0], refresh, cols.slice(1).concat(conf.with || []), root) : off;
     refresh();
   }
 
@@ -156,21 +161,24 @@ export function boundNotices(spec, draw) {
     data: { items: items() }, onRead: keep,
     onOpen: function (/** @type {any} */ item) {
       if (!item.read) keep([item.id]);
-      if (conf.onOpen) conf.onOpen(item.rec);
+      if (conf.onPick === 'select') pick(item.source.from, item.rec);
+      else if (conf.onOpen) conf.onOpen(item.rec);
       else openRecord(item.source.from, item.rec, { actions: item.source.actions || ['moves'] });
     },
   }));
+  const cols = (sourcesOf(conf) || []).map(function (s) { return s.from; });
+  const over = cover(cols, handle.el);
   function paint() {
+    if (!over.paint()) return;
     const now = items();
     handle.set({ data: { items: now } });
     const n = now.filter(function (i) { return !i.read; }).length;
     if (n !== counted) { counted = n; if (conf.onCount) conf.onCount(n); }
   }
-  const cols = (sourcesOf(conf) || []).map(function (s) { return s.from; });
-  const off = cols.length ? follow(cols[0], paint, cols.slice(1).concat(conf.with || [])) : function () { /* nothing to follow */ };
+  const off = cols.length ? follow(cols[0], paint, cols.slice(1).concat(conf.with || []), handle.el) : function () { /* nothing to follow */ };
   paint();
   return Object.assign({}, handle, {
     set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); paint(); },
-    destroy: function () { off(); handle.destroy(); },
+    destroy: function () { off(); over.destroy(); handle.destroy(); },
   });
 }

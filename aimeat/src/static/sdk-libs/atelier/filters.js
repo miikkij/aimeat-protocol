@@ -17,6 +17,7 @@
  *   AIMEAT.atelier.filters({ target: '#find', from: seen, fields: ['state', 'category'], conditions: ['late'] });
  *   AIMEAT.atelier.records({ target: '#loans', from: seen });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — Says when the records are not new.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { el, clear, resolve } from './dom.js';
@@ -190,7 +191,7 @@ export function filters(spec) {
 
   const offClear = view.onClear(function () { picked = {}; if (box) box.set({ value: '' }); });
   if (conf.sort && conf.sort.length) { sort = typeof conf.sort[0] === 'string' ? conf.sort[0] : conf.sort[0].by; view.order(sort); }
-  const off = follow(view, paint, conf.with);
+  const off = follow(view, paint, conf.with, root);
   paint();
   return {
     el: root,

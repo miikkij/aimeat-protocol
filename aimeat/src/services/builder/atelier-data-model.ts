@@ -19,6 +19,8 @@
  *   short") · ATELIER_RECORD_COMPONENTS (the catalogue's entries)
  * @usage body += ATELIER_DATA_MODEL_SECTION;   // part `patterns` (atelier-layers.ts)
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The chosen record the views share, who wrote a record (`writers`), what an AI proposes
+ *     (`proposals`), and which states the components draw by themselves.
  *   v1.2.0 — 2026-12-25 — The conditions and the steps of a kind, and the views that read the block: figures,
  *     charts, filters, the board, the week, the map, the queue and the small parts of one record.
  *   v1.1.0 — 2026-12-25 — `when` of a field.
@@ -61,6 +63,11 @@ export const ATELIER_RECORD_COMPONENTS: ReadonlyArray<{ id: string; summary: str
     id: 'facts',
     summary: 'Names and values under each other: the fields of one record that hold something, or lines of your own as `items`.',
     example: "AIMEAT.atelier.facts({ target: box, from: model.loan, id: id, fields: ['who', 'due'] });",
+  },
+  {
+    id: 'proposals',
+    summary: 'What an AI or an agent proposes, for the person to accept, correct or reject, one by one or several at once. Use it whenever an AI reads, extracts, imports or suggests records: `model.loan.propose(list, { by: \'ai\', source: file.name })` stores them apart from every list and sum, and they become records when the person accepts them. It stands on the page only while something waits. The kind says `"writers": ["person", "ai"]`.',
+    example: "AIMEAT.atelier.proposals({ target: a.main, from: model.loan });",
   },
   {
     id: 'actionBar',
@@ -121,10 +128,20 @@ export const ATELIER_DATA_MODEL_SECTION = '## The data model comes before the co
   + '- **How it stands**: `statRow` tiles count the records of `where`, or take `sum`, `avg`, `least` or `most` of a field, `of` a limit, and `over: \'day\'` for this month against the last one (`rise: \'bad\'` when growth is bad news, as with costs); a tile may have a `from` of its own. `chart` groups `by` a field, by time with `step: \'month\'` and `last: 6`, in series with `split` or `series`; `kind` is `bar`, `line`, `area`, `donut`, `funnel`, `treemap`, `calendar` or `scatter`. `statusBand` says it in a sentence, `callout` stands only while a record meets its `where`, `meter` is a share of a limit.\n'
   + '- **What waits for the person**: `queue` and `notices` take one kind or a list, `from: [{ from: model.loan, where: \'late\', actions: [\'moves\'] }, …]`.\n'
   + '- **One record**: `listDetail` puts the list and the opened record side by side, with `related: [{ from: model.loan, by: \'item\', title: t(\'loans\') }]` for the records that point at it; `detail`, `facts`, `badge`, `actionBar` and `steps` (where it is on its way) take `from` and `id`.\n'
+  + '- **What the person chooses is shared too**: give the views one `view()` and `onPick: \'select\'`, and a press in the rows, the map, the calendar, the week, the board or the diagram marks the same record in all of them. A `detail`, `facts`, `actionBar` or `steps` with `from: seen` and no `id` shows the chosen one, and `listDetail` opens it. In code it is `seen.selected` and `seen.select(rec)`. Keep no chosen id of your own.\n'
   + '- **Many at once**: `bulk: true` on `records` lets the person choose several and act on all of them. `layout: \'table\'` is the table. `checklist` ticks off a `yesno` field.\n'
   + '- **Time and place**: `schedule` is the week by the hour, and with `by: \'room\'` a row for each room; `map` pins the records that hold `lat` and `lon` as numbers, and `add` places a new one with a press; `graph` draws the records and the refs between them, and a kind that only connects two others is `{ from: model.loan, between: [\'item\', \'who\'] }`.\n'
   + '- **In code of your own** the same answers are `model.loan.amount({ where: \'late\' })`, `model.loan.tally({ by: \'day\', step: \'month\', sum: \'price\' }).groups` and `model.loan.sign(rec)` (the word and the tone of a record). The section `kit-<name>` of this specification has every option of each.\n'
   + '\n'
+  + '**When an AI or an agent writes records, the kind says so**: `"writers": ["person", "ai"]` (`person`, `ai`, `agent`). Each record then keeps who wrote it, from what source and who checked it; the rows of an AI and the opened record show it, and the action `\'check\'` marks one as checked. Declare no field for any of that.\n\n'
+  + '```js\n'
+  + 'await model.loan.propose(answer.loans, { by: \'ai\', source: file.name });   // what the AI read from a file, a message or a page\n'
+  + 'AIMEAT.atelier.proposals({ target: top, from: model.loan });                // accept, correct, reject; gone when nothing waits\n'
+  + '```\n\n'
+  + '- **A proposal is in no list and no sum** until the person accepts it. One with the `id` of a record proposes a change of it, and the person sees what stands now and what would stand. Give the AI the field names and the choices of the kind; `propose` reads names of choices and of other records, amounts and days as the fields store them, leaves out what no field can hold and says so in the console. A missing required field is asked at the acceptance.\n'
+  + '- **An AI\'s result that needs no check** is saved with its writer: `model.loan.save(rec, { by: \'ai\', source: \'…\' })`.\n'
+  + '- **An agent that writes the records itself** puts `"origin": { "by": "agent", "who": "<its name>", "at": "<ISO time>", "source": "<from what>", "proposed": true }` beside the fields; without `proposed` it is a record at once. With `"store": "app"` your extension stores `origin` as it came and gives it back with each record.\n\n'
+  + '**Write no state of your own.** Every component with `from` says that it loads, that there is nothing, that the person must sign in, that they have no permission, that there is no connection or that the reading failed, each in the language of the page. When the connection goes, the records stay on the page and one line says when they were read; a save without a connection says so at its button.\n\n'
   + '- **With `onPick: \'open\'` a row shows only the actions of your own**, and the opened record has all of them, `edit` and `remove` too.\n'
   + '- **Compose before you make.** One kind is usually several calls with a `where` each (open, returned, mine). For a summary, read `model.loan.items({ where, sort })` and draw again in `model.loan.on(function () { … })`; `model.loan.text(rec, \'due\')` is a field as a person reads it, `model.loan.save({ id: id, due: day })` changes one field and `model.loan.remove(id)` deletes. '
   + 'A date field takes `\'today\'` and a datetime field `\'now\'`, in `set`, in `values` and in `save`; `model.today()` is the day to compare with (`l.due < model.today()`), and everything is drawn again when a new day begins. '

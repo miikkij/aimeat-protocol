@@ -20,6 +20,7 @@
  *   · buildLlmsPacksTable()
  * @usage import { getLibraryPacks, buildPromptLibrarySections } from '../data/library-packs.js';
  * @version-history
+ *   v1.7.0 — 2026-12-25 — The need table names the one search over components, Design Book, Cultivar and libraries.
  *   v1.6.0 — 2026-12-19 — A pack's proofs are the rows of its own file followed by the rows of
  *     ./library-packs/proof-ledger.ts, where a proof run that covers many libraries writes them.
  *   v1.5.0 — 2026-12-19 — Every AIMEAT-made pack carries its guide opening (need, useWhen, notWhen,
@@ -249,7 +250,7 @@ export function buildNeedTable(nodeUrl: string): string {
   let s = '## What this node already does: find the need before you design\n\n';
   s += 'Each line is something a person asks for, and the library of this node that does it. When the app needs one of these, the app uses the library: you never write that mechanism yourself, and the publish names it when you do (`app_hints`, pitfall `hand-rolled`). '
     + 'Every guide starts with when to use the library, when not, and a smallest working example: `GET ' + base + '/v1/library-packs/<id>?view=core`. '
-    + 'For a need that is not on a line here, ask the node in the person\'s own words: `aimeat_appdev_overview { needs: "<what the app must do>" }`, or `GET ' + base + '/v1/library-packs?need=<words>`.\n\n';
+    + 'For a need that is not on a line here, ask the node in the person\'s own words: `aimeat_appdev_overview { needs: "<what the app must do>", sections: ["parts"] }`. `part_matches` answers with every ready part that does it: the kit\'s components, the Design Book, Cultivar and the libraries in one list, so ask it once for each thing the app does, before you design. Libraries alone: `GET ' + base + '/v1/library-packs?need=<words>`.\n\n';
   s += rows.map(p => `- ${p.need}: \`${p.id}\``).join('\n') + '\n\n';
   return s;
 }

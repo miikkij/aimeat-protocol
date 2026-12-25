@@ -10,12 +10,13 @@
  *   AIMEAT.atelier.schedule({ target: '#week', from: model.booking, fields: { start: 'starts', end: 'ends' }, add: true });
  *   AIMEAT.atelier.schedule({ target: '#rooms', from: model.booking, by: 'room' });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — `onPick: 'select'` and the chosen record.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
-import { el, clear } from './dom.js';
+import { el, clear, keepFocus } from './dom.js';
 import { calendar, time } from '../_core/format.js';
 import { drawn } from './model-host.js';
-import { toneBy } from './model-bind.js';
+import { chosenId, markChosen, pick, toneBy } from './model-bind.js';
 import { addButton } from './fact-parts.js';
 import { editRecord } from './model-form.js';
 import { openRecord } from './detail.js';
@@ -71,7 +72,7 @@ export function boundSchedule(spec, draw) {
     if (!a) return [];
     const b = (f.end && rec[f.end]) || null;
     const names = [f.title, f.person].filter(Boolean).map(function (n) { return typeof n === 'function' ? n(rec) : col.text(rec, n); }).filter(Boolean);
-    const piece = { label: names[0] || col.label, sub: names[1] || '', tone: toneBy(col, conf.tone)(rec), rec: rec };
+    const piece = { label: names[0] || col.label, sub: names[1] || '', tone: toneBy(col, conf.tone)(rec), rec: rec, chosen: chosenId(col) === String(rec.id) };
     if (col.fields[/** @type {string} */ (f.start)].type === 'date') {
       const last = b ? String(b).slice(0, 10) : a;
       return days.flatMap(function (d, i) { return d >= a && d <= last ? [Object.assign({ day: i, whole: true }, piece)] : []; });
@@ -97,7 +98,8 @@ export function boundSchedule(spec, draw) {
     editRecord(col, null, Object.assign({ title: own.label }, own, { values: values }));
   }
   const press = function (/** @type {any} */ e) {
-    if (conf.onPick) conf.onPick(e.rec);
+    if (conf.onPick === 'select') pick(col, e.rec);
+    else if (conf.onPick) conf.onPick(e.rec);
     else openRecord(col, col.get(e.rec.id) || e.rec, { actions: conf.actions || ['moves', 'edit', 'remove'], related: conf.related });
   };
 
@@ -126,7 +128,9 @@ export function boundSchedule(spec, draw) {
         const cell = el('div', { class: 'ak-week__cell' + (d === today() ? ' ak-week__cell--today' : ''), role: 'cell' }, pieces.filter(function (p) { return p.day === i; })
           .sort(function (a, b) { return String(a.from || '').localeCompare(String(b.from || '')); }).map(function (p) {
             const hours = p.whole ? '' : hourText(p.from);
-            return el('button', { type: 'button', class: 'ak-week__piece ak-schedule__event--' + p.tone, 'data-ak-noguard': true, on: { click: function () { press(p); } } }, [hours ? el('span', { class: 'ak-week__hour' }, hours + ' ') : null, p.label, p.sub ? el('span', { class: 'ak-week__sub' }, p.sub) : null]);
+            const node = el('button', { type: 'button', class: 'ak-week__piece ak-schedule__event--' + p.tone, 'data-ak-noguard': true, 'data-ak-key': d + '|' + p.rec.id, on: { click: function () { press(p); } } }, [hours ? el('span', { class: 'ak-week__hour' }, hours + ' ') : null, p.label, p.sub ? el('span', { class: 'ak-week__sub' }, p.sub) : null]);
+            if (p.chosen) markChosen(node, true);
+            return node;
           }));
         if (conf.add) {
           cell.classList.add('ak-schedule__well--open');
@@ -150,7 +154,7 @@ export function boundSchedule(spec, draw) {
     const rows = col.items({ where: conf.where });
     const last = days[n - 1];
     parts.title.textContent = (few ? '' : tb('week', { n: weekNo(from) }) + ', ') + calendar(from, { day: 'numeric', month: 'numeric' }) + ' – ' + calendar(last, { day: 'numeric', month: 'numeric', year: 'numeric' });
-    if (conf.by) { clear(parts.body); byRows(parts.body, days, rows); return; }
+    if (conf.by) { keepFocus(parts.body, function () { clear(parts.body); byRows(parts.body, days, rows); }); return; }
     const pieces = rows.flatMap(function (/** @type {any} */ r) { return piecesOf(r, days); });
     const data = {
       grid: true, clock: hourText, days: days.map(function (d) { return calendar(d, { weekday: 'short', day: 'numeric', month: 'numeric' }); }), today: days.indexOf(today()),

@@ -15,12 +15,14 @@
  *   AIMEAT.atelier.map({ target: host, data: { markers: [
  *     { label: 'Espoo office', lon: 24.66, lat: 60.21 } ] } });
  * @version-history
+ *   v0.81.0 — 2026-12-25 — `chosen` on a marker: it is marked, drawn on top, and brought into view. The pins
+ *     are fitted to the size the map has when it is shown; one that waited for its data showed one pin alone.
  *   v0.80.0 — 2026-12-25 — Areas, an own mark in place of the pin, pins gathered by their number, further
  *     base maps, a press on the map, and the view kept when new data comes. Each only when asked for.
  *   v0.34.0 — 2026-08-29 — Initial (the developer's words: a real map, like the apps already
  *     used — not an abstraction of one).
  */
-import { el, clear, resolve } from './dom.js';
+import { el, clear, resolve, reducedMotion, keepFocus } from './dom.js';
 import { NODE_URL } from '../_core/config.js';
 import { t } from './i18n.js';
 import { skeleton, emptyState } from './state.js';
@@ -52,7 +54,7 @@ const GROUP_PX = 40;
  * The map.
  * @param {{
  *   target?: string|Element, title?: string, zoom?: number,
- *   data?: { markers?: Array<{ label?: string, lon: number, lat: number, tone?: string, mark?: string }>,
+ *   data?: { markers?: Array<{ label?: string, lon: number, lat: number, tone?: string, mark?: string, chosen?: boolean }>,
  *            areas?: Array<{ label?: string, tone?: string, points?: Array<{ lat: number, lon: number }>, lat?: number, lon?: number, radius?: number }>,
  *            center?: { lon: number, lat: number }, zoom?: number }|null,
  *   empty?: { title?: string, hint?: string }, onPick?: (marker: any, all?: any[]) => void, popup?: boolean,
@@ -77,6 +79,8 @@ export function map(spec) {
   /** The pins on the map, so that a new zoom can gather them again. */
   let drawnPins = null;
   let fitted = false;
+  /** The view was chosen while the map had no size, as in a tab that is not open: it is chosen again when it has one. */
+  let blind = false;
   let sizes = null;
   let pending = spec.data === undefined ? null : spec.data;
 
@@ -98,10 +102,10 @@ export function map(spec) {
       L.control.layers(base).addTo(leaflet);
     }
     if (spec.onPlace) leaflet.on('click', function (ev) { spec.onPlace({ lat: ev.latlng.lat, lon: ev.latlng.lng }); });
-    if (spec.group) leaflet.on('zoomend', function () { if (drawnPins) drawPins(drawnPins); });
+    if (spec.group) leaflet.on('zoomend', function () { if (drawnPins) keepFocus(root, function () { drawPins(drawnPins); }); });
     // A map made in a part that was hidden or narrow has the wrong size until it is told.
     if (typeof ResizeObserver === 'function') {
-      sizes = new ResizeObserver(function () { leaflet.invalidateSize({ pan: false }); });
+      sizes = new ResizeObserver(function () { leaflet.invalidateSize({ pan: false }); if (blind && leaflet.getSize().x) render(pending); });
       sizes.observe(stage);
     }
     render(pending);
@@ -115,16 +119,17 @@ export function map(spec) {
     });
   });
 
-  function pinIcon(L, tone, mark) {
+  function pinIcon(L, tone, mark, chosen) {
     const cls = TONES.indexOf(tone) >= 0 ? ' ak-map__pin--' + tone : '';
+    const wrap = 'ak-map__pinwrap' + (chosen ? ' ak-map__pinwrap--chosen' : '');
     if (mark) {
       // The app's own text goes in as text, never as markup.
       const own = el('span', { class: 'ak-map__own' + (cls ? ' ak-map__own--' + tone : '') }, String(mark).slice(0, 4));
-      return L.divIcon({ className: 'ak-map__pinwrap ak-map__pinwrap--own', html: own.outerHTML, iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -16] });
+      return L.divIcon({ className: wrap + ' ak-map__pinwrap--own', html: own.outerHTML, iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -16] });
     }
     // The icon BOX is the touch target: 24px is WCAG 2.2's floor and the bench's rule.
     return L.divIcon({
-      className: 'ak-map__pinwrap',
+      className: wrap,
       html: '<span class="ak-map__pin' + cls + '"></span>',
       iconSize: [26, 32],
       iconAnchor: [13, 30],
@@ -145,6 +150,9 @@ export function map(spec) {
     return out.map(function (g) { return g.all; });
   }
 
+  /** The place of the pin chosen last. */
+  let aimedAt = '';
+
   function drawPins(markers) {
     drawnPins = markers;
     const L = world.L;
@@ -153,7 +161,7 @@ export function map(spec) {
     gathered(markers).forEach(function (all) {
       const m = all[0];
       if (all.length > 1) {
-        const many = L.marker([m.lat, m.lon], { icon: pinIcon(L, null, String(all.length)), title: all.map(function (x) { return x.label; }).filter(Boolean).slice(0, 5).join(', ') });
+        const many = L.marker([m.lat, m.lon], { icon: pinIcon(L, null, String(all.length), all.some(function (x) { return x.chosen; })), title: all.map(function (x) { return x.label; }).filter(Boolean).slice(0, 5).join(', ') });
         many.on('click', function () {
           const box = L.latLngBounds(all.map(function (x) { return [x.lat, x.lon]; }));
           // Points at one and the same place never come apart, so the first is opened instead.
@@ -162,10 +170,11 @@ export function map(spec) {
         many.addTo(world.pins);
         return;
       }
-      const pin = L.marker([m.lat, m.lon], { icon: pinIcon(L, m.tone, m.mark), title: spec.popup === false ? m.label : undefined, alt: m.label });
+      const pin = L.marker([m.lat, m.lon], { icon: pinIcon(L, m.tone, m.mark, m.chosen), zIndexOffset: m.chosen ? 1000 : 0, title: spec.popup === false ? m.label : undefined, alt: m.label });
       if (m.label && spec.popup !== false) pin.bindPopup(el('span', {}, String(m.label)));
       if (spec.onPick) pin.on('click', function () { spec.onPick(m, [m]); });
       pin.addTo(world.pins);
+      if (pin.getElement()) pin.getElement().setAttribute('data-ak-key', [m.label, m.lat, m.lon].join('|'));
     });
   }
 
@@ -188,8 +197,19 @@ export function map(spec) {
     const markers = (data && Array.isArray(data.markers)) ? data.markers
       .filter(function (m) { return typeof m.lon === 'number' && typeof m.lat === 'number'; }) : [];
     // New data redraws the pins; the view the person has moved to stays, once there has been something to show.
-    if (spec.keepView && fitted) { drawPins(markers); return; }
-    fitted = markers.length > 0 || areas.length > 0;
+    if (spec.keepView && fitted) {
+      // A pin chosen elsewhere on the page is brought into the map when it is outside it.
+      const chosen = markers.find(function (m) { return m.chosen; });
+      const at = chosen ? chosen.lat + ' ' + chosen.lon : '';
+      if (chosen && at !== aimedAt && !world.leaflet.getBounds().contains([chosen.lat, chosen.lon])) world.leaflet.panTo([chosen.lat, chosen.lon], { animate: !reducedMotion() });
+      aimedAt = at;
+      drawPins(markers);
+      return;
+    }
+    // A map that was hidden until now measured itself as nothing, and that would fit the pins to the closest zoom.
+    world.leaflet.invalidateSize({ pan: false });
+    blind = !world.leaflet.getSize().x;
+    fitted = !blind && (markers.length > 0 || areas.length > 0);
     if (areas.length) {
       const all = L.latLngBounds(markers.map(function (m) { return [m.lat, m.lon]; }));
       areas.forEach(function (a) { all.extend(a.getBounds()); });
@@ -211,7 +231,7 @@ export function map(spec) {
     set: function (patch) {
       if (!patch || !('data' in patch)) return;
       pending = patch.data;
-      render(patch.data);
+      keepFocus(root, function () { render(patch.data); });
     },
     destroy: function () {
       destroyed = true;

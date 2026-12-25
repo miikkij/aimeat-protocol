@@ -14,6 +14,8 @@
  *   import { buildAppdevOverview } from './overview.js';
  *   const overview = await buildAppdevOverview(storage, config, readerFor({ storage, config }, req.auth), { model, sections });
  * @version-history
+ *   2026-12-25 — opts.needs answers part_matches too: the kit's components, the Design Book's and Cultivar's parts
+ *     and the libraries in one ordered list (part-need.ts). opts.caller is who asks, for Cultivar's reach. sections: ['parts'] answers that list alone.
  *   2026-12-24 — With needs, similar_apps: the apps the caller can open that already do something like it
  *     (services/app/similar.ts).
  *   2026-12-19 — opts.needs (what the app must do): the answer carries library_matches, the libraries
@@ -96,6 +98,8 @@ const CAP = 25;
 // In models/ since 2026-10-05: the tool catalog states them (secaudit 2026-10, M3).
 import { OVERVIEW_SECTIONS } from '../../models/tool-input-vocabulary.js';
 import { librariesForNeed } from './library-need.js';
+import { partsForNeed } from './part-need.js';
+import type { CallerContext } from '../caller-context.js';
 import { similarApps, SIMILAR_NOTE } from '../app/similar.js';
 import type { AudienceAuth } from '../audience.js';
 export { OVERVIEW_SECTIONS };
@@ -116,14 +120,16 @@ export interface AppdevOverviewOpts {
      * the libraries of this node that do it, each with its include lines and its smallest example.
      */
     needs?: string;
-    /** Whose apps `needs` is compared with: the caller, for the apps they may open. Without it no app is named. */
-    asker?: { auth: AudienceAuth; ownerGhii: string };
     /**
      * Who reads the owner-scope sections, for ownerScopeView: the caller's principal and whether it
      * reads as the owner (services/owner/scope-read.ts readsAsOwner). Without it the caller is read
      * as not reading as the owner, so a surface that forgets it shows less, never more.
      */
     view?: OwnerScopeViewer;
+    /** Whose apps `needs` is compared with: the caller, for the apps they may open. Without it no app is named. */
+    asker?: { auth: AudienceAuth; ownerGhii: string };
+    /** Who asks, for the parts of Cultivar in `part_matches`: each part has a reach. Without it none are answered. */
+    caller?: CallerContext;
 }
 
 function capped<T>(items: T[]): { items: T[]; total: number; truncated: boolean } {
@@ -154,6 +160,11 @@ export async function buildAppdevOverview(
             ? opts.sections!.filter(s => (OVERVIEW_SECTIONS as readonly string[]).includes(s))
             : OVERVIEW_SECTIONS,
     );
+    // The search for ready parts alone: a builder asks it once for each thing the app does, so the answer
+    // leaves out everything the first call already gave.
+    if (wanted.size === 1 && wanted.has('parts')) {
+        return { part_matches: await partsForNeed({ storage, config, caller: opts.caller }, opts.needs ?? '') };
+    }
     const { owner, ownerGhii } = ownerOf(callerGaii, config);
     // THE OWNER-SCOPE SECTIONS READ AS THE CALLER MAY. Both read the owner's GHII and every agent of
     // the owner, and until 2026-10-20 they applied no visibility rule, so an agent without
@@ -218,11 +229,15 @@ export async function buildAppdevOverview(
         };
     }
 
-    // ── The libraries that do what the app needs (services/appdev/library-need.ts) ──
+    // ── What the node already has for what the app needs: every kind of part in one list
+    //    (part-need.ts), and the libraries with their include lines (library-need.ts) ──
     // Answered whatever the sections say: it is the question the caller asked.
     if (opts.needs?.trim()) {
+        out.part_matches = await partsForNeed({ storage, config, caller: opts.caller }, opts.needs);
         out.library_matches = librariesForNeed(opts.needs, config.baseUrl);
-        if (opts.asker) out.similar_apps = { items: await similarApps({ storage, config }, opts.asker, opts.needs), note: SIMILAR_NOTE };
+        // The apps that already do it answer the first question, about the whole app; a question for parts alone is about one thing in it.
+        const partsAlone = opts.sections?.length === 1 && opts.sections[0] === 'parts';
+        if (opts.asker && !partsAlone) out.similar_apps = { items: await similarApps({ storage, config }, opts.asker, opts.needs), note: SIMILAR_NOTE };
     }
 
     // ── Library packs (registry index + per-model proof summary) ──

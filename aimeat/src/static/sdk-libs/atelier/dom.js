@@ -14,7 +14,7 @@
  *   appear instantly), uses transform/opacity only, and collapses to end states under
  *   prefers-reduced-motion. Finished WAAPI animations leave nothing running, so an idle Atelier
  *   surface repaints zero times — the finish gate measures exactly that.
- * @structure el · append · $ · $$ · clear · uid · reducedMotion · setMotion · motionOff ·
+ * @structure el · append · $ · $$ · keepFocus · clear · uid · reducedMotion · setMotion · motionOff ·
  *   setMotionDefaults · resolve · CONTROL_SELECTOR · pressedControl · capturePointer ·
  *   injectStyle · busy · guardButtons · whileBusy · enter · kinetic · countUp · attention · wearLook
  * @usage  import { el, $, injectStyle, enter } from './dom.js';
@@ -26,6 +26,7 @@
  *   on <html> win over the kit's own :root values (aimeat-atelier.css). Inside an app frame the
  *   frame's own look still wins.
  * @version-history
+ *   v0.81.0 — 2026-12-25 — keepFocus: a part that draws itself again leaves the keyboard on the same item.
  *   v0.72.4 — 2026-11-25 — pressedControl and capturePointer: a part that captures a pointer asks
  *     whether the press landed on a control inside it, and captures that press only once it drags.
  *   v0.65.2 — 2026-10-05 — el and append come from _core/dom.js, shared with the game kit
@@ -117,6 +118,22 @@ export { el, append };
  */
 export function $(sel, root) {
   return /** @type {HTMLElement|null} */ ((root || document).querySelector(sel));
+}
+
+/**
+ * Draws a part again and gives the keyboard back to the item that had it. Without this a press on an
+ * item that is then drawn as chosen leaves the focus on the page. Items name themselves with `data-ak-key`.
+ * @param {Element} root
+ * @param {() => void} run
+ */
+export function keepFocus(root, run) {
+  const at = document.activeElement;
+  const mine = at && root.contains(at) ? at.closest('[data-ak-key]') : null;
+  const key = mine && mine.getAttribute('data-ak-key');
+  run();
+  if (!key || (mine && mine.isConnected)) return;
+  const again = $$('[data-ak-key]', root).find(function (n) { return n.getAttribute('data-ak-key') === key; });
+  if (again) again.focus({ preventScroll: true });
 }
 
 /**

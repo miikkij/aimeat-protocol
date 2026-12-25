@@ -9,6 +9,7 @@
  * @structure appdevOverviewRouter(config, storage) → Router
  * @usage app.use(appdevOverviewRouter(config, storage)) from the routes loader.
  * @version-history
+ *   2026-12-25 — ?needs= also answers part_matches, one list over components, Design Book, Cultivar and libraries.
  *   2026-12-24 — With ?needs= the answer carries similar_apps, the apps the caller can open that already do it.
  *   2026-12-22 — A template write names its session, so the account holder in person makes room in a
  *     full bin with it, as with every other write (services/quota/room.ts).
@@ -92,9 +93,9 @@ export function appdevOverviewRouter(config: AimeatConfig, storage: Storage): Ro
     const areas = typeof req.query.areas === 'string'
       ? req.query.areas.slice(0, 200).split(',').map(s => s.trim()).filter(Boolean).slice(0, 12)
       : undefined;
-    // What the app must do, in the person's words: the answer then names the libraries that do it.
+    // What the app must do, in the person's words: the answer then names the parts and libraries that do it.
     const needs = typeof req.query.needs === 'string' ? req.query.needs.slice(0, NEED_MAX_CHARS) : undefined;
-    const overview = await buildAppdevOverview(storage, config, reader, { model, sections, view, areas, needs, asker: caller.anonymous ? undefined : caller });
+    const overview = await buildAppdevOverview(storage, config, reader, { model, sections, view, areas, needs, caller, asker: caller.anonymous ? undefined : caller });
     res.json(success(config.nodeId, overview, [
       { description: 'Curated pitfalls', method: 'GET', url: '/v1/appdev/pitfalls' },
       { description: 'Library pack detail', method: 'GET', url: '/v1/library-packs/{id}' },
