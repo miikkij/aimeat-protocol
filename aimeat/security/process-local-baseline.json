@@ -1549,7 +1549,11 @@
     },
     "src/server-bootstrap/relaunch.ts :: interval :: watchRelaunchParent": {
       "count": 1,
-      "reason": "Watches the process that started this one after a setup restart; another process has its own parent, or none."
+      "reason": "Watches the processes that started this one after a restart; another process has its own, or none."
+    },
+    "src/server-bootstrap/relaunch.ts :: let :: startedFrom": {
+      "count": 1,
+      "reason": "The processes that started this one, read once from its own environment and handed to the process a restart starts; another process has its own chain, or none, so nothing breaks."
     },
     "src/config/env-file-at-start.ts :: let :: recorded": {
       "count": 1,
