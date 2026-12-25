@@ -15,6 +15,8 @@
  *     asked whether to keep it.
  * @structure runHelpSweep
  * @version-history
+ *   v1.0.2 — 2026-12-25 — A kept answer whose helper's account was erased is marked out of date too, and nobody is
+ *     asked (security review portion 59, F-241e9b60f7).
  *   v1.0.1 — 2026-12-25 — A route is ended only while it still waits, so an answer that comes during the round
  *     stays (security review portion 59, F-7ec191378d).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
@@ -95,9 +97,10 @@ export async function runHelpSweep(deps: HelpDeps, nowDate: Date = new Date()): 
   // 4. Kept answers nobody confirmed: marked out of date, their helper asked once.
   const reviewBefore = addDays(now, -30 * config.helpReviewMonths);
   for (const q of await storage.listHelpQuestions({ saved: true, states: ['solved'], limit: 1000 })) {
-    if (q.stale || !q.answeredBy || (q.savedConfirmedAt ?? q.closedAt ?? now) > reviewBefore) continue;
+    if (q.stale || (q.savedConfirmedAt ?? q.closedAt ?? now) > reviewBefore) continue;
     if (!(await storage.updateHelpQuestion({ ...q, stale: true, updatedAt: now }, q.version))) continue;
     out.staled++;
+    if (!q.answeredBy) continue; // Its helper's account is gone, so nobody can confirm it.
     await notify(storage, q.answeredBy, {
       type: 'help_review', title: `Does your kept answer still hold? ${q.subject}`,
       body: 'Confirm it, and the next person who asks gets it first. Unconfirmed, it is offered last.',

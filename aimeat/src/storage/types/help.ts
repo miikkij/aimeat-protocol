@@ -27,10 +27,13 @@
  * @structure HelpAudience · HelpAiMode · HelpParticipantRecord · HelpQuestionState · HelpAttachment · HelpQuestionRecord ·
  *   HelpRouteOutcome · HelpDraft · HelpRouteRecord · HelpListOptions · HelpQuestionFilter · HelpRepository
  * @version-history
+ *   v1.1.0 — 2026-12-25 — deleteHelpDataByOwner takes the person's name off other people's questions and routes;
+ *     addHelpRoute takes an AccountHold (security review portion 59, F-64c5dcb262 and F-241e9b60f7).
  *   v1.0.1 — 2026-12-25 — updateHelpRoute takes the outcome the caller read and says whether it wrote
  *     (security review portion 59, F-7ec191378d and F-a9ee8e54c3).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
+import type { AccountHold } from '../account-hold.js';
 
 /** Who may send a helper questions: every member of this node, or only members of the organisms the
  *  helper belongs to. */
@@ -201,11 +204,12 @@ export interface HelpRepository {
   /** Questions whose state is in `states` and whose deadline is at or before `before`. */
   listHelpQuestionsDue(states: HelpQuestionState[], before: string, opts?: HelpListOptions): Promise<HelpQuestionRecord[]>;
 
-  addHelpRoute(route: HelpRouteRecord): Promise<void>;
+  /** Store a route. With `hold`, only while the accounts it names stand; false when nothing was stored. */
+  addHelpRoute(route: HelpRouteRecord, hold?: AccountHold<HelpRouteRecord>): Promise<boolean>;
   /**
-   * Replace one route by id. A writer that read the route first names what it read as `read`, and the
-   * write happens only while the stored route still has that outcome, so an old copy does not
-   * replace an answer. False when nothing was written.
+   * Replace one route by id, while it still has the helper the record names. A writer that read the
+   * route first names what it read as `read`, and the write happens only while the stored route still
+   * has that outcome, so an old copy does not replace an answer. False when nothing was written.
    */
   updateHelpRoute(route: HelpRouteRecord, read?: Pick<HelpRouteRecord, 'outcome' | 'outcomeAt'>): Promise<boolean>;
   /** The routes of one question, oldest first, at most `opts.limit` (200 by default, 1000 at most). */
@@ -218,7 +222,11 @@ export interface HelpRepository {
 
   /**
    * Remove this person from the feature: the questions they asked and those questions' routes, the
-   * routes that sent questions to them, and their participant row. Answers the rows removed.
+   * routes that sent questions to them, and their participant row. On other people's rows only the name
+   * goes: a kept answer stays with `answeredBy` null, and a referral with `referredTo` null. An open
+   * question that waited for this person keeps a waiting route that names nobody, which the hourly round
+   * sends on. The version of every question they were asked moves, so a writer that read it before does not
+   * write the name back. Answers the rows removed or changed.
    */
   deleteHelpDataByOwner(ownerGhii: string): Promise<number>;
   /** Delete closed questions (solved, expired, cancelled) not kept for others, closed before

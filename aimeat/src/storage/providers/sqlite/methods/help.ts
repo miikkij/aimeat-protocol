@@ -10,12 +10,18 @@
  * @structure helpMethods · toParticipant · toQuestion · toRoute · listLimit · parse helpers
  * @usage Object.assign(SqliteStorage.prototype, helpMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — An erased helper leaves other people's questions without a name, and an open question
+ *     that waited for them is sent on; addHelpRoute takes an AccountHold and updateHelpRoute writes only while
+ *     the route has the same helper (security review portion 59, F-64c5dcb262 and F-241e9b60f7).
  *   v1.0.1 — 2026-12-25 — updateHelpRoute writes on the outcome the caller read (security review portion 59,
  *     F-7ec191378d and F-a9ee8e54c3).
  *   v1.0.0 — 2026-11-14 — Initial
  */
 import type Database from 'better-sqlite3';
 import { logger } from '../../../../utils/logger.js';
+import type { AccountHold } from '../../../account-hold.js';
+import { erasedPartyPseudonym } from '../../../erased-party.js';
+import { writeHeld } from './account-hold.js';
 import type {
   HelpParticipantRecord, HelpQuestionRecord, HelpRouteRecord, HelpListOptions, HelpQuestionFilter,
   HelpQuestionState, HelpDraft, HelpAttachment,
@@ -27,6 +33,8 @@ import type {
  * module onto the prototype.
  */
 type Db = { db: Database.Database };
+/** The storage writeHeld takes, for the one method that stores under an account hold. */
+type HeldDb = Parameters<typeof writeHeld>[0];
 type Row = Record<string, unknown>;
 
 /** Parse a JSON text column; a missing or malformed value answers undefined. */
@@ -247,13 +255,13 @@ export const helpMethods = {
     return rows.map(toQuestion);
   },
 
-  async addHelpRoute(this: Db, route: HelpRouteRecord): Promise<void> {
-    this.db.prepare(
+  async addHelpRoute(this: HeldDb, route: HelpRouteRecord, hold?: AccountHold<HelpRouteRecord>): Promise<boolean> {
+    return await writeHeld(this, route, hold, row => this.db.prepare(
       `INSERT INTO help_routes (id, questionId, helperGhii, conversationId, routedAt, outcome, outcomeAt, referredTo,
          draft, answer, answeredByAi, keepAllowed)
        VALUES (@id, @questionId, @helperGhii, @conversationId, @routedAt, @outcome, @outcomeAt, @referredTo,
          @draft, @answer, @answeredByAi, @keepAllowed)`,
-    ).run(routeParams(route));
+    ).run(routeParams(row))) !== null;
   },
 
   async updateHelpRoute(this: Db, route: HelpRouteRecord, read?: Pick<HelpRouteRecord, 'outcome' | 'outcomeAt'>): Promise<boolean> {
@@ -261,7 +269,7 @@ export const helpMethods = {
       `UPDATE help_routes SET conversationId = @conversationId, outcome = @outcome, outcomeAt = @outcomeAt,
          referredTo = @referredTo, draft = @draft, answer = @answer, answeredByAi = @answeredByAi,
          keepAllowed = @keepAllowed
-       WHERE id = @id${read ? ' AND outcome = @readOutcome AND outcomeAt IS @readOutcomeAt' : ''}`,
+       WHERE id = @id AND helperGhii = @helperGhii${read ? ' AND outcome = @readOutcome AND outcomeAt IS @readOutcomeAt' : ''}`,
     ).run({ ...routeParams(route), ...(read ? { readOutcome: read.outcome, readOutcomeAt: read.outcomeAt ?? null } : {}) }).changes > 0;
   },
 
@@ -300,7 +308,24 @@ export const helpMethods = {
       let n = 0;
       for (const id of ids) n += this.db.prepare('DELETE FROM help_routes WHERE questionId = ?').run(id).changes;
       n += this.db.prepare('DELETE FROM help_questions WHERE ownerGhii = ?').run(ownerGhii).changes;
+      // Read before the routes change: a writer that is about to name this person on one of these questions
+      // has read its version, and the version moves below.
+      const others = (this.db.prepare('SELECT DISTINCT questionId FROM help_routes WHERE helperGhii = ?').all(ownerGhii) as Row[])
+        .map(r => r.questionId as string);
+      // An open question of another person that waits for this helper keeps waiting, for nobody, so the hourly
+      // round sends it on (services/help/sweep.ts).
+      n += this.db.prepare(
+        `UPDATE help_routes SET helperGhii = ?, outcome = 'pending', outcomeAt = NULL, draft = NULL, answer = '',
+           answeredByAi = 0, keepAllowed = 0
+         WHERE helperGhii = ? AND outcome IN ('pending', 'answered')
+           AND questionId IN (SELECT id FROM help_questions WHERE state = 'open')`,
+      ).run(erasedPartyPseudonym(), ownerGhii).changes;
       n += this.db.prepare('DELETE FROM help_routes WHERE helperGhii = ?').run(ownerGhii).changes;
+      n += this.db.prepare('UPDATE help_routes SET referredTo = NULL WHERE referredTo = ?').run(ownerGhii).changes;
+      n += this.db.prepare(
+        `UPDATE help_questions SET answeredBy = CASE WHEN answeredBy = @who THEN NULL ELSE answeredBy END, version = version + 1
+         WHERE answeredBy = @who OR id IN (SELECT value FROM json_each(@others))`,
+      ).run({ who: ownerGhii, others: JSON.stringify(others) }).changes;
       n += this.db.prepare('DELETE FROM help_participants WHERE ownerGhii = ?').run(ownerGhii).changes;
       return n;
     })();

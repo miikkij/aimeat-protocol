@@ -15,10 +15,14 @@
  *   pass stays invisible, and nobody waits for a group invitation to be accepted.
  * @structure sendQuestion · sendAnswer · sendStatusLine · questionBody
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A route is stored only while the asker's and the helper's accounts stand (security
+ *     review portion 59, F-64c5dcb262).
  *   v1.0.0 — 2026-11-14 — Initial (wish-pyyd-apua-nodessa-yhteinen-avunpyynt-v-yl-ihmisille-ja-heid-).
  */
 import { randomUUID } from 'node:crypto';
 import type { HelpQuestionRecord, HelpRouteRecord } from '../../storage/types/help.js';
+import { whileAccountsStand } from '../account/late-write.js';
+import { accountMark } from '../account/mark.js';
 import { sendDirectMessage, mapMessageAttachments } from '../message/send.js';
 import { createT, toLocale } from '../../i18n.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -54,6 +58,8 @@ export async function questionBody(deps: HelpDeps, q: HelpQuestionRecord, helper
 export async function sendQuestion(deps: HelpDeps, q: HelpQuestionRecord, helperGhii: string, matched: string[],
   via?: { referredBy?: string }): Promise<HelpResult<HelpRouteRecord>> {
   const conversationId = randomUUID();
+  // The accounts the route is made for, read before anything is sent. The route is stored only while both are still them.
+  const parties = await Promise.all([q.ownerGhii, helperGhii].map(async identity => ({ identity, mark: await accountMark(deps.storage, identity) })));
   const body = await questionBody(deps, q, helperGhii, matched);
   const sent = await sendDirectMessage({ storage: deps.storage, config: deps.config, peers: new Map() }, {
     senderGhii: q.ownerGhii, recipientGhii: helperGhii, subject: q.subject, body, conversationId,
@@ -70,7 +76,9 @@ export async function sendQuestion(deps: HelpDeps, q: HelpQuestionRecord, helper
     routedAt: new Date().toISOString(), outcome: 'pending', outcomeAt: null, referredTo: via?.referredBy ?? null,
     draft: null, answer: '', answeredByAi: false, keepAllowed: false,
   };
-  await deps.storage.addHelpRoute(route);
+  if (!(await deps.storage.addHelpRoute(route, whileAccountsStand(deps.storage, parties)))) {
+    return refuse(409, 'ACCOUNT_GONE', 'This helper\'s account was deleted a moment ago. Choose another helper.');
+  }
   return { ok: true, data: route };
 }
 

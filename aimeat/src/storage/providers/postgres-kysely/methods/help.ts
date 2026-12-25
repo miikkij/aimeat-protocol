@@ -12,13 +12,19 @@
  * @structure helpMethods · toParticipant · toQuestion · toRoute · listLimit · parse helpers
  * @usage Object.assign(PostgresKyselyStorage.prototype, helpMethods) in ../index.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — An erased helper leaves other people's questions without a name, and an open question
+ *     that waited for them is sent on; addHelpRoute takes an AccountHold and updateHelpRoute writes only while
+ *     the route has the same helper (security review portion 59, F-64c5dcb262 and F-241e9b60f7).
  *   v1.0.1 — 2026-12-25 — updateHelpRoute writes on the outcome the caller read (security review portion 59,
  *     F-7ec191378d and F-a9ee8e54c3).
  *   v1.0.0 — 2026-11-14 — Initial
  */
 import type { Kysely } from 'kysely';
 import { logger } from '../../../../utils/logger.js';
+import type { AccountHold } from '../../../account-hold.js';
+import { erasedPartyPseudonym } from '../../../erased-party.js';
 import type { DB } from '../db-types.js';
+import { writeHeld } from './account-hold.js';
 import type {
   HelpParticipantRecord, HelpQuestionRecord, HelpRouteRecord, HelpListOptions, HelpQuestionFilter,
   HelpQuestionState, HelpDraft, HelpAttachment,
@@ -30,6 +36,8 @@ import type {
  * index.ts binds this module onto the prototype.
  */
 type Db = { db: Kysely<DB>; transaction<T>(fn: () => Promise<T>): Promise<T> };
+/** The storage writeHeld takes, for the one method that stores under an account hold. */
+type HeldDb = Parameters<typeof writeHeld>[0];
 type Row = Record<string, unknown>;
 
 /** Parse a JSON text column; a missing or malformed value answers undefined. */
@@ -229,8 +237,9 @@ export const helpMethods = {
     return rows.map(r => toQuestion(r as unknown as Row));
   },
 
-  async addHelpRoute(this: Db, route: HelpRouteRecord): Promise<void> {
-    await this.db.insertInto('HelpRoute').values({ id: route.id, ...routeColumns(route) }).execute();
+  async addHelpRoute(this: HeldDb, route: HelpRouteRecord, hold?: AccountHold<HelpRouteRecord>): Promise<boolean> {
+    return await writeHeld(this, route, hold, row =>
+      this.db.insertInto('HelpRoute').values({ id: row.id, ...routeColumns(row) }).execute()) !== null;
   },
 
   async updateHelpRoute(this: Db, route: HelpRouteRecord, read?: Pick<HelpRouteRecord, 'outcome' | 'outcomeAt'>): Promise<boolean> {
@@ -239,7 +248,7 @@ export const helpMethods = {
     delete cols.questionId;
     delete cols.helperGhii;
     delete cols.routedAt;
-    let q = this.db.updateTable('HelpRoute').set(cols).where('id', '=', route.id);
+    let q = this.db.updateTable('HelpRoute').set(cols).where('id', '=', route.id).where('helperGhii', '=', route.helperGhii);
     if (read) q = q.where('outcome', '=', read.outcome).where('outcomeAt', 'is not distinct from', read.outcomeAt ?? null);
     return Number((await q.executeTakeFirst()).numUpdatedRows ?? 0) > 0;
   },
@@ -280,9 +289,29 @@ export const helpMethods = {
         n += Number(r1.numDeletedRows);
       }
       const r2 = await this.db.deleteFrom('HelpQuestion').where('ownerGhii', '=', ownerGhii).executeTakeFirst();
-      const r3 = await this.db.deleteFrom('HelpRoute').where('helperGhii', '=', ownerGhii).executeTakeFirst();
-      const r4 = await this.db.deleteFrom('HelpParticipant').where('ownerGhii', '=', ownerGhii).executeTakeFirst();
-      return n + Number(r2.numDeletedRows) + Number(r3.numDeletedRows) + Number(r4.numDeletedRows);
+      // Read before the routes change: a writer that is about to name this person on one of these questions
+      // has read its version, and the version moves below.
+      const others = (await this.db.selectFrom('HelpRoute').select('questionId').where('helperGhii', '=', ownerGhii).execute())
+        .map(r => r.questionId);
+      // An open question of another person that waits for this helper keeps waiting, for nobody, so the hourly
+      // round sends it on (services/help/sweep.ts).
+      const r3 = await this.db.updateTable('HelpRoute')
+        .set({ helperGhii: erasedPartyPseudonym(), outcome: 'pending', outcomeAt: null, draft: null, answer: '', answeredByAi: false, keepAllowed: false })
+        .where('helperGhii', '=', ownerGhii).where('outcome', 'in', ['pending', 'answered'])
+        .where('questionId', 'in', eb => eb.selectFrom('HelpQuestion').select('id').where('state', '=', 'open'))
+        .executeTakeFirst();
+      const r4 = await this.db.deleteFrom('HelpRoute').where('helperGhii', '=', ownerGhii).executeTakeFirst();
+      const r5 = await this.db.updateTable('HelpRoute').set({ referredTo: null }).where('referredTo', '=', ownerGhii).executeTakeFirst();
+      const r6 = await this.db.updateTable('HelpQuestion')
+        .set(eb => ({
+          answeredBy: eb.case().when('answeredBy', '=', ownerGhii).then(null).else(eb.ref('answeredBy')).end(),
+          version: eb('version', '+', 1),
+        }))
+        .where(eb => eb.or([eb('answeredBy', '=', ownerGhii), ...(others.length ? [eb('id', 'in', others)] : [])]))
+        .executeTakeFirst();
+      const r7 = await this.db.deleteFrom('HelpParticipant').where('ownerGhii', '=', ownerGhii).executeTakeFirst();
+      return n + Number(r2.numDeletedRows) + Number(r3.numUpdatedRows) + Number(r4.numDeletedRows) + Number(r5.numUpdatedRows)
+        + Number(r6.numUpdatedRows) + Number(r7.numDeletedRows);
     });
   },
 

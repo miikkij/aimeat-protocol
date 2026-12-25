@@ -10,6 +10,8 @@
  * @structure updateQuestion · recordAnswer · holdAsDraft · noteThreadReply
  * @version-history
  *   2026-12-26 — message/send.ts imports this file at its top; it loaded it on use.
+ *   v1.1.2 — 2026-12-25 — An answer names its helper on the question only while the route still does, so the name
+ *     of an account erased meanwhile is not written back (security review portion 59, F-64c5dcb262).
  *   v1.1.1 — 2026-12-25 — A draft is kept only while the route is as it was read (security review portion 59,
  *     F-a9ee8e54c3).
  *   v1.1.0 — 2026-12-12 — Only the helper in person answers in the thread freely; an agent's, an app's
@@ -26,11 +28,13 @@ import { effectiveParticipant } from './participants.js';
 import { agentMaySend, MAX_ANSWER, type HelpDeps } from './rules.js';
 
 /** Write the question with one change, retrying when another writer got there first. */
-export async function updateQuestion(deps: HelpDeps, id: string, change: (q: HelpQuestionRecord) => HelpQuestionRecord | null): Promise<HelpQuestionRecord | null> {
+export async function updateQuestion(
+  deps: HelpDeps, id: string, change: (q: HelpQuestionRecord) => HelpQuestionRecord | null | Promise<HelpQuestionRecord | null>,
+): Promise<HelpQuestionRecord | null> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const q = await deps.storage.getHelpQuestion(id);
     if (!q) return null;
-    const next = change(q);
+    const next = await change(q);
     if (!next) return q;
     if (await deps.storage.updateHelpQuestion({ ...next, updatedAt: new Date().toISOString() }, q.version)) {
       return { ...next, version: q.version + 1 };
@@ -42,13 +46,17 @@ export async function updateQuestion(deps: HelpDeps, id: string, change: (q: Hel
 /** Mark the route answered and the question answered (first answer wins `answeredBy`). */
 export async function recordAnswer(deps: HelpDeps, q: HelpQuestionRecord, route: HelpRouteRecord, answer: string, byAi: boolean, keepAllowed: boolean): Promise<void> {
   const now = new Date().toISOString();
-  // Without a condition: the answer has been sent to the asker already, so it stands on the route
-  // whatever else happened to the route meanwhile (a sweep that ended it for lateness).
+  // Without a condition on the outcome: the answer has been sent to the asker already, so it stands on the
+  // route whatever else happened to the route meanwhile (a sweep that ended it for lateness).
   await deps.storage.updateHelpRoute({ ...route, outcome: 'answered', outcomeAt: now, draft: null, answer, answeredByAi: byAi, keepAllowed });
-  // The first answer names the question's helper; a second helper's answer stays on its own route.
-  await updateQuestion(deps, q.id, cur => (cur.state === 'open'
-    ? { ...cur, state: 'answered', answeredBy: route.helperGhii, answeredByAi: byAi, answer }
-    : null));
+  // The first answer names the question's helper; a second helper's answer stays on its own route. The route is
+  // read after the question: the erasure of the helper's account takes their name off the route and moves the
+  // question's version (deleteHelpDataByOwner), so either this read or the versioned write below sees it.
+  await updateQuestion(deps, q.id, async cur => {
+    if (cur.state !== 'open') return null;
+    const still = (await deps.storage.listHelpRoutes(cur.id, { limit: 1000 })).some(r => r.id === route.id && r.helperGhii === route.helperGhii);
+    return still ? { ...cur, state: 'answered', answeredBy: route.helperGhii, answeredByAi: byAi, answer } : null;
+  });
   emitHelpChange(q.ownerGhii, route.helperGhii);
 }
 
