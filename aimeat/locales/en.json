@@ -29283,7 +29283,7 @@
             "use": "Use AI with your configured key, spending your AI budget."
           },
           "catalogue": {
-            "read": "Be told when the public directory changes. Reading the directory is public and needs no permission."
+            "read": "Search this server's directory of people and shared places, read its code libraries, and be told when the directory changes."
           },
           "commerce": {
             "buy": "Pay for purchases at checkout using your balance.",

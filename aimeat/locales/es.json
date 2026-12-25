@@ -30222,7 +30222,7 @@
             "use": "Usar IA con la clave que tienes configurada, gastando de tu presupuesto de IA."
           },
           "catalogue": {
-            "read": "Enterarse de los cambios del directorio público. Leer el directorio es público y no necesita permiso."
+            "read": "Buscar personas y lugares compartidos en el directorio de este servidor, leer sus bibliotecas de código y enterarse de los cambios del directorio."
           },
           "commerce": {
             "buy": "Pagar compras en la caja con tu saldo.",

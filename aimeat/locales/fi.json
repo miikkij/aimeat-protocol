@@ -30222,7 +30222,7 @@
             "use": "Käytä tekoälyä sinun avaimellasi, jolloin kulut menevät sinun budjetistasi."
           },
           "catalogue": {
-            "read": "Saa tieto, kun julkinen hakemisto muuttuu. Hakemiston lukeminen on julkista eikä vaadi lupaa."
+            "read": "Hae ihmisiä ja yhteisiä paikkoja tämän palvelimen hakemistosta, lue palvelimen koodikirjastoja ja saa tieto, kun hakemisto muuttuu."
           },
           "commerce": {
             "buy": "Maksa ostoksia kassalla saldollasi.",
