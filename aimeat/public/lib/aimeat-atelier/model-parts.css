@@ -24,7 +24,7 @@
 .ak-bound[data-ak-look] { display: block; background: var(--ak-bg); color: var(--ak-ink); }
 
 /* Its records cannot be drawn, and what says why stands before it. */
-[data-ak-covered] { display: none !important; }
+[data-ak-covered], [data-ak-broken] { display: none !important; }
 
 /* ── Records that are not new ─────────────────────────────────────────────────────────────── */
 .ak-stale {

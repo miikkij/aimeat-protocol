@@ -12,6 +12,8 @@
  *   const off = follow(col, paint, conf.with, root);
  *   const over = cover([col], handle.el, conf);   // for a component that has no place for these states
  * @version-history
+ *   v0.82.0 — 2026-12-25 — A component whose code names a field the model does not have says so in its
+ *     place, instead of standing at its loading rows.
  *   v0.81.0 — 2026-12-25 — Initial; standIn() and follow() moved from model-bind.js. New: no right and no
  *     connection have words of their own, and the line over records that are not new.
  */
@@ -137,7 +139,7 @@ function listen() {
  * @param {any} col @param {() => void} fn @param {any} [others]
  * @param {HTMLElement|{ after: HTMLElement, small?: boolean }} [at]  where the line about records that are not new
  *   stands: inside the component, or after one that has no room inside
- * @returns {() => void}
+ * @returns {(() => void) & { lift: () => void }}
  */
 export function follow(col, fn, others, at) {
   const cols = [col].concat(others || []);
@@ -145,16 +147,35 @@ export function follow(col, fn, others, at) {
   /** @type {Place|null} */
   const place = !at ? null : { host: outside ? outside.after : /** @type {HTMLElement} */ (at), after: !!outside, small: !!(outside && outside.small), cols: cols, line: null, said: '' };
   if (place) { places.add(place); listen(); }
-  const draw = function () { fn(); if (place) settle(); };
+  const node = place && place.host;
+  /** @type {HTMLElement|null} */
+  let fault = null;
+  const lift = function () { if (fault && node) { fault.remove(); fault = null; node.removeAttribute('data-ak-broken'); } };
+  const draw = function () {
+    lift();
+    try { fn(); } catch (e) {
+      if (!node || !node.parentNode) throw e;
+      console.error('[aimeat-atelier] a component of "' + col.name + '" cannot be drawn:', e);
+      node.setAttribute('data-ak-broken', '');
+      fault = el('div', { class: 'ak-bound ak-bound--stack' });
+      node.parentNode.insertBefore(fault, node);
+      emptyState({ target: fault, tone: 'error', title: tb('broken'), hint: e instanceof Error ? e.message : String(e) });
+    }
+    if (place) settle();
+  };
   const offs = cols.map(function (c) { return c.on(draw); }).concat(i18n.onChange(draw));
   if (place && cols.some(stale)) setTimeout(settle, 0);
-  return function () {
-    offs.forEach(function (off) { off(); });
+  const off = function () {
+    offs.forEach(function (stop) { stop(); });
+    lift();
     if (!place) return;
     places.delete(place);
     if (place.line) place.line.remove();
     settle();
   };
+  /** What a component's own set() calls before it draws: the card that said why it could not goes. */
+  off.lift = lift;
+  return off;
 }
 
 /**

@@ -31,6 +31,7 @@
   .ak-card__monogram { filter: drop-shadow(0 3px 0 transparent) }
   .ak-mediacard .ak-card__art:not(.ak-card__art--image) { background-image: radial-gradient(at 78% 18%, transparent, transparent 62%), linear-gradient(135deg, var(--color-base-300, #d7dce4), var(--color-base-300, #d7dce4)) }
   .ak-aide__msg--user { background: var(--color-base-300, #d7dce4); border-color: var(--ak-line) }
+  .ak-chart { --ak-series-5: var(--ak-ink); --ak-series-6: var(--ak-ink); --ak-series-7: var(--ak-ink); --ak-series-8: var(--ak-ink) }
   .ak-chart__ring { stroke: var(--ak-surface) }
   .ak-rating__stars { fill: var(--color-base-300, #d7dce4) }
   .ak-matrix__row { border-bottom: 1px solid transparent }

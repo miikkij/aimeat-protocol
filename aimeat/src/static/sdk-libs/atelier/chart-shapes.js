@@ -11,7 +11,8 @@
  * @usage  import { renderDonut, renderCalendar, renderScatter, renderFunnel, renderTreemap,
  *   renderFlow, renderRadar } from './chart-shapes.js';
  * @version-history
- *   v0.82.0 — 2026-12-25 — The figures are written as `format` says (ctx.say).
+ *   v0.82.0 — 2026-12-25 — The figures are written as `format` says (ctx.say), and a long total in
+ *     the donut gets smaller type so that it stays inside the ring.
  *   v0.37.0 — 2026-08-30 — RADAR: several measures on spokes, one polygon per series — the
  *     profile comparison (skills, products, plans) the axes chart cannot say.
  *   v0.36.0 — 2026-08-30 — Basket one of the approved expansion: funnel, treemap (own
@@ -69,6 +70,8 @@ export function renderDonut(ctx, data) {
   if (data.delta && TONES[data.delta.tone]) {
     /** @type {HTMLElement} */ (centre.lastChild).style.color = TONES[data.delta.tone];
   }
+  // The hole is as wide as it is; the stylesheet divides it by the number of characters.
+  centre.style.setProperty('--ak-centre-chars', String(ctx.say(total).length));
   wrap.appendChild(centre);
   ctx.root.appendChild(wrap);
 

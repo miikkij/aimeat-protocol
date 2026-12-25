@@ -112,7 +112,7 @@ export function boundMap(spec, draw) {
   paint();
   return {
     el: root,
-    set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); Object.assign(f, conf.fields); paint(); },
+    set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); off.lift(); Object.assign(f, conf.fields); paint(); },
     destroy: function () { off(); if (waits) waits.destroy(); world.destroy(); root.remove(); },
   };
 }

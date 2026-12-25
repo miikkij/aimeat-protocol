@@ -7,6 +7,7 @@
  * @structure svg() · uid counter · SERIES_VARS · tickStep/fmtTick · smoothPath() · defsFor()
  * @usage  import { svg, SERIES_VARS, tickStep, fmtTick, smoothPath, defsFor } from './chart-core.js';
  * @version-history
+ *   v0.82.0 — 2026-12-25 — Eight series colours: the fifth had the colour of the first.
  *   v0.35.0 — 2026-08-29 — Extracted as the family grew to the approved target level (the
  *     Näyteikkuna canvas board is the acceptance bar).
  */
@@ -22,8 +23,10 @@ export function svg(name, attrs) {
   return node;
 }
 
-/** The series palette: the look's own accent spectrum, cycled. */
-export const SERIES_VARS = ['var(--ak-accent)', 'var(--ak-spectrum-2)', 'var(--ak-spectrum-3)', 'var(--ak-accent-2)'];
+/** The series palette: the look's own accent spectrum, then the same four drawn towards the ink
+ * (--ak-series-5 to 8 in content.css), then from the start again. */
+export const SERIES_VARS = ['var(--ak-accent)', 'var(--ak-spectrum-2)', 'var(--ak-spectrum-3)', 'var(--ak-accent-2)',
+  'var(--ak-series-5, var(--ak-accent))', 'var(--ak-series-6, var(--ak-spectrum-2))', 'var(--ak-series-7, var(--ak-spectrum-3))', 'var(--ak-series-8, var(--ak-accent-2))'];
 
 /** A tidy tick step: 1/2/5 × a power of ten covering the range in 3-5 steps. */
 export function tickStep(span) {

@@ -201,7 +201,7 @@ export function boundBand(spec, draw) {
   over.paint();
   const off = follow(col, function () { if (over.paint()) handle.set(words()); }, conf.with, { after: handle.el });
   return Object.assign({}, handle, {
-    set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); handle.set(words()); },
+    set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); off.lift(); handle.set(words()); },
     destroy: function () { off(); over.destroy(); handle.destroy(); },
   });
 }
@@ -241,7 +241,7 @@ export function boundCallout(spec, draw) {
   };
   const off = follow(col, paint, conf.with, { after: handle.el, small: true });
   return Object.assign({}, handle, {
-    set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); said = ''; paint(); },
+    set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); off.lift(); said = ''; paint(); },
     destroy: function () { off(); handle.destroy(); },
   });
 }

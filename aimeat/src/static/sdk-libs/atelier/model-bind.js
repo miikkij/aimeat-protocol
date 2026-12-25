@@ -248,6 +248,10 @@ function moveActions(col, a) {
     const out = { id: m.id, label: m.label, tone: m.tone, move: m, when: function (/** @type {any} */ rec) {
       return (!a.when || a.when(rec)) && col.moves(rec).some(function (/** @type {any} */ x) { return x.id === m.id; });
     } };
+    out.back = function (/** @type {any} */ rec) {
+      const at = function (/** @type {any} */ v) { return (col.fields[m.field].options || []).findIndex(function (/** @type {any} */ o) { return o.value === v; }); };
+      return at(m.to) < at(rec[m.field]);
+    };
     if (m.done) out.done = m.done;
     if (m.ask) out.fields = m.ask;
     if (a.run) out.run = function (/** @type {any} */ rec, /** @type {any} */ values) { return a.run(rec, m, values || {}); };

@@ -12,6 +12,7 @@
  * @structure ak-list · ak-listdetail · ak-grid + ak-card · ak-mediacard · ak-timeline
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v1.5.0 — 2026-12-25 — Colours for the fifth to the eighth series of a chart. The total in a donut gets smaller type when it is long, and stays in the ring.
  *   v1.4.0 — 2026-12-25 — A dialog's body leaves room for the focus outline of a field as wide as itself.
  *   v1.3.0 — 2026-12-25 — The back button of a list with a detail stands on the line of its title.
  *   v1.2.0 — 2026-12-19 — The list drawn as a real <ul> or <ol> (`as`): no bullets and no indent,
@@ -363,6 +364,11 @@ button.ak-card:hover { box-shadow: var(--ak-elev-2); transform: translateY(-2px)
   /* The sheen every bar wears — a specular highlight, deliberately mode-blind (a gloss reads
    * as light in dark mode too). The JS reads only the var; this is its one declaration. */
   --ak-chart-sheen: #fff;
+  /* The fifth to the eighth series: the first four again, drawn towards the ink. */
+  --ak-series-5: color-mix(in oklab, var(--ak-accent) 45%, var(--ak-ink));
+  --ak-series-6: color-mix(in oklab, var(--ak-spectrum-2) 45%, var(--ak-ink));
+  --ak-series-7: color-mix(in oklab, var(--ak-spectrum-3) 45%, var(--ak-ink));
+  --ak-series-8: color-mix(in oklab, var(--ak-accent-2) 45%, var(--ak-ink));
   margin: 0;
   padding: var(--ak-pad);
   border-radius: var(--ak-radius);
@@ -446,8 +452,9 @@ button.ak-card:hover { box-shadow: var(--ak-elev-2); transform: translateY(-2px)
 .ak-chart__centre b {
   font-family: var(--ak-font-display);
   font-weight: var(--ak-weight-display);
-  font-size: clamp(1.6rem, 6cqi, 2.2rem);
+  font-size: min(clamp(1.6rem, 6cqi, 2.2rem), calc(140px / (var(--ak-centre-chars, 4) * 0.66)));
   line-height: 1;
+  white-space: nowrap;
   color: var(--ak-ink);
 }
 .ak-chart__delta { font-size: var(--ak-text-fine); font-weight: 700; color: var(--ak-ink-dim); }

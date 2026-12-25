@@ -218,7 +218,7 @@ export function filters(spec) {
     /** What the components of the page take as `from`. */
     view: view,
     /** Other fields, conditions or orders. @param {Record<string, any>} patch */
-    set(patch) { Object.assign(conf, patch || {}); paint(); },
+    set(patch) { Object.assign(conf, patch || {}); off.lift(); paint(); },
     /** Take every filter and the search away. */
     clear() { view.clear(); },
     destroy() {

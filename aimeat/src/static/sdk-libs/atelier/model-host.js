@@ -57,6 +57,7 @@ export function drawn(conf, cols, opts) {
       if (opts.patched) opts.patched(patch || {});
       // What the component read when it was made is part of the spec too, so it is made again.
       if (inner) { inner.destroy(); inner = null; }
+      off.lift();
       paint();
     },
     destroy: function () {

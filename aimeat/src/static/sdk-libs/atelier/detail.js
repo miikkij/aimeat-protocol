@@ -26,7 +26,7 @@ import { emptyState } from './state.js';
 import { partEl, slotInto, applyVariant } from './parts-model.js';
 import { aimed, boundActions, follow, standIn } from './model-bind.js';
 import { editRecord } from './model-form.js';
-import { factLine, factNode, actButton } from './fact-parts.js';
+import { factLine, factNode, actButton, mainAt } from './fact-parts.js';
 import { tb } from './model-i18n.js';
 
 /** @type {((spec: any) => any)|null} */
@@ -125,7 +125,7 @@ export function detail(spec) {
     const now = (typeof bound === 'function' ? bound(rec) : bound).filter(function (/** @type {any} */ a) { return a.use !== 'open' && (!a.when || a.when(rec)); });
     if (now.length) {
       const bar = partEl('div', 'ak-detail__acts', 'actions');
-      now.forEach(function (/** @type {any} */ a, /** @type {number} */ i) { bar.appendChild(actButton(a, rec, { first: i === 0, part: 'detail', fault: fault })); });
+      now.forEach(function (/** @type {any} */ a, /** @type {number} */ i) { bar.appendChild(actButton(a, rec, { first: i === mainAt(now, rec), part: 'detail', fault: fault })); });
       own.appendChild(bar);
     }
     own.appendChild(fault);
@@ -136,7 +136,7 @@ export function detail(spec) {
   return {
     el: root,
     /** Another record (`id`), other fields or other actions. @param {Record<string, any>} patch */
-    set(patch) { Object.assign(conf, patch || {}); paint(); },
+    set(patch) { Object.assign(conf, patch || {}); off.lift(); paint(); },
     destroy() { off(); lists.forEach(function (l) { l.destroy(); }); if (card) card.destroy(); if (root.parentNode) root.parentNode.removeChild(root); },
   };
 }

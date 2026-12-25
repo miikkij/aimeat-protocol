@@ -8,6 +8,7 @@
  *   import { tb } from './model-i18n.js';
  *   tb('add', { what: 'Loan' });
  * @version-history
+ *   v0.82.0 — 2026-12-25 — The words of a part whose code does not fit the model.
  *   v0.81.0 — 2026-12-25 — The words of the origin, the proposals, the chosen record and the lost connection.
  *   v0.80.0 — 2026-12-25 — The words of the filters, the board, the stages, what waits, the week, the map
  *     and the relation diagram.
@@ -89,6 +90,7 @@ const STRINGS = {
     'rejected': 'Rejected',
     'denied': 'You do not have permission to see this data.',
     'deniedHint': 'Ask the person who manages the app for it.',
+    'broken': 'This part cannot be shown',
     'offline': 'No connection',
     'offlineHint': 'The data is shown when the connection is back.',
     'notUpdated': 'The data could not be updated',
@@ -168,6 +170,7 @@ const STRINGS = {
     'rejected': 'Hylätty',
     'denied': 'Sinulla ei ole oikeutta nähdä näitä tietoja.',
     'deniedHint': 'Pyydä oikeutta sovelluksen ylläpitäjältä.',
+    'broken': 'Tätä osaa ei voi näyttää',
     'offline': 'Ei yhteyttä',
     'offlineHint': 'Tiedot näkyvät, kun yhteys palaa.',
     'notUpdated': 'Tietoja ei voitu päivittää',
@@ -247,6 +250,7 @@ const STRINGS = {
     'rejected': 'Rechazado',
     'denied': 'No tienes permiso para ver estos datos.',
     'deniedHint': 'Pídeselo a quien administra la aplicación.',
+    'broken': 'Esta parte no se puede mostrar',
     'offline': 'Sin conexión',
     'offlineHint': 'Los datos se muestran cuando vuelva la conexión.',
     'notUpdated': 'No se pudieron actualizar los datos',

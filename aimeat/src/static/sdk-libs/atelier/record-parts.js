@@ -38,7 +38,7 @@ import { el, clear, resolve } from './dom.js';
 import { num } from '../_core/format.js';
 import { partEl, slotInto, applyVariant } from './parts-model.js';
 import { aimed, isCollection, boundActions, cover, follow, standIn } from './model-bind.js';
-import { factLine, factNode, actButton } from './fact-parts.js';
+import { factLine, factNode, actButton, mainAt } from './fact-parts.js';
 import { editRecord } from './model-form.js';
 import { openRecord } from './detail.js';
 import { tb } from './model-i18n.js';
@@ -61,7 +61,7 @@ export function standing(conf, root, draw, end, opts) {
   return {
     el: root,
     /** Any part of the spec. @param {Record<string, any>} patch */
-    set(patch) { Object.assign(conf, patch || {}); paint(); },
+    set(patch) { Object.assign(conf, patch || {}); if (off) off.lift(); paint(); },
     destroy() { if (off) off(); if (over) over.destroy(); if (end) end(); if (root.parentNode) root.parentNode.removeChild(root); },
   };
 }
@@ -184,7 +184,7 @@ export function actionBar(spec) {
     if (col && !rec) return;
     const all = col ? boundActions(col, conf.actions, { edit: function (r, o) { editRecord(col, r, o); }, open: function (r, o) { openRecord(col, r, o || undefined); } }) : conf.actions;
     const now = (typeof all === 'function' ? all(rec) : all || []).filter(function (/** @type {any} */ a) { return a && (!a.when || a.when(rec)); });
-    now.forEach(function (/** @type {any} */ a, /** @type {number} */ i) { root.appendChild(actButton(a, rec, { first: i === 0, part: 'actionBar', fault: fault })); });
+    now.forEach(function (/** @type {any} */ a, /** @type {number} */ i) { root.appendChild(actButton(a, rec, { first: i === mainAt(now, rec), part: 'actionBar', fault: fault })); });
     root.appendChild(fault);
   }, undefined, { small: true });
 }

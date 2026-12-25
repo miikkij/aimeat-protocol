@@ -24,7 +24,7 @@
 import { el, clear, resolve, whileBusy } from './dom.js';
 import { partEl, slotInto, applyVariant } from './parts-model.js';
 import { aimed, boundActions, chosenId, follow, isCollection, markChosen, pick, standIn } from './model-bind.js';
-import { actButton, addButton } from './fact-parts.js';
+import { actButton, addButton, mainAt } from './fact-parts.js';
 import { actionFault } from './records-i18n.js';
 import { editRecord } from './model-form.js';
 import { openRecord } from './detail.js';
@@ -91,7 +91,7 @@ export function boundSteps(spec, draw) {
     if (conf.actions) {
       const bound = boundActions(col, conf.actions, openers(col));
       const can = (typeof bound === 'function' ? bound(rec) : bound).filter(function (/** @type {any} */ a) { return !a.when || a.when(rec); });
-      if (can.length) root.appendChild(el('div', { class: 'ak-actionbar' }, can.map(function (/** @type {any} */ a, /** @type {number} */ i) { return actButton(a, rec, { first: i === 0, part: 'steps', fault: fault }); })));
+      if (can.length) root.appendChild(el('div', { class: 'ak-actionbar' }, can.map(function (/** @type {any} */ a, /** @type {number} */ i) { return actButton(a, rec, { first: i === mainAt(can, rec), part: 'steps', fault: fault }); })));
     }
     root.appendChild(fault);
   }
@@ -100,7 +100,7 @@ export function boundSteps(spec, draw) {
   paint();
   return {
     el: root,
-    set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); paint(); },
+    set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); off.lift(); paint(); },
     destroy: function () { off(); if (line) line.destroy(); if (waits) waits.destroy(); root.remove(); },
   };
 }
@@ -212,7 +212,7 @@ export function checklist(spec) {
   paint();
   return {
     el: root,
-    set(patch) { Object.assign(conf, patch || {}); paint(); },
+    set(patch) { Object.assign(conf, patch || {}); if (off) off.lift(); paint(); },
     destroy() { if (off) off(); if (waits) waits.destroy(); root.remove(); },
   };
 }

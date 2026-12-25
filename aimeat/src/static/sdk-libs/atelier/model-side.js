@@ -120,6 +120,7 @@ export function boundListDetail(spec, draw) {
     el: root,
     set: function (/** @type {any} */ patch) {
       Object.assign(conf, patch || {});
+      off.lift();
       if (patch && 'selected' in patch) { if (patch.selected != null) kept.add(String(patch.selected)); if (pane) { paint(); pane.select(patch.selected == null ? null : String(patch.selected)); } else first = patch.selected; }
       paint();
     },

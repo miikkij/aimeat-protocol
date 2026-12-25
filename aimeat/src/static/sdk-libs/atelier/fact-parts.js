@@ -3,9 +3,10 @@
  * @description Two pieces every view of one record draws: a field's label with its value, and the
  *   button that runs one of the record's actions with its question, its waiting and its refusal.
  *   detail(), facts(), actionBar() and the checklist share them. With them the button that adds a record.
- * @structure factLine(label, own, spec, args, opts) · factNode(col, rec, name, spec) · actButton(a, rec, opts) · addButton(col, add, opts)
+ * @structure factLine(label, own, spec, args, opts) · factNode(col, rec, name, spec) · mainAt(actions, rec) · actButton(a, rec, opts) · addButton(col, add, opts)
  * @usage list.appendChild(factNode(col, rec, 'due', spec));
  * @version-history
+ *   v0.82.0 — 2026-12-25 — mainAt(): a step that goes back is never the main button.
  *   v0.81.0 — 2026-12-25 — A `markdown` field is drawn as formatted text (load aimeat-markdown.js).
  *   v0.80.0 — 2026-12-25 — Moved out of detail.js, unchanged (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
@@ -43,6 +44,15 @@ export function factNode(col, rec, name, spec) {
     : def.type === 'email' ? el('a', { href: 'mailto:' + text }, text)
       : def.type === 'phone' ? el('a', { href: 'tel:' + text.replace(/[^\d+]/g, '') }, text) : text;
   return factLine(def.label, own, spec, [rec, name], { name: name, long: def.type === 'longtext' });
+}
+
+/**
+ * Which of a record's actions is the main one: the first that does not take the record back to a value that
+ * stands earlier among the choices. -1 when all of them do.
+ * @param {any[]} actions @param {any} rec
+ */
+export function mainAt(actions, rec) {
+  return actions.findIndex(function (a) { return !(a.back && a.back(rec)); });
 }
 
 /**

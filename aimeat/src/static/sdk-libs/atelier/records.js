@@ -60,7 +60,7 @@ import { tr, actionFault } from './records-i18n.js';
 import { isCollection, boundFields, boundActions, standIn, follow, pick, chosenId, markChosen, byMachine } from './model-bind.js';
 import { openRecord } from './detail.js';
 import { editRecord } from './model-form.js';
-import { addButton } from './fact-parts.js';
+import { addButton, mainAt } from './fact-parts.js';
 import { bulkBar } from './records-pick.js';
 import { tb } from './model-i18n.js';
 import { moreButton, pageSize, partOf } from './model-more.js';
@@ -91,7 +91,7 @@ const WHOLE = ['money', 'number', 'date', 'datetime', 'choice', 'yesno'];
  * @property {string | ((rec: any) => string)} [done]  what the row says afterwards
  * @property {string | ((rec: any) => string)} [ask]  the question of `feel: 'ask'`
  * @property {'now'|'ask'} [feel]  this action's own, over the component's
- * @property {'main'|'quiet'|'danger'} [tone]  left out: the record's first action is the main one, and in a dense list none is
+ * @property {'main'|'quiet'|'danger'} [tone]  left out: the record's first action that is not a step back is the main one, and in a dense list none is
  */
 
 /**
@@ -390,11 +390,11 @@ export function records(spec) {
       return box;
     }
     const waits = !!m && m.kind === 'busy';
-    let first = true;
-    actionsOf(rec).forEach(function (a) {
-      // A dense list is a history or a side list: a main button on every row would outshout the page's own.
-      const tone = a.tone || (first && variant !== 'dense' ? 'main' : 'quiet');
-      first = false;
+    const now = actionsOf(rec);
+    // A dense list is a history or a side list: a main button on every row would outshout the page's own.
+    const main = variant === 'dense' ? -1 : mainAt(now, rec);
+    now.forEach(function (a, i) {
+      const tone = a.tone || (i === main ? 'main' : 'quiet');
       box.appendChild(button('do:' + a.id, say(a.label, rec), tone, waits && m.action.id === a.id, waits, about));
     });
     if (m && m.kind === 'failed') box.appendChild(el('span', { class: 'ak-records__fault' }, m.text));
@@ -732,6 +732,7 @@ export function records(spec) {
      */
     set(patch) {
       Object.assign(conf, patch || {});
+      if (unfollow) unfollow.lift();
       if (col) {
         ['fields', 'actions', 'onPick', 'mark'].forEach(function (k) { if (patch && k in patch) /** @type {any} */ (given)[k] = patch[k]; });
         bindModel();

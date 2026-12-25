@@ -6,6 +6,7 @@
  *   stay drawn, one choice among many found by typing, what a new record starts with, and the short forms
  *   an action's `when` takes.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A component that names a field the model does not have; long chart figures and colours.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,6 +31,8 @@ const BLOCK = { app: 'sales', what: 'x', usedFor: 'y', kinds: {
       value: { type: 'number', label: 'Value' },
       stage: { type: 'choice', label: 'Stage', required: true, default: 'new', options: { new: 'New', offer: 'Offer' } },
       state: { type: 'choice', label: 'State', readonly: true, default: 'open', options: { open: 'Open', lost: 'Lost' } },
+      phase: { type: 'choice', label: 'Phase', readonly: true, default: 'talk', options: { talk: 'Talk', bid: 'Bid', sign: 'Sign' }, moves: [
+        { id: 'toBid', label: 'To the bid', from: ['talk', 'sign'], to: 'bid' }, { id: 'toTalk', label: 'Back to talk', from: 'bid', to: 'talk' }, { id: 'toSign', label: 'To signing', from: 'bid', to: 'sign' }] },
       source: { type: 'text', label: 'Source', default: 'web' },
       opened: { type: 'date', label: 'Opened', readonly: true, default: 'today' },
       why: { type: 'text', label: 'Why lost', default: 'price', when: { state: 'lost' } },
@@ -43,7 +46,7 @@ const host = () => { const h = document.createElement('div'); document.body.appe
 const field = (root: any, name: string) => byAttr(root, 'data-ak-field', name)[0];
 const control = (root: any, name: string) => byAttr(field(root, name), 'data-ak-part', 'input')[0];
 const submit = async (f: any) => { f.el.dispatchEvent({ type: 'submit', preventDefault() {} }); await settle(); };
-const model = async () => {
+const model = async ({ read = true } = {}) => {
   vi.resetModules();
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   const { appModel } = await import('../../src/static/sdk-libs/data/model.js');
@@ -51,7 +54,7 @@ const model = async () => {
     load: async () => ({ deal: structuredClone(deals), company: structuredClone(companies) }),
     save: async (_k: string, rec: any) => { saved.push(rec); return rec; }, remove: async () => undefined,
   });
-  await Promise.all([m.deal.load(), m.company.load()]);
+  if (read) await Promise.all([m.deal.load(), m.company.load()]);
   return m;
 };
 
@@ -173,6 +176,61 @@ describe('a new record', () => {
     const m = await model();
     await m.deal.save({ id: 'd0', value: 5 });
     expect(saved[0].state ?? null).toBeNull();
+  });
+});
+
+describe('a component whose code does not fit the model', () => {
+  it('says so in its place when the records arrive, and is drawn again when the code is right', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const figures = await import('../../src/static/sdk-libs/atelier/model-figures.js' as string);
+    const m = await model({ read: false });
+    const h = host();
+    const given: any[] = [];
+    const row = figures.boundStatRow({ target: h, from: m.deal, tiles: [{ label: 'Guests', sum: 'guests' }] },
+      (s: any) => { given.push(s.tiles); return { set: () => undefined, destroy: () => undefined }; });
+    await m.deal.load();
+    await settle();
+    const card = h.children.find((n: any) => n !== row.el);
+    expect(card.textContent).toContain('This part cannot be shown');
+    expect(card.textContent).toContain('guests');
+    expect('data-ak-broken' in row.el.attrs).toBe(true);
+    row.set({ tiles: [{ label: 'Value', sum: 'value' }] });
+    await m.deal.load();
+    await settle();
+    expect(given.length).toBeGreaterThan(0);
+    expect(h.children).toEqual([row.el]);
+    expect('data-ak-broken' in row.el.attrs).toBe(false);
+    row.destroy();
+    expect(h.children).toEqual([]);
+    expect(quiet).toHaveBeenCalled();
+    quiet.mockRestore();
+  });
+});
+
+describe('the colours of a chart', () => {
+  it('are eight, all different', async () => {
+    const { SERIES_VARS } = await import('../../src/static/sdk-libs/atelier/chart-core.js' as string);
+    expect(new Set(SERIES_VARS).size).toBe(8);
+  });
+});
+
+describe('the main button of a record', () => {
+  it('is the first step forward, never a step back', async () => {
+    const parts = await import('../../src/static/sdk-libs/atelier/fact-parts.js' as string);
+    deals = ['talk', 'bid', 'sign'].map((phase, i) => ({ id: 'p' + i, name: 'P' + i, phase }));
+    const m = await model();
+    const main = (id: string) => {
+      const now = bind.boundActions(m.deal, ['moves'], {}).filter((a: any) => a.when(m.deal.get(id)));
+      const at = parts.mainAt(now, m.deal.get(id));
+      return at < 0 ? null : now[at].id;
+    };
+    expect([main('p0'), main('p1'), main('p2')]).toEqual(['toBid', 'toSign', null]);
+    const h = host();
+    const r = kit.records({ target: h, from: m.deal, actions: ['moves'], fields: { title: 'name' } });
+    await settle();
+    const button = (id: string) => byAttr(h, 'data-ak-act', 'do:' + id).map((b: any) => b.attrs.class.includes('ak-btn--primary'));
+    expect([button('toTalk'), button('toSign')]).toEqual([[false], [true]]);
+    r.destroy();
   });
 });
 

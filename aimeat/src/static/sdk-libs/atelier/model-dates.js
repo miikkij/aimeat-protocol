@@ -120,6 +120,7 @@ export function boundCalendar(spec, draw) {
     /** Another `where`, `month` or any other part of the spec. @param {any} patch */
     set: function (patch) {
       Object.assign(spec, patch || {});
+      off.lift();
       if (patch && patch.month) month = String(patch.month).slice(0, 7);
       handle.set({ data: data() });
     },
@@ -152,7 +153,7 @@ export function boundPlan(spec, draw) {
   const off = follow(now.col, function () { if (over.paint()) handle.set({ data: data() }); }, spec.with, handle.el);
   return Object.assign({}, handle, {
     /** @param {any} patch */
-    set: function (patch) { Object.assign(spec, patch || {}); handle.set({ data: data() }); },
+    set: function (patch) { Object.assign(spec, patch || {}); off.lift(); handle.set({ data: data() }); },
     destroy: function () { off(); over.destroy(); handle.destroy(); },
   });
 }

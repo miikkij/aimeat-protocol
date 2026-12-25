@@ -175,10 +175,10 @@ export function boundNotices(spec, draw) {
     const n = now.filter(function (i) { return !i.read; }).length;
     if (n !== counted) { counted = n; if (conf.onCount) conf.onCount(n); }
   }
-  const off = cols.length ? follow(cols[0], paint, cols.slice(1).concat(conf.with || []), handle.el) : function () { /* nothing to follow */ };
+  const off = cols.length ? follow(cols[0], paint, cols.slice(1).concat(conf.with || []), handle.el) : null;
   paint();
   return Object.assign({}, handle, {
-    set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); paint(); },
-    destroy: function () { off(); over.destroy(); handle.destroy(); },
+    set: function (/** @type {any} */ patch) { Object.assign(conf, patch || {}); if (off) off.lift(); paint(); },
+    destroy: function () { if (off) off(); over.destroy(); handle.destroy(); },
   });
 }
