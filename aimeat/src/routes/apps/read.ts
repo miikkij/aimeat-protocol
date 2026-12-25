@@ -9,6 +9,9 @@
  *   - registerReadRoutes() — versions, forks, lineage, screenshot GET/POST/DELETE, app download
  * @usage registerReadRoutes(router, config, storage, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-25 — The JSON answer for an unlisted app behind a code is the missing app's 404 for a caller
+ *     with no relation to it, and so is the refusal of its screenshot's writes; a browser at the address
+ *     still gets the code page (row 7).
  *   2026-12-25 — A visit passes `utm_campaign` on, for the sources per app.
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-22 — A page view of a visitor who asked not to be followed counts in the total only (security
@@ -189,7 +192,7 @@ import { prefersMarkdown } from '../../services/markdown-negotiation.js';
 import { sendNotFound } from '../../middleware/not-found-page.js';
 import { serveAppAgentFace } from '../../services/agent/face.js';
 import { formatMdLang } from '../../services/app/format-md.js';
-import { appOriginUrl, appTargetOr, withForwardedQuery, type AppTargetFor, type CanonicalOwner } from './helpers.js';
+import { appOriginUrl, withForwardedQuery, type AppTargetFor, type CanonicalOwner } from './helpers.js';
 import { runnableAnswer, sendFrameHost, sandboxedCsp, withFrameShim, type RunnableAnswer } from './inline-frame.js';
 import { logger } from '../../utils/logger.js';
 import { recordAppOpen } from '../../services/usage/record-app-open.js';
@@ -204,7 +207,7 @@ import { limitCallerOf } from '../../middleware/rate-limit.js';
 import { appIsPaced, appToll } from '../../services/app/pacing.js';
 import { appNeedsSignIn } from '../../services/app/access.js';
 import { signInGateRefused, screenshotGateRefused, screenshotFollowsAccess, appReaderOf } from './open.js';
-import { hiddenFromReader, mayPassAppCode } from '../../services/app/read-gate.js';
+import { hiddenFromReader, mayPassAppCode, codedFromStranger } from '../../services/app/read-gate.js';
 import { accessCodeUnlockPage } from './access-code-page.js';
 import { appDisplayName } from '../../services/app/app-ref.js';
 import { stableIdOfApp } from '../../services/app-space/identity.js';
@@ -222,11 +225,14 @@ export function registerReadRoutes(
 ): void {
     // Who may set or clear a screenshot: a node operator (the screenshot worker runs as operator), the
     // app's own owner, or somebody they gave a rung that carries `presentation`. The resolver reads
-    // the SAME `:owner` segment the service used to find the app. Asked after the lookup, as before.
-    const screenshotGate = (req: Request): AppScreenshotGate => async () => {
+    // the SAME `:owner` segment the service used to find the app. Asked after the lookup, as before, so
+    // an unlisted app behind a code answers a stranger as a missing one here too (read-gate.ts).
+    const screenshotGate = (req: Request): AppScreenshotGate => async (app) => {
         if (await isOperatorCaller(storage, req.auth)) return null;
         const t = await appTarget(req, 'presentation');
-        return t.ok ? null : t;
+        if (t.ok) return null;
+        return await codedFromStranger(storage, app, app, sideReader(req)(app.ownerName))
+            ? { ok: false, status: 404, code: 'NOT_FOUND', message: `App "${app.filename}" not found for owner "${localAccountName(req.params.owner as string)}"` } : t;
     };
 
     // GET /v1/apps/:owner/:filename/versions — List all versions
@@ -365,7 +371,11 @@ export function registerReadRoutes(
         // The app's own owner, or somebody they gave a rung that carries `presentation`. The
         // resolver reads the SAME `:owner` segment this handler already used to find the app, so
         // there is no second spelling of "whose app is this" to keep in step.
-        if (!isOperator && !(await appTargetOr(appTarget, config, req, res, 'presentation'))) return;
+        const refused = isOperator ? null : await screenshotGate(req)(app);
+        if (refused) {
+            res.status(refused.status).json(error(config.nodeId, refused.code, refused.message));
+            return;
+        }
 
         const out = await captureAppScreenshot(config, storage, { ownerName: app.ownerName, filename });
         if (!out.ok) {
@@ -565,6 +575,12 @@ export function registerReadRoutes(
                 // (the other half of the same measured dead end). API callers keep the JSON.
                 if ((req.headers.accept ?? '').includes('text/html')) {
                     res.status(tooMany ? 429 : 403).type('html').send(accessCodeUnlockPage(req, tooMany ? 'too-many' : !!code, res.locals.cspNonce as string | undefined));
+                    return;
+                }
+                // An app its owner keeps out of every listing is not named to a stranger here: the
+                // missing app's answer, with and without a wrong code (services/app/read-gate.ts).
+                if (await codedFromStranger(storage, app, current, appReaderOf(req, canonicalOwner, operatorReads))) {
+                    sendNotFound(req, res, config, error(config.nodeId, 'NOT_FOUND', `App "${filename}" not found for owner "${owner}"${version ? ` (version ${version})` : ''}`));
                     return;
                 }
                 if (tooMany) { res.status(429).json(error(config.nodeId, 'TOO_MANY_TRIES', APP_CODE_TOO_MANY)); return; }

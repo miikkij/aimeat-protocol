@@ -48,6 +48,8 @@
  * @version-history
  *   2026-12-25 -- A board, and a name added to its reader list, are stored only while those accounts stand
  *     (security review portion 58, C1).
+ *   2026-12-25 — deleteBoardById: a board the caller has no relation to answers as a missing one
+ *     (known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-24 -- deleteBoardById asks managesBoard: any agent of the board's owner holding social:write
  *     deletes it (security review, item 32.6; Jouni, 2026-12-24).
  *   2026-12-22 -- Security review portion 32: the keeper is keeper.ts keepsBoard and an operator's delete
@@ -106,6 +108,7 @@ import { emitChange } from '../event-bus.js';
 import { parseAudience, audienceAllows, formatAudience } from '../audience.js';
 import { keepsBoard, managesBoard, operatorActsOnBoard, type BoardSessionAuth } from './keeper.js';
 import { boardOrganismAudience, organismBoardAdmits } from './read-access.js';
+import { knowsBoard } from './known-to.js';
 import { isOpenBoard } from './read-scope.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import { publishAskOf, type PublishAsk } from '../publish-requests/ask.js';
@@ -691,7 +694,7 @@ export async function deleteBoardById(
     const { storage } = deps;
 
     const board = await storage.getBoard(boardId);
-    if (!board) {
+    if (!board || !(await knowsBoard(deps, board, caller))) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${boardId}` };
     }
     if (!managesBoard(board, caller) && !(await operatorActsOnBoard(deps, caller.auth, board, 'delete'))) {

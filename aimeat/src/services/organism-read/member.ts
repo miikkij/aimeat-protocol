@@ -15,6 +15,9 @@
  *   organismShownTo(storage, id, who) · organismRosterFor(storage, id, who, filter) · organismToJoin(storage, id, who)
  * @usage const gate = await organismMemberGate(storage, id, { sub: req.auth!.sub, owner: req.auth!.owner });
  * @version-history
+ *   2026-12-25 — organismToJoin: a private invite-only organism answers a person with no row in it as a
+ *     missing one; nobody could join it that way (consumer accounts phase 1, row 7). organismMemberGate
+ *     says NOT_FOUND for a private organism the caller has no relation to (organism/known-to.ts).
  *   2026-12-13 — organismRosterFor: a status other than active (invited, left, removed, banned) lists every
  *     row only for the organism's owners and admins and the operator in person; anyone else gets their own
  *     row of it, and the active roster is unchanged (F-552e80ee89).
@@ -33,6 +36,7 @@
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../storage/interface.js';
 import { memberRoleOf } from '../workspace/share.js';
 import { isOrganismOwner } from '../organism/ownership.js';
+import { knownOrganism } from '../organism/known-to.js';
 
 export type MemberGate =
     | { ok: true; organism: OrganismRecord; role: string }
@@ -107,10 +111,13 @@ export async function organismToJoin(
     storage: Storage, organismId: string, who: { owner: string | undefined; inPerson?: boolean },
 ): Promise<{ ok: true; organism: OrganismRecord } | { ok: false; code: 'NOT_FOUND' }> {
     const organism = await storage.getOrganism(organismId);
+    const m = who.owner ? await storage.getMembership(organismId, who.owner) : null;
     if (!organism) return { ok: false, code: 'NOT_FOUND' };
-    if (organism.visibility === 'private' && !who.inPerson) {
-        const m = who.owner ? await storage.getMembership(organismId, who.owner) : null;
-        if (!m || m.status !== 'active') return { ok: false, code: 'NOT_FOUND' };
+    if (organism.visibility === 'private') {
+        if (!who.inPerson && m?.status !== 'active') return { ok: false, code: 'NOT_FOUND' };
+        // Nobody joins an invite-only organism by its id, so the refusal would only say that it exists.
+        // A person with any row in it (invited, blocked) still reads the reason.
+        if (who.inPerson && !m && organism.joinPolicy === 'invite_only') return { ok: false, code: 'NOT_FOUND' };
     }
     return { ok: true, organism };
 }
@@ -120,5 +127,8 @@ export async function organismMemberGate(storage: Storage, organismId: string, w
     const organism = await storage.getOrganism(organismId);
     if (!organism) return { ok: false, code: 'NOT_FOUND' };
     const role = await memberRoleOf(storage, organism, organismId, who);
-    return role ? { ok: true, organism, role } : { ok: false, code: 'NOT_A_MEMBER' };
+    if (role) return { ok: true, organism, role };
+    // A private organism the caller has no relation to is not named: it answers as a missing one.
+    const known = await knownOrganism(storage, organismId, { principal: who.sub, owner: who.owner, auth: who.sub ? { ...who, sub: who.sub } : null });
+    return { ok: false, code: known ? 'NOT_A_MEMBER' : 'NOT_FOUND' };
 }

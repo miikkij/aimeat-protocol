@@ -9,6 +9,8 @@
  *   - mountRoutes(): async entrypoint that registers routers + middleware in the correct order
  *
  * @version-history
+ *   2026-12-25 — knownGates (middleware/known-gates.ts) on the addresses that name an organism or an
+ *     agent, before the routers (consumer accounts phase 1, row 7).
  *   2026-12-23 — siteRouter takes no config provenance (services/config/apply.ts finds it; security review portion 50, C2).
  *   2026-12-23 — adminComplianceMailRouter (routes/admin/compliance-mail.ts): the compliance report by email.
  *   2026-12-24 — The help, shared matter, learned rule and handover routers moved to
@@ -375,6 +377,7 @@ import { createMetricsRegistry } from '../services/prometheus.js';
 import { metricsMiddleware } from '../middleware/metrics.js';
 import { statsMiddleware } from '../middleware/stats.js';
 import { appRefPathMiddleware } from '../middleware/app-ref-path.js';
+import { knownGates } from '../middleware/known-gates.js';
 
 export interface MountRoutesOptions {
   rejectForRelay: express.RequestHandler;
@@ -438,6 +441,8 @@ export async function mountRoutes(
   app.use(statsMiddleware(stats));
   // `/v1/apps/<owner>/<name>` without `.html` reaches the app's routes (middleware/app-ref-path.ts).
   app.use(appRefPathMiddleware(storage));
+  // A private organism or a hidden agent answers a stranger as a missing one, before every router.
+  app.use(knownGates(config, storage));
 
   // Presigned upload endpoint (raw body — no JSON parsing needed)
   app.use(uploadRouter(config, storage));

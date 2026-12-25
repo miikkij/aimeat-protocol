@@ -11,6 +11,8 @@
  * @structure setBoardRulesAs(deps, who, boardId, rules) → { ok, board } | refusal
  * @usage const out = await setBoardRulesAs({ storage, config }, { gaii, auth: req.auth }, boardId, rules);
  * @version-history
+ *   2026-12-25 — A board the caller has no relation to answers as a missing one (known-to.ts; consumer
+ *     accounts phase 1, row 7).
  *   2026-12-24 — Another agent of the same person holding social:write sets the rules (security review,
  *     item 32.6; Jouni, 2026-12-24).
  *   2026-12-22 — The person sets the rules of a board their agent keeps (security review portion 32, C2).
@@ -18,6 +20,7 @@
  *     keeper rule (structure programme 2026-11, unit 2b).
  */
 import { managesBoard, operatorActsOnBoard, type BoardSessionAuth } from './keeper.js';
+import { knowsBoard } from './known-to.js';
 import { setBoardRules, type BoardRulesResult, type BoardWriteDeps } from './write.js';
 
 /** Replace the board's rules when this caller manages the board, or say why not. */
@@ -28,7 +31,7 @@ export async function setBoardRulesAs(
     rules: unknown,
 ): Promise<BoardRulesResult> {
     const board = await deps.storage.getBoard(boardId);
-    if (!board) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${boardId}` };
+    if (!board || !(await knowsBoard(deps, board, who))) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${boardId}` };
     if (!managesBoard(board, who) && !(await operatorActsOnBoard(deps, who.auth, board, 'rules'))) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the keeper of this board sets its rules. Ask them, or open a board of your own.' };
     }

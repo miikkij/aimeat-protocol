@@ -10,8 +10,11 @@
  *   the end of a relationship and the retention that follows (no memory delete, no organism delete),
  *   the identify link, and the operator's view that counts and never names.
  *
- *   Each refusal is the one a second principal gets (security.md: cross-owner and cross-scope 403).
+ *   Each refusal is the one a second principal gets (security.md: cross-owner and cross-scope 403). An
+ *   account with no relation to the private organism (D) gets the 404 of an organism that does not exist.
  * @version-history
+ *   v1.4.1 — 2026-12-25 — D, an outsider, is answered ORGANISM_NOT_FOUND where it was told KYC_NOT_STAFF, KYC_NOT_OFFICER
+ *     or KYC_NOT_ENABLED (services/organism/known-to.ts; consumer accounts phase 1, row 7).
  *   v1.4.0 — 2026-12-24 — An administrator who names themselves officer, a suspicion while no officer is in force
  *     (REST, MCP, CLI), and the old cards the officer still reads and ends in mode none, which the last test
  *     asserted as refused until this date. In mode none the officer also decides the open suspicions and
@@ -120,8 +123,8 @@ await test('Settings: the admin names the officer and the staff; a plain member 
 
 await test('Cards: a plain member and an outside owner are refused; the staff opens a card', async () => {
   expectRefusal(await call(K('/customers'), C.token), 403, 'KYC_NOT_STAFF');
-  expectRefusal(await call(K('/customers'), D.token), 403, 'KYC_NOT_STAFF');
-  expectRefusal(await call(K('/customers'), D.token, { body: { kind: 'person', name: 'Mallory' } }), 403, 'KYC_NOT_STAFF');
+  expectRefusal(await call(K('/customers'), D.token), 404, 'ORGANISM_NOT_FOUND');
+  expectRefusal(await call(K('/customers'), D.token, { body: { kind: 'person', name: 'Mallory' } }), 404, 'ORGANISM_NOT_FOUND');
   const o = await call(K('/customers'), B.token, { body: { kind: 'person', name: 'Bob Example', birthDate: '1980-02-03', country: 'FI', nationality: 'FI', purpose: 'Bookkeeping for a sole trader', sourceOfFunds: 'Salary', pep: 'no' } });
   assert(o.status === 200 && o.body.data.n === 1 && o.body.data.change === 'opened', `open: ${show(o)}`);
   bob = o.body.data.id;
@@ -183,7 +186,7 @@ await test('as_of: the card as it stood after it was opened, with the number of 
   assert(old.status === 200 && old.body.data.card.n === 1 && old.body.data.card.pep === 'no' && old.body.data.newer === versions.length - 1, `as_of: ${show(old)}`);
   const before = await call(K(`/customers/${bob}?as_of=2000-01-01`), B.token);
   assert(before.status === 200 && before.body.data.card === null, 'before the card existed: null');
-  expectRefusal(await call(K(`/customers/${bob}?as_of=${encodeURIComponent(at)}`), D.token), 403, 'KYC_NOT_STAFF');
+  expectRefusal(await call(K(`/customers/${bob}?as_of=${encodeURIComponent(at)}`), D.token), 404, 'ORGANISM_NOT_FOUND');
 });
 
 console.log('\nMCP');
@@ -199,12 +202,12 @@ await test('MCP: the agent opens a card and reads it as of a day through aimeat_
   const other = await makeAgent(BASE, D, ['compliance:read', 'compliance:write'], `kycother${stamp}`);
   const os = await openSession(BASE, other.token, 'e2e-kyc-other');
   const refused = await callTool(os, 'aimeat_kyc_customer', { organism: org, action: 'list' });
-  assert(refused.isError && /KYC_NOT_STAFF/.test(refused.text), `another owner's agent: ${refused.text.slice(0, 200)}`);
+  assert(refused.isError && /NOT_FOUND/.test(refused.text), `another owner's agent: ${refused.text.slice(0, 200)}`);
   // Marking a suspicion over MCP: the agent learns only that it was received; another owner's agent is refused.
   const marked = await callTool(s, 'aimeat_kyc_suspicion_mark', { organism: org, customer_id: opened.data.id, observation: 'Asked to pay the invoice in cash in three parts.' });
   assert(!marked.isError && marked.data?.received === true && !('observation' in (marked.data ?? {})), `mark over MCP: ${marked.text.slice(0, 200)}`);
   const markRefused = await callTool(os, 'aimeat_kyc_suspicion_mark', { organism: org, observation: 'Something odd happened here.' });
-  assert(markRefused.isError && /KYC_NOT_STAFF/.test(markRefused.text), `another owner's agent marks: ${markRefused.text.slice(0, 200)}`);
+  assert(markRefused.isError && /NOT_FOUND/.test(markRefused.text), `another owner's agent marks: ${markRefused.text.slice(0, 200)}`);
   // Read-back (Rule 2b, 2026-12-14): the officer in person reads the mark the agent made, with its observation, and
   // the refused mark is not on the list.
   const officer = await call(K('/suspicions'), A.token);
@@ -225,7 +228,7 @@ await test('A suspicion: the agent marks it and learns only that it was received
   rid = m.body.data.id;
   expectRefusal(await call(K('/suspicions'), B.token), 403, 'KYC_NOT_OFFICER');
   expectRefusal(await call(K(`/suspicions/${rid}`), agentA), 403, 'KYC_OFFICER_IN_PERSON');
-  expectRefusal(await call(K('/suspicions'), D.token), 403, 'KYC_NOT_OFFICER');
+  expectRefusal(await call(K('/suspicions'), D.token), 404, 'ORGANISM_NOT_FOUND');
   const l = await call(K('/suspicions'), A.token);
   assert(l.status === 200 && (l.body.data as Body[]).some(r => r.id === rid && r.status === 'marked'), `officer reads: ${show(l)}`);
 });
@@ -364,7 +367,7 @@ await test('Every door refuses a second principal: an outside owner on the organ
   ];
   for (const [method, path, body] of doors) {
     const r = await call(path, D.token, { method, body });
-    assert(r.status === 403, `${method} ${path} for an outside owner: ${show(r)}`);
+    assert(r.status === 404 && r.body.error?.code === 'ORGANISM_NOT_FOUND', `${method} ${path} for an outside owner: ${show(r)}`);
   }
   // The person's own doors: an agent of D that holds no compliance word.
   const bare = await makeAgent(BASE, D, ['memory:read'], `kycbare${stamp}`);
@@ -514,7 +517,8 @@ await test('Mode none again: the door closes, and the records stay', async () =>
   expectRefusal(await call(K(`/customers/${dark}/link`), A.token, { body: {} }), 403, 'KYC_NOT_ENABLED');
   expectRefusal(await call(K(`/customers/${dark}`), A.token, { method: 'PATCH', body: { purpose: 'Other' } }), 403, 'KYC_NOT_ENABLED');
   const answers = new Set<string>();
-  for (const token of [B.token, C.token, agentA, D.token]) {
+  expectRefusal(await call(K('/customers'), D.token), 404, 'ORGANISM_NOT_FOUND');
+  for (const token of [B.token, C.token, agentA]) {
     for (const r of [await call(K('/customers'), token), await call(K(`/customers/${dark}`), token), await call(K(`/customers/${dark}/end`), token, { body: { note: 'x' } })]) {
       expectRefusal(r, 403, 'KYC_NOT_ENABLED');
       answers.add(r.body.error.message);
@@ -587,8 +591,10 @@ await test('Mode none: the officer in person decides the open suspicions and rec
   const card = (await call(K(`/customers/${dark}`), A.token)).body.data.card as Body;
   assert(card.retainUntil === until && card.holdBasis === 'Request of the Financial Intelligence Unit', `read back: ${JSON.stringify(card).slice(0, 400)}`);
 
-  // Everybody else: one refusal, the one of an organism that has nothing, for a case that exists and one that does not.
-  const plain = await call(K('/settings'), D.token);
+  // Everybody else of the organism: one refusal, the one of an organism that has nothing, for a case that
+  // exists and one that does not. An outsider gets the answer of an organism that does not exist, and C,
+  // who is no member of the second one, gets that there.
+  const plain = await call(K('/settings'), C.token);
   expectRefusal(plain, 403, 'KYC_NOT_ENABLED');
   assert(!/suspic|card/i.test(plain.body.error.message), `it names neither: ${plain.body.error.message}`);
   for (const [who, token] of [['B', B.token], ['C', C.token], ['agentA', agentA], ['D', D.token]] as const) {
@@ -596,6 +602,7 @@ await test('Mode none: the officer in person decides the open suspicions and rec
       for (const [path, body] of [['/suspicions', undefined], [`/suspicions/${one.id}`, undefined], ['/suspicions/r-none', undefined],
         [`/suspicions/${one.id}/submit`, { goaml_ref: 'X' }], [`/suspicions/${one.id}/close`, { decision: 'x' }], [`/customers/${dark}/hold`, { until, basis: 'x' }]] as const) {
         const r = await call(at(path), token, { body });
+        if (who === 'D' || (who === 'C' && at === S)) { expectRefusal(r, 404, 'ORGANISM_NOT_FOUND'); continue; }
         expectRefusal(r, 403, 'KYC_NOT_ENABLED');
         assert(r.body.error.message === plain.body.error.message, `${who} on ${path}: ${r.body.error.message}`);
       }

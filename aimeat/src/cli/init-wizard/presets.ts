@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Use-case preset defaults and CONFIG_DEFAULTS map for the `aimeat init` wizard. Extracted from src/cli/init-wizard.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — CONFIG_DEFAULTS states AIMEAT_HIDE_UNLISTED_AGENTS's code default, false (row 7).
  *   v1.2.1 — 2026-12-21 — CONFIG_DEFAULTS states AIMEAT_MAX_EXTENSIONS_PER_OWNER's new code default, 100.
  *   v1.2.0 — 2026-11-01 — CONFIG_DEFAULTS states AIMEAT_DATA_INTERMEDIATION's code default, report (plan D7.1).
  *   v1.1.0 — 2026-10-18 — NEW_NODE_CONTENT_DEFAULTS, the content starting levels a new node is written with; CONFIG_DEFAULTS states their code defaults (plan doc-mvcn6c7e4e5q, V5).
@@ -99,6 +100,7 @@ export const CONFIG_DEFAULTS: Record<string, string> = {
   AIMEAT_DEFAULT_SHARE_ACCESS: 'open',
   AIMEAT_DEFAULT_DATAPACKAGE_VISIBILITY: 'public',
   AIMEAT_DEFAULT_AGENT_LISTED: 'true',
+  AIMEAT_HIDE_UNLISTED_AGENTS: 'false',
   AIMEAT_EXTENDED_FEATURES: 'true',
   AIMEAT_JWT_TTL: '3600',
   AIMEAT_ACCESS_TTL: '900',

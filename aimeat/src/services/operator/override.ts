@@ -17,19 +17,24 @@
  *   account feed ("the operator can do whatever the operator sees necessary ... logged and the user
  *   notified").
  *
- *   TWO FUNCTIONS. isOperatorCaller() answers the question alone, for a flag a service takes and for
+ *   THREE FUNCTIONS. isOperatorCaller() answers the question alone, for a flag a service takes and for
  *   a check that is not about another person's thing (a node-wide list, a role that may create).
  *   operatorOverride() is the check for another person's thing, and writes the trail when it admits.
- * @structure OperatorAuth · OperatorAct · isOperatorCaller() · rolesWithOperator() · operatorOverride()
+ *   actsForOperatorAccount() asks the account without the word, and gives no right: it decides only who
+ *   may know that a thing exists (services/organism/known-to.ts, services/boards/known-to.ts).
+ * @structure OperatorAuth · OperatorAct · isOperatorCaller() · actsForOperatorAccount() · rolesWithOperator() ·
+ *   operatorOverride()
  * @usage
  *   if (board.ownerGaii !== gaii && !(await operatorOverride(storage, config, req.auth,
  *     { ownerOf: board.ownerGaii, area: 'board', action: 'delete', subject: board.name }))) return refuse();
  * @version-history
+ *   v1.1.0 — 2026-12-25 — actsForOperatorAccount, for who may know of a private thing (consumer accounts
+ *     phase 1, row 7).
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, C2).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { askOperator } from './principal.js';
+import { askOperator, type OperatorCaller } from './principal.js';
 import { recordOperatorAction } from './access-audit.js';
 import { OPERATOR_ADMIN_SCOPE } from '../../utils/scope-coverage.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
@@ -61,6 +66,17 @@ function ghiiOf(name: string, nodeId: string): string {
   return name.includes('@') ? ownerGhiiOf(name) : `${name}@${nodeId}`;
 }
 
+/** The session as askOperator() reads it: a field the session does not have is left out. */
+function callerOf(auth: OperatorAuth): OperatorCaller {
+  return {
+    sub: auth.sub,
+    ...(auth.owner !== undefined ? { owner: auth.owner } : {}),
+    ...(auth.roles ? { roles: auth.roles } : {}),
+    ...(auth.scopes ? { scopes: auth.scopes } : {}),
+    ...(auth.federated !== undefined ? { federated: auth.federated } : {}),
+  };
+}
+
 /**
  * Does this session pass an operator check? The operator in person, or something acting for the
  * operator account that holds `word` (operator:admin by default). Never a visitor from another node,
@@ -70,13 +86,19 @@ export async function isOperatorCaller(
   storage: Storage, auth: OperatorAuth | null | undefined, word: string = OPERATOR_ADMIN_SCOPE,
 ): Promise<boolean> {
   if (!auth?.sub || auth.anonymous) return false;
-  return (await askOperator(storage, {
-    sub: auth.sub,
-    ...(auth.owner !== undefined ? { owner: auth.owner } : {}),
-    ...(auth.roles ? { roles: auth.roles } : {}),
-    ...(auth.scopes ? { scopes: auth.scopes } : {}),
-    ...(auth.federated !== undefined ? { federated: auth.federated } : {}),
-  }, word)).ok;
+  return (await askOperator(storage, callerOf(auth), word)).ok;
+}
+
+/**
+ * Is this session the operator, or something acting for the operator account, whatever it may do? For
+ * the question who may KNOW of a thing, never for a right: an agent of the operator without the word a
+ * tool needs is told which one, and an operator tool with a word of its own (operator:organism-repair,
+ * compliance:read) reaches its own check.
+ */
+export async function actsForOperatorAccount(storage: Storage, auth: OperatorAuth | null | undefined): Promise<boolean> {
+  if (!auth?.sub || auth.anonymous) return false;
+  const answer = await askOperator(storage, callerOf(auth));
+  return answer.ok || answer.why === 'needs-word';
 }
 
 /**
@@ -101,13 +123,7 @@ export async function operatorOverride(
   auth: OperatorAuth | null | undefined, act: OperatorAct,
 ): Promise<boolean> {
   if (!auth?.sub || auth.anonymous) return false;
-  const answer = await askOperator(storage, {
-    sub: auth.sub,
-    ...(auth.owner !== undefined ? { owner: auth.owner } : {}),
-    ...(auth.roles ? { roles: auth.roles } : {}),
-    ...(auth.scopes ? { scopes: auth.scopes } : {}),
-    ...(auth.federated !== undefined ? { federated: auth.federated } : {}),
-  });
+  const answer = await askOperator(storage, callerOf(auth));
   if (!answer.ok) return false;
   await recordOperatorAction(storage, config, {
     operatorGhii: ghiiOf(answer.name, config.nodeId),

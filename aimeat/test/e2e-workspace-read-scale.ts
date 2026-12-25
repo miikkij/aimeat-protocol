@@ -19,7 +19,7 @@
  *     - the rewritten predicate still answers right: a provenance record named on a served app's legal
  *       page resolves anonymously, a private one does not, and an app whose legal entry is a plain
  *       string (a restored backup can hold one) does not fail the statement;
- *     - another owner who is not a member is refused the read (403).
+ *     - another owner who is not a member reads it as a missing one (404).
  *
  *   The seed goes straight into the server's database (createApp, createAiProvenance, setMemory),
  *   because publishing 2000 app versions and minting 800 records through HTTP would take minutes and
@@ -32,6 +32,7 @@
  *   Runs against a live server (E2E_BASE, default http://localhost:40251).
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=workspace-read-scale
  * @version-history
+ *   2026-12-25 — The other owner meets the private organism as a missing one, 404 (consumer accounts phase 1, row 7).
  *   v1.0.1 — 2026-10-16 — The backend skip prints "1 skipped", so the runner shows a skip and not a
  *     green suite with no test (QA audit P1-04).
  *   v1.0.0 — 2026-10-09 — Initial.
@@ -43,7 +44,7 @@ import type { AppRecord } from '../src/storage/types/apps.js';
 import type { AiProvenance } from '../src/models/ai-provenance-schemas.js';
 import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.AIMEAT_NODE_ID ?? process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 /** Production on 2026-10-09: 771 claims in one workspace. */
@@ -164,13 +165,13 @@ await test('A record named on a served app\'s legal page resolves anonymously; a
     assert(priv.status === 404, `private record: expected 404, got ${priv.status}`);
 });
 
-await test('Refused: another owner who is not a member reads nothing of the workspace (403)', async () => {
+await test('Refused: another owner who is not a member reads nothing of the workspace (404)', async () => {
     const other = `scaleo${Date.now() % 1_000_000}`;
     const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: other, display_name: 'Other', password: 'Scale12345' }) });
     assert(reg.status === 201, `ghii ${reg.status}`);
     const tok = await ownerSignIn(BASE, other, 'Scale12345');
     const r = await json(`/v1/organisms/${orgId}/workspace?ws=${WS}`, { headers: { Authorization: `Bearer ${tok.body.data.token}` } });
-    assert(r.status === 403, `a non-member's read: expected 403, got ${r.status}`);
+    expectHiddenFromOther(r, 'a non-member\'s read');
 });
 
 await test('Cleanup: the seeded apps and records are removed', async () => {

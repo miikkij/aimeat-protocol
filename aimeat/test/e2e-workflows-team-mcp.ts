@@ -19,6 +19,7 @@
  *   a step does what its own endpoint does, so publishing it costs the same permission.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=workflows-team-mcp
  * @version-history
+ *   2026-12-25 — The outsider meets the private organism as a missing one, 404 (consumer accounts phase 1, row 7).
  *   2026-12-14 — Initial, moved out of e2e-workflows-team.ts, which crossed the 800-line limit (Rule 2b, stub
  *     scan round 2 B3, B18, B26).
  */
@@ -125,7 +126,7 @@ await test('an admin\'s agent saves a group and a member reads it; a member\'s a
     const ids = (await groupsAs(A)).map(g => g.id);
     assert(!ids.includes('oma') && !ids.includes('huono'), `a refused save stored a group: ${short(ids)}`);
     const outsiderRead = await get(C, `/v1/organisms/${orgId}/groups`);
-    assert(outsiderRead.status === 403, `the outsider read the groups: ${outsiderRead.status}`);
+    assert(outsiderRead.status === 404, `the outsider read the groups: ${outsiderRead.status}`);
 
     const del = await callTool(managerMcp, 'aimeat_organism_group_delete', { organism_id: orgId, group_id: 'hyvaksyjat' });
     assert(!del.isError && del.data.deleted === 'hyvaksyjat', `the agent's delete: ${del.text.slice(0, 200)}`);

@@ -4,6 +4,7 @@
  *   Tests board creation, listing, posting, reactions, replies, subscriptions,
  *   member management, deletion, and the board posts resource.
  * @version-history
+ *   2026-12-25 — Another account's agent is answered 404 for a shared board it is not on (consumer accounts phase 1, row 7).
  *   2026-12-25 — Rule 2b: the deleted board is read as gone.
  *   2026-12-23 — 13 to 15b read the members back on GET /v1/boards: aimeat_board_members is catalogued as
  *     the change it is (security review portion 49).
@@ -443,7 +444,7 @@ await test('4h. Another owner\'s agent cannot set the rules of a board it does n
         // Audit M100: holding social:members does not let a stranger's agent add itself to the reader
         // list of a shared board it does not own.
         const m = await callBoardTool('aimeat_board_members', { board_id: boardId, add: [otherGaii] }, 140);
-        assert(m.isError && m.text.includes('Only the board owner'), `another owner's agent changed the readers: ${m.text}`);
+        assert(m.isError && m.text.includes('Board not found'), `another owner's agent changed the readers: ${m.text}`);
     } finally {
         mcpToken = mine.mcpToken;
         sessionId = mine.sessionId;
@@ -458,7 +459,7 @@ await test('4h. Another owner\'s agent cannot set the rules of a board it does n
     const agTok = await json('/v1/auth/token', { method: 'POST', body: JSON.stringify({ gaii: otherGaii, timestamp: ts3, signature: await signMsg(ag.body.data.private_key, otherGaii + ts3) }) });
     assert(agTok.status === 200, `other agent token: ${agTok.status}`);
     const read = await json(`/v1/boards/${boardId}/posts`, { headers: { Authorization: `Bearer ${agTok.body.data.token}` } });
-    assert(read.status === 403 && read.body?.error?.code === 'CONSENT_REQUIRED', `a stranger's agent reads the shared board: ${read.status} ${JSON.stringify(read.body?.error)}`);
+    assert(read.status === 404 && read.body?.error?.code === 'NOT_FOUND', `a stranger's agent reads the shared board: ${read.status} ${JSON.stringify(read.body?.error)}`);
 
     await json(`/v1/owners/${other}`, { method: 'DELETE', headers: { Authorization: `Bearer ${tok.body.data.token}` } });
 });

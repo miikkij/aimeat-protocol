@@ -7,6 +7,8 @@
  *   export/import, workspace wipe, and archive/unarchive. Extracted from src/routes/organisms.ts to
  *   satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — The three public reads answer a missing organism as one that shares nothing: the two
+ *     messages told a visitor which organism ids are real (consumer accounts phase 1, row 7).
  *   2026-12-22 — GET /agents/activity counts an agent called `constructor` as any other; it answered 500
  *     for the whole organism (security review portion 43).
  *   2026-12-16 — The share password is checked by utils/guess-delay.ts checkGuessedSecret, the one check
@@ -533,12 +535,13 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     const ws = typeof req.query.ws === 'string' ? req.query.ws : '';
     const space = typeof req.query.space === 'string' ? req.query.space : undefined;
     const organism = await storage.getOrganism(id);
-    if (!organism || !ws) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
+    if (!ws) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
+    // A missing organism takes the same reads and gives the same answer as one that shares nothing.
     const share = await readShareMeta(id, ws);
     // What the share opens (404 no-disclosure), then the share gate, then the classification reader:
     // a visitor the gate refuses leaves no classification audit row (TARGET-082 review).
     const found = await collectPublicDocs(id, ws, share, space ? { type: space } : undefined);
-    if (found.count === 0) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No public documents')); return; }
+    if (!organism || found.count === 0) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No public documents')); return; }
     const denied = await shareGateDenied(req, organism, id, ws, share);
     if (denied) { res.status(denied.code === 'SHARE_MEMBERS_ONLY' ? 403 : 401).json(error(config.nodeId, denied.code, denied.message)); return; }
     const docs = await found.release(readerFor({ storage, config }, req.auth));
@@ -568,10 +571,10 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     const type = typeof req.query.type === 'string' ? req.query.type : '';
     const docId = typeof req.query.id === 'string' ? req.query.id : '';
     const organism = await storage.getOrganism(id);
-    if (!organism || !ws || !type || !docId) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
+    if (!ws || !type || !docId) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
     const share = await readShareMeta(id, ws);
     const found = await collectPublicDocs(id, ws, share, { type, id: docId });
-    if (found.count === 0) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Document not found or not public')); return; }
+    if (!organism || found.count === 0) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Document not found or not public')); return; }
     const denied = await shareGateDenied(req, organism, id, ws, share);
     if (denied) { res.status(denied.code === 'SHARE_MEMBERS_ONLY' ? 403 : 401).json(error(config.nodeId, denied.code, denied.message)); return; }
     const [doc] = await found.release(readerFor({ storage, config }, req.auth));
@@ -618,13 +621,13 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     const space = typeof req.query.space === 'string' ? req.query.space : undefined;
     const asIcs = req.query.format === 'ics';
     const organism = await storage.getOrganism(id);
-    if (!organism || !ws) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
+    if (!ws) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Not found')); return; }
     if (asIcs && !space) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'format=ics takes one space: add space=<the records space that holds the events>')); return; }
     const share = await readShareMeta(id, ws);
     // A row space the share names is a calendar too (services/workspace/rows-calendar.ts): the same
     // access mode and feed key, then its rows as events. Only this format reads a row.
     const rowSpace = asIcs && space ? await sharedRowSpace({ storage, config }, id, ws, space, share) : null;
-    if (rowSpace) {
+    if (organism && rowSpace) {
       const refused = icsKeyMatches(share.icsKeyHash, req.query.key) ? null : await shareGateDenied(req, organism, id, ws, share);
       if (refused) { res.status(refused.code === 'SHARE_MEMBERS_ONLY' ? 403 : 401).json(error(config.nodeId, refused.code, refused.message)); return; }
       const feed = await rowSpaceIcs({ storage, config }, id, ws, rowSpace, readerFor({ storage, config }, req.auth), (await findWsEntry(id, ws))?.name);
@@ -640,7 +643,7 @@ export function registerOrganismWorkspaceOpsRoutes(router: Router, config: Aimea
     // space is one the share made public, and the access mode below still applies.
     const emptyFeed = asIcs && !!space && (space in share.spaces ? !!share.spaces[space] : !!share.public)
       && ((await readWsManifestValue(id, ws))?.objectTypes as Array<Record<string, unknown>> | undefined ?? []).some(ot => ot.name === space && ot.mode === 'records');
-    if (found.count === 0 && !emptyFeed) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No public records')); return; }
+    if (!organism || (found.count === 0 && !emptyFeed)) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No public records')); return; }
     const denied = asIcs && icsKeyMatches(share.icsKeyHash, req.query.key) ? null : await shareGateDenied(req, organism, id, ws, share);
     if (denied) { res.status(denied.code === 'SHARE_MEMBERS_ONLY' ? 403 : 401).json(error(config.nodeId, denied.code, denied.message)); return; }
     const records = await found.release(readerFor({ storage, config }, req.auth));

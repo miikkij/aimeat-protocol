@@ -12,6 +12,8 @@
  *   - resolve(): identity resolution via resolveIdentity for owner-scoped writes
  *
  * @version-history
+ *   2026-12-25 — GET /subscribers answers a board the caller has no relation to as a missing one
+ *     (services/boards/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-24 -- GET /v1/boards gives a board's reader list (allowed_gaiis) to its keeper's person and
  *     what acts for them, to those on it and to the operator (security review, item 32.5; Jouni, 2026-12-24).
  *   2026-12-24 -- PATCH visibility runs setBoardVisibilityAs: any agent of the board's owner holding
@@ -125,6 +127,7 @@ import { boardsVisibleTo } from '../services/boards/board-list.js';
 import { setBoardRulesAs } from '../services/boards/board-rules.js';
 import { setBoardMembersAs } from '../services/boards/board-members.js';
 import { boardListReader, keepsBoard, operatorActsOnBoard } from '../services/boards/keeper.js';
+import { knowsBoard } from '../services/boards/known-to.js';
 import { boardSubscriptionsOf, callbackStopped, subscribeToBoard } from '../services/boards/subscriptions.js';
 import {
   createBoard, reactToBoardPost, unreactToBoardPost, deleteBoardById, boardRulesBlock,
@@ -701,7 +704,7 @@ export function boardsRouter(config: AimeatConfig, storage: Storage): Router {
   router.get('/v1/boards/:boardId/subscribers', requireAuth(), requireScope('social:read'), async (req, res) => {
     const boardId = req.params.boardId as string;
     const board = await storage.getBoard(boardId);
-    if (!board) {
+    if (!board || !(await knowsBoard({ storage, config }, board, { gaii: resolve(req), auth: req.auth }))) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Board not found: ${boardId}`));
       return;
     }

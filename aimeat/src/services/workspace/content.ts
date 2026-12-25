@@ -21,6 +21,8 @@
  *   const got = await loadWorkspaceContent({ storage, config }, reader, { sub, ownerName, accessorGaii }, { organismId, ws });
  *   if (!got.ok) return refuse(got.status, got.code, got.message);
  * @version-history
+ *   2026-12-25 — A read in a private organism the caller has no relation to answers as in a missing one
+ *     (organism/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-23 — The descriptor leaves out a readme held from an AI for its content risk marks (security
  *     review portion 41): an overview gave its first line.
  *   2026-12-17 — A read the decision allows is signalled to the usage watch as which place was read
@@ -64,6 +66,7 @@ import type { ContentReader } from '../classification/reader.js';
 import { heldFromReaderMany, recordRiskItem, riskReaderOfContent } from '../content/risk-read.js';
 import { shownMemoryValue } from '../secret/records.js';
 import { readOrganismMetaCopy } from '../organism/record-helpers.js';
+import { knownOrganism } from '../organism/known-to.js';
 import { watchSignal } from '../usage-watch/watch.js';
 
 export interface WorkspaceContentArgs {
@@ -173,6 +176,10 @@ export async function loadWorkspaceContent(
   const manifest = meta ? await whole(await meta.pick(ws!, 'meta.manifest', loaded)) : await readOrganismMetaCopy(storage, organism.id, 'meta.manifest');
   const decision = await decideWorkspaceRead(storage, config, organism, who.sub, who.ownerName, who.accessorGaii, ws, { manRec: manifest });
   if (!decision.member) {
+    // A private organism the caller has no relation to answers as a missing one (organism/known-to.ts).
+    if (!(await knownOrganism(storage, organism.id, { principal: who.sub, owner: who.ownerName }))) {
+      return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
+    }
     // An agent the organism does not admit (agentAccess 'listed', not on its list) is refused here as
     // a non-member, and it hears why: its owner can be an active member, admin included, and "Not an
     // active member" sent that owner looking at the wrong setting (2026-11-11).

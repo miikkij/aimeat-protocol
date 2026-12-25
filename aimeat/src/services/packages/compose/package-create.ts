@@ -24,6 +24,8 @@
  *   const out = await createPackageGroup({ storage, config }, caller, { name, components });
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-25 — A version, a status and a group change of a package the caller has no relation to answer
+ *     as on a missing one (package-read.ts knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-21 — Create and a new version hold the count and size ceilings before the content checks: a
  *     real write over one is refused before any component is linted or probed, and a dry run lists the
  *     ceiling without them (F-08c2ce89b0). updatePackageGroup writes every version of the group, a page
@@ -82,6 +84,7 @@ import { emitChange } from '../../event-bus.js';
 import { saleVisibilityRefusal } from '../sale/package-account-entitlement.js';
 import { parseCatalog, catalogOf, withCatalog } from '../catalogue/package-catalog.js';
 import { validatePackageComponents, packageInvalidRefusal } from './package-validate.js';
+import { knowsPackage } from './package-read.js';
 
 /**
  * The manifest record a write stores: `base` with the catalogue the caller sent (`raw`), or, when
@@ -433,7 +436,7 @@ export async function addPackageVersion(
 
     const latest = await storage.getLatestPublished(groupId);
     const anyVersion = latest ?? (await storage.listVersions(groupId, 1, 0)).versions[0];
-    if (!anyVersion) {
+    if (!anyVersion || !(await knowsPackage(storage, anyVersion, caller))) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Package group not found: ${groupId}` };
     }
     if (anyVersion.author !== caller.owner) {
@@ -519,7 +522,7 @@ export async function setPackageVersionStatus(
         ? await storage.getPackageByGroupAndVersion(groupId, input.version)
         : (await storage.listVersions(groupId, 1, 0)).versions[0] ?? null;
 
-    if (!pkg) {
+    if (!pkg || !(await knowsPackage(storage, pkg, caller))) {
         const which = input.version ? `Version ${input.version} not found for package ${groupId}` : `Package not found: ${groupId}`;
         return { ok: false, status: 404, code: 'NOT_FOUND', message: which };
     }
@@ -561,7 +564,7 @@ export async function updatePackageGroup(
     const { storage } = deps;
     const { groupId } = input;
     const newest = await storage.listVersions(groupId, 1, 0);
-    if (newest.versions.length === 0) {
+    if (newest.versions.length === 0 || !(await knowsPackage(storage, newest.versions[0], caller))) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Package group not found: ${groupId}` };
     }
     if (newest.versions[0].author !== caller.owner) {

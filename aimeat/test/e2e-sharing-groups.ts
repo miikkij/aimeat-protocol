@@ -3,6 +3,7 @@
  * @description E2E for sharing groups: create, list, detail, members and their permissions,
  *   rename, delete, and member-name and input validation.
  * @version-history
+ *   2026-12-25 — Tests 6 and 12: somebody outside the group is answered 404 (consumer accounts phase 1, row 7).
  *   2026-12-25 — Rule 2b: the member list holds the person once after the refused second add.
  *   2026-11-15 — Audit M133: test 10 reads the updated member permissions back through GET /v1/groups/:id.
  */
@@ -12,7 +13,7 @@
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 // ─── State ───
 const ownerName = `sgowner${Date.now()}`;
@@ -104,11 +105,11 @@ await test('5. Get group detail (member)', async () => {
     assert(body.data.group.id === groupId, `id: ${body.data.group.id}`);
 });
 
-await test('6. Get group detail (non-member) -- should be denied', async () => {
-    const { status } = await json(`/v1/groups/${groupId}`, {
+await test('6. Get group detail (non-member) -- answered as a missing group', async () => {
+    const detail = await json(`/v1/groups/${groupId}`, {
         headers: { Authorization: `Bearer ${owner3Token}` },
     });
-    assert(status === 403, `expected 403, got ${status}`);
+    expectHiddenFromOther(detail, 'a non-member reads the group');
 });
 
 // ─── Phase 2: Member management ───
@@ -178,10 +179,10 @@ await test('11. Remove owner3 from group', async () => {
 });
 
 await test('12. Owner3 can no longer see the group', async () => {
-    const { status } = await json(`/v1/groups/${groupId}`, {
+    const detail = await json(`/v1/groups/${groupId}`, {
         headers: { Authorization: `Bearer ${owner3Token}` },
     });
-    assert(status === 403, `expected 403, got ${status}`);
+    expectHiddenFromOther(detail, 'a removed member reads the group');
 });
 
 // ─── Phase 3: Group update and delete ───

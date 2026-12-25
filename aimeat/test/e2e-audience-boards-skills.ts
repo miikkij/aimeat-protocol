@@ -16,6 +16,8 @@
  *   so a member reads and posts and a non-member is refused; a public organism's board is public; a
  *   change of the organism's visibility moves the board, unless its keeper set the level by hand.
  * @version-history
+ *   2026-12-25 — Somebody outside the organism is answered as for a board or a skill that does not exist,
+ *     404 NOT_FOUND (consumer accounts phase 1, row 7).
  *   2026-12-15 — Rule 2b: the board's owner reads each member's post on the organism board.
  *   v1.1.0 — 2026-10-18 — O1-O6: the organism's own board follows the organism's visibility (V3.5).
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V3.5 and V3.9).
@@ -24,7 +26,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
@@ -105,18 +107,19 @@ await test('B2. B (a member) and B\'s agent read the posts, the single post and 
 await test('B3. C (not a member) and C\'s agent are refused on every read and write, with the code', async () => {
     for (const [who, tok] of [['C', C.token], ['C agent', agentC]] as const) {
         const list = await json(`/v1/boards/${boardId}/posts`, { headers: auth(tok) });
-        assert(list.status === 403 && list.body.error?.code === 'ACCESS_DENIED', `${who} posts: ${list.status} ${JSON.stringify(list.body.error)}`);
+        expectHiddenFromOther(list, `${who} posts`);
+        assert(list.body.error?.code === 'NOT_FOUND', `${who} posts: ${list.status} ${JSON.stringify(list.body.error)}`);
         const one = await json(`/v1/boards/${boardId}/posts/${postId}`, { headers: auth(tok) });
-        assert(one.status === 403 && one.body.error?.code === 'ACCESS_DENIED', `${who} single post: ${one.status} ${JSON.stringify(one.body.error)}`);
+        assert(one.status === 404 && one.body.error?.code === 'NOT_FOUND', `${who} single post: ${one.status} ${JSON.stringify(one.body.error)}`);
         const replies = await json(`/v1/boards/${boardId}/posts/${postId}/replies`, { headers: auth(tok) });
-        assert(replies.status === 403 && replies.body.error?.code === 'ACCESS_DENIED', `${who} replies: ${replies.status}`);
+        assert(replies.status === 404 && replies.body.error?.code === 'NOT_FOUND', `${who} replies: ${replies.status}`);
         const post = await json(`/v1/boards/${boardId}/posts`, { method: 'POST', headers: auth(tok), body: JSON.stringify({ title: 'Outsider', body: 'Should not land.' }) });
-        assert(post.status === 403 && post.body.error?.code === 'ACCESS_DENIED', `${who} posting: ${post.status} ${JSON.stringify(post.body.error)}`);
+        assert(post.status === 404 && post.body.error?.code === 'NOT_FOUND', `${who} posting: ${post.status} ${JSON.stringify(post.body.error)}`);
         const react = await json(`/v1/boards/${boardId}/posts/${postId}/react`, { method: 'POST', headers: auth(tok), body: JSON.stringify({ reaction: 'thanks' }) });
         // A board the caller cannot see answers a reaction as a missing post does (services/boards/write.ts).
         assert(react.status === 404 && react.body.error?.code === 'NOT_FOUND', `${who} reacting: ${react.status}`);
         const sub = await json(`/v1/boards/${boardId}/subscribe`, { method: 'POST', headers: auth(tok), body: JSON.stringify({}) });
-        assert(sub.status === 403 && sub.body.error?.code === 'ACCESS_DENIED', `${who} subscribing: ${sub.status} ${JSON.stringify(sub.body.error)}`);
+        assert(sub.status === 404 && sub.body.error?.code === 'NOT_FOUND', `${who} subscribing: ${sub.status} ${JSON.stringify(sub.body.error)}`);
     }
     const after = await json(`/v1/boards/${boardId}/posts`, { headers: auth(A.token) });
     assert(!after.body.data.posts.some((x: any) => x.title === 'Outsider'), 'an outsider post landed');
@@ -161,7 +164,7 @@ await test('B8. PATCH visibility to organism:<id>: A\'s own organism is accepted
     const bad = await json(`/v1/boards/${privateBoardId}/visibility`, { method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ visibility: `organism:${foreignOrgId}` }) });
     assert(bad.status === 400 && bad.body.error?.code === 'NOT_ORGANISM_MEMBER', `foreign PATCH: ${bad.status} ${JSON.stringify(bad.body.error)}`);
     const stillPrivate = await json(`/v1/boards/${privateBoardId}/posts`, { headers: auth(B.token) });
-    assert(stillPrivate.status === 403, `B reads the private board after a refused PATCH: ${stillPrivate.status}`);
+    assert(stillPrivate.status === 404, `B reads the private board after a refused PATCH: ${stillPrivate.status}`);
     const fed = await json(`/v1/boards/${privateBoardId}/visibility`, { method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ visibility: `organism:${orgId}`, federate: true }) });
     assert(fed.status === 400, `an organisation board federated: ${fed.status}`);
     const ok = await json(`/v1/boards/${privateBoardId}/visibility`, { method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ visibility: `organism:${orgId}` }) });
@@ -169,7 +172,7 @@ await test('B8. PATCH visibility to organism:<id>: A\'s own organism is accepted
     const nowB = await json(`/v1/boards/${privateBoardId}/posts`, { headers: auth(B.token) });
     assert(nowB.status === 200, `B reads after the move: ${nowB.status}`);
     const nowC = await json(`/v1/boards/${privateBoardId}/posts`, { headers: auth(C.token) });
-    assert(nowC.status === 403, `C reads after the move: ${nowC.status}`);
+    assert(nowC.status === 404, `C reads after the move: ${nowC.status}`);
 });
 
 // ── Skills (V3.9) ──
@@ -188,12 +191,13 @@ await test('S2. B and B\'s agent read the skill (200, with its body)', async () 
     }
 });
 
-await test('S3. C, C\'s agent and an anonymous caller are refused (403 FORBIDDEN), on the read and the ZIP', async () => {
+await test('S3. C, C\'s agent and an anonymous caller are refused (404 NOT_FOUND, as a missing skill), on the read and the ZIP', async () => {
     for (const [who, headers] of [['C', auth(C.token)], ['C agent', auth(agentC)], ['anon', {}]] as const) {
         const r = await json(`/v1/skills/${skillName}?scope=user&owner=${A.name}`, { headers });
-        assert(r.status === 403 && r.body.error?.code === 'FORBIDDEN', `${who}: ${r.status} ${JSON.stringify(r.body.error)}`);
+        expectHiddenFromOther(r, `${who} reads the skill`);
+        assert(r.body.error?.code === 'NOT_FOUND', `${who}: ${r.status} ${JSON.stringify(r.body.error)}`);
         const z = await fetch(`${BASE}/v1/skills/${skillName}/zip?scope=user&owner=${A.name}`, { headers });
-        assert(z.status === 403, `${who} zip: ${z.status}`);
+        assert(z.status === 404, `${who} zip: ${z.status}`);
     }
 });
 
@@ -227,16 +231,16 @@ await test('S6. PATCH visibility: own organism accepted, a foreign one 400 and t
     const back = await json(`/v1/skills/${plainSkill}`, { method: 'PATCH', headers: auth(A.token), body: JSON.stringify({ visibility: 'owner' }) });
     assert(back.status === 200 && back.body.data.skill.visibility === 'owner', `back to owner: ${JSON.stringify(back.body.data?.skill?.visibility)}`);
     const b2 = await json(`/v1/skills/${plainSkill}?scope=user&owner=${A.name}`, { headers: auth(B.token) });
-    assert(b2.status === 403, `B still reads after the skill went back to owner: ${b2.status}`);
+    assert(b2.status === 404, `B still reads after the skill went back to owner: ${b2.status}`);
 });
 
 await test('S7. A board or a skill at the organisation level follows the live membership: once B leaves, B is refused', async () => {
     const l = await json(`/v1/organisms/${orgId}/leave`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({}) });
     assert(l.status === 200, `leave ${l.status}: ${JSON.stringify(l.body)}`);
     const board = await json(`/v1/boards/${boardId}/posts`, { headers: auth(B.token) });
-    assert(board.status === 403, `B reads the board after leaving: ${board.status}`);
+    assert(board.status === 404, `B reads the board after leaving: ${board.status}`);
     const skill = await json(`/v1/skills/${skillName}?scope=user&owner=${A.name}`, { headers: auth(agentB) });
-    assert(skill.status === 403, `B's agent reads the skill after B left: ${skill.status}`);
+    assert(skill.status === 404, `B's agent reads the skill after B left: ${skill.status}`);
 });
 
 // ── The organism's own board follows the organism's visibility (V3.5) ──
@@ -271,12 +275,12 @@ await test('O1. A private organism\'s board is at organism:<id>: a member and th
     }
 });
 
-await test('O2. On the private organism\'s board, a non-member and the non-member\'s agent are refused 403 on the read and on the POST', async () => {
+await test('O2. On the private organism\'s board, a non-member and the non-member\'s agent are answered 404 on the read and on the POST', async () => {
     for (const [who, tok] of [['C', C.token], ['C agent', agentC]] as const) {
         const list = await json(`/v1/boards/${privOrgBoard}/posts`, { method: 'GET', headers: auth(tok) });
-        assert(list.status === 403, `${who} reads: ${list.status} ${JSON.stringify(list.body.error)}`);
+        assert(list.status === 404, `${who} reads: ${list.status} ${JSON.stringify(list.body.error)}`);
         const p = await json(`/v1/boards/${privOrgBoard}/posts`, { method: 'POST', headers: auth(tok), body: JSON.stringify({ title: 'Outsider', body: 'Should not land.' }) });
-        assert(p.status === 403, `${who} POST: ${p.status} ${JSON.stringify(p.body.error)}`);
+        assert(p.status === 404, `${who} POST: ${p.status} ${JSON.stringify(p.body.error)}`);
     }
     const anon = await json(`/v1/boards/${privOrgBoard}/posts`, { method: 'GET' });
     assert(anon.status === 401, `anonymous reads: ${anon.status}`);
@@ -308,7 +312,7 @@ await test('O5. The organism from private to public moves its board to public, a
     const b = await json(`/v1/boards/${privOrgBoard}/posts`, { method: 'GET', headers: auth(B.token) });
     assert(b.status === 200, `B reads after private: ${b.status}`);
     const c = await json(`/v1/boards/${privOrgBoard}/posts`, { method: 'GET', headers: auth(C.token) });
-    assert(c.status === 403, `C reads after private: ${c.status}`);
+    assert(c.status === 404, `C reads after private: ${c.status}`);
     // listed and private give the board the same level: nothing moves.
     await setOrgVisibility(privOrgId, 'listed');
     assert(await boardLevel(privOrgBoard) === `organism:${privOrgId}`, `after listed: ${await boardLevel(privOrgBoard)}`);

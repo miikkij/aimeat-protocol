@@ -9,7 +9,7 @@
  * @structure
  *   - Setup: boot R (repository) and C1, C2 (default repository R, federation off), an owner each, a second account on R
  *   - Phase 1: before a group: Get apps on C1 shows no private package
- *   - Phase 2: a group with C1 and C2, the package distributed; another account changes nothing (403)
+ *   - Phase 2: a group with C1 and C2, the package distributed; another account changes nothing (404)
  *   - Phase 3: Get apps on C1: the entry, its source, nothing about the group or C2; the operator is told
  *   - Phase 4: C1 installs; R's group page shows what C1 last pulled; a new version arrives
  *   - Phase 5: C1 removed: its install stays and takes no newer version; C2 takes it
@@ -18,6 +18,7 @@
  *     install fetches the core from the repository, installs it once, and the app calls its copy
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-distribution
  * @version-history
+ *   2026-12-25 — Another account's group and private package answer as missing ones (404).
  *   2026-12-16 — The MCP check compares C1's own version name, and R's group page proves it is v2:
  *     C1 names a pulled version by its own minute, so R's name matched only when the minutes agreed.
  *   2026-12-15 — Rule 2b: the group list after the agent's refused create, and the entitlements after
@@ -30,7 +31,7 @@
 import { bootNode, type BootedNode } from './helpers/boot-node.js';
 import { setupOperator, registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { test, assert, finish } from './helpers/harness.js';
+import { test, assert, expectHiddenFromOther, finish } from './helpers/harness.js';
 import { signedPackageHeaders } from '../src/services/packages/peer/package-node-auth.js';
 
 type Node = BootedNode & { token: string; owner: string; key: string };
@@ -121,17 +122,19 @@ await test('R\'s author makes a group, adds C1 and C2 by address and key, and di
     assert(d.status === 200 && d.body.data.members === 2, `distribute: ${d.status} ${JSON.stringify(d.body?.error ?? d.body)}`);
 });
 
-await test('Another account on R cannot read or change the group, nor distribute the package (403)', async () => {
-    const no = (r: { status: number; body: any }, code: string, what: string) =>
-        assert(r.status === 403 && r.body.error?.code === code, `${what}: ${r.status} ${JSON.stringify(r.body?.error)}`);
-    no(await call(R, 'PATCH', `/v1/package-distribution/groups/${dgId}`, bobToken, { name: 'Mine' }), 'NOT_YOUR_GROUP', 'rename');
-    no(await call(R, 'GET', `/v1/package-distribution/groups/${dgId}`, bobToken), 'NOT_YOUR_GROUP', 'read');
-    no(await call(R, 'POST', `/v1/package-distribution/groups/${dgId}/members`, bobToken, { node_id: C1.nodeId }), 'NOT_YOUR_GROUP', 'add');
-    no(await call(R, 'DELETE', `/v1/package-distribution/groups/${dgId}/members/${C2.nodeId}`, bobToken), 'NOT_YOUR_GROUP', 'remove');
-    no(await call(R, 'DELETE', `/v1/package-distribution/groups/${dgId}/packages/${encodeURIComponent(groupOnR)}`, bobToken), 'NOT_YOUR_GROUP', 'stop');
-    no(await call(R, 'DELETE', `/v1/package-distribution/groups/${dgId}`, bobToken), 'NOT_YOUR_GROUP', 'delete');
+await test('Another account on R meets the group and the private package as missing ones (404)', async () => {
+    const no = (r: { status: number; body: any }, code: string, what: string) => {
+        expectHiddenFromOther(r, `${what}: ${JSON.stringify(r.body?.error)}`);
+        assert(r.body.error?.code === code, `${what}: ${r.status} ${JSON.stringify(r.body?.error)}`);
+    };
+    no(await call(R, 'PATCH', `/v1/package-distribution/groups/${dgId}`, bobToken, { name: 'Mine' }), 'NOT_FOUND', 'rename');
+    no(await call(R, 'GET', `/v1/package-distribution/groups/${dgId}`, bobToken), 'NOT_FOUND', 'read');
+    no(await call(R, 'POST', `/v1/package-distribution/groups/${dgId}/members`, bobToken, { node_id: C1.nodeId }), 'NOT_FOUND', 'add');
+    no(await call(R, 'DELETE', `/v1/package-distribution/groups/${dgId}/members/${C2.nodeId}`, bobToken), 'NOT_FOUND', 'remove');
+    no(await call(R, 'DELETE', `/v1/package-distribution/groups/${dgId}/packages/${encodeURIComponent(groupOnR)}`, bobToken), 'NOT_FOUND', 'stop');
+    no(await call(R, 'DELETE', `/v1/package-distribution/groups/${dgId}`, bobToken), 'NOT_FOUND', 'delete');
     const bobs = await call(R, 'POST', '/v1/package-distribution/groups', bobToken, { name: 'Bob' });
-    no(await call(R, 'PUT', `/v1/package-distribution/groups/${bobs.body.data.group.id}/packages/${encodeURIComponent(groupOnR)}`, bobToken, {}), 'FORBIDDEN', 'distribute another\'s package');
+    no(await call(R, 'PUT', `/v1/package-distribution/groups/${bobs.body.data.group.id}/packages/${encodeURIComponent(groupOnR)}`, bobToken, {}), 'NOT_FOUND', 'distribute another\'s package');
     const list = await call(R, 'GET', '/v1/package-distribution/groups', bobToken);
     assert((list.body.data.groups as any[]).every(x => x.id !== dgId), 'bob does not see the group');
     const still = await call(R, 'GET', `/v1/package-distribution/groups/${dgId}`, R.token);
@@ -148,7 +151,7 @@ await test('An agent of the owner without packages:write reads and makes no grou
     assert(!(list.body.data.groups as any[]).some(x => x.name === 'Agent group'), 'the refused group is not stored');
 });
 
-await test('MCP: aimeat_package_distribution lists the owner\'s group; another account\'s agent is refused NOT_YOUR_GROUP', async () => {
+await test('MCP: aimeat_package_distribution lists the owner\'s group; another account\'s agent meets it as a missing one', async () => {
     const mine = await openSession(R.baseUrl, (await makeAgent(R.baseUrl, { name: R.owner, token: R.token }, ['packages:write'], `dagent${ts % 100000}`)).token);
     const list = await callTool(mine, 'aimeat_package_distribution', { action: 'list' });
     assert(!list.isError && (list.data.groups as any[]).some(x => x.id === dgId && x.members === 2), `list: ${list.text.slice(0, 300)}`);
@@ -156,7 +159,7 @@ await test('MCP: aimeat_package_distribution lists the owner\'s group; another a
     assert(!one.isError && one.data.packages[0]?.package_group_id === groupOnR, `get: ${one.text.slice(0, 300)}`);
     const theirs = await openSession(R.baseUrl, (await makeAgent(R.baseUrl, { name: bobName, token: bobToken }, ['packages:write'], `dbobagent${ts % 100000}`)).token);
     const refused = await callTool(theirs, 'aimeat_package_distribution', { action: 'rename', group: dgId, name: 'Mine' });
-    assert(refused.isError && refused.text.startsWith('NOT_YOUR_GROUP'), `refused: ${refused.text.slice(0, 200)}`);
+    assert(refused.isError && refused.text.startsWith('NOT_FOUND'), `refused: ${refused.text.slice(0, 200)}`);
 });
 
 console.log('\nPhase 3 — Get apps on the receiving AIMEAT');

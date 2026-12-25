@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-25 -- Add e2e-stranger-answers.ts: a closed thing and a made-up one give a stranger the same answer.
  *   2026-12-25 -- Add e2e-schema-lock-own-account.ts: a structure lock holds the account that set it and no other.
  *   2026-12-25 -- Add e2e-ext-caller-scopes-keep.ts: the callers of an extension from before the update keep its use.
  *   2026-12-25 -- Add e2e-ext-caller-scopes.ts: an extension reads files and publishes packages with its caller's permissions.
@@ -2867,6 +2868,8 @@ const ALL_SUITES = [
     'test/e2e-schema-lock-holders.ts',
     // An ordinary account's lock holds that account's own records and no other account's (Core 6.6).
     'test/e2e-schema-lock-own-account.ts',
+    // A closed thing and a made-up one give a stranger the same answer, over REST and MCP.
+    'test/e2e-stranger-answers.ts',
     'test/e2e-projects.ts',
     'test/e2e-portal.ts',
     'test/e2e-header-nav.ts',

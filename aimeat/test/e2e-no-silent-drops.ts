@@ -13,6 +13,7 @@
  *   Seen red first: before the change neither answer had `ignored_fields` and the batch refusal had
  *   no word about the lock.
  * @version-history
+ *   2026-12-25 — The second owner meets the private organism as a missing one, 404 (consumer accounts phase 1, row 7).
  *   2026-12-15 — Rule 2b: the stored tasks and the workspace records (published and refused) are read back.
  *   2026-12-13 — Three extra fields in one record are one refusal naming all three, with the workspace's
  *     own remedy (aimeat_workspace_update `schemas`) and no lock mode.
@@ -22,7 +23,7 @@
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=no-silent-drops
 
-import { BASE, test, assert, json, expectRefusal, finish } from './helpers/harness.js';
+import { BASE, test, assert, json, expectHiddenFromOther, finish } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 
@@ -139,7 +140,7 @@ await test('A second owner, not a member, cannot publish into the organism\'s re
         method: 'POST', headers: auth(otherTok),
         body: JSON.stringify({ ws, namespace: 'deals', records: [{ id: 'd3', value: { id: 'd3', title: 'Not mine to add' } }] }),
     });
-    expectRefusal(r, 403);
+    expectHiddenFromOther(r, 'a non-member publishes a record');
     assert(!(await storedRecords()).includes('"d3"'), 'the refused d3 is not stored');
 });
 

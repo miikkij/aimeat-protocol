@@ -23,6 +23,8 @@
  *   membership and stay.
  * @structure SECRETS_SHARE_SCOPE · ShareRole · shareRolesOf · scopeRefusal · organismRefusal · admittedMemberships
  * @version-history
+ *   2026-12-25 — organismRefusal names an organism only to an account that has a relation to it
+ *     (organism/known-to.ts; consumer accounts phase 1, row 7).
  *   v1.1.0 — 2026-12-15 — An agent the organism does not admit has no organism role: organismRefusal()
  *     for a share made in the vault, shareRolesOf and admittedMemberships for reading, managing and
  *     picking up (security review M15, F-eb86ccc3b2).
@@ -34,6 +36,7 @@ import type { CallerContext } from '../caller-context.js';
 import { principalKindOf } from '../caller-facts.js';
 import { SECRETS_SHARE_SCOPE } from '../../utils/scope-coverage.js';
 import { agentBarredMessage, barredAgentFor } from '../organism/agent-access.js';
+import { barredKnownAgent } from '../organism/known-to.js';
 import { refuse, type ShareRefusal } from './rules.js';
 
 export { SECRETS_SHARE_SCOPE };
@@ -82,7 +85,8 @@ export async function shareRolesOf(
 
 /** Refuse a share in the vault of an organism that does not admit this agent, as /v1/organisms/:id does. */
 export async function organismRefusal(storage: Storage, caller: CallerContext, organismId: string): Promise<ShareRefusal | null> {
-  const barred = await barredAgentFor(storage, organismId, caller.principal);
+  // An account with no relation to the organism passes here and meets the membership check behind it.
+  const barred = await barredKnownAgent(storage, organismId, { principal: caller.principal, owner: caller.owner });
   return barred ? refuse(403, 'AGENT_NOT_ADMITTED', agentBarredMessage(barred, caller.principal)) : null;
 }
 

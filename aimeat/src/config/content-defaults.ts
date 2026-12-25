@@ -25,6 +25,7 @@
  *   import { contentDefaults } from './content-defaults.js';
  *   const config = { ...contentDefaults(), ... };
  * @version-history
+ *   2026-12-25 — hideUnlistedAgents (visibility.hide_unlisted_agents), default off (consumer accounts phase 1, row 7).
  *   v1.2.0 — 2026-11-07 — csmDefaultVisibility (csm.default_visibility): who may read a CSM registered
  *     without a visibility. Code default public, what GET /v1/csm answered for every CSM before.
  *   v1.1.0 — 2026-10-18 — defaultAppUploadVisibility answers only `visibility: 'default'`; an upload with no visibility keeps the file default for every caller.
@@ -77,6 +78,11 @@ export interface ContentDefaultsConfig {
   /** A new agent appears in the public agent directory (no `unlisted` tag). Code default true. */
   defaultAgentListed: boolean;
   /**
+   * An agent tagged `unlisted` answers a caller who has no relation to it as an agent that does not
+   * exist (services/agent/known-to.ts). Code default false: its address answers whoever has it.
+   */
+  hideUnlistedAgents: boolean;
+  /**
    * A CSM registered with POST /v1/csm without a visibility. Code default public: a writer reads the
    * shape it must send without signing in, which is what every CSM answered before 2026-11-07.
    */
@@ -98,6 +104,7 @@ export function contentDefaults(env: NodeJS.ProcessEnv = process.env): ContentDe
     defaultShareAccess: pick(v.share, env.AIMEAT_DEFAULT_SHARE_ACCESS, 'open'),
     defaultDatapackageVisibility: pick(v.datapackage, env.AIMEAT_DEFAULT_DATAPACKAGE_VISIBILITY, 'public'),
     defaultAgentListed: env.AIMEAT_DEFAULT_AGENT_LISTED !== 'false',
+    hideUnlistedAgents: env.AIMEAT_HIDE_UNLISTED_AGENTS === 'true',
     csmDefaultVisibility: pick(v.csm, env.AIMEAT_CSM_DEFAULT_VISIBILITY, 'public'),
   };
 }

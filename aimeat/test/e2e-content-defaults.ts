@@ -14,6 +14,7 @@
  *   publish gate like an explicit public (a board by an agent without publish:public answers 202 and
  *   is stored private); every setting is put back at the end.
  * @version-history
+ *   2026-12-25 — The code default of visibility.hide_unlisted_agents is off (consumer accounts phase 1, row 7).
  *   v1.1.0 — 2026-10-18 — An app's direct post with no visibility lands private; the SDK's 'default' gets the app-upload level.
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V5).
  */
@@ -60,6 +61,7 @@ const CODE_DEFAULTS: Record<string, string | boolean> = {
     'visibility.share_access_default': 'open',
     'visibility.datapackage_default': 'public',
     'visibility.agent_listed_default': true,
+    'visibility.hide_unlisted_agents': false,
     'visibility.publish_gate': 'off',
 };
 async function setConfig(path: string, value: string | boolean): Promise<void> {

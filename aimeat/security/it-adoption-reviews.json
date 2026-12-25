@@ -628,7 +628,7 @@
       "aimeat/src/routes/agents/mandates.ts": "60eb95175974ea51",
       "aimeat/src/services/ai-tools-inventory/approved-clients.ts": "eadd0447ff1cf727",
       "aimeat/src/services/app-space/overview.ts": "02a9ee9b419cbbcb",
-      "aimeat/src/services/app/organism-binding/service.ts": "cb5e96bb0007c4f9",
+      "aimeat/src/services/app/organism-binding/service.ts": "c120ed949bdfb1be",
       "aimeat/src/utils/app-csp.ts": "5c4900c0b964a605"
     },
     "14-compliance-mapping.md": {

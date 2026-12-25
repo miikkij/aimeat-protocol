@@ -16,6 +16,8 @@
  * @structure setBoardMembersAs(deps, caller, boardId, change) → { ok, board } | refusal
  * @usage const out = await setBoardMembersAs({ storage, config }, callerOf(req, config.nodeId, storage), boardId, { add, remove });
  * @version-history
+ *   2026-12-25 — A board the caller has no relation to answers as a missing one (known-to.ts; consumer
+ *     accounts phase 1, row 7).
  *   v1.1.1 — 2026-12-23 — An agent's change writes the owner's feed line (security review portion 38,
  *     F-910faa33af).
  *   v1.1.0 — 2026-11-14 — Takes the CallerContext and asks its `kind`, `inPerson`, `has()` and
@@ -28,6 +30,7 @@ import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { operatorOverride } from '../operator/override.js';
 import { noteStandingUse } from '../ai-standing/use.js';
+import { knowsBoard } from './known-to.js';
 import { setBoardMembers, type BoardMembersResult, type BoardWriteDeps } from './write.js';
 
 /** Change the reader list when this caller may, or say why not. */
@@ -39,7 +42,7 @@ export async function setBoardMembersAs(
 ): Promise<BoardMembersResult> {
     const { storage, config } = deps;
     const board = await storage.getBoard(boardId);
-    if (!board) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${boardId}` };
+    if (!board || !(await knowsBoard(deps, board, { gaii: caller?.principal, auth: caller?.auth }))) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${boardId}` };
     // The board's owner comes from localAccountName, which keeps an owner of another node whole, so a
     // visitor's board is never the namesake's.
     const boardOwner = localAccountName(board.ownerGaii);

@@ -33,6 +33,8 @@
  * @usage
  *   const pkg = await entitledVersion(storage, groupId, nodeId, versionParam, nodeKey);
  * @version-history
+ *   2026-12-25 — A package the caller has no relation to answers as a missing one (package-read.ts
+ *     knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-17 — A grant to a node that holds no grant and is no peer takes the node's own id rule
  *     (utils/gaii.ts validateNodeId) (coherence C4); a claim's redeem keeps the key of a grant the node
  *     holds already (`claim`, F-b635c6bf69) (secaudit portion 28).
@@ -97,6 +99,7 @@ import { bundleOfPackage } from '../../install/set-spec.js';
 import { linkPackagePeer, adoptPendingPeer } from '../peer/package-peer-register.js';
 import { nodeRequestSignedBy } from '../../signed-node-request.js';
 import { withdrawnVersions } from '../compose/package-withdrawals.js';
+import { knowsPackage } from '../compose/package-read.js';
 import { NS_PACKAGE_ENTITLEMENTS, readGrants, writeGrant, listAllGrants } from './package-grant-shards.js';
 import { grantKeyFor, grantKeyView, grantKeyMismatchMessage, type GrantKeyView } from './package-grant-keys.js';
 import { applyGrant } from '../distribution/distribution-grants.js';
@@ -172,7 +175,7 @@ export type EntitlementResult =
 /** Only the package's author or an operator decides who a package is served to. */
 async function mayManage(storage: Storage, groupId: string, caller: { owner: string; isOperator: boolean }): Promise<EntitlementResult | null> {
     const latest = (await storage.listVersions(groupId, 1, 0)).versions[0];
-    if (!latest) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Package not found: ${groupId}` };
+    if (!latest || !(await knowsPackage(storage, latest, caller))) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Package not found: ${groupId}` };
     if (latest.author !== caller.owner && !caller.isOperator) {
         return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the package\'s author or an operator decides which nodes it is served to.' };
     }

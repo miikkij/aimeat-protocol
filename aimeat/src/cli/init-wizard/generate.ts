@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description .env / .json / .ini config-file generators for the `aimeat init` wizard. Extracted from src/cli/init-wizard.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — The Modes section names AIMEAT_HIDE_UNLISTED_AGENTS (consumer accounts phase 1, row 7).
  *   v1.6.0 — 2026-11-01 — The Modes section names AIMEAT_DATA_INTERMEDIATION (plan doc-mvwxcas3dom3, D7.1).
  *   v1.5.0 — 2026-10-18 — The Modes section names the content starting levels, AIMEAT_DEFAULT_* (plan doc-mvcn6c7e4e5q, V5).
  *   v1.4.0 — 2026-10-16 — Every answer reaches the .env: operator identity, AI transparency, consent, the commerce fee mode and the global rate limit have sections, and a key no section names goes under "Other settings". The JSON writer nests schema dot-paths (it wrote camelCase names the loader skips) and the INI writer keeps dot-less paths at the top level; a setting with no schema row goes under its variable name (QA audit D8-03).
@@ -103,6 +104,7 @@ export function generateEnvContent(settings: Record<string, string>): string {
         { key: 'AIMEAT_DEFAULT_SHARE_ACCESS', comment: 'A workspace first shared with no access: open | account | organism' },
         { key: 'AIMEAT_DEFAULT_DATAPACKAGE_VISIBILITY', comment: 'A data package published with no level: public | members | private' },
         { key: 'AIMEAT_DEFAULT_AGENT_LISTED', comment: 'A new agent is in the public list of agents: true | false' },
+        { key: 'AIMEAT_HIDE_UNLISTED_AGENTS', comment: 'An unlisted agent answers a stranger as a missing one: true | false' },
       ],
     },
     {

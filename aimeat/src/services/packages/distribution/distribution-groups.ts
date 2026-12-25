@@ -11,7 +11,7 @@
  *   WHO. A group's owner is the account that made it; an operator changes any group. A package goes to
  *   a group only when the caller may decide who it is served to: its author, or an operator (the rule
  *   grants have, package-entitlements.ts mayManage). A package's author may stop it for any group.
- *   Anyone else is refused NOT_YOUR_GROUP before anything is read further or written.
+ *   Anyone else gets the answer of a group that does not exist, before anything is written.
  *
  *   NOTHING IS READ FROM A MEMBER. Adding an AIMEAT reads its public node card once, through the peer
  *   registration every package path uses (package-peer-register.ts linkPackagePeer), when an address
@@ -26,6 +26,8 @@
  *   singleNodeGroup()
  * @usage const out = await addMember(deps, { owner: 'alice', isOperator: false }, groupId, { node_id: 'aimeat-bob-001' });
  * @version-history
+ *   2026-12-25 — A package the caller has no relation to answers as a missing one (package-read.ts
+ *     knowsPackage), and so does another account's AIMEAT group (consumer accounts phase 1, row 7).
  *   2026-12-17 — createGroup and addMember count again after the write and take a row past the limit
  *     back, so parallel requests cannot pass MAX_GROUPS or MAX_MEMBERS (security review portion 28, F-2fa199a40a).
  *   2026-12-17 — addMember takes a node that is not a peer yet only under the node's own id rule
@@ -41,6 +43,7 @@ import type { PackageEntitlement } from '../sale/package-entitlements.js';
 import { readGrants } from '../sale/package-grant-shards.js';
 import { linkPackagePeer } from '../peer/package-peer-register.js';
 import { applyGrant, pairsOfGroup } from './distribution-grants.js';
+import { knowsPackage } from '../compose/package-read.js';
 
 export interface DistributionCaller { owner: string; isOperator: boolean }
 
@@ -80,15 +83,16 @@ function owns(caller: DistributionCaller, g: DistributionGroupRow): boolean {
 
 async function ownedGroup(storage: Storage, caller: DistributionCaller, id: string): Promise<DistributionGroupRow | Refusal> {
   const g = typeof id === 'string' && id ? await storage.getDistributionGroup(id) : null;
-  if (!g) return refuse(404, 'NOT_FOUND', `No AIMEAT group ${id}.`);
-  if (!owns(caller, g)) return refuse(403, 'NOT_YOUR_GROUP', 'Only the group\'s owner or an operator changes this AIMEAT group.');
+  // Another account's group is a missing one: the group is shown to its owner and an operator only.
+  if (!g || !owns(caller, g)) return refuse(404, 'NOT_FOUND', `No AIMEAT group ${id}.`);
   return g;
 }
 
 /** The package's author column, or null when the package does not exist. */
-async function authorOf(storage: Storage, packageGroupId: string): Promise<{ author: string; visibility: string } | null> {
+async function authorOf(storage: Storage, packageGroupId: string, caller: DistributionCaller): Promise<{ author: string; visibility: string } | null> {
   const latest = (await storage.listVersions(packageGroupId, 1, 0)).versions[0];
-  return latest ? { author: latest.author, visibility: latest.visibility } : null;
+  // A package the caller has no relation to is null too, so it answers as a missing one.
+  return latest && await knowsPackage(storage, latest, caller) ? { author: latest.author, visibility: latest.visibility } : null;
 }
 
 const isRefusal = (v: unknown): v is Refusal => !!v && typeof v === 'object' && (v as Refusal).ok === false;
@@ -109,7 +113,7 @@ async function summary(storage: Storage, g: DistributionGroupRow) {
 export async function listGroups(storage: Storage, caller: DistributionCaller, opts: { all?: boolean; package?: string } = {}): Promise<Result<{ groups: Array<Awaited<ReturnType<typeof summary>>> }>> {
   let groups: DistributionGroupRow[];
   if (opts.package) {
-    const pkg = await authorOf(storage, opts.package);
+    const pkg = await authorOf(storage, opts.package, caller);
     if (!pkg) return refuse(404, 'NOT_FOUND', `Package not found: ${opts.package}`);
     if (pkg.author !== caller.owner && !caller.isOperator) return refuse(403, 'FORBIDDEN', 'Only the package\'s author or an operator sees which groups it is distributed to.');
     const dists = await storage.listDistributionPackagesOfPackage(opts.package, { limit: 5000 });
@@ -310,7 +314,7 @@ export async function distributePackage(
   if (isRefusal(end)) return end;
   const g = await ownedGroup(storage, caller, id);
   if (isRefusal(g)) return g;
-  const pkg = await authorOf(storage, packageGroupId);
+  const pkg = await authorOf(storage, packageGroupId, caller);
   if (!pkg) return refuse(404, 'NOT_FOUND', `Package not found: ${packageGroupId}`);
   if (pkg.author !== caller.owner && !caller.isOperator) {
     return refuse(403, 'FORBIDDEN', 'Only the package\'s author or an operator distributes it.');
@@ -334,12 +338,11 @@ export async function distributePackage(
 /** Stop a package for a group: the group's owner, an operator, or the package's author. */
 export async function stopPackage(storage: Storage, caller: DistributionCaller, id: string, packageGroupId: string): Promise<Result<{ stopped: true }>> {
   const g = typeof id === 'string' && id ? await storage.getDistributionGroup(id) : null;
-  if (!g) return refuse(404, 'NOT_FOUND', `No AIMEAT group ${id}.`);
-  const pkg = await authorOf(storage, packageGroupId);
-  if (!owns(caller, g) && pkg?.author !== caller.owner) {
-    return refuse(403, 'NOT_YOUR_GROUP', 'Only the group\'s owner, an operator or the package\'s author stops a package for this AIMEAT group.');
-  }
-  const dist = (await storage.listDistributionPackages([g.id])).find(d => d.packageGroupId === packageGroupId);
+  const pkg = await authorOf(storage, packageGroupId, caller);
+  const dist = g ? (await storage.listDistributionPackages([g.id])).find(d => d.packageGroupId === packageGroupId) : undefined;
+  // The author of a package the group receives may stop it; anyone else but the owner and an operator
+  // meets the group as a missing one.
+  if (!g || (!owns(caller, g) && !(dist && pkg?.author === caller.owner))) return refuse(404, 'NOT_FOUND', `No AIMEAT group ${id}.`);
   if (!dist) return refuse(404, 'NOT_FOUND', `${packageGroupId} is not distributed to this AIMEAT group.`);
   const members = await storage.listDistributionMembers(g.id);
   for (const m of members) await applyGrant(storage, packageGroupId, m.nodeId, { mode: 'end', actor: caller.owner, exclude: [{ groupId: g.id, packageGroupId }] });

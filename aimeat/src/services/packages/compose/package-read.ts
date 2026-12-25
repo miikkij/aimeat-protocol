@@ -19,6 +19,8 @@
  *   import { getPackageFor } from './package-read.js';
  *   const pkg = await getPackageFor(storage, groupId, req.auth?.owner);
  * @version-history
+ *   2026-12-25 — knowsPackage: the author-only acts answer a package the caller has no relation to as a
+ *     missing one, and the version list of one counts 0 (consumer accounts phase 1, row 7).
  *   v1.3.2 — 2026-12-05 — listPackagesFor lists one row per package, at the version an install takes
  *     (latestPerGroup); every version was a row, and the limit counted versions.
  *   v1.3.1 — 2026-10-31 — The operator reads a sold package only on a path that passes `trail`, and
@@ -36,7 +38,7 @@
  */
 import type { Storage, PackageRecord, PackageFilter, PackageInstanceRecord } from '../../../storage/interface.js';
 import { parseAudience, audienceAllows, isNodeAccount, type AudienceAuth } from '../../audience.js';
-import { readAccountSale, activePurchase } from '../sale/package-account-entitlement.js';
+import { readAccountSale, activePurchase, currentPrice } from '../sale/package-account-entitlement.js';
 import { operatorOverride, type OperatorAuth } from '../../operator/override.js';
 import type { AimeatConfig } from '../../../config.js';
 
@@ -97,6 +99,26 @@ async function soldTo(
     return operatorOverride(storage, trail, caller as OperatorAuth, {
         ownerOf: pkg.author, area: 'package', action: 'read', subject: `${pkg.name} ${pkg.version}`,
     });
+}
+
+/**
+ * May this account know that the package exists? Whoever may read it, whoever may see it offered for
+ * sale, the operator, and an account that installed a copy while it could. The author-only acts ask
+ * this before they refuse: a group id is `<name>::<author>`, so anyone can guess one, and a refusal
+ * that names the author's right told a stranger that the guess was right. To them the package answers
+ * as a missing one (Jouni, 2026-12-25). It is no right to read or change anything.
+ */
+export async function knowsPackage(
+    storage: Storage, pkg: PackageRecord, caller: { owner: string; isOperator?: boolean },
+): Promise<boolean> {
+    if (caller.isOperator || await packageVisibleTo(storage, pkg, caller.owner)) return true;
+    const sale = await readAccountSale(storage, pkg.packageGroupId);
+    if (sale && sale.state !== 'ended' && currentPrice(sale)) return true;
+    // A group may hold public and private versions: the one an install takes decides for the group.
+    const latest = await storage.getLatestPublished(pkg.packageGroupId);
+    if (latest && latest.id !== pkg.id && await packageVisibleTo(storage, latest, caller.owner)) return true;
+    const mine = await storage.listInstances({ owner: caller.owner, packageGroupId: pkg.packageGroupId, limit: 1, offset: 0 });
+    return mine.total > 0;
 }
 
 export interface PackageListQuery {
@@ -176,7 +198,7 @@ export async function getPackageVersionFor(
  * `total` stays the storage layer's count of the whole group, which is what the route has always
  * returned; the array is what survived the filter. They differ for a stranger reading a group that
  * holds both public and private versions, and that is the honest pair: the page is what you may
- * read, the total is how the pager was built.
+ * read, the total is how the pager was built. A group with no version the caller may see answers 0.
  */
 export async function listPackageVersionsFor(
     storage: Storage, groupId: string, caller: PackageReadCaller,
@@ -187,7 +209,11 @@ export async function listPackageVersionsFor(
     const result = await storage.listVersions(groupId, limit, offset);
     const versions: PackageRecord[] = [];
     for (const v of result.versions) if (await packageVisibleTo(storage, v, caller)) versions.push(v);
-    return { versions, total: result.total };
+    // A group none of whose versions the caller may see counts none, as a missing group does. The
+    // sample is a version off this page when the page itself is empty (an offset past the end).
+    const sample = versions[0] ?? await storage.getLatestPublished(groupId) ?? (await storage.listVersions(groupId, 1, 0)).versions[0];
+    const seen = versions.length > 0 || (!!sample && await packageVisibleTo(storage, sample, caller));
+    return { versions, total: seen ? result.total : 0 };
 }
 
 /**

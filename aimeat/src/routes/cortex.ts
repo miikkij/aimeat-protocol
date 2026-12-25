@@ -11,6 +11,8 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-25 — GET /:name/libs/:libFile answers every failed read with one sentence, so the address does
+ *     not say that a private cortex exists (consumer accounts phase 1, row 7).
  *   2026-12-25 — Activate, deactivate, uninstall, visibility and export answer another account's private
  *     cortex as a missing name, 404 NOT_FOUND; one the caller may read stays 403
  *     (services/cortex/lifecycle.ts notYoursRefusal).
@@ -536,10 +538,10 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
 
     const found = await resolveCortexLib(storage, raw, libFile);
     if (!found.ok) {
-      const msg = found.reason === 'version' ? `Version "${raw}" of cortex "${found.name}" is not kept on this node`
-        : found.reason === 'file' ? `Lib file "${libFile}" not found for extension "${raw}"`
-        : `Extension "${found.name}" not found or not active`;
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', msg));
+      // One sentence for every reason: the address takes no sign-in, so a reason of its own would tell
+      // anyone that another account's private cortex exists.
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND',
+        `No file "${libFile}" at cortex "${raw}": the cortex is not found or not active, or this version of it is not kept, or it has no such file.`));
       return;
     }
     // An app that loaded this name from an earlier holder loads the new holder's library only after its

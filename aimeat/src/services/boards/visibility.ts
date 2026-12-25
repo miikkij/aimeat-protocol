@@ -17,6 +17,8 @@
  *   const out = await setBoardVisibility({ storage, config }, { gaii, roles }, board, { visibility, federate, publishGate });
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-25 — A board the caller has no relation to answers as a missing one (known-to.ts; consumer
+ *     accounts phase 1, row 7).
  *   v1.2.0 — 2026-12-24 — setBoardVisibilityAs: the route's board read and keeper check, moved here for the
  *     MCP tool; any agent of the board's owner holding social:write passes it (security review, item
  *     32.6; Jouni, 2026-12-24).
@@ -32,6 +34,7 @@
 import type { BoardRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { managesBoard } from './keeper.js';
+import { knowsBoard } from './known-to.js';
 import { boardOrganismAudience } from './read-access.js';
 import {
     boardVisibilityRefusal, publicBoardCeiling, fileBoardAsk,
@@ -55,7 +58,7 @@ export async function setBoardVisibilityAs(
     input: { visibility?: unknown; federate?: unknown; publishGate: PublishGateInput },
 ): Promise<BoardVisibilityResult> {
     const board = await deps.storage.getBoard(boardId);
-    if (!board) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${boardId}` };
+    if (!board || !(await knowsBoard(deps, board, caller))) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${boardId}` };
     if (!managesBoard(board, caller)) return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the board owner can change visibility' };
     return setBoardVisibility(deps, caller, board, input);
 }

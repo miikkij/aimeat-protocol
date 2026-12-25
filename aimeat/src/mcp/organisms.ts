@@ -15,6 +15,8 @@
  *   2026-12-25 — aimeat_organism_members gives each agent `mcp_connected`, and its mcp_last_seen only as
  *     its owner shows their presence to the caller (services/presence.ts hiddenAgents).
  *   2026-12-25 — aimeat_organism_list states who runs each organism (others-text-writers.ts).
+ *   2026-12-25 — The organism resource answers a private organism the caller has no relation to as a
+ *     missing one (services/organism/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-23 — aimeat_organism_search answers the content_risk_warning of its hits, as GET
  *     /v1/organisms/:id/search does (security review portion 41, C2).
  *   2026-12-15 — The organism resource, aimeat_organism_get and aimeat_organism_members take the rows a
@@ -155,6 +157,7 @@ import { commentWorkspace, deleteCommentIn } from '../services/organism-read/com
 import { organismMemberGate, organismForActiveMember, organismShownTo, organismRosterFor, organismToJoin } from '../services/organism-read/member.js';
 import { organismForManager } from '../services/organism-read/manager.js';
 import { listedOrganisms } from '../services/organism-read/list.js';
+import { knownOrganism, ORGANISM_NOT_FOUND } from '../services/organism/known-to.js';
 import { leaveOrganismAs } from '../services/organism-read/leave.js';
 import { toolError } from './tool-error.js';
 import { withWriters } from './others-text-writers.js';
@@ -234,7 +237,10 @@ export function registerOrganismsTools(
             // The organism, the visibility rule and its active members: services/organism-read/member.ts,
             // which GET /v1/organisms/:id asks too.
             const shown = await organismShownTo(storage, id, { owner: getOwnerName() });
-            if (!shown.ok && shown.code === 'NOT_FOUND') return { contents: [{ uri: uri.toString(), text: 'Organism not found' }] };
+            // Only somebody with a relation to a private organism reads that it is private (known-to.ts).
+            if (!shown.ok && !(await knownOrganism(storage, id, { principal: agentGaii, owner: getOwnerName(), auth: caller().auth }))) {
+                return { contents: [{ uri: uri.toString(), text: ORGANISM_NOT_FOUND }] };
+            }
             if (!shown.ok) {
                 return resourceRefusal(uri, 'FORBIDDEN', 'This organism is private and you are not a member of it yet. '
                     + 'Ask one of its owners for an invitation, or search the organisms you can join instead.');

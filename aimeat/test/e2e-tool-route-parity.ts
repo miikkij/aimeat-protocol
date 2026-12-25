@@ -42,6 +42,8 @@
  *   off again at its end.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-tool-route-parity
  * @version-history
+ *   2026-12-25 — An agent with no relation to a board is answered as for a missing one, 404, on REST and
+ *     on the resource (consumer accounts phase 1, row 7).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — BOARD-MEMBERS reads the board's reader list on alice's GET /v1/boards after the
  *     allowed and the refused changes.
@@ -422,11 +424,11 @@ await test('DIFFERS TODAY: the aimeat://boards/{id} resource gives the same agen
 await test('REFUSED: carol\'s agent without consent is refused by the resource and by REST', async () => {
     const outsider = await makeAgent(BASE, carol, ['social:read', 'memory:read'], N('brout'));
     const rest = await call('GET', `/v1/boards/${brBoard}/posts`, outsider.token);
-    assert(rest.status === 403, `REST: ${show(rest)}`);
+    assert(rest.status === 404 && rest.text.includes('Board not found'), `REST: ${show(rest)}`);
     const s = await openSession(BASE, outsider.token, 'u2b-board-res-out');
     const body = await mcpRpc(s, 'resources/read', { uri: `aimeat://boards/${encodeURIComponent(brBoard)}` });
     const text = String(body?.result?.contents?.[0]?.text ?? JSON.stringify(body?.error ?? body));
-    assert(!text.includes(BR_TITLE) && /ACCESS_DENIED/.test(text), `resource: ${text.slice(0, 300)}`);
+    assert(!text.includes(BR_TITLE) && text === 'Board not found', `resource: ${text.slice(0, 300)}`);
 });
 
 // ─── JOIN-PRIVATE ───
@@ -490,7 +492,7 @@ await test('DECIDED (developer, 2026-11-14): alice\'s agent holding social:membe
 await test('REFUSED: bob\'s agent holding social:members, and alice\'s agent without it, change nothing on REST; bob\'s agent nothing over MCP', async () => {
     const other = await makeAgent(BASE, bob, ['social:read', 'social:write', 'social:members'], N('bmother'));
     const rest = await call('PATCH', `/v1/boards/${bmBoard}/members`, other.token, { add: [`x-${stamp}#y@aimeat-fi-001-test`] });
-    assert(rest.status === 403, `bob's agent, REST: ${show(rest)}`);
+    assert(rest.status === 404, `bob's agent, REST: ${show(rest)}`);
     const tool = await callTool(await openSession(BASE, other.token, 'u2b-board-members-other'), 'aimeat_board_members', { board_id: bmBoard, add: [`x-${stamp}#y@aimeat-fi-001-test`] });
     assert(tool.isError, `bob's agent, tool: ${tool.text.slice(0, 200)}`);
     const narrow = await makeAgent(BASE, alice, ['social:read', 'social:write'], N('bmnarrow'));

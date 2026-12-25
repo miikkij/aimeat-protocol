@@ -11,6 +11,7 @@
  * @usage
  *   import { mcpRouter, emitResourceUpdated, emitResourceListChanged } from '../mcp/index.js';
  * @version-history
+ *   2026-12-25 — The resource gate gets the request's scopes (consumer accounts phase 1, row 7).
  *   2026-12-18 — A 401 on `/mcp` or `/v2/mcp/<role>` names that address's own protected-resource
  *     document (mcpPathOf), not the `/v1/mcp` one, whose `resource` such a client rejects.
  *   2026-12-16 — The tool groups get the request token's issue time (credentialIssuedAt), which a
@@ -408,7 +409,7 @@ export function mcpRouter(config: AimeatConfig, storage: Storage, peers: Map<str
         const resourceAllows = (tool: string) => liveGate(tool)
             && !missingScopesForTool(scopes, tool).some(isOutsideWildcard);
         // A read also counts against its read tool's area rate limit (mcp/area-rate-limit.ts).
-        patchable.registerResource = withResourceGate(originalRegisterResource, { allows: resourceAllows, agentGaii: () => agentGaii, storage, roles: authority.roles });
+        patchable.registerResource = withResourceGate(originalRegisterResource, { allows: resourceAllows, agentGaii: () => agentGaii, storage, roles: authority.roles, scopes: () => scopes });
 
         // Every tool group, from the one list the schema audit registers against too
         // (mcp/register-all.ts). It used to stand here and the audit kept its own copy; the copies

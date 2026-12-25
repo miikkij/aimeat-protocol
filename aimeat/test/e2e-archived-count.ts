@@ -15,11 +15,12 @@
  *     both say 2.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=archived-count
  * @version-history
+ *   2026-12-25 — Owner B meets the private organism as a missing one, 404 (consumer accounts phase 1, row 7).
  *   v1.0.0 — 2026-12-15 — Initial.
  */
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { BASE, test, assert, json, finish } from './helpers/harness.js';
+import { BASE, test, assert, expectHiddenFromOther, json, finish } from './helpers/harness.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 
@@ -137,7 +138,7 @@ await test('CLI: the aimeat_organism_overview and aimeat_workspace_read handlers
 
 await test('Refused: owner B is not a member; B\'s archive, overview and read are refused, and A\'s counts stay 3', async () => {
     const arch = await call(`/v1/organisms/${orgId}/archive`, B.token, { level: 'record', ws: WS, key: `${root()}.shared.notes.n3` });
-    assert(arch.status === 403, `B's archive: ${show(arch)}`);
+    expectHiddenFromOther(arch, `B's archive: ${show(arch)}`);
     const ov = await call(`/v1/organisms/${orgId}/overview`, B.token);
     assert(ov.status === 403 || ov.status === 404, `B's overview: ${show(ov)}`);
     const rd = await call(`/v1/organisms/${orgId}/workspace/index?ws=${WS}&archived=only`, B.token);

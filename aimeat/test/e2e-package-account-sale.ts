@@ -21,6 +21,8 @@
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-account-sale
  * @version-history
+ *   v1.2.1 — 2026-12-25 — Test 2: another owner who prices a private package gets the 404 of a missing one
+ *     (consumer accounts phase 1, row 7).
  *   v1.2.0 — 2026-12-14 — Test 11c: aimeat_package_sales refund over MCP, read back by the buyer (purchases, the
  *     package read) and on the author's REST sales; another buyer's purchase stays.
  *   v1.1.0 — 2026-11-27 — Test 14: the next holder of an erased buyer's or author's name is neither
@@ -29,7 +31,7 @@
  */
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const show = (r: { status: number; body: any }) => `${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data ?? r.body).slice(0, 400)}`;
@@ -103,7 +105,7 @@ await test('2. FAILURE: a public package, another owner, and a morsel price are 
     const pub = await setPrice(A.token, publicGroup, { price: EUR(5) });
     assert(pub.status === 409 && pub.body.error?.code === 'PRICE_NEEDS_PRIVATE', `public: ${show(pub)}`);
     const other = await setPrice(B.token, group, { price: EUR(1) });
-    assert(other.status === 403 && other.body.error?.code === 'FORBIDDEN', `B prices A's: ${show(other)}`);
+    expectHiddenFromOther(other, `B prices A's: ${show(other)}`);
     const morsel = await setPrice(A.token, group, { price: { amount: 5, currency: 'morsel' } });
     assert(morsel.status === 400 && morsel.body.error?.code === 'INVALID_INPUT', `morsel: ${show(morsel)}`);
     const badPreview = await setPrice(A.token, group, { price: EUR(12), preview: ['ui'] });

@@ -21,6 +21,7 @@
  *   Phase 9  401 on every door
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-organism-membership-doors
  * @version-history
+ *   2026-12-25 — Test 25: declining on an organism that does not exist answers NOT_FOUND, as every other call on it does.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the refused demotion, the added owner and its refused repeat, the refused
  *     invitations, the refused and the already-member accepts, and the refused repeat add are read back
@@ -419,7 +420,7 @@ await test('25. Decline refusals: nobody with a pending invitation may decline o
     const uninvited = await json(`/v1/organisms/${org}/invitations/decline`, { method: 'POST', headers: auth(Y.token), body: '{}' });
     assert(uninvited.status === 404 && uninvited.body.error?.code === 'NO_INVITATION', `uninvited: ${uninvited.status} ${uninvited.body.error?.code}`);
     const missingOrg = await json(`/v1/organisms/${MISSING}/invitations/decline`, { method: 'POST', headers: auth(X.token), body: '{}' });
-    assert(missingOrg.status === 404 && missingOrg.body.error?.code === 'NO_INVITATION', `missing organism: ${missingOrg.status} ${missingOrg.body.error?.code}`);
+    assert(missingOrg.status === 404 && missingOrg.body.error?.code === 'NOT_FOUND', `missing organism: ${missingOrg.status} ${missingOrg.body.error?.code}`);
 });
 
 await test('26. DELETE an invitation: missing organism, outsider, none pending, then the cancel', async () => {

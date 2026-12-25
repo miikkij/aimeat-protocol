@@ -26,6 +26,7 @@
  *
  *   Runs against a live server (E2E_BASE, default http://localhost:40251).
  * @version-history
+ *   2026-12-25 — A non-member meets the private organism as a missing one, 404 (consumer accounts phase 1, row 7).
  *   2026-12-20 — A space whose schema says additionalProperties: true under the strict lock: one refusal
  *     names every refused and missing field and says why, on REST and MCP (Tuki T-0004).
  *   2026-11-07 — Initial (developer ruling 2026-11-07).
@@ -34,7 +35,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpSession } from './helpers/mcp-session.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const FILENAME = 'rows-schema.html';
 const REDIRECT = 'http://localhost:9922/callback';
@@ -309,7 +310,7 @@ const OPEN_SCHEMA = { type: 'object' };
 
 await test('a non-member may not change the schema, on the workspace update or the lock route', async () => {
     const upd = await putSchemas(B.token, { [LEDGER_NS]: OPEN_SCHEMA });
-    assert(upd.status === 403, `non-member workspace update: ${upd.status} ${JSON.stringify(upd.body.error ?? upd.body)}`);
+    expectHiddenFromOther(upd, `non-member workspace update: ${JSON.stringify(upd.body.error ?? upd.body)}`);
     const lock = await putLock(B.token, OPEN_SCHEMA);
     assert(lock.status === 403, `non-member lock route: ${lock.status} ${JSON.stringify(lock.body.error ?? lock.body)}`);
     assert(same((await currentSchemas())[LEDGER_NS], LEDGER_SCHEMA), 'the schema is unchanged');

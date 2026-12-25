@@ -12,9 +12,10 @@
  *       the reader shares with the author: a team the reader is in stays, a private team elsewhere goes.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-organism-reads
  * @version-history
+ *   2026-12-25 — carol reads the answer of an organism that does not exist (consumer accounts phase 1, row 7).
  *   v1.0.0 — 2026-12-17 — Initial (security review portion 24: C4, F-018c85ad76).
  */
-import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { registerOwner, setupOperator, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 
@@ -121,7 +122,7 @@ await test('F-018c85ad76: the wall names the author\'s team the reader shares, n
 
 await test('F-018c85ad76: carol, outside the private organism, is refused its wall and reads no team', async () => {
   const r = await json<Body>(`/v1/organisms/${privateOrg}/apps?lang=en`, { headers: auth(carol.token) });
-  assert(r.status === 403, `carol reads the wall: ${r.status} ${JSON.stringify(r.body).slice(0, 300)}`);
+  expectHiddenFromOther(r, `carol reads the wall: ${JSON.stringify(r.body).slice(0, 300)}`);
   assert(!JSON.stringify(r.body).includes(SECRET_TEAM) && !JSON.stringify(r.body).includes(SHARED_TEAM), `the refusal names a team: ${JSON.stringify(r.body).slice(0, 300)}`);
 });
 

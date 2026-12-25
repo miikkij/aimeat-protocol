@@ -25,6 +25,8 @@
  *   const gate = await forkSourceFor(storage, config, { owner, gaii, auth: req.auth }, { owner: srcOwner, filename, version });
  *   if (!gate.ok) return refuse(gate.refusal);
  * @version-history
+ *   2026-12-25 — An unlisted app behind a code, not open for forking, is a missing one to a stranger
+ *     (consumer accounts phase 1, row 7).
  *   2026-12-16 — A wrong access code is counted per caller and per app (services/app/access-code.ts);
  *     past ten in fifteen minutes the gate is `too-many-tries`. The operator is asked for the code only
  *     after a code that does not match (security review portion 22, F-b23b94a075).
@@ -44,7 +46,7 @@ import { ownerGhiiOf } from '../../utils/gaii.js';
 import { operatorOverride, type OperatorAuth } from '../operator/override.js';
 import { appIsPaced, appToll } from './pacing.js';
 import { currentAppRow } from './served-protection.js';
-import { signInGateOf, accountAppReader } from './read-gate.js';
+import { signInGateOf, accountAppReader, codedFromStranger } from './read-gate.js';
 import { appCodeMatches } from './access-code.js';
 import { hasLicenseUnderAnyName } from './transfer/former-names.js';
 
@@ -95,7 +97,12 @@ export async function forkSourceFor(
     // A fork copies the page the app's audience keeps from everybody else, so a caller the read gate
     // refuses (an app opened to one organism, and the caller not in it) is refused here as well.
     if (audience && !isOperator) return { ok: false, refusal: { gate: 'audience', account: audience.account } };
-    if (!isOperator && !sameOwner && !source.forkable) return { ok: false, refusal: { gate: 'not-forkable' } };
+    // An unlisted app behind a code that is not open for forking is a missing one to a caller who does
+    // not know it (read-gate.ts codedFromStranger). One its owner opened for forking asks its code below.
+    if (!isOperator && !sameOwner && !source.forkable) {
+        const unknown = await codedFromStranger(storage, source, current, accountAppReader(caller.auth, caller.owner));
+        return { ok: false, refusal: { gate: unknown ? 'missing' : 'not-forkable' } };
+    }
     // A fork copies the bytes the access code keeps from other people, so it asks the code the read
     // gate asks; the owner and the operator fork without it, as they open the app without it. The
     // code is the latest version's, as the read gate takes it (a publish writes it on its new row

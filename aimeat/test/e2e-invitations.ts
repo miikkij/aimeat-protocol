@@ -10,6 +10,7 @@
  *   cancel (C3), the per-inviter quota caps a plain member at 3 (C4), cancelling an un-activated key
  *   deletes the account + frees a slot (C5), input validation (C6), and non-members are refused (C7).
  * @version-history
+ *   2026-12-25 — C7: a non-member meets the private organism as a missing one, 404 (consumer accounts phase 1, row 7).
  *   2026-12-15 — Rule 2b: the accepted invitation reads back on the roster; refused email and code
  *     invitations read back as no new item on the owner's lists; the refused cancel of an activated
  *     key reads it still activated.
@@ -42,7 +43,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { markEmailVerified } from './helpers/verified-email.js';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(msg), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -573,10 +574,10 @@ await test('C6b. Mint with a username that is already registered → 409 NAME_TA
     assert(lg.status === 200, `the existing account's own password stopped working: ${lg.status}`);
 });
 
-await test('C7. A non-member cannot mint a key (403)', async () => {
+await test('C7. A non-member cannot mint a key (404, as for a missing organism)', async () => {
     const D = await setupOwner('d');
     const r = await json(`/v1/organisms/${orgId}/invitations/code`, { method: 'POST', headers: auth(D.token), body: JSON.stringify({ email: `z.${Date.now()}@example.com`, username: `e2ez${Date.now()}`, code: 'EXC99-ABCD-EFGH-JKLM' }) });
-    assert(r.status === 403, `non-member mint expected 403, got ${r.status}`);
+    expectHiddenFromOther(r, 'a non-member mints a key');
     await json(`/v1/owners/${D.name}`, { method: 'DELETE', headers: auth(D.token) });
 });
 

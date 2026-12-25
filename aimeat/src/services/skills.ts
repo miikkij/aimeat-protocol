@@ -32,6 +32,8 @@
  * @usage
  *   import { publishSkill, resolveSkillRef, listSkillLibrary } from '../services/skills.js';
  * @version-history
+ *   2026-12-25 — resolveSkillRef: a person's skill that is not shared with the reader answers NOT_FOUND,
+ *     as a missing one does (consumer accounts phase 1, row 7).
  *   2026-12-03 — No cross-owner read is windowed any more. listSkillsByBinding, listSkills (workspace)
  *     and the library's workspace group read the skill manifests alone by key shape (the binding
  *     compared in SQL) instead of the first 2000 rows under `skills.` or `organism.<id>.w.`, which cut
@@ -675,6 +677,9 @@ export async function resolveSkillRef(
   const stored = await storage.getMemory(ownerGaii, manifestKey(ref.name));
   if (!stored) throw new SkillAccessError('NOT_FOUND', `Skill not found: ${refStr}`);
   if (!(await mayReadSkill(storage, stored, ref.scope, skillOwner, accessor))) {
+    // Another person's skill that is not shared with this reader reads as a missing one: the owner
+    // and their agents always pass the check above, so nobody with a relation to it stands here.
+    if (ref.scope === 'user') throw new SkillAccessError('NOT_FOUND', `Skill not found: ${refStr}`);
     throw new SkillAccessError('FORBIDDEN', `Not allowed to read skill: ${refStr}`);
   }
   // A manifest this reader may not see reads as absent, as a missing one does.

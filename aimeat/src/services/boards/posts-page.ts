@@ -26,6 +26,8 @@
  *   const page = await boardPostsPage({ storage, config }, { reader, viewer, auth: req.auth }, boardId, { category, cursor, limit });
  *   if ('missing' in page) …; if ('refusal' in page) refuse(page.refusal);
  * @version-history
+ *   2026-12-25 — A closed board and a missing one are one answer to a caller with no relation to the
+ *     board (known-to.ts), and one 401 to a signed-out one (consumer accounts phase 1, row 7).
  *   v1.1.0 — 2026-12-22 — One post and the reply list run here instead of in routes/boards.ts; the reply
  *     list has a page; the limit is held to 1-100 for every caller; a closed board asks social:read of
  *     an app or agent (security review portion 32: F-ea477821ed, F-c533ab8e8f, F-6e6b042596).
@@ -40,6 +42,7 @@ import { boardReadRefusal, classifiedBoardPosts, type BoardReadRefusal } from '.
 import { hiddenBoardPostIds, maySeeHiddenPost, withoutHiddenPosts } from './moderation.js';
 import { closedBoardScopeRefusal, isOpenBoard } from './read-scope.js';
 import type { BoardSessionAuth } from './keeper.js';
+import { knowsBoard } from './known-to.js';
 
 /** The posts of one page: what a caller that names no limit gets, and the most one may ask. */
 export const POSTS_PAGE = { default: 20, max: 100 } as const;
@@ -78,10 +81,15 @@ function readerAuth(auth: BoardSessionAuth | null | undefined): ReaderAuth | nul
     return { ...auth, sub: auth.sub, owner: auth.owner ?? '', roles: [...(auth.roles ?? [])], scopes: [...(auth.scopes ?? [])] };
 }
 
+const SIGN_IN: BoardReadRefusal = { status: 401, code: 'AUTH_REQUIRED', message: 'Authentication required for non-public boards' };
+
 /** The board when this caller may read it, or why not. */
 async function readableBoard(deps: Deps, who: BoardPostsCaller, boardId: string): Promise<NotReadable | { board: BoardRecord }> {
     const board = await deps.storage.getBoard(boardId);
-    if (!board) return { missing: true };
+    // Signed out, a closed board and a missing one both ask for a sign-in; signed in, a board the
+    // caller has no relation to answers as a missing one (known-to.ts).
+    if (!who.reader && !(board && isOpenBoard(board))) return { refusal: SIGN_IN };
+    if (!board || !(await knowsBoard(deps, board, { gaii: who.reader, auth: who.auth }, { denied: true }))) return { missing: true };
     const refusal = await boardReadRefusal(deps, who.reader, board, who.auth)
         ?? (isOpenBoard(board) ? null : await closedBoardScopeRefusal(deps, who.auth));
     return refusal ? { refusal } : { board };

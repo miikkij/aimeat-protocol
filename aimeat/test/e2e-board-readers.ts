@@ -18,6 +18,7 @@
  *   - The risk marks of a post and of a reply are on the single read and on the list of replies.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=board-readers
  * @version-history
+ *   2026-12-25 — bob, who has no relation to alice's private board, is answered 404 (consumer accounts phase 1, row 7).
  *   v1.1.0 — 2026-12-24 — Who is given a board's reader list (security review, item 32.5).
  *   v1.0.0 — 2026-12-22 — Initial (F-6e6b042596, F-27c769e8b8, C2, F-19c95a291d,
  *     F-387fdb6ded, F-9c4ff74ac5, C7, C8, F-a692785ccb).
@@ -27,7 +28,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool, type McpAgent, type McpSession } from './helpers/mcp-session.js';
-import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const STAMP = Date.now().toString(36);
 const enc = encodeURIComponent;
@@ -244,7 +245,9 @@ await test('alice in person manages the private board her agent made; bob does n
         ['DELETE', `/v1/boards/${made}`, undefined],
     ];
     for (const [method, path, body] of acts) {
-        expectRefusal(await send(method, path, bob.token, body), 403, 'ACCESS_DENIED');
+        const byBob = await send(method, path, bob.token, body);
+        expectHiddenFromOther(byBob, `bob ${method} ${path}`);
+        expectRefusal(byBob, 404, 'NOT_FOUND');
     }
     assert((await read(`/v1/boards/${made}/posts/${post}`, keeper.token)).status === 200, 'nothing of it changed');
     for (const [method, path, body] of acts) {

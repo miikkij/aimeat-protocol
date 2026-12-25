@@ -30,6 +30,8 @@
  *   const out = await createBoardPost({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-25 — A post, a reply and a change of a post on a board the caller has no relation to answer
+ *     as on a missing board (known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-24 — ownPost asks managesBoard: any agent of the board's owner holding social:write moderates
  *     its posts (security review, item 32.6; Jouni, 2026-12-24).
  *   v1.8.0 — 2026-12-22 — Security review portion 32: a reply asks the pre_board_post hook, answers only
@@ -71,6 +73,7 @@ import { emitChange } from '../event-bus.js';
 import { notifyBoardSubscribers } from './subscribers.js';
 import { boardOrganismAudience, organismBoardAdmits, boardReadRefusal } from './read-access.js';
 import { keepsBoard, managesBoard, operatorActsOnBoard, wrotePost, type BoardSessionAuth } from './keeper.js';
+import { knowsBoard } from './known-to.js';
 import { postForReader } from './posts-page.js';
 import { BOARD_RULE_LIMITS } from './write.js';
 import { accountLimiter } from '../account/limits.js';
@@ -194,7 +197,7 @@ export async function createBoardPost(
     const { storage, config } = deps;
 
     const board = await storage.getBoard(input.boardId);
-    if (!board) {
+    if (!board || !(await knowsBoard(deps, board, caller, { denied: true }))) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${input.boardId}` };
     }
 
@@ -354,6 +357,10 @@ async function ownPost(
     if (!post) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Post not found: ${at.postId}` };
     const board = await deps.storage.getBoard(at.boardId);
     if (!board) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${at.boardId}` };
+    // Its author keeps their post on a board that closed; anyone else outside the board meets no post.
+    if (!wrotePost(post, caller.gaii) && !(await knowsBoard(deps, board, caller))) {
+        return { ok: false, status: 404, code: 'NOT_FOUND', message: `Post not found: ${at.postId}` };
+    }
     if (!wrotePost(post, caller.gaii) && !managesBoard(board, caller)
         && !(await operatorActsOnBoard(deps, caller.auth, board, action))) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: refusal };
@@ -461,6 +468,7 @@ export async function createBoardReply(
 
     const board = await storage.getBoard(input.boardId);
     if (!board) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${input.boardId}` };
+    if (!(await knowsBoard(deps, board, caller, { denied: true }))) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Post not found' };
 
     // A reply is a post. Who may post here is the same question, and neither door was asking it.
     const denied = await boardPostAccessRefusal(deps, board, caller);

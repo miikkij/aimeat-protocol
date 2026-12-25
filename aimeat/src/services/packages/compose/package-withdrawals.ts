@@ -20,6 +20,8 @@
  *   managed copy then receives as an ordinary update.
  * @structure NS_PACKAGE_WITHDRAWALS · withdrawnVersions() · withdrawVersion() · actOnWithdrawn() · installedPages()
  * @version-history
+ *   2026-12-25 — A package the caller has no relation to answers as a missing one (package-read.ts
+ *     knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-21 — The withdrawal record is written on its version (record-cas.ts updateRecord), so two
  *     withdrawals of one group at once keep both (F-1396f820f7); a withdrawal reaches every install of
  *     the group, a page at a time (installedPages), not the first 1000 (F-909a4fedca). Both security
@@ -32,6 +34,7 @@ import type { Storage, PackageInstanceRecord } from '../../../storage/interface.
 import type { Scheduler } from '../../scheduler.js';
 import { deactivateExtension } from '../../extension/lifecycle.js';
 import { firstNoticeFor } from './package-notices.js';
+import { knowsPackage } from './package-read.js';
 import { notify } from '../../notify.js';
 import { emitChange } from '../../event-bus.js';
 import { packageLink } from '../../notifications/links.js';
@@ -66,7 +69,7 @@ export async function withdrawVersion(
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'reason says why the version is withdrawn, in 10 to 1000 characters: every owner who has it reads it.' };
     }
     const pkg = await storage.getPackageByGroupAndVersion(input.groupId, input.version);
-    if (!pkg) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Version ${input.version} not found for package ${input.groupId}` };
+    if (!pkg || !(await knowsPackage(storage, pkg, caller))) return { ok: false, status: 404, code: 'NOT_FOUND', message: `Version ${input.version} not found for package ${input.groupId}` };
     if (pkg.author !== caller.owner && !caller.isOperator) {
         return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the package\'s author or an operator withdraws a version.' };
     }

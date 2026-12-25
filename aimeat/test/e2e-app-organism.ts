@@ -14,9 +14,10 @@
  *   who keeps it; deleting the organism unbinds the app, which stays with its holder.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-organism
  * @version-history
+ *   2026-12-25 — A stranger who binds an app to a private organism reads the answer of a missing one (consumer accounts phase 1, row 7).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
-import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { appConsent } from './helpers/purpose-kit.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
@@ -76,10 +77,10 @@ type Who = { name: string; token: string };
 
   await test('a binding is refused for a stranger and for an app owner who is not a member; a stranger reads no status', async () => {
     const byStranger = await json(`/v1/apps/${appId}/organism`, { method: 'POST', headers: auth(stranger.token), body: JSON.stringify({ organism_id: org }) });
-    assert(byStranger.status === 403, `a stranger bound someone's app: ${byStranger.status}`);
+    expectHiddenFromOther(byStranger, 'a stranger bound someone\'s app');
     const outsider = await json(bind(strangerApp), { method: 'POST', headers: auth(stranger.token), body: JSON.stringify({ organism_id: org }) });
-    expectRefusal(outsider, 409);
-    assert(outsider.body?.error?.code === 'NOT_A_MEMBER', `code: ${outsider.body?.error?.code}`);
+    // The organism is private and the stranger has no relation to it, so the answer is a missing one's.
+    expectRefusal(outsider, 404, 'ORGANISM_NOT_FOUND');
     const peek = await json(`/v1/apps/${appId}/organism`, { headers: auth(stranger.token) });
     assert(peek.status === 404, `a stranger read the binding: ${peek.status}`);
     const list = await json(`/v1/organisms/${org}/app-bindings`, { headers: auth(stranger.token) });

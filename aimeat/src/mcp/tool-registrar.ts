@@ -25,6 +25,10 @@
  *     4. organism agent gate (mcp/organism-agent-gate.ts) refuses an agent an organism does not admit,
  *        so the refusal is measured and carries a next step.
  *     4b. member node forward (mcp/member-node-forward.ts) sends a call for another node where the
+ *     5. organism agent gate (mcp/organism-agent-gate.ts) refuses an agent an organism does not admit,
+ *        and answers a private organism the caller has no relation to as a missing one, so the
+ *        refusal is measured and carries a next step.
+ *     5b. member node forward (mcp/member-node-forward.ts) sends a call for another node where the
  *        person has a member account there, and adds the other nodes' findings to aimeat_discover.
  *        Inside the gate, which passes an organism this node does not hold, and outside the app
  *        reference, so the other node reads an app name as it was sent.
@@ -37,6 +41,8 @@
  * @version-history
  *   2026-12-25 — The deferred-scope notice is gone: every word a tool names is enforced.
  *   2026-12-25 — The others' text notice (mcp/others-text-notice.ts), nearest the SDK.
+ *   2026-12-25 — The organism agent gate gets the config, roles and scopes of the call (consumer accounts
+ *     phase 1, row 7).
  *   2026-12-24 — The AI permission notice (mcp/ai-permission-notice.ts), nearest the SDK.
  *   2026-12-14 — The area rate limit (mcp/area-rate-limit.ts), inside the next step (coherence C-7).
  *   2026-12-13 — The member node forward (mcp/member-node-forward.ts), between the organism agent gate and
@@ -90,7 +96,7 @@ export function toolRegistrar(register: AnyFn, deps: ToolRegistrarDeps): AnyFn {
   const stepped = withErrorNextStep(noticed);
   const limited = withAreaRateLimit(stepped, { principal: deps.principal, roles: deps.roles });
   const faulted = withToolFault(limited, { storage: deps.storage, config: deps.config, principal: deps.principal });
-  const gated = withOrganismAgentGate(wrapToolHandler(faulted, deps.principal), deps.principal, deps.storage);
+  const gated = withOrganismAgentGate(wrapToolHandler(faulted, deps.principal), deps.principal, deps.storage, { config: deps.config, roles: deps.roles, scopes: deps.scopes });
   const forwarded = withMemberNodeForward(gated, { principal: deps.principal, scopes: deps.scopes, config: deps.config });
   return withAppRefInput(forwarded, deps.principal, { storage: deps.storage, config: deps.config });
 }

@@ -300,6 +300,7 @@ AIMEAT_DEFAULT_SHARE_ACCESS=organism         # a first workspace share: the orga
 AIMEAT_DEFAULT_DATAPACKAGE_VISIBILITY=private
 AIMEAT_DEFAULT_APP_UPLOAD_VISIBILITY=members # what an app's upload gets when it names no level
 AIMEAT_DEFAULT_AGENT_LISTED=false            # a new agent is not in the agent directory
+AIMEAT_HIDE_UNLISTED_AGENTS=true             # and its address answers a stranger as a missing one
 ```
 
 Memory records and stored files start private on every node. `aimeat init` writes five of these for a

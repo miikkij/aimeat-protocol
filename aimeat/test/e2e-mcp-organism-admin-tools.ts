@@ -28,6 +28,7 @@
  *   - Operator repair: admin_organism_ownership, admin_organism_owner_add
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-organism-admin-tools
  * @version-history
+ *   2026-12-25 — An outsider's agent is told that the private organism is not found (consumer accounts phase 1, row 7).
  *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.2.0 — 2026-12-14 — aimeat_organism_owner_remove read back as M's own agent: its owner action is refused.
  *   v1.1.0 — 2026-10-17 — aimeat_organism_invitations misses only organism:read, a one-press word, so
@@ -201,7 +202,7 @@ await test('aimeat_organism_invitation_cancel: the creator\'s agent cancels, and
 
 await test('aimeat_organism_invitation_respond: with no pending invitation it is refused; with one, the agent declines it', async () => {
     const none = await callTool(yS, 'aimeat_organism_invitation_respond', { organism_id: orgId, decision: 'decline' });
-    assert(none.isError && /no pending invitation/i.test(none.text), `Y answered an invitation nobody sent: ${none.text}`);
+    assert(none.isError && /Organism not found/.test(none.text), `Y answered an invitation nobody sent: ${none.text}`);
     const inv = await callTool(aS, 'aimeat_organism_invite', { organism_id: orgId, invitee: Y.name });
     assert(!inv.isError, `invite Y: ${inv.text}`);
     const r = await callTool(yS, 'aimeat_organism_invitation_respond', { organism_id: orgId, decision: 'decline' });
@@ -260,7 +261,7 @@ await test('aimeat_organism_member_remove: the creator\'s agent removes N', asyn
 
 await test('aimeat_organism_search: an outsider\'s agent is refused; the creator\'s agent finds the record', async () => {
     const refused = await callTool(xS, 'aimeat_organism_search', { organism_id: orgId, q: NEEDLE });
-    assert(refused.offered && refused.isError && /Not an active member/.test(refused.text), `the outsider searched: ${refused.text}`);
+    assert(refused.offered && refused.isError && /Organism not found/.test(refused.text), `the outsider searched: ${refused.text}`);
     const r = await callTool(aS, 'aimeat_organism_search', { organism_id: orgId, q: NEEDLE });
     assert(!r.isError && Array.isArray(r.data.results), `search: ${r.text}`);
     assert(r.data.results.length >= 1 && JSON.stringify(r.data.results).includes(NEEDLE), `the record was not found: ${r.text}`);
@@ -269,7 +270,7 @@ await test('aimeat_organism_search: an outsider\'s agent is refused; the creator
 let exportedZip = '';
 await test('aimeat_organism_export: an outsider\'s agent is refused; the creator\'s agent gets a ZIP', async () => {
     const refused = await callTool(xS, 'aimeat_organism_export', { organism_id: orgId });
-    assert(refused.offered && refused.isError && /active member/.test(refused.text), `the outsider exported: ${refused.text}`);
+    assert(refused.offered && refused.isError && /Organism not found/.test(refused.text), `the outsider exported: ${refused.text}`);
     assert(!refused.text.includes(NEEDLE), 'the refusal carried content');
     const r = await callTool(aS, 'aimeat_organism_export', { organism_id: orgId });
     assert(!r.isError && typeof r.data.zip_base64 === 'string' && r.data.size_bytes > 0, `export: ${r.text.slice(0, 300)}`);

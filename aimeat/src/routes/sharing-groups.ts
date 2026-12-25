@@ -20,6 +20,8 @@
  * @version-history
  *   2026-12-25 -- PATCH /v1/groups/:id: a comment only; the storage writes the named fields (security
  *     review portion 58, coherence C3).
+ *   2026-12-25 -- PATCH and DELETE of a group the caller's account has no part in answer 404, as on a
+ *     missing group (services/sharing-groups/reach.ts knowsSharingGroup).
  *   2026-12-14 -- GET /v1/shares says why an owner's agent lists the owner's shares without
  *     consent:groups (kept by the developer's decision, portion 9 C7).
  *   2026-12-14 -- GET /v1/groups/:id/shares asks services/group-shares.ts groupSharesFor: the owner's
@@ -77,7 +79,7 @@ import { requireAuth, requireRole, requireScope } from '../auth/middleware.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { emitChange } from '../services/event-bus.js';
 import { callerOf } from '../middleware/caller.js';
-import { sharingGroupsFor, sharingGroupFor } from '../services/sharing-groups/reach.js';
+import { knowsSharingGroup, sharingGroupsFor, sharingGroupFor } from '../services/sharing-groups/reach.js';
 import { SharingGroupUpdateSchema, SharingGroupUpdateMemberSchema } from '../models/sharing-group-schemas.js';
 
 export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Router {
@@ -139,7 +141,7 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
     // storage writes only the fields named here, so the member list stays as it is stored.
     await inGroupOrder({ storage, config }, id, async () => {
       const group = await storage.getSharingGroup(id);
-      if (!group) {
+      if (!group || !knowsSharingGroup(group, ownerGaii, ownerGaii)) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Sharing group not found'));
         return;
       }
@@ -177,7 +179,7 @@ export function sharingGroupsRouter(config: AimeatConfig, storage: Storage): Rou
     const ownerGaii = resolve(req);
 
     const group = await storage.getSharingGroup(id);
-    if (!group) {
+    if (!group || !knowsSharingGroup(group, ownerGaii, ownerGaii)) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Sharing group not found'));
       return;
     }

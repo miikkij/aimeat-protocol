@@ -23,6 +23,8 @@
  *   cancelBinding · unbindApp · setOrganismBuilders · keepApp · tellManagers · bindApp
  * @usage const out = await requestBinding({ storage, config }, { caller, appId, organismId });
  * @version-history
+ *   2026-12-25 — A binding asked for a private organism the caller has no relation to answers as for a
+ *     missing one; it named the organism (organism/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-23 — The request, its answer, the unbinding and the new responsible person are told in the
  *     recipient's language (notices.ts); tellManagers replaces notifyManagers.
  *   2026-12-22 — The app's push devices go with its revoked grants (security review portion 32).
@@ -49,6 +51,7 @@ import { recordAppAudit } from '../audit.js';
 import { organismOwners } from '../../organism/ownership.js';
 import { storedGroupIds } from '../../organism/groups.js';
 import { isActiveMember, managesOrganism, mayActOnAppHolding } from './gate.js';
+import { knownOrganism } from '../../organism/known-to.js';
 import {
   readRequest, writeRequest, removeRequest, listRequestsOf, listRequestsFor,
   readSettings, writeSettings, setBuildersOn, removeSettings,
@@ -209,7 +212,8 @@ export async function requestBinding(deps: Deps, ask: { caller: CallerContext; a
   if ('ok' in app) return app;
   const organismId = typeof ask.organismId === 'string' ? ask.organismId.trim() : '';
   if (!organismId) return refuse(400, 'INVALID_INPUT', 'organism_id names the organism the app is bound to.');
-  const organism = await storage.getOrganism(organismId);
+  // A private organism the caller has no relation to answers as a missing one: the refusals below name it.
+  const organism = await knownOrganism(storage, organismId, { principal: ask.caller.principal, owner: ask.caller.owner, auth: ask.caller.auth });
   if (!organism) return refuse(404, 'ORGANISM_NOT_FOUND', `No organism ${organismId.slice(0, 80)} on this node.`);
   if (app.organismId) return refuse(409, 'ALREADY_BOUND', app.organismId === organism.id ? 'The app is already the organism\'s.' : 'The app belongs to another organism. It is unbound there first.');
   if (app.custody) return refuse(409, 'APP_IN_CUSTODY', 'The app is in custody; it is given to someone first.');

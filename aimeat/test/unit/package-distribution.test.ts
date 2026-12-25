@@ -5,6 +5,7 @@
  *   owner alone changes it, and the start step moves an older grant into a one-member group without
  *   changing what the node is served. On a real in-memory SQLite store.
  * @version-history
+ *   2026-12-25 — Another account's group and private package answer as missing ones (404).
  *   v1.0.0 — 2026-12-04 — Initial (wish-private-packages-distributed-to-aimeat-groups-seen-in-get-ap).
  */
 import { afterEach, describe, expect, it } from 'vitest';
@@ -120,13 +121,13 @@ describe('a group decides what its AIMEATs get', () => {
   it('another account cannot change the group or distribute a package that is not theirs', async () => {
     const s = repo();
     const id = await groupWith(s, [N1]);
-    expect(await renameGroup(s, BOB, id, { name: 'Mine' })).toMatchObject({ ok: false, code: 'NOT_YOUR_GROUP' });
-    expect(await addMember(deps(s), BOB, id, { node_id: N2 })).toMatchObject({ ok: false, code: 'NOT_YOUR_GROUP' });
-    expect(await removeMember(s, BOB, id, N1)).toMatchObject({ ok: false, code: 'NOT_YOUR_GROUP' });
-    expect(await getGroup(s, BOB, id)).toMatchObject({ ok: false, code: 'NOT_YOUR_GROUP' });
+    expect(await renameGroup(s, BOB, id, { name: 'Mine' })).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    expect(await addMember(deps(s), BOB, id, { node_id: N2 })).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    expect(await removeMember(s, BOB, id, N1)).toMatchObject({ ok: false, code: 'NOT_FOUND' });
+    expect(await getGroup(s, BOB, id)).toMatchObject({ ok: false, code: 'NOT_FOUND' });
     const bobs = await createGroup(s, BOB, { name: 'Bob' });
     if (!bobs.ok) throw new Error('create');
-    expect(await distributePackage(s, BOB, bobs.data.group.id, { package_group_id: G })).toMatchObject({ ok: false, status: 403 });
+    expect(await distributePackage(s, BOB, bobs.data.group.id, { package_group_id: G })).toMatchObject({ ok: false, status: 404 });
     const listed = await listGroups(s, BOB);
     expect(listed.ok && listed.data.groups.map(g => g.id)).toEqual([bobs.data.group.id]);
   });

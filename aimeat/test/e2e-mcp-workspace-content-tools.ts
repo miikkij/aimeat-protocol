@@ -25,6 +25,7 @@
  *   - Reopen: aimeat_workspace_revert_to_draft (the member with no grant, then the creator)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-workspace-content-tools
  * @version-history
+ *   2026-12-25 — The outsider meets the private organism as a missing one (consumer accounts phase 1, row 7).
  *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit F06a-01, W27).
  */
@@ -45,6 +46,8 @@ const TAG = Date.now().toString(36).slice(-5);
  * not count.
  */
 const DENIED = /^(ACCESS_DENIED|CONSENT_REQUIRED|FORBIDDEN|WS_NOT_FOUND)\b/;
+/** What the outsider reads: the organism is private, so it answers as one that does not exist. */
+const HIDDEN = /^NOT_FOUND\b.*Organism not found/;
 
 /** Every agent here holds the same words, so what refuses a call is the workspace rule, never the scope filter. */
 const WORDS = ['organism:read', 'organism:write', 'memory:read', 'memory:write'];
@@ -125,9 +128,9 @@ await test('Setup: five owners, the organism, the workspace with three kinds of 
 // ── Documents ────────────────────────────────────────────────────────────────────────────────
 
 await test('aimeat_workspace_doc_append: a viewer\'s agent and an outsider\'s agent are refused, and the document is unchanged', async () => {
-    for (const [s, who] of [[vS, 'viewer'], [oS, 'outsider']] as const) {
+    for (const [s, who, refusal] of [[vS, 'viewer', DENIED], [oS, 'outsider', HIDDEN]] as const) {
         const r = await callTool(s, 'aimeat_workspace_doc_append', { organism_id: orgId, ws: WS, space: 'note', id: 'plan', markdown: `## From the ${who}\n\nNo.` });
-        assert(r.offered && r.isError && DENIED.test(r.text), `the ${who}'s agent appended: ${r.text}`);
+        assert(r.offered && r.isError && refusal.test(r.text), `the ${who}'s agent appended: ${r.text}`);
     }
     assert(await docText('plan') === DOC, 'the document changed after the refusals');
 });
@@ -154,7 +157,7 @@ await test('aimeat_workspace_doc_section_replace: a viewer\'s agent is refused; 
 
 await test('aimeat_workspace_rows_append: an outsider\'s agent is refused and nothing lands; the creator\'s agent appends two rows', async () => {
     const refused = await callTool(oS, 'aimeat_workspace_rows_append', { organism_id: orgId, ws: WS, space: 'mail', rows: [{ row_id: 'x1', body: { thread: 't', text: 'outsider' } }] });
-    assert(refused.offered && refused.isError && DENIED.test(refused.text), `the outsider appended: ${refused.text}`);
+    assert(refused.offered && refused.isError && HIDDEN.test(refused.text), `the outsider appended: ${refused.text}`);
     assert(await rowCount() === 0, 'a row landed after the refusal');
     const r = await callTool(aS, 'aimeat_workspace_rows_append', { organism_id: orgId, ws: WS, space: 'mail', rows: [
         { row_id: 'm1', occurred_at: '2026-10-01T10:00:00.000Z', body: { thread: 't1', text: 'first' } },
@@ -166,7 +169,7 @@ await test('aimeat_workspace_rows_append: an outsider\'s agent is refused and no
 
 await test('aimeat_workspace_rows_read: an outsider\'s agent is refused and reads no row; the creator\'s agent reads and filters', async () => {
     const refused = await callTool(oS, 'aimeat_workspace_rows_read', { organism_id: orgId, ws: WS, space: 'mail' });
-    assert(refused.offered && refused.isError && DENIED.test(refused.text) && !refused.text.includes('second'), `the outsider read rows: ${refused.text}`);
+    assert(refused.offered && refused.isError && HIDDEN.test(refused.text) && !refused.text.includes('second'), `the outsider read rows: ${refused.text}`);
     const r = await callTool(aS, 'aimeat_workspace_rows_read', { organism_id: orgId, ws: WS, space: 'mail', where: { thread: 't2' } });
     assert(!r.isError && Array.isArray(r.data.rows), `read: ${r.text}`);
     assert(r.data.rows.length === 1 && r.data.rows[0].rowId === 'm2' && r.data.rows[0].body.text === 'second', `filtered page: ${r.text}`);
@@ -174,7 +177,7 @@ await test('aimeat_workspace_rows_read: an outsider\'s agent is refused and read
 
 await test('aimeat_workspace_rows_stats: an outsider\'s agent is refused; the creator\'s agent reads the count', async () => {
     const refused = await callTool(oS, 'aimeat_workspace_rows_stats', { organism_id: orgId, ws: WS, space: 'mail' });
-    assert(refused.offered && refused.isError && DENIED.test(refused.text), `the outsider read the stats: ${refused.text}`);
+    assert(refused.offered && refused.isError && HIDDEN.test(refused.text), `the outsider read the stats: ${refused.text}`);
     const r = await callTool(aS, 'aimeat_workspace_rows_stats', { organism_id: orgId, ws: WS, space: 'mail' });
     assert(!r.isError && r.data.stats?.rows === 2, `stats: ${r.text}`);
 });
@@ -224,7 +227,7 @@ await test('aimeat_workspace_transfer export: a member who did not create the wo
     assert(byMember.offered && byMember.isError && /creator or an org admin/.test(byMember.text), `the viewer exported: ${byMember.text.slice(0, 200)}`);
     assert(!byMember.text.includes('zip_base64'), 'the refusal carried a ZIP');
     const byOutsider = await callTool(oS, 'aimeat_workspace_transfer', { organism_id: orgId, direction: 'export', ws: WS });
-    assert(byOutsider.isError && /Not an active member/.test(byOutsider.text), `the outsider exported: ${byOutsider.text.slice(0, 200)}`);
+    assert(byOutsider.isError && /Organism not found/.test(byOutsider.text), `the outsider exported: ${byOutsider.text.slice(0, 200)}`);
     const r = await callTool(aS, 'aimeat_workspace_transfer', { organism_id: orgId, direction: 'export', ws: WS });
     assert(!r.isError && typeof r.data.zip_base64 === 'string' && r.data.size_bytes > 0, `export: ${r.text.slice(0, 300)}`);
     assert(Buffer.from(r.data.zip_base64, 'base64').subarray(0, 2).toString('latin1') === 'PK', 'the export is not a ZIP');
@@ -235,7 +238,7 @@ await test('aimeat_workspace_transfer import: a ZIP the safety check refuses is 
     const hostile = await callTool(aS, 'aimeat_workspace_transfer', { organism_id: orgId, direction: 'import', zip_base64: Buffer.from('not a zip at all').toString('base64') });
     assert(hostile.isError && /quarantined/.test(hostile.text) && /NOT_A_ZIP/.test(hostile.text), `a non-ZIP was not quarantined: ${hostile.text}`);
     const byOutsider = await callTool(oS, 'aimeat_workspace_transfer', { organism_id: orgId, direction: 'import', zip_base64: exportedZip });
-    assert(byOutsider.isError && /Not an active member/.test(byOutsider.text), `the outsider imported: ${byOutsider.text.slice(0, 200)}`);
+    assert(byOutsider.isError && /Organism not found/.test(byOutsider.text), `the outsider imported: ${byOutsider.text.slice(0, 200)}`);
     const before = await json(`/v1/organisms/${orgId}/workspaces`, { headers: auth(A) });
     const r = await callTool(aS, 'aimeat_workspace_transfer', { organism_id: orgId, direction: 'import', zip_base64: exportedZip });
     assert(!r.isError, `import: ${r.text.slice(0, 300)}`);

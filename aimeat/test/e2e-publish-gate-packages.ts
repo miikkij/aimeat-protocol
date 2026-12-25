@@ -21,6 +21,7 @@
  *       anonymous caller, another owner and the owner's agent without storage:read, pinned or listed
  *       (secaudit 2026-10 v42).
  * @version-history
+ *   2026-12-25 — P4: another owner's agent is answered 404 for a private package (consumer accounts phase 1, row 7).
  *   2026-12-15 — Rule 2b: P4 reads the patched description and the kept visibility back as the asker,
  *     P5 reads both packages made public at once as an anonymous caller.
  *   2026-10-31 — K3b: catalog_listed 1 or "yes" on the sharing PATCH asks as true does (secaudit 2026-10-31 inv-09).
@@ -163,14 +164,14 @@ await test('P3. A package that got a new version after the request is not publis
     assert((await anonPkg(group)).status === 404, 'still not public');
 });
 
-await test('P4. PATCH /v1/packages/:groupId asks: the description changes, the visibility stays; another owner\'s agent is refused (403)', async () => {
+await test('P4. PATCH /v1/packages/:groupId asks: the description changes, the visibility stays; another owner\'s agent is answered as for a missing one (404)', async () => {
     const r = await createPkg(asker.token, `pgppatch${short}`);
     assert(r.status === 201 && r.body.data.visibility === 'private', `create: ${show(r)}`);
     const group = r.body.data.packageGroupId;
     const p = await call(`/v1/packages/${encodeURIComponent(group)}`, { token: asker.token, method: 'PATCH', body: { visibility: 'public', description: 'patched' } });
     assert(p.status === 202 && p.body.data.visibility === 'private' && p.body.data.description === 'patched' && p.body.data.publish_request?.kind === 'package', `patch: ${show(p)}`);
     const theirs = await call(`/v1/packages/${encodeURIComponent(group)}`, { token: outsider.token, method: 'PATCH', body: { visibility: 'public' } });
-    assert(theirs.status === 403 && theirs.body.error?.code === 'FORBIDDEN', `another owner's agent: ${show(theirs)}`);
+    assert(theirs.status === 404 && theirs.body.error?.code === 'NOT_FOUND', `another owner's agent: ${show(theirs)}`);
     const read = await call(`/v1/packages/${encodeURIComponent(group)}`, { token: asker.token });
     assert(read.status === 200 && read.body.data.description === 'patched' && read.body.data.visibility === 'private', `stored after the PATCH: ${show(read)}`);
     const d = await decide(p.body.data.publish_request.request_id, A.token, 'decline');

@@ -16,10 +16,13 @@
  *   const refused = await organismContributeRefusal(storage, organismId, req.auth!.owner, principal);
  *   if (refused) return res.status(refused.status).json(error(nodeId, refused.code, refused.message));
  * @version-history
+ *   2026-12-25 — A private organism the caller has no relation to answers as a missing one
+ *     (organism/known-to.ts; consumer accounts phase 1, row 7).
  *   v1.0.0 — 2026-11-28 — Initial: moved out of routes/knowledge/organism.ts (secaudit2026nov26 F2).
  */
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { agentBarred, agentBarredMessage } from '../organism/agent-access.js';
+import { knownOrganism } from '../organism/known-to.js';
 
 export interface OrganismContributeRefusal {
     status: 400 | 403 | 404;
@@ -37,7 +40,8 @@ export async function organismContributeRefusal(
     if (typeof organismId !== 'string' || !organismId) {
         return { refusal: { status: 400, code: 'INVALID_INPUT', message: 'The organism to share with is named by its id, a string.' } };
     }
-    const organism = await storage.getOrganism(organismId);
+    // A private organism the caller has no relation to answers as a missing one.
+    const organism = await knownOrganism(storage, organismId, { principal, owner: ownerName });
     if (!organism) return { refusal: { status: 404, code: 'NOT_FOUND', message: 'Organism not found' } };
     // An invited or banned owner holds a membership row too; only an active one is a member, as at
     // every other organism gate (organism-namespace-access.ts).

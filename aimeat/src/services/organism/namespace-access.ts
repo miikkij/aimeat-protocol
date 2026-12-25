@@ -31,6 +31,8 @@
  *   if (refusal) return { ok: false, ...refusal };
  *   const shown = await organismReadableRecords({ storage, config }, callerContext, records);
  * @version-history
+ *   2026-12-25 — A key of a private organism the caller has no relation to answers NOT_FOUND, as a key of
+ *     a missing one does (services/organism/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-24 — The place stop's refusal names a lead's agent too as one that starts it again (security
  *     review, item 50.5c).
  *   2026-12-13 — A comment only: placeStopRefusal's doc names which company booking writes pass the stop
@@ -128,6 +130,7 @@ import { isOwnerInPerson, parseGaiiLoose } from '../../utils/gaii.js';
 import { fencedSpaceRefusal, type ManifestWrite } from '../fenced-space.js';
 import { wsRoleOf, wsRoleInForce } from '../workspace/roles.js';
 import { workspaceHolder } from './own-namespace.js';
+import { knownOrganism } from './known-to.js';
 import type { CallerContext } from '../caller-context.js';
 import { readWorkspaceMetaRecord } from '../workspace/meta-read.js';
 import { gatePolicyFromManifest, loosensPolicy } from '../gate-policy.js';
@@ -238,7 +241,11 @@ export async function checkOrganismNamespaceAccess(
         return { status: 401, code: 'AUTH_REQUIRED', message: 'Authentication required for workspace access' };
     }
 
-    const organism = await storage.getOrganism(organismId);
+    // A private organism the caller has no relation to answers as a missing one (known-to.ts).
+    const organism = await knownOrganism(storage, organismId, {
+        principal: caller.principal, owner: caller.owner,
+        auth: { sub: caller.principal, owner: caller.owner, roles: caller.roles, scopes: [...(caller.scopes ?? [])] },
+    });
     if (!organism) {
         return { status: 404, code: 'NOT_FOUND', message: `Organism not found: ${organismId}` };
     }

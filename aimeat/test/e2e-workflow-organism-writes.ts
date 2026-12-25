@@ -20,10 +20,11 @@
  *   same step, and the creator's read shows it; a workflow writing the owner's own keys is unchanged.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-workflow-organism-writes
  * @version-history
+ *   2026-12-25 — The outsider's own calls meet the private organism as a missing one, 404 (consumer accounts phase 1, row 7).
  *   2026-10-22 — Initial (secaudit 2026-10, r66).
  */
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const STAMP = Date.now().toString(36).slice(-6);
 
@@ -114,7 +115,7 @@ await test('setup: a creator, a contributor member and an outsider; a private or
 
 await test('control: the memory route refuses the outsider for the record\'s key', async () => {
     const r = await json('/v1/memory', { method: 'POST', headers: bearer(C.token), body: JSON.stringify({ key: keyOf('r1'), value: { text: 'C' }, visibility: 'private' }) });
-    assert(r.status === 403, `the memory route let the outsider write: ${r.status} ${short(r.body)}`);
+    expectHiddenFromOther(r, `the memory route let the outsider write: ${short(r.body)}`);
 });
 
 await test('the outsider\'s human answer does not reach the workspace; the run keeps it and the step is red', async () => {
@@ -129,7 +130,7 @@ await test('the outsider\'s human answer does not reach the workspace; the run k
     const after = await readNote('r1');
     assert(after.length === 1 && after[0].value?.text === 'written by A', `the creator now reads: ${short(after)}`);
     const own = await json(`/v1/memory/${encodeURIComponent(keyOf('r1'))}`, { headers: bearer(C.token) });
-    expectRefusal(own, 403, 'ACCESS_DENIED');
+    expectRefusal(own, 404, 'NOT_FOUND');
 });
 
 /** `who` installs an extension whose one action returns `{ text }`, and runs a workflow writing it to `key`. */

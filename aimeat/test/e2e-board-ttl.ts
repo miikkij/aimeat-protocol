@@ -5,6 +5,7 @@
  *   morsel price, and the access rules (private, shared, public, and the operator gate on creating a
  *   public board).
  * @version-history
+ *   2026-12-25 -- Test 31: another account is answered 404 for a private board (consumer accounts phase 1, row 7).
  *   2026-12-25 -- Rule 2b: the unpaid post is not on the board and takes no morsels.
  *   v1.0.0 -- 2026-02-26 -- Initial (T-6 board post TTL).
  *   v1.1.0 -- 2026-08-11 -- Phase 6 (Tier 0.5 one-time-key posting) removed with the routes it
@@ -29,7 +30,7 @@ import * as http from 'node:http';
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, limitEachTest, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, limitEachTest, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
@@ -607,11 +608,11 @@ await test('31-pre. Create non-operator owner+agent', async () => {
     nonOpAgentToken = await getToken(nonOpAgentGaii, aBody.data.private_key, true);
 });
 
-await test('31. Non-operator, non-owner cannot list subscribers → 403', async () => {
-    const { status } = await json(`/v1/boards/${privateBoardId}/subscribers`, {
+await test('31. Another account cannot list the subscribers of a private board → 404, as for a missing one', async () => {
+    const refused = await json(`/v1/boards/${privateBoardId}/subscribers`, {
         headers: { Authorization: `Bearer ${nonOpAgentToken}` },
     });
-    assert(status === 403, `expected 403, got ${status}`);
+    expectHiddenFromOther(refused, 'the subscribers of another account\'s private board');
 });
 
 // ─── Phase 8: Error Paths ───

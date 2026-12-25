@@ -36,6 +36,8 @@
  *   const rows = await listForSale(storage, { category: 'paneeli' });
  * @version-history
  *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
+ *   2026-12-25 — The price, the sales and a refund of a package the caller has no relation to answer as on
+ *     a missing one (package-read.ts knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-23 — The author's refund is in the author's books, and takes back the fee and the shares of the
  *     sale, also when no webhook reports it (security review portion 43, coherence C5).
  *   2026-12-22 — A purchase paid with a test payment says so, and why it opens nothing once the author takes
@@ -64,6 +66,7 @@ import {
 import { sellerKeyMode } from '../../../commerce/psp-secrets.js';
 import { TEST_PURCHASE } from '../../../commerce/test-payment.js';
 import { nameHeldSince } from '../../account/instance.js';
+import { knowsPackage } from '../compose/package-read.js';
 
 type Fail ={ ok: false; status: number; code: string; message: string };
 const fail = (status: number, code: string, message: string): Fail => ({ ok: false, status, code, message });
@@ -156,7 +159,7 @@ export async function setAccountPrice(
     const { storage, config } = deps;
     const { versions } = await storage.listVersions(groupId, 1000, 0);
     const latest = versions[0];
-    if (!latest) return fail(404, 'NOT_FOUND', `Package not found: ${groupId}`);
+    if (!latest || !(await knowsPackage(storage, latest, caller))) return fail(404, 'NOT_FOUND', `Package not found: ${groupId}`);
     if (latest.author !== caller.owner || caller.owner.includes('@')) {
         return fail(403, 'FORBIDDEN', 'Only the package\'s author sets its price: the money reaches the author\'s own payment account.');
     }
@@ -297,13 +300,15 @@ export async function salesOf(
     storage: Storage, caller: { owner: string }, groupId: string,
 ): Promise<{ ok: true; view: Record<string, unknown> } | Fail> {
     const sale = await readAccountSale(storage, groupId);
+    // An ended sale says no more than the package itself: a caller with no relation meets a missing one.
+    const newest = (await storage.listVersions(groupId, 1, 0)).versions[0];
+    const isAuthor = !!sale && await isSaleAuthor(storage, sale, caller.owner);
+    if (!isAuthor && (!newest || !(await knowsPackage(storage, newest, caller)))) return fail(404, 'NOT_FOUND', `Package not found: ${groupId}`);
     if (!sale) {
-        const latest = (await storage.listVersions(groupId, 1, 0)).versions[0];
-        if (!latest) return fail(404, 'NOT_FOUND', `Package not found: ${groupId}`);
-        if (latest.author !== caller.owner) return fail(403, 'FORBIDDEN', 'Only the package\'s author reads its sales.');
+        if (newest?.author !== caller.owner) return fail(403, 'FORBIDDEN', 'Only the package\'s author reads its sales.');
         return { ok: true, view: { group_id: groupId, on_sale: false, sales: [], totals: {} } };
     }
-    if (!await isSaleAuthor(storage, sale, caller.owner)) return fail(403, 'FORBIDDEN', 'Only the package\'s author reads its sales.');
+    if (!isAuthor) return fail(403, 'FORBIDDEN', 'Only the package\'s author reads its sales.');
     const rows: Array<Record<string, unknown>> = [];
     const totals: Record<string, number> = {};
     for (const p of sale.purchases) {
@@ -350,7 +355,12 @@ export async function refundPurchase(
     const { storage, config } = deps;
     const sale = await readAccountSale(storage, groupId);
     if (!sale) return fail(404, 'NOT_FOUND', `${groupId} is not sold here.`);
-    if (!await isSaleAuthor(storage, sale, caller.owner)) return fail(403, 'FORBIDDEN', 'Only the package\'s author refunds its sales.');
+    if (!await isSaleAuthor(storage, sale, caller.owner)) {
+        // The same answer as a package that was never on sale, unless the caller may know this one.
+        const newest = (await storage.listVersions(groupId, 1, 0)).versions[0];
+        if (!newest || !(await knowsPackage(storage, newest, caller))) return fail(404, 'NOT_FOUND', `${groupId} is not sold here.`);
+        return fail(403, 'FORBIDDEN', 'Only the package\'s author refunds its sales.');
+    }
     const p = sale.purchases.find(x => x.order === order);
     if (!p) return fail(404, 'NOT_FOUND', `No purchase of ${groupId} with order ${order}.`);
     if (p.state === 'refunded') return fail(409, 'ALREADY_REFUNDED', 'This purchase was refunded already.');

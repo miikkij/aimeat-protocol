@@ -29,6 +29,7 @@
  *   - Phase 10: an unused packages-only peer is removed after 30 days; a seller is kept (finding F)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-sale
  * @version-history
+ *   2026-12-25 — A stranger setting terms on a private package is answered as for a missing one, 404 (consumer accounts phase 1, row 7).
  *   2026-12-22 — Phase 8e: DELETE /v1/federation/package-sales/:groupId/orders/:order, from the refund on S to
  *     R's answer to the code; unsigned it is refused (security review portion 34, coherence C3).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -250,7 +251,7 @@ await test('The author sets the terms; another account on R cannot set or read t
     const set = await R.json(`/v1/packages/${encodeURIComponent(kit)}/offer`, { method: 'PUT', headers: auth(vendorToken), body: JSON.stringify({ terms: KIT_TERMS }) });
     assert(set.status === 200 && set.body.data.terms.id === 't1' && set.body.data.state === 'on_sale', `set: ${set.status} ${JSON.stringify(set.body)}`);
     const other = await R.json(`/v1/packages/${encodeURIComponent(kit)}/offer`, { method: 'PUT', headers: auth(strangerToken), body: JSON.stringify({ terms: KIT_TERMS }) });
-    assert(other.status === 403, `a stranger's set: ${other.status} ${JSON.stringify(other.body)}`);
+    assert(other.status === 404 && other.body.error?.code === 'NOT_FOUND', `a stranger's set: ${other.status} ${JSON.stringify(other.body)}`);
     const own = await R.json(`/v1/packages/${encodeURIComponent(kit)}/offer`, { headers: auth(vendorToken) });
     assert(own.status === 200 && own.body.data.terms.price.amount === 20_000_000, `the author's read: ${own.status} ${JSON.stringify(own.body)}`);
     // The private package's existence and author stay hidden: the answer of a package with no offer.

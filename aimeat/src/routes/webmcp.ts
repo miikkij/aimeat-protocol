@@ -18,6 +18,7 @@
  *   - POST /v1/apps/:owner/:filename/webmcp/tools/:tool invoke (402 for a money price; auth + pacing for free)
  * @version-history
  *   2026-12-25 — The listing's code for the 3.x `payment.price` mirror is gone; the answer is unchanged.
+ *   2026-12-25 — The listing's 404 says the same for an app closed to the caller and a missing one (row 7).
  *   2026-12-16 — The audience gate builds its reader with read-gate.ts readerOfCaller, so an operator's look at a
  *     gated app's listing writes the operator trail as the app read does (security review portion 23, remark 10).
  *   2026-12-16 — GET .../webmcp describes an app opened to signed-in people or to one organism only to
@@ -203,8 +204,10 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
     // what the `app_surface` block needs, and only a RESTRICTED one (gated, priced, moderated away)
     // is a reason to refuse the whole listing.
     const app = await storage.getAppByOwnerName(ownerName, filename);
+    // One sentence for an app closed to this caller and for an app that does not exist.
+    const noApp = `No public app or tool manifest for "${ownerName}/${filename}"`;
     if (app && isRestricted(config, app)) {
-      res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', `No public app "${ownerName}/${filename}"`));
+      res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', noApp));
       return;
     }
     // An app opened to signed-in people or to one organism is described to the readers its audience
@@ -218,7 +221,7 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
       // The reader the other app reads build: an operator's look writes the operator trail.
       const gate = await signInGateOf(storage, config, app, app, readerOfCaller(storage, config, caller, app.filename)(app.ownerName));
       if (gate?.account) {
-        res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', `No public app "${ownerName}/${filename}"`));
+        res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', noApp));
         return;
       }
       if (gate) {
@@ -227,7 +230,7 @@ export function webmcpRouter(config: AimeatConfig, storage: Storage): Router {
       }
     }
     if (!tools && !app) {
-      res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', `No public app or tool manifest for "${ownerName}/${filename}"`));
+      res.status(404).json(error(config.nodeId, 'APP_NOT_FOUND', noApp));
       return;
     }
     const b = config.baseUrl;

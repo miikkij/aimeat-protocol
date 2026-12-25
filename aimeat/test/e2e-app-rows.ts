@@ -23,13 +23,14 @@
  *
  *   Runs against a live server (E2E_BASE, default http://localhost:40251).
  * @version-history
+ *   2026-12-25 — B's app meets the private organism as a missing one, 404 (consumer accounts phase 1, row 7).
  *   v1.1.0 — 2026-09-24 — An app never exceeds the role of the person it acts for (secaudit 2026-09,
  *     A6-8): the writeRole cases above, with a plain member P added directly by A.
  *   v1.0.0 — 2026-08-29 — Initial.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const FILENAME = 'rows-demo.html';
 const REDIRECT = 'http://localhost:9922/callback';
@@ -155,9 +156,9 @@ await test('A memory space is not a row space, whoever asks', async () => {
 
 await test('Membership still required: B (not a member) granting the same app is refused', async () => {
     const r = await json(rowsUrl('event'), { method: 'POST', headers: bearer(appOfB), body: JSON.stringify(row('order', 'from B')) });
-    assert(r.status === 403, `non-member's app: ${r.status}`);
+    expectHiddenFromOther(r, 'non-member\'s app');
     const g = await json(rowsUrl('event'), { headers: bearer(appOfB) });
-    assert(g.status === 403, `non-member's app read: ${g.status}`);
+    expectHiddenFromOther(g, 'non-member\'s app read');
 });
 
 await test('The member\'s own session keeps working on the same space', async () => {

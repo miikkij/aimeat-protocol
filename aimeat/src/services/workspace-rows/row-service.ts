@@ -34,6 +34,8 @@
  *   - rowSpaceSchema
  * @usage const res = await appendRows(deps, caller, { organismId, wsId, space, rows });
  * @version-history
+ *   2026-12-25 — A row read in a private organism the caller has no relation to answers as in a missing one
+ *     (organism/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-25 — appendRows and restoreRowRevision plan what they replace from the rows read in the step
  *     of the write, after its lock: of two writers of one row at the same moment, the content of the first
  *     was replaced with no revision and the row could name the wrong first author (F-63d646ffbc, F-9b6bed5acf).
@@ -162,6 +164,7 @@ import { agentActHold } from '../organism/agent-policy.js';
 import { dropWorkspaceRiskEntry, pruneRowRiskEntries } from '../content/risk-keys.js';
 import { withRisk } from '../content/risk-read.js';
 import { markWrittenRows, riskOfRows } from './row-risk.js';
+import { knownOrganism } from '../organism/known-to.js';
 import type { ContentRisk } from '../content/risk-types.js';
 
 export { WorkspaceRowError } from './row-space.js';
@@ -406,6 +409,7 @@ async function requireWorkspaceRead(
     deps.storage, deps.config, organism, caller.principal, caller.owner, caller.identity, wsId,
   );
   if (!decision.canRead) {
+    if (!(await knownOrganism(deps.storage, organismId, caller))) throw new WorkspaceRowError('NOT_FOUND', 404, `No organism "${organismId}".`);
     throw new WorkspaceRowError('ACCESS_DENIED', 403,
       'You may not read this workspace. Its creator, or an admin of this organism, gives you a viewer or contributor grant.');
   }

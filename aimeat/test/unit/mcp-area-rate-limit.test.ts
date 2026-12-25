@@ -268,7 +268,7 @@ describe('MCP area rate limit (coherence C-7)', () => {
         const agent = 'reader#dave@area-test-node';
         const reads = new Map<string, AnyFn>();
         const registerResource = (...args: unknown[]) => { reads.set(args[0] as string, args[args.length - 1] as AnyFn); return {}; };
-        const gate = withResourceGate(registerResource, { allows: () => true, agentGaii: () => agent, storage: { getOrganism: async () => null }, roles: () => ['agent'] });
+        const gate = withResourceGate(registerResource, { allows: () => true, agentGaii: () => agent, storage: { getOrganism: async () => null } as never, roles: () => ['agent'] });
         const read = vi.fn(async (uri: URL) => ({ contents: [{ uri: uri.toString(), text: 'the record' }] }));
         gate('agent-memory', 'aimeat://memory/{key}', {}, read);
         gate('agent-storage', 'aimeat://storage/{key}', {}, read);

@@ -6,6 +6,7 @@
  *   roster. Covers the guardrails: non-admin edits → 403, unknown workspace → 404, direct add of
  *   an existing member → 409, and the plain no-fields invite regression.
  * @version-history
+ *   2026-12-25 — Test 18: a non-member meets the private organism as a missing one, 404 (consumer accounts phase 1, row 7).
  *   2026-12-25 — Rule 2b: the key list is read after each refused mint.
  *   2026-12-15 — Rule 2b: the edited invite read from the invitation list, refused invites and adds
  *     shown to leave the list and C's admin role as they were, minted keys read from the code list.
@@ -21,7 +22,7 @@
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=invite-grants
 
 import { ownerSignIn } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 async function setupOwner(label: string) {
     const name = `invgr${label}${Date.now()}`;
@@ -293,11 +294,11 @@ await test('17. A key naming a workspace that does not exist is refused (404)', 
     assert(r.status === 404, `expected 404, got ${r.status}: ${JSON.stringify(r.body.error)}`);
 });
 
-await test('18. A non-member cannot mint a key at all (403, cross-owner)', async () => {
+await test('18. A non-member cannot mint a key at all (404, as for a missing organism)', async () => {
     const outsider = await json('/v1/organisms', { method: 'POST', headers: auth(C.token), body: JSON.stringify({ name: 'Outsider Org', type: 'project', join_policy: 'invite_only', visibility: 'private' }) });
     assert(outsider.status === 201, `org ${outsider.status}`);
     const r = await mintKey(B.token, outsider.body.data.organism.id, 'a');
-    assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body.error)}`);
+    expectHiddenFromOther(r, `a non-member mints: ${JSON.stringify(r.body.error)}`);
 });
 
 await test('19. A plain member cannot mint even an ordinary key (403), and the refusals provisioned nothing', async () => {

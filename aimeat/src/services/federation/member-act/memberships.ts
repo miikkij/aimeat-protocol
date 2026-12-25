@@ -19,11 +19,12 @@
  *   empty list stays on the map, because the person has a member account there (the node sends its
  *   list at each sign-in of the member account too); a node that answers that the person has no
  *   member account there is taken off it (forgetMemberNode).
- * @structure MEMBERSHIPS_KEY · MembershipMap · readMemberships() · nodeOfOrganism() · memberNodes() ·
+ * @structure MEMBERSHIPS_KEY · MembershipMap · readMemberships() · nodeOfOrganism() · organismOnlyElsewhere() · memberNodes() ·
  *   recordMemberships() · recordMembershipsWhile() · mergeMovedMemberships() · sameAccount() · forgetMemberNode() · memberOrganisms() · membershipNoticeRefusal() ·
  *   registerMembershipNotices() · sendMembershipNotice() · noticeDepsOf() · tellHomeOf()
  * @usage const node = await nodeOfOrganism(storage, ownerGhii, organismId);
  * @version-history
+ *   2026-12-25 — organismOnlyElsewhere, which the MCP organism gate asks (consumer accounts phase 1, row 7).
  *   2026-12-25 — mergeMovedMemberships: the map of a person who moved here is merged by node.
  *   2026-12-24 — recordMembershipsWhile: a late answer writes nothing for an account that is gone or a connection that ended.
  *   2026-12-24 — The home computers that act in an account hear its changes too (home-link/account-access.ts).
@@ -75,6 +76,16 @@ export async function nodeOfOrganism(storage: Pick<Storage, 'getMemory'>, ownerG
     if (Array.isArray(entry?.organisms) && entry.organisms.some(o => o?.id === organismId)) return node;
   }
   return null;
+}
+
+/**
+ * Whether the person is in `organismId` on another node and this node holds no organism of that id.
+ * Both reads run whatever the first one says, so a hidden organism of this node costs what a missing
+ * one costs (services/organism/known-to.ts).
+ */
+export async function organismOnlyElsewhere(storage: Pick<Storage, 'getMemory' | 'getOrganism'>, ownerGhii: string, organismId: string): Promise<boolean> {
+  const [here, other] = await Promise.all([storage.getOrganism(organismId), nodeOfOrganism(storage, ownerGhii, organismId)]);
+  return !here && !!other;
 }
 
 /** The nodes on the person's map. */

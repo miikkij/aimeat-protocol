@@ -24,6 +24,8 @@
  *   const kits = new DesignBookKits(storage, config);
  *   const out = await kits.inForce(callerGaii, organismId);
  * @version-history
+ *   2026-12-25 — Choosing the default of a private organism the caller has no relation to answers as for a
+ *     missing one (organism/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-15 — An agent an organism does not admit (agentAccess 'listed') is refused the organism's
  *     default and its kit in force with AGENT_NOT_ADMITTED, and defaults() leaves that organism out; a
  *     kit is read as the caller, not as its owner (security review M15, F-eb86ccc3b2).
@@ -42,6 +44,7 @@ import { updateMemoryRecord } from '../record-cas.js';
 import { DesignBookError } from './errors.js';
 import { DesignBookService, type DesignBookPart, type PartSummaryRow } from './service.js';
 import { agentBarred } from '../organism/agent-access.js';
+import { knownOrganism } from '../organism/known-to.js';
 import { assertAgentAdmitted, isActiveMember, kitReach, kitSnippet, type KitBody } from './kit.js';
 
 const DEFAULT_PREFIX = 'atelier.book.kitdefault.';
@@ -107,7 +110,8 @@ export class DesignBookKits {
 
   /** May this owner choose the organism's default? Its owners and its admins may. */
   private async assertOrganismAdmin(organismId: string, ownerGhii: string, caller: string): Promise<void> {
-    const org = await this.storage.getOrganism(organismId);
+    // A private organism the caller has no relation to answers as a missing one.
+    const org = await knownOrganism(this.storage, organismId, { principal: caller, owner: localAccountName(ownerGhii) });
     if (!org) throw new DesignBookError('NOT_FOUND', `No organism "${organismId}".`, 404);
     await assertAgentAdmitted(this.storage, organismId, caller);
     const name = localAccountName(ownerGhii);

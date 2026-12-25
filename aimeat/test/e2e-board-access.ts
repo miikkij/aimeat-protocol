@@ -6,6 +6,8 @@
  *   that board listing aggregation works correctly for owners, and that the posting rule 'anyone'
  *   admits only a caller that may read the board.
  * @version-history
+ *   2026-12-25 — Another account's caller is answered as for a board that does not exist, 404 (consumer
+ *     accounts phase 1, row 7); an agent of the board's own owner still reads 403.
  *   2026-12-25 — Rule 2b: the removed agent is absent from the stored reader list.
  *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: 17d reads the member's post back from the board.
@@ -31,7 +33,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, limitEachTest, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, limitEachTest, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
@@ -233,7 +235,7 @@ await test('9. agent-C (external) CANNOT read posts on the private board', async
     const { status } = await json(`/v1/boards/${privateBoardId}/posts`, {
         headers: { Authorization: `Bearer ${agentCToken}` },
     });
-    assert(status === 403, `expected 403 (private board), got ${status}`);
+    assert(status === 404, `expected 404 (another account's private board), got ${status}`);
 });
 
 // ─── Phase 3: External agent access via PATCH members ───
@@ -243,7 +245,7 @@ await test('10. agent-C CANNOT read the shared board (not in allowedGaiis, diffe
     const { status } = await json(`/v1/boards/${sharedBoardId}/posts`, {
         headers: { Authorization: `Bearer ${agentCToken}` },
     });
-    assert(status === 403, `expected 403 for external agent, got ${status}`);
+    assert(status === 404, `expected 404 for external agent, got ${status}`);
 });
 
 await test('11. owner1 adds agent-C to shared board via PATCH /v1/boards/{id}/members', async () => {
@@ -292,7 +294,7 @@ await test('15. agent-C CANNOT read the shared board after removal', async () =>
     const { status } = await json(`/v1/boards/${sharedBoardId}/posts`, {
         headers: { Authorization: `Bearer ${agentCToken}` },
     });
-    assert(status === 403, `expected 403 after removal, got ${status}`);
+    assert(status === 404, `expected 404 after removal, got ${status}`);
 });
 
 // ─── Phase 3b: a subscription ends with the access ───
@@ -340,7 +342,7 @@ await test('15b. a subscriber taken off the roster gets no callback, while an ad
         });
         assert(removed.status === 200, `remove agent-C: ${removed.status}: ${JSON.stringify(removed.body)}`);
         const read = await json(`/v1/boards/${sharedBoardId}/posts`, { headers: { Authorization: `Bearer ${agentCToken}` } });
-        assert(read.status === 403, `agent-C still reads the board after removal: ${read.status}`);
+        expectHiddenFromOther(read, 'agent-C reads the board after removal');
 
         const posted = await json(`/v1/boards/${sharedBoardId}/posts`, {
             method: 'POST', headers: { Authorization: `Bearer ${agentAToken}` },
@@ -463,7 +465,7 @@ await test('17. owner1 (operator) can PATCH members on a board owned by agent-C 
 //
 // Deleting the `if (!isOperatorOwner)` block in src/routes/boards.ts:168-174 lets any authenticated
 // owner add themselves to any other owner's roster and read its posts. All 27 tests stayed green.
-await test('17b. owner2 (plain owner, not the board owner) gets 403 on PATCH members', async () => {
+await test('17b. owner2 (plain owner, not the board owner, no access to it) gets 404 on PATCH members', async () => {
     // Test 14 removed agent-C, and test 15 proved the removal bites, so this add would be a real
     // change if it went through — owner2 granting THEIR OWN agent a standing read on owner1's board.
     const { status, body } = await json(`/v1/boards/${sharedBoardId}/members`, {
@@ -471,14 +473,14 @@ await test('17b. owner2 (plain owner, not the board owner) gets 403 on PATCH mem
         headers: { Authorization: `Bearer ${owner2Token}` },
         body: JSON.stringify({ add: [agentCGaii] }),
     });
-    assert(status === 403, `a foreign owner must not edit this roster, got ${status}: ${JSON.stringify(body)}`);
+    assert(status === 404, `a foreign owner must not edit this roster, got ${status}: ${JSON.stringify(body)}`);
 
     // And the refusal has to BE a refusal rather than a 403 sent after the write: the roster is not
     // readable on its own door, so ask the thing the roster decides. Same probe as test 15.
     const read = await json(`/v1/boards/${sharedBoardId}/posts`, {
         headers: { Authorization: `Bearer ${agentCToken}` },
     });
-    assert(read.status === 403,
+    assert(read.status === 404,
         `agent-C reached the board after the refused PATCH, so the write happened anyway: ${read.status}`);
 });
 
@@ -513,21 +515,21 @@ await test('17c. agent-C (not on the roster) CANNOT post or reply to a shared bo
     const read = await json(`/v1/boards/${anyoneSharedBoardId}/posts`, {
         headers: { Authorization: `Bearer ${agentCToken}` },
     });
-    assert(read.status === 403, `precondition: agent-C must not read this board, got ${read.status}`);
+    assert(read.status === 404, `precondition: agent-C must not read this board, got ${read.status}`);
 
     const post = await json(`/v1/boards/${anyoneSharedBoardId}/posts`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${agentCToken}` },
         body: JSON.stringify({ title: 'Intruder', body: 'Posted to a board I cannot read' }),
     });
-    assert(post.status === 403, `a caller that cannot read the board must not post to it, got ${post.status}: ${JSON.stringify(post.body)}`);
+    assert(post.status === 404, `a caller that cannot read the board must not post to it, got ${post.status}: ${JSON.stringify(post.body)}`);
 
     const reply = await json(`/v1/boards/${anyoneSharedBoardId}/posts/${anyoneSharedPostId}/replies`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${agentCToken}` },
         body: JSON.stringify({ body: 'A reply to a board I cannot read' }),
     });
-    assert(reply.status === 403, `a caller that cannot read the board must not reply on it, got ${reply.status}: ${JSON.stringify(reply.body)}`);
+    assert(reply.status === 404, `a caller that cannot read the board must not reply on it, got ${reply.status}: ${JSON.stringify(reply.body)}`);
 
     // The refusal comes before the write: the keeper sees only the keeper's own notice.
     const list = await json(`/v1/boards/${anyoneSharedBoardId}/posts`, {

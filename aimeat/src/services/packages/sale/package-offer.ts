@@ -31,6 +31,8 @@
  *   const offer = await readOffer(storage, groupId);
  *   const out = await setOffer(storage, { owner, isOperator }, groupId, { terms, state });
  * @version-history
+ *   2026-12-25 — A package the caller has no relation to answers as a missing one (package-read.ts
+ *     knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-22 — A support address is checked by the shared isValidEmail (utils/email-validator.ts).
  *   2026-12-17 — setOffer writes on the record's version and counts the terms id inside the write
  *     (F-7bf701ec34); isOfferAuthor asks the package's author column too, so an offer an earlier erasure
@@ -45,6 +47,7 @@ import type { Storage, PackageComponent } from '../../../storage/interface.js';
 import type { AimeatConfig } from '../../../config.js';
 import { NS_PACKAGE_ENTITLEMENTS } from './package-entitlements.js';
 import { packageCapabilities } from '../install/package-capabilities.js';
+import { knowsPackage } from '../compose/package-read.js';
 import { bundleOfComponents } from '../../install/set-spec.js';
 import { MONEY_CURRENCIES, integerMicros } from '../../../commerce/money.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
@@ -190,7 +193,7 @@ export async function setOffer(
     input: { terms?: unknown; state?: unknown },
 ): Promise<{ ok: true; offer: PackageOffer } | Fail> {
     const latest = (await storage.listVersions(groupId, 1, 0)).versions[0];
-    if (!latest) return fail(404, 'NOT_FOUND', `Package not found: ${groupId}`);
+    if (!latest || !(await knowsPackage(storage, latest, caller))) return fail(404, 'NOT_FOUND', `Package not found: ${groupId}`);
     if (latest.author !== caller.owner && !caller.isOperator) {
         return fail(403, 'FORBIDDEN', 'Only the package\'s author or an operator sets the terms it is sold on.');
     }

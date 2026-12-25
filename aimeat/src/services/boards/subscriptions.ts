@@ -15,6 +15,8 @@
  * @structure MAX_CALLBACKS_PER_ACCOUNT · CALLBACK_FAILURES_MAX · subscribeToBoard · endedWithApp · boardSubscriptionsOf
  * @usage const out = await subscribeToBoard({ storage, config }, { gaii, roles, auth: req.auth }, { boardId, callbackUrl, filters });
  * @version-history
+ *   2026-12-25 — A board the caller has no relation to answers as a missing one (known-to.ts; consumer
+ *     accounts phase 1, row 7).
  *   v1.0.0 — 2026-12-22 — subscribeToBoard moved from services/boards/write.ts, with the checks above.
  */
 import { randomBytes } from 'node:crypto';
@@ -27,6 +29,7 @@ import { validateOutboundUrl } from '../../utils/url-validator.js';
 import { credentialKind } from '../caller-facts.js';
 import { emitChange } from '../event-bus.js';
 import { serviceAsk } from '../permission-ask.js';
+import { knowsBoard } from './known-to.js';
 import { closedBoardScopeRefusal, isOpenBoard } from './read-scope.js';
 import { boardVisibleToCaller, type BoardWriteCaller, type BoardWriteDeps, type BoardWriteRefusal } from './write.js';
 
@@ -81,7 +84,7 @@ export async function subscribeToBoard(
     const { storage } = deps;
 
     const board = await storage.getBoard(input.boardId);
-    if (!board) {
+    if (!board || !(await knowsBoard(deps, board, caller))) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Board not found: ${input.boardId}` };
     }
     if (!(await boardVisibleToCaller(storage, board, caller))) {

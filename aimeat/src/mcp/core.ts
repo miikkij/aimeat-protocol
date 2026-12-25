@@ -11,6 +11,8 @@
  *   import { registerCoreTools } from './core.js';
  *   registerCoreTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, peers, caller);
  * @version-history
+ *   2026-12-25 — aimeat_agent_profile answers an unlisted agent hidden from the caller as a missing one
+ *     (visibility.hide_unlisted_agents; consumer accounts phase 1, row 7).
  *   2026-12-24 — aimeat_memory_read and aimeat_memory_list with owner_scope by an operator service's agent
  *     are one line on the person's feed (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-24 — aimeat_discover takes `uses`: only datasets whose licence gives them (content reuse).
@@ -234,6 +236,7 @@ import { annotationsFor } from './annotations.js';
 import { descriptionFor, shapeResponse, jsonContent, structuredResult } from '../tool-catalog/shape.js';
 import { walletStanding } from '../services/wallet/wallet-standing.js';
 import { agentProfileNow } from '../services/agent/profile-read.js';
+import { agentHiddenFrom } from '../services/agent/known-to.js';
 import { readUses, unknownUsesText } from '../services/datapackage/reuse-terms.js';
 import { buildDiscoveryRegistry, runDiscovery, computeFacets, leftOutOf, discoveryCaller, DISCOVERY_TYPES, type DiscoveryRequest, type DiscoveryType } from '../services/discovery/index.js';
 import { getAgentSkillLinks } from '../services/skill/agent-links.js';
@@ -440,7 +443,10 @@ export function registerCoreTools(
         async ({ gaii }) => {
             // The agent, its trust score computed now and stored, and its avatar: the read GET
             // /v1/agents/:gaii makes (services/agent/profile-read.ts).
-            const profile = await agentProfileNow(storage, gaii);
+            // An unlisted agent hidden from this caller is not found either (services/agent/known-to.ts).
+            const named = config.hideUnlistedAgents ? await storage.getAgent(gaii) : null;
+            const hidden = !!named && await agentHiddenFrom(storage, config, named, { principal: agentGaii, auth: caller().auth });
+            const profile = hidden ? null : await agentProfileNow(storage, gaii);
             if (!profile) return { content: [{ type: 'text' as const, text: 'Agent not found' }], isError: true };
             const { agent, avatar } = profile;
             // Linked skills (registry refs) — only exposed for same-owner agents.

@@ -22,6 +22,8 @@
  *   const groups = await sharingGroupsFor(storage, callerOf(req, config.nodeId, storage));
  *   const one = await sharingGroupFor(storage, caller(), groupId); if (!one.ok) refuse(one.code);
  * @version-history
+ *   2026-12-25 — knowsSharingGroup: a group the caller's account neither owns nor is in answers as a
+ *     missing one, on the read and on every change (consumer accounts phase 1, row 7).
  *   v1.0.1 — 2026-12-23 — An agent admitted on consent:groups writes the owner's feed line (security
  *     review portion 38, F-910faa33af).
  *   v1.0.0 — 2026-11-13 — Initial (structure programme 2026-11, unit 7).
@@ -29,6 +31,7 @@
 import type { Storage, SharingGroupRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { noteStandingUse } from '../ai-standing/use.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 
 type GroupCaller = Pick<CallerContext, 'principal' | 'ownerGhii' | 'inPerson' | 'has'>;
 
@@ -65,6 +68,16 @@ export async function sharingGroupFor(
     storage: Storage, caller: GroupCaller, groupId: string,
 ): Promise<{ ok: true; group: SharingGroupRecord } | { ok: false; code: 'NOT_FOUND' | 'ACCESS_DENIED' }> {
     const group = await storage.getSharingGroup(groupId);
-    if (!group) return { ok: false, code: 'NOT_FOUND' };
+    if (!group || !knowsSharingGroup(group, caller.principal, caller.ownerGhii)) return { ok: false, code: 'NOT_FOUND' };
     return sharingGroupReadable(group, caller) ? { ok: true, group } : { ok: false, code: 'ACCESS_DENIED' };
+}
+
+/**
+ * May this caller know that the group exists: its owner's account, or an account with an identity on
+ * its member list. Anyone else gets the answer of a group that does not exist, so a refusal never
+ * says that an id is real (Jouni, 2026-12-25). It is no right to read or change the group.
+ */
+export function knowsSharingGroup(group: Pick<SharingGroupRecord, 'ownerGaii' | 'members'>, principal: string, ownerGhii: string): boolean {
+    const ofAccount = (identity: string) => identity === principal || ownerGhiiOf(identity) === ownerGhii;
+    return ofAccount(group.ownerGaii) || group.members.some(m => ofAccount(m.identifier));
 }

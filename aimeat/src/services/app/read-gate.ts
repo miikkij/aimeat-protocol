@@ -14,12 +14,15 @@
  *   mayPassAppCode() is the owner's pass past the app's access code and its raw-download protection,
  *   written once for the app read, the raw download, the catalogue's code column and the config read
  *   (REST and MCP).
- * @structure AppReader · hiddenFromReader() · signInGateOf() · callerAppReader() · readerOfCaller() · boundAppRefusal() · accountAppReader() · appReadRefusal() · SIGN_IN_REFUSAL · mayPassAppCode()
+ * @structure AppReader · hiddenFromReader() · signInGateOf() · callerAppReader() · readerOfCaller() · boundAppRefusal() · accountAppReader() · appReadRefusal() · codedFromStranger() · SIGN_IN_REFUSAL · mayPassAppCode()
  * @usage
  *   const refusal = await appReadRefusal(storage, config, app, current, reader, notFoundMessage);
  *   if (refusal) return refuse(refusal.status, refusal.code, refusal.message);
  *   const exempt = mayPassAppCode(callerOf(req, nodeId, storage), viewerOwner, app, req.auth?.app) || await operatorReads();
  * @version-history
+ *   2026-12-25 — codedFromStranger(): an unlisted app behind a code answers a stranger's API read as a
+ *     missing app does, in the versions, forks and lineage and in the JSON answer of the app read
+ *     (consumer accounts phase 1, row 7).
  *   2026-12-16 — readerOfCaller(): the AppReader of a REST request that may be signed out, for the app's
  *     skills list and the WebMCP listing; boundAppRefusal(): the app read's gates for the app a skill
  *     binding names, which the skills lists ask on REST and MCP (security review portion 23).
@@ -35,6 +38,10 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
+import { appListingOf } from '../../storage/types/apps.js';
+import { getMember } from './members.js';
+import { effectiveDevLevel } from './dev-grant.js';
+import { hasLicenseUnderAnyName } from './transfer/former-names.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { appNeedsSignIn, mayOpenApp } from './access.js';
 import { isNodeAccount, type AudienceAuth } from '../audience.js';
@@ -127,7 +134,9 @@ export async function boundAppRefusal(
   const filename = ref.slice(slash + 1);
   const app = await storage.getAppByOwnerName(owner, filename);
   if (!app) return null;
-  return appReadRefusal(storage, config, app, app, readerFor(app.ownerName, app.filename), `No published app "${filename}" under "${owner}".`);
+  // The two gates only: a public skill names the app it is bound to, so its list tells nothing more,
+  // and the page of an app behind a code reads its own skills with no opening grant.
+  return gatesRefusal(storage, config, app, app, readerFor(app.ownerName, app.filename), `No published app "${filename}" under "${owner}".`);
 }
 
 /**
@@ -162,13 +171,53 @@ export const SIGN_IN_REFUSAL = {
  * Both gates in the read route's order: the 404 a missing app gets (with `notFoundMessage`) for a
  * hidden app, then the sign-in gate's 401 or 403. Null when the caller may see the app.
  */
-export async function appReadRefusal(
+async function gatesRefusal(
   storage: Storage, config: AimeatConfig, app: AppRecord, current: AppRecord, reader: AppReader, notFoundMessage: string,
 ): Promise<{ status: number; code: string; message: string } | null> {
   if (await hiddenFromReader(current, app.ownerName, reader)) return { status: 404, code: 'NOT_FOUND', message: notFoundMessage };
   const gate = await signInGateOf(storage, config, app, current, reader);
   if (gate) return gate.account ? SIGN_IN_REFUSAL.account : SIGN_IN_REFUSAL.none;
   return null;
+}
+
+/**
+ * gatesRefusal() for the reads that describe an app (its versions, forks and lineage): an app behind
+ * a code that its owner keeps out of every listing is the missing app's 404 as well for a caller who
+ * does not know it (codedFromStranger).
+ */
+export async function appReadRefusal(
+  storage: Storage, config: AimeatConfig, app: AppRecord, current: AppRecord, reader: AppReader, notFoundMessage: string,
+): Promise<{ status: number; code: string; message: string } | null> {
+  const refusal = await gatesRefusal(storage, config, app, current, reader, notFoundMessage);
+  if (refusal) return refusal;
+  return await codedFromStranger(storage, app, current, reader) ? { status: 404, code: 'NOT_FOUND', message: notFoundMessage } : null;
+}
+
+/**
+ * Whether an API answer keeps silent about an app: it has an access code, it is in no listing, and
+ * the caller has no relation to it. A relation is the owner's account, an opening grant (minted after
+ * the code was given), a place on the app's member list, a right to develop it, a licence, or the
+ * operator's pass. A listed app is named by its owner's own choice, so it answers as before; so does
+ * the page a browser gets at the address, which asks for the code. Ask it after the gates above.
+ */
+export async function codedFromStranger(
+  storage: Storage, app: Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename'>, current: AppRecord, reader: AppReader,
+): Promise<boolean> {
+  if (!current.accessCode || appListingOf(current) !== 'unlisted') return false;
+  if (reader.accessGranted && await reader.accessGranted()) return false;
+  if (isNodeAccount(reader.auth)) {
+    const viewer = await reader.viewerOwner();
+    if (isSameAccount(viewer, app.ownerName)) return false;
+    if (await getMember(storage, `${app.ownerName}/${app.filename}`, viewer)) return false;
+    if (await effectiveDevLevel(storage, { owner: app.ownerName, filename: app.filename, principal: viewer })) return false;
+    if (await hasLicenseUnderAnyName(storage, ownerCoordinateOf(viewer, app.ownerGaii), app.ownerGaii, app.filename)) return false;
+  }
+  return !(await reader.operatorReads());
+}
+
+/** The bare account name in the coordinate form a licence is kept under: on the node of the app's own owner. */
+function ownerCoordinateOf(account: string, appOwnerGaii: string): string {
+  return account.includes('@') ? account : `${account}@${appOwnerGaii.slice(appOwnerGaii.lastIndexOf('@') + 1)}`;
 }
 
 /**

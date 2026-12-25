@@ -18,6 +18,7 @@
  *   was put to. The run is a row of the workspace with what happened in it, which a member cannot
  *   rewrite, and a row that lands starts one run of its own.
  * @version-history
+ *   2026-12-25 — The outsider meets the private organism as a missing one, 404 (consumer accounts phase 1, row 7).
  *   2026-12-15 — Rule 2b: the run's row is read after the owner's refused hand write.
  *   2026-12-14 — aimeat_organism_groups_settings: the mode the admin's agent kept is read on GET
  *     /v1/organisms/:id/groups (manual is the only mode without an identity provider).
@@ -40,7 +41,7 @@
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 import { startFakeAiProvider, chatJson } from './helpers/fake-ai-provider.js';
-import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const STAMP = Date.now().toString(36).slice(-6);
 
@@ -619,9 +620,9 @@ await test('an admin saves a group, a member reads it, a member and an outsider 
     const byMemberDelete = await json(`/v1/organisms/${org2}/groups/tarkastajat`, { method: 'DELETE', headers: bearer(D.token) });
     assert(byMemberDelete.status === 403, `a member deleted a group: ${byMemberDelete.status} ${short(byMemberDelete.body)}`);
     const outsiderRead = await json(`/v1/organisms/${org2}/groups`, { headers: bearer(C.token) });
-    assert(outsiderRead.status === 403 && outsiderRead.body.error.code === 'ACCESS_DENIED', `the outsider read the groups: ${outsiderRead.status} ${short(outsiderRead.body)}`);
+    expectHiddenFromOther(outsiderRead, `the outsider read the groups: ${short(outsiderRead.body)}`);
     const outsiderSave = await json(`/v1/organisms/${org2}/groups/x`, { method: 'PUT', headers: bearer(C.token), body: JSON.stringify({ name: 'x', members: [] }) });
-    assert(outsiderSave.status === 403, `the outsider saved a group: ${outsiderSave.status} ${short(outsiderSave.body)}`);
+    expectHiddenFromOther(outsiderSave, `the outsider saved a group: ${short(outsiderSave.body)}`);
     const anon = await json(groupPath());
     assert(anon.status === 401, `a caller with no session read the groups: ${anon.status}`);
 });
@@ -791,7 +792,7 @@ await test('a manager deletes the workspace: its installed workflows, index entr
     assert((await installed(A, orgId)).length > 0, 'the manager holds no installed copy before the delete');
     // A person outside the organism does not delete it, and its workflows stay.
     const byOutsider = await json(`/v1/organisms/${orgId}/workspace?ws=${ws}`, { method: 'DELETE', headers: bearer(C.token) });
-    assert(byOutsider.status === 403 && byOutsider.body.error.code === 'ACCESS_DENIED', `the outsider deleted the workspace: ${byOutsider.status} ${short(byOutsider.body)}`);
+    expectHiddenFromOther(byOutsider, `the outsider deleted the workspace: ${short(byOutsider.body)}`);
     assert((await installed(A, orgId)).length > 0, 'a refused delete removed the workflows');
     const del =await json(`/v1/organisms/${orgId}/workspace?ws=${ws}`, { method: 'DELETE', headers: bearer(A.token) });
     assert(del.status === 200, `delete ${del.status}: ${short(del.body)}`);

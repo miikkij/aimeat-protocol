@@ -42,6 +42,8 @@
  *     (security review portion 58, coherence C3).
  *   2026-12-25 — A group, a new member and a member's new permissions are stored only while the owner's and
  *     those members' accounts stand (security review portion 58, C1).
+ *   2026-12-25 — A change of a group the caller's account neither owns nor is in answers as on a missing
+ *     group (consumer accounts phase 1, row 7).
  *   2026-12-14 — Every change of a group's stored row (add or remove a member, a member's
  *     permissions, and PATCH /v1/groups/:id through inGroupOrder) reads the group and writes it inside
  *     one lock per group (services/workflow/engine-lock.ts RunLock: a chain in this process, a lease
@@ -58,6 +60,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, SharingGroupMember, SharingGroupRecord } from '../storage/interface.js';
 import { accountsNow } from './account/late-write.js';
 import { emitChange } from './event-bus.js';
+import { knowsSharingGroup } from './sharing-groups/reach.js';
 import { RunLock } from './workflow/engine-lock.js';
 import {
     SharingGroupCreateSchema,
@@ -200,7 +203,10 @@ async function ownedGroup(
     action: string,
 ): Promise<{ ok: true; group: SharingGroupRecord } | SharingGroupRefusal> {
     const group = await deps.storage.getSharingGroup(groupId);
-    if (!group) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Sharing group not found' };
+    // A group the caller's account has no part in answers as a missing one (sharing-groups/reach.ts).
+    if (!group || !knowsSharingGroup(group, ownerGaii, ownerGaii)) {
+        return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Sharing group not found' };
+    }
     if (group.ownerGaii !== ownerGaii) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: `Only the group owner can ${action}` };
     }

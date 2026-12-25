@@ -26,6 +26,8 @@
  * @structure KycError · KycRole · KycContext · serverDoesKyc() · reachesOldRecords() · kycContext() · requireCards ·
  *   requireOfficer · requireInPerson
  * @version-history
+ *   2026-12-25 — A private organism the caller has no relation to answers as a missing one
+ *     (organism/known-to.ts; consumer accounts phase 1, row 7).
  *   v1.2.0 — 2026-12-24 — After the server stopped customer due diligence, the officer reads and ends the old
  *     cards, extends a hold, and decides the suspicions that remain (Jouni, 2026-12-24).
  *   v1.1.0 — 2026-12-23 — The role comes from people.ts (security review portion 44, F-fe820234d8).
@@ -40,6 +42,7 @@ import { agentBarred } from '../organism/agent-access.js';
 import { holdsRecords, readSettings, safeKeyPart } from './store.js';
 import type { KycSettings } from './contract.js';
 import { kycRoleOf, type KycRole } from './people.js';
+import { knownOrganism } from '../organism/known-to.js';
 
 export type { KycRole } from './people.js';
 
@@ -98,7 +101,8 @@ export async function reachesOldRecords(deps: KycDeps, caller: CallerContext, or
 export async function kycContext(deps: KycDeps, caller: CallerContext, org: string, opts: { oldRecords?: boolean } = {}): Promise<KycContext> {
   if (!safeKeyPart(org)) throw new KycError(400, 'INVALID_ORGANISM', 'Not an organism id.');
   if (caller.visitor) throw new KycError(403, 'KYC_VISITOR', 'A session from another node does not reach customer due diligence here.');
-  const organism = await deps.storage.getOrganism(org);
+  // A private organism the caller has no relation to answers as a missing one.
+  const organism = await knownOrganism(deps.storage, org, { principal: caller.principal, owner: caller.owner, auth: caller.auth });
   if (!organism) throw new KycError(404, 'ORGANISM_NOT_FOUND', 'No such organism.');
   if (!serverDoesKyc(deps.config)) {
     if (opts.oldRecords) {

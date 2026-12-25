@@ -28,6 +28,8 @@
  *   const body = validateKitBody({ reach: 'own', look: 'editorial', tokens: { '--ak-accent': '#1d4ed8/#93c5fd' } });
  *   if (!(await kitReadable(storage, nodeId, part, readerOwnerGhii))) throw notFound;
  * @version-history
+ *   2026-12-25 — assertAgentAdmitted names an organism only to an account that has a relation to it
+ *     (organism/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-15 — An agent an organism does not admit (agentAccess 'listed') reads no kit for that
  *     organism: kitReadable and isActiveMember take the principal, and assertAgentAdmitted refuses it
  *     with AGENT_NOT_ADMITTED (security review M15, F-eb86ccc3b2).
@@ -51,6 +53,7 @@ import { validateSignatureTokens, AppUiError } from '../app-ui/validate.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { systemGhiiFor } from '../compliance/register.js';
 import { agentBarredMessage, barredAgentFor } from '../organism/agent-access.js';
+import { barredKnownAgent } from '../organism/known-to.js';
 import { DesignBookError } from './errors.js';
 import { escapeHtml } from '../../utils/html-escape.js';
 import { SET_STAGE, STAGE_CSS } from './ornament.js';
@@ -210,9 +213,13 @@ export async function isActiveMember(storage: Storage, organismId: string, owner
   return !!m && m.status === 'active';
 }
 
-/** Refuse an agent the organism does not admit, with the code /v1/organisms/:id answers. */
+/**
+ * Refuse an agent the organism does not admit, with the code /v1/organisms/:id answers. An agent whose
+ * account has no relation to the organism passes here and meets the membership check, which answers
+ * alike for a private organism and a missing one.
+ */
 export async function assertAgentAdmitted(storage: Storage, organismId: string, principal: string): Promise<void> {
-  const barred = await barredAgentFor(storage, organismId, principal);
+  const barred = await barredKnownAgent(storage, organismId, { principal, owner: localAccountName(principal) });
   if (barred) throw new DesignBookError('AGENT_NOT_ADMITTED', agentBarredMessage(barred, principal), 403);
 }
 

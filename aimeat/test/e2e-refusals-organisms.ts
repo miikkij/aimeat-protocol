@@ -16,10 +16,12 @@
  *   space list, the suggestion's status and the archived record.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-refusals-organisms
  * @version-history
+ *   2026-12-25 — bob reads the answer of an organism that does not exist: it is private, and he has no
+ *     relation to it (consumer accounts phase 1, row 7).
  *   2026-12-15 — Rule 2b: alice's unarchive reads back as t1 in the workspace again.
  *   v1.0.0 — 2026-12-15 — Initial
  */
-import { BASE, assert, finish, test } from './helpers/harness.js';
+import { BASE, assert, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
 
@@ -107,22 +109,22 @@ await test('Setup: alice creates an organism with two workspaces, carol is a pla
 
 await test('1. the agents\' activity, the code invitations, the graph and the participants: bob is not a member', async () => {
     const act = await call('GET', `/v1/organisms/${org}/agents/activity`, bob.token);
-    assert(act.status === 403 && act.code === 'ACCESS_DENIED', `bob reads the agents' activity: ${show(act)}`);
+    expectHiddenFromOther(act, `bob reads the agents' activity: ${show(act)}`);
     const ownAct = await call('GET', `/v1/organisms/${org}/agents/activity`, alice.token);
     assert(ownAct.status === 200, `alice reads the agents' activity: ${show(ownAct)}`);
 
     const codes = await call('GET', `/v1/organisms/${org}/invitations/code`, bob.token);
-    assert(codes.status === 403 && codes.code === 'ACCESS_DENIED', `bob reads the code invitations: ${show(codes)}`);
+    expectHiddenFromOther(codes, `bob reads the code invitations: ${show(codes)}`);
     const ownCodes = await call('GET', `/v1/organisms/${org}/invitations/code`, alice.token);
     assert(ownCodes.status === 200, `alice reads her code invitations: ${show(ownCodes)}`);
 
     const graph = await call('GET', `/v1/organisms/${org}/workspace/graph?ws=${ws}`, bob.token);
-    assert(graph.status === 403 && graph.code === 'ACCESS_DENIED', `bob reads the graph: ${show(graph)}`);
+    expectHiddenFromOther(graph, `bob reads the graph: ${show(graph)}`);
     const ownGraph = await call('GET', `/v1/organisms/${org}/workspace/graph?ws=${ws}`, alice.token);
     assert(ownGraph.status === 200, `alice reads the graph: ${show(ownGraph)}`);
 
     const people = await call('GET', `/v1/organisms/${org}/workspace/participants?ws=${ws}`, bob.token);
-    assert(people.status === 403 && people.code === 'ACCESS_DENIED', `bob reads the participants: ${show(people)}`);
+    expectHiddenFromOther(people, `bob reads the participants: ${show(people)}`);
     const ownPeople = await call('GET', `/v1/organisms/${org}/workspace/participants?ws=${ws}`, alice.token);
     assert(ownPeople.status === 200, `alice reads the participants: ${show(ownPeople)}`);
 });
@@ -131,7 +133,7 @@ await test('2. the workspace export is the creator\'s or an admin\'s: carol (a p
     const byCarol = await call('GET', `/v1/organisms/${org}/workspace/export?ws=${ws}&format=base64`, carol.token);
     assert(byCarol.status === 403 && byCarol.code === 'ACCESS_DENIED', `carol exports: ${show(byCarol)}`);
     const byBob = await call('GET', `/v1/organisms/${org}/workspace/export?ws=${ws}&format=base64`, bob.token);
-    assert(byBob.status === 403 && byBob.code === 'ACCESS_DENIED', `bob exports: ${show(byBob)}`);
+    expectHiddenFromOther(byBob, `bob exports: ${show(byBob)}`);
     const own = await call('GET', `/v1/organisms/${org}/workspace/export?ws=${ws}&format=base64`, alice.token);
     assert(own.status === 200 && typeof own.body.data.zip_base64 === 'string', `alice exports: ${show(own)}`);
 });
@@ -145,14 +147,14 @@ await test('3. the Organisms tab is the owner\'s: alice\'s agent is refused', as
 
 await test('4. a contract engagement: bob may not adopt one, carol may not retire alice\'s agent; alice may do both', async () => {
     const adopt = await call('POST', `/v1/organisms/${org}/workspace/engagements`, bob.token, { ws, agent: agent.gaii });
-    assert(adopt.status === 403 && adopt.code === 'ACCESS_DENIED', `bob adopts an engagement: ${show(adopt)}`);
+    expectHiddenFromOther(adopt, `bob adopts an engagement: ${show(adopt)}`);
     const own = await call('POST', `/v1/organisms/${org}/workspace/engagements`, alice.token, { ws, agent: agent.name });
     assert(own.status === 200, `alice adopts an engagement for her agent: ${show(own)}`);
 
     const byCarol = await call('POST', `/v1/organisms/${org}/workspace/engagements/retire`, carol.token, { ws, agent: agent.gaii });
     assert(byCarol.status === 403 && byCarol.code === 'ACCESS_DENIED', `carol retires alice's agent: ${show(byCarol)}`);
     const byBob = await call('POST', `/v1/organisms/${org}/workspace/engagements/retire`, bob.token, { ws, agent: agent.gaii });
-    assert(byBob.status === 403 && byBob.code === 'ACCESS_DENIED', `bob retires alice's agent: ${show(byBob)}`);
+    expectHiddenFromOther(byBob, `bob retires alice's agent: ${show(byBob)}`);
     const list = await call('GET', `/v1/organisms/${org}/workspace/engagements?ws=${ws}`, alice.token);
     const mine = ((list.body.data?.engagements ?? []) as Body[]).filter(e => e.agent === agent.gaii);
     assert(list.status === 200 && mine.length === 1 && mine[0]!.state === 'active', `the refused retirements left the engagement active: ${show(list)} ${JSON.stringify(mine)}`);
@@ -163,7 +165,7 @@ await test('4. a contract engagement: bob may not adopt one, carol may not retir
 await test('5. adding a space and filing sections: bob is refused and nothing changes; alice changes both', async () => {
     const before = await spaceNames();
     const space = await call('POST', `/v1/organisms/${org}/workspace/spaces?ws=${ws}`, bob.token, { spaces: { name: 'ideas', namespace: 'shared.ideas', mode: 'document' } });
-    assert(space.status === 403 && space.code === 'ACCESS_DENIED', `bob adds a space: ${show(space)}`);
+    expectHiddenFromOther(space, `bob adds a space: ${show(space)}`);
     const agentSpace = await call('POST', `/v1/organisms/${org}/workspace/spaces?ws=${ws}`, agent.token, { spaces: { name: 'ideas', namespace: 'shared.ideas', mode: 'document' } });
     assert(agentSpace.status === 403 && agentSpace.code === 'SCOPE_DENIED', `the agent without organism:write adds a space: ${show(agentSpace)}`);
     assert(await spaceNames() === before, 'a refused call changed the spaces');
@@ -172,7 +174,7 @@ await test('5. adding a space and filing sections: bob is refused and nothing ch
 
     const sections = [{ id: 'sec-a', name: 'Drafts', parentId: null, documents: [] }];
     const sec = await call('PUT', `/v1/organisms/${org}/workspace/sections/note?ws=${ws}`, bob.token, { sections });
-    assert(sec.status === 403 && sec.code === 'ACCESS_DENIED', `bob files sections: ${show(sec)}`);
+    expectHiddenFromOther(sec, `bob files sections: ${show(sec)}`);
     assert(!((await readWs()).sections?.note ?? []).some((s: Body) => s.id === 'sec-a'), 'bob\'s refused sections landed');
     const ownSec = await call('PUT', `/v1/organisms/${org}/workspace/sections/note?ws=${ws}`, alice.token, { sections });
     assert(ownSec.status === 200 && ownSec.body.data.status === 'applied', `alice files sections: ${show(ownSec)}`);
@@ -186,7 +188,7 @@ await test('6. a member\'s suggestion: carol may not decide her own, bob may not
     const own = await call('POST', `/v1/organisms/${org}/workspace/suggestions/${sid}`, carol.token, { decision: 'approve' });
     assert(own.status === 403 && own.code === 'ACCESS_DENIED', `carol decides her own suggestion: ${show(own)}`);
     const stranger = await call('POST', `/v1/organisms/${org}/workspace/suggestions/${sid}`, bob.token, { decision: 'approve' });
-    assert(stranger.status === 403 && stranger.code === 'ACCESS_DENIED', `bob decides the suggestion: ${show(stranger)}`);
+    expectHiddenFromOther(stranger, `bob decides the suggestion: ${show(stranger)}`);
     assert(!(await spaceNames()).split(',').includes('later'), 'a refused decision added the space');
 
     const decided = await call('POST', `/v1/organisms/${org}/workspace/suggestions/${sid}`, alice.token, { decision: 'approve' });
@@ -196,11 +198,11 @@ await test('6. a member\'s suggestion: carol may not decide her own, bob may not
 
 await test('7. a document: bob may neither append nor replace a section, nor may alice\'s agent without memory:write; alice may', async () => {
     const append = await call('POST', `/v1/organisms/${org}/workspace/documents/note/doc-1/append?ws=${ws}`, bob.token, { markdown: 'bob was here' });
-    assert(append.status === 403 && append.code === 'ACCESS_DENIED', `bob appends: ${show(append)}`);
+    expectHiddenFromOther(append, `bob appends: ${show(append)}`);
     const agentAppend = await call('POST', `/v1/organisms/${org}/workspace/documents/note/doc-1/append?ws=${ws}`, agent.token, { markdown: 'agent was here' });
     assert(agentAppend.status === 403 && agentAppend.code === 'SCOPE_DENIED', `the agent appends: ${show(agentAppend)}`);
     const section = await call('POST', `/v1/organisms/${org}/workspace/documents/note/doc-1/section?ws=${ws}`, bob.token, { section: 'Steps', markdown: '## Steps\n\n- bob\n' });
-    assert(section.status === 403 && section.code === 'ACCESS_DENIED', `bob replaces a section: ${show(section)}`);
+    expectHiddenFromOther(section, `bob replaces a section: ${show(section)}`);
     const agentSection = await call('POST', `/v1/organisms/${org}/workspace/documents/note/doc-1/section?ws=${ws}`, agent.token, { section: 'Steps', markdown: '## Steps\n\n- agent\n' });
     assert(agentSection.status === 403 && agentSection.code === 'SCOPE_DENIED', `the agent replaces a section: ${show(agentSection)}`);
     assert(await readDoc() === DOC, 'a refused call changed the document');
@@ -215,7 +217,7 @@ await test('7. a document: bob may neither append nor replace a section, nor may
 await test('8. deleting rows by age: bob and alice\'s agent without organism:write are refused, the row stays; alice deletes it', async () => {
     const cutoff = encodeURIComponent('2030-01-01T00:00:00.000Z');
     const byBob = await call('DELETE', `/v1/organisms/${org}/workspace/rows/log?ws=${ws}&before=${cutoff}`, bob.token);
-    assert(byBob.status === 403 && byBob.code === 'ACCESS_DENIED', `bob deletes rows: ${show(byBob)}`);
+    expectHiddenFromOther(byBob, `bob deletes rows: ${show(byBob)}`);
     const byAgent = await call('DELETE', `/v1/organisms/${org}/workspace/rows/log?ws=${ws}&before=${cutoff}`, agent.token);
     assert(byAgent.status === 403 && byAgent.code === 'SCOPE_DENIED', `the agent deletes rows: ${show(byAgent)}`);
     const kept = await call('GET', `/v1/organisms/${org}/workspace/rows/log/r-1?ws=${ws}`, alice.token);
@@ -236,7 +238,7 @@ await test('9. naming an extension on a space: bob and alice\'s agent are refuse
     assert(inst.status === 201, `install the extension: ${show(inst)}`);
     const add = [`${alice.name}/${EXT}`];
     const byBob = await call('POST', `/v1/organisms/${org}/workspace/spaces/task/extensions?ws=${ws}`, bob.token, { add });
-    assert(byBob.status === 403 && byBob.code === 'ACCESS_DENIED', `bob names an extension: ${show(byBob)}`);
+    expectHiddenFromOther(byBob, `bob names an extension: ${show(byBob)}`);
     const byAgent = await call('POST', `/v1/organisms/${org}/workspace/spaces/task/extensions?ws=${ws}`, agent.token, { add });
     assert(byAgent.status === 403 && byAgent.code === 'SCOPE_DENIED', `the agent names an extension: ${show(byAgent)}`);
     const task = ((await readWs()).manifest?.objectTypes ?? []).find((o: Body) => o.name === 'task');
@@ -254,7 +256,7 @@ await test('10. unarchiving a record: bob and carol are refused and the record s
     assert(arch.status === 200 && arch.body.data.archived >= 1, `alice archives the record: ${show(arch)}`);
 
     const byBob = await call('POST', `/v1/organisms/${org}/unarchive`, bob.token, { level: 'record', ws: wsArchive, key });
-    assert(byBob.status === 403 && byBob.code === 'ACCESS_DENIED', `bob unarchives: ${show(byBob)}`);
+    expectHiddenFromOther(byBob, `bob unarchives: ${show(byBob)}`);
     const byCarol = await call('POST', `/v1/organisms/${org}/unarchive`, carol.token, { level: 'record', ws: wsArchive, key });
     assert(byCarol.status === 403 && byCarol.code === 'ACCESS_DENIED', `carol unarchives: ${show(byCarol)}`);
     const read = await call('GET', `/v1/organisms/${org}/workspace?ws=${wsArchive}`, alice.token);
