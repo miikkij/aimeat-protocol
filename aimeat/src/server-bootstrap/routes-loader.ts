@@ -11,6 +11,7 @@
  * @version-history
  *   2026-12-25 — knownGates (middleware/known-gates.ts) on the addresses that name an organism or an
  *     agent, before the routers (consumer accounts phase 1, row 7).
+ *   2026-12-26 — extensionPermissionsRouter: what extensions may use of a person's data.
  *   2026-12-23 — siteRouter takes no config provenance (services/config/apply.ts finds it; security review portion 50, C2).
  *   2026-12-23 — adminComplianceMailRouter (routes/admin/compliance-mail.ts): the compliance report by email.
  *   2026-12-24 — The help, shared matter, learned rule and handover routers moved to
@@ -186,6 +187,7 @@ import { ecosystemEventsRouter } from '../routes/ecosystem-events.js';
 import { schemaRouter } from '../routes/schemas.js';
 import { consentRouter } from '../routes/consent.js';
 import { permissionsRouter } from '../routes/permissions.js';
+import { extensionPermissionsRouter } from '../routes/extensions/person-permissions.js';
 import { memoryRouter } from '../routes/memory.js';
 import { memoryHandsRouter } from '../routes/memory-hands.js';
 import { dataMapRouter } from '../routes/data-map.js';
@@ -602,6 +604,7 @@ export async function mountRoutes(
   const notifyDirectoryChange = () => directoryService.notifyChange();
   app.use(consentRouter(config, storage, stats, notifyDirectoryChange));  // Phase 0.3
   app.use(permissionsRouter(config, storage));  // Phase 0.3 — permission listing API
+  app.use(extensionPermissionsRouter(config, storage));
   app.use(schemaRouter(config, storage));  // MUST be before memoryRouter (Phase 0.1)
   // Who has had their hands on a key. MUST be before memoryRouter: that router serves
   // /v1/memory/:namespace/:key for public reads, which matches /v1/memory/<key>/hands and answers

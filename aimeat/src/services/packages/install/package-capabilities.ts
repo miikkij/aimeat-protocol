@@ -27,6 +27,8 @@
  *   const caps = packageCapabilities(pkg.components, config, owner);
  *   if (caps.carriesCode) ...   // an extension, app, cortex, skill or function part
  * @version-history
+ *   2026-12-26 — An extension's `person_data` is a capability (`extension:<c>:person-data:<area>`), so an
+ *     update that adds an area waits for the owner. A part without the block keeps its items and hash.
  *   2026-12-22 — An app that moves from storage:read to the word for one data package is no widening.
  *   2026-12-17 — A function part is a capability (`function:<name>`) and counts as code, so an agent
  *     without packages:install-code asks the owner, and an update that adds one waits for them. The
@@ -60,6 +62,7 @@ import type { PackageComponent, PackageComponentType } from '../../../storage/in
 import { buildExtensionRecordFromManifest } from '../../extension/manifest.js';
 import { extensionPartsOf } from '../../extension/component-content.js';
 import { WORKSPACE_DECLARATION_KEY } from '../../extension/workspace-declaration.js';
+import { areaId, areasOf, personDataOf, type PersonArea } from '../../extension/person-data-declaration.js';
 import { AI_PROVIDER_DECLARATION_KEY } from '../../extension/ai-provider-declaration.js';
 import { SECRET_KEYS_FIELD } from '../../extension/secrets.js';
 import { cortexComponentsOf } from '../compose/package-component-collisions.js';
@@ -91,6 +94,8 @@ export interface ExtensionCapabilities {
   network_host_fields?: NetworkHostField[];
   secrets: string[];
   schedules: string[];
+  /** What it keeps and reads of the person it runs for (manifest person_data). Each person allows it themselves. */
+  person_data?: PersonArea[];
 }
 
 export interface PackageCapabilities {
@@ -134,6 +139,7 @@ function extensionCapabilities(comp: PackageComponent, config: AimeatConfig, own
   const ws = cfg[WORKSPACE_DECLARATION_KEY] as { read?: boolean; write?: boolean; rows?: boolean; structure?: boolean } | undefined;
   const ap = cfg[AI_PROVIDER_DECLARATION_KEY] as { hosts?: string[] } | undefined;
   const schedules = Array.isArray(cfg.__schedules) ? (cfg.__schedules as Array<Record<string, unknown>>) : [];
+  const personData = areasOf(personDataOf(cfg));
   return {
     component: comp.id,
     name: rec.name,
@@ -149,6 +155,8 @@ function extensionCapabilities(comp: PackageComponent, config: AimeatConfig, own
     ...(ap?.hosts?.length ? { ai_provider_hosts: [...ap.hosts].sort() } : {}),
     secrets: (Array.isArray(cfg[SECRET_KEYS_FIELD]) ? cfg[SECRET_KEYS_FIELD] as string[] : []).slice().sort(),
     schedules: schedules.map(s => `${String(s.action ?? s.action_id ?? s.id ?? '')}@${String(s.cron ?? '')}`).sort(),
+    // Only when declared, so an approval recorded before keeps its exact shape and hash.
+    ...(personData.length ? { person_data: personData } : {}),
   };
 }
 
@@ -218,6 +226,7 @@ export function packageCapabilities(components: PackageComponent[], config: Aime
     for (const h of e.ai_provider_hosts ?? []) items.push(`extension:${e.component}:ai-host:${h}`);
     for (const s of e.secrets) items.push(`extension:${e.component}:secret:${s}`);
     for (const s of e.schedules) items.push(`extension:${e.component}:schedule:${s}`);
+    for (const a of e.person_data ?? []) items.push(`extension:${e.component}:person-data:${areaId(a)}`);
   }
   for (const a of caps.apps) {
     items.push(`app:${a.component}`);

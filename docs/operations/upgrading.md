@@ -175,6 +175,11 @@ refused in that account. Change the buying extension: it reads the file itself, 
 account started (the owner, their agent or a schedule), and passes the content in the `input` of the
 purchase. The bought action returns its result, and the buying extension publishes the package.
 
+**A bought action reads the buyer's private files only with the buyer's permission.** In a run that
+`ctx.buy` started, `ctx.files.read` refuses the buying account's file that is not public. The seller's
+extension declares such files in `person_data` and reads them with `ctx.person.readFile` once the buying
+account allows it, or the buying extension reads the file itself and passes its content in the input.
+
 **A schema lock of an ordinary account governs that account's own records.** On the same start each such
 lock moves to the account that set it (`aimeat/src/services/schema-lock/move-to-accounts.ts`). A second
 account whose installed cortex shared the lock gets the same lock on its own records. An operator who

@@ -20,6 +20,7 @@
  *   const { manifest, scripts } = manifestOfRecord(ext);
  *   // aimeat_extension_install { manifest, scripts, update: true } installs the same extension
  * @version-history
+ *   v1.1.0 — 2026-12-26 — `person_data` is in the exported manifest when the extension declares it.
  *   2026-12-26 — Actions that store the same code share one script file (scriptFilesOf).
  *   v1.0.0 — 2026-11-21 — Initial (pitfall round A6).
  */
@@ -30,6 +31,7 @@ import { WORKSPACE_DECLARATION_KEY } from './workspace-declaration.js';
 import { CAPABILITY_DECLARATION_KEY, NETWORK_HOSTS_KEY } from './capability-declaration.js';
 import { NETWORK_HOST_FIELDS_KEY, type NetworkHostField } from './network-hosts.js';
 import { USES_SECRETS_KEY } from './secret-uses.js';
+import { personDataOf } from './person-data-declaration.js';
 import { AI_PROVIDER_DECLARATION_KEY, type ExtensionAiProviderDeclaration } from './ai-provider-declaration.js';
 import { NODE_OWNED_CONFIG_KEYS } from './manifest.js';
 
@@ -131,6 +133,7 @@ export function manifestOfRecord(ext: ExtensionRecord): { manifest: string; scri
   const hosts = Array.isArray(config[NETWORK_HOSTS_KEY]) ? config[NETWORK_HOSTS_KEY] as string[] : [];
   const workspace = objectAt(config, WORKSPACE_DECLARATION_KEY);
   const usesSecrets = Array.isArray(config[USES_SECRETS_KEY]) ? config[USES_SECRETS_KEY] as unknown[] : [];
+  const personData = personDataOf(config);
   const schedules = Array.isArray(config.__schedules) ? config.__schedules as unknown[] : [];
   const limits = ext.limits;
   const provides = providesBlock(objectAt(config, AI_PROVIDER_DECLARATION_KEY) as unknown as ExtensionAiProviderDeclaration | undefined);
@@ -149,6 +152,7 @@ export function manifestOfRecord(ext: ExtensionRecord): { manifest: string; scri
     ...(workspace ? { workspace: Object.fromEntries(Object.entries(workspace).filter(([, v]) => v === true)) } : {}),
     ...(provides ? { provides } : {}),
     ...(usesSecrets.length ? { uses_secrets: usesSecrets } : {}),
+    ...(personData ? { person_data: { ...(personData.space ? { space: personData.space } : {}), ...(personData.reads.length ? { reads: personData.reads } : {}) } } : {}),
     ...(declared ? { config: declared } : {}),
     ...(schedules.length ? { schedules } : {}),
     ...(limits ? {

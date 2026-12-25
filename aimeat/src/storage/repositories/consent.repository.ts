@@ -13,6 +13,7 @@
  *   - Audit: addConsentAuditEntry, listConsentAudit, pruneConsentAudit
  *
  * @version-history
+ *   v1.4.0 — 2026-12-26 — consentAuditUse: the read count and the last read of several consents.
  *   v1.3.0 — 2026-11-19 — listConsentAudit takes several identities too, so the Data Wallet reads the
  *     trail of the account and its agents in one query (feature audit 2026-11-19, 1.4).
  *   v1.2.0 — 2026-08-23 — consentFacets(): the consent half of the operator's compliance report
@@ -69,6 +70,12 @@ export interface ConsentRepository {
     consentId?: string;
     accessorGaii?: string;
   }): Promise<ConsentAuditEntry[]>;
+  /**
+   * How many allowed reads the trail holds for each of these consents of one identity, and the newest,
+   * counted in SQL. A consent with none is left out. For the extension permissions page, which shows
+   * the last use of every extension without reading the rows.
+   */
+  consentAuditUse(ownerGaii: string, consentIds: readonly string[]): Promise<Array<{ consentId: string; reads: number; lastAt: string }>>;
   /** Delete consent-audit entries with timestamp strictly before the given ISO date. Returns the count removed. */
   pruneConsentAudit(beforeIso: string): Promise<number>;
 }

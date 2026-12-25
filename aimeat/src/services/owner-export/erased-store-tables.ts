@@ -23,6 +23,7 @@
  * @structure tableSections(deps, who) · usagePages · appRowPages · WhoExports
  * @usage for await (const [key, value] of tableSections(deps, who)) yield [key, value];
  * @version-history
+ *   2026-12-26 — A permission for an extension names its areas (services/extension/person-permission.ts).
  *   2026-12-22 — Sections capability_calls and capability_vouches: the person's traces in capabilities, which
  *     the erasure's step capability_use removes (security review portion 33, F-c9e676a2bc).
  *   2026-12-16 — Section mcp_grants: the permissions the person wrote on remote MCP servers, which the
@@ -35,6 +36,7 @@
 import type { Storage, FlagRecord, OwnerUsagePage } from '../../storage/interface.js';
 import { isEncryptedValue, SECRET_MASK, SECRET_KEYS_FIELD } from '../extension/secrets.js';
 import { toPublicMcpServer } from '../../models/mcp-server-schemas.js';
+import { PERSON_PERMISSION_PURPOSE } from '../extension/person-space-key.js';
 import { listMcpGrants } from '../mcp-client/grants.js';
 import { ExportList } from './export-list.js';
 
@@ -185,6 +187,8 @@ export async function* tableSections(
   yield ['ghii_consents_granted', consents.map(c => ({
     id: c.id, data_pattern: c.dataPattern, recipient: c.recipient, purpose: c.purpose, scope: c.scope,
     expires: c.expires, status: c.status, granted_at: c.grantedAt, revoked_at: c.revokedAt,
+    // What the person allowed an extension, area by area, with the reasons they read.
+    ...(c.purpose === PERSON_PERMISSION_PURPOSE ? { areas: c.metadata?.areas ?? [] } : {}),
   }))];
 
   const onContent = flagsOnContent(allFlags, who);

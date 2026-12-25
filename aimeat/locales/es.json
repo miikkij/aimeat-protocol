@@ -23643,6 +23643,10 @@
     "cfgDesc_extensions_component_names": "Define con qué nombre se guarda una extensión o una biblioteca de navegador nueva. shared: quien la instala recibe el nombre simple si está libre; si no, el nombre queda bajo su cuenta. own: solo el operador recibe nombres simples, y lo que instalan los demás queda siempre bajo su propia cuenta. Un nombre que ya está en uso no cambia nunca.",
     "cfgOpt_extensions_component_names_shared": "Nombre simple si está libre",
     "cfgOpt_extensions_component_names_own": "Siempre bajo la cuenta de quien instala",
+    "cfg_extensions_person_max_keys": "Registros de una extensión sobre una persona",
+    "cfgDesc_extensions_person_max_keys": "Define cuántos registros puede guardar una extensión sobre una persona, en la memoria de esa misma persona. Al llegar al máximo se rechaza un registro nuevo, pero los que ya existen se siguen actualizando (predeterminado 200, 0 es sin límite).",
+    "cfg_extensions_person_max_kb": "Datos de una extensión sobre una persona (kB)",
+    "cfgDesc_extensions_person_max_kb": "Define, en kilobytes, cuántos datos puede guardar una extensión sobre una persona, en la memoria de esa misma persona. Al llegar al máximo se rechaza lo que haría crecer esos datos (predeterminado 1024, 0 es sin límite).",
     "cfg_features_capability_publishing": "Publicación de capacidades",
     "cfgDesc_features_capability_publishing": "Define quién puede agregar una capacidad al registro. La función de IA privada de cada persona siempre está permitida.",
     "cfgOpt_features_capability_publishing_disabled": "Solo el operador",
@@ -41054,6 +41058,28 @@
           "ex1": "16 (el valor predeterminado): una cuenta ejecuta hasta 16 acciones a la vez, y a la número 17 se le pide reintentar.",
           "ex2": "0 en un servidor que usa una sola organización.",
           "tip": "Mantenlo bastante por debajo de Ejecuciones de extensiones a la vez, para que una cuenta nunca llene todo el servidor."
+        },
+        "person_max_keys": {
+          "title": "Registros de una extensión sobre una persona",
+          "short": "Define cuántos registros puede guardar una extensión sobre una persona, en la memoria de esa misma persona. El valor predeterminado es 200; 0 es sin límite.",
+          "what": "Una extensión puede pedirle a una persona un pequeño lugar propio en su memoria, por ejemplo para recordar su ciudad entre una visita y otra. Esos registros son de la persona: cuentan en su propio límite de memoria, y los ve y los elimina en su Billetera de datos. Este ajuste limita cuántos registros así puede tener una extensión en la memoria de una persona. Al llegar al máximo, la extensión recibe un error si crea uno nuevo, y todavía puede actualizar los que tiene.",
+          "range": "Un número entero desde 0. El valor predeterminado es 200. Con 0 no hay un límite propio, pero el límite de memoria de la persona sigue vigente.",
+          "low": "Menor: una extensión ocupa menos memoria de cada persona, y una que guarda muchos registros pequeños llega antes al máximo.",
+          "high": "Mayor: una extensión puede llevar una lista más larga sobre cada persona, con un registro por elemento.",
+          "ex1": "200 (el valor predeterminado): los ajustes y una lista de unos 200 elementos por persona.",
+          "ex2": "2000 para una extensión que guarda un registro por día.",
+          "tip": "Bajarlo no elimina nada. Una extensión que ya pasa el nuevo máximo puede actualizar y eliminar sus registros, pero no agregar otro."
+        },
+        "person_max_kb": {
+          "title": "Datos de una extensión sobre una persona (kB)",
+          "short": "Define, en kilobytes, cuántos datos puede guardar una extensión sobre una persona, en la memoria de esa misma persona. El valor predeterminado es 1024; 0 es sin límite.",
+          "what": "Es el límite de tamaño que acompaña a Registros de una extensión sobre una persona: el tamaño total de todos los registros que una extensión tiene en la memoria de una persona. Los datos cuentan también en el límite de memoria de la persona. Al llegar al máximo, la extensión recibe un error cuando lo que guarda haría crecer sus datos; todavía puede guardar un registro más pequeño que el anterior.",
+          "range": "Un número entero desde 0, en kilobytes. El valor predeterminado es 1024, que es un megabyte. Con 0 no hay un límite propio, pero el límite de memoria de la persona sigue vigente.",
+          "low": "Menor: una extensión ocupa menos memoria de cada persona.",
+          "high": "Mayor: una extensión puede guardar textos más largos sobre cada persona.",
+          "ex1": "1024 (el valor predeterminado): cerca de 1 megabyte de texto por persona y extensión.",
+          "ex2": "100 en un servidor donde las personas tienen límites de memoria pequeños.",
+          "tip": "Mantenlo bastante por debajo del límite de memoria de cada persona, para que una sola extensión no lo llene."
         }
       },
       "apps": {

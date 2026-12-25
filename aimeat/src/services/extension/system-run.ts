@@ -52,6 +52,7 @@
  *     logLabel: 'scheduler',
  *   });
  * @version-history
+ *   2026-12-26 -- ctx.person for the owner when the manifest declares `person_data` (person-data.ts).
  *   2026-12-23 -- An extension its owner set to read as its installer does so also when an AI function in the
  *     owner's name starts it (change prover, portion 39 round 2).
  *   2026-12-23 -- actsFor names an AI function's workflow run in its owner's name: it reads with the words
@@ -132,6 +133,7 @@ import { buildExtensionChanged } from '../extension-live/changed.js';
 import { capabilitiesOfRecord } from './capability-declaration.js';
 import type { ExtensionCtxDeps } from './ctx.js';
 import { makeExtensionFiles } from './files.js';
+import { attachExtensionPerson } from './person-data.js';
 import { buildUnattendedExtensionWorkspace } from './workspace-rows.js';
 import { makeExtensionDataPackage } from '../datapackage/ext-capability.js';
 import { makeLabelTrail } from '../datapackage/label-trail.js';
@@ -459,6 +461,9 @@ export async function runExtensionActionAsSystem(deps: SystemRunDeps, args: Syst
                         + 'Change it on the extension\'s page at /profile?tab=extensions, or give that agent the storage:read permission.',
             } : {}),
         }),
+        // The owner's own memory and files, declared and allowed as on a call; the run is only ever the
+        // owner's own extension (the fence above). A narrowed run reads with its principal's words.
+        person: attachExtensionPerson({ config, storage, ext, actionId, caller: reader, purchased: false, trail, reads }),
         ...(ai ? { ai } : {}),
         notify: buildExtensionNotify({
             storage, config, extName: ext.name, recipientOwner: ownerName,

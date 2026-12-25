@@ -6,7 +6,7 @@
  *   bytes one run's ctx.fetch calls may hold in flight together, the bytes one extension namespace
  *   may hold, the number of instances one extension may have, and the ctx.email messages one
  *   account's extensions may send in an hour, and how many request-driven runs may be in progress
- *   at once, on the node and per account. Each is a row on the admin Config
+ *   at once, on the node and per account, and what one extension may keep about one person. Each is a row on the admin Config
  *   tab (services/config/schema-extension-load.ts), read on every use, so a saved value applies to
  *   the next run. 0 is "no limit" on every one of them. Beside them, under which name a new extension
  *   or cortex is stored (extensionComponentNames).
@@ -20,6 +20,8 @@
  * @version-history
  *   2026-12-25 — extensionRunSlots: a run past it waits its turn first (comment only).
  *   2026-12-25 — extensionComponentNames (AIMEAT_EXT_COMPONENT_NAMES), 'shared' by default.
+ *   v1.4.0 — 2026-12-26 — extensionPersonMaxKeys (AIMEAT_EXT_PERSON_MAX_KEYS, 200) and extensionPersonMaxKb
+ *     (AIMEAT_EXT_PERSON_MAX_KB, 1024): what one extension may keep about one person (ctx.person).
  *   v1.3.0 — 2026-10-25 — extensionRunSlots (AIMEAT_EXT_RUN_SLOTS, 64) and extensionRunSlotsPerAccount
  *     (AIMEAT_EXT_RUN_SLOTS_PER_ACCOUNT, 16): the node-wide pool of request-driven runs and one account's
  *     share (secaudit2026oct22, lead 817, decision A2-817 recommendation a).
@@ -66,11 +68,23 @@ export interface ExtensionLoadConfig {
    * everyone else's install is always `<owner>/<name>` (services/component/address.ts; Jouni, 2026-12-25).
    */
   extensionComponentNames: ComponentNaming;
+  /**
+   * The most records one extension may keep in one person's memory through ctx.person; past it a new
+   * key is refused (services/extension/person-data.ts). Counted inside the person's own memory limits,
+   * never on top of them. 0: no limit of its own.
+   */
+  extensionPersonMaxKeys: number;
+  /** The most those records may hold together, in kilobytes. 0: no limit of its own. */
+  extensionPersonMaxKb: number;
 }
 
 /** The two ways a new extension or cortex is named. */
 export const COMPONENT_NAMING_VALUES = ['shared', 'own'] as const;
 export type ComponentNaming = (typeof COMPONENT_NAMING_VALUES)[number];
+
+/** What one extension may keep about one person when nothing sets it: records, and kilobytes. */
+export const EXT_PERSON_MAX_KEYS_DEFAULT = 200;
+export const EXT_PERSON_MAX_KB_DEFAULT = 1024;
 
 /** Request-driven extension runs in progress on the node at once, and one account's share, by default. */
 export const EXT_RUN_SLOTS_DEFAULT = 64;
@@ -95,5 +109,7 @@ export function extensionLoadDefaults(): ExtensionLoadConfig {
     extensionRunSlotsPerAccount: wholeFromEnv(process.env.AIMEAT_EXT_RUN_SLOTS_PER_ACCOUNT, EXT_RUN_SLOTS_PER_ACCOUNT_DEFAULT),
     // Anything but 'own' reads as today's naming, so a mistyped value changes nothing.
     extensionComponentNames: process.env.AIMEAT_EXT_COMPONENT_NAMES === 'own' ? 'own' : 'shared',
+    extensionPersonMaxKeys: wholeFromEnv(process.env.AIMEAT_EXT_PERSON_MAX_KEYS, EXT_PERSON_MAX_KEYS_DEFAULT),
+    extensionPersonMaxKb: wholeFromEnv(process.env.AIMEAT_EXT_PERSON_MAX_KB, EXT_PERSON_MAX_KB_DEFAULT),
   };
 }

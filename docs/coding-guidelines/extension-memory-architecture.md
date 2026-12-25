@@ -16,6 +16,10 @@ There is a fourth place data can live and it is not memory at all: the owner's *
 which nothing reads back. See "Secrets: the fourth namespace" below before storing a credential
 anywhere in the table above.
 
+An extension that keeps data about ONE person does not keep it in `ext:{name}`: it declares a space of
+its own in that person's memory, and the person allows it. See
+"Data about one person: `ctx.person`" below.
+
 ### Key principle: extensions own their namespace
 
 An extension's `ctx.memory.set(key, value)` writes to `ext:{extensionName}`, with `visibility: 'public'` unless the call passes `{ visibility: 'private' }`. Nobody else can write to this namespace: not the cortex, not the app, not the user directly. Pass `private` on every write that holds somebody's personal data, because an `ext:` namespace is world-readable.
@@ -74,6 +78,60 @@ the MCP tools and the REST routes, and every refusal reaches the script as a thr
 The service is `src/services/workspace/tool-ops.ts`, the batch included; the sandbox binding is `src/services/extension/workspace.ts`. A batch of records goes through
 `publishRecords` in one call: 500 records as `write` + `publish` would be 1000 calls, past the
 default ceiling of 500.
+
+### Data about one person: `ctx.person`
+
+An extension that keeps something about the person who uses it (their city, their preferences, where
+they stopped) keeps it in that person's own memory, where the person sees, exports and deletes it. It
+says so in its manifest, with the reason the person reads, and also names there anything else of the
+person's it reads:
+
+```yaml
+person_data:
+  space: { purpose: "Remembers your city between visits" }
+  reads:
+    - { kind: memory, pattern: "trip.*", purpose: "Reads the trips you plan with it" }
+    - { kind: file, pattern: "receipts/**", purpose: "Reads the receipts you ask it to sum up" }
+```
+
+```
+ctx.person.get(key) / getVersioned(key)      → one record of the own space, or null
+ctx.person.set(key, value, { ifVersion })    → write it; { ok, version }, as ctx.memory.set answers
+ctx.person.list(prefix) / delete(key)        → the keys of the own space; remove one
+ctx.person.read(key)                         → one record of the person's memory a declared pattern covers
+ctx.person.readFile(key)                     → one file of the person's a declared pattern covers
+ctx.person.status()                          → { allowed, allow_url, areas }; never refused
+```
+
+- **The person** is the caller's account on a direct call and the BUYING account in a run started by
+  `ctx.buy`. `ctx.person` is `undefined` when the manifest declares nothing, for a visitor, for a person
+  registered to an app and for an account of another node.
+- **Where the space is.** `ext.space.<extension>.<part>.<key>` in the person's own namespace
+  (`alice@node-id`), always `private`. The host writes everything before `<key>`, so a script cannot name
+  a key outside its space. A stored name `alice/weather` is written `alice~weather`. `<part>` follows the
+  installing account, so another installer of the same name has another space and never reads this one
+  (`src/services/extension/person-space-key.ts`).
+- **Nothing before the permission.** Every call but `status()` throws `PERSON_PERMISSION: ...` with the
+  address where the person allows it, until the person, signed in themselves, has done so. An app, an
+  agent or the extension cannot. The person may allow a part of what is asked. The permission is bound to
+  one install; a new version that declares more asks for the added part only.
+- **No credential gets more through the extension.** `read` and `readFile` also ask the word the direct
+  route asks of the calling app, agent or token (`memory:read`, `storage:read`). The own space does not.
+  A purchased run has no credential of the person, so the permission alone decides.
+- **Patterns.** `*` is one part and `**` the rest, and both `.` and `/` end a part, so
+  `receipts/*` would miss `receipts/coffee.txt` and is refused at install. A pattern that covers
+  everything, a key the node acts on or writes itself, a stored credential or an organism's record is
+  refused at install (`src/services/extension/person-data-declaration.ts`).
+- **The trail.** Each `read` and `readFile` is one row of the person's consent audit, with the extension,
+  the action, the key and the time. The Data Wallet shows the last use and how much the space holds.
+- **Limits.** `extensions.person_max_keys` and `extensions.person_max_kb` (200 records and 1024 kB of one
+  extension about one person by default), inside the person's own memory limits.
+- **Withdrawal and uninstall.** A withdrawal stops the next call and deletes nothing. The person deletes
+  the space as a separate choice, also after the extension is gone.
+
+The service is `src/services/extension/person-data.ts` (what a call may do) and
+`src/services/extension/person-permission.ts` (the permission). `ctx.files.read` of a file that is not
+public stays refused in a purchased run.
 
 ### Anything you COUNT needs `ifVersion`
 
@@ -414,6 +472,7 @@ an active cortex (`upsertCortex` in `src/services/cortex/upsert.ts`). Over MCP, 
 | `src/services/extension/system-run.ts` (`extMemoryOwner`) | The same for an unattended run (schedule, workflow step) |
 | `src/routes/extensions/actions.ts` (`runAction`) | Passes `callerOf(req, …).principal` as `caller.gaii`, the value the script sees as `ctx.caller.gaii` |
 | `src/services/extension/ctx.ts` (`buildExtensionCtx`) | `ctx.memory.get/set/search/delete/getPublic` and `ctx.fetch` |
+| `src/services/extension/person-data.ts` (`attachExtensionPerson`) | `ctx.person`: the extension's space in a person's memory, and the reads the person allowed |
 | `src/services/extension/ctx-contract.ts` (`ExtensionCtx`) | The context contract a script is written against |
 | `src/services/extension/runtime.ts` (`transformScript`) | How an action script's `export default` is loaded |
 | `src/routes/memory/public-read.ts` (`registerPublicReadRoute`) | Public memory read route `GET /v1/memory/:gaii/:key` (no auth) |

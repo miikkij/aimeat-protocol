@@ -16,6 +16,7 @@ Full guide: `docs/coding-guidelines/extension-memory-architecture.md`.
 |-----------|-----------|-----------|
 | **Owner** (`alice@node-id`) | the user via authenticated API | the user, and extensions via `ctx.memory.getPublic(gaii, key)` |
 | **Extension** (`ext:{name}`) | only that extension, via `ctx.memory.set()` | anyone, no auth |
+| **An extension's space in a person's memory** (`ext.space.{name}.{part}.` under `alice@node-id`, always private) | that extension, via `ctx.person.set()`, once the person allowed it | that extension, and whoever the person's private memory is open to |
 
 - **Extension** (WASM sandbox) owns `ext:{name}`, reads owner data via `ctx.memory.getPublic(ctx.caller.gaii, key)`, calls external APIs via `ctx.fetch()`.
 - **Cortex** (browser IIFE) reads extension data via `AIMEAT.data.getPublic('ext:name', key)`, reads and writes user data via `AIMEAT.data.get/set()`, calls extension actions via `AIMEAT.data.action('name', 'actionId', input)` (`src/static/sdk-libs/data/index.js`).

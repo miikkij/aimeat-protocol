@@ -13,6 +13,7 @@
  * @version-history
  *   2026-12-25 — extensions.run_slots says that a run past it waits its turn first.
  *   2026-12-25 — extensions.component_names: shared or own names for new extensions and cortexes.
+ *   v1.4.0 — 2026-12-26 — extensions.person_max_keys and extensions.person_max_kb (ctx.person).
  *   v1.3.0 — 2026-10-25 — extensions.run_slots and extensions.run_slots_per_account (secaudit2026oct22, lead 817).
  *   v1.2.0 — 2026-10-25 — extensions.email_per_hour (secaudit2026oct22, lead 325).
  *   v1.1.0 — 2026-10-25 — extensions.namespace_max_mb and extensions.max_instances (secaudit2026oct22, lead 750).
@@ -27,7 +28,8 @@ import { COMPONENT_NAMING_VALUES } from '../../config/extension-load.js';
 const whole = (v: unknown): boolean => typeof v === 'number' && Number.isInteger(v) && v >= 0;
 
 type ExtensionLoadKey = 'extensionFetchInflightMb' | 'extensionNamespaceMaxMb' | 'extensionMaxInstances' | 'extensionEmailPerHour'
-  | 'extensionRunSlots' | 'extensionRunSlotsPerAccount' | 'extensionComponentNames';
+  | 'extensionRunSlots' | 'extensionRunSlotsPerAccount' | 'extensionComponentNames'
+  | 'extensionPersonMaxKeys' | 'extensionPersonMaxKb';
 
 export const EXTENSION_LOAD_CONFIG_FIELDS: ConfigFieldShape<ExtensionLoadKey>[] = [
   { key: 'extensionFetchInflightMb', dotPath: 'extensions.fetch_inflight_mb', envVar: 'AIMEAT_EXT_FETCH_INFLIGHT_MB', type: 'number', validate: whole, immutable: false, description: 'Most answer data one extension run\'s fetches may hold at the same time, in megabytes; a fetch past it waits for an earlier one to finish (default 128, 0 is no limit)', range: '0-4096' },
@@ -41,4 +43,6 @@ export const EXTENSION_LOAD_CONFIG_FIELDS: ConfigFieldShape<ExtensionLoadKey>[] 
   { key: 'extensionRunSlots', dotPath: 'extensions.run_slots', envVar: 'AIMEAT_EXT_RUN_SLOTS', type: 'number', validate: whole, immutable: false, description: 'Extension runs started by a request (a call, an agent, a visitor) that may be in progress on this node at once; a run past it waits its turn for up to 10 seconds, the account with the fewest runs first, and is then answered "busy, try again" (503 with Retry-After) (default 64, 0 is no limit)', range: '0-100000' },
   { key: 'extensionRunSlotsPerAccount', dotPath: 'extensions.run_slots_per_account', envVar: 'AIMEAT_EXT_RUN_SLOTS_PER_ACCOUNT', type: 'number', validate: whole, immutable: false, description: 'How many of those runs one account, with its agents and apps, may have in progress at once; visitors without an account count per address (default 16, 0 is no limit)', range: '0-100000' },
   { key: 'extensionComponentNames', dotPath: 'extensions.component_names', envVar: 'AIMEAT_EXT_COMPONENT_NAMES', type: 'string', ...oneOf(...COMPONENT_NAMING_VALUES), immutable: false, description: 'Under which name a new extension or cortex is stored: shared (the plain name when it is free, else under the installer\'s own name) or own (plain names belong to the operator, everyone else\'s install is always under their own name). An installed one never changes its name' },
+  { key: 'extensionPersonMaxKeys', dotPath: 'extensions.person_max_keys', envVar: 'AIMEAT_EXT_PERSON_MAX_KEYS', type: 'number', validate: whole, immutable: false, description: 'Most records one extension may keep about one person in that person\'s own memory; past it a new record is refused and an existing one is still updated. They count inside the person\'s own memory limit too (default 200, 0 is no limit)', range: '0-100000' },
+  { key: 'extensionPersonMaxKb', dotPath: 'extensions.person_max_kb', envVar: 'AIMEAT_EXT_PERSON_MAX_KB', type: 'number', validate: whole, immutable: false, description: 'Most data one extension may keep about one person in that person\'s own memory, in kilobytes; past it a write that makes it larger is refused. It counts inside the person\'s own memory limit too (default 1024, 0 is no limit)', range: '0-1000000' },
 ];

@@ -15,6 +15,9 @@
  *   is a network round trip and a commit per row. Writing within a second keeps the request free of
  *   it and batches a burst, and a process that ends without stopping loses at most that second
  *   instead of the 60 s it lost before (codebase analysis 2026-11-03, HA stage 1 item 1.6).
+ *
+ *   ONE KIND OF ALLOWED READ IS KEPT: what an extension read of a person's data on that person's
+ *   permission (services/extension/person-data.ts), so the person sees what was used.
  * @structure
  *   - bufferConsentAudit(entry)      -- enqueue an entry (no DB write, never throws)
  *   - flushConsentAudit()            -- write the queued entries to storage
@@ -24,6 +27,7 @@
  * @usage
  *   import { bufferConsentAudit } from './audit-buffer.js';
  * @version-history
+ *   2026-12-26 -- The header names the allowed read that is kept (ctx.person).
  *   2026-12-13 -- A full queue drops denials only, the newest of the accessor with the most denials
  *     waiting, and never a grant or a revoke. It dropped the oldest entries of every owner, so one
  *     caller's run of refused reads while storage was slow pushed other owners' grants and revokes out

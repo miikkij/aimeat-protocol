@@ -17,6 +17,7 @@
  *   2026-12-25 -- Add e2e-cortex-parts-visibility.ts: what an activated cortex makes takes the visibility of the cortex.
  *   2026-12-25 -- Add e2e-install-limits.ts: one account cannot use up the node's places for cortexes.
  *   2026-12-25 -- Add e2e-schema-lock-list.ts: the list of locks answers a signed-in caller, without the locks of strangers.
+ *   2026-12-26 -- Add e2e-ext-person-space.ts: an extension's own space in a person's memory, and the person's permission.
  *   2026-12-25 -- Add e2e-schema-lock-own-account.ts: a structure lock holds the account that set it and no other.
  *   2026-12-25 -- Add e2e-ext-caller-scopes-keep.ts: the callers of an extension from before the update keep its use.
  *   2026-12-25 -- Add e2e-ext-caller-scopes.ts: an extension reads files and publishes packages with its caller's permissions.
@@ -1353,6 +1354,8 @@ const ALL_SUITES = [
     // AI provenance written into an exported file, as a marked copy (Comicland v3 A-8).
     'test/e2e-provenance-embed.ts',
     'test/e2e-ext-files.ts',
+    // An extension's own space in a person's memory, and what the person allows it to read (ctx.person).
+    'test/e2e-ext-person-space.ts',
     // An extension reads files and publishes packages with the calling app's or agent's permissions.
     'test/e2e-ext-caller-scopes.ts',
     // ctx.workspace: an extension acting on its CALLER's organism workspace, as the caller, through

@@ -7,6 +7,7 @@
  *   recipient/pattern matchers (services/consent + pattern-utils + gaii) so access decisions are
  *   identical across backends. Translated 1:1 from the Prisma implementation.
  * @version-history
+ *   v1.5.0 — 2026-12-26 — consentAuditUse: the read count and the last read of several consents.
  *   v1.4.0 — 2026-11-19 — listConsentAudit takes several identities, read in one IN query (feature
  *     audit 2026-11-19, 1.4).
  *   v1.3.0 — 2026-10-12 — A consent's reach is read through consentReachOf: a row holding the older
@@ -141,6 +142,14 @@ export const consentMethods = {
   async pruneConsentAudit(this: PostgresKyselyStorage, beforeIso: string): Promise<number> {
     const r = await this.db.deleteFrom('ConsentAudit').where('timestamp', '<', new Date(beforeIso)).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
+  },
+  async consentAuditUse(this: PostgresKyselyStorage, ownerGaii: string, consentIds: readonly string[]): Promise<Array<{ consentId: string; reads: number; lastAt: string }>> {
+    if (consentIds.length === 0) return [];
+    const rows = await this.db.selectFrom('ConsentAudit')
+      .select(eb => ['consentId', eb.fn.countAll<string>().as('reads'), eb.fn.max('timestamp').as('lastAt')])
+      .where('ownerGaii', '=', ownerGaii).where('action', '=', 'read').where('allowed', '=', true).where('consentId', 'in', [...consentIds])
+      .groupBy('consentId').execute();
+    return rows.map(r => ({ consentId: r.consentId, reads: Number(r.reads), lastAt: iso(r.lastAt as Date) }));
   },
   async listConsentAudit(this: PostgresKyselyStorage, ownerGaii: string | readonly string[], opts?: { days?: number; consentId?: string; accessorGaii?: string }): Promise<ConsentAuditEntry[]> {
     // One identity, or several in one IN query (the account and its agents).

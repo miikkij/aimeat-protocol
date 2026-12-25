@@ -22858,6 +22858,10 @@
     "cfgDesc_extensions_component_names": "Sets under which name a newly installed extension or browser library is stored. shared: the installer gets the plain name when it is free, and otherwise the name goes under their account. own: only the operator gets plain names, and everyone else's installs always go under their own account. A name already in use never changes.",
     "cfgOpt_extensions_component_names_shared": "Plain name when it is free",
     "cfgOpt_extensions_component_names_own": "Always under the installer's account",
+    "cfg_extensions_person_max_keys": "Records an extension keeps about one person",
+    "cfgDesc_extensions_person_max_keys": "Sets how many records one extension may keep about one person, in that person's own memory. Past it a new record is refused and an existing one is still updated (default 200, 0 is no limit).",
+    "cfg_extensions_person_max_kb": "Data an extension keeps about one person (kB)",
+    "cfgDesc_extensions_person_max_kb": "Sets how much data one extension may keep about one person, in that person's own memory, in kilobytes. Past it a write that makes the data larger is refused (default 1024, 0 is no limit).",
     "cfg_features_capability_publishing": "Capability publishing",
     "cfgDesc_features_capability_publishing": "Sets who may add a capability to the registry. A person's own private AI function is always allowed.",
     "cfgOpt_features_capability_publishing_disabled": "The operator only",
@@ -40113,6 +40117,28 @@
           "ex1": "16 (the default): an account runs up to 16 actions at once, and a 17th is asked to retry.",
           "ex2": "0 on a server that one organisation uses alone.",
           "tip": "Keep it well under Extension runs at once, so that one account never fills the whole server."
+        },
+        "person_max_keys": {
+          "title": "Records an extension keeps about one person",
+          "short": "Sets how many records one extension may keep about one person, in that person's own memory. The default is 200; 0 is no limit.",
+          "what": "An extension can ask a person for a small place of its own in their memory, for example to remember their city between visits. The records there belong to the person, count in the person's own memory limit, and can be seen and deleted on their Data Wallet page. This setting limits how many such records one extension may have in one person's memory. Past it the extension gets an error for a new record; a record it already has is still updated.",
+          "range": "A whole number from 0 up. The default is 200. 0 is no limit of its own; the person's memory limit still applies.",
+          "low": "Lower: one extension takes less of a person's memory, and one that keeps many small records is refused sooner.",
+          "high": "Higher: an extension can keep a longer list about each person, one record per item.",
+          "ex1": "200 (the default): settings and a list of up to about 200 items for each person.",
+          "ex2": "2000 for an extension that keeps one record for each day.",
+          "tip": "Lowering it deletes nothing. An extension over the new limit can update and delete its records, and cannot add one."
+        },
+        "person_max_kb": {
+          "title": "Data an extension keeps about one person (kB)",
+          "short": "Sets how much data one extension may keep about one person, in that person's own memory, in kilobytes. The default is 1024; 0 is no limit.",
+          "what": "This is the size limit beside Records an extension keeps about one person: the total size of all records one extension has in one person's memory. The data also counts in the person's own memory limit. Past this limit the extension gets an error for a write that would make its data larger; a write that makes a record smaller still goes through.",
+          "range": "A whole number from 0 up, in kilobytes. The default is 1024, which is one megabyte. 0 is no limit of its own; the person's memory limit still applies.",
+          "low": "Lower: one extension takes less of a person's memory.",
+          "high": "Higher: an extension can keep longer texts about each person.",
+          "ex1": "1024 (the default): about 1 megabyte of text for each person and extension.",
+          "ex2": "100 on a server where people have small memory limits.",
+          "tip": "Keep it well under the memory limit each person has, so that one extension cannot fill it."
         }
       },
       "apps": {

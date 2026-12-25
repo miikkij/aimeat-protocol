@@ -19,6 +19,7 @@
  * @structure DataWalletService.overview(ownerGaii, auditDays?, entryLimit?, opts?) → { consents, audit, permSummary, names }
  * @usage const ov = await createDataWalletService(storage).overview(resolve(req), 30);
  * @version-history
+ *   2026-12-26 — permSummary leaves out the permissions for extensions (isExtensionPermission).
  *   2026-11-27 — permSummary's memory keys and files are counted over the account (the GHII and every
  *     agent of it), the set the Memory page counts, where only the GHII's were; the same in GET
  *     /v1/permissions/summary.
@@ -45,7 +46,7 @@ import { countConsentRecipients } from '../../storage/consent-recipient.js';
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
 import { groupConsentAudit, bucketConsentAudit, organismIdsIn, type AuditGroup, type AuditBucket } from '../consent/audit-groups.js';
-import { CONSENT_QUOTA, accountConsentHolders, listAccountConsents } from '../consent/write.js';
+import { CONSENT_QUOTA, accountConsentHolders, isExtensionPermission, listAccountConsents } from '../consent/write.js';
 import { consentAuditOf } from '../consent/consent-read.js';
 
 export interface DataWalletOverview {
@@ -126,7 +127,9 @@ export class DataWalletService {
       ]);
 
       // Permission summary — derived from the active subset of the SAME consent list (no re-read).
-      const active = consents.filter(c => c.status === 'active');
+      // Without the permissions for extensions, which have a part of the page of their own and do not
+      // count against the quota (services/extension/person-permission.ts).
+      const active = consents.filter(c => c.status === 'active' && !isExtensionPermission(c));
       const byType = countConsentRecipients(active);
 
       const groups = groupConsentAudit(auditEntries);

@@ -33,6 +33,7 @@
  * @structure AGENT_CAPABILITY_SKILL_ENTRY
  * @usage import { AGENT_CAPABILITY_SKILL_ENTRY } from './builtin-skills.agent-capability.js';
  * @version-history
+ *   v1.7.11 — 2026-12-26 — ctx.person in the table of what an extension has.
  *   v1.7.10 — 2026-12-13 — What wakes an agent: the place stop refuses a write from anything that is not a person
  *     signed in, an incoming webhook included, and keeps a company booking (F-2bbf6fb531, decided 2026-12-13).
  *   v1.7.9 — 2026-12-12 — ctx.ai: a function's author may pay, and its output returns to the script rather than staying private.
@@ -197,6 +198,7 @@ This is what an agent reaches through an app tool. The extension's manifest decl
 | \`ctx.fetch\` | Calls an outside service, at the hosts the manifest names. Its credential is a secret the node keeps encrypted, never text in the code. |
 | \`ctx.workspace\` | Reads and writes workspace records, and reads and appends the rows of a row space that names the extension. |
 | \`ctx.memory\` | Keeps the extension's own data and reads public records. |
+| \`ctx.person\` | Keeps data about one person in that person's own memory, and reads the memory keys and files of theirs the manifest names (\`person_data\`), once that person allowed it. |
 | \`ctx.files\` | Reads and writes files in the node's storage. |
 | \`ctx.ai\` | Starts a model call that runs in the background (text, a picture, or the transcription of a stored audio file), or runs one AI function by its id and waits for its checked output (\`ctx.ai.fn\`). The extension's owner pays, unless the function's author declared that the author pays. A background call's answer stays private to the owner; a function's output comes straight back to the script. |
 | \`ctx.email\`, \`ctx.notify\` | Sends an email through the node's mail service, or a notice to the owner. |

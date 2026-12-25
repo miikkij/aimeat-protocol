@@ -19,6 +19,7 @@
  * @usage
  *   import { checkConsentForRead, auditDataAccess } from '../services/consent.js';
  * @version-history
+ *   2026-12-26 — The audit policy names the one allowed read it keeps (ctx.person).
  *   2026-12-13 — An organism consent a member gave as a member ends when the membership ends, for every
  *     key, not only under packages/ (services/consent/organism-member.ts organismConsentInForce). A
  *     consent given by a person outside the organism keeps opening what it names (decision 9 of
@@ -219,7 +220,8 @@ export async function checkConsentForRead(
  *
  * Policy (see consent-audit-buffer.ts): callers only audit what is worth keeping — access
  * DENIALS (allowed:false) and consent MUTATIONS (grant/revoke). Allowed reads are no longer
- * audited; that was the bulk of the unbounded growth and the per-read write that slowed reads.
+ * audited; that was the bulk of the unbounded growth and the per-read write that slowed reads. One
+ * allowed read is: what an extension reads on the person's permission (extension/person-data.ts).
  */
 export async function auditDataAccess(
   _storage: Storage,

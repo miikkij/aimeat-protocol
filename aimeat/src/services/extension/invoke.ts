@@ -31,6 +31,7 @@
  *     and is refused 503 only then (run-slots.ts requestExtensionRunSlot; Jouni, 2026-12-25).
  *   2026-12-25 — A plain extension name called from a published app is read for the app's owner, with the
  *     caller as its visitor; it was read for the caller alone (component/app-name-context.ts).
+ *   2026-12-26 — ctx.person for an extension whose manifest declares `person_data` (person-data.ts).
  *   2026-12-25 — ctx.files.read of a file that is not public asks storage:read, and ctx.datapackage.publish
  *     and fail ask storage:write and memory:write, of the calling app, agent or ecosystem app, as the
  *     direct routes do (./caller-scope-ask.ts).
@@ -169,6 +170,7 @@ import { purchasesForCall } from '../../commerce/product-sale.js';
 import { extensionFnBuilder } from './ai-fn-hook.js';
 import { appFilesWriteAsk } from './files-write-keep.js';
 import { callerScopeAsks, callsOwnCode } from './caller-scope-ask.js';
+import { attachExtensionPerson } from './person-data.js';
 import { pricedAppToolsFor } from '../extension-access/priced-binding.js';
 import { appNameContext, appOfGrant } from '../component/app-name-context.js';
 
@@ -577,6 +579,9 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
         ...callerPackageReader(ext.installedBy, caller, callsOwnCode(ext.installedBy, caller, callerView.app ?? null)),
         ...(asks.publish ? { publishScopeAsk: asks.publish } : {}),
       }),
+      // The person's own memory and files, declared by the manifest and allowed by the person: in a
+      // purchased run the buying account's (person-data.ts).
+      person: attachExtensionPerson({ config, storage, ext, actionId: action.id, caller, purchased: args.admission === 'inherited', trail }),
       // Background model calls are billed to the INSTALLER, read from the record, never the caller.
       ai: withFunctionCall(maybeExtensionAi({
         service: nodeContext().aiJobs, extName: ext.name, extOwner: ext.installedBy,

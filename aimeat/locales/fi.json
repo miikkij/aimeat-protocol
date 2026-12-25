@@ -23643,6 +23643,10 @@
     "cfgDesc_extensions_component_names": "Määrittää, millä nimellä uusi laajennus tai selainkirjasto tallennetaan. shared: asentaja saa pelkän nimen, jos se on vapaa, ja muuten nimi tulee hänen tilinsä alle. own: vain operaattori saa pelkkiä nimiä, ja kaikkien muiden asennukset tulevat aina heidän oman tilinsä alle. Käytössä oleva nimi ei muutu koskaan.",
     "cfgOpt_extensions_component_names_shared": "Pelkkä nimi, jos se on vapaa",
     "cfgOpt_extensions_component_names_own": "Aina asentajan tilin alle",
+    "cfg_extensions_person_max_keys": "Laajennuksen tietueita yhdestä käyttäjästä",
+    "cfgDesc_extensions_person_max_keys": "Määrittää, kuinka monta tietuetta yksi laajennus saa pitää yhdestä käyttäjästä tämän omassa muistissa. Kun raja on täynnä, uutta tietuetta ei tallenneta, mutta olemassa olevan voi yhä päivittää (oletus 200, 0 = ei rajaa).",
+    "cfg_extensions_person_max_kb": "Laajennuksen tietoja yhdestä käyttäjästä (kt)",
+    "cfgDesc_extensions_person_max_kb": "Määrittää kilotavuina, kuinka paljon tietoa yksi laajennus saa pitää yhdestä käyttäjästä tämän omassa muistissa. Kun raja on täynnä, tallennus, joka kasvattaisi määrää, hylätään (oletus 1024, 0 = ei rajaa).",
     "cfg_features_capability_publishing": "Kyvykkyyksien julkaisu",
     "cfgDesc_features_capability_publishing": "Määrittää, kuka saa lisätä kyvykkyyden rekisteriin. Ihmisen oma yksityinen tekoälyfunktio on aina sallittu.",
     "cfgOpt_features_capability_publishing_disabled": "Vain operaattori",
@@ -41054,6 +41058,28 @@
           "ex1": "16 (oletus): tili ajaa enintään 16 toimintoa yhtä aikaa, ja 17. pyydetään yrittämään uudelleen.",
           "ex2": "0 palvelimella, jota käyttää vain yksi organisaatio.",
           "tip": "Pidä tämä selvästi pienempänä kuin ”Laajennusajoja yhtä aikaa”, jotta yksi tili ei koskaan täytä koko palvelinta."
+        },
+        "person_max_keys": {
+          "title": "Laajennuksen tietueita yhdestä käyttäjästä",
+          "short": "Määrittää, kuinka monta tietuetta yksi laajennus saa pitää yhdestä käyttäjästä tämän omassa muistissa. Oletus on 200, ja 0 tarkoittaa, ettei rajaa ole.",
+          "what": "Laajennus voi pyytää käyttäjältä pienen oman paikan hänen muististaan, esimerkiksi muistaakseen hänen kotikaupunkinsa seuraavaan kertaan. Siellä olevat tietueet ovat käyttäjän omia: ne lasketaan hänen omaan muistirajaansa, ja hän näkee ja poistaa ne Tietolompakko-sivulla. Tämä asetus rajaa, montako tällaista tietuetta yhdellä laajennuksella saa olla yhden käyttäjän muistissa. Kun raja on täynnä, laajennus saa uudesta tietueesta virheen, mutta voi yhä päivittää entisiä.",
+          "range": "Kokonaisluku nollasta ylöspäin. Oletus on 200. Arvolla 0 omaa rajaa ei ole, mutta käyttäjän muistiraja on silti voimassa.",
+          "low": "Pienempi: yksi laajennus vie vähemmän käyttäjän muistista, ja laajennus, joka tallentaa paljon pieniä tietueita, saa virheen aiemmin.",
+          "high": "Suurempi: laajennus voi pitää jokaisesta käyttäjästä pidempää luetteloa, jossa kukin rivi on oma tietueensa.",
+          "ex1": "200 (oletus): asetukset ja noin 200 rivin luettelo jokaisesta käyttäjästä.",
+          "ex2": "2000 laajennukselle, joka tallentaa yhden tietueen päivässä.",
+          "tip": "Rajan pienentäminen ei poista mitään. Laajennus, jolla on tietueita yli uuden rajan, voi päivittää ja poistaa niitä mutta ei lisätä uusia."
+        },
+        "person_max_kb": {
+          "title": "Laajennuksen tietoja yhdestä käyttäjästä (kt)",
+          "short": "Määrittää kilotavuina, kuinka paljon tietoa yksi laajennus saa pitää yhdestä käyttäjästä tämän omassa muistissa. Oletus on 1024, ja 0 tarkoittaa, ettei rajaa ole.",
+          "what": "Tämä on asetuksen ”Laajennuksen tietueita yhdestä käyttäjästä” rinnalla oleva kokoraja: se rajaa yhden laajennuksen kaikkien tietueiden yhteiskokoa yhden käyttäjän muistissa. Tiedot lasketaan myös käyttäjän omaan muistirajaan. Kun raja on täynnä, laajennus saa virheen tallennuksesta, joka kasvattaisi määrää. Tietueen voi yhä tallentaa entistä pienempänä.",
+          "range": "Kokonaisluku nollasta ylöspäin, kilotavuina. Oletus on 1024 eli yksi megatavu. Arvolla 0 omaa rajaa ei ole, mutta käyttäjän muistiraja on silti voimassa.",
+          "low": "Pienempi: yksi laajennus vie vähemmän käyttäjän muistista.",
+          "high": "Suurempi: laajennus voi tallentaa jokaisesta käyttäjästä pidempiä tekstejä.",
+          "ex1": "1024 (oletus): noin megatavu tekstiä käyttäjää ja laajennusta kohden.",
+          "ex2": "100 palvelimella, jolla käyttäjien muistirajat ovat pieniä.",
+          "tip": "Pidä tämä selvästi pienempänä kuin yhden käyttäjän muistiraja, jotta yksi laajennus ei täytä sitä."
         }
       },
       "apps": {

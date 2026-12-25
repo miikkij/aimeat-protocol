@@ -33,6 +33,8 @@
  *   2026-12-25 — A consent is stored only while its giver's and its recipient's accounts are the ones they
  *     were when it was asked for (security review portion 58, C1): 410 ACCOUNT_GONE otherwise.
  *   2026-12-25 — An absent reach is DEFAULT_CONSENT_REACH (`local`); the default no longer asks the version.
+ *   2026-12-26 — isExtensionPermission: such a row is withdrawn by the person in person only, and is not
+ *     counted against CONSENT_QUOTA. Every other consent is granted and withdrawn as before.
  *   2026-12-25 — The notices of a grant and a withdrawal open the Data Wallet; the link named no page.
  *   2026-12-23 — `deps.after`: a grant made inside a storage transaction leaves its audit row, event and
  *     refresh for after the commit (security review portion 48).
@@ -108,7 +110,8 @@ import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
-import { isSameOwner, localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
+import { isOwnerInPerson, isSameOwner, localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
+import { PERSON_PERMISSION_PURPOSE } from '../extension/person-space-key.js';
 import {
     CONSENT_REACH_ALIAS_REMOVED_IN, CONSENT_REACH_INPUTS, consentReachOf, DEFAULT_CONSENT_REACH, isConsentReachAlias,
 } from '../../utils/consent-reach.js';
@@ -127,6 +130,10 @@ import { everyoneConsentCapRefusal } from './everyone-cap.js';
 
 /** Max consent records per owner. Shared so the two doors cannot disagree about the ceiling. */
 export const CONSENT_QUOTA = 100;
+
+/** A person's permission for an extension's data use, kept as a consent row (services/extension/person-permission.ts). */
+export const isExtensionPermission = (c: Pick<ConsentRecord, 'purpose' | 'recipient'>): boolean =>
+    c.purpose === PERSON_PERMISSION_PURPOSE && c.recipient.startsWith('extension:');
 
 /**
  * The shapes a recipient may take. Anything else is a grant that no access check will match, which
@@ -473,7 +480,9 @@ export async function grantConsent(
     // The ceiling counts the consents in force, as the Data Wallet shows them: a revoked or ended
     // consent grants nothing, and nothing deletes its row, so counting every row refused a person
     // who had withdrawn many while the page said "5 / 100" (security review M3, decision 3).
-    const existing = await storage.listConsents(fileUnder, { status: 'active' });
+    // A permission for an extension is one row per extension the person allowed, made on its own page,
+    // and does not use up the room for these.
+    const existing = (await storage.listConsents(fileUnder, { status: 'active' })).filter(c => !isExtensionPermission(c));
     if (existing.length >= CONSENT_QUOTA) {
         return {
             ok: false, status: 413, code: 'QUOTA_EXCEEDED',
@@ -600,6 +609,10 @@ export async function revokeConsent(
     }
     if (!accountHoldsConsent(caller.ownerGaii, consent.ownerGaii) && !(await managesPlaceConsent(storage, caller.ownerGaii, consent))) {
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the consent owner can revoke' };
+    }
+    // What a person allowed an extension is theirs to withdraw, as it was theirs to give (services/extension/person-permission.ts).
+    if (isExtensionPermission(consent) && !isOwnerInPerson(caller)) {
+        return { ok: false, status: 403, code: 'OWNER_ONLY', message: 'The person withdraws what they allowed an extension themselves, signed in, in the Data Wallet.' };
     }
 
     const now = new Date().toISOString();

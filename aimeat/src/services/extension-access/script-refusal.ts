@@ -28,6 +28,7 @@
  *   const named = scriptRefusal(message);
  *   if (named) return { kind: 'refused', status: named.status, code: EXTENSION_REFUSED, reason: named.reason, message, keepMessage: true };
  * @version-history
+ *   v2.3.0 — 2026-12-26 — PERSON_PERMISSION (ctx.person before the person allowed it) is 403.
  *   v2.2.0 — 2026-12-25 — A full quota (QUOTA_EXCEEDED, from ctx.memory.set) is 413, the status every
  *     other route gives it. It answered 500 like a fault.
  *   v2.1.0 — 2026-12-21 — Two more families of a request's problem get their 4xx: a thing that is
@@ -55,7 +56,7 @@ export function scriptRefusal(message: string): { reason: string; status: number
     if (!reason || reason.length > 48) return null;
     const status = /(?:CONFLICT|_CLOSED|_EXPIRED|_TAKEN|^ALREADY_[A-Z0-9_]+|_ALREADY_[A-Z0-9_]+)$/.test(reason) ? 409
         : /NOT_FOUND$/.test(reason) ? 404
-        : /(?:FORBIDDEN|DENIED|READ_ONLY|_NOT_YOURS|_NOT_OWNER|_NOT_ALLOWED)$/.test(reason) ? 403
+        : /(?:FORBIDDEN|DENIED|READ_ONLY|_NOT_YOURS|_NOT_OWNER|_NOT_ALLOWED|^PERSON_PERMISSION)$/.test(reason) ? 403
         : /(?:^INVALID|_INVALID|_REQUIRED|^MISSING|^NO_INPUT$)/.test(reason) ? 400
         : /QUOTA_EXCEEDED$/.test(reason) ? 413
         : 500;

@@ -7,6 +7,8 @@
  * @version-history
  *   2026-12-25 — commercial.payMorsels above 0 is refused without asking the node's version, and its
  *     ceiling check, which no value could reach after that refusal, is gone.
+ *   2026-12-26 — `person_data: { space, reads }`: what the scripts keep and read of the person they run
+ *     for, stored as `config.__personData` (person-data-declaration.ts).
  *   2026-12-21 — metadata.version past EXT_VERSION_MAX_LENGTH (256) characters is one of the shape
  *     problems (security review portion 29, F-9bccd9df15).
  *   2026-12-21 — A script path has one spelling on both install routes (script-paths.ts: no leading ./
@@ -92,6 +94,7 @@ import { WORKSPACE_DECLARATION_KEY, type WorkspaceDeclaration } from './workspac
 import { CAPABILITY_DECLARATION_KEY, NETWORK_HOSTS_KEY, parseCapabilityDeclaration } from './capability-declaration.js';
 import { NETWORK_HOST_FIELDS_KEY, hostRefusal, parseNetworkDeclaration } from './network-hosts.js';
 import { USES_SECRETS_KEY, parseUsesSecrets } from './secret-uses.js';
+import { PERSON_DATA_KEY, parsePersonData } from './person-data-declaration.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { actionsBoundRefusal, manifestSchedulesRefusal, EXT_VERSION_MAX_LENGTH } from './manifest-bounds.js';
 import { normalizeScriptPaths } from './script-paths.js';
@@ -679,6 +682,9 @@ export function buildExtensionRecordFromManifest(
   // `uses_secrets: [{ name, hosts, why }]`: which vault secrets the scripts send where (extension-secret-uses.ts).
   const usesSecrets = parseUsesSecrets(manifest.uses_secrets);
   if (!usesSecrets.ok) return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: usesSecrets.message };
+  // `person_data: { space, reads }`: what the scripts keep and read of the person they run for (person-data-declaration.ts).
+  const personData = parsePersonData(manifest.person_data);
+  if (!personData.ok) return { ok: false, status: 400, code: 'INVALID_MANIFEST', message: personData.message };
 
   for (const [scriptKey, scriptContent] of Object.entries(scripts)) {
     const sizeKb = Buffer.byteLength(scriptContent, 'utf8') / 1024;
@@ -824,6 +830,7 @@ export function buildExtensionRecordFromManifest(
       ...(network.hosts ? { [NETWORK_HOSTS_KEY]: network.hosts } : {}),
       ...(network.hostFields ? { [NETWORK_HOST_FIELDS_KEY]: network.hostFields } : {}),
       ...(usesSecrets.uses.length ? { [USES_SECRETS_KEY]: usesSecrets.uses } : {}),
+      ...(personData.decl ? { [PERSON_DATA_KEY]: personData.decl } : {}),
       // Record which config fields are `type: 'secret'` so the route can encrypt their values
       // at rest and the runtime can decrypt before the VM (the descriptor type is otherwise
       // lost by the flatten above). See services/extension/secrets.ts.

@@ -5971,11 +5971,108 @@ components:
           description: When the reputation was last calculated
 
     # === Extension System ===
+    ExtensionPermission:
+      type: object
+      description: What one extension may use of a person's data, and what it used.
+      properties:
+        extension: { type: string }
+        installer: { type: string, nullable: true, description: 'The account that installed it, now or when it was allowed' }
+        installed: { type: boolean }
+        state: { type: string, enum: [none, partial, allowed] }
+        areas:
+          type: array
+          description: What the installed version declares, in the manifest's order
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              kind: { type: string, enum: [space, memory, file] }
+              pattern: { type: string, nullable: true }
+              purpose: { type: string }
+              allowed: { type: boolean }
+              allowed_purpose: { type: string, description: 'The purpose the person read when they allowed it, when the text changed since' }
+        allowed_at: { type: string, format: date-time, nullable: true }
+        withdrawn_at: { type: string, format: date-time, nullable: true }
+        reads:
+          type: object
+          description: The reads the consent audit still holds
+          properties:
+            count: { type: integer }
+            last_at: { type: string, format: date-time, nullable: true }
+        spaces:
+          type: array
+          description: The records it keeps in the person's memory, one entry per installer of the name
+          items:
+            type: object
+            properties:
+              part: { type: string }
+              current: { type: boolean, description: 'The part the installed extension uses' }
+              installer: { type: string, nullable: true }
+              keys: { type: integer }
+              bytes: { type: integer }
+              updated_at: { type: string, format: date-time }
+        waiting:
+          type: object
+          nullable: true
+          description: The refused call that asks
+          properties:
+            action: { type: string }
+            via: { type: string, enum: [call, purchase] }
+            buyer: { type: string, nullable: true, description: 'The extension that bought the action' }
+            at: { type: string, format: date-time }
+        allow_url: { type: string }
+    ExtensionPermissionDetail:
+      allOf:
+        - $ref: '#/components/schemas/ExtensionPermission'
+        - type: object
+          properties:
+            description: { type: string, nullable: true }
+            version: { type: string, nullable: true }
+            asked: { type: string, nullable: true, description: 'Sent back with PUT, so an answer names what was shown' }
+            recent_reads:
+              type: array
+              items:
+                type: object
+                properties:
+                  key: { type: string, description: 'The memory key, or `storage:<key>` for a file' }
+                  action: { type: string }
+                  at: { type: string, format: date-time }
+                  allowed: { type: boolean }
+            keys:
+              type: array
+              items:
+                type: object
+                properties:
+                  part: { type: string }
+                  key: { type: string }
+                  memory_key: { type: string }
+                  bytes: { type: integer }
+                  updated_at: { type: string, format: date-time }
     ExtensionRecord:
       type: object
       properties:
         name:
           type: string
+        person_data:
+          type: object
+          nullable: true
+          description: |
+            What the manifest declares under `person_data`: a space of the extension's own in the memory
+            of the person it runs for, and the memory keys and files of theirs it reads, each with its
+            purpose. null: the extension declares nothing.
+          properties:
+            space:
+              type: object
+              properties:
+                purpose: { type: string }
+            reads:
+              type: array
+              items:
+                type: object
+                properties:
+                  kind: { type: string, enum: [memory, file] }
+                  pattern: { type: string }
+                  purpose: { type: string }
         owner:
           type: string
           description: The installing account. Shown on the install, update and activation answers.
@@ -62944,7 +63041,8 @@ paths:
         Retrieve the consent audit log for the authenticated owner, with the rows of the consents
         the owner's agents gave, as GET /v1/consent lists the account's consents. To keep the log bounded
         and off the read hot path, only ACCESS DENIALS (`allowed: false`) and consent
-        MUTATIONS (`grant`/`revoke`) are recorded; allowed reads are not audited. Entries are
+        MUTATIONS (`grant`/`revoke`) are recorded, and each read an extension made of what the owner
+        allowed it (`/v1/extension-permissions`); no other allowed read is audited. Entries are
         written via a batched buffer, but just-made entries appear here immediately. Old
         entries are pruned past the configured retention window (consentAuditRetentionDays).
       tags: [Consent]
@@ -63057,6 +63155,163 @@ paths:
                             description: With grouped=true, every group before paging
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  # --- What extensions may use of a person's data (ctx.person) ---
+
+  /v1/extension-permissions:
+    get:
+      operationId: listExtensionPermissions
+      summary: What extensions may use of my data
+      description: |
+        Every extension that asked for something of the caller's account, was allowed something, or
+        keeps records of its own in the account's memory (`ext.space.*`). The account holder reads it,
+        and an agent of theirs holding `consent:read-as-owner`. MCP: aimeat_extension_permissions.
+      tags: [Consent]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The extensions, by name
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          extensions:
+                            type: array
+                            items: { $ref: '#/components/schemas/ExtensionPermission' }
+                          total: { type: integer }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /v1/extension-permissions/{extension}:
+    parameters:
+      - name: extension
+        in: path
+        required: true
+        description: The extension's name, or `<owner>/<name>` with the slash as %2F.
+        schema: { type: string }
+    get:
+      operationId: getExtensionPermission
+      summary: What one extension may use of my data, and what it used
+      description: |
+        The areas its manifest declares under `person_data` with the purpose of each, which of them are
+        allowed, its latest reads and the names of the records it keeps. `asked` goes back with the
+        answer (PUT). 404 when no such extension is installed and the account holds nothing of one.
+      tags: [Consent]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: The extension
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ExtensionPermissionDetail' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      operationId: allowExtensionPermission
+      summary: Allow an extension some or all of what it asks for
+      description: |
+        Sets the allowed areas to exactly the ones named. The account holder signed in only: an app, an
+        agent, an ecosystem app and an access token get 403. The permission is bound to this
+        installation of the extension; a redeploy keeps it, an area a new version adds is not in it, and
+        another installer who takes the name starts with none.
+      tags: [Consent]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [areas, asked]
+              properties:
+                areas:
+                  type: array
+                  items: { type: string }
+                  description: 'Area ids as GET answers them: `space`, `memory:<pattern>`, `file:<pattern>`'
+                asked: { type: string, description: 'The `asked` value of the GET this answers' }
+      responses:
+        '200':
+          description: The extension with its new state
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/ExtensionPermissionDetail' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: 'ASK_CHANGED: what the extension declares changed since the GET; nothing was allowed' }
+    delete:
+      operationId: withdrawExtensionPermission
+      summary: Withdraw everything an extension was allowed
+      description: |
+        Stops the extension's next `ctx.person` call. The records it keeps stay in the person's memory;
+        deleting them is `DELETE /v1/extension-permissions/{extension}/space`. The account holder signed
+        in only.
+      tags: [Consent]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: '`{ extension, withdrawn }`: how many permission records were withdrawn'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /v1/extension-permissions/{extension}/space:
+    delete:
+      operationId: deleteExtensionSpace
+      summary: Delete the records one extension keeps in my memory
+      description: |
+        Deletes every record of one part of the extension's space and nothing else, and changes no
+        permission. They go to the memory bin, so they can be restored for the node's grace time. The
+        account holder signed in only.
+      tags: [Consent]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: extension
+          in: path
+          required: true
+          description: The extension's name, or `<owner>/<name>` with the slash as %2F.
+          schema: { type: string }
+        - name: part
+          in: query
+          required: true
+          description: Which part, as `spaces[].part` names it. Each installer of the name has a part of their own.
+          schema: { type: string, pattern: '^[0-9a-f]{12}$' }
+      responses:
+        '200':
+          description: '`{ extension, part, deleted, restorable_until }`'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AimeatEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
   # --- Phase 0.3: Permission Listing API ---
 

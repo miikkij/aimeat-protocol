@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   2026-12-26 -- extensionPermissionTools: aimeat_extension_permissions (tool-call-defs-extension-permissions.ts).
  *   2026-12-24 -- reuseCliTools: aimeat_reuse (tool-call-defs-reuse.ts).
  *   2026-12-24 -- aiPermissionCliTools: aimeat_ai_permission (tool-call-defs-ai-permission.ts).
  *   2026-12-24 -- teamToolsCliTools: aimeat_team_tools (tool-call-defs-team-tools.ts).
@@ -165,6 +166,7 @@ import { dmGroupCliTools } from './tool-call-defs-dm-groups.js';
 import { dmReactionCliTools } from './tool-call-defs-dm-reactions.js';
 import { dataProductCliTools } from './tool-call-defs-dataproduct.js';
 import { reuseCliTools } from './tool-call-defs-reuse.js';
+import { extensionPermissionTools } from './tool-call-defs-extension-permissions.js';
 import { partyCliTools } from './tool-call-defs-party.js';
 import { receiverCliTools } from './tool-call-defs-receivers.js';
 import { mandateCliTools } from './tool-call-defs-mandate.js';
@@ -269,6 +271,7 @@ export const CONNECT_CLI_TOOLS: ConnectCliToolDefinition[] = [
     ...dmReactionCliTools,
     ...dataProductCliTools,
     ...reuseCliTools,
+    ...extensionPermissionTools,
     ...partyCliTools,
     ...receiverCliTools,
     ...mandateCliTools,

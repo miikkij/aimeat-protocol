@@ -13,6 +13,7 @@
  * @usage
  *   import { CLI_FALLBACK_TOOL_DEFINITIONS } from './definitions.js';
  * @version-history
+ *   v1.x -- 2026-12-26 -- extensionPermissionCatalogTools: aimeat_extension_permissions (definitions/extension-permissions.ts).
  *   v1.x -- 2026-12-24 -- reuseTools: aimeat_reuse (definitions/reuse.ts).
  *   v1.x -- 2026-12-24 -- aiPermissionTools: aimeat_ai_permission (definitions/ai-permission.ts).
  *   v1.x -- 2026-12-24 -- teamToolsTools: aimeat_team_tools (definitions/team-tools.ts).
@@ -210,6 +211,7 @@ import { organismAppsTools } from './definitions/organism-apps.js';
 import { accountRightsTools } from './definitions/account-rights.js';
 import { secretAddressTools } from './definitions/secret-addresses.js';
 import { secretShareTools } from './definitions/secret-shares.js';
+import { extensionPermissionCatalogTools } from './definitions/extension-permissions.js';
 import { helpTools } from './definitions/help.js';
 import { matterTools } from './definitions/matters.js';
 import { learnedRuleTools } from './definitions/learned-rules.js';
@@ -315,6 +317,7 @@ const CATALOG: CatalogTool[] = [
     ...accountRightsTools,
     ...secretAddressTools,
     ...secretShareTools,
+    ...extensionPermissionCatalogTools,
     ...helpTools,
     ...matterTools,
     ...learnedRuleTools,
@@ -378,7 +381,7 @@ export type CatalogTool =
     | (typeof fileStoreTools)[number] | (typeof eventTargetTools)[number] | (typeof dmGroupTools)[number] | (typeof dmReactionTools)[number]
     | (typeof organismAgentTools)[number] | (typeof teamTools)[number] | (typeof teamWorkTools)[number] | (typeof teamUnitTools)[number] | (typeof teamHandoverTools)[number] | (typeof teamToolsTools)[number] | (typeof aiPermissionTools)[number] | (typeof organismJoinRequestTools)[number]
     | (typeof organismApprovalTools)[number] | (typeof organismGroupTools)[number] | (typeof organismDeleteTools)[number] | (typeof publishRequestTools)[number] | (typeof accountRightsTools)[number]
-    | (typeof aiStandingTools)[number] | (typeof organismAppsTools)[number]
+    | (typeof aiStandingTools)[number] | (typeof organismAppsTools)[number] | (typeof extensionPermissionCatalogTools)[number]
     | (typeof secretAddressTools)[number] | (typeof secretShareTools)[number] | (typeof helpTools)[number] | (typeof matterTools)[number] | (typeof learnedRuleTools)[number]
     | (typeof dataProductTools)[number] | (typeof reuseTools)[number] | (typeof partyTools)[number] | (typeof receiverTools)[number] | (typeof mandateTools)[number]
     | (typeof buildWithYouTools)[number] | (typeof evalTools)[number] | (typeof ownerExportTools)[number] | (typeof accountMoveTools)[number] | (typeof accountDeleteTools)[number] | (typeof networkAgreementTools)[number] | (typeof ownNodeTools)[number] | (typeof publicationTools)[number] | (typeof datapackageSellTools)[number] | (typeof dataspaceTools)[number]

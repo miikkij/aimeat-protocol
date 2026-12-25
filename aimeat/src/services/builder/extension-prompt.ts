@@ -20,6 +20,7 @@
  * @version-history
  *   2026-12-25 — A name another account holds is installed as `<account>/<name>`, and whose a plain name is in
  *     an app and in a library. The 409 AMBIGUOUS_NAME the text named is gone.
+ *   2026-12-26 — ADDITIVE: ctx.person and the manifest's person_data, for data about one person.
  *   2026-12-25 — ADDITIVE: the permissions ctx.files and ctx.datapackage ask of the app or agent that calls.
  *   2026-12-25 — The example errors start with a code, and ADDITIVE: which code gives which status.
  *   2026-12-25 — ADDITIVE: ctx.workspace.appendRows takes expectedUpdatedAt on a row.
@@ -190,6 +191,9 @@ function sandboxSection(): string {
     '| `ctx.files.read(ref)` | A stored file as `{base64, mime, size, key}`, or null. Read with the CALLER\'s rights: an app or an agent that calls another account\'s extension needs `storage:read` for a file that is not public, and is refused with `SCOPE_DENIED` without it, so an app names `storage:read` in its `aimeat-scopes` |',
     '| `ctx.files.write(key, base64, {mime, visibility})` | Store bytes under `ext/{name}/`, private unless `visibility: \'public\'`, or `\'owner\'` for the owner\'s own agents and apps (an agent names it `<owner@node>/<key>`, as icon_upload\'s storage_key does). Returns `{key, gaii, owner, url, size}`; `owner` is whose storage it was written to. Public meets the node\'s publish gate: run by an agent without the owner\'s publish:public, the file is stored private and `publishRequest` says the owner approves it, after which `url` opens. New bytes for a file that is public already wait the same way: the answer has `held: true` and `publishRequest`, and `url` serves the earlier bytes until the owner approves |',
     '| `ctx.datapackage.publish / validate / inferSchema / open / rows / fail` | AIMEAT Data Packages, built on the node. `publish` THROWS when the quality gate refuses; `validate` looks first without throwing. `rows(ref, resource, { from, to, filter, orderby, select, offset, limit })` searches: a period on the package\'s time column and conditions such as `open gt 10`; an unknown option is refused. A public publish by an agent without the owner\'s publish:public stays at the level the package had and returns `publishRequest` for the owner to approve. `publish` and `fail` need `storage:write` and `memory:write` from the app or agent that calls, and throw `SCOPE_DENIED` without them. An app of another account, and an ecosystem app, open a private package only with `storage:read` |',
+    '| `ctx.person.get / getVersioned / set / list / delete` | Your own private space in the memory of the person the action runs for. `set(key, value, {ifVersion})` answers `{ok, version}`. Only with the manifest\'s `person_data.space`, and only after that person allowed it |',
+    '| `ctx.person.read(key)` / `readFile(key)` | One memory record or one stored file of that person\'s, which a pattern in `person_data.reads` covers and the person allowed. `read` answers null for a key that does not exist |',
+    '| `ctx.person.status()` | `{allowed, allow_url, areas}`: what the person allowed, and the address where they allow the rest. The one call that is never refused |',
     '| `ctx.workspace.index(orgId, ws)` | The CALLER\'s organism workspace: manifest, schemas, titles (no bodies) |',
     '| `ctx.workspace.get(orgId, ws, ids, {space})` | Full values of those records; `_draftVersion` is what `ifVersion` swaps against |',
     '| `ctx.workspace.write(orgId, ws, space, id, value, {ifVersion})` | A schema-validated DRAFT record, as the caller. `ifVersion: 0` = only if no draft yet |',
@@ -295,6 +299,7 @@ function sandboxSection(): string {
     '| `buy` | yes | absent | absent | absent |',
     '| `ai` | when the node runs background jobs | when the node runs background jobs | absent | yes |',
     '| `workspace` | when the manifest declares it | when the manifest declares it | only `appendRows`, `readRows` and `readRow`, with `workspace: { rows: true }` | absent |',
+    '| `person` | the caller\'s account, when the manifest declares `person_data` | the same, for the agent\'s owner | the installer\'s own account | the installer\'s own account |',
     '| `instance` | on the instance address | when `instance_id` is passed | when the schedule or step names one | absent |',
     '',
     '**Test the method, not the object, and THROW when it is missing.** `ctx.wallet` is always an',
@@ -311,6 +316,28 @@ function sandboxSection(): string {
     '',
     'On a request or a tool call you may still answer a refusal as data (`{ ok: false, reason }`) when',
     'the caller is meant to read it. In an unattended run, throw.',
+    '',
+    '**Data about one person** (their city, their preferences, where they stopped) belongs in that',
+    'person\'s own memory, not under `ext:{name}`. Declare it at the top level, each with the sentence the',
+    'person reads when they are asked:',
+    '',
+    '```yaml',
+    'person_data:',
+    '  space: { purpose: "Remembers your city between visits" }',
+    '  reads:',
+    '    - { kind: memory, pattern: "trip.*", purpose: "Reads the trips you plan with it" }',
+    '    - { kind: file, pattern: "receipts/**", purpose: "Reads the receipts you ask it to sum up" }',
+    '```',
+    '',
+    'That gives `ctx.person`. The person allows it once, signed in, on a page of the node; an app, an agent',
+    'or your extension cannot. Until then every call but `status()` throws `PERSON_PERMISSION: …` with the',
+    'address of that page, and nothing is read or stored. Let it propagate, or give the person the address',
+    'in words. They may allow a part, so handle the refusal of each read on its own. In a pattern `*` is one',
+    'part and `**` the rest, and both `.` and `/` end a part; one that covers everything is refused at',
+    'install. The person is the caller, and in an action somebody bought with `ctx.buy` the buying account:',
+    'there `ctx.files.read` refuses a file that is not public, and `ctx.person.readFile` is the way to read',
+    'it. When an app or an agent calls, `read` also needs its `memory:read` and `readFile` its',
+    '`storage:read`. `ctx.person` is undefined for a visitor. Do not copy what you read into an `ext:` key.',
     '',
     '`ctx.workspace` exists only when your manifest declares it at the top level:',
     '`workspace: { read: true, write: true }` (read alone makes the writers throw PERMISSION). It acts',

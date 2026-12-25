@@ -28,6 +28,7 @@
  *   const ctx = buildExtensionCtx({ config, storage, extMemoryOwner, caller, extConfig, log, files });
  *   await executeExtensionAction(script, ctx, …);
  * @version-history
+ *   2026-12-26 — `person`: ctx.person, attached when the run was handed one (person-data.ts).
  *   2026-12-22 — `reads`: the visibility of each own record a script reads goes into the run's read trail.
  *   2026-12-20 — The caller claim carries the person's roles in the Microservices Central service the
  *     call goes to and their organisation (services/app/msc-roles/claim.ts callerAccessFor).
@@ -235,6 +236,8 @@ export interface ExtensionCtxDeps {
     /** The caller's organism workspace (services/extension/workspace.ts). Only a road with a real
      *  caller and a manifest that declares it can offer this. */
     workspace?: ExtensionCtx['workspace'];
+    /** The person's own data, declared and allowed (person-data.ts). Only for a run with an account behind it. */
+    person?: ExtensionCtx['person'];
 
     /** Set when the extension runs as an AI provider (System 2 plan V6): ctx.fetch reaches only these
      *  hosts, and `inject` is added to a request to exactly one of them, outside the sandbox. */
@@ -870,6 +873,7 @@ export function buildExtensionCtx(deps: ExtensionCtxDeps): ExtensionCtx {
     // rather than a missing function.
     if (!caps.network) ctx.fetch = async () => { throw capabilityNotDeclared('network'); };
     if (deps.workspace) ctx.workspace = deps.workspace;
+    if (deps.person) ctx.person = deps.person;
     // Pure computation with no storage and no network behind it, so it is on every code path and
     // asks for no capability (services/extension/calendar.ts).
     ctx.calendar = buildExtensionCalendar();

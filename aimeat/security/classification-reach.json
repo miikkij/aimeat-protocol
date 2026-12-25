@@ -2839,6 +2839,20 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Lists ext: namespace keys to delete them on uninstall."
     },
+    "src/services/extension/person-data.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listMemoryMeta": 2,
+        "getOwnerScopeMemory": 1
+      },
+      "why": "Written 2026-12-26 (an extension's space in a person's memory). Both records that reach the sandbox pass presentMemory with the caller's classification reader, an unattended one in a purchased run; a file goes through ctx.files, which has its own. The metadata reads give key names of the extension's own space and count its keys for the limit; no value leaves through them."
+    },
+    "src/services/extension/person-permission.ts": {
+      "reads": {
+        "listMemoryMeta": 3
+      },
+      "why": "Written 2026-12-26 (an extension's space in a person's memory), the node's own read: key names, sizes and times of the extensions' spaces in the person's own memory, shown to that person and counted before a deletion. No value is read."
+    },
     "src/services/extension/publish-keep.ts": {
       "reads": {
         "getMemory": 1

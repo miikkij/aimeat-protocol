@@ -13,6 +13,7 @@
  * @version-history
  *   2026-12-25 — updateConsent reads the row it writes with no await between them, and keeps a field sent
  *     as undefined, as on PostgreSQL (security review portion 58, coherence C6).
+ *   v1.4.0 — 2026-12-26 — consentAuditUse: the read count and the last read of several consents.
  *   v1.0.0 — 2026-08-23 — Pure extraction from governance.ts (BR-02 pushed it past 800 lines).
  *   v1.1.0 — 2026-10-05 — Bound in ../index.ts directly: governance.ts, which spread consentMethods
  *     into its own group, is gone, its methods moved to the files that mirror postgres-kysely/methods
@@ -177,6 +178,16 @@ export const consentMethods = {
   async pruneConsentAudit(this: SqliteStorage, beforeIso: string): Promise<number> {
     const result = this.db.prepare('DELETE FROM consent_audit WHERE timestamp < ?').run(beforeIso);
     return result.changes;
+  },
+
+  async consentAuditUse(this: SqliteStorage, ownerGaii: string, consentIds: readonly string[]): Promise<Array<{ consentId: string; reads: number; lastAt: string }>> {
+    if (consentIds.length === 0) return [];
+    const rows = this.db.prepare(
+      `SELECT consentId, COUNT(*) AS reads, MAX(timestamp) AS lastAt FROM consent_audit
+       WHERE ownerGaii = ? AND action = 'read' AND allowed = 1 AND consentId IN (${consentIds.map(() => '?').join(',')})
+       GROUP BY consentId`,
+    ).all(ownerGaii, ...consentIds) as Array<{ consentId: string; reads: number; lastAt: string }>;
+    return rows.map(r => ({ consentId: r.consentId, reads: Number(r.reads), lastAt: r.lastAt }));
   },
 
   async listConsentAudit(this: SqliteStorage, ownerGaii: string | readonly string[], opts?: {

@@ -19,6 +19,7 @@
  *   registerAsyncHostFn(vm, name, fn, bridge, log?) · registerLogFn(vm, name, fn, bridge, budget)
  * @usage registerAsyncHostFn(vm, '__memory_get', (key) => callHost('__memory_get', [key]), bridge);
  * @version-history
+ *   2026-12-26 — The names of the ctx.person calls (person-bridge.ts).
  *   2026-12-22 — A host function answers JSON text, because it runs in the node's thread; the run's stop
  *     moved to run-deadline.ts, and a stopped run ends with its thread.
  *   2026-12-22 — newGuestPromise: a host call no longer fails when the WASM memory grows while its
@@ -65,6 +66,9 @@ export const GUEST_CALL_NAMES: Record<string, string> = {
     __ws_appendRows: 'ctx.workspace.appendRows', __ws_readRows: 'ctx.workspace.readRows',
     __ws_readRow: 'ctx.workspace.readRow',
     __ws_createWorkspace: 'ctx.workspace.createWorkspace', __ws_addSpace: 'ctx.workspace.addSpace',
+    __person_get: 'ctx.person.get', __person_getVersioned: 'ctx.person.getVersioned', __person_set: 'ctx.person.set',
+    __person_list: 'ctx.person.list', __person_delete: 'ctx.person.delete', __person_read: 'ctx.person.read',
+    __person_readFile: 'ctx.person.readFile', __person_status: 'ctx.person.status',
     __cal_occurrences: 'ctx.calendar.occurrences', __cal_freeSlots: 'ctx.calendar.freeSlots',
     __cal_toInstant: 'ctx.calendar.toInstant', __cal_fromInstant: 'ctx.calendar.fromInstant',
     __cal_normalize: 'ctx.calendar.normalize', __cal_fromICS: 'ctx.calendar.fromICS', __cal_toICS: 'ctx.calendar.toICS',

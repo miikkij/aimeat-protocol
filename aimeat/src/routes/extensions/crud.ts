@@ -12,6 +12,8 @@
  *   2026-12-25 — POST and PUT under a plain name another account holds store the extension as
  *     `<owner>/<name>` in place of 409 and 403, and `warnings` says so (component/address.ts). A plain
  *     name in the detail read that means nothing to the caller is tried as the calling app's.
+ *   2026-12-26 — The list and the detail answer person_data: what the extension declares it does with the
+ *     data of the person it runs for, or null (services/extension/person-data-declaration.ts).
  *   2026-12-21 — The action PATCH refuses a version past EXT_VERSION_MAX_LENGTH (256) characters as it
  *     refuses one that cannot be pinned, and the answer quotes at most 64 of them (security review
  *     portion 29, F-9bccd9df15).
@@ -125,6 +127,7 @@ import { storedCodeRefusal, EXT_VERSION_MAX_LENGTH } from '../../services/extens
 import { generateUploadToken, buildUploadMeta } from '../../services/upload/token.js';
 import { resolveIdentity } from '../../utils/gaii.js';
 import { workspaceDeclarationOf } from '../../services/extension/workspace-declaration.js';
+import { personDataOf } from '../../services/extension/person-data-declaration.js';
 import { manifestOfRecord, scriptFilesOf } from '../../services/extension/manifest-export.js';
 import { extensionScript, extensionSource, noSuchScript } from '../../services/extension/source-answer.js';
 import { toolAnswerBudgetChars } from '../../models/answer-budget.js';
@@ -197,6 +200,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
           federation: ext.federation,
           instances: ext.instances ?? null,
           workspace: workspaceDeclarationOf(ext),
+          person_data: personDataOf(ext.config),
           // Which of the caller's vault secrets the scripts send where, and why: public, like the source.
           uses_secrets: usesSecretsOf(ext.config),
           // The installer's own secrets the extension uses for every caller, by name (shared-vault-secrets.ts).
@@ -487,6 +491,8 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
           // What the manifest declared under `workspace:`, so an app author can see whether the
           // extension may act on the caller's organism workspace without reading its config.
           workspace: workspaceDeclarationOf(ext),
+          // What it keeps about and reads from the person it runs for; null says it declares nothing.
+          person_data: personDataOf(ext.config),
           // Which of the caller's vault secrets the scripts send where, and why: public, like the source.
           uses_secrets: usesSecretsOf(ext.config),
           // The installer's own secrets the extension uses for every caller, by name (shared-vault-secrets.ts).

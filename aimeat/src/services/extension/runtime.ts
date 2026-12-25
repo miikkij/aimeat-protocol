@@ -14,6 +14,7 @@
  * @structure transformScript · buildSandboxScript · isEngineAbort · executeExtensionAction(script, ctx, input, limits, opts?) ·
  *   hostFunctions(ctx, limits, teardown, signal)
  * @version-history
+ *   2026-12-26 — ctx.person: its guest object and host functions come from person-bridge.ts.
  *   2026-12-22 — The engine runs in a thread of its own, so guest code no longer holds the node's event
  *     loop, and a run past its time limit ends also inside a built-in call the engine cannot interrupt.
  *     runInSandbox became sandbox-thread-entry.ts; its host functions are the table hostFunctions().
@@ -121,6 +122,7 @@ import {
     EXTENSION_RUN_ABORTED, EXTENSION_RUN_TIMED_OUT, extensionWallClockMs, inheritedRunStop, withRunStop,
 } from './run-deadline.js';
 import { GUEST_CALL_NAMES } from './host-bridge.js';
+import { PERSON_GUEST_JS, personHostFunctions } from './person-bridge.js';
 import { runInThread } from './sandbox-thread.js';
 
 export { EXTENSION_RUN_ABORTED, EXTENSION_RUN_TIMED_OUT, extensionWallClockMs } from './run-deadline.js';
@@ -216,6 +218,8 @@ const __aimeatCtx = (() => {
                 addSpace:        async (org, ws, spaces, opts)   => __call(__ws_addSpace, [org, ws, JSON.stringify(spaces ?? null), JSON.stringify(opts || {})]),
             } : {}),
         } : undefined,
+        // The person this run works for: absent unless the manifest declares person_data (person-bridge.ts).
+        person: ${PERSON_GUEST_JS},
         // The calendar library, computed on the host: the sandbox has no time-zone data. Every
         // argument crosses as JSON, so a missing one is refused by the host in its own words.
         calendar: __cal_occurrences ? {
@@ -501,6 +505,8 @@ function hostFunctions(
         createWs ? async (org, specJson) => createWs(org, JSON.parse(specJson || '{}') as Parameters<typeof createWs>[1]) : null);
     host('__ws_addSpace',
         addSpace ? async (org, ws, spacesJson, optsJson) => addSpace(org, ws, JSON.parse(spacesJson || 'null'), JSON.parse(optsJson || '{}') as { schemas?: Record<string, unknown> }) : null);
+
+    for (const [name, fn] of Object.entries(personHostFunctions(ctx.person))) host(name, fn);
 
     // ── Calendar computation (services/extension/calendar.ts) ──
     // Each argument arrives as JSON text, a missing one as "null", which the capability refuses.

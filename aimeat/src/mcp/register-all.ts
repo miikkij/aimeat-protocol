@@ -24,6 +24,7 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-26 — registerExtensionPermissionTools (aimeat_extension_permissions, mcp/extension-permissions.ts).
  *   2026-12-25 — registerConnectionWaitingTools (aimeat_connection_waiting; security review, decisions of
  *     portions 53 and 54).
  *   2026-12-25 — registerConnectionTools gets the caller, so a stored attachment names who writes it
@@ -209,6 +210,7 @@ import { registerPublishRequestTools } from './publish-requests.js';
 import { registerAiStandingTools } from './ai-standing.js';
 import { registerOrganismAppsTools } from './organism-apps.js';
 import { registerSecretHostAskTools } from './secret-host-ask.js';
+import { registerExtensionPermissionTools } from './extension-permissions.js';
 import { registerAccountRightsTools } from './account-rights.js';
 import { registerOverviewTools } from './overview.js';
 import { registerHomeFeedTools } from './home-feed.js';
@@ -428,6 +430,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerAiStandingTools(mcp, storage, config, caller);
     registerOrganismAppsTools(mcp, storage, config, caller);
     registerSecretHostAskTools(mcp, storage, config, caller);
+    registerExtensionPermissionTools(mcp, storage, config, caller);
     registerAccountRightsTools(mcp, storage, config, caller);
     registerOverviewTools(mcp, storage, config, caller);
     registerHomeFeedTools(mcp, storage, config, caller);

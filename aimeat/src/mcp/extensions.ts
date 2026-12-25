@@ -16,6 +16,7 @@
  *     that did not fit (services/extension/source-answer.ts).
  *   2026-12-25 — aimeat_extension_install under a plain name another account holds stores the extension
  *     as `<owner>/<name>` in place of a refusal, and `warnings` says so (component/address.ts).
+ *   2026-12-26 — aimeat_extension_get answers person_data (services/extension/person-data-declaration.ts).
  *   2026-12-24 — The users of an extension count also when they name it by its full address (usersOf).
  *   2026-12-17 — aimeat_extension_list and the extension resource list read the active extensions lean,
  *     without their action scripts, which neither answers (security review portion 27, C5).
@@ -123,6 +124,7 @@ import { withCaughtError } from './tool-fault.js';
 import { buildExtensionRecordFromManifest } from '../services/extension/manifest.js';
 import { getExtSecretKeys, maskSecretFields } from '../services/extension/secrets.js';
 import { usesSecretsOf } from '../services/extension/secret-uses.js';
+import { personDataOf } from '../services/extension/person-data-declaration.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { enforcePaywall } from '../services/extension-access/paywall.js';
@@ -822,6 +824,8 @@ export function registerExtensionsTools(
                 installed_by_principal: ext.installedByPrincipal ?? null,
                 // Which vault secrets the scripts send where, and why (services/extension/secret-uses.ts).
                 uses_secrets: usesSecretsOf(ext.config),
+                // What it keeps about and reads from the person it runs for; null: it declares nothing.
+                person_data: personDataOf(ext.config),
                 // The installer's own secrets the extension uses for every caller, by name.
                 shared_vault_secrets: sharedVaultNames(ext.config),
                 installed_at: ext.installedAt,

@@ -134,6 +134,11 @@ guest receives is missing from that table, so change the table in the same commi
   data (a write without it stores the key public again), and a code fix does not re-secure rows
   already stored. An owner-only view is a private key served through an action that compares
   `ctx.extension.owner` with `ctx.caller.owner`.
+- Data about one person goes in `ctx.person`, the extension's own space in that person's memory, and
+  not under `ext:`. The manifest declares `person_data: { space: { purpose }, reads: [...] }` with a
+  sentence the person reads; without the declaration `ctx.person` is `undefined`, and until the
+  person allowed it, signed in, every call but `status()` throws `PERSON_PERMISSION` with the page's
+  address. Guide: `docs/coding-guidelines/extension-memory-architecture.md`.
 - `ctx.workspace` is how an extension reaches an organism workspace, and it does so **as the caller**:
   the manifest declares `workspace: { read: true, write: true }` at the top level, and `index`, `get`,
   `write`, `writeDoc` and `publish` then run the same operations `aimeat_workspace_read/_write/_publish`

@@ -13,6 +13,7 @@
  * @structure MemoryWriteResult · ExtensionCtx · EXT_HASH_REFERENCE_JS · ExtensionLimits
  * @usage import type { ExtensionCtx } from './runtime.js';  // unchanged
  * @version-history
+ *   2026-12-26 — `person`: the extension's own space in the person's memory and the reads the person allowed.
  *   2026-12-25 — `workspace.appendRows` takes `expectedUpdatedAt` on a row and answers `updatedAt`.
  *   2026-12-20 — ctx.caller.app: the hosted app an app grant's call came from (`owner/file.html`),
  *     read from the grant record; null for every other caller (audit finding F-ba3dfaa0e2).
@@ -56,6 +57,7 @@
  *     action that writes outward had no way to hold a scope word the way a route does.
  *   v1.0.0 — 2026-08-31 — Extracted from extension-runtime.ts (pure extraction; no behaviour change).
  */
+import type { ExtensionPersonApi } from './person-bridge.js';
 
 /**
  * What a sandbox write reports back. `set` used to return nothing, which is why an extension could
@@ -327,6 +329,14 @@ export interface ExtensionCtx {
          */
         addSpace?(organismId: string, ws: string, spaces: unknown, opts?: { schemas?: Record<string, unknown> }): Promise<unknown>;
     };
+    /**
+     * The person this run works for (the caller's account; in a purchased run the buying account): a
+     * small space of the extension's own in their memory, and the reads the manifest declares under
+     * `person_data`. Present only when it is declared and an account of this node is behind the run.
+     * Each call but `status` throws `PERSON_PERMISSION: … <address>` until the person allowed it
+     * (services/extension/person-data.ts).
+     */
+    person?: ExtensionPersonApi;
     /**
      * The calendar library's computation (aimeat-calendar), run on the node: the sandbox has no
      * time-zone data, so this is how an extension expands a recurrence, finds free time or

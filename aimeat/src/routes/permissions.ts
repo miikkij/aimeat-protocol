@@ -6,6 +6,7 @@
  *   simulation, and per-key effective rules (the UI's sharing-rules popover).
  * @structure permissionsRouter() — GET /v1/permissions/summary, /check, /memory/:key
  * @version-history
+ *   2026-12-26 — The summary leaves out the permissions for extensions, as the Data Wallet's does.
  *   2026-12-13 — GET /v1/permissions/summary counts the active consents, their recipient types and
  *     their patterns over the consents GET /v1/consent lists for the caller (listConsentsFor), as the
  *     Data Wallet does, where it read the principal's own only (coherence review C5).
@@ -32,7 +33,7 @@ import { success, error } from '../middleware/envelope.js';
 import { authorizeRead } from '../services/access-guard.js';
 import { consentMatchPattern } from '../storage/pattern-utils.js';
 import { resolveIdentity, isOwnerInPerson, localAccountName } from '../utils/gaii.js';
-import { accountConsentHolders } from '../services/consent/write.js';
+import { accountConsentHolders, isExtensionPermission } from '../services/consent/write.js';
 import { consentHolderOf, listConsentsFor } from '../services/consent/consent-read.js';
 import { callerOf } from '../middleware/caller.js';
 
@@ -63,7 +64,8 @@ export function permissionsRouter(config: AimeatConfig, storage: Storage): Route
         // The consents GET /v1/consent and the Data Wallet list for this caller (listConsentsFor): for
         // the person in person the account's, the ones their agents gave included; for an agent its
         // own. Read over the principal alone, the summary said 0 where the wallet said 1 (coherence C5).
-        const consents = await listConsentsFor(storage, callerOf(req, config.nodeId, storage), { status: 'active' });
+        const consents = (await listConsentsFor(storage, callerOf(req, config.nodeId, storage), { status: 'active' }))
+            .filter(c => !isExtensionPermission(c));
 
         const byType = countConsentRecipients(consents);
 
