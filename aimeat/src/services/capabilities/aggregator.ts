@@ -5,6 +5,8 @@
  * @description Background job that scans extensions, actions, and cortex modules
  *   to auto-create/update capability records.
  * @version-history
+ *   v1.10.1 - 2026-12-25 - The cleanup step leaves a row written after the scan began: an extension
+ *     installed while the scan ran was disabled, and its actions answered 410 until the next scan.
  *   v1.10.0 - 2026-12-22 - Security review portion 33: the scan's row of a source is the one whose id is the
  *     source ref, never a person's own capability over the same source; a row of another account under
  *     that id is written whole (takeOver); app tools come from public manifests of apps the operator did
@@ -615,6 +617,9 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
         // exactly as it is. The scan read it as "source gone", disabled it on one run and deleted it
         // with its note on the next (secaudit2026oct22).
         if (cap.operatorOverride?.disabled) continue;
+        // A row written after the scan began may belong to a source installed after this scan listed
+        // its type. The next scan reads both.
+        if (cap.updatedAt > now) continue;
         if (!seenRefs.has(cap.source.ref)) {
           if (cap.status === 'active') {
             await storage.updateCapability(cap.id, { status: 'disabled', updatedAt: now });

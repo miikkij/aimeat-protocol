@@ -6,6 +6,7 @@
  *   already exists does not stop the scan.
  * @usage cd aimeat && pnpm exec vitest run test/unit/capability-aggregator-failed-scan.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A row written while the scan ran is not taken for one whose source is gone.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit F2-01).
  */
 import { describe, it, expect } from 'vitest';
@@ -67,6 +68,20 @@ describe('runCapabilityAggregation: a failed scan changes no row of its type', (
     const result = await runCapabilityAggregation(config, storage);
     expect(result.failedScans).toEqual([]);
     expect((await storage.getCapability('ext:gone:act'))?.status).toBe('disabled');
+  });
+
+  it('an extension installed while the scan runs keeps its capability', async () => {
+    const storage = fresh();
+    // The scan has listed the extensions when the install writes its row, so the scan never sees the source.
+    const list = storage.listExtensions.bind(storage);
+    (storage as unknown as { listExtensions: typeof list }).listExtensions = async (...args) => {
+      const listed = await list(...args);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      await storage.createCapability(row('ext:fresh:act', 'extension'));
+      return listed;
+    };
+    await runCapabilityAggregation(config, storage);
+    expect((await storage.getCapability('ext:fresh:act'))?.status).toBe('active');
   });
 
   it('two good runs with live sources delete nothing', async () => {
