@@ -220,6 +220,14 @@ describe('analyzeSuite in Rule 2b mode: a proof linked by resource', () => {
         // A longer name that holds this one is another record.
         expect(proofs(read('red-kite-copy'))).toEqual(['POST /v1/things success none']);
     });
+    it('later-read: a read at a BASE from the harness is read as one at a BASE of the suite', () => {
+        const read = (base: string): string => `${base} ${make} ${gap} await test('read', async () => {
+            const got = await fetch(\`\${BASE}/v1/things/red-kite\`);
+            assert(got.status === 200, 'there');
+        });`;
+        expect(proofs(read("const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';"))).toEqual(['POST /v1/things success later-read']);
+        expect(proofs(read("import { BASE } from './helpers/harness.js';"))).toEqual(['POST /v1/things success later-read']);
+    });
     it('later-read: two tests that each declare the same variable name two things', () => {
         const text = (later: string): string => `const kite = make('kite');
         await test('make', async () => {

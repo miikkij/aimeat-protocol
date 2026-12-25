@@ -43,6 +43,7 @@
  * @structure Names (declarations, canonical names) · refsOf · linkReader
  * @usage const proofOf = linkReader({ sf, calls, asserts, … }); proofOf(call, 'success')
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A read at an imported BASE is a read: suites take it from the harness.
  *   v1.0.0 — 2026-12-25 — Initial: the reader of check:test-readbacks sees a proof further away than the next test.
  */
 import { createRequire } from 'node:module';
@@ -144,6 +145,8 @@ class Names {
             };
             names(n.name, n.initializer);
         }
+        // An imported BASE is named like one the suite declares, or the path after it is not read as a path.
+        if (ts.isImportSpecifier(n)) this.put(this.sf, n.name, { constant: false, param: false });
         ts.forEachChild(n, c => this.collect(c));
     }
 
