@@ -1,6 +1,7 @@
 export default async function(ctx, input) {
+  if (!input.organismKey || typeof input.organismKey !== 'string') throw new Error('INVALID_INPUT: organismKey is required');
   const organism = await ctx.memory.get(input.organismKey);
-  if (!organism) throw new Error('Organism not found');
+  if (!organism) throw new Error('ORGANISM_NOT_FOUND: Organism not found');
 
   // Check caller is admin or creator
   const membersKey = `${input.organismKey}.members`;
@@ -11,16 +12,16 @@ export default async function(ctx, input) {
   const isAdmin = callerMember && (callerMember.role === 'admin' || callerMember.role === 'creator');
 
   if (!isCreator && !isAdmin) {
-    throw new Error('Only admins can invite members');
+    throw new Error('ROLE_DENIED: Only admins can invite members');
   }
 
   // Check if invitee is already a member
   const existingMember = membersData.members.find(m => m.ghii === input.inviteeGhii);
   if (existingMember && existingMember.status === 'active') {
-    throw new Error('User is already a member');
+    throw new Error('ALREADY_MEMBER: User is already a member');
   }
   if (existingMember && existingMember.status === 'invited') {
-    throw new Error('User already has a pending invite');
+    throw new Error('ALREADY_INVITED: User already has a pending invite');
   }
 
   // Add as invited member

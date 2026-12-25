@@ -1,6 +1,7 @@
 export default async function(ctx, input) {
+  if (!input.organismKey || typeof input.organismKey !== 'string') throw new Error('INVALID_INPUT: organismKey is required');
   const organism = await ctx.memory.get(input.organismKey);
-  if (!organism) throw new Error('Organism not found');
+  if (!organism) throw new Error('ORGANISM_NOT_FOUND: Organism not found');
 
   // Check caller is admin or creator
   const membersKey = `${input.organismKey}.members`;
@@ -11,12 +12,12 @@ export default async function(ctx, input) {
   const isAdmin = callerMember && (callerMember.role === 'admin' || callerMember.role === 'creator');
 
   if (!isCreator && !isAdmin) {
-    throw new Error('Only admins can review join requests');
+    throw new Error('ROLE_DENIED: Only admins can review join requests');
   }
 
   // Validate decision
   if (!['approve', 'reject'].includes(input.decision)) {
-    throw new Error('Decision must be "approve" or "reject"');
+    throw new Error('INVALID_INPUT: Decision must be "approve" or "reject"');
   }
 
   // Find the join request
@@ -26,7 +27,7 @@ export default async function(ctx, input) {
     r => r.id === input.requestId && r.status === 'pending'
   );
   if (!request) {
-    throw new Error('Pending join request not found');
+    throw new Error('JOIN_REQUEST_NOT_FOUND: Pending join request not found');
   }
 
   // Update request status

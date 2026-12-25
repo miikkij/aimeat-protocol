@@ -1,6 +1,6 @@
 export default async function (ctx) {
   if (!ctx.caller.roles.includes('operator')) {
-    throw new Error('Operator only');
+    throw new Error('ROLE_DENIED: Operator only');
   }
 
   const startTime = Date.now();

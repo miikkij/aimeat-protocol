@@ -3,18 +3,18 @@ export default async function (ctx, input) {
   const existing = await ctx.memory.get(key);
 
   if (!existing) {
-    throw new Error('Profile not found — create one first');
+    throw new Error('PROFILE_NOT_FOUND: Profile not found — create one first');
   }
   if (existing.gaii !== ctx.caller.gaii) {
-    throw new Error('Cannot update another user\'s profile');
+    throw new Error('PROFILE_NOT_YOURS: Cannot update another user\'s profile');
   }
 
   // Validate interests if provided
   if (input.interests !== undefined && (!Array.isArray(input.interests) || input.interests.length === 0)) {
-    throw new Error('interests must be a non-empty array');
+    throw new Error('INVALID_INPUT: interests must be a non-empty array');
   }
   if (input.matchable !== undefined && typeof input.matchable !== 'boolean') {
-    throw new Error('matchable must be true or false');
+    throw new Error('INVALID_INPUT: matchable must be true or false');
   }
 
   // Merge provided fields

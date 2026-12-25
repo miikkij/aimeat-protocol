@@ -2,7 +2,7 @@ extension: "1.0"
 
 metadata:
   name: "matching-behaviors"
-  version: "1.1.0"
+  version: "1.2.0"
   description: "Interest-based matching with geographic proximity scoring. Profiles are private; a person is matched only after opting in"
   author: "aimeat-core"
   license: "MIT"

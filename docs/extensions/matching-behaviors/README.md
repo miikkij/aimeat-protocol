@@ -54,6 +54,24 @@ Each instance runs an independent matching pool with its own configuration. Crea
 | `respond` | required | Accept or dismiss a suggestion |
 | `run-matching` | operator | Execute a matching round across the profiles that opted in |
 
+## Refusals
+
+A refused call changes nothing. The node answers `EXTENSION_REFUSED` with the status below, the code in `error.details.reason` and the explanation in `error.message`.
+
+| Reason | Status | When |
+|---|---|---|
+| `INVALID_INPUT` | 400 | A field is missing or wrong |
+| `INSTANCE_REQUIRED` | 400 | `create-profile` is called without an instance in the address |
+| `CONSENT_REQUIRED` | 400 | `create-profile` without an active consent whose purpose is `matching` |
+| `PASSWORD_DENIED` | 403 | `create-profile` with a missing or wrong `_password` in a `password` instance |
+| `ACCESS_DENIED` | 403 | `create-profile` by someone who is not in `allowed_users` of an `invite` instance |
+| `ROLE_DENIED` | 403 | `run-matching` by someone who is not an operator |
+| `PROFILE_NOT_YOURS` | 403 | `update-profile` on a profile that names another person |
+| `PROFILE_NOT_FOUND` | 404 | `update-profile` before `create-profile` |
+| `SUGGESTION_NOT_FOUND` | 404 | `respond` to a suggestion the caller does not have |
+
+Version 1.2.0 gave the refusals these codes. Before it, each except `CONSENT_REQUIRED` answered `EXTENSION_ERROR` with status 500.
+
 ## Scoring Formula
 
 ```

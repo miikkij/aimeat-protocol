@@ -1,14 +1,16 @@
 export default async function(ctx, input) {
+  if (!ctx.instance) throw new Error('INSTANCE_REQUIRED: Name the marketplace in the address: /v1/ext/marketplace-behaviors/{instanceId}/browse');
+
   // Check instance access
   const visibility = ctx.instance.config.visibility || 'public';
   if (visibility === 'password') {
     if (input._password !== ctx.instance.config.password) {
-      throw new Error('Invalid marketplace password');
+      throw new Error('PASSWORD_DENIED: Invalid marketplace password');
     }
   } else if (visibility === 'invite') {
     const allowed = ctx.instance.config.allowed_users || [];
     if (!allowed.includes(ctx.caller.gaii) && !ctx.caller.roles.includes('operator')) {
-      throw new Error('You are not invited to this marketplace');
+      throw new Error('ACCESS_DENIED: You are not invited to this marketplace');
     }
   }
 

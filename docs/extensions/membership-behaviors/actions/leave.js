@@ -1,12 +1,13 @@
 export default async function(ctx, input) {
+  if (!input.organismKey || typeof input.organismKey !== 'string') throw new Error('INVALID_INPUT: organismKey is required');
   const organism = await ctx.memory.get(input.organismKey);
-  if (!organism) throw new Error('Organism not found');
+  if (!organism) throw new Error('ORGANISM_NOT_FOUND: Organism not found');
 
   const callerGhii = ctx.caller.gaii;
 
   // Cannot leave if you're the creator (must transfer ownership first)
   if (organism.creator_ghii === callerGhii) {
-    throw new Error('Creator cannot leave. Transfer ownership first.');
+    throw new Error('CREATOR_CONFLICT: Creator cannot leave. Transfer ownership first.');
   }
 
   const membersKey = `${input.organismKey}.members`;
@@ -16,7 +17,7 @@ export default async function(ctx, input) {
   );
 
   if (memberIndex === -1) {
-    throw new Error('Not a member of this organism');
+    throw new Error('MEMBER_NOT_FOUND: Not a member of this organism');
   }
 
   // Remove the member

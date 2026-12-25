@@ -122,6 +122,25 @@ Remove a listing. The seller or any operator can delist.
 - Sets listing status to `delisted` with timestamp
 - Returns `{ status: 'delisted' }`
 
+## Refusals
+
+A refused call changes nothing. The node answers `EXTENSION_REFUSED` with the status below, the code in `error.details.reason` and the explanation in `error.message`. The pacing of a refused call is returned.
+
+| Reason | Status | When |
+|---|---|---|
+| `INVALID_INPUT` | 400 | A field is missing or wrong, or the category is not one of the instance's |
+| `INSTANCE_REQUIRED` | 400 | `browse`, `create-listing` or `purchase` is called without an instance in the address |
+| `PASSWORD_DENIED` | 403 | `_password` is missing or wrong in a `password` marketplace |
+| `ACCESS_DENIED` | 403 | The caller is not in `allowed_users` of an `invite` marketplace |
+| `LISTING_NOT_YOURS` | 403 | `update-listing` by someone other than the seller, or `delist` by someone other than the seller or an operator |
+| `OWN_LISTING_NOT_ALLOWED` | 403 | `purchase` of the caller's own listing |
+| `PURCHASE_NOT_YOURS` | 403 | `deliver` by someone other than the seller, or `rate` by someone other than the buyer |
+| `LISTING_NOT_FOUND`, `PURCHASE_NOT_FOUND` | 404 | No listing or purchase has that id |
+| `STATE_CONFLICT` | 409 | The listing or purchase is not in the state the action needs: a listing that is not `active` is not for sale, a purchase is delivered once and rated only after delivery |
+| `ALREADY_RATED` | 409 | The purchase has its rating |
+
+Version 3.1.0 gave the refusals these codes. Before it, each answered `EXTENSION_ERROR` with status 500.
+
 ## Purchase Lifecycle
 
 ```

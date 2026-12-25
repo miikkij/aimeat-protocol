@@ -1,16 +1,16 @@
 export default async function (ctx, input) {
   if (!input.matchId || typeof input.matchId !== 'string') {
-    throw new Error('matchId is required');
+    throw new Error('INVALID_INPUT: matchId is required');
   }
   if (input.action !== 'accept' && input.action !== 'dismiss') {
-    throw new Error('action must be "accept" or "dismiss"');
+    throw new Error('INVALID_INPUT: action must be "accept" or "dismiss"');
   }
 
   const key = 'suggestion.' + ctx.caller.gaii + '.' + input.matchId;
   const suggestion = await ctx.memory.get(key);
 
   if (!suggestion) {
-    throw new Error('Match suggestion not found');
+    throw new Error('SUGGESTION_NOT_FOUND: Match suggestion not found');
   }
 
   const now = new Date().toISOString();

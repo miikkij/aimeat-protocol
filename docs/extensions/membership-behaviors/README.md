@@ -79,6 +79,27 @@ POST /v1/ext/membership-behaviors/review-request
 { "organismKey": "org.hiking-club", "requestId": "jr-1709500000000-a1b2", "decision": "approve" }
 ```
 
+## Refusals
+
+A refused call changes nothing. The node answers `EXTENSION_REFUSED` with the status below, the code in `error.details.reason` and the explanation in `error.message`.
+
+| Reason | Status | When |
+|---|---|---|
+| `INVALID_INPUT` | 400 | A field is missing or wrong |
+| `ACCESS_DENIED` | 403 | `join` to an `invite_only` group without an invitation |
+| `ROLE_DENIED` | 403 | `invite`, `promote` or `review-request` by someone who is not an admin |
+| `ORGANISM_NOT_FOUND` | 404 | No group has that `organismKey` |
+| `MEMBER_NOT_FOUND` | 404 | `promote` of someone who is not a member, or `leave` by someone who is not one |
+| `JOIN_REQUEST_NOT_FOUND` | 404 | No pending request has that `requestId` |
+| `ALREADY_EXISTS` | 409 | `create` with a key that is in use |
+| `ALREADY_MEMBER` | 409 | `join` by a member, or `invite` of one |
+| `ALREADY_INVITED` | 409 | `invite` of someone whose invitation is pending |
+| `ALREADY_REQUESTED` | 409 | `join` by someone whose request is pending |
+| `CAPACITY_CONFLICT` | 409 | `join` to a group that has `max_members` members |
+| `CREATOR_CONFLICT` | 409 | The creator leaves, or is made a plain `member` |
+
+Version 1.2.0 gave the refusals these codes. Before it, each answered `EXTENSION_ERROR` with status 500.
+
 ## Membership Flows
 
 ### Open Join

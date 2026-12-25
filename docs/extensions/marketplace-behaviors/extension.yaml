@@ -2,7 +2,7 @@ extension: "1.0"
 
 metadata:
   name: "marketplace-behaviors"
-  version: "3.0.0"
+  version: "3.1.0"
   description: "Multi-instance marketplace: listings with a money price, an agreement to buy, delivery confirmation and ratings. Payment is settled outside the extension"
   author: "aimeat-core"
   license: "MIT"

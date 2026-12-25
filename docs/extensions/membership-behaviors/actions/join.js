@@ -1,7 +1,8 @@
 export default async function(ctx, input) {
   // 1. Read the organism from memory
+  if (!input.organismKey || typeof input.organismKey !== 'string') throw new Error('INVALID_INPUT: organismKey is required');
   const organism = await ctx.memory.get(input.organismKey);
-  if (!organism) throw new Error('Organism not found');
+  if (!organism) throw new Error('ORGANISM_NOT_FOUND: Organism not found');
 
   const callerGhii = ctx.caller.gaii;
 
@@ -10,14 +11,14 @@ export default async function(ctx, input) {
   const membersData = await ctx.memory.get(membersKey) || { members: [] };
   const existing = membersData.members.find(m => m.ghii === callerGhii);
   if (existing && existing.status === 'active') {
-    throw new Error('Already a member');
+    throw new Error('ALREADY_MEMBER: Already a member');
   }
 
   // 3. Check max members
   const activeMembers = membersData.members.filter(m => m.status === 'active');
   const maxMembers = organism.max_members || 10000;
   if (activeMembers.length >= maxMembers) {
-    throw new Error('Organism has reached maximum member capacity');
+    throw new Error('CAPACITY_CONFLICT: Organism has reached maximum member capacity');
   }
 
   // 4. Apply join policy
@@ -29,7 +30,7 @@ export default async function(ctx, input) {
       m => m.ghii === callerGhii && m.status === 'invited'
     );
     if (!pendingInvite) {
-      throw new Error('This organism is invite-only');
+      throw new Error('ACCESS_DENIED: This organism is invite-only');
     }
     // Accept the invite
     pendingInvite.status = 'active';
@@ -51,7 +52,7 @@ export default async function(ctx, input) {
       r => r.ghii === callerGhii && r.status === 'pending'
     );
     if (pendingRequest) {
-      throw new Error('Join request already pending');
+      throw new Error('ALREADY_REQUESTED: Join request already pending');
     }
 
     requestsData.requests.push({

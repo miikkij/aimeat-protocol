@@ -1,24 +1,26 @@
 export default async function(ctx, input) {
+  if (!ctx.instance) throw new Error('INSTANCE_REQUIRED: Name the marketplace in the address: /v1/ext/marketplace-behaviors/{instanceId}/purchase');
+
   // Check instance access
   const visibility = ctx.instance.config.visibility || 'public';
   if (visibility === 'password') {
     if (input._password !== ctx.instance.config.password) {
-      throw new Error('Invalid marketplace password');
+      throw new Error('PASSWORD_DENIED: Invalid marketplace password');
     }
   } else if (visibility === 'invite') {
     const allowed = ctx.instance.config.allowed_users || [];
     if (!allowed.includes(ctx.caller.gaii) && !ctx.caller.roles.includes('operator')) {
-      throw new Error('You are not invited to this marketplace');
+      throw new Error('ACCESS_DENIED: You are not invited to this marketplace');
     }
   }
 
-  if (!input.listingId) throw new Error('listingId is required');
+  if (!input.listingId) throw new Error('INVALID_INPUT: listingId is required');
 
   // Read listing
   const listing = await ctx.memory.get('listing.' + input.listingId);
-  if (!listing) throw new Error('Listing not found');
-  if (listing.status !== 'active') throw new Error('Listing is not available');
-  if (listing.seller === ctx.caller.gaii) throw new Error('Cannot purchase your own listing');
+  if (!listing) throw new Error('LISTING_NOT_FOUND: Listing not found');
+  if (listing.status !== 'active') throw new Error('STATE_CONFLICT: Listing is not available');
+  if (listing.seller === ctx.caller.gaii) throw new Error('OWN_LISTING_NOT_ALLOWED: Cannot purchase your own listing');
 
   // The buyer agrees to the listing's money price. This action takes no payment: the buyer pays the
   // seller outside the extension, or through the node's checkout when the seller sells the item as an

@@ -2,7 +2,7 @@ extension: "1.0"
 
 metadata:
   name: "membership-behaviors"
-  version: "1.1.0"
+  version: "1.2.0"
   description: "Group membership with join policies, invitations and roles. A group record lives in this extension's own memory; it is not a platform organism"
   author: "aimeat-core"
   license: "MIT"

@@ -14,11 +14,15 @@
  * @structure
  *   - Setup: an operator (the installer), a seller and a buyer
  *   - marketplace-behaviors: listing, browse, purchase, deliver, rate; who pays what in morsels
- *   - matching-behaviors, membership-behaviors, rest-connector: install and one action each
+ *   - matching-behaviors, membership-behaviors: install, the actions, and each named refusal
+ *   - rest-connector: install and pull
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts \
  *     --test=e2e-bundled-extensions
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The refusals of the three *-behaviors extensions: exact status and `reason`,
+ *     then a read that shows nothing changed. On the scripts before, each answered 500
+ *     EXTENSION_ERROR; the two assertions here that held that 500 now hold 404 and 409.
  *   v1.1.0 — 2026-10-12 — matching-behaviors 1.1.0: a profile is private and another owner cannot
  *     read it; a round pairs only opted-in (`matchable`) profiles. On 1.0.1 both cases failed (the
  *     profile answered 200 to another owner).
@@ -58,6 +62,26 @@ async function newInstance(ext: string, id: string, config: Record<string, unkno
 }
 async function call(who: string, path: string, input: Record<string, unknown> = {}) {
     return json(path, as(who, { method: 'POST', body: JSON.stringify(input) }));
+}
+
+/** A refusal the script named: the node's code, the exact status and the script's own code as `reason`. */
+async function refused(who: string, path: string, input: Record<string, unknown>, status: number, reason: string) {
+    const r = await call(who, path, input);
+    const e = r.body.error;
+    assert(r.status === status && e?.code === 'EXTENSION_REFUSED' && e.details?.reason === reason,
+        `${path} ${JSON.stringify(input)}: expected ${status} EXTENSION_REFUSED ${reason}, got ${r.status} ${JSON.stringify(e ?? r.body)}`);
+}
+async function run(who: string, path: string, input: Record<string, unknown> = {}): Promise<any> {
+    const { status, body } = await call(who, path, input);
+    assert(status === 200, `${path} ${status}: ${JSON.stringify(body.error ?? body)}`);
+    return body.data.result ?? body.data;
+}
+/** A public record in an extension's namespace, read over the memory API; null when there is none. */
+async function publicRecord(ns: string, key: string): Promise<any> {
+    const { status, body } = await json(`/v1/memory/${encodeURIComponent(`ext:${ns}`)}/${encodeURIComponent(key)}`);
+    if (status === 404) return null;
+    assert(status === 200, `read ${ns}/${key}: ${status} ${JSON.stringify(body.error)}`);
+    return body.data.value;
 }
 
 console.log('\n=== AIMEAT bundled extensions E2E ===\n');
@@ -152,6 +176,100 @@ await test('the listing is public, the purchase record (who bought what) is priv
     assert(status === 403 || status === 404, `a private purchase record must not be readable, got ${status}`);
 });
 
+// The refusals. Each names its code, so the caller reads a 4xx and a reason instead of the 500 of a
+// fault, and each is followed by a read that shows nothing changed.
+let secondListing = '';
+const flea = 'marketplace-behaviors.flea';
+
+await test('400 INVALID_INPUT: a listing with a wrong field is not stored and costs nothing', async () => {
+    secondListing = (await run(sellerName, `${MKT}/create-listing`, { title: 'Lamp', description: 'A desk lamp', price: 20 })).listingId;
+    const listings = (await run(buyerName, `${MKT}/browse`)).total;
+    const balance = await balanceOf(sellerName);
+    const good = { title: 'Chair', description: 'A chair', price: 5 };
+    for (const wrong of [{ title: '' }, { description: '' }, { price: -1 }, { currency: 'euro' }, { category: 'cars' }]) {
+        await refused(sellerName, `${MKT}/create-listing`, { ...good, ...wrong }, 400, 'INVALID_INPUT');
+    }
+    assert((await run(buyerName, `${MKT}/browse`)).total === listings, 'a refused listing is not in the marketplace');
+    assert(await balanceOf(sellerName) === balance, 'a refused listing takes no pacing from the seller');
+});
+
+await test('400 INSTANCE_REQUIRED: the address names no marketplace', async () => {
+    // Before: the script read the config of no instance, a TypeError and so a 500.
+    const balance = await balanceOf(sellerName);
+    for (const action of ['browse', 'create-listing', 'purchase']) {
+        await refused(sellerName, `/v1/ext/marketplace-behaviors/${action}`,
+            { title: 'Chair', description: 'A chair', price: 5, listingId: secondListing }, 400, 'INSTANCE_REQUIRED');
+    }
+    assert(await balanceOf(sellerName) === balance, 'the refused calls take no pacing');
+    assert((await publicRecord(flea, `listing.${secondListing}`))?.status === 'active', 'the listing is still for sale');
+});
+
+await test('400 INVALID_INPUT: an action without its id, and an update to an unknown category', async () => {
+    const before = await publicRecord(flea, `listing.${secondListing}`);
+    for (const action of ['update-listing', 'delist', 'purchase', 'deliver', 'rate']) {
+        await refused(sellerName, `${MKT}/${action}`, {}, 400, 'INVALID_INPUT');
+    }
+    await refused(sellerName, `${MKT}/update-listing`, { listingId: secondListing, title: 'New', category: 'cars' }, 400, 'INVALID_INPUT');
+    const after = await publicRecord(flea, `listing.${secondListing}`);
+    assert(before?.title === 'Lamp' && JSON.stringify(after) === JSON.stringify(before), `the listing is as it was: ${JSON.stringify(after)}`);
+});
+
+await test('403: another person\'s listing is not theirs to change, and a seller does not buy their own', async () => {
+    const before = await publicRecord(flea, `listing.${secondListing}`);
+    await refused(buyerName, `${MKT}/update-listing`, { listingId: secondListing, price: 1 }, 403, 'LISTING_NOT_YOURS');
+    await refused(buyerName, `${MKT}/delist`, { listingId: secondListing }, 403, 'LISTING_NOT_YOURS');
+    await refused(sellerName, `${MKT}/purchase`, { listingId: secondListing }, 403, 'OWN_LISTING_NOT_ALLOWED');
+    const after = await publicRecord(flea, `listing.${secondListing}`);
+    assert(before?.status === 'active' && JSON.stringify(after) === JSON.stringify(before), `the listing is as it was: ${JSON.stringify(after)}`);
+});
+
+await test('404: a listing or a purchase that does not exist', async () => {
+    for (const action of ['update-listing', 'delist', 'purchase']) {
+        await refused(buyerName, `${MKT}/${action}`, { listingId: 'nosuch' }, 404, 'LISTING_NOT_FOUND');
+    }
+    await refused(sellerName, `${MKT}/deliver`, { purchaseId: 'nosuch' }, 404, 'PURCHASE_NOT_FOUND');
+    await refused(buyerName, `${MKT}/rate`, { purchaseId: 'nosuch', score: 5 }, 404, 'PURCHASE_NOT_FOUND');
+    assert(await publicRecord(flea, 'listing.nosuch') === null, 'no listing was made by the refused calls');
+    assert(await publicRecord(flea, 'rating.nosuch') === null, 'no rating was made by the refused call');
+});
+
+await test('409 and 403 along a purchase: each refusal leaves the step to the one it belongs to', async () => {
+    const { purchaseId: second } = await run(buyerName, `${MKT}/purchase`, { listingId: secondListing });
+    const reserved = await publicRecord(flea, `listing.${secondListing}`);
+    assert(reserved?.status === 'reserved', `the listing is reserved: ${JSON.stringify(reserved)}`);
+    await refused(operatorName, `${MKT}/purchase`, { listingId: secondListing }, 409, 'STATE_CONFLICT');
+    await refused(sellerName, `${MKT}/update-listing`, { listingId: secondListing, price: 99 }, 409, 'STATE_CONFLICT');
+    const same = await publicRecord(flea, `listing.${secondListing}`);
+    assert(JSON.stringify(same) === JSON.stringify(reserved), `the reserved listing is as it was: ${JSON.stringify(same)}`);
+
+    await refused(buyerName, `${MKT}/deliver`, { purchaseId: second }, 403, 'PURCHASE_NOT_YOURS');
+    // Rating an agreed purchase: still not delivered, so the refused delivery above changed nothing.
+    await refused(buyerName, `${MKT}/rate`, { purchaseId: second, score: 5 }, 409, 'STATE_CONFLICT');
+    await run(sellerName, `${MKT}/deliver`, { purchaseId: second });
+    await refused(sellerName, `${MKT}/deliver`, { purchaseId: second }, 409, 'STATE_CONFLICT');
+    await refused(sellerName, `${MKT}/rate`, { purchaseId: second, score: 1 }, 403, 'PURCHASE_NOT_YOURS');
+    await refused(buyerName, `${MKT}/rate`, { purchaseId: second, score: 9 }, 400, 'INVALID_INPUT');
+    assert(await publicRecord(flea, `rating.${second}`) === null, 'no refused rating was stored');
+    await run(buyerName, `${MKT}/rate`, { purchaseId: second, score: 4 });
+    await refused(buyerName, `${MKT}/rate`, { purchaseId: second, score: 1 }, 409, 'ALREADY_RATED');
+    const rating = await publicRecord(flea, `rating.${second}`);
+    assert(rating?.score === 4, `the first rating stands: ${JSON.stringify(rating)}`);
+});
+
+await test('403: a password marketplace and an invite marketplace refuse who may not enter', async () => {
+    await newInstance('marketplace-behaviors', 'locked', { visibility: 'password', password: 'open-sesame' });
+    await newInstance('marketplace-behaviors', 'invited', { visibility: 'invite', allowed_users: [] });
+    const item = { title: 'Vase', description: 'A vase', price: 3 };
+    for (const [id, reason] of [['locked', 'PASSWORD_DENIED'], ['invited', 'ACCESS_DENIED']]) {
+        const base = `/v1/ext/marketplace-behaviors/${id}`;
+        await refused(sellerName, `${base}/browse`, { _password: 'wrong' }, 403, reason);
+        await refused(sellerName, `${base}/create-listing`, { ...item, _password: 'wrong' }, 403, reason);
+        await refused(sellerName, `${base}/purchase`, { listingId: 'x' }, 403, reason);
+        const seen = await run(operatorName, `${base}/browse`, { _password: 'open-sesame' });
+        assert(seen.total === 0, `nothing was listed in ${id}: ${JSON.stringify(seen)}`);
+    }
+});
+
 console.log('\nmatching-behaviors');
 await test('installs; create-profile refuses without the matching consent and runs with it', async () => {
     await install('matching-behaviors');
@@ -215,23 +333,158 @@ await test('a matching round pairs only opted-in profiles, and each sees only th
     assert(sk.status === 403 || sk.status === 404, `a suggestion is private to the extension: ${sk.status}`);
 });
 
+// The refusals of matching. No action of this extension has a wrong-state refusal, so there is no 409.
+const POOL = '/v1/ext/matching-behaviors/hobbies';
+
+await test('400 INVALID_INPUT: a wrong profile or answer changes neither the profile nor the suggestion', async () => {
+    const before = await run(sellerName, `${POOL}/get-suggestions`);
+    assert(before.suggestions.length === 1, `one suggestion to start from: ${JSON.stringify(before)}`);
+    const good = { displayName: 'Changed', interests: ['go'], matchable: true };
+    for (const wrong of [{ displayName: '' }, { interests: [] }, { matchable: 'yes' }]) {
+        await refused(buyerName, `${POOL}/create-profile`, { ...good, ...wrong }, 400, 'INVALID_INPUT');
+    }
+    for (const wrong of [{ interests: [] }, { matchable: 'yes' }]) {
+        await refused(buyerName, `${POOL}/update-profile`, { displayName: 'Changed', ...wrong }, 400, 'INVALID_INPUT');
+    }
+    const matchId = before.suggestions[0].matchId;
+    await refused(sellerName, `${POOL}/respond`, { action: 'dismiss' }, 400, 'INVALID_INPUT');
+    await refused(sellerName, `${POOL}/respond`, { matchId, action: 'maybe' }, 400, 'INVALID_INPUT');
+    // The seller's suggestion shows the buyer's profile and its own status, so it reads both back.
+    const after = await run(sellerName, `${POOL}/get-suggestions`);
+    assert(JSON.stringify(after) === JSON.stringify(before), `profile and suggestion are as they were: ${JSON.stringify(after)}`);
+});
+
+await test('400 INSTANCE_REQUIRED: the address names no pool', async () => {
+    await refused(buyerName, '/v1/ext/matching-behaviors/create-profile', { displayName: 'Buyer', interests: ['chess'], matchable: true }, 400, 'INSTANCE_REQUIRED');
+    const round = await run(operatorName, '/v1/ext/matching-behaviors/run-matching');
+    assert(round.profilesScanned === 0, `no profile was stored outside a pool: ${JSON.stringify(round)}`);
+});
+
+await test('403: a round is the operator\'s, and a closed pool takes no profile', async () => {
+    await newInstance('matching-behaviors', 'locked', { visibility: 'password', password: 'open-sesame' });
+    await newInstance('matching-behaviors', 'invited', { visibility: 'invite', allowed_users: [] });
+    const profile = { displayName: 'Seller', interests: ['chess'], matchable: true };
+    for (const [id, reason] of [['locked', 'PASSWORD_DENIED'], ['invited', 'ACCESS_DENIED']]) {
+        const base = `/v1/ext/matching-behaviors/${id}`;
+        await refused(sellerName, `${base}/create-profile`, { ...profile, _password: 'wrong' }, 403, reason);
+        await refused(sellerName, `${base}/run-matching`, {}, 403, 'ROLE_DENIED');
+        const round = await run(operatorName, `${base}/run-matching`);
+        assert(round.profilesScanned === 0, `no profile was stored in ${id}: ${JSON.stringify(round)}`);
+    }
+});
+
+await test('404: a suggestion nobody made, and an update before there is a profile', async () => {
+    const before = await run(sellerName, `${POOL}/get-suggestions`);
+    await refused(sellerName, `${POOL}/respond`, { matchId: 'nosuch', action: 'accept' }, 404, 'SUGGESTION_NOT_FOUND');
+    const after = await run(sellerName, `${POOL}/get-suggestions`);
+    assert(JSON.stringify(after) === JSON.stringify(before), `the suggestions are as they were: ${JSON.stringify(after)}`);
+    const other = '/v1/ext/matching-behaviors/locked';
+    await refused(sellerName, `${other}/update-profile`, { displayName: 'Seller', interests: ['chess'], matchable: true }, 404, 'PROFILE_NOT_FOUND');
+    const round = await run(operatorName, `${other}/run-matching`);
+    assert(round.profilesScanned === 0, `the refused update made no profile: ${JSON.stringify(round)}`);
+});
+
 console.log('\nmembership-behaviors');
 await test('installs; create makes a group and join adds a member to it', async () => {
     await install('membership-behaviors');
-    const before = await call(buyerName, '/v1/ext/membership-behaviors/join', { organismKey: `org.club${stamp}` });
-    expectRefusal(before, 500, 'EXTENSION_ERROR');
-    assert(/Organism not found/.test(before.body.error.message), `join before the group exists must fail: ${before.body.error.message}`);
+    await refused(buyerName, '/v1/ext/membership-behaviors/join', { organismKey: `org.club${stamp}` }, 404, 'ORGANISM_NOT_FOUND');
+    assert(await publicRecord('membership-behaviors', `org.club${stamp}`) === null, 'the refused join made no group');
     const created = await call(sellerName, '/v1/ext/membership-behaviors/create', { organismKey: `org.club${stamp}`, name: 'Club' });
     assert(created.status === 200, `create ${created.status}: ${JSON.stringify(created.body.error ?? created.body)}`);
-    const again = await call(buyerName, '/v1/ext/membership-behaviors/create', { organismKey: `org.club${stamp}` });
-    expectRefusal(again, 500, 'EXTENSION_ERROR');
-    assert(/already exists/.test(again.body.error.message), `a second create with the same key must be refused: ${again.body.error.message}`);
+    await refused(buyerName, '/v1/ext/membership-behaviors/create', { organismKey: `org.club${stamp}`, name: 'Taken over' }, 409, 'ALREADY_EXISTS');
+    const kept = await publicRecord('membership-behaviors', `org.club${stamp}`);
+    assert(kept?.name === 'Club' && kept.creator_ghii === `${sellerName}@${NODE_ID}`, `the group is still its creator's: ${JSON.stringify(kept)}`);
     const { status, body } = await call(buyerName, '/v1/ext/membership-behaviors/join', { organismKey: `org.club${stamp}` });
     assert(status === 200, `join ${status}: ${JSON.stringify(body.error ?? body)}`);
     const result = body.data.result ?? body.data;
     assert(result.status === 'joined', `joined: ${JSON.stringify(result)}`);
     const members = await json(`/v1/memory/${encodeURIComponent('ext:membership-behaviors')}/${encodeURIComponent(`org.club${stamp}.members`)}`);
     assert(members.status === 403 || members.status === 404, `the member list is private, got ${members.status}`);
+});
+
+// The refusals of membership. The member list is private to the extension, so what a refusal left is
+// read through the next action: who may leave, join or invite says who is a member and with which role.
+const GRP = '/v1/ext/membership-behaviors';
+const club = `org.club${stamp}`;
+const ghii = (who: string) => `${who}@${NODE_ID}`;
+
+await test('400 INVALID_INPUT: no action runs without its group key', async () => {
+    // Before: ctx.memory.get refused the missing key with an unnamed error, and so a 500.
+    for (const action of ['join', 'invite', 'leave', 'promote', 'review-request']) {
+        await refused(sellerName, `${GRP}/${action}`, {}, 400, 'INVALID_INPUT');
+    }
+    assert(await publicRecord('membership-behaviors', 'undefined') === null, 'no group was made under a missing key');
+});
+
+await test('400 INVALID_INPUT: a group with a wrong field is not made, and a wrong role changes nobody', async () => {
+    const key = `org.wrong${stamp}`;
+    for (const wrong of [{ join_policy: 'anyone' }, { max_members: 1 }]) {
+        await refused(sellerName, `${GRP}/create`, { organismKey: key, ...wrong }, 400, 'INVALID_INPUT');
+    }
+    await refused(sellerName, `${GRP}/create`, { organismKey: 'Not A Key' }, 400, 'INVALID_INPUT');
+    await refused(sellerName, `${GRP}/create`, { organismKey: `${key}.members` }, 400, 'INVALID_INPUT');
+    for (const k of [key, `${key}.members`]) {
+        assert(await publicRecord('membership-behaviors', k) === null, `no group was made under ${k}`);
+    }
+    await refused(sellerName, `${GRP}/promote`, { organismKey: club, memberGhii: ghii(buyerName), role: 'boss' }, 400, 'INVALID_INPUT');
+    // The buyer is still a plain member.
+    await refused(buyerName, `${GRP}/invite`, { organismKey: club, inviteeGhii: ghii(operatorName) }, 403, 'ROLE_DENIED');
+});
+
+await test('403 ROLE_DENIED: a member who is no admin invites, promotes and reviews nobody', async () => {
+    await refused(buyerName, `${GRP}/promote`, { organismKey: club, memberGhii: ghii(buyerName), role: 'admin' }, 403, 'ROLE_DENIED');
+    await refused(buyerName, `${GRP}/review-request`, { organismKey: club, requestId: 'x', decision: 'approve' }, 403, 'ROLE_DENIED');
+    // The buyer did not become an admin by the refused promotion.
+    await refused(buyerName, `${GRP}/invite`, { organismKey: club, inviteeGhii: ghii(operatorName) }, 403, 'ROLE_DENIED');
+    assert((await publicRecord('membership-behaviors', club))?.creator_ghii === ghii(sellerName), 'the group is still its creator\'s');
+});
+
+await test('404: a member, a request or a group that does not exist', async () => {
+    const none = `org.none${stamp}`;
+    for (const action of ['invite', 'leave', 'promote', 'review-request']) {
+        await refused(sellerName, `${GRP}/${action}`, { organismKey: none }, 404, 'ORGANISM_NOT_FOUND');
+    }
+    assert(await publicRecord('membership-behaviors', none) === null, 'the refused calls made no group');
+    await refused(sellerName, `${GRP}/promote`, { organismKey: club, memberGhii: ghii(operatorName), role: 'admin' }, 404, 'MEMBER_NOT_FOUND');
+    await refused(sellerName, `${GRP}/review-request`, { organismKey: club, requestId: 'nosuch', decision: 'approve' }, 404, 'JOIN_REQUEST_NOT_FOUND');
+    // Neither call made the operator a member.
+    await refused(operatorName, `${GRP}/leave`, { organismKey: club }, 404, 'MEMBER_NOT_FOUND');
+});
+
+await test('409: joining twice adds nobody twice, and the creator neither leaves nor is demoted', async () => {
+    await refused(buyerName, `${GRP}/join`, { organismKey: club }, 409, 'ALREADY_MEMBER');
+    await refused(sellerName, `${GRP}/invite`, { organismKey: club, inviteeGhii: ghii(buyerName) }, 409, 'ALREADY_MEMBER');
+    await run(buyerName, `${GRP}/leave`, { organismKey: club });
+    await refused(buyerName, `${GRP}/leave`, { organismKey: club }, 404, 'MEMBER_NOT_FOUND');
+    await refused(sellerName, `${GRP}/leave`, { organismKey: club }, 409, 'CREATOR_CONFLICT');
+    await refused(sellerName, `${GRP}/promote`, { organismKey: club, memberGhii: ghii(sellerName), role: 'member' }, 409, 'CREATOR_CONFLICT');
+    await refused(sellerName, `${GRP}/join`, { organismKey: club }, 409, 'ALREADY_MEMBER');
+    assert((await publicRecord('membership-behaviors', club))?.creator_ghii === ghii(sellerName), 'the group is still its creator\'s');
+});
+
+await test('invite only: 403 ACCESS_DENIED without an invitation, 409 for a second one, and the invited joins', async () => {
+    const key = `org.invited${stamp}`;
+    await run(sellerName, `${GRP}/create`, { organismKey: key, join_policy: 'invite_only', max_members: 2 });
+    await refused(buyerName, `${GRP}/join`, { organismKey: key }, 403, 'ACCESS_DENIED');
+    await refused(buyerName, `${GRP}/leave`, { organismKey: key }, 404, 'MEMBER_NOT_FOUND');
+    for (const who of [buyerName, operatorName]) await run(sellerName, `${GRP}/invite`, { organismKey: key, inviteeGhii: ghii(who) });
+    await refused(sellerName, `${GRP}/invite`, { organismKey: key, inviteeGhii: ghii(buyerName) }, 409, 'ALREADY_INVITED');
+    assert((await run(buyerName, `${GRP}/join`, { organismKey: key })).status === 'joined', 'the invited person joins');
+    // The group is full with two, so the second invited person stays out.
+    await refused(operatorName, `${GRP}/join`, { organismKey: key }, 409, 'CAPACITY_CONFLICT');
+    await refused(operatorName, `${GRP}/leave`, { organismKey: key }, 404, 'MEMBER_NOT_FOUND');
+});
+
+await test('approval required: 409 ALREADY_REQUESTED for a second request, 400 for a wrong decision, and the first request stands', async () => {
+    const key = `org.asked${stamp}`;
+    await run(sellerName, `${GRP}/create`, { organismKey: key, join_policy: 'approval_required' });
+    const { requestId } = await run(buyerName, `${GRP}/join`, { organismKey: key });
+    await refused(buyerName, `${GRP}/join`, { organismKey: key }, 409, 'ALREADY_REQUESTED');
+    await refused(sellerName, `${GRP}/review-request`, { organismKey: key, requestId, decision: 'maybe' }, 400, 'INVALID_INPUT');
+    await refused(buyerName, `${GRP}/leave`, { organismKey: key }, 404, 'MEMBER_NOT_FOUND');
+    assert((await run(sellerName, `${GRP}/review-request`, { organismKey: key, requestId, decision: 'approve' })).status === 'approved', 'the first request is still pending');
+    await refused(sellerName, `${GRP}/review-request`, { organismKey: key, requestId, decision: 'approve' }, 404, 'JOIN_REQUEST_NOT_FOUND');
+    await run(buyerName, `${GRP}/leave`, { organismKey: key });
 });
 
 console.log('\nrest-connector');
