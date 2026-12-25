@@ -9,6 +9,7 @@
  * @structure operatorConfigTools — the two definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_operator_agent_configure takes purchase_limit (security review, item E2.4).
  *   2026-12-24 — aimeat_operator_agent_configure: agent:permissions-add may be handed on, and raises a
  *     clearance up to the caller's own (security review, item 50.5e).
@@ -30,7 +31,7 @@ export const operatorConfigTools = [
     {
         name: 'aimeat_operator_agent_configure',
         description: 'Configure a same-owner agent with PROPOSE-THEN-CONFIRM. Without confirm_token nothing is applied: the tool returns the current state, the proposed state, a field-level diff, and a single-use confirm_token (10 min TTL) bound to exactly this change — show the diff to the owner. Calling again with the same arguments plus the token applies it; changing anything invalidates the token. If one of these fields changed after the proposal, nothing is applied: the answer has refused (CHANGED_SINCE_PROPOSAL) and a new proposal. Configurable: display_name, description, mode, tags, scopes, clearance. Scope changes narrow the granted set; they add a permission only when you hold agent:permissions-add, and then only permissions you hold yourself (agent:permissions-add itself included), never to yourself. The owner is told of every addition on their account feed and in their notifications. clearance (the highest classification the agent may read) is lowered with agent:permissions, and raised with agent:permissions-add as well, never above your own clearance; no agent changes its own. purchase_limit is the exception to proposing: sent alone, it sets at once how much money the other agent may spend on purchases in a day, and with an empty object it answers the limits and what was spent today. Setting it needs commerce:buy and agent:permissions-add, and goes at most to your own limit in that currency; you never set your own. With no limit in a currency the agent spends nothing in it. The connector and the CLI work the same way, through POST /v1/agents/:name/configure.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Configure Agent (Propose-then-Confirm)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Rewriting an agent's PERMISSIONS is its own word, and no wildcard carries it. PATCH
@@ -60,7 +61,7 @@ export const operatorConfigTools = [
     {
         name: 'aimeat_operator_ai_config',
         description: 'Inspect or change the owner\'s AI routing, daily budget and the list of apps that may use their AI, with PROPOSE-THEN-CONFIRM. With no fields: returns the current safe view (daily_budget_usd, model, reasoning_model, execution_model, app_allowlist). With fields but no confirm_token: applies NOTHING — returns current/proposed/diff + a single-use token (10 min) bound to exactly this change; show the diff to the owner. With the token: applies. If the owner changed one of these fields after the proposal, nothing is applied: the answer has refused (CHANGED_SINCE_PROPOSAL) and a new proposal. The API key is stored separately and can NEVER be read or changed through this tool. When an app\'s AI call is refused with APP_NOT_ALLOWED, the owner keeps a list and the app is not on it: read app_allowlist here, and propose the whole list with the app added. (Connector/CLI: the same propose-then-confirm, through POST /v1/ai/config. It asks an agent memory:write-reserved and memory:write-as-owner.)',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Configure AI Routing & Budget (Propose-then-Confirm)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Writes keys the server itself trusts (openrouter.*, ai-usage.*, profile.*).

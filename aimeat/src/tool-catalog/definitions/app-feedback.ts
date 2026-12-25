@@ -14,6 +14,7 @@
  * @structure appFeedbackTools — the five definitions
  * @usage imported by tool-catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.1 — 2026-12-13 — The word lists come from utils/app-feedback-words.ts, not from the service.
  *   v1.0.0 — 2026-12-12 — Initial (wish-sovelluksen-palautekanava-k-ytt-j-tai-agentti-antaa-palautet).
  */
@@ -28,7 +29,7 @@ export const appFeedbackTools = [
     {
         name: 'aimeat_app_feedback_send',
         description: 'Give feedback on somebody\'s app straight to its author, in the person\'s name: a fault, a wish, a question or a thank-you. Use it when the person says something about an app they use that its author should hear ("tell the author the save button does nothing", "ask them to add dark mode"). Write the feedback in the person\'s own words and show it to them before you send it. It arrives in the author\'s Messages as a thread, and the author\'s answer and every change to it (read, raised into the wish list, fixed in a version, declined) come back to the person in the same thread. Works only on an app whose owner turned feedback on; FEEDBACK_OFF says it is not. One person holds at most ten open items on one app and gives at most twenty a day.' + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'App feedback: give', destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'social:write',
@@ -53,7 +54,7 @@ export const appFeedbackTools = [
     {
         name: 'aimeat_app_feedback_list',
         description: 'Has any feedback come in on my apps? Without `app`: the open feedback on every app of the owner\'s, with counts per app. With `app`: every item on that one app (yours or one you hold a development right on), each with its kind, the person\'s words, what they saw, its status, whether it has lain untouched long enough to be stale, and the Messages thread it travels in. Read it before you answer or change an item, and tell the person what waits for them in plain words.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'App feedback: read', readOnlyHint: true },
         scope: 'app:write',
@@ -66,7 +67,7 @@ export const appFeedbackTools = [
     {
         name: 'aimeat_app_feedback_update',
         description: 'Handle one feedback item on an app you build: set its status, answer it, or both. The person who gave it is told in their Messages thread with the author, in their language, with your answer after the node\'s line. Statuses: read (you have seen it), working (being done), fixed (with `version`: a published version, "next" when the fix is in the draft, in which case the next publish stamps the version and tells the person; left out means the live version), declined (say why in `reply`), duplicate (with `duplicate_of`), new (reopen). Marking an item fixed takes the wish it was raised into off the app\'s wish list.' + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'App feedback: handle', destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'app:write',
@@ -84,7 +85,7 @@ export const appFeedbackTools = [
     {
         name: 'aimeat_app_feedback_to_roadmap',
         description: 'Raise one feedback item into the app\'s wish list (the wanted half of its roadmap), where the people who build the app keep what they mean to do. `what` is the wish in one sentence; left out, the person\'s own words are the wish. The person who gave it is told it is on the list, and marking the item fixed later takes the wish off. ALREADY_RAISED says it is there already.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'App feedback: raise into the wish list', destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'app:write',
@@ -98,7 +99,7 @@ export const appFeedbackTools = [
     {
         name: 'aimeat_app_feedback_withdraw',
         description: 'Take back one feedback item: the person their own, or the app\'s owner any item on their app. The Messages thread stays with both of them. Use it when the person says their feedback no longer holds.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'App feedback: withdraw', destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'social:write',

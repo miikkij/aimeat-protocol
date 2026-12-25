@@ -60,6 +60,7 @@
     "check:surface-blocks": "vitest run test/unit/surface-block-parity.test.ts",
     "check:mcp-tools": "tsx scripts/audit-mcp-tools.ts --check",
     "check:mcp-schemas": "tsx scripts/audit-mcp-schemas.ts --check",
+    "check:mcp-others-text": "tsx scripts/check-mcp-others-text.ts",
     "check:python-shapes": "tsx scripts/check-python-shapes.ts",
     "python:schema": "tsx scripts/check-python-shapes.ts --write",
     "test:python-parity": "tsx scripts/python-parity-test.ts",

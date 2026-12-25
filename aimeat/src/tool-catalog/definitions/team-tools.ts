@@ -11,6 +11,7 @@
  * @usage imported by tool-catalog/definitions.ts into the catalog
  * @version-history
  *   v1.1.0 — 2026-12-25 — `q`, and at most TEAM_TOOLS_CANDIDATES candidates in one answer.
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { z } from 'zod';
@@ -31,7 +32,7 @@ export const teamToolsTools = [
             + 'Anybody in the team: "read" (each app with its address, who made it, what the team uses it for, its state and how many teams use it; `candidates` are apps the whole team can open and does not use yet, the ones used by the most teams of the same unit first, at most 20; when `more_candidates` is true, look for one with `q`) · "add" { app, note? } (take an app into the team\'s use; `note` says what for; call again to change the note) · "remove" { app } (whoever added it, or a lead; the app itself stays). '
             + 'The lead of a unit: "everyone" { app, on? } (into use for all the unit\'s teams, their leads are told; on: false ends it). '
             + 'The whole team must be able to open the app: NOT_OPEN_TO_TEAM names who can open it to them. Its maker is told that a team took it into use, not which team. Say to your owner what you will add or remove, and where, before you do it.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Apps a Team Uses', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'organism:read',

@@ -15,6 +15,7 @@
  *   _profile_set · _report_data · _report_write
  * @usage imported by tool-catalog/definitions.ts into the catalog
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.1.0 — 2026-12-24 — help:decide in aimeat_help_respond and aimeat_help_profile_set (security review,
  *     item 50.5f).
  *   v1.0.1 — 2026-12-12 — aimeat_help_ask names the ASK_LIMIT refusal (F-9b33ff16f1).
@@ -42,7 +43,7 @@ export const helpTools = [
         name: 'aimeat_help_find',
         description: 'Before anyone is asked: find a kept answer to the same question on this node, and the members who could answer it. `kept` lists answers helpers allowed to keep for the next person, confirmed ones first (a `stale` one has not been confirmed lately; say so when you offer it). `helpers` lists members who chose to receive questions about these topics, with the topics that matched; it never shows how busy anyone is. When a kept answer solves it, nobody needs to be asked. Give the question in the person\'s words and the topics you read from it. '
             + ASK_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Find a Kept Answer or a Helper', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'help:ask',
@@ -60,7 +61,7 @@ export const helpTools = [
             + 'When nobody matches, the answer says `nobody_found: true` and nothing was sent: offer to put it on the shared list (`to_board: true`), where any helper can take it, or to name someone. '
             + 'Refusals say what to do: ASKING_OFF (your owner switched asking off), AI_MAY_NOT_ASK (your owner has not let their AI send; show them the question so they send it themselves), NOT_A_HELPER (a named person cannot take it now), ASK_LIMIT (your owner asked as many questions in 24 hours as the node allows; it says when to ask again). '
             + ASK_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Ask Someone Who Knows', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'help:ask',
@@ -83,7 +84,7 @@ export const helpTools = [
         name: 'aimeat_help_inbox',
         description: 'Your owner\'s side of Ask someone who knows in one read: `me` (their choices: `helper` (may others ask them), `topics`, and what their AI may do: `aiMode` off, draft or auto, with `autoTopics`), `asked_of_me` (questions sent to them, each with its conversation_id, the asker, the topics, any `draft` their AI wrote, and `my_outcome`), `mine` (their own questions, with the answers and whether a helper is still deciding), and `board` (the shared list, when they are a helper). Go through `asked_of_me` with your owner when they look at their questions: for each, say who asks and what, and offer to answer, draft, pass or refer. Within `me.autoTopics` you may answer on your own; elsewhere write a draft. '
             + ASK_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Questions Asked of Me, and Mine', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'help:ask',
@@ -96,7 +97,7 @@ export const helpTools = [
         name: 'aimeat_help_respond',
         description: 'Act on a question sent to your owner. action "answer" (the default): send `answer` into the question\'s thread in your owner\'s name. The node decides by your owner\'s AI level: with "auto" and the question in their auto topics it is sent and marked as written by you; otherwise it is stored as a DRAFT your owner approves (the answer says `outcome: "drafted"`), and with "off" it is refused. Write the answer from your owner\'s own memory and knowledge only. "approve": approve the draft, on your owner\'s word; it needs help:decide, and with "off" no answer is sent. "pass": your owner has no time; it goes to the next helper and nobody is told who passed. "refer": send it to member `to`, who must have chosen to receive questions. You pass and refer within what your owner\'s AI level allows, and always with help:decide. "take": take a question from the shared list. "confirm_kept": your owner confirms that a kept answer of theirs still holds. `keep_allowed: true` on an answer lets the asker keep it for the next person who asks. '
             + ANSWER_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Answer, Pass or Refer a Question', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'help:answer',
@@ -113,7 +114,7 @@ export const helpTools = [
         name: 'aimeat_help_close',
         description: 'Close a question your owner asked. action "solved" (the default): with `thanks` in their words, and `helper` when two answered (default: the first who answered). The helper is told and, when the operator has it on, gets morsels: a pacer, not a payment. `keep: true` keeps the answer for the next person, when the helper allowed it. "cancel": withdraw it. "extend": give it `days` more (1 to 30). Ask your owner before you close: it is their judgement whether it was solved. '
             + ASK_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Close a Question', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'help:ask',
@@ -131,7 +132,7 @@ export const helpTools = [
         name: 'aimeat_help_profile_set',
         description: 'Change your owner\'s choices in Ask someone who knows; only the fields given change, and the answer is the whole set. `helper`: others may ask them. `topics`: what they may be asked about, in their words; suggest them from their business card (the card\'s knowsAbout and skills), never from their private interview answers, and set them only on their yes. `audience`: "node" (every member) or "organisms" (only members of their shared places). `cap_per_week`: at most this many questions in seven days (1 to 50). `status`: available, busy or away, with `status_until`. `asker`: they may ask. You may lower what you are allowed (a lower AI level, fewer auto topics) with help:answer; a higher `ai_mode`, more `auto_topics`, `ai_may_send` or `agents_may_ask` needs help:decide, and without it the answer says where your owner allows it, or they change it on the page Ask someone who knows. The answer\'s `participant` names the same choices in camelCase (aiMode, autoTopics, capPerWeek, statusUntil, aiMaySend, agentsMayAsk). '
             + ANSWER_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set My Choices: Ask Someone Who Knows', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'help:answer',
@@ -153,7 +154,7 @@ export const helpTools = [
     {
         name: 'aimeat_help_report_data',
         description: 'For an operator: the figures of one report of Ask someone who knows, without names (what was asked, solved, expired; the first answer\'s median time; kept answers; morsels; topics with no helper; how the load spreads), the previous report\'s suggestions, and `prompt`, the instructions for writing it. Without `id`, the newest. With `make` ("monthly" or "weekly"), the figures of the period that ended are made now when the scheduled job has not made them. Write the report from these, show it to the operator, then store it with aimeat_help_report_write (dry_run first). Needs an operator account; its agent needs operator:admin.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Help Report: Figures', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'operator:admin',
@@ -166,7 +167,7 @@ export const helpTools = [
     {
         name: 'aimeat_help_report_write',
         description: 'For an operator: store the report you wrote from aimeat_help_report_data. `text` is the report in Markdown, in the operator\'s language: a summary, what help was needed and where (each group as a process, an application or a shared place), repeating questions, topics with no helper, and how the load spreads, never naming anyone. `suggestions` are at most five next steps, each `{ title, why }`. Call with `dry_run: true` first, show the operator, and store on their yes. `decisions` (`[{ n, decision: "queue" | "reject" }]`) decide stored suggestions; "queue" writes one into the development queue the operator named in the settings. Needs an operator account; its agent needs operator:admin.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Help Report: Store the Text', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'operator:admin',

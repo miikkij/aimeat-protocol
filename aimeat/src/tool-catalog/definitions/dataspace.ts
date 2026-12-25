@@ -7,6 +7,7 @@
  * @structure dataspaceTools · DATASPACE_ACTIONS
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — What a decline leaves owed (`paid_contracts`) and the state of a priced agreement's sale
  *     (`sale`; Jouni, 2026-12-24).
  *   2026-12-23 — A request of a participant whose access is stopped: `party_stopped` and the refusal
@@ -34,7 +35,7 @@ export const dataspaceTools = [
             + 'A package can agree on its own to offers within the published policy: action "settings" { package, auto_agree: true } (false or null puts it back to waiting, the default). A priced offer always waits, because the price is paid by invoice outside this server. '
             + 'Actions: "list" { state?, waiting? }; "get" { provider_pid } (with its transfers); "approve" { provider_pid }; "decline" { provider_pid, reason? }; "settings" (read) or { package, auto_agree } (set). '
             + 'Needs party:manage, which only the owner gives, on the agent\'s page.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Data spaces: requests and agreements', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         scope: 'party:manage',

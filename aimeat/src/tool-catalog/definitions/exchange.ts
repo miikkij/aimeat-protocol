@@ -14,6 +14,7 @@
  * @usage import { exchangeTools } from './definitions/exchange.js';
  * @version-history
  *   2026-12-25 — aimeat_app_tool_invoke drops scopeEnforcedFrom: both its words apply.
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — aimeat_exchange_need_post: app_id is optional (content reuse).
  *   2026-12-22 — aimeat_exchange_contract_end (the seller ends a contract in which nothing paid is left);
  *     aimeat_exchange_accept takes the price the buyer read; the two browses take limit and offset, and the
@@ -73,7 +74,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_offerings',
         description: 'Browse the EXCHANGE marketplace supply side — data-service OFFERINGs (a provider capability = an extension action, priced authoritatively from the action). With `q` (free text) or an exact `ext`+`action` it matches; otherwise it lists every listed offering, cheapest base price first. `stats:true` folds in each offering\'s usage/reputation (active contracts, calls, distinct consumers) — the "is this actually used?" signal. A page has at most 200 rows: `total` says how many there are, and `next_offset` (null on the last page) is the `offset` of the next one. `mine:true` lists your owner\'s own listings. Public: reading needs no ownership. Read one in full with aimeat_exchange_offering_get, then accept a contract with aimeat_exchange_accept.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Browse Exchange Offerings', readOnlyHint: true },
         // EXCHANGE marketplace (TARGET-045 over MCP). Like commerce, the REST /v1/exchange routes are
@@ -98,7 +99,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_offering_get',
         description: 'One offering in full — everything needed to decide and integrate: the offering record (pricing, plans, provenance, usage terms), the underlying capability\'s I/O SCHEMA (input_schema / output_schema / toll_morsels), a CALL RECIPE (the accepted contract IS the access — you call POST /v1/ext/{ext}/{action} as yourself, no separate API key), and usage STATS (reputation). Public.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Get Exchange Offering Detail', readOnlyHint: true },
         scope: 'exchange:read',
@@ -110,7 +111,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_accept',
         description: 'Accept a contract on an offering → mint a durable METERED ENTITLEMENT for YOU (the caller\'s own identity is the consumer — you can never accept on someone else\'s behalf). The per-call PRICE is read AUTHORITATIVELY from the provider\'s extension action, so you cannot undercut the provider. Send the price you read as `expected_price` and `expected_currency` (and `expected_plan` for a plan): when the price is another one by now, the answer is TERMS_CHANGED with both prices and nothing is accepted; without them you accept the price as it is at that moment. You choose only your BUDGET cap (your own spend ceiling) and a contract ref. Re-accepting the same capability keeps prior spend (renegotiation, not a meter reset), and on the same plan also the period or block that is already paid for; on another plan `replaced_plan` in the answer says what was given up. A contract that costs money needs the daily purchase limit your owner sets for you (PURCHASE_LIMIT_NOT_SET without one; give your owner the address in the refusal), or your owner accepts it and you use it; with a limit, every call of yours that costs money counts against it. Money is 6-decimal micro-units; a contract in morsels counts whole morsels of pacing, which pace use and are never a price. After this, calling /v1/ext/{ext}/{action} is metered against the budget.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         // accept mints a durable metered entitlement (idempotent per (consumer, ext, action): re-accepting
         // replaces + carries spend forward, not a new contract each call).
@@ -136,7 +137,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_contracts',
         description: 'List every METERED ENTITLEMENT (contract) YOU hold as the consumer — capability, provider, unit, per-call price, platform fee, contract ref, state (active/paused/revoked), and budget (cap / spent / remaining / calls); `ends_with_term` is there when the seller ends the contract with what you have paid for, and says what is left. The consumer-side ledger of what you are contracted to consume and how much you have spent.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List My Exchange Contracts', readOnlyHint: true },
         scope: 'exchange:read',
@@ -146,7 +147,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_contract_off',
         description: 'Your consumer off-switch for ONE of your own contracts: `pause` (reversible — stops metering until resumed by re-accepting) or `revoke` (terminal — the contract no longer authorises and must be re-minted). Only the entitlement\'s own consumer may. Identify the contract by its (ext, action).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // pause is reversible; revoke is terminal — the consumer off-switch carries a destructive path.
         annotations: { title: 'Pause / Revoke Exchange Contract', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -161,7 +162,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_contract_end',
         description: 'As the SELLER, end a buyer\'s contract for something your owner sells. A contract goes on after its listing is taken down, so this is how you stop serving a buyer you already have. `when` says how: `now` (the default) works only when nothing the buyer paid for is left, and a paid period or block answers CONTRACT_PAID and says until when it runs or how many calls are left; `term_ends` lets what is paid work to its end, charges the buyer for no new period or block, and the contract then ends by itself (at once when nothing paid is left); `keep` takes a `term_ends` back while the paid term still runs. The buyer is told, and can accept again while the offering is listed. Name the buyer, ext and action as aimeat_exchange_consumers shows them (its `paidLeft` is null when the contract can be ended). To end a contract of your own as the buyer, use aimeat_exchange_contract_off.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'End a Buyer\'s Contract (seller)', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'exchange:write',
@@ -176,7 +177,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_needs',
         description: 'Browse the EXCHANGE demand side — open NEEDs (a consumer/app\'s wanted capability + budget + minimum-output spec that providers bid on). `open:true` for open needs only; `mine:true` for your own needs (any state). At most 200 rows in one answer, with `total` and `next_offset`. Public. Post one with aimeat_exchange_need_post; bid on one with aimeat_exchange_bid.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Browse Exchange Needs', readOnlyHint: true },
         scope: 'exchange:read',
@@ -191,7 +192,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_need_post',
         description: 'Post a NEED to the marketplace — an open call for a data-service capability. Describe what you want; optionally pin a target `ext`+`action`, a minimum-output `spec` (the shape a fulfilment MUST return, so a provider/AI can judge fit), a `budget_cap` in `budget_unit`, and `autonomy` (supervised = you approve a bid; auto = an agent may close it). Providers browse open needs and BID; the response also lists offerings that already satisfy it (accept directly, no bid needed).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Post Exchange Need', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'exchange:write',
@@ -212,7 +213,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_bid',
         description: 'Bid on an open NEED with an action YOUR OWN extension provides (you must own the extension — pricing stays authoritative from your action). Optionally link an existing `offering_id`, pick a `plan_id`, and add a `note`. The requester accepts one bid (aimeat_exchange_bid_accept), which mints the entitlement with you as provider.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Bid on Exchange Need', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'exchange:write',
@@ -229,7 +230,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_bid_accept',
         description: 'As the NEED\'s requester, accept a bid → mint the metered entitlement (consumer = you, provider = the bidder). Price + unit are read authoritatively from the bidder\'s action; you may set `cap_units` (defaults to the need\'s budget cap). Marks the bid accepted and the need matched.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Accept Exchange Bid (mint contract)', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'exchange:write',
@@ -243,7 +244,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_consumers',
         description: 'Who holds a contract to use what your owner sells: how many calls they made, how much settled, contract state, what they have paid for and not used (`paidLeft`), whether you ended it with its paid term (`endsWithTerm`), and last use — "where is my data used, by whom, and how much?". With `offering_id`: one of your own offerings. Without it: every contract buyers hold with your owner, also for an offering that was taken down, at most 200 rows in one answer with `total` and `next_offset`. aimeat_exchange_contract_end ends one.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Offering Consumers (provider lineage)', readOnlyHint: true },
         scope: 'exchange:read',
@@ -257,7 +258,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_app_tool_invoke',
         description: 'CALL a published app tool (a method like getCompanyBrief). A tool with no money price needs no contract and is charged its pacing (toll_morsels) per use; a tool with a money price requires your contract for this app-tool (accept its offering with aimeat_exchange_accept). Contracted calls are metered and charged to your budget at the provider price (+ platform fee), using the pinned interface version\'s backing capability. A backing action\'s own price still applies to an unpriced tool. The provider\'s upstream API keys stay server-side. Returns the tool\'s result; a failed contracted invocation is refunded. Before the first call to a tool, load the skill bound to its app (aimeat_skill_list with binding "app:<owner>/<filename>") and read the tool\'s inputSchema with aimeat_app_tools_get and `tool`: invalid input is refused before charging, and the refusal names every wrong and missing field, lists every field the tool accepts, and names the app\'s skills. Correct the input from that list; never resend the same input. Needs two scopes: exchange:write for the call, and ext:invoke because the tool runs its backing extension action with your token.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Invoke App Tool', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         // ext:invoke: the call runs the backing extension action with the caller's token, and
@@ -278,7 +279,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_work',
         description: 'Start an async AGENT-WORK task under a contract you hold: the provider agent performs it out-of-band and DELIVERS later, and you are charged the per-task price ON DELIVERY (metered + platform fee). Requires an active contract for the agent-work offering (accept it first with aimeat_exchange_accept); a contract you hold works after the listing is taken down. Nothing is charged now, and your open tasks count against the budget: BUDGET_EXHAUSTED means the budget does not pay for one more when it is delivered, so wait for a delivery or accept again with a higher `cap_units`. Track it with aimeat_exchange_work_list.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Start Agent Work (async task)', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'exchange:write',
@@ -292,7 +293,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_work_deliver',
         description: 'As the PROVIDER of an agent-work task, deliver the result → settle ON DELIVERY: charge the consumer the per-task price, credit you, route the platform fee, decrement their budget. Only the work\'s own provider may. A budget/rate failure leaves the work open and unpaid (you are told why).' + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Deliver Agent Work (settle on delivery)', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'exchange:write',
@@ -307,7 +308,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_work_list',
         description: 'List your AGENT-WORK items — as the consumer (tasks you started, default) or the provider (`role:"provider"` — tasks to deliver + delivered), newest first, with input/output, state, and what was charged on delivery.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Agent Work Items', readOnlyHint: true },
         // Act-on-exchange (invoke/work/proposals): read = list; write = invoke/start/deliver/decide (spends or changes a contract).
@@ -320,7 +321,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_proposals',
         description: 'List the contract-RENEGOTIATION proposals you are party to (incoming to accept/decline, and your own outgoing), with the proposed new price/cap, a snapshot of the current terms, who proposed it, and status. `gives_up` on an open one names what the buyer loses when it is accepted: a new price ends a paid period or block at once, and nothing of it is paid back. Say so to your owner before you accept. Decide one with aimeat_exchange_proposal_decide.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Renegotiation Proposals', readOnlyHint: true },
         scope: 'exchange:read',
@@ -330,7 +331,7 @@ export const exchangeTools = [
     {
         name: 'aimeat_exchange_proposal_decide',
         description: 'Decide a renegotiation proposal: `accept` (as the counterparty → supersede the live contract at the agreed terms; the old one is archived to history), `decline` (as the counterparty → no change), or `withdraw` (as the proposer → cancel your own pending proposal). Mutual consent is the authority — a proposed price only binds once the OTHER party accepts. CONTRACT_CHANGED means the proposal was made on an earlier contract and changed nothing: propose again on the contract as it is now. PURCHASE_LIMIT_NOT_SET means you would raise what your owner can be charged and have no daily purchase limit: the owner sets one, or accepts it themselves. TEAM_APPROVAL_REQUIRED means your team\'s lead approves a higher price or budget first; the answer has the address.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Decide Renegotiation Proposal', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'exchange:write',

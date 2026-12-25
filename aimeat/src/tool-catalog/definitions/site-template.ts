@@ -11,6 +11,7 @@
  * @structure siteTemplateTools · SITE_TEMPLATE_ACTIONS
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-11-19 — Initial: the front page per language had no chat path, only the Portal
  *     page and REST (feature audit 2026-11-19, 4.4 item 5).
  */
@@ -29,7 +30,7 @@ export const siteTemplateTools = [
             + '"delete" { lang? } removes that language version, or without lang the default page and every version, which brings back the built-in front page. Read first with "get" and tell the person what changes. '
             + 'lang is a two-letter code such as "fi" or "en". Refusals: TEMPLATE_INVALID, TEMPLATE_TOO_LARGE, TEMPLATE_LANG_INVALID, TEMPLATE_LANG_MISMATCH, TEMPLATE_DEFAULT_MISSING, NOT_FOUND (no such version), LB_MODE (this copy only mirrors the main site), FORBIDDEN (not the operator). '
             + 'Same as GET, POST and DELETE /v1/site/template. The page layout of the built-in front page is a different thing: aimeat_surface_layout_set.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: The Front Page per Language', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         // The word /v1/site/template asks (requireOperator).

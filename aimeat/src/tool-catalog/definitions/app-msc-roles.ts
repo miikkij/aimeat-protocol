@@ -9,6 +9,7 @@
  * @structure appMscRolesTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-20 — Initial (wish-aimeat-henkil-n-roolit-msc-palveluissa-sovelluskohtaisesti-j).
  */
 import { z } from 'zod';
@@ -18,7 +19,7 @@ export const appMscRolesTools = [
     {
         name: 'aimeat_app_msc_roles',
         description: 'Give the people of an app roles in the Microservices Central services the app calls, so that each service lets each person do what their role allows. The node puts the person\'s roles into the signed caller claim its extension sends with ctx.fetch(url, { attest: true }), and Central checks them before a call reaches the service. Who: the app\'s owner, and the owners and admins of the organism the app belongs to. To whom: a person who is a member of the app\'s organism (for a personal app, only its owner), one of the organism\'s groups, or an agent of such a person; an agent acting for its person carries only the roles both hold. A person who leaves the organism or a group loses its roles at once; one who comes back holds none of them until they are given again. The roles there are come from the service itself, read from Central with the app\'s own consumer key. Actions: `status` (the services the app calls, each with the roles and permissions Central declares, and who holds which role; `service` narrows it to one), `link` (the app calls `service` through `extension`, the app\'s extension whose settings hold MSC_HOST and the consumer key MSC_KEY and whose setting app names this app; `address` is the origin the service is also served at under a public name), `unlink` (with its grants), `grant` and `revoke` (`service`, `role`, and exactly one of `person`, `group`, `agent`). Every change is in the app\'s audit log. Refused: FORBIDDEN, APP_NOT_FOUND, INVALID_SERVICE, INVALID_ROLE, INVALID_SUBJECT, EXTENSION_NOT_FOUND, EXTENSION_NOT_FOR_APP, NO_CENTRAL, CATALOGUE_NOT_READABLE (the key may not read the service), CATALOGUE_UNREACHABLE, NOT_LINKED, UNKNOWN_ROLE, NOT_A_MEMBER, NOT_THE_OWNER, GROUP_NOT_FOUND, AGENT_NOT_FOUND, NOT_GRANTED. Same as /v1/apps/{appId}/msc-roles.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'App Roles in Central Services', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         scope: 'app:write',

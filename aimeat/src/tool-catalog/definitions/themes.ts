@@ -9,6 +9,7 @@
  * @structure themeTools
  * @usage import { themeTools } from './themes.js';
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-07 — aimeat_theme_list says Selkeä has three styles with a dark mode (Luumu, Yösini, Petrooli).
  *   2026-12-03 —aimeat_theme_list names the three built-in themes: Selkeä the default, Poster (id aimeat), Tiilitaivas.
  *   2026-11-04 — aimeat_theme_list names the second built-in theme, Tiilitaivas.
@@ -32,7 +33,7 @@ export const themeTools = [
     {
         name: 'aimeat_theme_list',
         description: "List this server's themes: the look of every page of AIMEAT's own interface (the home, the chat, Settings & Controls, admin; published apps keep their own). A theme holds styles; a style is a set of colours in light and dark, three faces and a mode (both, light only, dark only). Three themes are built in: Selkeä (id selkea, the default) three styles with one light look and their own dark on a coloured ground (selkea Luumu the default, selkea-yosini, selkea-petrooli), Poster (id aimeat) the six built-in styles (aimeat, paper, circuit, contrast, mist, voltage), and Tiilitaivas one style with a light and a dark mode; all three are read only, so copy one to make your own. For each theme you get its styles with their main colours and any contrast line they miss, which styles the pill offers and the default one, which components have CSS in it and whether that CSS is served, and its theme CSS warnings. You also get who chooses (whether people pick, which themes are available, the default theme; changed with aimeat_theme_policy_set), what a style may set (the colour tokens, the faces this server serves, each component's usual things to change) and the shape values a theme may set (vocabulary.shapes: corners, frames, shadows, letter case, each with what it is for and the built-in value). Every component reads the shape values, so set a theme's look there first and keep component CSS for what is one component's own. `fonts` is every face: `base` (the faces this server ships with, free licences, each with its licence, copyright holder and source) and `added` (faces the operator added with aimeat_theme_font_save, never base setup; licenceStatus \"unknown\" means nobody stated the licence or the copyright holder, and it shows at an audit), each with the styles that use it. For the operator's own agent it also contains `owners`: the fonts owners keep in their own storage for their apps, an inventory only.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Themes: list, with the operator\'s choices', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // On `agent`: The node's themes: the look of every page. Saving is the operator's, gated in the tool.
@@ -42,7 +43,7 @@ export const themeTools = [
     {
         name: 'aimeat_theme_get',
         description: "Read one theme whole: every style with every colour in light and dark, its faces and mode, the theme's component CSS and theme CSS, the warnings each has (contrast lines, CSS that can hide a control, motion, literal colours, faces, selectors outside their component) and whether each component's CSS is served, and the versions it was saved as (to put one back with aimeat_theme_save and restoreVersion). `id` is from aimeat_theme_list.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Themes: one, whole', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         surfaces: ['agent', 'admin'],
@@ -53,7 +54,7 @@ export const themeTools = [
     {
         name: 'aimeat_theme_save',
         description: "Make or change one of this server's themes. Without `id` you make a new theme: a copy of `basedOn` (default 'aimeat') with its styles, CSS and choices. With `id` you change that theme: `name`; `shapes`, the theme's shape values (for example { \"--shape-corner\": \"16px\", \"--shape-case-heading\": \"none\" }; a value that does not fit its kind is refused with the reason); `css`, the theme CSS for the whole theme (any CSS: selectors, !important, @media, @keyframes; empty removes it); `defaultStyle` and `offeredStyles` (style ids of this theme, which the pill offers); `retired` true takes it out of the pill without deleting it. `restoreVersion` puts back a version from aimeat_theme_get, which is the way to undo a save. `dryRun` checks and saves nothing. Only CSS that does not parse is refused; everything else comes back as warnings with the line. The built-in theme is read only. Only the operator of this server can do this, with the site:theme-write permission. To make a theme available to people, use aimeat_theme_policy_set.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Themes: make, change, copy, retire or put back a version', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         // Making the node's themes: the look of every page. The same kind of word as the layout's, no
@@ -76,7 +77,7 @@ export const themeTools = [
     {
         name: 'aimeat_theme_style_save',
         description: "Make or change a style inside a theme: its colours in light and dark, its three faces and its mode. Without `style` you make a new style, a copy of `basedOn` (a style of the theme; its default style if left out). `light` and `dark` are objects of colour token → CSS colour (hex, rgb(), hsl(), color-mix(in srgb, …), var(--token)); send only what you change; aimeat_theme_list names the tokens. `faces` picks { headline, body, mono } from the faces this server serves. `onlyMode` is 'light' or 'dark' for a style with one mode, empty for both; the pill then says why its light/dark switch is off. `retired` true takes the style out of the pill. A value that does not parse is refused; a contrast line under its minimum (words 4.5:1 on the page and on a card, the accent 3:1, words on the sun 4.5:1) is a warning, and the style is saved. Only the operator, with site:theme-write.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Themes: make or change a style', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'site:theme-write',
@@ -97,7 +98,7 @@ export const themeTools = [
     {
         name: 'aimeat_theme_policy_set',
         description: "Decide who chooses the look of this server's own pages: `personalChoice` (true: people pick a theme and a style in the look picker; false: everybody sees the default theme in its default style and there is no picker), `offered` (the theme ids people can choose; at least one, none retired) and `default` (the theme a visitor and a new person see first; one of the offered). Send only what changes. These are the Config tab's themes.* settings, saved the same way. Only the operator, with site:theme-write. aimeat_theme_list shows the current choice.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Themes: who chooses, which are available, the default', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'site:theme-write',
@@ -111,7 +112,7 @@ export const themeTools = [
     {
         name: 'aimeat_theme_font_save',
         description: "Add a face (font) to this server, so its themes and the Design Book can use it at once, or change or remove one you added. Give `family` (the name a style chooses, for example 'Space Mono'), `files` (each woff2 file the face has: `weight` '400' or '100 900' for a variable face, `style` normal or italic, and for a face shipped in parts a `subset` name with its `unicodeRange`), `kind` (what it falls back to: sans-serif, serif, monospace or cursive) and what you know of its licence: `licence` (for example 'OFL-1.1'), `copyright` (the holder, as the font says) and `source` (where it came from). The answer has one `upload_url` per file: PUT the woff2 bytes there (curl -X PUT --data-binary @file.woff2 '<upload_url>'). The face is served, and a style may choose it, once a file has arrived. The only check on the bytes is that they are woff2; there is no limit on size or on how many. A face you add is always marked as added, never as part of the base setup, and the operator answers for it: without a licence or a copyright holder it is marked licence unknown, which shows on the Fonts tab, the libraries page and the compliance report. Ask the person for the licence before you add a face, and add only faces they may lawfully use. Sending the same family again changes it; leave `files` out to keep its files. `remove: true` removes the face and its files, refused while a style of a theme uses it (the refusal names them). Only the operator of this server, with site:theme-write. aimeat_theme_list shows every face.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         // remove: true deletes a face and its files, so the tool as a whole is destructive.
         annotations: { title: 'Themes: add, change or remove a face (font)', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
@@ -135,7 +136,7 @@ export const themeTools = [
     {
         name: 'aimeat_theme_component_css_set',
         description: "Style one component in one theme with CSS of your own, for example \"give the loud action a coral ground\": theme 'my-theme', component 'slab', css '.poster-slab { background: var(--accent); border-radius: 8px; }'. Start each rule from the component's own classes (aimeat_ui_component_get names them, and the usual things to change); a selector that reaches outside the component is a warning, not a refusal. Any CSS works (!important, @media, @keyframes); only CSS that does not parse is refused. The answer says whether the CSS is served and every warning with its line: something that can hide a control or block a click, motion without a reduced-motion guard, a literal colour that stays the same in every style and mode, a face this server does not serve. Empty css removes it. `dryRun` checks and saves nothing. Only the operator, with site:theme-write.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: true, cliFallback: true },
         annotations: { title: 'Themes: CSS for one component', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'site:theme-write',

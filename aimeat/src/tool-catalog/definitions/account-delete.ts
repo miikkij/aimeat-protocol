@@ -7,6 +7,7 @@
  *   erasure-preview.ts and erasure-confirmation.ts.
  * @structure accountDeleteTools — the one definition
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-24 — Initial (wish-poista-tilini-painike-data-wallet-sivulle-ja-mcp-ty-kaluksi).
  */
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
@@ -19,7 +20,7 @@ export const accountDeleteTools = [
       + 'Tell them all of it in their own words before you give them the address, offer the export first when they have no ready one (aimeat_account_export), and say that the deletion happens at once and nobody can undo it. '
       + 'They confirm on `page`, signed in themselves. Never ask for their password or a code in the chat, and do not send one if they write it. '
       + 'To try another choice for an app, aimeat_owner_erasure_plan. The same as GET /v1/owners/{name}/erasure.',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
     annotations: { title: 'Delete the account', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     scope: 'memory:read',

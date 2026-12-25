@@ -12,6 +12,7 @@
  * @structure secretAddressTools — aimeat_secret_host_set · aimeat_secret_approval_withdraw · aimeat_secret_host_ask
  * @usage imported by tool-catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.3.0 — 2026-12-25 — aimeat_secret_host_set changes and removes an address;
  *     aimeat_secret_approval_withdraw takes `action` (security review, items E2.1 and E2.2).
  *   v1.2.0 — 2026-10-25 — aimeat_secret_host_ask: the owner's "Ask me before my secret is sent to a
@@ -26,7 +27,7 @@ export const secretAddressTools = [
     {
         name: 'aimeat_secret_host_set',
         description: "Give one secret in your owner's secret store its address (host), change it or remove it, without the value. With an address, the secret goes only there, through any extension, from its next call on. Use it when an extension's call was refused because the secret had no address yet, or when the service moved to a new address. An empty host removes the address: the next use then sets it again. Your owner sees in their feed that you did it. Needs secrets:manage, which no wildcard includes.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set a Secret\'s Address', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'secrets:manage',
@@ -39,7 +40,7 @@ export const secretAddressTools = [
     {
         name: 'aimeat_secret_approval_withdraw',
         description: "Answer or withdraw an extension's approval to send one of your owner's secrets to a host. aimeat_secret_list shows each secret's approvals (extension, installer, host, approvedAt; an entry without approvedAt is waiting). `action` says what to do. read: the waiting question, with what the extension says it does with the secret; read it before you answer. allow: the extension may send this secret to this host from now on. decline: the question is dropped and the one who asked is told. withdraw (the default): take back an approval, or drop a waiting question; that extension's next call to that host is refused and asks again. A question that your own call caused, or an extension you wrote, is not yours to answer (OWN_QUESTION): your owner or another agent of theirs answers it. The secret's value is never shown. Needs secrets:manage, which no wildcard includes.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Answer or Withdraw a Secret Approval', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'secrets:manage',
@@ -55,7 +56,7 @@ export const secretAddressTools = [
     {
         name: 'aimeat_secret_host_ask',
         description: "Your owner's setting \"Ask me before my secret is sent to a new address for the first time\". While it is on (the default), when code you or another of their agents wrote, or an address such an agent set, would send one of their stored secrets to an address it has never gone to, the owner is asked first with one press, unless that agent holds secrets:manage. While it is off, it is sent and the address is kept. Without `on`: the setting, whether the owner chose it, and the node's default. With `on: true`: switched on at once. With `on: false`: switched off at once if you hold secrets:manage; otherwise your owner is asked, the answer contains approval_request (give them its approve_url), and it stays on until they allow it. Change it only when your owner asks.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Ask Before a Secret Goes Somewhere New', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // GET /v1/ghii/me/secret-host-ask takes memory:read; the PUT takes memory:write, asked by the

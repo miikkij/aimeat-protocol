@@ -13,6 +13,7 @@
  * @structure TEAM_PROPOSAL_ACTION_SCOPES · teamWorkTools
  * @usage imported by tool-catalog/definitions.ts into the catalog
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { z } from 'zod';
@@ -33,7 +34,7 @@ export const teamWorkTools = [
             + '"accept" { ids, title?, detail? } (their yes; the words can change at the same time, for one id) · "dismiss" { ids, reason? } (their no; the same matter is not proposed again) · "mode" { direct } (true: what you propose to this team is written at once, false: it waits for a yes each time). '
             + 'Show your owner the proposals as a short list and ask once; send `accept: true` only when they already said yes to these words, and change "mode" only on their word. Propose what concerns the team, in words a member understands without the conversation, and leave out what is private or about a person. Read aimeat_team_status first when you do not know the team. '
             + 'To see what belongs to a team at the end of a conversation, the skill aimeat-team-work has the whole way of working.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Bring Work to the Team', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'organism:read',
@@ -56,7 +57,7 @@ export const teamWorkTools = [
             + 'ALWAYS call first with dry_run true (the default): it answers the exact text for each person and sends nothing. Show the lead who gets one and one of the texts, and call again with dry_run false after they say yes. One person gets at most one in seven days for one team; `result` says "recently" for one who had it. '
             + '`weekly` true sends it every Monday to the members who brought nothing to the team that week, and stops for a person after three with no result; false ends it. aimeat_team_status tells a lead under `start` how many were written to and how many of them brought something, as counts without names. '
             + 'Sending in the lead\'s name needs the permission messages:send-as-owner, and the team\'s approval gate holds a send by an agent that works for the team.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Get the Team Started', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'organism:write',

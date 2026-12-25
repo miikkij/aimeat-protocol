@@ -44,6 +44,7 @@
         "check:import-cycles": 5,
         "check:openapi-routes": 4,
         "check:locales": 4,
+        "check:mcp-others-text": 3,
         "check:scope-words": 4,
         "check:locale-keys-used": 4,
         "check:load-dependent-timing": 3,

@@ -8,6 +8,7 @@
  *   so the catalog order is what it was.
  * @usage imported by ./organisms-workspaces-apps.ts
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-21 — aimeat_image_generate's prompt names the prompt limit per model and where to read it.
  *   2026-12-20 — The display name and the new-app name say what the app does in plain words, never a
  *     coined brand word, a picture, a trademark or all capitals (DISPLAY_NAME_NOTE).
@@ -101,7 +102,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_publish',
         description: 'Publish or update an HTML app STRAIGHT TO LIVE (versioned by group) — every call becomes the new live version users get immediately. START FROM A TEMPLATE, never from scratch: on the Atelier track a `fine` app forks a genre (`genre-<id>`) and a `proto` or `plain` app starts from the shell `shell-atelier` (`GET /v1/app-templates` lists them; the build specification says which). The template has the login pill, the language and theme controls, and the design system the node already serves; an app written from nothing typically ships without them, and the person only finds out by opening it. Two modes: UPLOAD MODE (recommended for files > 1 KB) — call with metadata only (omit content), get an upload_url, then PUT the raw HTML; the PUT response is the publish result. INLINE MODE — pass content for tiny files. Use @file:path with the CLI fallback. DECIDING LIVE vs STAGING: use this when you are confident the app works. When you want to TEST the next version first (e.g. anything using the microphone/camera, which only work on a real origin — never in an embedded preview), stage it with aimeat_app_draft_save, open its preview_url to verify, then aimeat_app_draft_publish — the live app stays untouched until you do. When the node asks the owner before making something public, a NEW app the node would list for anyone is published unlisted and the answer contains publish_request.' + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Publish App', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'app:write',
@@ -133,7 +134,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_list',
         description: 'List published HTML apps on the node (name, description, version, category, tags, size, download count, and `url` — the app\'s public web address, which is what to give a person who wants to open it), with optional category/tag/text filters and an "own apps only" mode. Paged: the answer contains `total`, `limit`, `offset` and `has_more`, so read the whole catalogue by calling again with offset += limit while has_more is true. Use to discover apps and to show someone their own; fetch one app\'s detail with aimeat_app_get and its version history with aimeat_app_manage { action: "versions" }. Publish with aimeat_app_publish.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'List Apps', readOnlyHint: true },
         // On `chat`: Their apps and skills.
@@ -151,7 +152,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_get',
         description: 'Get one app\'s detail (manifest, current version number, size, mime type, whether access-protected, download count, `url` — the app\'s public web address to give a person — and the download/inline URLs) identified by its owner and filename. Find owner/filename via aimeat_app_list; for the list of prior versions use aimeat_app_manage { action: "versions" }. An app you may not see is answered as not found: an app an operator hid, one behind an access code or an unlisted one shows only to its owner and an operator, and one listed to the community only to signed-in members of this node.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Get App', readOnlyHint: true },
         surfaces: ['appdev'],
@@ -163,7 +164,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_delete',
         description: 'Delete one of your own apps, or one version of it. Omit `version` to delete every version, the app\'s screenshot and its dependency record. The node operator\'s agent also deletes another account\'s app (a demo copy, a leftover fork) by naming its `owner`: always every version, with everything the app alone used, as DELETE /v1/admin/apps/:owner/:filename does; anyone else naming another owner is refused. This is not an archive: nothing restores a deleted app or version, except an app backup (GET /v1/apps/backup) taken before.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete App', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         // The destructive half: delete an app. Split from write because shipping an update and
@@ -179,7 +180,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_fork',
         description: 'Fork an app into your own catalogue as a new independent app, recording its origin (manifest.forkedFrom) and a lineage event. You may fork your own apps freely; you may fork someone else\'s only when they have marked it forkable (and, for a paid app, you hold a license; for an app behind an access code, you pass that code as access_code). This is the sanctioned, provenance-recording path — prefer it over app_get+app_publish so the fork chain stays intact. When the node asks the owner before making something public, a fork the node would list for anyone is published unlisted and the answer contains publish_request.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Fork App', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'app:write',
@@ -195,7 +196,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_draft_save',
         description: 'STAGING — save the NEXT version of an app as a draft WITHOUT touching the live one, and get a preview_url to test it on a real origin before publishing. Use this instead of aimeat_app_publish whenever you want to VERIFY before going live — especially for anything using the microphone or camera (getUserMedia only works on a real, top-level origin; it is impossible in an embedded/sandboxed preview, so testing in a preview pane will always "fail"). Flow: aimeat_app_draft_save → open preview_url in a browser (a real tab, mic/camera prompts work) → if good, aimeat_app_draft_publish; if not, edit + save again, or aimeat_app_draft_discard. The live app (the version users see) stays exactly as it was until you publish the draft. At most one draft per app; saving again overwrites it. Manifest fields you omit default from the current live app. UPLOAD/SIZE: this tool is INLINE-ONLY — unlike aimeat_app_publish it has no presigned upload_url mode, so content_base64 must be inline. Do NOT read/cat/paste a large base64 blob to feed it (a ~60 KB single-line base64 file bills ~2.5 tokens/char and wastes tens of thousands of tokens). For an app over ~1 KB, prefer aimeat_app_publish in UPLOAD MODE (omit content → PUT the raw file) — going straight to live is fine when the app link is not yet distributed and the real send/use is gated elsewhere; only pay the inline staging cost for a small app, or one you genuinely must preview before it is ever live (e.g. a mic/camera app).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Save App Draft', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'app:write',
@@ -221,7 +222,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_draft_publish',
         description: 'Promote an app\'s saved draft to a NEW live version, then clear the draft slot — THIS is the moment the live app changes. Keeps the live app\'s listing, forking and protection state, exactly like a normal re-publish. Call this after you have tested the draft via the preview_url from aimeat_app_draft_save and it works. Fails if there is no saved draft. When the node asks the owner before making something public, a NEW app the node would list for anyone is published unlisted and the answer contains publish_request.' + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Publish App Draft', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'app:write',
@@ -238,7 +239,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_draft_discard',
         description: 'Throw away an app\'s saved draft. The live app is untouched. Use when a staged version did not work out and you do not want to publish it.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Discard App Draft', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         // Publish or update an app under the owner's account, including drafts.
@@ -252,7 +253,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_draft_write',
         description: 'Write into an app\'s draft slot a PIECE AT A TIME, so you can build an app larger than one model response. This is the way to author a real app: no model emits 400 kB in one go, and there is no filesystem here to assemble it on. Call repeatedly with mode "append" until the file is complete, then aimeat_app_draft_publish. Use mode "replace" for the first call, or to start over. Content is plain UTF-8 text, NOT base64. To continue an app that is already live, copy it into the slot first with aimeat_app_draft_seed. To change something you already wrote, prefer aimeat_app_draft_replace over rewriting the whole file. Pass expected_size_bytes when you are appending across many calls and want to be told if the draft changed meanwhile.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // append is not idempotent: calling it twice writes the chunk twice, which is the whole point of
         // building a file across many calls. A client that retries on timeout must use expected_size_bytes.
@@ -273,7 +274,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_draft_replace',
         description: 'Replace an exact piece of text inside an app\'s draft, the way an editor does. Use this to iterate: read the part you want to change with aimeat_app_draft_read, then replace it, instead of rewriting the whole app through your context. old_string must match EXACTLY, including indentation and line breaks, and must appear exactly once unless you set replace_all. When it is not unique the refusal tells you how many times it appeared, so widen the surrounding text until the match is unambiguous rather than guessing.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Replace In App Draft', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'app:write',
@@ -289,7 +290,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_draft_read',
         description: 'Read a line range of an app\'s draft. Returns the slice plus the total line count and byte size, so you can page through a large app without pulling all of it into context. Ask for the part you are about to change, not the whole file: a read with no range returns the first page and tells you that more remains. Line numbers are 1-based.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'shared',
         visibility: agentEverywhere,
         annotations: { title: 'Read App Draft', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'app:write',
@@ -304,7 +305,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_app_draft_seed',
         description: 'Copy a published app\'s source into its draft slot, server-side, so you can continue an app you already shipped. This is the missing first step when someone asks you to change a live app: aimeat_app_get returns the manifest and NOT the source, so without this there is nothing to edit. The bytes never pass through your context. Seed, then read and replace the parts you need, then aimeat_app_draft_publish. Seeding under a different filename copies the app, manifest and all. With `template` it copies a genre or a shell this node ships instead (genre-workbench, shell-atelier): THE WAY TO FORK A GENRE for a new app, because the genre\'s 30 to 40 kB then never pass through your output. Seed, change the words, the sources and what the app adds with aimeat_app_draft_replace, publish.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Seed App Draft', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'app:write',
@@ -321,7 +322,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_seo_status',
         description: 'Whether this node can be found in a search engine, and what is still undone about it. One answer assembled from every setting that decides it: the discovery switch, how the node describes itself in structured data and social cards, what its crawl policy actually serves, both sitemaps, which search-engine ownership checks are in place, whether instant-update notifications are configured and when the last one went out, and how many published apps are findable. Read it before advising anyone about visibility — it reports what is being SERVED rather than what the settings hold, which is the difference between an ownership check that works and one that was typed in and never reached the page. Operator-only.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Search Visibility Status', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // The node's discovery status and the announcement to search engines. Both refuse everyone but
@@ -335,7 +336,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_seo_announce',
         description: 'Tell the search engines about the whole site now, through IndexNow: the node\'s pages and, by default, every findable application and the public page of every public data package, sent as one batch per host under that host\'s own key file. It reaches Bing (and through Bing, Copilot and ChatGPT search), Yandex, Naver, Seznam and Yep; Google does not take part, so Google still finds the pages through the sitemap. It is a request, not an order: each engine decides whether to come and what to keep, and a site never verified in Bing Webmaster Tools gets little of Bing\'s time, so read aimeat_seo_status first and get the verification done. With plan: true it lists what would be sent, host by host, and sends nothing. Refuses when no IndexNow key is configured or when the node refuses search engines. Operator-only.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Open world: it posts to api.indexnow.org. Idempotent: the same notice twice is the same notice.
         annotations: { title: 'Instant Update to Search Engines', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -349,7 +350,7 @@ export const appPublishTools = [
     {
         name: 'aimeat_image_generate',
         description: 'Make a picture from a description, on the owner\'s AI key, and store it. Returns a storage key and a URL rather than the image itself, so the bytes never pass through your context. Pass public: true when a model or a web page has to fetch it back by URL; leave it off for anything private. To keep a character, a place or a style the same from picture to picture, pass the earlier pictures as reference_images (stored files by key: your own, or a picture you made with this tool before); the model sees them as pictures. To redraw only part of a picture, give it as the first reference and pass a mask. Needs an IMAGE model to be configured (on one of the owner\'s AI providers in Settings & Controls > AI models, or a node default), and for references one that takes pictures as input — it refuses by name rather than passing the request to a chat model, because a chat model answers an image request with prose. Spends the owner\'s daily AI budget and reports what it cost.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Generate Image', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'ai:use',
@@ -373,7 +374,7 @@ export const appPublishTools = [
         // MCP or CLI fallback. Present here so the catalog is complete vs every registered tool.
         name: 'aimeat_admin_mint',
         description: 'Operator-only. Mint morsels into an agent\'s owner balance (irreversible ledger credit). Enforces the node\'s daily mint cap. Use sparingly — a mint adds pacing that nobody earned; prefer the daily allowance and the normal earn/transfer flow where possible.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: false, cliFallback: false },
         // destructiveHint: mints morsels (irreversible ledger change)
         annotations: { title: 'Admin: Mint Morsels', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },

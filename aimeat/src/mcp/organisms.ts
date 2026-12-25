@@ -12,6 +12,7 @@
  *   registerOrganismsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
  *   2026-12-25 — commentPrefix is imported from services/organism/comment-thread.ts, where it moved; no change in behaviour.
+ *   2026-12-25 — aimeat_organism_list states who runs each organism (others-text-writers.ts).
  *   2026-12-23 — aimeat_organism_search answers the content_risk_warning of its hits, as GET
  *     /v1/organisms/:id/search does (security review portion 41, C2).
  *   2026-12-15 — The organism resource, aimeat_organism_get and aimeat_organism_members take the rows a
@@ -154,6 +155,7 @@ import { organismForManager } from '../services/organism-read/manager.js';
 import { listedOrganisms } from '../services/organism-read/list.js';
 import { leaveOrganismAs } from '../services/organism-read/leave.js';
 import { toolError } from './tool-error.js';
+import { withWriters } from './others-text-writers.js';
 import { toDeclaredProvenance } from '../services/ai/provenance-input.js';
 import { writeProvenanceEcho } from '../services/ai/provenance-result.js';
 import { provenanceForWrite } from '../services/ai/provenance.js';
@@ -301,7 +303,7 @@ export function registerOrganismsTools(
                 return true;
             // ?visibility= on GET /v1/organisms, as a filter over what this list already shows (unit 3b).
             }).filter(o => !visibility || o.visibility === visibility);
-            return {
+            return withWriters({
                 content: [{
                     type: 'text' as const,
                     text: JSON.stringify(all.map(o => ({
@@ -318,7 +320,8 @@ export function registerOrganismsTools(
                         created_at: o.createdAt,
                     }))),
                 }],
-            };
+            // The people who may write an organism's name and description.
+            }, all.flatMap(o => [o.createdBy, ...o.owners, ...o.admins]));
         },
     );
 

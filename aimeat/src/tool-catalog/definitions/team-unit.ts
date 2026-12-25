@@ -11,6 +11,7 @@
  * @structure TEAM_UNIT_ACTION_SCOPES · teamUnitTools
  * @usage imported by tool-catalog/definitions.ts into the catalog
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { z } from 'zod';
@@ -32,7 +33,7 @@ export const teamUnitTools = [
             + 'The team\'s lead: "ask" { unit, blockers?, decisions? } (the unit\'s id or the address of its page; its lead says yes or no) · "shares" { blockers?, decisions? } (what the team shows there) · "leave" · "adopt" { decision, adopt, reason? } (adopt: true copies the unit\'s decision into the team\'s decisions; false needs the reason, which the unit reads). '
             + 'The unit\'s lead: "answer" { team, accept, reason? } (a team that asked; accept: false also ends a link, with the reason) · "take" { team, item, who?, note?, answer? } (your owner or a member of the unit takes the blocker, the team sees who; call again with `answer` when it is settled) · "for_teams" { decision, on } (ask the teams to adopt a decision of the unit). '
             + 'Say to your owner what will be shown or written and to whom before every action but "read". To put a blocker in a team, propose it with aimeat_team_proposal, kind "blocker".',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Teams and Their Unit', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'organism:read',

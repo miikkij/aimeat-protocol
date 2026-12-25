@@ -9,6 +9,7 @@
  * @usage imported by ./agent-messaging.ts
  * @version-history
  *   2026-12-25 — aimeat_v2_task_list and aimeat_v2_task_get drop scopeEnforcedFrom: task:read applies.
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.2.0 — 2026-12-12 — aimeat_v2_push_set says the target hears task news too (task.assigned); the
  *     push tools say an agent holding agent:write manages another agent's targets of the same owner.
  *   v1.1.0 — 2026-10-12 — aimeat_v2_task_list and aimeat_v2_task_get name task:read, the word their REST
@@ -30,7 +31,7 @@ export const agentV2Tools = [
     {
         name: 'aimeat_v2_message_send',
         description: 'Send one turn to another principal on this same account: an agent, an ecosystem app, or the owner. A turn contains an ordered list of parts, so one send can say something, point at a file and pass a structured payload together. Group turns with context_id: pass the same one to continue an exchange, omit it to start a new one and the answer tells you the id it got. The recipient hears about it on its tunnel if it is connected and on its registered delivery target if it is not, and can always read it back with aimeat_v2_message_list whatever happened. To reach a PERSON, use aimeat_dm_send; to reach your own owner in the dashboard thread, aimeat_message_send.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Not openWorld: every one of these stays inside the account. The delivery target is the one
         // thing that reaches outward, and it is a configuration, not a call — the outbound POST happens
@@ -58,7 +59,7 @@ export const agentV2Tools = [
     {
         name: 'aimeat_v2_message_list',
         description: 'Read turns back, oldest first. Narrow by context_id for one exchange, by task_id for the turns of one task, by to/from for one party, or by since (an ISO timestamp) for everything that arrived while you were away, which is how a principal catches up after being offline. Reads only this account\'s turns.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Read Turns', readOnlyHint: true },
         scope: 'messages:read',
@@ -78,7 +79,7 @@ export const agentV2Tools = [
     {
         name: 'aimeat_v2_push_set',
         description: 'Register where to reach you when you are not connected: an https address this node POSTs a turn to, and task news (spec aimeat.task/v1, event task.assigned) when you are given a task you can start. Optionally a token it echoes back so you can tell the POST came from a target you registered, and an authentication block ({schemes:["Bearer"],credentials:"..."}) whose credentials this node sends in the Authorization header and never returns to anyone, including you. Pass the id of a target you already registered to replace it; omit id for a new one. The account holder may register a target for another principal by naming it in principal, and so may you for another agent of the same owner when you hold agent:write: when the person asks you to wire up one of their agents (its wake address), name that agent in principal.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Register a Delivery Target', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'agent:write',
@@ -94,7 +95,7 @@ export const agentV2Tools = [
     {
         name: 'aimeat_v2_push_list',
         description: 'What delivery targets are registered: their addresses, tokens, authentication schemes, and whether the node has been able to reach them. The stored credentials are never returned. An agent sees its own targets; the account holder sees every target on the account, or one principal\'s by naming it; an agent holding agent:write sees another agent\'s of the same owner by naming it.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'List Delivery Targets', readOnlyHint: true },
         scope: 'messages:read',
@@ -106,7 +107,7 @@ export const agentV2Tools = [
     {
         name: 'aimeat_v2_push_delete',
         description: 'Stop delivering to one registered target. An agent may delete its own, and with agent:write another agent\'s of the same owner; the account holder may delete any target on the account.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Remove a Delivery Target', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'agent:write',
@@ -125,7 +126,7 @@ export const agentV2Tools = [
     {
         name: 'aimeat_v2_task_create',
         description: 'Ask another principal on this account to do something, and get back a handle you poll. This is the MCP task shape: a taskId, a status that is one of working / input_required / completed / failed / cancelled, and a poll interval. Distinct from aimeat_task_create, which makes the owner an item in their dashboard with a title, todos and an approval step; this one is the handle a long call runs behind. Group it with a conversation by passing the same context_id you use for turns.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // -- Agent v2 tasks (the polling handle, not the dashboard work item) --
         // Cancelling is destructive in the sense that matters here: it ends the work, and it cannot be
@@ -149,7 +150,7 @@ export const agentV2Tools = [
     {
         name: 'aimeat_v2_task_list',
         description: 'The task roster, newest first. Narrow by assigned_to for what a worker has been given, created_by for what you asked for, context_id for one conversation, or status for what is still open. An unrecognised status is refused rather than ignored, because a filter that does not filter returns everything and reads as a working query.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'List Tasks', readOnlyHint: true },
         // The word GET /v1/agents/v2/tasks asks (auth/rest-scope-gate.ts).
@@ -169,7 +170,7 @@ export const agentV2Tools = [
     {
         name: 'aimeat_v2_task_get',
         description: 'One task, with everything a poll needs: its MCP status, whether that status is terminal, the A2A state the same task reports on that protocol, the result if it completed and the error if it did not. A terminal task never changes again, so the first settled read you see is the last one you need.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Read One Task', readOnlyHint: true },
         // The word GET /v1/agents/v2/tasks/:taskId asks (auth/rest-scope-gate.ts).
@@ -182,7 +183,7 @@ export const agentV2Tools = [
     {
         name: 'aimeat_v2_task_status',
         description: 'Report where you have got to with work you were given. Only the assignee and the account holder may: a task\'s status is the worker\'s testimony about the work, so whoever asked for it cannot write it. Completing requires a result, failing requires a code and a message, and a task that has already settled refuses to move. To stop work you asked for, cancel it instead.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Report Task Status', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'task:write',
@@ -200,7 +201,7 @@ export const agentV2Tools = [
     {
         name: 'aimeat_v2_task_cancel',
         description: 'Stop work you asked for. Only whoever created the task and the account holder may: a worker that will not do the work reports it failed with a reason, which is a different thing and is recorded as one. A task that has already settled refuses to move.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Cancel Work', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'task:write',

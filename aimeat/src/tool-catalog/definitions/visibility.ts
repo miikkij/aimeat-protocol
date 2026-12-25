@@ -10,6 +10,7 @@
  * @structure visibilityTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-05 — The answer test: aimeat_visibility_report describes `answer_test`, and
  *     aimeat_visibility_settings_set takes answer_test, answer_test_company and answer_test_run.
  *   2026-11-20 — `app` is the app's name without `.html`; the file name works too (services/app/app-ref.ts).
@@ -27,7 +28,7 @@ export const visibilityTools = [
     {
         name: 'aimeat_visibility_report',
         description: 'How people and AIs find the person\'s place, over the last `days` days (30 by default, 0 is today, up to 400): people by channel (an AI answer, search, social, another site, direct), people sent by each AI (ChatGPT, Copilot, Perplexity, Gemini, Claude...), the pages and apps each AI fetched because someone asked it (assistant) or to build its index (crawler), who read the machine-readable files (llms.txt, AGENTS.md, the MCP card, the UCP profile), and completed purchases by the channel they came from, with a row per day. Counting is on by default for every owner and keeps no address, cookie or visitor id. Each part has a sentence on what the number is worth; say those to the person rather than the bare numbers. It cannot show the question a person asked the AI: only whoever runs the AI sees that. `answer_test` is the answer test: what AI answer services (Perplexity, an OpenAI model and a Claude model that search the web) said when the place asked them about the person\'s company (opening hours, services and prices, location, contact), compared with the company\'s own public facts. In `answer_test.latest`, each question has the fact and one answer per service with a verdict (right, wrong, none for no information, failed, unchecked); for a wrong answer say what the service said, the fact, the source it named and the proposed correction. The answers come from each service\'s API and can differ from what the same service says in its own app; say that too. `latest` null means no test has run; `enabled` says whether the monthly test is on, `estimate` what one run costs, and `blocker` why a run cannot start (for example no public facts, with where to write them).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'AI Visibility Report', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'signals:read',
@@ -39,7 +40,7 @@ export const visibilityTools = [
     {
         name: 'aimeat_visibility_settings_set',
         description: 'Change the person\'s visibility settings; only the fields you give change. `enabled` switches AI visibility counting off or on for the whole place (every app, the portfolio and company pages, the discovery files, purchases); it is on by default, and off keeps what was counted. Ask the person before you switch it off: the report is how they see whether AIs find them. `clarity_project_id` and `ga4_measurement_id` add the person\'s OWN Microsoft Clarity or Google Analytics 4 to every page and app of the place (null removes one); the data goes to the person\'s own accounts. With the node\'s cookie banner on, the tags wait for the visitor\'s consent; without it the answer contains `tags_warning`, which you must tell the person: EU visitors need consent first. `answer_test: true` switches on the monthly answer test: once a month the place asks three AI answer services about the person\'s company and compares the answers with its public facts (read the result with aimeat_visibility_report, `answer_test`). It is off by default because every run spends the person\'s own AI balance: read the price in aimeat_visibility_report (`answer_test.estimate`), say it, and ask the person before you switch it on. `answer_test_run: true` runs the test now (the test must be on; it takes about a minute and the answer then contains the result as `answer_test_result`); it spends the same balance, so ask first. `answer_test_company` names the company the test asks about when the person has several. Only the company\'s public facts and the question are sent out.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Not idempotent and open world since answer_test_run: each run is new AI calls to the person's provider.
         annotations: { title: 'AI Visibility Settings', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -57,7 +58,7 @@ export const visibilityTools = [
     {
         name: 'aimeat_visibility_feed',
         description: 'The person\'s product feeds for AI shopping: what they sell here, in euros or dollars, as the files Microsoft Merchant Center (Copilot), Google Merchant Center, OpenAI (ChatGPT shopping) and Stripe agent checkout read. With no field it reads the feeds: whether they are on, the `currency` they show, and in `feeds` one entry per feed with its public address, whether it is on, how many products of which kind it carries, when a reader last fetched it and what the person must do at that service (`todo`); then every product listed with its feed id, price and page, and `skipped`: what was left out and why. Listed: public offers, priced app tools, the products an app sells once (while its sale is open) and the items of a shop the person runs, each with a price in whole cents in the feed\'s currency; packages are not. A product priced only in a currency the payment setup here does not take is left out and named. An AI agent can buy offers and app tools through this place\'s own checkout; the other two kinds are bought on their page. `currency` ("EUR" or "USD") chooses the currency the feeds show; a reader gets the other one by adding ?currency=USD or ?currency=EUR to a feed address. `feeds` switches one feed on or off ({ "google": true }); Google and OpenAI are off until switched on. OpenAI takes a feed only from a seller it approved, and a feed opens no checkout there: say so to the person. `enabled`, `brand`, `country`, `return_policy_label`, `store_url` and `product_links` (sku to page address; null removes) change the feeds; only the fields given change. `stripe_sync: "send"` pushes the catalog into the person\'s OWN Stripe with their selling key, and `"check"` reads that import\'s status again. The person connects their own accounts at each service to the feed address; say the todo lines to them.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Not idempotent: stripe_sync "send" starts a new import at Stripe each time. Open world: it talks to Stripe.
         annotations: { title: 'Product Feeds for AI Shopping', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -79,7 +80,7 @@ export const visibilityTools = [
     {
         name: 'aimeat_visibility_behaviour',
         description: 'What people do on the person\'s apps, over the last `days` days (7 by default, up to 56): views by screen size (phone, tablet, computer), how far the page was scrolled, dead clicks (a click on a button or something that looks clickable after which nothing changed) and rage clicks (three quick clicks in one spot), by element, and `findings`: one line each, such as "On phones, 14 clicks on button#buy changed nothing on the page." Say the findings to the person in their language. With `app` (a filename) it covers that app and adds the click grid. Counting is on by default for every app and keeps no address, cookie, visitor id, keystroke, page text or recording. `fixer` says whether the weekly fixing agent is on.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'On-page Behaviour', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'signals:read',
@@ -92,7 +93,7 @@ export const visibilityTools = [
     {
         name: 'aimeat_visibility_behaviour_set',
         description: 'Change the person\'s on-page behaviour settings; only the fields you give change. `app` with `app_enabled: false` removes the behaviour script from that app (what was counted stays), `true` puts it back. `fixer: true` switches on the weekly fixing agent: once a week it reads each app\'s findings, asks the person\'s own AI for a corrected app, and writes it as the app\'s draft. It never publishes, and it leaves a draft the person wrote alone. Each run spends the person\'s AI credit, so ask the person before you switch it on. The answer contains the switches and the last runs.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'On-page Behaviour Settings', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'signals:write',
@@ -106,7 +107,7 @@ export const visibilityTools = [
     {
         name: 'aimeat_visibility_behaviour_fix',
         description: 'Run the fixing agent on one of the person\'s apps now: it reads the app\'s findings of the last seven days, asks the person\'s own AI for a corrected app, and writes it as the app\'s DRAFT. It never publishes: the live app stays as it is until the person publishes the draft (aimeat_app_draft_publish). It does not replace a draft the person wrote. The answer is the run: the findings, whether a draft was written, the model, and a note when none was. It spends the person\'s AI credit; ask before you run it. It runs only while the person has the fixing agent switched on (aimeat_visibility_behaviour_set with fixer: true).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Not idempotent: each run is a new AI call and may write a new draft. Open world: it calls the person's AI provider.
         annotations: { title: 'Fix an App from its Findings', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },

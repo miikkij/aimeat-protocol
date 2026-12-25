@@ -12,6 +12,7 @@
  * @structure operatorServiceTools
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.2.0 — 2026-11-26 — Actions account_off and account_on with `account` and `reason`; the tool writes
  *     now (readOnlyHint false); the description names the audience, required, the private read and help.
  *   v1.1.0 — 2026-11-26 — operator:admin, as aimeat_admin_agents and aimeat_admin_config: the operator's
@@ -30,7 +31,7 @@ export const operatorServiceTools = [
             + 'Action "account_off" with `service` and `account` (and an optional `reason`): switch the service off for that one account; its agent there is ended at once and none is set up until "account_on". Action "account_on" with `service` and `account`: take that switch back; a person who turned the service off themselves stays off. '
             + 'Returns an operator-role error (FORBIDDEN) for anyone but an operator\'s agent holding operator:admin; a service\'s own agent cannot switch it. '
             + 'The setting itself is agents.operator_services, changed with aimeat_admin_config_set or on the admin Config page; it is off (an empty list) by default. Same as GET /v1/operator-services, GET /v1/operator-services/{id}/accounts and PUT /v1/operator-services/{id}/accounts/{account}.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Operator Services', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'operator:admin',

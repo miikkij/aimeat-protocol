@@ -9,6 +9,7 @@
  * @structure datapackageSellTools
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — The usage terms also say publish, commercial and ai_training (content reuse).
  *   2026-11-25 — The description ends with DATA_PACKAGE_KIND (./package-kinds.ts).
  *   v1.0.0 — 2026-11-01 — Initial (plan doc-mvwxcas3dom3, D5.1, D5.2).
@@ -27,7 +28,7 @@ export const datapackageSellTools = [
             + 'The listing is projected from these terms at once, and the answer says what listed or why it was skipped. A buyer with an account accepts it with aimeat_exchange_accept; a buyer with no account buys at POST /v1/exchange/offerings/{id}/buy and gets a key. '
             + 'A contract signed earlier keeps its price and the package versions of the schemas it was signed on. A package whose audience already admits a reader is read free by it, so sell a package that is private or shared narrower than its buyers. '
             + 'On a node that runs no data intermediation service a new listing is refused with DATA_INTERMEDIATION_NOT_OFFERED; tell the person and offer a named share instead (aimeat_party). Needs exchange:write.' + DATA_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Sell Data Package', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'exchange:write',

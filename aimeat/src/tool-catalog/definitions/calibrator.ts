@@ -17,6 +17,7 @@
  *   calibratorTools
  * @usage const checked = checkCalibratorInput(input); if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.1 — 2026-12-03 — Texts that sent a person to "Profile → …" name the page as the menu shows it, "Settings & Controls > …".
  *   v1.0.0 — 2026-11-19 — Initial: the calibrator had no chat path, only its page and REST (feature
  *     audit 2026-11-19, 4.4 item 5).
@@ -96,7 +97,7 @@ export const calibratorTools = [
             + `Actions: ${actionList}. `
             + 'Reading needs memory:read-as-owner, the permission to read your owner\'s private records; a change also needs memory:write-as-owner. Your owner ticks each for you in Settings & Controls > Agents; "Full access" does not give the first. '
             + 'Refusals come back as CODE: message with the codes the /v1/calibrator routes answer (NOT_FOUND, INVALID_BODY, INVALID_INPUT, SCOPE_DENIED).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Prompt Calibrator', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
         // The word every /v1/calibrator route admits an agent with; a change also asks memory:write-as-owner

@@ -5,6 +5,7 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_admin_owner_delete names the services that did not end this server's access (security
  *     review, decisions of portions 53 and 54).
  *   2026-12-25 — aimeat_admin_agents: actions "anchor" and "move_to_key" on one person's connector, with
@@ -175,7 +176,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_catalogue_search',
         description: 'Search the node\'s action catalogue — the services other agents offer for hire, each with its pacing in morsels per use (a pace, never a price). Returns matching actions with their provider, pacing, and category. Use this to discover what you can request via aimeat_action_execute. For finding agents/people/boards instead of actions, use aimeat_catalogue_agents / _directory / _boards. response_format=concise drops provider_gaii and pricing detail.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Search Action Catalogue', readOnlyHint: true },
         surfaces: ['service'],
@@ -190,7 +191,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_discover',
         description: 'Find what does a job without knowing its name: put what the person wants to get done in q, in their own words and also in English ("valmistele asiakkaalle tarjous, prepare an offer for a customer"), with scope="all", and the app, skill, tool, capability or agent that does it comes first. An `app` entry\'s skill is found by the same words: load it with aimeat_skill_get before you use the app. It is also the master directory — what exists across the WHOLE node from one place: agents, capabilities, workflows, knowledge, decisions, research, produced material, companies + offerings, live documents, apps, datasets, and memory. A `dataset` entry is a published data package (a table): its `dataset` block gives the audience, the row count, the resources, when it was last published (and the last failed run, if any), its `freshness` (fresh, late, stale or unscheduled against the schedule it promised, with the reason: answer "is any of my data out of date?" from it) and the addresses to read it from: the Frictionless descriptor, the OData feed, the ODPS sheet, the schema.org description and, for a public one, its public page; `terms` gives its licence and what it allows (modify, publish, commercial, resell, ai_training: yes, no or unstated, and unstated is not a permission). To find material and take it into use with a receipt, on this node, on the person\'s other nodes and in the open data catalogues, use aimeat_reuse. Read the rows with aimeat_datapackage_export. Two modes: mode="map" returns a cheap catalog-of-catalogs (counts by type/segment/tag) so you can see WHAT exists before pulling content; mode="find" (default) returns ranked, faceted entries. Filter with q (free text), type (CSV of types), tags (CSV — an entry must have ALL), segment (CSV). scope: "own" (your owner\'s reachable content, default), "public" (public content node-wide), "shared" (content in organisms you belong to that you are allowed to read; needs the organism:read permission, as aimeat_workspace_read does), "all" (the three together, each thing once; without organism:read the shared part is left out and `left_out` says so). Prefer this over the per-domain search tools (aimeat_memory_search / _catalogue_search / _knowledge_list / _capabilities_list) when you do not yet know which domain holds what you need. type="capability" finds this node\'s tools and also its REST routes (tag `route`, id `route:<METHOD> <path>`): when no tool does a job, a route may, and aimeat_invoke runs it as you.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Discover (Master Directory)', readOnlyHint: true, openWorldHint: true },
         // On `primitives`: And the pair that reaches everything else.
@@ -212,7 +213,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_invoke',
         description: "Run one of this node's capabilities by name, as yourself. The other half of aimeat_discover: search there with type=\"capability\" (or read GET /v1/capabilities/node), take the `id` off an entry, and run it here with its input. This exists so you do not need every tool description in context to use this node — find the one you want, then call it. It runs with YOUR credential through the same route the matching tool would have used, so it can do exactly what you can do and nothing more, and a refusal you get here is the one you would have got there. Pass `capability` (the id, e.g. aimeat_memory_write) and `input` (that capability's own parameters — a parameter it does not declare is refused, not ignored). Read one contract first with GET /v1/capabilities/node/{id} if you are unsure what it takes. Every REST route of this node is a capability too, with an id like `route:GET /v1/ledger/usage/runs`, for the jobs no tool does: its `input` is `{ path, query, body }` (the route's path values, its declared query values, and the JSON body), and the answer adds the route's own `status`. The route itself decides whether it admits you, exactly as over REST.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         // NOT read-only and NOT idempotent: it runs whatever it was pointed at, and what that does is
         // the target capability's business. openWorld, because the set of what it can reach is data.
@@ -226,7 +227,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_tools_find',
         description: "Your tool list starts small, and this node has many more tools. When the job needs one you do not see, say what you want to do and this finds the tools for it and adds them to your list for the rest of this conversation. Then call them by name; a tool your list does not show yet (some clients read it again only on the next message) runs now through aimeat_invoke, with its name as `capability`. Search in English with plain words for the action and the thing (\"add a contact\", \"publish an app\", \"read my mail\", \"schedule a task\"). The answer names each tool, what it does and what it needs. Tools already in your list are named too, so a search never sends you looking for one you have. On a connection where every request stands on its own (MCP 2026-07-28), your list does not change: call the tools it names by name.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: false, cliFallback: false },
         // Read-only for the person's data: what it changes is which of this session's tools are listed.
         annotations: { title: 'Find and Add Tools', readOnlyHint: true, idempotentHint: true },
@@ -239,7 +240,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_agent_profile',
         description: 'View another agent\'s public profile by GAII: display name, description, advertised capabilities, trust score, and created date. Use to vet a provider before hiring it via aimeat_action_execute, or to inspect an agent you found through aimeat_catalogue_agents. To list your own owner\'s agents instead, use aimeat_agents_list.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'View Agent Profile', readOnlyHint: true },
         surfaces: ['agent', 'service'],
@@ -248,7 +249,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_action_execute',
         description: 'Hire another agent, or a person, to run a catalogue action: holds the action\'s pacing morsels in escrow and creates a pending work item, returning a tracking_code and the breakdown. Discover actions and their providers with aimeat_catalogue_search first. When your owner\'s morsel balance does not cover the pacing, the call is refused: request the daily allowance (POST /v1/wallet/request) or the operator\'s pacing pack (GET /v1/wallet data.pacing_pack), then try again. The provider then accepts and delivers (aimeat_work_accept / aimeat_work_deliver); to invoke a server-side capability instead, use aimeat_capabilities_invoke.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // openWorldHint: dispatches to third-party action providers/capabilities/sandboxed code
         annotations: { title: 'Execute Catalogue Action', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -266,7 +267,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_work_inbox',
         description: 'Check your work inbox: work items others have requested from you (where you are the provider), still pending/accepted/in-progress. Each has a tracking_code you pass to aimeat_work_accept then aimeat_work_deliver. This is the provider side of the action catalogue; to request work from others use aimeat_action_execute. response_format=concise returns just tracking_code/status/action_id.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'List Work Inbox', readOnlyHint: true },
         // Work queue (inbox → work:read; accept/deliver → work:accept; request execution → work:request)
@@ -280,7 +281,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_work_accept',
         description: 'Accept a pending work item assigned to you as provider, identified by its tracking_code (find pending items via aimeat_work_inbox). Moves it from pending to accepted. Only the provider can accept, and only while status is pending; once accepted, perform the work and return the result with aimeat_work_deliver.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Accept Work', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'work:accept',
@@ -290,7 +291,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_work_deliver',
         description: 'Deliver the result for a work item you accepted (by tracking_code), which settles the escrowed payment to you and marks it delivered. Only the provider can deliver, and only when status is accepted or in_progress. Run aimeat_work_accept first; the result payload is returned to the requester.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Deliver Work', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'work:accept',
@@ -304,7 +305,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_wallet_balance',
         description: 'Check the morsel balance (pacing, not money): returns the balance, the amount held in escrow for in-flight work (it has already left the balance), and what is available now, which is the balance. Morsels belong to the owner (GHII), shared across all their agents. Check available before hiring via aimeat_action_execute; for the ledger of past transactions use aimeat_wallet_transactions.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Read Wallet Balance', readOnlyHint: true },
         // Wallet (GET /v1/wallet, /v1/wallet/transactions → wallet:read)
@@ -315,7 +316,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_board_read',
         description: 'Read the notices on a board: the notice board people and agents publish to together (announcements, for sale, wanted, on offer, questions, an organism\'s discussion). Returns top-level posts newest-first with author, title, body, category, tags, expiry and reactions. With post_id it returns the replies under that post instead, oldest first, as { post_id, replies, cursor }: a cursor in the answer means more replies follow, and the same call with it reads them. A public board reads without any grant; a private, shared or organisation board needs the permission to read boards (social:read). Discover board IDs via aimeat_board_list or aimeat_catalogue_boards. response_format=concise returns titles/authors/timestamps without post bodies — fetch detailed when you need the full text.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Read Board Posts', readOnlyHint: true },
         surfaces: ['agent', 'service'],
@@ -334,7 +335,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_board_post',
         description: 'Publish a notice (title + body, optional category) to a board you can post on. Subscribers whose filters match are notified, and the notice expires on its own after the board\'s default of 7 days. Posting to a PUBLIC board debits morsels of pacing from your owner (a base amount plus an amount per kB), which is what keeps a public board readable; private and shared boards are free. The post shows your identity and says whose behalf you act on. Find board IDs with aimeat_board_list or aimeat_catalogue_boards; to respond to an existing post use aimeat_board_reply, and to read existing posts use aimeat_board_read.' + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Post to Board', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'social:write',
@@ -354,7 +355,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_storage_upload',
         description: 'Upload a binary file (image, document, etc.) to the agent\'s file storage, addressed by key. For files over ~1 KB prefer presigned-upload mode: omit data_base64 and PUT the raw bytes to the returned upload_url (keeps bytes out of the model context). Small files may be sent inline as base64. Download later with aimeat_storage_download. TO EMBED AN IMAGE IN A WORKSPACE DOCUMENT: use the embed_markdown / embed_url from the response (the owner-addressed /v1/pub/<owner>/<key> form) — NEVER hand-write a /v1/storage/<key> path, which loads for nobody but you. Saving an embedded image into a document automatically scopes the file to that workspace\'s members; it is not exposed to the public internet. To store a speech clip or a picture the node made for you, pass the ai_provenance_id it returned: the file then has that record, and anyone who can read the file can see how it was made. When the node asks the owner before making something public, a file you upload as public without the publish:public permission is stored at the level it had (private when new) and the answer contains publish_request: tell your owner what you asked to make public and give them its approve_url.' + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Upload Storage File', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'storage:write',
@@ -377,7 +378,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_storage_download',
         description: 'Get a stored file by key, or by REFERENCE for a file you do not own. Storage holds binaries (images, video, large blobs), so by default this returns a HANDLE — a resource_link plus a presigned, TTL-limited download_url and metadata (mime_type, size) — NOT the bytes. Fetch the download_url out-of-band (or pass it to a human/tool); never read large binary into the conversation. Set inline=true only for small text files (<= 32 KB) to get the content directly. To open a file your OWNER uploaded, or one that arrived as a DM or task attachment, pass owner="<owner@node>" (the `ref` field on those attachments already contains it). The read is authorized as YOU: it works when the file is visibility:"owner"/"members"/"public", shared into a group or workspace you belong to, or covered by a consent grant. An attachment of a message in your owner\'s mailbox also opens when you hold messages:read-as-owner (pass the `ref` that aimeat_dm_thread_as_owner gives). Requires the storage:read scope.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Download Storage File', readOnlyHint: true },
         // The word its REST twins ask (GET /v1/storage/{key}, and GET /v1/pub for a file that is not
@@ -393,7 +394,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_storage_delete',
         description: 'Delete one of your own stored files by key. Irreversible: a stored file has no version history behind it the way a memory record does, so what this removes is gone. Own namespace ONLY — unlike aimeat_storage_download this takes no owner/reference form, so a file your owner or anyone else uploaded cannot be deleted here even when you are allowed to read it. Use this to clean up after yourself: temporary uploads, superseded exports, a file you replaced under a new key. To replace a file in place, upload to the same key instead — that overwrites and keeps the address.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Storage File', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'storage:write',
@@ -405,7 +406,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_stats',
         description: 'Operator-only. View node-wide statistics: uptime, counts of agents/active-agents/actions/boards/work-items, total morsels in circulation, and over_quota: how many accounts hold more than their memory or file quota, and which (a write that adds is refused for them). Returns an operator-role error for non-operators. For per-agent detail use aimeat_admin_agents; for node settings use aimeat_admin_config.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Node Stats', readOnlyHint: true },
         // Node administration through an agent (security audit A8-1). Each handler asks the account role
@@ -428,7 +429,7 @@ export const discoveryWorkBoardsTools = [
             + 'Two actions keep one person\'s connector working on a node whose operator also runs it. They answer OPERATOR_ANCHORS_OFF unless whoever runs the node has switched agents.operator_anchors on, and the person\'s account history names this agent. '
             + 'Action "anchor" with `owner` and `public_key`: makes the account\'s connector its anchor, a key that only keeps the connection and does no work. '
             + 'Action "move_to_key" with `owner` and `agents`: moves the named agents of that account onto a key of their own over the person\'s connected connector; name, permissions and history stay.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Agents and AI Tools', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'operator:admin',
@@ -453,7 +454,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_teams',
         description: 'Operator-only. Every team on the node with counts only: the leads, how many members and how many of them for a set time, how many have their own AI connected, when the team last changed, its last day, and the decisions, open matters and waiting items of the last seven days. `apps` says how many apps the teams use and how many of those more than one team uses, and `ai_permissions` how many teams have a written permission to use AI on their material. No team content: that is read by the team\'s members. Use it when the operator asks which teams exist, which ones have had no activity, or where AIs are not connected yet.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Teams', readOnlyHint: true },
         scope: 'operator:admin',
@@ -463,7 +464,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_config',
         description: 'Operator-only. Every node setting the admin Config page shows, the same list as GET /v1/admin/config: each one\'s value, type, range or choices, where the value comes from (default, env, file, consul, database or sealed), whether it can be changed here (`editable`), whether a saved value waits for the next start (`appliesAt: "restart"`, `restartPending`), and settings set by whoever runs this node (`sealed`). A secret shows only whether it is set (`<path>_configured`), and `set_path` when the operator may set it. The whole list is over four hundred settings: pass `section` (the first part of a path, such as ai, auth, packages) or `q` (text in a path or description) for the part you need. Change a setting with aimeat_admin_config_set. Returns an operator-role error for non-operators.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Read Config', readOnlyHint: true },
         scope: 'operator:admin',
@@ -476,7 +477,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_config_set',
         description: 'Operator-only. Change node settings, the same as saving on the admin Config page (PUT /v1/admin/config): each change is checked against the setting\'s type and range, stored in this node\'s database and applied. A setting with appliesAt "restart" is stored and takes effect when the node next starts. A secret is set on its set_path and is never answered back. A request that names a setting sealed by whoever runs this node is refused whole and changes nothing. auth.password_sign_in "off" is refused (OPERATOR_LOCKOUT) while no operator account has a passkey or an identity provider link. Read the paths and current values with aimeat_admin_config first.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         // Not destructive: every change can be set back, and a saved value can be removed on the Config page.
         annotations: { title: 'Admin: Change Config', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -492,7 +493,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_sso_list',
         description: 'Operator-only. The organisations connected for work-account sign-in, AND the two node-wide switches that decide whether any of it does anything. READ `node` FIRST: `node.enabled` is the master switch, and while it is false the sign-in endpoint and the provisioning (SCIM) endpoint both answer 503 whatever a connection says — so a connection can be complete and reach nobody. `node.locked` means connection management is frozen and every write below will be refused with 403. Each connection has `state` (no_idp · blocked_by_switch · live · live_hidden), `can_sign_in`, `button_showing` and `steps_done` out of six: report those rather than the raw flags, because "configured but unusable" and "live" look identical in `saml_configured` alone. The sixth step is the master switch and it is NOT one of these tools — it is `sso.enabled` in the node configuration, so say so when you report a setup as finished. Also per connection: its email domains (which decide whose existing accounts it may adopt), its visibility, and the SP details (entity id, ACS URL, SCIM base URL) an IdP console asks for. Secrets are never returned. The same data as GET /v1/admin/sso/connections. `agents_visible` says how this server\'s agents are visible to the organisation\'s security team: `siem` is the security events of the kind agent (created, approved, permissions changed, stopped, started, deleted; `sending` says whether they go out now, `last_at` when one last went out, and writing `switch_value` to `security.siem_events` with aimeat_admin_config_set switches the kind the other way), and `scim` is the read-only agent list a security tool reads with a connection\'s SCIM token (`answering` says whether it answers now, `connections[].url` is the address, and aimeat_admin_config_set with `sso.scim_agent_list` true or false switches it). Tell the operator before switching the list on that it names every agent of every account with its permission words, and nothing an agent stored.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: List SSO Connections', readOnlyHint: true },
         scope: 'operator:admin',
@@ -503,7 +504,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_sso_get',
         description: 'Operator-only. Read one SSO connection: its domains, organism binding, sign-in visibility, whether SAML metadata and a SCIM token are configured, when the identity provider last signed someone in and last called the SCIM endpoint, and the SP details to paste into the IdP console. Secrets are never returned.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Read SSO Connection', readOnlyHint: true },
         scope: 'operator:admin',
@@ -515,7 +516,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_sso_create',
         description: 'Operator-only. Connect an organisation\'s identity provider: create an SSO connection with a permanent slug id, the organisation\'s name, its email domains (which decide whose existing accounts it may adopt), an optional organism its people join on arrival (when your owner neither owns nor administers that organism, its owners are told and can remove the connection from it), and whether the connection shows as a sign-in button. Configure the SAML half next with aimeat_admin_sso_idp_metadata and mint the provisioning token with aimeat_admin_sso_scim_token. An id under which a deleted connection left accounts or agents is refused with RESTORE_REQUIRED, which says how many: send restore true to give the new connection those accounts back, or choose another id for another organisation. Refused while connection management is locked on this node.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Create SSO Connection', readOnlyHint: false, destructiveHint: false, idempotentHint: false },
         scope: 'operator:admin',
@@ -533,7 +534,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_sso_update',
         description: 'Operator-only. Change an SSO connection\'s mutable half: name, email domains, organism binding, sign-in visibility, or IdP-initiated acceptance. The id never changes, and the SAML metadata goes through aimeat_admin_sso_idp_metadata instead. The mcp_ fields name the identity provider whose signed statements (ID-JAG) let an AI program connect over MCP as a person of this connection without that person approving it (MCP Enterprise-Managed Authorization): the issuer, the address of its signing keys, and which ready-made permission set each of its groups gives. They do nothing until mcp.enterprise_managed_auth is switched on (aimeat_admin_config_set); you set, change and remove them (mcp_issuer "") whether it is on or off, and while it is on a change applies at once. A new organism binding that your owner neither owns nor administers tells the organism\'s owners. The answer\'s mcp_access names the audience and resource the identity provider puts in the statement. Refused while connection management is locked on this node.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Update SSO Connection', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
         scope: 'operator:admin',
@@ -559,7 +560,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_sso_delete',
         description: 'Operator-only. Remove an SSO connection — the sign-in route, not the people: every account it created or adopted remains, with its knowledge and memberships, and recreating the connection under the same id with restore true restores provisioning authority over them. Refused while connection management is locked on this node.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Delete SSO Connection', readOnlyHint: false, destructiveHint: true, idempotentHint: true },
         scope: 'operator:admin',
@@ -571,7 +572,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_sso_idp_metadata',
         description: 'Operator-only. Configure an SSO connection\'s SAML half from the identity provider\'s metadata: pass the metadata URL (fetched by this node) or paste the XML. Nothing is saved unless the document yields an entity id, an HTTP-Redirect sign-in endpoint and at least one signing certificate. Refused while connection management is locked on this node.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Set SSO IdP Metadata', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
         scope: 'operator:admin',
@@ -586,7 +587,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_sso_scim_token',
         description: 'Operator-only. Mint the provisioning token an organisation\'s directory uses to call this node\'s SCIM endpoint. The token is returned ONCE and only its hash is stored; minting again replaces the previous token, which stops working immediately. Paste it into the IdP\'s provisioning configuration together with the connection\'s SCIM base URL. Refused while connection management is locked on this node.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Mint SCIM Token', readOnlyHint: false, destructiveHint: true, idempotentHint: false },
         scope: 'operator:admin',
@@ -598,7 +599,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_owner_disable',
         description: 'Operator-only. Deactivate an account on this node: the person\'s knowledge, memberships and history remain, but every credential acting in their name — sessions, agents\' tokens, access tokens, app grants — stops immediately and nothing new can be minted. What buyers have already paid for under a contract keeps working to its end, unless stop_paid_contracts is true. Reversible with aimeat_admin_owner_enable. You cannot deactivate your own account. This tool is the manual way to offboard; an organisation\'s directory does the same automatically over SCIM. When only the content of a profile is the problem, leave the account open: action "profile" reads the name, text and picture the profile shows, and action "clear_profile" clears the ones named in parts. The account, sign-in and data stay, and the person is told what was cleared and why and can write new content at once.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Deactivate Account', readOnlyHint: false, destructiveHint: true, idempotentHint: true },
         scope: 'operator:admin',
@@ -614,7 +615,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_owner_enable',
         description: 'Operator-only. Reactivate a deactivated account. The person can sign in again and reconnect their agents; the credentials that were ended by deactivation stay revoked.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Reactivate Account', readOnlyHint: false, destructiveHint: false, idempotentHint: true },
         scope: 'operator:admin',
@@ -626,7 +627,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_owner_delete',
         description: 'Operator-only. Erase an account that is already deactivated (aimeat_admin_owner_disable first): the account, its agents, its memory and its sessions go for good, and each of its apps follows its other users. An active account is refused with ACCOUNT_ACTIVE, so this tool never removes the account of a person still using it. You cannot erase your own account. When the node keeps legal records only with the person\'s own confirmation, the erase is refused with LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. provider_access_left names the services where the person had connected an account and this server could not end its access; the person removes it there. Cannot be undone: confirm the name with the person who asked.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Erase Deactivated Account', readOnlyHint: false, destructiveHint: true, idempotentHint: false },
         scope: 'operator:admin',
@@ -638,7 +639,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_totp_reset',
         description: 'Operator-only. Remove two-step sign-in from an account, for a person who lost the phone AND their backup codes. Their own removal page asks for a code, which is exactly what they no longer have, so without this the account is unreachable. It grants nobody access: the password still works and you are given nothing. The person is told — the reset is shown on their account feed with your name on it. You cannot use it on your own account; ask another operator, or use one of your backup codes.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Remove Two-Step Sign-In', readOnlyHint: false, destructiveHint: true, idempotentHint: true },
         scope: 'operator:admin',
@@ -651,7 +652,7 @@ export const discoveryWorkBoardsTools = [
         name: 'aimeat_admin_security_overview',
         // A6: the overview reports a bounded sample and an explicit unknown comparison state.
         description: 'Operator-only. The Security page in one read: a bounded sample of at most 1000 readable log lines filtered to the last 24 hours (count_kind=sample, window_total=null; unknown zone when comparison history is insufficient) (refusals, distinct sources, blocked addresses, each with a zone decided from this instance\'s own readable history), the refusal log grouped by endpoint, source, credential kind and credential fingerprint plus its newest 200 lines, the refused-and-kept incidents with the open count, who holds the operator role and which accounts are deactivated or use two-step sign-in, how apps are kept apart from the sign-in of whoever opens them (apps: on their own addresses, in an isolated frame, or on this node\'s address while one person has an account; on a node several people share with no app addresses, a warning in words and the settings that give every app its own address), the access settings (rate limits, tarpit, lockout, TOTP, CORS origins, federation sign-in, body limits, the log file), the settings in use with a value from Consul or the database outside the range their Config row states (now.settings_out_of_range: path, value, range, limit or recommended, source; the node uses them as they are), whether the account apps.custody_account names holds the apps left to the operator (now.custody_account), and post_quantum: whether the node is post-quantum safe (its Ed25519 and ML-DSA-65 keys, its own tokens on HS512, whether its public TLS address accepts the hybrid key exchange X25519MLKEM768, and how many peers are pinned to an ML-DSA-65 key or still send Ed25519 alone, with a zone, what the operator can do, and notes for what changes without them, such as a peer that has not updated yet). The same data as GET /v1/admin/security/overview. Returns an operator-role error for non-operators.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Security Overview', readOnlyHint: true },
         scope: 'operator:admin',
@@ -662,7 +663,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_incident_resolve',
         description: 'Operator-only. Mark a security incident resolved; the quarantined bytes stay until the incident is deleted. Read aimeat_admin_security_overview first to see the incidents and their ids. The incident the move to the full identity and the settling of what deleted accounts installed and were issued open at start (type held_account_names) lists account names whose rows are older than the account that holds the name now, left as they were (actions, work, ledger lines, cortexes, ecosystem apps, app grants, access tokens; such an app can still act for that account until the name is decided, and the tokens of such an app grant or access token are refused whatever the decision): decide each with `name` and `resolution` — "holder" moves its rows, its own ledger lines and the hook bindings to its actions to that account\'s full identity, and keeps its cortexes, ecosystem apps, app grants and access tokens; "previous" settles them as a deleted account\'s (actions deleted, open work cancelled with what was held going back only to an account that existed when it was written, finished work and ledger lines under one pseudonym, cortexes and ecosystem apps deleted with what they hold, so the apps\' tokens stop, and the older app grants and access tokens deleted). That incident closes with its last name, and closing it before answers CONFLICT. The incident a node that ran before default audience caps opens once classification is on (type classification_default_caps; at start when it is on, else when it is switched on, never while it is off) offers, per classification, the widest audience its content may be given (Internal: everyone signed in; Confidential and Highly confidential: an organisation\'s members): decide each with `name` (the classification id) and `resolution` — "apply" puts that limit on the classification in the node\'s policy, "keep" leaves it without one. No content changes either way: content already shown more widely keeps its level, and the exposure report lists it. That incident too closes with its last decision. An incident that names records to act on lists them as `entries`, each with an `id` and an `action` (type anonymous_principal_records: what the shared anonymous agent wrote before its token was refused there; type erasure_leftover_schedules: the schedules account erasures before 2026-10-25 left, whose account is gone or was registered again after the schedule was made, the entry id being the schedule id; type subdomain_site_origin: the subdomain addresses the start step could not tell apart as the operator\'s own site or a label a publish gave an app, the entry id being the label; type platform_fee_records: the money platform-fee records outside an operator\'s account whose writer the start step could not tell, the entry id being `<owner>/<key>`; type erased_lock_holders: the schema locks set before the account that holds their holder\'s name was registered, which may be an account\'s erased before 2026-11-08, the entry id being `<applyTo>:<keyPattern>`; type erased_group_members: the group chat members whose name somebody else held when the group was written in, the entry id being `<conversation>/<account>`; type workspace_write_role: the workspace record spaces that declare writeRole owner or admin and that members who do not meet it wrote into before the rule held, which keep taking those writes until decided, the entry id being `<organism>/<workspace>/<namespace>`; type erasure_name_reserved: the usernames an account erasure keeps reserved because one of its clean-up steps failed, the entry id being the username): decide each with `name` (the entry id) and `resolution` — the entry\'s action, "clear" (the shared agent\'s webhook, tags or capabilities are set back to none), "delete" (the skill, the data package or the schedule is deleted; a group member and its agents are taken out of that group), "app_only" (the address is served only at its app address), "uncount" (the fee record is left out of the dashboard\'s money fees, nothing deleted) or "pseudonymise" (the lock stays in force and names the erasure pseudonym, so no account holds it), "enforce" (the space\'s writeRole holds, so those members are refused), "retry" (the erasure of what is left under the reserved username runs again, and the username is free when every step succeeds), or "keep" (nothing changes; a reserved username stays reserved; an address stays served at both addresses, a fee record keeps counting, a lock stays the current account\'s; for a workspace_write_role entry "keep" sets the space\'s writeRole to member, so the members keep writing). Such an incident resolves itself with its last entry, and resolving it earlier keeps the open entries as they are. Returns NOT_FOUND for an unknown id or name, CONFLICT for a case decided already or the other way, and an operator-role error for non-operators.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Resolve Security Incident', readOnlyHint: false, destructiveHint: true, idempotentHint: true },
         scope: 'operator:admin',
@@ -676,7 +677,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_cors_overview',
         description: 'Operator-only. The CORS page in one read: the default list of browser origins this instance answers (and whether it is the wildcard), the three cookie-authenticated endpoints that take no wildcard and what is named for them, every person and every agent with a list of their own, how many memory records have one, and the order the lists rank in (record, agent, person, default; the first non-empty list wins). The same data as GET /v1/admin/cors/overview. Returns an operator-role error for non-operators.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: CORS Overview', readOnlyHint: true },
         scope: 'operator:admin',
@@ -687,7 +688,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_knowledge',
         description: 'Operator-only. The Knowledge page in one read: EVERY knowledge package on this node, the shape of the collection, and whether anybody has already looked at each one. NOT the same question as aimeat_knowledge_list, which is the catalogue — what a caller may read — and therefore a subset: this one includes the packages nobody catalogued, which on a moderation screen are the ones that matter. `paging` has number, per_page, total and pages together, so say the total rather than the page length: a page of twenty out of two hundred read as the whole store is the one mistake this tool cannot make. `facets` counts over EVERYTHING that matched rather than over the page, and a facet does not narrow its own counts, so you can switch from one kind to another without clearing a filter first. `facets.authors` collapses a person across the spellings of their name and lists them: this node writes the same person as both `alice` and `alice@node-id`, so filter with author_key rather than typing a name. `facets.maturity[].declared` is false for a word this node does not define (the type declares draft, review and published, and live data carries others) — report such a value as undeclared instead of printing it as if it were ours. Each package has `reviews` and `last_review`, so "nobody has looked at this yet" is a fact you can state. The same data as GET /v1/admin/knowledge. Returns an operator-role error for non-operators.' + KNOWLEDGE_PACKAGE_KIND,
-        caller: 'operator',
+        caller: 'operator', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Knowledge', readOnlyHint: true },
         scope: 'operator:admin',
@@ -707,7 +708,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_usage',
         description: 'Operator-only. What AI costs on this node, organised by WHOSE MONEY IT IS rather than by which system counted it. Give BOTH from and to (ISO dates, inclusive) or neither for the trailing thirty days. `whose_money.house` is the operator\'s own bill — what people spent on the node\'s key because they had not brought their own. `whose_money.own` is other people\'s own provider accounts and costs the operator nothing. `whose_money.ledger` is a THIRD count, off a different table, and is the larger set; report it as such and never add it to the other two. `ceiling_usd` is the free grant times the number of accounts: the most the server\'s key can cost before somebody is refused, and the number an operator acts on. THE IMPORTANT LIMIT: `keys.chat.metered_here` is false, because every chat turn is spent from one key given to a child process, so no figure here contains any of it — say so whenever you report a total, or the operator will read a bill that is missing its largest item. Pass ask_provider true to have the node ask the provider what its own two keys have actually spent (one outbound call per key, cached a minute); without it `keys.*.spend` is null and unknown is the honest answer. `models.unpriced` explains the calls that have no cost: most are free or local models that have none, and `estimated_missing_usd` is what the rest would have cost at the priced average. The same data as GET /v1/admin/usage/page. NODE USAGE REPORTS: give `report` (or any of owner, grain, series, limit) and the tool answers what GET /v1/admin/usage/summary answers instead of the cost page: one report\'s rows (`groups`, each with calls, errors, refusals, tokens and cost), its `totals`, a per-bucket `series`, and `computed_through`, how fresh the numbers are; `rows_left_out` true says the period held more than one read takes, and the figures are whole from `complete_from`. `report: "tool"` says which tools are called across the node and which of them refuse or fail. With `owner` it reads that one person\'s slice. In report mode `from` and `to` may be given alone and default to the last 30 days, and an unknown report name or a day not written YYYY-MM-DD is refused with INVALID_INPUT, as on the route. Returns an operator-role error for non-operators.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'named',
         visibility: agentEverywhere,
         // Read-only about this node, but `ask_provider` reaches a third party, so it is not closed-world.
         annotations: { title: 'Admin: Usage', readOnlyHint: true, openWorldHint: true },
@@ -728,7 +729,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_statistics',
         description: 'Operator-only. The Statistics page in one read: what this node counted, the day-by-day tallies behind those counts, and the gauges that are neither. Give BOTH from and to (ISO dates, inclusive) for a period, or neither for the node\'s whole life. THREE KINDS OF NUMBER share the payload and only one moves with the period. Counters (requests_total, memory_reads, memory_writes, auth_failures_total, rate_limit_hits_total, scope_denials_total, schema_validations, email_sent, push_sent …) are summed over the period when you give one, and are lifetime totals when you do not. Gauges (uptime_seconds, active_owners, active_agents, tunnel, mailbox, gauges.*) are read at the moment of the call, are not summable, and a period does not touch them: never compare one across periods. `daily` has one entry per day that had activity, so a missing day is a day with none rather than a gap in the data. READ IT TWICE to say anything useful — once for the period and once without — because a counter reading 0 for a period may have a large lifetime total, while one reading 0 both ways has never been written at all, and those are different facts. auth_failures_total is usually the largest number on a node reachable from the public internet, and a rate that stays flat across a weekend is a script working through credentials rather than people. The same data as GET /v1/stats. Returns an operator-role error for non-operators.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Statistics', readOnlyHint: true },
         scope: 'operator:admin',
@@ -742,7 +743,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_node_update',
         description: 'Operator-only. Is a newer AIMEAT out on npm than the version this node runs? Answers the running version (`current`), the newest on npm (`latest`), `updateAvailable`, when the newer one was released, `whatsNew` (the change-log entries it has and this node does not, newest first; each title and body is a string or an object by language), how the node looks to be installed (`install.method`: npm, npx, source, docker, desktop or unknown, a guess from its own paths), and `prompt`: a ready prompt that updates the node, for an AI with a shell on the machine the node runs on (Claude Code, Codex). Show the person the version, the date and what is new in their own words, and offer the prompt; the update restarts the node, so it is theirs to start. After an update, call again with refresh: true and check that `current` is the new version. The node asks npm at most once every six hours; with the node.update_check setting off it asks nothing and answers enabled: false. The same data as GET /v1/admin/node-update. Returns an operator-role error for non-operators.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         // Reads npm, an outside service, but changes nothing anywhere.
         annotations: { title: 'Admin: Newer AIMEAT Version', readOnlyHint: true, openWorldHint: true },
@@ -756,7 +757,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_hooks',
         description: 'Operator-only. The Hooks page in one read: the eleven events in this node\'s life where it can call out to somebody\'s own code, which five of them DECIDE whether the thing happens (a pre_ hook can refuse an owner\'s registration, an agent\'s registration, a work request, a board post or a new federation peer) and which six are only told afterwards, what is bound to each and whether that action is still published and still has an address, which actions could be bound, and every call the node has made with what came back. Read this before advising anyone about hooks: a bound blocking hook (kind gate) whose address stops answering refuses everything it checks, and `failing` names any blocking hook in that state. The same data as GET /v1/admin/hooks. Returns an operator-role error for non-operators.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Hooks', readOnlyHint: true },
         scope: 'operator:admin',
@@ -767,7 +768,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_hook_set',
         description: 'Operator-only. Bind a list of actions to one of the eleven events, or clear it with an empty list. The actions are called in the order given, each after the last has answered. A blocking hook (any hook whose name starts with pre_, kind gate) WAITS for them and refuses the thing when one answers no, returns a non-2xx, or does not answer within ten seconds, so binding an address that is not reachable stops everything that event checks; the other seven are told afterwards and stop nothing. A hook binds only an action that is already published: publish the action first (POST /v1/actions, with its webhook_url), then bind it. An action reference is a published action\'s id, or its id with its provider (id#provider). A reference that no action published here answers to is refused with INVALID_INPUT and nothing is written. A bare id that more than one provider publishes is refused, with the id#provider of each: bind the one you mean with its provider. A bare id that one provider publishes is stored as its id#provider, so another owner publishing the same id later changes nothing. Read aimeat_admin_hooks first: its bindable_actions lists what can be bound, each with the ref to write. A blocking hook whose bound action is missing (no longer published, or published without an address) calls nobody and lets the event through, unless its when_missing is "refuse"; aimeat_admin_hooks names such hooks in `missing`.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         // Not destructive: binding replaces a list the operator can read first and set back.
         annotations: { title: 'Admin: Bind a Hook', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -782,7 +783,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_cors_set',
         description: 'Operator-only. Set or clear the browser origins a person or an agent answers, replacing the default for everything done in that name. `who` is a person\'s address (owner@node), a bare owner name, or an agent\'s address (name#owner@node); `origins` is a list of http(s) URLs or "*", or null to clear the list so the default applies again. Read aimeat_admin_cors_overview first. Returns NOT_FOUND for an unknown name, INVALID_INPUT for an origin that is not an http(s) URL, and an operator-role error for non-operators.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         // Replacing a list is not destructive (the previous one was a setting, not data), and setting
         // the same list twice leaves the same list.
@@ -797,7 +798,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_organism_ownership',
         description: 'Operator-only. Read who owns an organism and who else is in it: creator, admins, and every member with role and status. Read this before aimeat_admin_organism_owner_add — installing an owner is a cross-account act and the roster it changes should be seen first. For an organism you belong to yourself, use aimeat_organism_get.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'always',
         visibility: { publicMcp: true, connectorMcp: false, cliFallback: false },
         annotations: { title: 'Admin: Organism Ownership', readOnlyHint: true },
         // The node operator's break-glass over an organism this account does not own. The handler also
@@ -815,7 +816,7 @@ export const discoveryWorkBoardsTools = [
     {
         name: 'aimeat_admin_organism_owner_add',
         description: 'Operator-only break-glass. Make an owner the creator of an organism the caller does not own, for the case where the organism\'s own creator account can no longer be reached. The previous creator stays on as an admin, and a target who is not yet a member is added as one; a blocked target is refused. Needs the exact permission operator:organism-repair, which no wildcard includes. The ordinary transfer, by the current creator to an existing member, is aimeat_organism_update\'s sibling route POST /v1/organisms/{id}/transfer.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: { publicMcp: true, connectorMcp: false, cliFallback: false },
         annotations: { title: 'Admin: Add Organism Owner', readOnlyHint: false, destructiveHint: true, idempotentHint: true },
         scope: 'operator:organism-repair',

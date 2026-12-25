@@ -7,6 +7,7 @@
  * @structure nodeBackupTools
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
@@ -19,7 +20,7 @@ export const nodeBackupTools = [
             + 'Action "make" makes a backup in the background while the server works on. The backup stays in the backup folder on the server; ask with "list" until `running` is null, then tell the operator it is there. '
             + 'Downloading a backup and putting one back are the operator\'s own acts on `page`: give them that address. Advise them to keep a copy off the server, because a backup on the same disk is lost with the disk. '
             + 'Same as GET and POST /v1/admin/backups.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Backup', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'operator:admin',

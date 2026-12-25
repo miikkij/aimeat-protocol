@@ -23,6 +23,7 @@
  * @structure decideTools -- AimeatToolDefinition[]
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_decision_list takes `before_id` (security review portion 61a, F-3ab503a057).
  *   2026-12-23 — Who sees which decisions, which review stands, and the size of a run and how long it
  *     keeps its content (security review portion 42).
@@ -55,7 +56,7 @@ export const decideTools = [
     {
         name: 'aimeat_decide',
         description: `Ask the DECISION model typed questions about a piece of text or data and get typed answers with probabilities back. ${PROVIDER_HELP} It writes no text: use it to classify, route, screen, score, gate an action or pick among candidates you found in code, never to generate or summarise. The node removes personal data before anything leaves (e-mails, phones, Finnish personal identity codes, IBANs, street addresses, and names of the owner's contacts or under name fields), puts real option names back into the answers, meters the call on the owner's AI budget and records the decision so the owner can later ask what was decided about a record and on what basis. Pass \`subject\` (what the decision is about), \`gates\` (what it decides) and \`thresholds\` (the numbers you will compare against) so that record can be audited. ${RULE_HELP} ${QUESTIONS_HELP}`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // The decision provider (TARGET-080). Asking sends scrubbed data to an outside model: open world.
         annotations: { title: 'Ask the Decision Model', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -79,7 +80,7 @@ export const decideTools = [
     {
         name: 'aimeat_decision_list',
         description: 'Read what the decision model decided for this owner, newest first: the model version that answered, the questions as sent, every answer with its probabilities, the thresholds in force, what it gated, whether a person reviewed it, and what personal data was removed first. Give `decision_id` for one decision, or filter by `subject` to answer "what did an AI decide about this record". Without the permission to read as the owner you see the decisions you asked for yourself; when others were left out, the answer has `omitted` (how many) and `note` (the permission that shows them).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'List AI Decisions', readOnlyHint: true },
         scope: 'ai:use',
@@ -100,7 +101,7 @@ export const decideTools = [
     {
         name: 'aimeat_decision_review',
         description: 'Record that a person looked at a decision and confirmed it or overrode it. This is the one change a decision record accepts, and it is what makes the record say whether a human was in the loop. Record it when the person actually decided, not on their behalf. A decision you asked for yourself is refused with OWN_DECISION: the owner reviews it, in person or through another of their agents. The review names you as the one who recorded it. A verdict the owner recorded in person stays the one in force, and yours is then kept beside it in `history`.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Review an AI Decision', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'ai:use',
@@ -115,7 +116,7 @@ export const decideTools = [
     {
         name: 'aimeat_decide_run',
         description: `Ask the same questions of MANY records in the background: the node keeps at most a few requests open, waits out rate limits, records every decision, and keeps progress so a stopped run resumes where it stopped. action="start" with the questions and exactly one of \`items\` ([{subject, state}]), \`keys\` (owner memory keys, each value one state) or \`prefix\` (every owner record under it); \`fields\` narrows each state to the named fields. It answers at once with a run id; read it with action="get". action="list", "resume" and "stop" do what they say. At most 1000 items per run. A run keeps every state of \`items\` in its record, so a very large one is refused with RUN_TOO_LARGE: split it, or save the items as memory records and use \`keys\` or \`prefix\`, which keep only the names. A day after a run ended its decided items keep their results and decision ids, and their states are removed. ${QUESTIONS_HELP}`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Run a Decision over Many Records', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'ai:use',
@@ -139,7 +140,7 @@ export const decideTools = [
     {
         name: 'aimeat_decide_settings',
         description: 'Read the owner\'s decision-model settings: whether the operator has it on, the pinned model version, whether the owner has their own TypeSafe key or the node\'s key pays, and which classes of personal data the owner lets leave unscrubbed. It never shows a key. For an agent it also says whether the owner gave THIS agent a key of its own, the NAME of the environment variable that holds that key where the agent runs its own calls (never the key), its daily cap, and whether its gate is on. When the model cannot be used the answer says what to set and where, and `setup_order` gives the one order everything is set up in. `providers` lists every decision provider the owner may use, each with where it runs (`kind`: hosted or local), what it can handle (`limits`), its price, whether the data leaves the machine and a sentence saying where it goes; `default` is the owner\'s choice and `this_agent` the one you get. `auth.key_held` on a provider of the owner\'s own means its address changed and its saved key is not sent there: tell the owner, who allows it on the AI models page or saves a key again. Nothing here can change them: the owner changes the key and the data policy on the AI models page, because they decide what the scrubber lets through.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Read Decision Settings', readOnlyHint: true },
         scope: 'ai:use',
@@ -149,7 +150,7 @@ export const decideTools = [
     {
         name: 'aimeat_decide_rules',
         description: 'List the owner\'s DECISION RULES that you may run: for each, its id, its title, what it decides, the state fields it takes (`sends`) and whether it is a gate. A decision rule is a named set of questions, thresholds and bands the owner wrote once; run one with aimeat_decide { rule, state }. You are shown only the rules the owner made for your kind of caller (an agent, or an app). Give `rule_id` to read one rule in full, with its questions. Also lists the proposals of yours that still wait for the owner.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'List Decision Rules', readOnlyHint: true },
         scope: 'ai:use',
@@ -161,7 +162,7 @@ export const decideTools = [
     {
         name: 'aimeat_decide_rule_propose',
         description: `Propose a new decision rule to the owner. THIS CREATES NOTHING: the proposal goes to the owner's open-items list and the rule exists only after the owner approves it, because a rule decides whether an agent acts. It is checked exactly as a rule is, so fix what the refusal names and propose again. \`rule\` is { id (lower-case, digits, "-"), title, decides (what it gates, in plain words), sends (the state fields a caller may send; [] for any), questions, thresholds ({ questionId: floor } in that question's own units: a probability 0-1 for noul, a confidence 0-1 for choice, a level counted from 0 for score; word every thresholded question so that a HIGH value means "go ahead"), bands ({ act, ask } with 0 <= ask <= act <= 1: the weakest certainty among the thresholded answers at or over act means act, at or over ask means ask a person, under it stop), use ("agent" | "app" | "both"), gate (true when the rule guards an action that cannot be undone), sample (a state to try it on), provider (optional: the decision provider it always runs on; it must handle the questions) }. Do not invent threshold or band numbers as if they were measured: say in \`reason\` that they are a starting point the owner tunes from the recorded decisions. ${QUESTIONS_HELP}`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Proposing twice is one proposal (the node answers already_waiting), and nothing leaves the node.
         annotations: { title: 'Propose a Decision Rule', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

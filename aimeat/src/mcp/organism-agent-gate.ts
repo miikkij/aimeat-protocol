@@ -18,18 +18,19 @@
  * @structure ORGANISM_ARGUMENTS · withOrganismAgentGate(register, principal, storage) → a registrar
  * @usage patchable.tool = withOrganismAgentGate(originalTool, () => agentGaii, storage);
  * @version-history
+ *   2026-12-25 — ORGANISM_ARGUMENTS lives in tool-catalog/organism-arguments.ts, which the connector reads too.
  *   2026-12-15 — Reads every argument name in ORGANISM_ARGUMENTS, `organism` beside `organism_id`
  *     (security review M15, F-eb86ccc3b2).
  *   v1.0.0 — 2026-09-28 — Initial.
  */
 import type { Storage } from '../storage/interface.js';
 import { barredAgentFor, agentBarredMessage } from '../services/organism/agent-access.js';
+import { ORGANISM_ARGUMENTS } from '../tool-catalog/organism-arguments.js';
 import { toolError } from './tool-error.js';
 
 type AnyFn = (...args: unknown[]) => unknown;
 
-/** Every top-level input name a catalog tool uses for an organism id. */
-export const ORGANISM_ARGUMENTS: readonly string[] = ['organism_id', 'organism'];
+export { ORGANISM_ARGUMENTS };
 
 /** The organism ids a call's input names, once each. */
 function organismsNamed(input: unknown): string[] {

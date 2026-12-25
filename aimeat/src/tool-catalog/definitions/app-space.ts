@@ -10,6 +10,7 @@
  * @structure appSpaceTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.3.1 — 2026-12-22 — The adopt, promote and rows texts say what an agent needs, how a copy is known
  *     and what stops a row; a full space refuses a write that adds (security review portion 30; Jouni, 2026-12-22).
  *   v1.3.0 — 2026-12-09 — aimeat_app_space_adopt: an app's content moved into its space (app space phase 5).
@@ -36,7 +37,7 @@ export const appSpaceTools = [
     {
         name: 'aimeat_app_space_list',
         description: `${WHAT} Lists one page of the space's keys (\`kind\` "keys", under \`prefix\`) or files (\`kind\` "files", under \`folder\`), with each one's size and audience and never a value. Pages: \`limit\` (default 100, at most 500) and \`cursor\` from \`next_cursor\`. Same as GET /v1/apps/{appId}/space/keys and /files.`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List App Space', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'memory:read',
@@ -54,7 +55,7 @@ export const appSpaceTools = [
     {
         name: 'aimeat_app_space_read',
         description: `${WHAT} Reads one key's value (\`key\`), or one file (\`path\`): its size, type and address, and its text when it is a text file of at most 100 kB. Same as GET /v1/apps/{appId}/space/keys/{key} and /files/{path}.`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Read App Space', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'memory:read',
@@ -69,7 +70,7 @@ export const appSpaceTools = [
     {
         name: 'aimeat_app_space_write',
         description: `${WHAT} Writes one key: \`value\` is any JSON, at most the node's value limit; large content belongs in a file (aimeat_app_space_upload). \`expected_version\` writes only when the key is at that version (0: only when it does not exist), so two writers never lose each other's change. A value holding an API key, a token or a private key is refused with SECRET_IN_VALUE. Refused also: DRAFT_ONLY (a drafter writes side "draft"), QUOTA_EXCEEDED (the answer says which limit), VERSION_CONFLICT. Same as PUT /v1/apps/{appId}/space/keys/{key}.`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Write App Space Key', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'app:write',
@@ -85,7 +86,7 @@ export const appSpaceTools = [
     {
         name: 'aimeat_app_space_upload',
         description: `${WHAT} Stores one file. With \`content\` (UTF-8 text such as JSON, CSV or SVG, at most 1 kB) the file is stored at once. Without it, the answer is an \`upload_url\` valid for an hour: PUT the file's bytes there with its Content-Type (for example \`curl -T ship.png -H "Content-Type: image/png" "<upload_url>"\`). A file up to the node's file size limit; a text file holding a key is refused. Same as PUT /v1/apps/{appId}/space/files/{path} and POST /v1/apps/{appId}/space/upload-url.`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Upload App Space File', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'app:write',
@@ -101,7 +102,7 @@ export const appSpaceTools = [
     {
         name: 'aimeat_app_space_delete',
         description: `${WHAT} Deletes one key (\`key\`) or one file (\`path\`) from one side. Same as DELETE /v1/apps/{appId}/space/keys/{key} and /files/{path}.`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete From App Space', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'app:write',
@@ -116,7 +117,7 @@ export const appSpaceTools = [
     {
         name: 'aimeat_app_space_promote',
         description: `${WHAT} Copies the draft side to the live side: the keys under \`prefix\`, the files under \`folder\`, or everything (\`only\` "keys" or "files" narrows it). It overwrites and adds and never deletes. The owner, the owner's agents and a collaborator at the publisher or full level promote; a drafter is refused DRAFT_ONLY. The answer counts \`keys\` and \`files\` copied, and \`unchanged\`, what live already held with the same content; \`more\` true (past 500 copied) means call again with the same scope, and it goes on with the rest; \`stopped\` names the item a refusal stopped at. Written in the app's audit log. Same as POST /v1/apps/{appId}/space/promote.`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Promote App Space Draft', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'app:write',
@@ -131,7 +132,7 @@ export const appSpaceTools = [
     {
         name: 'aimeat_app_space_adopt',
         description: `${WHAT} Moves an app's content into its space from where an app built before the space keeps it: the files its published page loads from someone's public storage (\`/v1/pub/...\` addresses) and its aimeat-assets manifest (\`<app>.assets\` in the owner's memory). Only the owner's own storage and the storage of the owner's own agents are taken; another person's files are listed in \`not_taken\`, and so are the owner's files you may not read: a file that is not public needs storage:read and the owner's leave (its visibility "owner", a consent, or memory:read-as-owner), and the owner can run the move in person. Three actions. "plan" reads and writes nothing: each source with its files, bytes, target folder, audience and the page addresses that would change; show it to the person before the copy. "copy" (needs memory:write too) copies the files into the LIVE side (skipping a file already copied with the same content), declares each folder in the data map's space.parts (public when every file was public, else builders), copies the manifest to the space key "assets" with its addresses rewritten, and writes a DRAFT of the page with only the old addresses replaced; it never publishes, and when the app already has a draft it leaves it and answers the replacements. \`more\` true means call copy again. "release" (needs storage:write) deletes the originals a copy recorded, only those whose copy is in the live space with the same content, and is refused STILL_NAMED while the published page still names them. Only the owner and the owner's agents run it. Written in the app's audit log. Same as GET /v1/apps/{appId}/space/adopt, POST /v1/apps/{appId}/space/adopt and POST /v1/apps/{appId}/space/adopt/release.`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Move App Content Into Its Space', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'app:write',
@@ -145,7 +146,7 @@ export const appSpaceTools = [
     {
         name: 'aimeat_app_space_usage',
         description: `${WHAT} What the space holds (keys, files and bytes of both sides, as the quota counts them), what every app space of the owner holds together, and the operator's limits: bytes per app, keys per app, bytes per owner, the file size and the value size; for an app that belongs to an organism the shared ceiling is the organism's (\`shared_by\`). Past a limit a write that adds is refused (QUOTA_EXCEEDED), whoever writes; one that adds nothing and a delete always pass. With \`by_part\`: the space part by part on one side (\`side\`), the keys grouped by first segment, the files by first folder and the row spaces, each with who reads it, its count, bytes and last change, and the space's last read and write and its unused mark (nobody read it in 12 months). Same as GET /v1/apps/{appId}/space/usage and GET /v1/apps/{appId}/space/overview.`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'App Space Usage', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'memory:read',
@@ -159,7 +160,7 @@ export const appSpaceTools = [
     {
         name: 'aimeat_app_space_rows_append',
         description: `${ROWS} Appends rows in the caller's own name (the person's, also when their agent or the app writes): \`rows\`, at most 100, each { body, row_id?, occurred_at? }. A space with onePerUser keeps one row per person and an append replaces it; with keep "higher" or "lower" the better rank stays and \`kept\` counts the rows that did not beat it. Refused: ROW_SPACE_NOT_FOUND (the map declares no such space), FORBIDDEN (the space takes rows from members or builders only), SCHEMA_VALIDATION_FAILED (a body does not meet the space's schema; nothing is written), ROW_NOT_YOURS (the row id is another person's), ROW_EXISTS (the space does not edit rows), RATE_LIMITED (rows written per person per minute, replaced and removed ones too), SPACE_FULL, ROW_TOO_LARGE, SECRET_IN_VALUE, QUOTA_EXCEEDED (the app's space is full: the row is not stored, whoever appends it, until the owner removes content or the operator gives more room). Same as POST /v1/apps/{appId}/space/rows/{space}.`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Append App Space Rows', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'memory:write',
@@ -181,7 +182,7 @@ export const appSpaceTools = [
     {
         name: 'aimeat_app_space_rows_read',
         description: `${ROWS} Reads one page of a row space, newest first, or best first with order "rank-desc" when the space ranks (a leaderboard). Each row has row_id, body, the times, \`mine\` (whether the caller wrote it) and \`rank\` when the space ranks; the author's identity only for the app's builders and the operator. \`where\` filters by the fields the space indexes; \`mine\` true reads only the caller's own rows. Pages: \`limit\` (default 100, at most 500) and \`cursor\`. Same as GET /v1/apps/{appId}/space/rows/{space}.`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Read App Space Rows', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'memory:read',
@@ -203,7 +204,7 @@ export const appSpaceTools = [
     {
         name: 'aimeat_app_space_rows_delete',
         description: `${ROWS} Removes one row. The person who wrote it removes it when the space allows (own "edit" or "delete", the default); the app's builders remove any row, which is how an app moderates; the operator too, written in the app's audit log. Same as DELETE /v1/apps/{appId}/space/rows/{space}/{rowId}.`,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete App Space Row', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'memory:write',

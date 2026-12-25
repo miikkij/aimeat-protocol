@@ -9,6 +9,8 @@
  *     0. declared answer size (mcp/declared-answer-size.ts) adds the size of a text answer the
  *        client may pass to the model to the tool's `_meta`; it changes the entry in tools/list and
  *        leaves the handler as it is. Not on the chat surface (`declareAnswerSize: false`).
+ *     0a. others' text notice (mcp/others-text-notice.ts) marks a finished answer that holds text
+ *        another account wrote, as its last block. Nearest the SDK, so it reads the whole answer.
  *     0b. AI permission notice (mcp/ai-permission-notice.ts) adds to the finished answer what was left
  *        out of it because of the permission written down for the material.
  *     1. next step (mcp/error-next-step.ts) appends what to do next to every failing result.
@@ -34,6 +36,7 @@
  * @usage const measuredTool = toolRegistrar(originalTool, { scopes: () => scopes, principal: () => agentGaii, storage, config });
  * @version-history
  *   2026-12-25 — The deferred-scope notice is gone: every word a tool names is enforced.
+ *   2026-12-25 — The others' text notice (mcp/others-text-notice.ts), nearest the SDK.
  *   2026-12-24 — The AI permission notice (mcp/ai-permission-notice.ts), nearest the SDK.
  *   2026-12-14 — The area rate limit (mcp/area-rate-limit.ts), inside the next step (coherence C-7).
  *   2026-12-13 — The member node forward (mcp/member-node-forward.ts), between the organism agent gate and
@@ -53,7 +56,10 @@ import { withMemberNodeForward } from './member-node-forward.js';
 import { withDeclaredAnswerSize } from './declared-answer-size.js';
 import { withAreaRateLimit } from './area-rate-limit.js';
 import { withPermissionNotice } from './ai-permission-notice.js';
+import { withOthersTextNotice } from './others-text-notice.js';
+import { aloneInOrganism } from '../services/organism/alone.js';
 import { declaredResultChars } from '../models/answer-budget.js';
+import { ownerGhiiOf } from '../utils/gaii.js';
 
 type AnyFn = (...args: unknown[]) => unknown;
 
@@ -76,7 +82,11 @@ export function toolRegistrar(register: AnyFn, deps: ToolRegistrarDeps): AnyFn {
   const declared = deps.declareAnswerSize === false
     ? register
     : withDeclaredAnswerSize(register, () => declaredResultChars(deps.config));
-  const noticed = withPermissionNotice(declared);
+  const marked = withOthersTextNotice(declared, {
+    owner: () => ownerGhiiOf(deps.principal()),
+    alone: (organismId, owner) => aloneInOrganism(deps.storage, owner, organismId),
+  });
+  const noticed = withPermissionNotice(marked);
   const stepped = withErrorNextStep(noticed);
   const limited = withAreaRateLimit(stepped, { principal: deps.principal, roles: deps.roles });
   const faulted = withToolFault(limited, { storage: deps.storage, config: deps.config, principal: deps.principal });

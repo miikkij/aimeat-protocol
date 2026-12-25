@@ -15,6 +15,7 @@
  * @structure companyTools: AimeatToolDefinition[]
  * @usage import { companyTools } from './definitions/companies.js';
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — booking_decision says what booker_mail in the answer means and what to do (item 37.5).
  *   2026-12-24 — aimeat_company_update takes the actions signatories_show and signatories_hide, and
  *     aimeat_company_list says who sees the confirmed signatories (`signatories.visibility`).
@@ -82,7 +83,7 @@ export const companyTools = [
     {
         name: 'aimeat_company_list',
         description: "The owner's registered companies, each with its id, slug, public address ({slug}.co.<apex>; null on a server that serves no company addresses), front-page setting, and legal-identity fields, and `verification`: whether the business id and the VAT number are checked from the public registers (with the register and the day), who may sign for the company (the confirmed signatories, a proposal that waits for the owner, and `signatories.visibility`: whether an organisation on this server that must by law identify the companies it deals with, and that knows the business id, sees the confirmed signatories now, and what that waits for), and the statements issued. Start here: every other company tool takes the id from this list. An empty list means the owner has not registered a company yet — aimeat_company_create is the first step. With `public_for` it answers one company's public side instead: the public facts as stored, the booking settings, whether this server has public facts and booking switched on, the address anyone reads the facts at, and the company's bookings from yesterday on, each with the booker's name and email (at most per_page, 100 by default). The booker's email is for the owner only: use it to answer that person, and do not copy it elsewhere. With `ai_act` set to a company id it answers that company's AI Act status instead of the list (use it when the owner asks \"what is our AI Act status and what is missing\"): one row per obligation of Regulation (EU) 2024/1689, each with `ref.article` (Art. 4 AI literacy, Art. 50 transparency, the apps' own statements, Art. 26(2) human oversight), `ref.text` (what the article asks and since when), `status` (evidence, check, missing or not_applicable), `text` (the evidence this node holds), `gap` (what is missing) and `fix` (where it is fixed). The people are the owner and the active members of the shared place the company is linked to; the people without a recorded AI onboarding are named only when the owner also leads that place. Say what the node holds and what is missing. Never say the company complies or is compliant, and tell the owner the table is a list of evidence and no legal advice (`note`). To remind the people without a recorded onboarding: aimeat_company_update with ai_onboarding_reminder.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'List Companies', readOnlyHint: true },
         // Contacts (address book) — the owner's messaging graph, so the messaging scopes gate it:
@@ -103,7 +104,7 @@ export const companyTools = [
     {
         name: 'aimeat_company_create',
         description: "Register a company, which immediately reserves its public address {slug}.co.<apex> — the same way publishing an app reserves an apps subdomain. The address shows NOTHING until a page is published there: it answers a not-found page, like an address nobody holds. So tell the person that, and that the next step is the page: aimeat_company_portfolio_publish publishes one whole HTML page and points the address at it, or aimeat_company_front_page kind \"app\" points it at one of their own published apps. The answer says the same in address_shows and next_step. A server that serves no company addresses reserves none: there the answer's company.address is null and address_shows says the company has no public address, so tell the person that and give them no address. Do not register a company only to get an address the person will not use: invoices and the company's public facts need the record, a page needs one of the two steps above. The slug is derived from the name unless given; a taken name answers SLUG_TAKEN and a reserved infrastructure label answers SLUG_RESERVED, so pick another and retry rather than treating it as a failure. Supplying the legal-identity fields here saves a follow-up aimeat_company_update, and they are what every later invoice prefills its seller party from." + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Register Company', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'company:write',
@@ -119,7 +120,7 @@ export const companyTools = [
     {
         name: 'aimeat_company_update',
         description: "Fill in or correct a company's details. Every field is optional and only the ones passed are written, so this is safe to call repeatedly as a conversation gathers information — ask the owner for what is missing, then write just that. Passing an empty string clears a field. These values become the seller party on every invoice and the supplier block in the Finvoice e-invoice, so they must be the real registered details rather than plausible-looking ones: leave a field out when the owner has not stated it. The same tool writes the company's PUBLIC side. `public_facts` is what the company tells anyone who asks, also an AI with no account: opening hours, services, prices, contact details and frequent questions. It replaces the stored facts whole, so read them first with aimeat_company_list { public_for } and send every part again. Anyone reads them at the company's public address once the operator has switched public facts on; on a server that asks the owner before something becomes public, the answer contains publish_request. `booking` holds the booking settings, and only the fields sent change: a person with no account books a time of a service marked bookable, confirms through a link sent to their email, and the booking becomes a row in the workspace named in booking.workspace. Without a workspace the answer BOOKING_NEEDS_WORKSPACE carries the manifest to create one with aimeat_workspace_create. `booking_decision` accepts or declines a booking that waits for the owner, or cancels one, and the booker is told by email. `action` checks the company against the public registers, reads a proposal of its signatories from a trade register extract, shows or hides the confirmed signatories, or gets a signed statement of the checked details. You never confirm a signatory: the owner does that signed in themselves, at the confirm_url the proposal answers with." + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Update Company Details', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'company:write',
@@ -144,7 +145,7 @@ export const companyTools = [
     {
         name: 'aimeat_company_front_page',
         description: "Choose what the company's address serves, and who may open it: 'app' serves one of the OWNER'S OWN published apps (target \"owner/name\", e.g. \"alice/shop\"; someone else's answers FRONT_PAGE_NOT_YOURS), 'portfolio' serves the page published with aimeat_company_portfolio_publish, 'redirect' sends visitors to an absolute http(s) URL, and 'none' keeps the address reserved while serving nothing. Choosing 'portfolio' before a page exists answers NO_PORTFOLIO — publish first. `access` says who may open the front page: 'anyone' (the default), 'signed-in' (people signed in to this node; others are asked to sign in first) or 'organism:<organism id>' (only that organism's members; the owner must be a member). Ask the person which one they want. Send `access` without `kind` to change only who may open it. When the node asks the owner before making something public, pointing an address that serves nothing at a page open to anyone, or opening a served front page to anyone, leaves that one change waiting and answers with publish_request.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set Company Front Page', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'company:write',
@@ -159,7 +160,7 @@ export const companyTools = [
     {
         name: 'aimeat_company_portfolio_publish',
         description: "Publish a standalone HTML page as the company's public front page and point the address at it in one act. Send the WHOLE document (doctype through </html>) — it is served as-is on an isolated, session-less origin, so everything it needs must be inside it or loaded from this node. Style it with the node's theme variables rather than hardcoded colours so it follows light and dark mode, and keep it under the node's portfolio size limit (512KB by default). Re-publishing replaces the previous page. When the node asks the owner before making something public and the address serves nothing yet, the page is stored, the address stays as it is, and the answer contains publish_request.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Publish Company Page', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'company:write',
@@ -172,7 +173,7 @@ export const companyTools = [
     {
         name: 'aimeat_portfolio_publish',
         description: "Publish this person's own welcome page — the page at their address, which is also their portfolio. Use it when they ask you to make their page, improve it, or change what it says: you write the HTML and publish it, they never copy or paste anything. Send the WHOLE document (doctype through </html>); it is served as-is on an isolated, session-less origin, so everything it needs must be inside it or loaded from this node. Style it with the node's theme variables rather than hardcoded colours so it follows light and dark mode. Re-publishing replaces the previous page, so read what is there first if they asked for a change rather than a rewrite. This is the person's page; the company equivalent is aimeat_company_portfolio_publish. `access` says who may open the page: 'anyone' (the default), 'signed-in' (people signed in to this node; others are asked to sign in first) or 'organism:<organism id>' (only that organism's members; the person must be a member). Ask the person which one they want; send `access` without `html` to change only that. When the node asks the owner before making something public, enable: true on a page never switched on, or access 'anyone' on a page that is on, leaves that one change waiting and answers with publish_request. The answer: `stored` (the page was saved), `served` (the address shows a page now), `published` (both: the page you sent is what the address shows), and `note`, which says why a stored page is not served yet and what switches it on.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Publish Your Welcome Page', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Stores a file, or takes one back — the same permission over the same namespace.

@@ -9,6 +9,7 @@
  *   import { registerAgentTaskTools } from './agent-tasks.js';
  *   registerAgentTaskTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged);
  * @version-history
+ *   2026-12-25 — aimeat_task_list and aimeat_task_get state who ordered each task (others-text-writers.ts).
  *   2026-12-25 — aimeat_task_start takes action (start, release, pause, request_changes) and message, and
  *     aimeat_agent_task_start_set takes task_start_floor (security review, items E1.4 and E1.5).
  *   2026-12-24 — aimeat_agent_start takes reach, and aimeat_agent_stop drill_minutes (security review, item
@@ -132,6 +133,7 @@ import { startReach, stopReach } from '../services/agent/stop-all.js';
 import type { StopReach } from '../services/agent/stop-report.js';
 import { stoppedView } from '../services/agent/stop-rules.js';
 import { toolError } from './tool-error.js';
+import { taskWriter, withWriters } from './others-text-writers.js';
 import { annotationsFor } from './annotations.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { parseGAII, buildGAII, localAccountName } from '../utils/gaii.js';
@@ -305,7 +307,7 @@ export function registerAgentTaskTools(
                 ? await ownTaskPageWhileStopped(storage, agentGaii, { status, page: pageNum, perPage })
                 : await storage.listAgentTasks(agentGaii, { status, page: pageNum, perPage }));
 
-            return {
+            return withWriters({
                 content: [{
                     type: 'text' as const,
                     text: JSON.stringify({
@@ -333,7 +335,7 @@ export function registerAgentTaskTools(
                         ...(stopped ? { agent_stopped: true } : {}),
                     }),
                 }],
-            };
+            }, result.tasks.map(taskWriter));
         },
     );
 
@@ -363,7 +365,7 @@ export function registerAgentTaskTools(
                 gaii: agentGaii, sub: agentGaii, owner: localAccountName(agentGaii), reader: readerForAgent({ storage, config }, agentGaii),
             });
 
-            return {
+            return withWriters({
                 content: [{
                     type: 'text' as const,
                     text: JSON.stringify({
@@ -401,7 +403,7 @@ export function registerAgentTaskTools(
                         completed_at: task.completedAt,
                     }),
                 }],
-            };
+            }, [taskWriter(task)]);
         },
     );
 

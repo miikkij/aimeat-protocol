@@ -9,6 +9,7 @@
  * @structure workspaceMemberChangeTools — three definitions
  * @usage import { workspaceMemberChangeTools } from './workspace-member-changes.js';  // spread in place
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-13 — aimeat_workspace_suggestions takes `revision` on action 'decide': the approval
  *     applies only the revision the decider read (F-2d7eca441f).
  *   2026-10-05 — The group is declared `as const satisfies`, its exact field schemas are here, and each
@@ -24,7 +25,7 @@ export const workspaceMemberChangeTools = [
     {
         name: 'aimeat_workspace_space_add',
         description: "Add a space to a workspace as any member who may change it: its creator, an organism admin, or a member holding the contributor role. A space is { name, namespace, mode }, with mode 'document' for pages or 'records' for a list (send its JSON Schema in `schemas`), or a ROW space { name, namespace, backing:'rows', indexOn:[…] }; defaults are filled. A space whose name or namespace already exists is skipped. What happens to it depends on who you are and on the workspace's rule (its `rules.member_changes`, readable in aimeat_workspace_read): the creator's and an admin's change is written at once; a member's is written at once when the rule is 'direct', and filed as a suggestion that the creator or an admin approves when it is 'suggest' (the default). The answer says which: status 'applied' (with `added`), 'pending_approval' (with the `suggestion`), or 'unchanged'. The space is always added to the workspace's own structure with your name on it, never in a copy of yours. For renaming or removing spaces, the creator uses aimeat_workspace_update.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Add Workspace Space', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // A member's change to a workspace and the decision on a member's suggestion: the word their
@@ -41,7 +42,7 @@ export const workspaceMemberChangeTools = [
     {
         name: 'aimeat_workspace_sections_set',
         description: "Set the section index of one document space: the tree of sections its pages are filed under, [{ id, name, parentId, documents:[docId], color? }], the same list the workspace page saves. Read the current one first (aimeat_workspace_read returns every document space's index as `sections`), change it and send the WHOLE list back. Filing a document into a section moves it out of the one that held it. Who may, and whether it is written at once, is the same as for aimeat_workspace_space_add: status 'applied', or 'pending_approval' with the `suggestion` when the workspace asks its members to suggest. A member's further changes to the same space join the suggestion already waiting. Taking a document that no longer exists out of the index is always written at once.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set Workspace Sections', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'organism:write',
@@ -56,7 +57,7 @@ export const workspaceMemberChangeTools = [
     {
         name: 'aimeat_workspace_suggestions',
         description: "The changes members suggested to a workspace (a space to add, changes to a document space's sections) that wait for a decision, via `action`. 'list' = the suggestions you may see (those in workspaces you can read, and your own), each with `can_decide` for you; `status` picks pending (default), approved, declined, expired or all. 'decide' = approve or decline one: approving applies exactly the suggested change to the workspace as it is now, with the member's name on it and yours as the approver; declining leaves the workspace as it is. Either way the member is told, with your `note` if you give one. Decided by the workspace's creator or an organism admin, never by the member who made it; an agent decides for its owner when the owner is one of them. A suggestion that waits 30 days expires and changes nothing.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'shared',
         visibility: agentEverywhere,
         annotations: { title: 'Workspace Suggestions', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'organism:write',

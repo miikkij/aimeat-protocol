@@ -7,6 +7,7 @@
  *   and the shell dispatch (src/tool-dispatch/tool-call-defs-ai-models.ts) all read their name,
  *   description and input from here.
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-23 — aimeat_ai_models says that a DeepSeek row has no ref (security review portion 38, C5).
  *   2026-12-22 — aimeat_ai_provider_key_allow: the keys saved for a provider's older address are allowed at
  *     the one it has now (security review portion 31).
@@ -58,7 +59,7 @@ const CHANGED_MEANWHILE = 'If the owner changed the setting after the proposal, 
 export const aiModelTools = [
   {
     name: 'aimeat_ai_policy_set',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'Set the AI Model Policy (Propose-then-Confirm)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Which models every AI call of the owner may use: a rule the owner set over their own apps and agents.
@@ -82,7 +83,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_gen_rules',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'Read the Generation Rules', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Read by every agent that makes or brings in a picture or a video: the same word as GET /v1/ai/gen-rules.
@@ -99,7 +100,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_gen_rules_set',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'Set the Generation Rules (Propose-then-Confirm)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // The owner's rule over their own apps and agents, as the model policy is.
@@ -118,7 +119,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_providers',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'List AI Providers', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Reading the providers shows no key; a test spends like a call.
@@ -138,7 +139,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_provider_key_allow',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'Allow Saved AI Keys at a New Address', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Where a saved key is sent is a matter of the account: the word PUT /v1/ai/providers/:id/key asks.
@@ -159,7 +160,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_provider_test',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'Test an AI Provider', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'ai:use',
@@ -178,7 +179,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_routing_set',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'Set the AI Routing (Propose-then-Confirm)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Which provider answers first and whether a fallback may leave this machine: the owner's rule.
@@ -209,7 +210,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_provider_model_set',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'Set an AI Provider\'s Model (Propose-then-Confirm)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // The model a provider's capability uses is the owner's setting, and the owner's money: the same
@@ -236,7 +237,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_capabilities',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'What AI Can Do Here', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // What the caller can do, the catalogue, and two calls that spend like any other.
@@ -255,7 +256,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_models',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'List AI Models', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'ai:use',
@@ -277,7 +278,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_transcribe',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'Transcribe Audio', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'ai:use',
@@ -298,7 +299,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_embed',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'Make Embeddings', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'ai:use',
@@ -319,7 +320,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_roles',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'List AI Roles', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // The roles show no key; changing one or binding an app's role is the owner's rule, as the routing is.
@@ -337,7 +338,7 @@ export const aiModelTools = [
   },
   {
     name: 'aimeat_ai_role_set',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
         annotations: { title: 'Set the AI Roles (Propose-then-Confirm)', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'memory:write-reserved',

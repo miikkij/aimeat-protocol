@@ -14,6 +14,7 @@
  *   const checked = checkWorkDisputeInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.1.0 — 2026-12-24 — open names the days a delivery can be disputed and DISPUTE_WINDOW_CLOSED (Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial: a party's moves had routes and no tool (security review portion 43, F-db2aa86e9b).
  */
@@ -94,7 +95,7 @@ export const workDisputeTools = [
     {
         name: 'aimeat_work_dispute',
         description: DESCRIPTION,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         // Destructive because four actions close the dispute for good.
         annotations: { title: 'Work Dispute', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },

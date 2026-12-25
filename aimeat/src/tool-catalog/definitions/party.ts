@@ -9,6 +9,7 @@
  * @structure partyTools · PARTY_ACTIONS
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.2.1 — 2026-11-20 — `app` is the app's name without `.html`; the file name works too (services/app/app-ref.ts).
  *   v1.2.0 — 2026-11-01 — "share" takes `email` and `locale`, "send_link" sends a share's one-time link
  *     again; aimeat_admin_app_party_registrations, the operator's list and decision of app signup
@@ -33,7 +34,7 @@ export const partyTools = [
             + 'Actions: "share" { name or recipient, package, purpose, days? or expires?, kind?, display_name?, contact?, pinned_version?, allow_url_key?, terms_required?, new_key?, email?, locale? }; "send_link" { name, share?, email?, locale? }; "create" { name, kind?, display_name?, contact? } (answers the key, shown once); "list"; "get" { name } (its keys, shares and their reads); "update" { name, display_name?, contact?, kind? }; "stop" and "resume" { name } (a stopped party reads nothing; the operator may pass `owner` to stop any account\'s party for abuse); "delete" { name } (its keys, tokens and shares end at once); "key_create" { name } (a new key, shown once); "key_delete" { name, key_id }; "reads" { name } (what it read and what was refused). '
             + 'A party reads only the package shared with it: over OData (Excel, Power BI, Tableau: HTTP Basic with user <owner>/<name> and the key as the password), the CSV and row addresses, or a token from POST /v1/parties/token. A person party accepts the terms before the first read unless terms_required is false. End one share with aimeat_consent_revoke (its id is the share id). '
             + 'Needs party:manage, which only the owner gives, on the agent\'s page.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Outside parties and named shares', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         scope: 'party:manage',
@@ -67,7 +68,7 @@ export const partyTools = [
             + 'Action "list" (the default) answers the setting, whether registration is in effect, and each app with its owner, state (requested, open, refused) and how many parties registered. '
             + 'Action "decide" { owner, app, decision: "approve" or "refuse", reason? } opens the app\'s signup or refuses it; refusing an open app closes it. NOT_REQUESTED when the app has not asked. '
             + 'Same as GET /v1/admin/app-party-registrations and POST /v1/admin/app-party-registrations/{owner}/{filename}.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: App Signup Requests', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'operator:admin',

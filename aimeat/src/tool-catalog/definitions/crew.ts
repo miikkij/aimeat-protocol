@@ -8,6 +8,7 @@
  *   re-assembled in order by definitions.ts. The descriptions are the canonical text every surface
  *   shows (descriptionFor()).
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-22 — aimeat_crew_get names `tool_limits`, proposed only to a runtime that declares it, and
  *     its mark on a run (wish-ty-kalun-k-ytt-raja-tool-limits-solmun-puoli).
  *   2026-12-20 — aimeat_crew_get names `consumption` (the last runs' tokens, model calls, median and
@@ -41,7 +42,7 @@ export const crewTools = [
     {
         name: 'aimeat_crew_get',
         description: "Read an agent's crew definition state in one call: the LIVE definition (envelope with revision, publishedAt, publishedBy, doc), the saved draft, the kept revisions, what the agent's runtime last reported loading (crews.runtime.<agent>: loadedAt, revision, ok, errors), whether the agent is connected right now (`online`), whether a crew runtime runs it at all (`crew_runtime`: {present, reason, computer, features}), and what its last runs used (`consumption`: per run the tokens and model calls its runtime reported, their median and largest, the usage ledger's price where it has one (`cost.complete: false` means a floor, null means unknown), and the definition's `run_budget`). `run_budget` {tokens, model_calls} in the doc is the most one run may use; the owner sets it, there is no default, and only a runtime whose `crew_runtime.features` names `run_budget` stops a run at it, so do not propose one for another runtime; suggest a value well above `consumption.largest` and let the person choose. `tool_limits` {<tool id>: calls} in the doc is how many times one run may call that tool, all its agents together; the id is written as in `agents[].tools`, the owner sets the number, there is no default. When it is reached the run goes on without the tool and does not fail; `consumption.runs[].tool_limits` {limit, used, refused} marks such a run. Propose it only when `crew_runtime.features` names `tool_limits`. Start here before proposing a change: edit `published.doc` (or `draft.doc`), then aimeat_crew_validate → aimeat_crew_try → aimeat_crew_publish. `crew_runtime.present: false` means no crew runtime (crewaimeat) runs this agent: it works in a chat client, or on a computer that never said it runs crew definitions, so do not offer the person a crew definition for it; tell them a crew definition needs an agent on a computer that runs crewaimeat. `online: false` with `present: true` means validate, try and publish wait until crewaimeat is started on that computer. Never write crews.registry.<agent> with aimeat_memory_write: it would be written to YOUR namespace, where the tab and the runtime do not look; publish through aimeat_crew_publish.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Read Crew Definition', readOnlyHint: true },
         // aimeat_agent_tags_set and aimeat_agent_runtime_report left this list on 2026-10-02 for
@@ -59,7 +60,7 @@ export const crewTools = [
     {
         name: 'aimeat_crew_validate',
         description: "Ask the agent's OWN runtime whether a crew definition is valid (crewaimeat validate_crew_doc — the node holds no validator of its own, so what comes back is what would run). Returns {valid, errors[]} with the runtime's messages verbatim, field-anchored like `agents[0] (writer): unknown tool 'x'` or `tasks[1] (edit): agent 'nobody' does not match any defined agent`; show them to the person unchanged. Nothing is stored. Refused with CREW_RUNTIME_ABSENT when no crew runtime runs the agent (see `crew_runtime` in aimeat_crew_get), AGENT_OFFLINE when one does but the agent is not connected, and CREW_RUNTIME_MISSING when it is connected but its runtime does not answer this call (it needs aimeat-crewai 0.22+ with on_invoke).",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Validate Crew Definition', readOnlyHint: true, openWorldHint: false },
         scope: 'memory:write',
@@ -69,7 +70,7 @@ export const crewTools = [
     {
         name: 'aimeat_crew_try',
         description: "Run a crew definition ONCE on the agent's own runtime with a prompt, and get the output back. A trial leaves nothing behind: no task, no memory record, no offer; the node keeps the result in memory for 15 minutes and never stores it. Pass doc + prompt to start; the call waits up to wait_seconds (default 50) and returns {status: done, result.output} or {status: running, try_id} — call again with try_id to keep waiting (a real run with a model can take minutes). Validate first: a definition the runtime refuses fails the trial with its error list. Refused with CREW_RUNTIME_ABSENT when no crew runtime runs the agent, and AGENT_OFFLINE when one does but the agent is not connected.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Try Crew Definition Once', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'memory:write',
@@ -85,7 +86,7 @@ export const crewTools = [
     {
         name: 'aimeat_crew_draft',
         description: "Keep unpublished edits to an agent's crew definition (crews.registry.<agent>.draft, in the agent's own namespace) so the Crew tab and a later chat session see them; or discard the saved draft by omitting doc. No validation: a draft may be half-written. Needs memory:write. Publishing consumes the draft.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Save or Discard Crew Draft', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'memory:write',
@@ -95,7 +96,7 @@ export const crewTools = [
     {
         name: 'aimeat_crew_publish',
         description: "Make a crew definition the LIVE one the agent's runtime reloads within seconds. The runtime validates it first; on problems nothing is written and the verdict comes back as CREW_INVALID with the messages verbatim. On success the definition becomes revision N+1 at crews.registry.<agent> in the AGENT'S namespace (a full copy is kept at .version.N+1, the last 10 stay restorable, the draft is consumed, and the runtime is woken with crew.def_updated). Pass `revision` instead of doc to restore a kept revision through the same check. Needs memory:write, and the agent must be connected; refused with CREW_RUNTIME_ABSENT when no crew runtime runs it. This is the ONLY correct way to write crews.registry.<agent> from here.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Publish Crew Definition', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'memory:write',
@@ -109,7 +110,7 @@ export const crewTools = [
     {
         name: 'aimeat_crew_menu',
         description: "What an agent's RUNTIME actually offers, asked rather than guessed: the tool names its interpreter resolves, the model profiles the machine it runs on can reach, the models behind them, and which model is chosen for this agent right now. Read this before writing a definition's `tools` — the fixed list in aimeat_crew_publish's own description is this node's copy and has been two tools behind the runtime. `source` says who answered: 'runtime' (the agent, over the tunnel), 'catalog' (it is offline, this is what it published at its last start), 'none' (nobody has ever said). `choice.scope` is 'agent' when this agent has its own and 'default' when it is the owner's, and null means neither, so the machine's own configuration decides. `features` names what the runtime honours beyond its tools: `record_spaces` means a definition may name workspace spaces in `record_spaces`, and each record published in one becomes a task for the agent; a runtime that does not list it ignores that field. `task_scope` means an agent made from a definition writes a workflow task's result to the key the workflow gave it and shows its model the values the workflow attached, so its first offer may contain the three workflow signal fields. `browser_domains` means a member may have the tool `browser`, and the definition then names the hostnames it may open in a top-level `browser_domains` list; the browser opens exactly those and never sends a form.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: "Read the Runtime's Menu", readOnlyHint: true, openWorldHint: false },
         // The menu is a read of what the runtime offers; the choice is a record in the owner's
@@ -121,7 +122,7 @@ export const crewTools = [
     {
         name: 'aimeat_crew_llm_set',
         description: "Choose which model an agent uses, or clear the choice. Pass `target_agent_name` for one agent, or omit it to set the owner's DEFAULT for every agent they have. `choice` is {kind:'node', role?} to use AI through this node (the crew sends its model calls to the node's /v1/llm with the agent's own token, and the node picks the model and the key: the agent's own key, then the owner's, then the node's from the owner's allowance; `role` names one of the owner's AI roles; the agent needs ai:use), {kind:'profile', profile:'<name>'} naming a profile from aimeat_crew_menu, or {kind:'model', label, provider} pinning one model; pass null to clear and fall back. Precedence, strongest first: a pin made on the machine itself, this agent's own choice, the machine's `crews` map, the crew definition's own `llm_profile`, the owner's default, the machine's default. A `provider` may NAME the environment variable holding the key (api_key_env) and is refused if it contains a key: the credential stays on the machine that runs the agent. api_key_env must be a provider key variable (a name ending in _API_KEY, not starting with AIMEAT_), and every address in the provider must be public https; anything else is refused with UNSAFE_CHOICE. Needs memory:write; the choice is a record in the owner's own namespace (crews.llm.<agent>), so their own tools can read it. The answer contains `warning` when the owner's model policy leaves a pinned model out: the choice is saved anyway, because the crew runs on its own machine, so tell the owner.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: "Choose an Agent's Model", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'memory:write',
@@ -134,7 +135,7 @@ export const crewTools = [
     {
         name: 'aimeat_crew_seed',
         description: "Give an agent its FIRST crew definition when it has no runtime yet to check one. Use this after creating an agent (the basic-agents button, or your own device-authorized registration): the agent has nothing to load, so aimeat_crew_publish would answer AGENT_OFFLINE forever and the agent could never be given anything to be. REFUSED if the agent already has a definition — change that one with aimeat_crew_publish, where the agent's own runtime has the say. Validation still happens on a REAL runtime: the agent itself if it is connected, otherwise the same-owner agent you name in validate_with, otherwise any connected agent of the owner that a crew runtime runs. Whoever it was is recorded on the published definition as validatedBy, so nobody later reads a sibling's verdict as the agent's own. Needs memory:write. Refused with NO_VALIDATOR when nothing of the owner's is connected at all.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Seed a First Crew Definition', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'memory:write',

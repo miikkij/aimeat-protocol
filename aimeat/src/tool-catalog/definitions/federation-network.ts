@@ -10,6 +10,7 @@
  * @structure federationNetworkTools
  * @usage imported by tool-catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-23 — preview_rules, `digest` for publish_rules and `rejoin` for revoke (security review portion 47).
  *   2026-12-16 — A role takes own_nodes, and the action own_nodes sets the hub's own people's rule (federation phase C.1).
  *   v1.3.0 — 2026-12-15 — The anchor actions and their inputs anchor_url, tier, days and serial (federation phase 5.5).
@@ -60,7 +61,7 @@ export const federationNetworkTools = [
             + 'ANCHORS (federation phase 5.5): an anchor is a node that vouches for networks. A node trusts the anchors its operator names (and, with a genesis address, starts with that node), and another node joins that set when two anchors of the set vouch for it. A relation through a network is held to the highest tier a live vouch of a trusted anchor gives that network (its id, hub and hub key); with no vouch it is held to the setting federation.unvouched_network_tier (member by default, which keeps every network\'s own rules). "anchors" lists the anchors this node trusts, when each was last read, the tier each network it belongs to gets and by whose vouch, and the vouches this node signed; "anchor_trust" trusts the anchor at `anchor_url`; "anchor_untrust" stops trusting `node_id`; "anchor_sync" reads the anchors now (it also runs by itself, at most once an hour). As an anchor: "vouch" with `network`, `hub_url` (the hub\'s address, whose card names its key) and `tier` vouches for a network, or with `anchor_url` for another anchor, `days` long (1 to 730, default 365); "vouch_revoke" takes the vouch `serial` back. '
             + 'Refusals carry the route\'s code: NETWORK_NOT_FOUND, NETWORK_EXISTS, ROLE_UNKNOWN, RULES_CHANGED, DIGEST_REQUIRED, NOT_A_MEMBER, MEMBER_WITHDRAWN (the hub withdrew this node until its operator makes a new code for it), ROLES_DO_NOT_CONNECT, INVALID_CODE, HUB_KEY_MISMATCH, NETWORK_AMBIGUOUS, HUB_UNREACHABLE, MEMBER_UNREACHABLE, NODE_UNREACHABLE, ANCHOR_KEY_MISMATCH, SELF_VOUCH, TOO_MANY_ANCHORS, TOO_MANY_VOUCHES, NOT_FOUND, VALIDATION_ERROR, and an operator-role error for non-operators. '
             + 'The same as GET and POST /v1/federation/networks, PUT /v1/federation/networks/{id}/roles and /distribution, GET /v1/federation/networks/{id}/publish/preview, POST /v1/federation/networks/{id}/publish and /invites, DELETE /v1/federation/networks/{id}/members/{nodeId}, and POST /v1/federation/network/join, /connect-to and /sync; the anchors are GET, POST and DELETE /v1/federation/anchors, POST /v1/federation/anchors/sync, and POST and DELETE /v1/federation/anchor/vouches.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'always',
         visibility: agentEverywhere,
         // One tool for nine actions: "status" only reads, "revoke" withdraws a member and parks the
         // link to it, and "join" and "connect" call other nodes, so the hints are the widest of them.

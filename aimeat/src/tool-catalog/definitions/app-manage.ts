@@ -21,6 +21,7 @@
  *   const checked = checkAppManageInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — visitors without a filename names the trends, sources, search state and events it answers.
  *   2026-12-24 — visitors without a filename answers the statistics of all the caller's apps, in pages.
  *   2026-12-23 — marks takes `analytics` (the owner's Clarity and Google Analytics tags on the app, absent = on).
@@ -547,7 +548,7 @@ export const appManageTools = [
     {
         name: 'aimeat_app_manage',
         description: DESCRIPTION,
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         // Destructive because some actions are: ui_set replaces a layout, subdomain_delete and
         // screenshot_clear remove, an empty access_code clears one. Not idempotent: agent_deploy starts

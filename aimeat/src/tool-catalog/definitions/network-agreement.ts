@@ -9,6 +9,7 @@
  * @structure NETWORK_AGREEMENT_ACTIONS · NETWORK_AGREEMENT_SCOPES · networkAgreementTools
  * @usage import { networkAgreementTools } from './definitions/network-agreement.js';
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-23 — `ask_handover`, handover_choice, handover_accept and handover_refuse (security review portion 47).
  *   2026-12-16 — `map`, `settlement` and `agreement` take the REST routes' schemas from
  *     models/network-agreement-schemas.ts; the bounds are the same (portion 17 coherence remark 23).
@@ -43,7 +44,7 @@ export const networkAgreementTools = [
       + 'MERGING TWO NETWORKS: "hand_over" hands this network over to the partner of the active `agreement`: its members join the partner network at their next round with no code, each in the role the partner\'s map gives its role, and say so here; the network\'s members in `list` of aimeat_federation_network show `moved_to`; "retire" then withdraws the memberships that moved and answers how many are left to move. An agreement holds one handover: HANDOVER_CROSSED says that the other network handed itself over to this one first. The people\'s homes move one person at a time with aimeat_account_move. '
       + 'WHEN A HANDOVER NAMES THIS NETWORK, the other network\'s servers join at once, unless the agreement has `ask_handover` true: then the handover waits for this network\'s decider and no server joins before the yes. Set it with "propose" or "approve", or on an active agreement with "handover_choice"; it is this network\'s own setting and the other network is not asked. A waiting handover comes first in "list", with `handover_waits`: how many servers would join (`joining`) and in which roles. "handover_accept" lets them join, each by itself within minutes, and is final: to stop after it, end the agreement and withdraw the ones that joined. "handover_refuse" lets none join, and the other network is told; it can be accepted later. '
       + 'The hub\'s operator decides, or an owner of the network\'s organism, in person or through their AI holding organism:write; anyone else is refused NOT_THE_DECIDER. A member connects across an agreement with aimeat_federation_network action "connect" and `agreement`. The same as GET and POST /v1/federation/networks/{id}/agreements and POST /v1/federation/agreements/{id}/approve, /refuse, /end, /hand-over, /retire, /handover-choice (PUT), /handover-accept and /handover-refuse.',
-    caller: 'agent',
+    caller: 'agent', othersText: 'always',
     visibility: agentEverywhere,
     annotations: { title: 'Network agreements', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     scope: 'organism:read',

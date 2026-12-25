@@ -14,6 +14,7 @@
  * @structure MANDATE_ACTIONS · MANDATE_ACTION_NAMES · checkMandateInput · mandateTools
  * @usage const checked = checkMandateInput(input); if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 4).
  */
 import { z } from 'zod';
@@ -69,7 +70,7 @@ export const mandateTools = [
             + 'To SHOW a mandate, the agent it names passes its id as `mandate` to aimeat_dm_send or aimeat_mcp_call, or asks "present" { mandate, audience } for an address to hand over elsewhere. The counterparty opens that address: a page for a person, the record for a program, with the state in force, withdrawn, expired or narrowed (the agent lost a permission the mandate names). '
             + `Actions: ${actionList}. `
             + 'Refusals come back as CODE: message with the codes the REST routes /v1/mandates answer (MANDATES_OFF, OWNER_IN_PERSON, MANDATE_EXCEEDS_AGENT, VALIDITY_TOO_LONG, VALIDITY_IN_PAST, NOT_YOUR_MANDATE, MANDATE_NOT_IN_FORCE, AGENT_NOT_FOUND, COMPANY_NOT_FOUND, NOT_FOUND, SCOPE_DENIED, INVALID_INPUT).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Agent mandates: a signed proof of what an agent may do', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         scope: READ,

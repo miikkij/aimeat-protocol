@@ -7,6 +7,7 @@
  *   Consumed by definitions.ts and every extracted definitions/*.ts tool-group module.
  * @version-history
  *   2026-12-25 — scopeEnforcedFrom and ToolScopeEnforcedFrom are gone: every word of `scope` applies.
+ *   v1.5.0 — 2026-12-25 — othersText: whether the answer can hold another account's text. Required.
  *   v1.4.0 — 2026-12-25 — scopeAlternatives: a tool whose actions ask different words is offered to the
  *     holder of any of them.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
@@ -21,6 +22,7 @@
  */
 import type { z } from 'zod';
 import type { ToolAnnotations } from '@modelcontextprotocol/server';
+import type { OthersTextClass } from '../others-text.js';
 
 export type ToolCallerType = 'agent' | 'owner' | 'operator' | 'public';
 
@@ -53,6 +55,12 @@ export interface AimeatToolDefinition {
     name: string;
     description: string;
     caller: ToolCallerType;
+    /**
+     * Whether the tool's answer can hold text that another account wrote, which decides the notice the
+     * answer carries (../others-text.ts names the four classes). `named` only when every item names its
+     * account in a field the node writes: a name the other account typed itself proves nothing.
+     */
+    othersText: OthersTextClass;
     visibility: ToolVisibility;
     input: Record<string, ToolInputField>;
     /** F5: tool accepts a `response_format` ('concise' | 'detailed') input parameter. */

@@ -12,6 +12,7 @@
  * @structure LEARNED_RULE_ACTION_SCOPES · learnedRuleTools
  * @usage imported by tool-catalog/definitions.ts into the catalog
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { z } from 'zod';
@@ -39,7 +40,7 @@ export const learnedRuleTools = [
             + 'Show your owner the exact sentence before you propose it, and use "approve", "decline", "confirm" and "remove" only on their word. A rule is about how they want things done: a fact belongs in memory, and a rule for one project in that project\'s context. '
             + 'A rule with `look_again` is old or did not suit: ask your owner whether it still holds, then confirm, change or remove it. '
             + 'Needs rules:write, which memory:write includes; approving, declining, confirming and removing need rules:approve, which no wildcard includes. The skill aimeat-learned-rules has the whole way of working.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Teach Every AI a Rule', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
         scope: 'rules:write',

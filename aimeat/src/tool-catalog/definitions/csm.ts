@@ -15,6 +15,7 @@
  *   const checked = checkCsmInput(input);
  *   if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — The lock actions say that a lock holds the owner's own records, and lock_get and
  *     lock_remove take `account` from the operator (Core 6.6).
  *   2026-12-25 — Actions lock_get, lock_set and lock_remove: the structure lock on a memory key, which
@@ -133,7 +134,7 @@ export const csmTools = [
     {
         name: 'aimeat_csm',
         description: DESCRIPTION,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Destructive because delete is, and update replaces the definition data is checked against.
         // Not idempotent: create refuses a name taken by an earlier call. A client that confirms each

@@ -7,6 +7,7 @@
  *   there, so the catalog order is what it was. The changes up to 2026-12-23 are in that file's history.
  * @usage imported by ./discovery-work-boards.ts
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-23 — Extracted from discovery-work-boards.ts (pure extraction; no behavior change).
  */
 import { z } from 'zod';
@@ -21,7 +22,7 @@ export const dataPackageTools = [
     {
         name: 'aimeat_datapackage_publish',
         description: 'Publish a table as an AIMEAT Data Package: a Frictionless descriptor with a Table Schema, canonical CSV bytes, AIMEAT provenance, and a permanent public address a program reads directly. The version IS the content hash, so re-publishing identical data answers unchanged:true and creates no second version. THE QUALITY GATE RUNS FIRST: a row that fails its schema means NOTHING is written and you get back the row and the column, with the package still at its previous version. `changes` is required — every version says what changed and why. Omitting a resource schema infers it and records schemaSource "inferred", so declare one when the types matter. Rows pass through your context and are capped at 8 MB per call; for a big or repeating table, produce it from an extension action or a workflow step instead, where the rows never touch a model. A RESOURCE IS THE WHOLE TABLE, NOT AN APPEND: publishing only today\'s rows REPLACES yesterday\'s, so to add to an existing package read the current rows with aimeat_datapackage_export first and publish them together with the new ones. WHEN THE ROWS WERE READ OUT OF PICTURES, name the picture in a `source_image` column (`source_image_2`, `_3` for later pages of one thing) holding the storage key you uploaded it under: the node turns it into the picture\'s permanent address so a reader can check any row against what it came from. The picture keeps whatever visibility it has — publishing the table does not publish the photographs. When the node asks the owner before making something public, a public publish (the default) is saved for the audience the package had, a first version private, and the answer contains publish_request, with the address to give the owner.' + DATA_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // idempotent because the version IS the content hash: publishing the same rows twice lands on
         // the same address and creates no second version.
@@ -57,7 +58,7 @@ export const dataPackageTools = [
     {
         name: 'aimeat_datapackage_export',
         description: 'Get one resource of a data package in the shape the target program expects. DEFAULT AND USUALLY RIGHT is format "url": the permanent CSV address (session-free for a public package; for a members, organism or private one it answers only a reader the audience or an EXCHANGE contract on the package admits, with that reader\'s credential, and `open_to_anyone` says which) plus the Table Schema and ready-made DuckDB / pandas / frictionless recipes — pass that address on rather than pulling rows through your context. For a spreadsheet program (Excel, Power BI), give the OData feed instead, /v1/odata/{owner}/{name}, which the answer names as `odata_url`: the CSV keeps every value as it was published, so a spreadsheet that opens it may run a cell that starts with =, +, - or @ as a formula. format "csv" or "json" returns a WINDOW of rows inline, for a small table you have to reason over yourself; the answer says so when it truncated. Search instead of reading everything: from and to are days (for a package that names a time column; the url answer shows `content` and the `period` it covers), filter is a condition on any column, orderby sorts. `ref` is pkg:owner/name for the newest version or pkg:owner/name@sha256:... to pin one that can never change under you. The Table Schema names every column and its type, so you never have to be told the columns.' + DATA_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Export Data Package', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'storage:read',
@@ -78,7 +79,7 @@ export const dataPackageTools = [
     {
         name: 'aimeat_datapackage_withdraw',
         description: 'Withdraw one of your owner\'s data packages, so nobody reads it any more: the descriptor, the rows, the OData feed, the ODPS sheet and the files at its permanent addresses answer 410 Gone, and the package leaves the catalogue. The version files stay stored under the retention policy, and publishing a version again with aimeat_datapackage_publish restores the package. purge: true deletes every stored file of the package as well, which cannot be undone. When a buyer has a paid month or paid reads left, `paid_contracts` in the answer says what each one had not used: the server moves no money, so tell the owner that they return it or publish the package again. Only the owner\'s own packages; needs storage:write.' + DATA_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Destructive (it stops every read) and idempotent: a second withdrawal answers already_withdrawn.
         annotations: { title: 'Withdraw Data Package', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

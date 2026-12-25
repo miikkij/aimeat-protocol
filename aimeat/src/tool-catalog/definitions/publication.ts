@@ -11,6 +11,7 @@
  * @structure PUBLICATION_ACTIONS · FOLLOW_ACTIONS · PUBLICATION_SCOPES · FOLLOW_SCOPES · publicationTools
  * @usage import { publicationTools } from './definitions/publication.js';
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — aimeat_publication_follow names ALREADY_FOLLOWING (Jouni, 2026-12-24).
  *   v1.0.2 — 2026-12-23 — The follower's refusals name NOTIFY_LIMIT, REVOKE_LIMIT and PUBLICATION_ENDED (security review portion 47).
  *   v1.0.1 — 2026-12-17 — Both descriptions name EXTERNAL_ACCOUNT: an outsider's account publishes and follows nothing.
@@ -48,7 +49,7 @@ export const publicationTools = [
       + '"post" a change (`title`, `text`, `version`, `section`, `lang`, `audience`; `kind` update, notice or safety: a safety notice asks every holder of its audience to acknowledge it); "acks" who acknowledged safety notice `seq` and who has not; '
       + '"feedback" what holders sent back (the same items and statuses as app feedback: new, read, working, fixed, declined, duplicate); "feedback_update" one item (`item_id`: `status`, `reply`, `fixed_version`, `duplicate_of`, `known_title` with `known_audience` to list it as a known issue for that audience without the sender\'s name, `clear_known`, `acknowledge` a safety observation). '
       + 'Refusals: EXTERNAL_ACCOUNT (an outsider\'s account makes none), PUBLICATION_NOT_FOUND, PUBLICATION_EXISTS, NARROWING_OFF, FEEDBACK_NOT_FOUND, CHANGE_NOT_FOUND. The same as the routes under /v1/publications.',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
     annotations: { title: 'Publications to partners', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
     scope: 'memory:read',
@@ -93,7 +94,7 @@ export const publicationTools = [
       + '"feedback" sends `text` with `kind` (bug, wish, question, praise, fix for a proposed correction, safety for a safety observation) and where it is (`version`, `section`, `lang`, `region`, `device`), or `same_as` a known issue to confirm it; "status" your own feedback\'s status and the publisher\'s reply; "known" the known issues of your audience; "ack" acknowledges safety notice `seq`; "notify" sets where change notices go (`url`, null to stop); '
       + '"narrow" makes a narrower credential for someone further down (`holder_key`, `holder_node`, `label`, `tags`, `days`, `may_narrow`, `may_send_feedback`) when the publisher allows it: give them the `credential` it answers; "revoke" ends one you narrowed (`narrowed`, its last document). '
       + 'Refusals: EXTERNAL_ACCOUNT (an outsider\'s account follows none), NOT_FOLLOWING, ALREADY_FOLLOWING (you follow a publication with that id from another publisher of the same server; unfollow it first), NOT_THIS_NODE, NOT_COVERED, CREDENTIAL_REVOKED, CREDENTIAL_EXPIRED, NARROWING_OFF, NARROWING_WIDER, SEND_NOT_ALLOWED, FEEDBACK_VIA_ISSUER, FEEDBACK_LIMIT, NOTIFY_LIMIT, REVOKE_LIMIT, PUBLICATION_ENDED (the publisher\'s account was erased; the local copy stays until "unfollow"), PUBLISHER_UNREACHABLE. The same as the routes under /v1/publications/following.',
-    caller: 'agent',
+    caller: 'agent', othersText: 'always',
     visibility: agentEverywhere,
     annotations: { title: 'Follow a publication', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     scope: 'memory:read',

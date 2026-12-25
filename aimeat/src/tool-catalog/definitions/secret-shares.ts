@@ -20,6 +20,7 @@
  *   secretShareTools — aimeat_secret_share_create · _list · _get · _deposit · _pickup · _revoke
  * @usage imported by tool-catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.3 — 2026-12-14 — aimeat_secret_share_pickup describes a code as four words and four digits,
  *     and says a three-word code given before still works.
  *   v1.0.2 — 2026-12-14 — aimeat_secret_share_pickup says what a vault pickup without secrets:manage
@@ -64,7 +65,7 @@ export const secretShareTools = [
             + 'Retention: "once" (the default) ends at the first pickup, "count" at `max_pickups`, "until" at `expires_at`, "keep" when it is revoked. '
             + 'The answer contains `pickup_url`, the page where a person picks the share up, and, ONCE ONLY, `code` (when recipients.code is true) and `deposit_url` (for a request). Tell your owner to pass these on outside the node, for example by phone or in another channel, and keep them out of memory, documents and messages on this node. When your owner wants to share a very sensitive secret, suggest they make the share themselves on the Vault page, so the secret stays out of this chat. '
             + SCOPE_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Make a Secret Share or Request', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'secrets:share',
@@ -98,7 +99,7 @@ export const secretShareTools = [
         name: 'aimeat_secret_share_list',
         description: 'Every secret share and request that concerns your owner, in four lists: `made` (what they made, with its status and pickups), `for_me` (shares ready for them to pick up), `to_fill` (requests that wait for them to fill, with aimeat_secret_share_deposit), and `organisms` (shares in the organisms they administer). Never content, a pickup code or a deposit address. Each item\'s `you` says what you may do with it: manage (read its events, revoke), pickup, deposit. An item in for_me with you.pickup false is one whose maker did not allow agents: its person picks it up signed in, on its pickup page. '
             + SCOPE_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Secret Shares: What Concerns Me', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'secrets:share',
@@ -109,7 +110,7 @@ export const secretShareTools = [
         name: 'aimeat_secret_share_get',
         description: 'One secret share or request by id: its terms (recipients, protection, retention, pickups, status), the result of its key test (`check`), and its events (made, filled, tested, picked up, refused, revoked, ended). The maker and the organism\'s admins see every event; a recipient sees the pickups made in their own name. Never content, a pickup code or a deposit address. NOT_FOUND means the share does not exist or is not your owner\'s to see. '
             + SCOPE_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Read a Secret Share', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'secrets:share',
@@ -120,7 +121,7 @@ export const secretShareTools = [
         name: 'aimeat_secret_share_deposit',
         description: 'Fill a secret request that names your owner as a depositor (aimeat_secret_share_list, `to_fill`). The request\'s maker already set who picks it up, its protection and its retention; you send only the secret, once. A filled request answers NOT_WAITING. An end-to-end request is filled in your owner\'s own browser. When the secret is very sensitive and your owner would rather type it themselves, give them the deposit page, <this node\'s address>/v1/secret-deposit?share=<id>, where they fill it signed in. '
             + SCOPE_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Fill a Secret Request', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'secrets:share',
@@ -135,7 +136,7 @@ export const secretShareTools = [
             + 'An "e2e" share opens only in its person\'s own registered browser; an agent cannot open one. A share given with a pickup code takes `code`; wrong codes are counted, ten in 15 minutes from one address (one IPv6 /64 network, or one owner account over MCP) stop those tries for a while, and the right code always opens the share. '
             + 'When the secret is very sensitive and your owner would rather handle it themselves, give them the pickup page (the share\'s pickup_url, or <this node\'s address>/v1/secret-pickup?share=<id>) and tell them where to paste it, for example the service\'s own settings or the Secrets section of their Access page, and leave the pickup to them. '
             + SCOPE_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         // Not idempotent: each call spends one pickup, and the last one ends the share.
         annotations: { title: 'Pick Up a Secret Share', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -153,7 +154,7 @@ export const secretShareTools = [
         name: 'aimeat_secret_share_revoke',
         description: 'Withdraw a secret share or request that your owner made, or one in an organism they administer. Its content is removed and nobody can pick it up or fill it any more. Copies already picked up stay where they went (a vault, a person\'s own device), so when the secret itself must stop working, tell your owner to change it at the service that issued it. Answers the share with its events. '
             + SCOPE_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Revoke a Secret Share', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'secrets:share',

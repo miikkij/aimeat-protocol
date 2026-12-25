@@ -12,6 +12,7 @@
  *   problem. Flattening a chosen server into the list with its real schemas is a later phase, opted
  *   into per server.
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — aimeat_mcp_attach `node`: an operator's agent adds a server also while the node takes
  *     only the servers on its own list (security review, item 50.5b).
  *   2026-12-05 — aimeat_mcp_attach takes `node` (the node's own list); aimeat_mcp_registry_list takes
@@ -39,7 +40,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_list',
         description: "The other MCP servers this person has attached to their node, by the short name every other tool here takes. This is how you reach tools that are not on this node at all: their issue tracker, their wiki, whatever they connected. A server that has stopped working says so, and says what would repair it. registry_only true means this node takes only the servers its operator offers: a server the person or a group attached is listed and not called, and none can be attached. Read this before telling anyone you cannot do something — the ability may already be attached.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Remote MCP servers. `openWorldHint` is true on all but the list, because everything else here
         // reaches a server this node does not run.
@@ -59,7 +60,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_tools',
         description: "What one attached server can actually do: its tools, each with the arguments it takes. Read this before aimeat_mcp_call, because the names and the argument shapes are the remote server's own and nothing here can guess them. The answer is what the server said at the last look, which is normally right and costs nothing; pass refresh when you have reason to think it changed, or when a call failed in a way that reads like the tool moved.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'What an Attached Server Can Do', readOnlyHint: true, openWorldHint: true },
         // Reading a server's tool list is `mcp:read` and not `mcp:use`: knowing that a tool called
@@ -74,7 +75,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_call',
         description: "Run one tool on one attached server. The node holds the credential and spends it for you — you never see it and never need it. TWO DIFFERENT NOS COME BACK HERE AND THEY MEAN DIFFERENT THINGS: the tool itself refusing (it ran, it said no, and its answer explains why) and the server being unreachable or its credential dead (nothing ran, and a PERSON has to repair it). Say which one happened rather than reporting both as a failure. A third no is this node's own: when your arguments hold content the person's classification keeps on the node, nothing is sent and the answer names the classification and the rule that matched. Leave that content out; do not reword it to get it through. Get the argument shape from aimeat_mcp_tools first.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         // NOT read-only and NOT idempotent, whatever the tool behind it does. This node cannot know
         // what somebody else's tool is: the honest hint is the widest one, because a client deciding
@@ -91,7 +92,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_attach',
         description: "Attach another MCP server to this person's node, so everything acting for them can use it. Needs the mcp:manage permission, which is deliberately not part of 'full access': attaching a server to somebody's account is a human act. The address is checked before anything is saved, so a wrong address or a wrong token is reported now rather than as a server that mysteriously never answers. A token given here is encrypted on the node and never comes back out, not to you and not to anyone. Ask the person for the address and the token; do not guess either. Another AIMEAT node is named with peer instead of url, and then the address is looked up on every call so the link ends when the peering does. Pass organism_id to attach it to a GROUP rather than to this person, which only an owner or admin of that group may do, and ws to narrow it to one workspace inside it.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Idempotent: attaching a name that already exists is refused rather than duplicated.
         annotations: { title: 'Attach an MCP Server', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -115,7 +116,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_authorize',
         description: "Begin signing in to an attached MCP server that uses OAuth. Returns an address for a PERSON to open: they see exactly what is being asked for and approve it on the remote server, and nothing here can approve it for them \u2014 fetching the address yourself does nothing. Give it to the person, say in one sentence what it is for, and wait; the server then reports its tools and starts working. Use this for a server attached with auth 'oauth'; a server that takes a plain token needs no round at all. On a server the node or a group shares where each person signs in with their own account (aimeat_mcp_list shows personalSignIn on it), this signs in THE PERSON YOU ACT FOR, with their own account there, and anyone the server allows may do it; `personal` in the answer says so. The address is this node's own confirmation page: the owner opens it signed in to this node, confirms, and goes on to the remote server from there, so a sign-in in anybody else's browser saves nothing. Needs the mcp:manage permission.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Destructive, and the credential goes with it. Everything acting for this person loses those
         // tools at once.
@@ -135,7 +136,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_sign_out',
         description: "Sign the person you act for out of a shared MCP server where each person signs in with their own account (aimeat_mcp_list shows personalSignIn on it). Only their own sign-in goes: the server stays, and everybody else's sign-in on it keeps working. Their agents lose that server's tools until they sign in again. Access they granted on the remote server is theirs to revoke there, which is worth mentioning when the point was to cut access off. A server without personal sign-ins answers NOT_PERSONAL; one they never signed in to answers NOT_SIGNED_IN. Needs the mcp:manage permission.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Destructive for this person (their sign-in is gone) and idempotent: a second call finds none.
         annotations: { title: 'Sign Out of a Shared Server', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -147,7 +148,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_update',
         description: "Change an attached server without removing it: switch it off and on again, or rename it on screen. Switching it off STOPS calls at once rather than marking it for later, so say what will stop working before you do it \u2014 it is the right move when a server is misbehaving and the person wants it quiet without losing the setup. Needs the mcp:manage permission. The address and the stored token cannot be changed here; a new token means connecting it again.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Change an Attached Server', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'mcp:manage',
@@ -162,7 +163,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_registry_list',
         description: "What THIS NODE offers everybody who has an account on it: the MCP servers its operator attached once, who may reach each one, and what a call costs. Operator only \u2014 anyone else is refused. A server with no availability set is attached but offered to NOBODY, which is a common half-finished state and looks identical to a broken one, so say which it is.",
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: "This Node's MCP Registry", readOnlyHint: true },
         // What this node's own MCP registry offers every owner, to whom, and at what price.
@@ -176,7 +177,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_registry_set',
         description: "Decide who may use one of this node's own MCP servers, what a call costs them, how its tools are listed, and whether it is on at all. Operator only. Availability all-owners means everyone with an account here; allowlist means only the owners named, and an EMPTY allowlist means nobody \u2014 which is the safe reading rather than a bug. A price is in money, per call, paid by the CALLER, and a proxied call cannot take payment yet, so a priced server refuses its calls by name until it can: leave it free for now. Never price a server in morsels: morsels pace how much gets used and buy nothing. Switching it off takes it away from everybody at once, so say what will stop working before you do it.",
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         // Idempotent, and NOT destructive in the ordinary sense: switching a server off keeps it and
         // its credential. What makes it worth a person's attention is the blast radius — every owner
@@ -198,7 +199,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_grant_list',
         description: "Which of this person's agents and apps may use which attached servers, and which tools on them. A server with NO entry here is governed by permissions alone: whoever holds mcp:use reaches all of its tools. An entry is a NARROWING of that, so read this before telling somebody what an agent can do \u2014 the permission is only half the answer.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Who May Use Which Server', readOnlyHint: true },
         // The LIST is mcp:read: knowing which agent was narrowed to what is knowing what you have,
@@ -212,7 +213,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_grant_set',
         description: "Narrow one agent or app to named tools on one attached server, optionally with arguments already decided, a call ceiling and an end date. This is how 'my coding agent may READ Jira' becomes true without also meaning it may close tickets. locked_input is the part worth understanding: {\"project\":\"SUPPORT\"} means every call goes to SUPPORT whatever the agent asks for, because those values win over what it sends. Writing a grant REPLACES any earlier one for the same agent on the same server. On a server the node offers to everybody, the grant narrows only this person's own agents and apps; a server another person attached answers GRANT_NOT_APPLICABLE. An expires value that is not a date is refused with INVALID_INPUT. Needs the mcp:manage permission. Ask the person which tools before guessing; a narrowing that is too tight looks exactly like a broken server.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Idempotent: writing the same grant twice leaves the same state. Not destructive, although
         // it REPLACES an earlier grant for the same pair — what it replaces is a permission record,
@@ -232,7 +233,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_grant_revoke',
         description: "Remove a narrowing. THIS DOES NOT REMOVE ACCESS: what the agent may do goes back to being decided by its permissions alone, which is usually MORE than the narrowing allowed. If the intent is to stop an agent using a server, take the permission away or switch the server off instead, and say which you did. Needs the mcp:manage permission.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // NOT destructive in the direction people expect: removing a narrowing WIDENS what the agent
         // may do, back to whatever its permissions allow.
@@ -246,7 +247,7 @@ export const mcpProxyTools = [
     {
         name: 'aimeat_mcp_detach',
         description: "Remove an attached MCP server and the credential stored with it. Everything acting for this person loses those tools at once, so say what will stop working before you do it. Needs the mcp:manage permission. This does not cancel anything on the remote server: a token the person created there is still theirs to revoke, and worth mentioning if the point was to cut access off.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Remove an MCP Server', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'mcp:manage',

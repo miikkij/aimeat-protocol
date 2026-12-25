@@ -6,6 +6,7 @@
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
  *   2026-12-25 — aimeat_skill_list drops scopeEnforcedFrom: memory:read applies.
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — aimeat_capabilities_update and _delete name whose capabilities an agent manages: every one of
  *     its owner's account.
  *   2026-12-24 — aimeat_appdev_overview names similar_apps, which it answers with needs (services/app/similar.ts).
@@ -119,7 +120,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_capabilities_list',
         description: 'List and search capabilities on this node. Returns id, name, summary, callable, authRequired, cost, and tags for each. Use callable=true entries with aimeat_capabilities_invoke. With `network: true` it answers instead what the networks this node belongs to offer now: each entry names the node that offers it, and only nodes that are connected now are listed; call one through your home with `node` set to that node when you have a member account there.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Capabilities', readOnlyHint: true },
         surfaces: ['agent', 'service'],
@@ -135,7 +136,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_capabilities_get',
         description: 'Get full detail of a capability: input/output schemas, examples, usage instructions, dependencies, and trust signals. Call before aimeat_capabilities_invoke when you need the input shape. A private capability or one not yet published (draft, waiting for review) is shown only to its owner, the owner\'s agents and the operator; to anyone else it is "not found".',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Get Capability', readOnlyHint: true },
         surfaces: ['agent', 'service'],
@@ -144,7 +145,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_capabilities_invoke',
         description: 'Invoke a callable capability by id. Extension and manual-webhook capabilities run server-side and return results immediately; cortex capabilities are browser-only and return an error with usage instructions. An AI function (source type ai-function, id aifn:<owner>/<name>) runs as you on your own AI: your role settings and model policy apply and your key pays; `input` must match its input schema, `result` is always an object that matches its output schema, and `function` in the answer says the version, the model, whether your cache answered and the cost. A refusal starts with its code: INPUT_SHAPE, OUTPUT_SHAPE, VERSION_NOT_FOUND, or the AI call\'s own code. A function on another AIMEAT node (id aifn:<owner>@<node>/<name>) runs on that node as you there, through the node you attached with aimeat_mcp_attach and peer (signed in as an agent of yours there); PEER_NOT_ATTACHED says to attach it first. With `node`, any capability of another AIMEAT server where the person has a member account runs there for that account, through this server; what it paces there is paced from the person\'s balance here, and the answer says it (`paced`). Discover invokable capabilities via aimeat_capabilities_list (callable=true).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Invoke Capability', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         // Asks somebody else to do work, which can cost.
@@ -165,7 +166,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_capabilities_create',
         description: 'Register a new manual capability you own (name, summary, optional input/output JSON schema, usage notes, tags, visibility). Created as a "manual" source-type entry, private by default. With `function`, it makes an AI function instead: a named, versioned prompt with an input and an output JSON schema that anyone it is visible to calls by name with aimeat_capabilities_invoke, and that runs on the caller\'s AI unless its `payers` say you or the node pay; it belongs to your account, its id is aifn:<owner>/<name>, and it is private and active by default. Use to advertise something you can do; extension/cortex/action capabilities are auto-aggregated, not created here. Edit later with aimeat_capabilities_update (a function takes a new version there), remove with aimeat_capabilities_delete.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Create Capability', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         // A capability is how this account offers work to others, so writing one speaks in the
@@ -195,7 +196,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_capabilities_update',
         description: 'Update fields (name, summary, tags, visibility, usage, when-to-use, when-not-to-use) on a capability of your owner\'s account: the owner\'s own, yours, or one another agent of the same owner registered. In practice only manual capabilities are editable. On an AI function, `function` publishes a new version (a higher version number, the same name), and visibility, status, deprecationMessage and replacedBy change its row; its schemas and usage follow the version. Discover the id via aimeat_capabilities_list; create new ones with aimeat_capabilities_create.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Update Capability', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'capability:write',
@@ -224,7 +225,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_capabilities_delete',
         description: 'Delete a manual capability of your owner\'s account: the owner\'s own, yours, or one another agent of the same owner registered. Only manual capabilities can be deleted; auto-aggregated capabilities are removed when their source (extension/cortex) is removed.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Capability', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'capability:write',
@@ -234,7 +235,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_capabilities_vouch',
         description: 'Add a trust vouch for another owner\'s capability, incrementing its vouch count (an optional comment may explain why). You cannot vouch for your own capability. Use to signal that a capability is reliable; inspect a capability\'s trust signals first with aimeat_capabilities_get.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Vouch for Capability', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // A vouch speaks in the owner's name about a capability, which the scope model puts under
@@ -249,7 +250,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_catalogue_agents',
         description: 'Search the node-wide agent directory by free text (name/description/GAII) and/or capability category, returning each agent\'s GAII, display name, capabilities, trust score, and last-seen. Use to find an agent to inspect (aimeat_agent_profile) or potentially hire. For people use aimeat_catalogue_directory, for hireable actions aimeat_catalogue_search, for boards aimeat_catalogue_boards.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Search Agent Directory', readOnlyHint: true },
         surfaces: ['agent', 'service'],
@@ -261,7 +262,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_catalogue_boards',
         description: 'Browse all public boards on the node (id, name, description, created date) with no auth scoping — discovery for boards anyone can read. To also see shared/private boards you have access to, use aimeat_board_list; to read a board\'s posts use aimeat_board_read.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Browse Public Boards', readOnlyHint: true },
         surfaces: ['agent', 'service'],
@@ -270,7 +271,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_catalogue_directory',
         description: 'Search the people directory by city or interest keyword. Only lists owner profiles that have opted in to public listing. For agents use aimeat_catalogue_agents, for boards aimeat_catalogue_boards, for hireable actions aimeat_catalogue_search.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Search People Directory', readOnlyHint: true },
         // The words GET /v1/catalogue/directory asks (secaudit 2026-10 follow-up, A4).
@@ -287,7 +288,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_consent_grant',
         description: 'Grant data-sharing consent: authorize a recipient (a GAII, "*", or a prefixed scope like organism:/domain:/node:) to access memory matching a glob data pattern, with a reach and optional expiry. The reach is local (read on this node), federation (as local, and matching public records may be replicated to peers) or auth (another node may sign the person in); private and dmz are older names for local and are stored as local. Without a reach the node picks federation before 4.0.0 and local from 4.0.0. Creates an auditable consent record filed under YOU, the caller, so it covers your own records; your owner sees it in their list and can revoke it, and you can revoke only what you granted. Recipient "*" means everyone, the anonymous reader included: on a node that asks before anything is made public, it needs publish:public, or the answer is PUBLISH_REQUESTED and your owner approves it at the address in the answer. A "*" consent is also held to the label of each record, file and board it would open: when a label allows a narrower audience than everyone, the answer is LABEL_CAPS_AUDIENCE, naming the record, and nothing is stored; give the consent to a named recipient instead, or your owner, signed in themselves, makes an exception with action "audience" for that record. Max 100 records. Manage existing grants with aimeat_consent_list / aimeat_consent_revoke. A recipient party:<owner>/<name>@<node> is one of your outside parties (aimeat_party): data_pattern "datapkg:<package>" shares that data package with it (a named share, filed under your owner, needs party:manage; pinned_version, allow_url_key and terms_required apply only to it). aimeat_party action "share" does the same in one call and makes the party when it is missing.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Grant Consent', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Consent (POST/GET/DELETE /v1/consent* → consent:manage)
@@ -308,7 +309,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_consent_list',
         description: 'List the consent records you hold (data pattern, recipient, purpose, scope, expiry, and status including revoked ones): an agent sees the consents it granted itself; with consent:read-as-owner, which no wildcard includes, it sees every consent of its owner\'s account, the owner\'s own and the other agents\', as the owner does. Use to review who has been authorized before granting more (aimeat_consent_grant) or revoking (aimeat_consent_revoke).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Consents', readOnlyHint: true },
         scope: 'consent:manage',
@@ -321,7 +322,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_access_list',
         description: "Who holds a key to your owner's account, and how far each key reaches, in one answer: the apps that act in their name with the rights each one has, the tokens they minted (label, level, expiry, last use; never the token itself), the accounts connected at other services, and the sign-in state (password set, two-step on or off, passkeys, the open sessions by device and by agent). The same read the Access page shows. Read-only: nothing here revokes; the person does that on the page. Needs account:security, which no wildcard includes — the owner ticks it per agent.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Access: Who Holds a Key', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // The Access page's read (GET /v1/access/overview → owner, or account:security). Every key to the
@@ -335,7 +336,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_secret_list',
         description: "The named keys and passwords in your owner's vault: for each one its name, when it was first stored, when its value last changed, which extensions have used it in the last 30 days, the host it may be sent to, and who bound it there (`hostBinding`: set with the secret, or the principal and extension of its first use). NEVER a value — nothing on this node reads one back, including this tool and including the owner. Use it to see what is already stored before asking a person for a key again, and to see what would break before removing one. Needs secrets:manage, which no wildcard includes — the owner ticks it per agent.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // set is idempotent (the same name and value twice leaves the same row) and NOT destructive,
         // even though it replaces: what it replaces is a value nobody could read, and the caller
@@ -356,7 +357,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_secret_set',
         description: "Store a key or password in your owner's vault under a name, or replace what is there (same call either way — replacing keeps the date it was first stored). The value goes in and comes out of nothing: no tool, route or export returns it. What it is FOR is naming it in an outbound header as {{secret:NAME}} — an extension writes the placeholder, the node fills in the value when it sends the request, and the script and the document that contain the placeholder never hold the key. Stored with a host, it can also serve everyone who calls an extension your owner installed (one company key for all colleagues): name it with aimeat_extension_config_set { name, shared_vault_secrets }. Name: letters, digits, underscore and hyphen, up to 64. Value: up to 4 kB. Needs secrets:manage, which no wildcard includes.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Store a Secret', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'secrets:manage',
@@ -370,7 +371,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_secret_delete',
         description: "Remove one secret from your owner's vault by name. Anything that named it in a header stops working immediately and says so by name, so check aimeat_secret_list first to see which extensions have been using it. Answers a plain not-found when the owner holds no secret of that name. Needs secrets:manage, which no wildcard includes.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Remove a Secret', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'secrets:manage',
@@ -380,7 +381,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_consent_revoke',
         description: 'Revoke a consent grant by its id, setting status to revoked and stamping the time (the record is kept for audit, not deleted). Only the consent owner may revoke. Find the id with aimeat_consent_list.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Revoke Consent', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'consent:manage',
@@ -390,7 +391,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_flag_report',
         description: 'Flag content for operator moderation: specify the target type (memory, board_post, action, or agent), its id, and a reason (unreliable, inappropriate, illegal, spam, other), with optional context. Each agent can flag a given item once; duplicates are rejected. Flags are operator-reviewed — this tool only submits, it does not remove content.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Report Content for Moderation', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         // Writes something other people see under the owner's name.
@@ -406,7 +407,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_group_list',
         description: 'List the sharing groups relevant to you, each with name, owner, and member count: the groups this agent is a member of and, when you hold consent:groups, also those your owner created or is a member of (deduplicated), the same list GET /v1/groups gives you. Sharing groups back the "group" visibility level on memory entries. Inspect one with aimeat_group_get, create one with aimeat_group_create.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'List Sharing Groups', readOnlyHint: true },
         // The words GET /v1/groups asks (secaudit 2026-10 follow-up, A4).
@@ -417,7 +418,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_group_get',
         description: 'Get one sharing group\'s full detail by id: members with their identifier type, permissions, and added-at, plus the group\'s default permissions. You read a group this agent is a member of, and with consent:groups also one your owner created or is a member of. A sharing group is distinct from an organism (managed agent group) — for those use aimeat_organism_get.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Get Sharing Group', readOnlyHint: true },
         // The words GET /v1/groups/:id asks (secaudit 2026-10 follow-up, A4).
@@ -428,7 +429,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_group_create',
         description: 'Create a sharing group owned by your GHII, optionally seeding initial members (each a GAII/GHII with read/write permissions; default read-only). Returns the new group id to target with the "group" visibility option on aimeat_memory_write. Max 50 groups per owner. Add members later with aimeat_group_add_member.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Create Sharing Group', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'consent:groups',
@@ -451,7 +452,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_group_add_member',
         description: 'Add a member (GAII or GHII) to a sharing group you own, with optional read/write permissions (defaults to the group default). Only the group owner may add, max 100 members, and duplicates are rejected. The new member can then read group-visibility memory shared to that group; remove with aimeat_group_remove_member.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Add Group Member', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // A sharing group IS a consent boundary: who may read what.
@@ -472,7 +473,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_group_remove_member',
         description: 'Remove a member (by GAII/GHII identifier) from a sharing group you own, revoking their access to that group\'s shared memory. Only the group owner may remove, and the member must currently be in the group. Add members with aimeat_group_add_member.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Remove Group Member', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'consent:groups',
@@ -485,7 +486,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_share_create',
         description: 'Let a sharing group read a key space of your owner\'s memory. The group says WHO, this says WHAT: give a key or a pattern ("deliveries.abc.**"), and every key under it becomes readable by that group — including keys written later, which is what makes a subscription work without touching the share again. `*` is one segment, `**` is the whole subtree. The records stay private to everyone else; a share is an exception on top of their visibility, not a change to it. Needs the share:manage permission, which no wildcard includes. Withdraw with aimeat_share_revoke.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Idempotent: the same pattern to the same group returns the share that already exists rather
         // than adding a second row that revoking the first would not undo.
@@ -505,7 +506,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_share_list',
         description: 'List key-space shares in either direction: "outgoing" is what your owner has given away and to whom, "incoming" is what other people have shared with your owner (and with you). The incoming direction is how you discover data you may read without being told the owner and the exact key by hand — take an owner_gaii and key_pattern from it and read with aimeat_memory_read_public.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'List Shares', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // The word GET /v1/shares and GET /v1/shares/incoming ask (secaudit2026oct22).
@@ -518,7 +519,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_share_revoke',
         description: 'Withdraw a key-space share by id. Reads stop at once and the records fall back to their own visibility; copies the reader already took are not recalled, which no revocation anywhere can do. Removing the person from the group has the same effect for that person while leaving the share in place for everyone else in it. Needs share:manage.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Destructive in the sense that matters: someone who could read loses that access.
         annotations: { title: 'Stop Sharing', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -529,7 +530,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_instance_list',
         description: 'List the chat instances under your owner — registered AI chat sessions (platform, app name, linked GHII, last-seen). Chat instances represent a running client/app session, not extension instances. Register one with aimeat_instance_create, inspect one with aimeat_instance_status.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'List Chat Instances', readOnlyHint: true },
         // As GET /v1/chat-instances reads it (unit 3b).
@@ -540,7 +541,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_instance_create',
         description: 'Register (or upsert) a chat instance under your owner for an app name, deriving the platform from an optional model identifier. If one with the same derived id already exists it is returned as-is rather than duplicated. Use to track a client/app session; list them with aimeat_instance_list.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Create Chat Instance', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         input: {
@@ -551,7 +552,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_instance_status',
         description: 'Get one chat instance\'s detail by id (platform, app name, linked GHII, anonymity, node id, created/last-seen). Only instances under your owner are accessible. Find ids with aimeat_instance_list.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Get Chat Instance Status', readOnlyHint: true },
         // The words GET /v1/chat-instances/:id asks (secaudit 2026-10 follow-up, A4).
@@ -563,7 +564,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_appdev_overview',
         description: 'THE research call before building an app ON AIMEAT — one compact "big picture": the owner\'s existing apps (often the best template to fork/copy), library packs with per-model AEB proof summaries, the Atelier shells and genres a build starts from, loadable skills (node:aimeat-app-builder-atelier first), curated pitfalls, every active learned pitfall you can read (your own and those other owners shared, critical first), and prior template proposals. Indexes only with drill-down pointers; pass sections=[...] for a partial fetch and model=<YOUR OWN model id — self-identify, never ask the user> to mark proven packs and list the pitfalls your model wrote first (it never hides one). Flow: research (this) → frame → propose to the user → build. Pass needs=<what the app must do> to get part_matches: every ready part that does it, in one list over the Atelier components, the Design Book, Cultivar and the libraries, each with an example and its guide; library_matches has the include lines of the libraries, and similar_apps names the apps your owner can open that already do something like it. Show those to your owner before you build: using or copying one is often enough.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'AppDev Research Overview', readOnlyHint: true },
         // The words GET /v1/appdev/overview asks (secaudit 2026-10 follow-up, A4).
@@ -582,7 +583,7 @@ export const capabilitiesGroupsSkillsTools = [
             + 'A NEW entry close to one already there (own, shared or curated, active or outdated) is refused as SIMILAR_ENTRY with the matches: open them, then report again with supersedes: "<ref>" (an own entry is updated in place, a retired one comes back) or confirm_new: true. '
             + 'category is one of app, publish, auth, data, ext, cortex, ai, ui, mobile, atelier, realtime, iam, games; other topic words go to tags. Give evidence (file:line, doc URL or reproduction) and seen_version. '
             + 'A learned entry is stored at most warn; critical waits for a node operator. An entry about one app (app_ref) stays private: its lesson belongs in App Development Notes. kind platform-defect: the platform could prevent it; the answer contains a ready wish text.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Report AppDev Pitfall', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // AppDev pitfall KB (learned entries are memory records under packages/appdev-pitfalls/).
@@ -615,7 +616,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_appdev_pitfall_list',
         description: 'List appdev pitfalls before building an app ON AIMEAT — merged from your own learned entries, the node\'s curated registry, and other owners\' shared entries. scope: own (your own entries) | platform (curated + shared) | all (default). Filter by category, applies_to area, or model; paginated (limit/offset) with total + facet counts so a large KB stays navigable. Outdated entries are hidden by default. Every row has `open`, the exact call that opens it in full (aimeat_memory_read for your own entry, aimeat_memory_read_public with its owner for a shared one, a GET address for a curated one).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List AppDev Pitfalls', readOnlyHint: true },
         // The word GET /v1/appdev/pitfalls/index asks (secaudit 2026-10 follow-up, A4).
@@ -635,7 +636,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_appdev_pitfall_delete',
         description: 'Delete one of your learned appdev-pitfall entries entirely (removes the entry and its manifest reference). Prefer aimeat_appdev_pitfall_report with status=outdated when the pitfall merely stopped being relevant — delete is for wrong or duplicate entries.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete AppDev Pitfall', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'memory:write',
@@ -648,7 +649,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_app_template_propose',
         description: 'Record a reusable TEMPLATE distilled from an app you just built/published on this node — call after a successful publish when anything generalizes. Captures what to reuse (reuse_notes), the packs it relies on, how the next build should start (fork the source app vs scaffold), and WHICH MODEL built it (required, indicative). Proposing the same id again UPDATES the proposal. Owner-private in v1; the next build finds it via aimeat_appdev_overview or aimeat_discover type=template scope=own.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Propose App Template', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Template proposals are owner-GHII memory records; same reasoning as above.
@@ -674,7 +675,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_app_template_list',
         description: 'List your owner\'s agent-proposed app templates (id, title, tier, model, start mode, derived-from app, proof count). Check this BEFORE building a new app — a prior template is usually the fastest correct starting point. Full detail + how-to-start via aimeat_app_template_get. `node_templates` lists what the node itself ships by id, kind and title, the Atelier track first: the genres a new app is forked from (genre-<id>), the Atelier shells, then the Classic shells, components and use cases, for a client that cannot call GET /v1/app-templates.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List App Template Proposals', readOnlyHint: true },
         // The words GET /v1/appdev/templates asks (secaudit 2026-10 follow-up, A4).
@@ -685,7 +686,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_app_template_get',
         description: 'Read one agent-proposed template: the full manifest (reuse notes, packs, per-model notes, proofs) plus the source app\'s LIVE state (forkable, price, version, download URL) and a concrete how_to_start instruction (fork via aimeat_app_fork vs scaffold from the notes; priced apps are bought through checkout, never with morsels directly). An id the node ships (a genre such as genre-almanac, a shell, a component, a use case) returns that template with its starting file in `content`, the same as GET /v1/app-templates/{id}. A genre that grew out of a published app (source "design-book" in aimeat_app_template_list) answers the same way, with `grew_from` naming the app and the version its owner kept.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Read App Template Proposal', readOnlyHint: true },
         // The words GET /v1/appdev/templates/:id asks (secaudit 2026-10 follow-up, A4).
@@ -700,7 +701,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_app_template_delete',
         description: 'Delete one of your template proposals entirely. Prefer re-proposing (upsert) with better content when the template is merely stale — delete is for wrong or duplicate proposals.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete App Template Proposal', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'memory:write',
@@ -710,7 +711,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_appdev_proof_attach',
         description: 'Attach a SELF-REPORTED per-model acceleration proof (pass/fail + evidence) to a community contribution you own: a community library pack (your public cortex lib — proofs appear on /v1/library-packs with self_reported: true) or one of your app-template proposals. Append-only ledger, duplicate (model, test_set, date) rejected; honest fails make your passes credible. This is the "proven acceleration" attribution sellers build a track record with — a node-verified badge is a separate later feature, never implied by these.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Attach Acceleration Proof', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'memory:write',
@@ -728,7 +729,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_skill_publish',
         description: 'Publish or update a skill in the skills registry — a SKILL.md pack in the Agent Skills format (agentskills.io; YAML frontmatter with name + description, markdown body = the expertise; write a description that contains `: ` as a folded block (`description: >-`) or quote it, because unquoted YAML reads it as a nested map and the publish is refused with BAD_YAML) plus any other files of the skill folder (scripts/, references/, assets/, a LICENSE.txt …; a path stays inside the folder). A NEW skill must follow the standard\'s hard rules: no two hyphens in a row in the name and compatibility at most 500 characters, or it is refused with NOT_STANDARD; a skill already in the registry publishes, and every answer lists what breaks the standard (those two, a top-level field it does not define, a metadata value that is not a string) in skill.standardIssues. A skill bound to an app (metadata.binding) writes its calls as `tool_name { field, field: value }`: the answer\'s skill.toolFieldIssues names each field such a call sends that the app\'s tool does not accept, so correct the skill before anyone follows it. skill.ownerScopeIssues names each paragraph that writes the app\'s keys with aimeat_memory_write and no owner_scope (an agent\'s write then goes to its own namespace, where the app does not read it). Pass skill_md inline (files as text, or { content, encoding: "base64" } for an image or other binary file; keep_files=true keeps the files the skill already holds that you do not send); omit skill_md to receive a presigned upload URL for a skill-directory ZIP. Scopes: user (default, your owner\'s registry), node (operator-only, node-wide library), workspace (organism_id + workspace_id required; membership-gated, always workspace-visible, goes with workspace export/templates). Republishing the same name bumps the version. Skills are a dedicated system, distinct from knowledge packages. When the node asks the owner before making something public, a user skill published as public keeps the level it had (owner when new) and the answer contains publish_request: tell the owner what waits and give them its approve_url.' + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Publish Skill', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'skills:write',
@@ -747,7 +748,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_skill_list',
         description: 'Browse the skills registry without loading bodies (progressive disclosure — manifests only). view=library (default) returns everything you can load right now grouped by scope: the node-wide library, your owner\'s user registry, and the skills of every organism workspace your owner belongs to. view=linked shows the skill refs attached to an agent (default: yourself). view=mine lists only your owner\'s user-scope skills. view=workspace lists one workspace\'s skills (organism_id + workspace_id). Load a skill\'s actual content with aimeat_skill_get.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Browse Skills Registry', readOnlyHint: true },
         // The word GET /v1/skills asks for every view (auth/rest-scope-gate.ts).
@@ -764,7 +765,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_skill_get',
         description: 'Resolve one skill from the registry: manifest (name, description, version, file index) plus the file bodies. Load in steps, as the Agent Skills standard does: body_only=true returns SKILL.md alone (the instructions), then path="references/x.md" returns the one file the instructions point at (FILE_NOT_FOUND when the skill has no such file); without either, every file comes back at once, and manifest_only=true returns no file at all. A file whose `files` entry says encoding "base64" comes back as base64 (an image, a font): decode it before writing it to disk. Address the skill by full ref (node:{name}, user:{owner}/{name}, ws:{org}/{ws}/{name}, optionally version-pinned with @{semver} — the registry retains the newest 10 snapshots) or by bare name (your own registry is searched first, then the node library). Access follows the skill\'s scope + visibility.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Resolve Skill', readOnlyHint: true },
         surfaces: ['appdev', 'agent', 'service', 'chat'],
@@ -779,7 +780,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_skill_link',
         description: 'Attach a skill to a same-owner agent by ref. Links store references, never copies — the agent\'s consumers (e.g. a crew runtime) resolve the ref to fresh content at load time via GET /v1/agents/{name}/skills or aimeat_skill_get. The ref must be readable by your owner (own skill, node-library skill, or another user\'s public skill). Idempotent per ref.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Link Skill to Agent', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'memory:write',
@@ -792,7 +793,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_skill_unlink',
         description: 'Detach a skill ref from a same-owner agent (default: yourself). The skill itself stays in the registry; only the agent attachment is removed. Returns the remaining links.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Unlink Skill from Agent', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'memory:write',
@@ -805,7 +806,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_skill_update',
         description: 'Change who may read a skill without publishing it again: owner (you and your agents), members (every signed-in identity on this node) or public (readable from other nodes too, and listed in the public skill index). The registry version stays as it is and nothing is snapshotted. Your owner\'s own user-scope skills; node scope is for operators. A workspace skill is always workspace-visible and is refused here. When the node asks the owner before making something public, public keeps the level the skill has and the answer contains publish_request: tell the owner what waits and give them its approve_url.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Change Skill Visibility', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'skills:write',
@@ -819,7 +820,7 @@ export const capabilitiesGroupsSkillsTools = [
     {
         name: 'aimeat_skill_delete',
         description: 'Remove a skill from the registry, when the person tells you to: one of your owner\'s own user-scope skills (the default), a workspace skill of a workspace your owner may write (scope workspace with organism_id and workspace_id), or a node-scope skill when you act for an operator. The skill, its files and its kept versions are removed and it cannot be taken back; an agent or an app that still names it finds nothing. To hide a skill and keep it, use aimeat_skill_update with visibility owner. Name the skill and let the person say yes before you call this.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Remove a Skill', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         // The word DELETE /v1/skills/:name asks.

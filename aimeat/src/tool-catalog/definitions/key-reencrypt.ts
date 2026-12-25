@@ -8,6 +8,7 @@
  * @structure keyReencryptTools
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-11-05 — Initial (codebase analysis 2026-11-03, decision 4a of 2026-11-05).
  */
 import { agentEverywhere, type AimeatToolDefinition } from './types.js';
@@ -20,7 +21,7 @@ export const keyReencryptTools = [
             + 'Action "start" moves every stored secret to the current key, in batches, in the background; every secret stays readable while it runs, and a restarted node takes it up again. A value that neither key decrypts is never changed or deleted, only counted. ONE_DATA_KEY when the node has one key: the keys themselves are set in the environment (AIMEAT_ENCRYPTION_KEY_1, AIMEAT_ENCRYPTION_KEY_CURRENT), never through this tool or any request. '
             + 'Removing the old key is the operator\'s own step, and safe only when `old_key_removable` is true. '
             + 'Same as GET and POST /v1/admin/encryption/reencrypt.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Data Key Re-encrypt', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'operator:admin',

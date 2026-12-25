@@ -10,6 +10,7 @@
  * @structure AI_PERMISSION_ACTIONS · AI_PERMISSION_ACTION_SCOPES · aiPermissionTools
  * @usage imported by tool-catalog/definitions.ts into the catalog
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { z } from 'zod';
@@ -29,7 +30,7 @@ export const aiPermissionTools = [
             + 'Whoever manages the organism: "set" { allow, given_by, programs?, until?, note?, ws? } and "clear" { ws? }. `allow`: "none" no AI · "local" only a model on this server\'s own machine · "named" the `programs` you list · "approved" every AI this server takes in. With `ws` the rule is for that workspace and holds there in place of the organism\'s; clear takes a rule away. '
             + 'Set only what the owner of the material has said, as your owner told it to you: never guess `given_by`, and never widen a permission to get at something you were refused. Say to your owner what you will write down before you do. The other managers are told of every change. '
             + 'Limits to say out loud: an AI program states its own name, and the server does not know in which country a program handles the material.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Permission to Use AI on Material', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'organism:read',

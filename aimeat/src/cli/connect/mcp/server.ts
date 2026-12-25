@@ -35,6 +35,8 @@
  *   2026-10-20 -- Stdio mode serves through serveStdio: a 2025 client keeps the initialize handshake,
  *     a 2026-07-28 client is served statelessly (MCP SDK v2 migration step 10).
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
+ *   2026-12-25 -- An answer with text another account wrote carries the node MCP's notice
+ *     (../../../mcp/others-text-notice.ts).
  *   2026-10-20 -- Only registerTool is patched; a tool() call throws while the surface registers (MCP SDK v2 migration, step 3).
  *   2026-10-04 -- A null for an optional field that refuses null reads as the field left out.
  *   2026-09-27 -- A call to a tool that moved into aimeat_app_manage answers TOOL_MOVED with the new call.
@@ -57,11 +59,24 @@ import { registerAllTools } from './tools/index.js';
 import { answerMovedTools } from '../../../mcp/moved-tools-answer.js';
 import { treatNullAsAbsent } from '../../../mcp/null-as-absent.js';
 import { withDeclaredAnswerSize } from '../../../mcp/declared-answer-size.js';
+import { withOthersTextNotice } from '../../../mcp/others-text-notice.js';
 import { CLIENT_RESULT_CEILING_CHARS } from '../../../models/answer-budget.js';
+import { getAimeatToolDefinition } from '../../../tool-catalog/definitions.js';
+import { ownerGhiiOf } from '../../../utils/gaii.js';
 import { registerResources } from './resources.js';
 import { startPollerForAgent } from './poller.js';
 import { isRunner } from '../task-runner.js';
 import { toolsForSurface, isV2Role, V2_ROLES, type SurfaceRole } from '../../../tool-catalog/surfaces.js';
+
+/**
+ * The agent an answered call was made as, chosen as dispatch-tools.ts chooses it: `agent_name` names it,
+ * except on a tool whose own input that field is.
+ */
+function callingAgent(registry: AgentRegistry, tool: string, input: unknown): string {
+  const own = 'agent_name' in (getAimeatToolDefinition(tool)?.input ?? {});
+  const named = (input as { agent_name?: string } | undefined)?.agent_name;
+  return registry.resolve(own ? undefined : named).gaii;
+}
 
 /**
  * Build a fully tool-registered MCP server for the given surface role. The
@@ -82,7 +97,12 @@ export function buildMcpServer(role: SurfaceRole | 'all', registry: AgentRegistr
   // The node holds the size of an answer (its setting mcp.tool_answer_chars) and this server passes
   // the node's answer on, so each tool declares the largest text result the client accepts: the
   // client then holds no lower limit of its own (../../../mcp/declared-answer-size.ts).
-  const declaredRegister = withDeclaredAnswerSize(origRegister, () => CLIENT_RESULT_CEILING_CHARS);
+  // An answer with text another account wrote is marked as on the node MCP (mcp/others-text-notice.ts).
+  // The connector does not know who is in an organism, so an organism's content is marked for everyone.
+  const declaredRegister = withOthersTextNotice(
+    withDeclaredAnswerSize(origRegister, () => CLIENT_RESULT_CEILING_CHARS),
+    { owner: (name, input) => ownerGhiiOf(callingAgent(registry, name, input)) },
+  );
   if (role === 'all') {
     patchable.registerTool = declaredRegister;
     registerAllTools(mcp, registry);

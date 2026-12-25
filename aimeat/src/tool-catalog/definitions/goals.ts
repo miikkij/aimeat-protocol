@@ -9,6 +9,7 @@
  * @structure goalTools — the four definitions · GOAL_SET_ACTIONS · GOAL_WORK_ACTIONS
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_goal_set action "approve", for a goal another agent proposed (security review, item E1.6).
  *   2026-12-12 — "stop" says running work ends with its tasks, as it does when a goal is done or expires.
  *   2026-11-20 — aimeat_goal_set takes baseline, what the work costs without AI (value signals).
@@ -46,7 +47,7 @@ export const goalTools = [
   {
     name: 'aimeat_goal_get',
     description: 'Read the owner\'s agent goals: what the person wants done, how far it is, who works on it now, what waits for the person, and what was spent. No goal_id: the list (status running|active|paused|done|stopped|expired filters it). With goal_id: the whole goal, its works with their status and results, its material, its log of what happened and why, and its changes. waiting=true: every step across the goals that waits for the person, and the open work no agent took. READ A GOAL BEFORE YOU ACT IN IT, and when the person asks "how is it going", answer from this.',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
     annotations: { title: 'Agent goals: read', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     scope: 'task:read',
@@ -60,7 +61,7 @@ export const goalTools = [
   {
     name: 'aimeat_goal_set',
     description: 'Give the person\'s agents a goal and steer it. PROPOSE FIRST: action="propose" takes the same fields as create and makes the goal wait on the person\'s home page as a proposal they approve with one press; nothing starts before that. Use create only when the person said yes in this conversation; "decline" removes a proposal you made, and "approve" starts one that ANOTHER of the owner\'s agents proposed (never your own; it needs ai:use too when a part of the goal runs on the node\'s model). Plan for what the person has: read their agents (aimeat_agents_list) and give a work to an agent that fits, as open work for a skill, or, when no agent or computer fits, to the node\'s own model with runner "model" (the person\'s key, inside the goal\'s spending limit; no tools). action="create" with the goal\'s fields at the top level (an `input` object holding them works too) { statement (what the person wants, their words), title?, done_when? (a sentence), done_kind? human|check|all-done, mode? single (one agent takes the whole goal; the default), coordinator (an agent leads it: plans, assigns work, makes subgoals, asks the person) or plan (fixed steps), coordinator? (agent name; any of the person\'s agents: their Claude chat, an outside Grok bot, a crewaimeat concierge, an agent on any OpenRouter model), substitute? node|wait|{agent}, agents? [names], skills? [tags an agent needs], any_agent?, limits? { usd, hops (default 5), tasks_per_day (50), fix_rounds (4), claim_minutes (30) }, ends_at? (default 30 days), workplace? { organism_id, workspace_id }, works? [ { title, description?, kind? agent|human, human_kind? choose|approve|answer|do|provide, options? [{id,label}], links?, texts?, prompt?, agent?, wants? [skills], after? [work ids or "#1" for the first work given] } ], reactions? [ { when: { works? [ids] | wants? skill }, then: { title, agent?, wants?, kind?, human_kind?, final? } } ], rounds? { trigger manual|clock|condition, cron?, timezone?, condition?, works? }, parent_goal_id? (a subgoal; spends from its parent), reason? }. Default for a capable agent: give the whole goal as ONE open work (do not cut it into small steps); agents leave the next work for each other with aimeat_goal_work action "leave". Use fixed steps (mode plan, works with after) only for narrow tool agents. Give the person\'s choices, approvals and things they do themselves as works of kind "human": a "do" step has links and ready texts (for example X threads to post in), so nothing is a dead end. action="update" with goal_id and the fields to change (the same fields; this_round_only for one round of a round goal) changes it; action="preview" answers what an update would end and what that cost, before you change it: SAY IT TO THE PERSON FIRST. action="pause" (agents save where they are), "resume", "stop" (running work ends and its agents\' tasks end with it; nothing new starts; the same happens when a goal is done or expires), "done", "renew" (a round goal runs 90 more days), "start_round", "attach" with { kind file|memory|link|text, ref, title } adds material every agent in the goal reads, "delete" removes a finished goal. Give the reason field with every change: it is shown to the person.',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
     annotations: { title: 'Agent goals: make and steer', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     scope: 'task:write',
@@ -98,7 +99,7 @@ export const goalTools = [
   {
     name: 'aimeat_goal_work',
     description: 'Move the works of an agent goal. An agent: action="available" lists the open work it may take (its tags hold a skill the work wants); action="claim" with goal_id and work_id takes one, and the node gives it a task (complete that task as usual, with what you produced); action="leave" with goal_id and the work\'s fields { title, description?, agent? or wants? [skills] } (at the top level, or inside `work`) gives the next work to another agent (never to yourself; the chain is counted and stops at the goal\'s limit to ask the person); action="release" with reason gives a taken work back. The owner or the goal\'s coordinator: action="add" with work adds a work (an agent\'s, or a person\'s step with kind "human"); action="reroute" with work_id and agent or wants moves a work, nothing done is lost; action="reject" with work_id and reason asks a finished result again, and the next agent reads the reason.',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
     annotations: { title: 'Agent goals: works', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     scope: 'task:write',
@@ -128,7 +129,7 @@ export const goalTools = [
   {
     name: 'aimeat_goal_answer',
     description: 'Answer a step of an agent goal that waits for the person, when the person told you their answer: choose (option or options), approve (approve true or false, and reason when false: the next agent reads it), answer (text), do (the person did it; text optional), provide (kind file|memory|text and ref: a storage key, a record key or the text). Read the waiting steps with aimeat_goal_get waiting=true. Only the owner, or their own AI in a conversation with them, answers; an agent never answers the question it asked itself.',
-    caller: 'agent',
+    caller: 'agent', othersText: 'none',
     visibility: agentEverywhere,
     annotations: { title: 'Agent goals: answer a step', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     scope: 'task:write',

@@ -11,6 +11,7 @@
  * @structure TEAM_HANDOVER_ACTION_SCOPES · teamHandoverTools
  * @usage imported by tool-catalog/definitions.ts into the catalog
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { z } from 'zod';
@@ -32,7 +33,7 @@ export const teamHandoverTools = [
             + 'Anybody in the team: "read" (what came in and went out; with `id` one work whole; with `to` the terms of another team) · "send" { to, title, text, checks, item?, refs? } (read the terms with `to` first; `checks` answers every term; `item` sends an open matter of the team; with the `id` of a returned work, corrects and sends it again) · "take" { id, checks? } (your owner has it from then on; a lead gives it to `who`) · "return" { id, reason, checks? } · "done" { id, answer? } (whoever has it, or a lead) · "withdraw" { id } (whoever sent it, or a lead, before anybody took it). '
             + 'The team\'s lead: "intake" { on, takes?, terms?, receivers? } (what the team takes in, its terms, and who hears of incoming work). '
             + 'A term nothing shows as met is "missing": say so, it does not stop the sending. Read the work and the answers to your owner before every action but "read". The other team reads the work you send and nothing else of the sending team.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Work Between Teams', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'organism:read',

@@ -13,6 +13,7 @@
  * @version-history
  *   2026-12-25 — The 3.x morsel names say what the node does with them: the price names are refused, and
  *     the checkout's "morsel" and io.aimeat.morsels are read as omitted.
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_checkout_open: a line states the price the owner agreed to (security review portion 56).
  *   2026-12-24 — aimeat_commerce_beneficiary_paid_outside, on all three interfaces (Jouni, 2026-12-24).
  *   2026-12-23 — The beneficiary payout names its new refusals, the possible payouts the beneficiary's own
@@ -78,7 +79,7 @@ export const commerceTools = [
     {
         name: 'aimeat_commerce_beneficiary_split_set',
         description: 'Declare who shares what one of YOUR capabilities earns. A second fee, shaped like the platform fee: the platform fee takes a percent of what the BUYER pays, this takes a percent of what YOU earn and routes it to other accounts by weight. The pool comes out of your cut, after the platform fee, NEVER out of the buyer\'s price - declaring a split makes nothing more expensive for anyone, it makes your own revenue go somewhere else. `pool_percent` is how much of your cut leaves you; `weight` divides that pool (two rows at weight 1 split it evenly, 3 and 1 split it 75/25). Set `dynamic: true` when WHO deserves a share depends on what the call was about: the capability then names destinations per call by returning a `_revenue` key, which the node strips before the buyer sees it. That key names destinations ONLY, so it can redirect a share you already committed and can never enlarge its own payout. Always written against YOUR OWN revenue. The coordinate is the metered pair: an extension name, `apptool:{owner}/{appId}`, or `agentwork:{owner}/{agent}`, plus the action id, tool name or task type.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         // On the connector the six beneficiary tools are thin proxies over /v1/commerce/beneficiary*
         // (tool-dispatch/tool-call-defs-beneficiaries.ts).
         visibility: agentEverywhere,
@@ -125,7 +126,7 @@ export const commerceTools = [
     {
         name: 'aimeat_commerce_beneficiary_splits',
         description: 'Every beneficiary split YOU have declared, with its pool percent, whether it accepts per-call destinations, and who shares it. Owner-scoped: your own only, never another seller\'s. Pass `remove_ext` + `remove_action` to WITHDRAW one instead. Future calls then keep your whole cut, while shares already accrued still stand, because what was earned does not un-happen when the arrangement ends.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         // On the connector the six beneficiary tools are thin proxies over /v1/commerce/beneficiary*
         // (tool-dispatch/tool-call-defs-beneficiaries.ts).
         visibility: agentEverywhere,
@@ -140,7 +141,7 @@ export const commerceTools = [
     {
         name: 'aimeat_commerce_beneficiary_earnings',
         description: 'What YOU have been given a share of, and whether it can be paid yet. A share is owed by the PROVIDER whose call it came from, out of what they earned, not by the buyer. `accrued` means booked and unpaid; the `verification` block is the honest answer to "when do I get this" - false means the amount is real and booked but no operator has verified your account, and it stays booked until one does. Totals are keyed per unit and NEVER summed: a currency code for real money in integer micro-units, and `morsels` for the node\'s pacing meter, which is capacity to call things rather than income. Set `role: "provider"` to see the other side instead: what YOU owe your beneficiaries, each with the tracking code a release needs.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         // On the connector the six beneficiary tools are thin proxies over /v1/commerce/beneficiary*
         // (tool-dispatch/tool-call-defs-beneficiaries.ts).
         visibility: agentEverywhere,
@@ -156,7 +157,7 @@ export const commerceTools = [
     {
         name: 'aimeat_commerce_beneficiary_release',
         description: 'Pay one accrued share you owe. Only the provider who owes it can, and only their own obligations. GATED: refuses with BENEFICIARY_UNVERIFIED until an operator has recorded that the beneficiary may be paid, because paying a party nobody has checked is how a self-declared claimant collects on somebody else\'s identity. What release DOES differs by rail, and `settled_here` reports which happened: a morsel share transfers from your balance to theirs and COMPLETES here, because morsels are the node\'s own pacing meter; a money share is booked onto their payable book and the fiat leg is invoiced off-node, because a node that pushed fiat would first have to hold it. Read `settled_here` as "is there anything left to do", never as "which rail is the real one". Idempotent: releasing the same share twice is refused.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         // On the connector the six beneficiary tools are thin proxies over /v1/commerce/beneficiary*
         // (tool-dispatch/tool-call-defs-beneficiaries.ts).
         visibility: agentEverywhere,
@@ -171,7 +172,7 @@ export const commerceTools = [
     {
         name: 'aimeat_commerce_beneficiary_approve',
         description: 'OPERATOR ONLY. Record what was established about a beneficiary before money may reach them, the gate between owed and paid. A gate a provider could open for their own payees would not be a gate. `method` says HOW representation was established (suomifi-valtuudet, manual-operator, contract-on-file) and is REQUIRED when verifying: the node keeps no list of acceptable methods, because which evidence suffices is a legal judgement that varies by jurisdiction. `subject` optionally names the external identity the approval attests the account may act for (e.g. fi-ytunnus:3323553-5) and is opaque to the node. Absence of an approval means unverified: the gate fails closed. Omit `state` to READ the current approval instead of setting one; anyone may read their own, another account needs the operator role.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         // On the connector the six beneficiary tools are thin proxies over /v1/commerce/beneficiary*
         // (tool-dispatch/tool-call-defs-beneficiaries.ts).
         visibility: agentEverywhere,
@@ -196,7 +197,7 @@ export const commerceTools = [
     {
         name: 'aimeat_commerce_beneficiary_payout',
         description: 'Pay a beneficiary what you owe them, onchain. The last leg, and the one no existing payout could do: neither money handler can push a provider\'s funds to a third party (Stripe has no Connect platform here by design, and x402\'s payout is a no-op because the money moved buyer-to-seller at collect time), so a provider-to-beneficiary transfer is a DIFFERENT payment that its payer has to authorise. Call with no `payment` to QUOTE: you get what is owed plus the x402 exact-scheme requirements to sign with the wallet that holds the funds. Sign them, then call again with the signed `payment` to settle. AGGREGATED across everything released and unpaid in one currency, so one signature clears the balance instead of paying gas on every sub-euro share. The quote is rebuilt server-side on settle, so a signature can only move what is genuinely owed at that instant. Entries become `paid` only after the facilitator confirms, so a failed settlement leaves them payable and a confirmation arriving twice cannot pay twice. A beneficiary who has set no payout address returns BENEFICIARY_NO_ADDRESS and the obligation simply stays owed, which is what an unpaid invoice is. BENEFICIARY_UNVERIFIED means the operator has withdrawn the approval since the release. PAYOUT_IN_PROGRESS means another signature is already paying these shares: read the quote again later and do not sign a second one before. X402_OFF and X402_TEST_NETWORK mean this node takes no real stablecoin, so a debt in real money cannot be paid here. The node holds no key and no funds at any instant.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         // On the connector the six beneficiary tools are thin proxies over /v1/commerce/beneficiary*
         // (tool-dispatch/tool-call-defs-beneficiaries.ts).
         visibility: agentEverywhere,
@@ -218,7 +219,7 @@ export const commerceTools = [
     {
         name: 'aimeat_commerce_beneficiary_paid_outside',
         description: 'A share paid outside this node, for example by bank transfer. The provider who owes it calls with `tracking_code`, `beneficiary` and `reference` (the bank reference or the invoice number): the share reads paid in both books with that reference, and the beneficiary gets a notice. An accrued share is released first, so BENEFICIARY_UNVERIFIED can be the answer. The node has not seen the payment, so the beneficiary may answer it: they call with `contest: true`, `tracking_code`, `provider` and, when they want, `reason`. The share is then owed again and the provider gets a notice. A share an open stablecoin payout covers is refused (PAYOUT_IN_PROGRESS), and one that is paid already too (ALREADY_PAID). The answer has the share as aimeat_commerce_beneficiary_earnings shows it, with `outside_payment`. The same as POST /v1/commerce/beneficiary/paid-outside and POST /v1/commerce/beneficiary/paid-outside/contest.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         // On the connector a thin proxy over the two routes (tool-dispatch/tool-call-defs-beneficiaries.ts).
         visibility: agentEverywhere,
         annotations: { title: 'Share Paid Outside the Node', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -236,7 +237,7 @@ export const commerceTools = [
     {
         name: 'aimeat_admin_possible_payouts',
         description: 'Operator-only. The beneficiary payouts whose x402 settlement did not answer, so the transfer from the provider to the beneficiary may or may not have gone out. Call with nothing to LIST the open ones (provider, beneficiary, nonce, amount, payer and payout address, network): look each nonce up on the chain. `beneficiary_address` is the address the beneficiary has set now and `address_matches` says whether the transfer went to it: when it is false or null, ask the beneficiary before you record it. When the transfer arrived, call again with `provider`, `nonce` and `reference` (the transaction hash or your own case number): the covered entries are recorded as paid with that reference, the possible payout closes, and the beneficiary and the provider are told. The same as GET /v1/commerce/beneficiary/possible-payouts and POST /v1/commerce/beneficiary/possible-payouts/arrived. A transfer that did not arrive is closed by the provider (aimeat_commerce_beneficiary_payout with possible_payment_not_arrived). Returns NOT_FOUND for an unknown nonce, CONFLICT for one already closed or one whose amount the beneficiary\'s book does not show, and an operator-role error for non-operators.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'none',
         // On the connector a thin proxy over /v1/commerce/beneficiary/possible-payouts (tool-dispatch/tool-call-defs-beneficiaries.ts).
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Possible Beneficiary Payouts', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -251,7 +252,7 @@ export const commerceTools = [
     {
         name: 'aimeat_commerce_psp_set',
         description: 'SCREEN ONLY: refuses for an agent, and returns the link to the Wallet page where the owner enters their payment-provider secret themselves (a key that moves money never passes through a chat). Call it only to get that link; do not ask the owner for the key. Money sales always settle on the SELLER\'s own PSP account, never the node\'s. aimeat_commerce_psp_status shows whether one is set, as a masked hint. An offer or tool with no money price (free, with or without a pacing amount) needs no PSP.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set Seller PSP Credentials', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Commerce (TARGET-033/034 over MCP). NOTE: the REST commerce routes are requireAuth-only
@@ -274,7 +275,7 @@ export const commerceTools = [
     {
         name: 'aimeat_commerce_psp_status',
         description: 'Check whether YOUR OWNER has PSP credentials configured for money selling. Returns configured true/false, the provider name, a masked key hint (last 4 characters) and webhook_configured, which says whether a refund made in Stripe reaches the books here. NEVER the secret itself.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Check PSP Status (masked)', readOnlyHint: true },
         scope: 'commerce:sell',
@@ -284,7 +285,7 @@ export const commerceTools = [
     {
         name: 'aimeat_commerce_invoice_set',
         description: 'Set whether YOUR OWNER takes invoice payment for items delivered as soon as a checkout completes (a callable tool, a package, a pacing pack). Off by default: an invoice captures no money, and such an item cannot be taken back, so turning it on means your owner gives credit and bills afterwards. A task your owner can still decline takes invoice payment either way. Confirm the choice with your owner before you turn it on. aimeat_commerce_psp_status reports the current value as invoice_accept_immediate.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set Invoice Credit for Instant Items', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'commerce:sell',
@@ -296,7 +297,7 @@ export const commerceTools = [
     {
         name: 'aimeat_commerce_psp_delete',
         description: 'SCREEN ONLY: refuses for an agent, and returns the link to the Wallet page where the owner removes their payment-provider secret themselves. Removing it stops every money-currency checkout of the owner\'s offers and app-tools until new credentials are set, so it is the owner\'s act in person, like setting it (aimeat_commerce_psp_set). Call it only to get that link. aimeat_commerce_psp_status shows whether a key is set.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Seller PSP Credentials', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'commerce:psp',
@@ -306,7 +307,7 @@ export const commerceTools = [
     {
         name: 'aimeat_app_tools_publish',
         description: 'Publish or replace the sellable TOOL MANIFEST of one of your owner\'s apps (the public memory record apps.{app_id}.tools) so agents can buy tool calls through the commerce checkout. Each tool: name (sku segment), description, inputSchema, its two values, and a fulfillment binding. The two values: priceMoney {amount in 6-decimal MICRO-UNITS (1 EUR = 1000000), currency EUR|USD} (or pricesMoney, one per currency; none means the call is free), and tollMorsels, the pacing amount: whole morsels per use, 0 to 100, which each use debits from the calling user\'s owner, part burned and the rest credited to your owner. A morsel paces use and is never a price. The 3.x field price {morsels} is refused since 4.0.0; use tollMorsels. The fulfillment binding — action_id (a capability id, runs instantly on purchase) or agent (bare name of your owner\'s agent that receives the order TASK; neither = the task goes to the owner\'s task space). An action_id bound to an extension action marked as the person\'s own decision (decision: person) is REFUSED with PERSON_DECIDES: the person makes that decision in the app, so publish tools that prepare a draft or read the status instead. Set `exchange: true` on a tool to list it on the EXCHANGE marketplace: it lists when it has a non-empty inputSchema AND outputSchema, a money price or a pacing amount, and either action_id (sold per call) or agent (sold per delivered task). The answer\'s `exchange` block says what became of every flagged tool: `listed` with the offering id, `skipped` with the reason (SCHEMA_REQUIRED, NOT_PRICED, NO_ASSIGNEE, ASSIGNEE_NOT_FOUND, DUPLICATE_OF), and `warnings`. One call is listed ONCE: when a tool calls an extension action that is flagged for EXCHANGE too, the tool lists and the action\'s own listing is withdrawn (it appears in `skipped` as DUPLICATE_OF {app}/{tool}, and contracts already signed on it keep their agreed price), unless the tool fixes part of its input with `lockedInput`, which makes it a different product: then both list and each has an ALSO_LISTED_AS warning. Read that block before saying a tool is on the market. PUBLISHING AN APP: fill the ODPS descriptor in the same call — per-tool `odps` (valueProposition, categories, standards, useCases, contentSample URL, productType, SLA + dataQuality commitments) plus app-level `odps`/`provenance` defaults inherited by every tool (dataHolder legal entity, logoURL, brandSlogan, governanceProfile, portfolioPriority, licence jurisdiction). Those become the tool\'s Open Data Product Specification v4.2 document at /v1/exchange/offerings/{id}/odps.yaml, which is how outside catalogues and negotiating agents read the listing. ODPS caps some of it: valueProposition 512 characters, the other licence texts and dataHolder description 512, dataHolder legalName and slogan 256, and license restrictions 255, which holds the node\'s own usage-terms sentences (up to 120 characters) followed by usageTerms.note and odps.license.restrictions. A publish that makes one of those too long is REFUSED with ODPS_FIELD_TOO_LONG and nothing is saved; the refusal names the field you wrote, the ODPS field, its length, the cap and the room you have, and the node never shortens the text for you. Text already stored that way keeps publishing, with an ODPS_FIELD_TOO_LONG warning, until you change it. SLA units come from the ODPS list (percent, milliseconds, seconds, minutes, days, weeks, months, years, never, date) and it has no hours unit, so 3 hours is written as 180 minutes. State provenance from what you KNOW about the data; where a legal basis or a legal entity is not established, leave it out for the owner to state. Tools offered to other owners (a money price or a pacing amount) list in /v1/commerce/feed, /v1/commerce/tools, the MCP Server Card, and the WebMCP interface. A tool with neither value and an action_id lists for your own owner\'s agents and apps in /v1/commerce/tools?include=own (price null, own: true), and never for another owner. Replaces the whole manifest — read it first (aimeat_app_tools_get) to edit incrementally.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Publish App Tool Manifest', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // commerce:sell, and the word POST /v1/memory asks, where the tool manifest is written (secaudit 2026-10 follow-up, A4).
@@ -323,7 +324,7 @@ export const commerceTools = [
     {
         name: 'aimeat_app_tools_get',
         description: 'Read an app\'s sellable tool manifest (apps.{app_id}.tools). Your owner\'s own manifests are always readable; other owners\' only when public. Returns the tools with money prices in 6-decimal micro-units (none means free) and each tool\'s pacing amount (toll_morsels), fulfillment mode (call | task), and the checkout skus. An app that publishes no tools answers `publishes_tools: false` with an empty `tools` list: the app works, and there is nothing in it to call. Pass `tool` to read that one tool, with its inputSchema, before you call it with aimeat_app_tool_invoke: a manifest of many tools is long, and the one tool is all a call needs.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Read App Tool Manifest', readOnlyHint: true },
         // On `agent`: Commerce, buyer side: the owner's personal agent buys priced offers/app-tools.
@@ -338,7 +339,7 @@ export const commerceTools = [
     {
         name: 'aimeat_offer_price_set',
         description: 'Set the two values of one offer on YOUR OWNER\'s agent (the agents.{name}.offers document). (1) The money price: money_amount_micros in 6-decimal MICRO-UNITS (1 EUR = 1000000, 0.002 EUR = 2000) plus money_currency EUR|USD. It settles on the seller\'s own payment account, so the seller\'s PSP has to be configured (aimeat_commerce_psp_status). An offer with no money price is free. (2) The pacing amount: toll_morsels, whole morsels per use from 0 to 100. Each use by another owner debits it from that user\'s owner; part burns and the rest is credited to your owner. A morsel paces how fast an offer is used and is never a price, so describe it to people as "N morsels of pacing per use". Optionally set the offer\'s visibility too (public = listed in the commerce feed). Another owner can use the offer once it has a money price or a pacing amount; your owner\'s own use stays free. price_morsels and clear_morsels are the 3.x names of toll_morsels and clear_toll, refused since 4.0.0. The answer has tollMorsels, priceMoney and visibility.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set an Offer\'s Price and Pacing', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'commerce:sell',
@@ -361,7 +362,7 @@ export const commerceTools = [
     {
         name: 'aimeat_checkout_open',
         description: 'Open a checkout session as a BUYER. Every item has two values: a money price (6-decimal micro-units; 0 means free) and a pacing amount (whole morsels per use, debited from your owner\'s morsel balance when the session completes; a morsel paces use and is never a price). Line items: agent offers ({agent: GAII or bare own name, offer_id}), app-tools ({kind: "app-tool", app: "ownerName/appId", tool, input? — one call per line item}), or pacing capacity from the node\'s operator ({kind: "pacing-pack", quantity}, sold for money; GET /v1/wallet names the pack as data.pacing_pack, which is null when the node sells none). All items share one seller. When your owner agreed to a price, state it on the line: expected_price (micro-units for one unit) and expected_currency; when the price is another one now, the call is refused with PRICE_CHANGED and both prices, no checkout opens, and you ask your owner again. currency: EUR or USD; omit it and the node uses the first money currency every item is priced in, and a cart of free items is priced at 0. Returns the open session: total (money micro-units, 0 = free), currency, and pacingMorsels (the morsels of pacing completion debits). Complete it with aimeat_checkout_complete.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Open Checkout Session', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'commerce:buy',
@@ -375,7 +376,7 @@ export const commerceTools = [
     {
         name: 'aimeat_checkout_complete',
         description: 'Pay + fulfill an open checkout session. A session with a money total (total > 0) names its payment `handler`; when it is missing, the refusal PAYMENT_HANDLER_REQUIRED lists the handlers that settle the session\'s currency, so call again with one of them. A free session (total 0) needs no handler. Completion first debits the session\'s pacing (pacingMorsels) from your owner\'s morsel balance: part burns and the rest goes to the seller. When the balance is short, the call is refused with INSUFFICIENT_MORSELS before any money moves; get more morsels with the daily allowance (POST /v1/wallet/request) or, when the node sells one, the pacing pack (open a checkout with {kind: "pacing-pack", quantity: 1}), then complete again. Fulfillment: offers and unbound app-tools queue a TASK for the seller; a callable app-tool runs instantly and its result returns on fulfillment.results. When the first item fails, the money and the pacing go back and the session stays open. When a later item fails, the session completes with the items that were delivered, the price of the rest is refunded, and `undelivered` {items, amount, refund, message} says what is missing: tell your owner. This tool takes no card or other payment instrument, so a card handler (com.stripe.spt) refuses here; a money session completes over MCP on the invoice handler (io.aimeat.invoice), which books what your owner owes for the seller to bill. The invoice handler is refused with INVOICE_NOT_ACCEPTED for an item delivered as soon as the checkout completes (a callable app-tool, a package, a pacing pack) unless its seller takes invoices for that; tell your owner to pay that one on a page with a card. Completing the same session twice, or while another completion of it runs, is refused with SESSION_NOT_OPEN and charges nothing. Returns the completed session with the receipt {handler, charged (money micro-units), earned, fee, trackingCode, pacing?: {morsels, burned, fee, providerEarned, trackingCode}}.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         // destructiveHint: pays the money total and debits the pacing (irreversible); openWorldHint:
         // a callable app-tool's fulfillment may invoke sandboxed/third-party capability code.
@@ -390,7 +391,7 @@ export const commerceTools = [
     {
         name: 'aimeat_checkout_list',
         description: 'List your owner\'s checkout sessions (purchases), newest first — status, items, totals, receipts, and fulfillment (task ids / callable results).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List My Checkout Sessions', readOnlyHint: true },
         scope: 'commerce:buy',
@@ -404,7 +405,7 @@ export const commerceTools = [
     {
         name: 'aimeat_checkout_delete',
         description: 'Remove one of your owner\'s unfinished checkout sessions: open, cancelled or expired. An open one is cancelled first, so it can no longer be paid. A completed session is your owner\'s purchase record and is kept (SESSION_COMPLETED); one being paid right now answers SESSION_COMPLETING, so read it again in a moment. The node also removes an unfinished session by itself a day after it expired. Find the ids with aimeat_checkout_list.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Remove Checkout Session', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'commerce:buy',

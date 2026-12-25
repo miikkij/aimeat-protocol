@@ -13,6 +13,7 @@
  * @usage import { packagesTools } from './packages.js';
  * @version-history
  *   2026-12-25 — aimeat_package_instances drops scopeEnforcedFrom: packages:read applies.
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-17 — aimeat_package_install names an AI function among the parts that are code (security review portion 28, F-4e2821abe0).
  *   2026-12-20 — aimeat_package_repository names the languages of each package's own screens.
  *   2026-12-14 — aimeat_package_install names approve_url in its awaiting_owner answer (third walk, 14.12).
@@ -110,7 +111,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_list',
         description: 'List component packages on this node, one entry per package at the version an install takes. These are NOT the single-file web apps — for those use aimeat_app_list.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         // Component packages (/v1/packages). A different thing from an app, and named so since
         // 2026-08-16 — these five were called aimeat_app_* on the connector doors while the node's MCP
@@ -138,7 +139,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_get',
         description: 'Get one component package by its group id.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Get Package', readOnlyHint: true },
         surfaces: ['appdev', 'agent'],
@@ -147,7 +148,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_versions',
         description: "List one component package's version history." + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: connectorOnly,
         annotations: { title: 'List Package Versions', readOnlyHint: true },
         input: { group_id: { type: 'string', required: true, description: 'Package group identifier.' } },
@@ -155,7 +156,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_delete',
         description: 'Archive one version of a component package.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: connectorOnly,
         annotations: { title: 'Delete Package Version', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'app:manage',
@@ -167,7 +168,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_publish',
         description: 'Publish a component package: one or more components (app, extension, cortex, translation) that install together. When the node asks the owner before making something public, a package asked public is created private and the answer contains publish_request, with the address to give the owner.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: connectorOnly,
         annotations: { title: 'Publish Package', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // The words POST /v1/packages asks (secaudit 2026-10 follow-up, A4).
@@ -197,7 +198,7 @@ export const packagesTools = [
         // it seeds itself. The node already knows what each app loads, so the caller names apps.
         name: 'aimeat_package_compose',
         description: 'Make a package out of apps you already published, with the cortexes they load and your own skills bound to them. Names what the installing node must supply itself. When the node asks the owner before making something public, a new package asked public is created private and the answer contains publish_request, with the address to give the owner.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Not idempotent: composing twice under one name is refused as a conflict, and composing under
         // another name makes a second package. It reads the owner's apps and writes nothing of theirs.
@@ -222,7 +223,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_compose_set',
         description: 'Make a set to sell from apps you already published: one package per app (or its next version), and an install bundle that lists them, with the organism and workspaces the apps declare in their aimeat-workspace block (joined on the contract; one organism named after the set), the crews their aimeat-crews blocks contain, and your default config. Run dry_run first: it writes nothing and answers `questions` (what a buyer will be asked), `expects` (what the buyer\'s node must already have), `not_carried` (what stays behind), `capabilities` (what the parts can do), the `bundle`, and every `problem`. Without dry_run a set with any problem is refused and nothing is written. Composing again adds a version to each package and to the set. Then set its terms with aimeat_package_offer. When the node asks the owner before making something public, the new packages of a set asked public are created private and the answer contains publish_request (and publish_requests, one per package). The same as POST /v1/packages/compose-set.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Compose a Set to Sell', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'packages:publish',
@@ -253,7 +254,7 @@ export const packagesTools = [
         // install it (install refuses anything else).
         name: 'aimeat_package_status_set',
         description: 'Move one package version between draft, published, beta and archived. Only the author may. A beta version is served only to the customer nodes whose entitlement follows the beta channel (aimeat_package_entitlements).' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Not destructive: it changes who may reach a version, never its bytes, and archiving is
         // reversible by setting the status back.
@@ -271,7 +272,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_withdraw',
         description: 'Withdraw a bad version of your package, with a reason. Nothing serves it again: not an install, not a pull, not a repository\'s customers. Every installed copy of it is told once and its extensions are switched off; on another node that happens at that node\'s daily check. Apps and records stay as they are. It cannot be undone: publish a fixed version, which managed copies receive as an ordinary update. The package\'s author, or an operator. The same as POST /v1/packages/:groupId/versions/:version/withdraw.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Withdraw a Package Version', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         scope: 'packages:publish',
@@ -288,7 +289,7 @@ export const packagesTools = [
         // newer answers applied:false rather than an error.
         name: 'aimeat_package_pull',
         description: 'Bring a package published on another node onto this one, verifying that node\'s signature and every component digest before anything is written.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // openWorld: it reaches another node over the network, which is the one package tool that does.
         // Idempotent: a source with nothing newer answers applied:false rather than writing again.
@@ -310,7 +311,7 @@ export const packagesTools = [
         // that can move safely and names the rest.
         name: 'aimeat_package_update',
         description: 'Update a whole installed package to its latest version. Parts you have edited are left untouched and reported, never overwritten. A new version that writes into your owner\'s memory, when you lack memory:write and memory:write-as-owner, becomes a request your owner approves (status awaiting_owner).' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Idempotent: run twice and the second call finds nothing left to update. Not destructive,
         // because a component the owner edited is refused rather than overwritten.
@@ -329,7 +330,7 @@ export const packagesTools = [
         // HTTP route alone, so an agent could list a package and not install it.
         name: 'aimeat_package_install',
         description: 'Install a component package as your own copy. Each component is registered under your identity. With mode "editable" (the default) what you get is yours to edit; with mode "managed" the package owns the code and layout, an update replaces them, and you change only the settings (name, description, access code, listing, search visibility, legal texts) until you fork the install. A package that seeds memory records writes them into your owner\'s memory, which takes the memory:write and memory:write-as-owner permissions; without them the install becomes a request your owner approves (status awaiting_owner, with a request_id and approve_url: give your owner that address, where they approve it with one press), and nothing is installed until then. A package that contains code (an app, an extension, a cortex, a skill, an AI function) takes packages:install-code in the same way. Run dry_run first: it answers `capabilities` (what each part will be able to do) and `source` (who made it and where it came from), which is what you tell your owner before they approve. The package\'s apps: installing your owner\'s own package approves them, so they sign in with no question; for someone else\'s package, tell your owner what each app asks for (`capabilities.apps`) and pass `grant_apps` true to approve them now, or leave it out so each app asks on its first visit (`app_approval` in the dry run says which applies). A set (a package that contains an install bundle) installs all of it for your owner: each package of the set by these same rules, then its organisms and workspaces under your owner\'s names (`organism_names`), each app told where its workspace is; `config` is then { <package group id>: { <component id>: { <field>: value } } }. A set that makes organisms needs organism:write. If a package of the set waits for your owner, the set stops there, and installing it again continues and makes nothing twice. A set that brings a shared place: the dry run lists under `places` each place your owner will own, its workspaces, their spaces and how many example rows each gets, and nobody else is added to a place; a place with `joins` already exists, made by another package of your owner under the same key, and the install adds its workspaces there: tell your owner the name of that place; the install answers the same `places` as made, each with the address that opens it (open_path), and `next_step`. Example rows show what belongs in the workspace: after the install, load the skill aimeat-package-fill (aimeat_skill_get) and replace them with your owner\'s own details. A package that names other packages (its manifest\'s expects.packages) uses your owner\'s installed copy of each, so the packages of one product share one extension: the install installs a missing one first by these same rules, and the answer and the dry run list them in `dependencies`. With more than one copy the call answers DEPENDENCY_CHOICE_NEEDED with each copy\'s install name and id: ask your owner which one (which company it is for) and pass it in `dependency_instances`. A set installs its own copies; to install a set a second time for someone else, pass `new_install_name`. An install another one uses cannot be removed until that one is.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Not idempotent: each install mints a fresh instance with its own component names, so calling
         // it twice leaves two copies rather than one.
@@ -356,7 +357,7 @@ export const packagesTools = [
         // The installed copies, which update and fork both address by id.
         name: 'aimeat_package_instances',
         description: 'List your owner\'s installed package copies: each one\'s instance_id, package, version, whether it is managed (the package owns the code and layout) or editable, when it was forked, and the names its components were registered under. A package that brought a shared place and a workspace is listed under `sets`: its set_id, each place and workspace it made with the address that opens it (open_path, on this node), how many of its example rows are still examples (examples_left) and how many rows are your owner\'s own, `fill` (examples, partly, filled, empty or none), `next_step` (what to do now: usually the skill aimeat-package-fill, which replaces the examples with your owner\'s own details), and `removal` (what removing it would take away and what would stay).' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'List Installed Packages', readOnlyHint: true },
         // The word GET /v1/instances asks (auth/rest-scope-gate.ts). New on 2026-10-12, and
@@ -371,7 +372,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_instance_set',
         description: 'Change your owner\'s choices about one installed package copy, or remove it. Choices: its label, and whether the daily update check updates it by itself (auto_update true) or tells your owner that an update is ready (false). Managed installs start with auto_update on, editable ones with it off. Remove: `remove: true` with instance_id removes one installed package with every part it registered (refused with PACKAGE_NEEDED while another install uses it). `remove: true` with set_id removes a set install, the kind that brought a shared place and a workspace: it takes away the packages of the set, the example rows that are still examples, a workspace that then holds nothing of your owner\'s and a shared place that then holds no workspace and nobody else. A row your owner wrote or changed, a document or record of theirs, a workspace they added and a place with other members stay, and the answer names each (`removal.kept`). `clear_examples: true` with set_id keeps the install and takes away only the example rows that are still examples. Run it with dry_run: true first and tell your owner what goes and what stays (`removal.summary`) before you remove; what stays is theirs alone and they delete it on the Shared places page. Deleting rows, a workspace or a place takes organism:write and memory:purge as well.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Destructive since 2026-12-05: `remove` deletes an install and what it brought.
         annotations: { title: 'Set or Remove an Installed Package', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -391,7 +392,7 @@ export const packagesTools = [
         // The daily core job, for this owner's installs and on demand.
         name: 'aimeat_package_check_updates',
         description: 'Check your owner\'s installed packages against the nodes they came from, now. A newer version is pulled; a copy with auto_update on is updated (parts your owner edited are left alone and reported), and the rest are listed as ready to update with aimeat_package_update. A source whose updates ended (the monthly fee ran out) is reported as updates_ended. The node also runs this daily.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         // openWorld: it reaches the nodes the packages came from. Not idempotent: it may pull and update.
         annotations: { title: 'Check Package Updates', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -402,7 +403,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_repository',
         description: 'List what your owner can get (the Get apps view) or what a package repository offers. Without node_id: first this node\'s own packages of other accounts (source "here", with author, and account_sale with the price and owned for one sold to accounts here; install it directly with aimeat_package_install, or buy it with aimeat_package_buy), then the catalogue of the repository this node\'s settings name (source "repository"); a repository that is not set or does not answer is repository_error beside this node\'s packages. Each package has its name, summary, who it is for, the languages of its own screens (languages, BCP 47 tags; for a set, the ones all its packages share), what it needs, the packages it uses (uses), its price (null is free) and its state for your owner (installed, update available); give group_id for one package in full, with its presentation, screenshots, demo address and what each app stores, and catalog.guide, the steps to take it into use after the install: when you install for your owner, walk them through those steps. Take a repository one with aimeat_package_pull (group_id and repository: true), then install the local_group_id it answers with aimeat_package_install. With node_id: what that repository peer serves this node, public and the private ones this node is entitled to; take one with aimeat_package_pull (node_id and group_id).' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Repository Packages', readOnlyHint: true, openWorldHint: true },
         scope: 'packages:write',
@@ -417,7 +418,7 @@ export const packagesTools = [
         // The repository side. Phase 5 (purchase) will write these; until then the author grants them.
         name: 'aimeat_package_entitlements',
         description: 'On a package repository: list, grant or revoke which customer nodes a private package of yours is served to. A grant with updates_until serves the node every version published up to that instant and nothing newer (the monthly updates ended); without it the updates run on. The node must be a peer of this one, or be registered with the grant by giving `node` (its address and the public key its /.well-known/aimeat publishes), and this node must be in the repository role (repository_role in the answer) for the grant to take effect. A node given with `node` is registered only when its own card answers with the same node id and key (PEER_ID_MISMATCH or PEER_KEY_MISMATCH otherwise, and nothing is granted). When the node does not answer, the grant is made anyway and `peer_pending` is true: the node is registered on its first signed request to this repository. A grant to an install bundle serves the packages the bundle lists as well. Every grant is bound to the node\'s public key (`nodeKey`): the key `node` names, or the key of the peer under that id; a grant for a node that is not a peer and names no key is refused with NODE_KEY_REQUIRED. A pull is served only when it is signed with the grant\'s key; list shows each grant\'s `keyState` (`bound`, `needs_rebind`, `waiting_for_node`). rebind binds node_id\'s grants to node.public_key: your own grants, or every grant of the node for an operator; with node.url, the node is registered under that key as a grant with `node` registers it. A node that rotates its key through the signed key exchange keeps its grants without a rebind.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Destructive: a revoke stops a customer node's pulls. Idempotent: the same grant twice is one grant.
         annotations: { title: 'Package Entitlements', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -437,7 +438,7 @@ export const packagesTools = [
         // AIMEAT groups: the repository's way to decide which AIMEATs get a private package.
         name: 'aimeat_package_distribution',
         description: 'On a package repository: your AIMEAT groups, the named lists of AIMEATs (nodes) that your private packages are distributed to. A package is distributed to an AIMEAT, never to a person: every person on that AIMEAT who installs apps sees it in Get apps. list your groups (`all` for every group, operator only; `package` for the groups one package of yours is distributed to); get one with what each AIMEAT last pulled from this repository and until when it gets updates (nothing is read from the AIMEAT itself); create, rename and delete a group; add an AIMEAT (node_id, and url with public_key for an AIMEAT that is not a peer yet: it is registered once its own card answers with the same id and key) and remove one; distribute a package to a group (updates_until, channel) and stop it. Adding an AIMEAT gives it the group\'s packages at once. One AIMEAT in many groups gets each package once, with the latest end of updates. Removing an AIMEAT, stopping a package or deleting a group ends the updates of what only that group gave: the AIMEAT keeps its installs and may still pull the versions made before. A sale and aimeat_package_entitlements grant write one-member groups. The same as /v1/package-distribution/groups.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Destructive: removing an AIMEAT or stopping a package ends its updates. Idempotent: distributing twice is one distribution.
         annotations: { title: 'AIMEAT Groups', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -460,7 +461,7 @@ export const packagesTools = [
         // The author's one decision that lets a shop's node sell with no token.
         name: 'aimeat_package_sellers',
         description: 'On a package repository: list, add or remove the nodes that sell your packages. A seller node (a shop\'s own AIMEAT, e.g. store.aimeat.io) then asks for a package\'s questions, grants a customer node, ends its updates and revokes it by requests signed with its own node key, with no token and no copied secret. A seller sells every package of yours and nothing of anyone else\'s. To add a node this repository does not know yet, give `node` ({ url, public_key }; the key is on its /.well-known/aimeat): it is registered as a packages-only peer once its card answers with the same node id and key, and refused with PEER_UNREACHABLE when it does not answer (try again when it is up). Only an author with a package on this repository, on a node in the repository role, names sellers (NOT_AN_AUTHOR, NOT_A_REPOSITORY). Removing a seller leaves the grants it made; revoke those with aimeat_package_entitlements. The same as GET, PUT and DELETE /v1/package-sellers.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Package Sellers', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'packages:write',
@@ -476,7 +477,7 @@ export const packagesTools = [
         // What a shop asks before payment, before the customer's node exists.
         name: 'aimeat_package_config_needs',
         description: 'The settings a package of yours, or every package of an install bundle of yours, needs the customer to give before it works: the questions to ask before a sale. Each question names its package, component and field, whether it is required, whether it is secret, and for an app field its JSON Schema (type, title, description, enum). A field the bundle already fills is not asked; its value is in `defaults`. Put the answers in the install set: `config.<package>.<component>.<field>`, and a secret in the secrets file with the same path, never in the set. A listed package this node does not hold is named in `problems`. For the author or an operator, and for anyone on this node when the package is public, so an installer answers the questions before installing. The same as GET /v1/packages/:groupId/config-needs.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Package Config Needs', readOnlyHint: true, openWorldHint: false },
         scope: 'packages:write',
@@ -490,7 +491,7 @@ export const packagesTools = [
         // package owns, and it costs the package's updates, so the description says both.
         name: 'aimeat_package_fork',
         description: 'Fork a managed package install: it becomes your own editable copy in place, keeping every address, every record and every schedule, and it receives no further updates from its package. Use it when your owner wants to change the code or layout of a managed install. It cannot be undone; to get the package\'s updates again, install the package again beside it.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Destructive: the updates it gives up do not come back to this copy. Not idempotent: a second
         // call is refused because the copy is no longer managed.
@@ -507,7 +508,7 @@ export const packagesTools = [
         // notification; an agent of theirs answers here, and only for a request it did not file.
         name: 'aimeat_package_install_requests',
         description: 'List your owner\'s package install requests, read one, or approve or decline one. You may approve a request only when you did not file it yourself and you hold packages:write, memory:write and memory:write-as-owner; otherwise your owner approves it on their Notifications page. You may decline any request you did not file.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         // Lists and reads, and decides: approving installs what was asked, declining closes it. Idempotent:
         // a second decision on a settled request is refused and changes nothing. Not destructive: it
@@ -527,7 +528,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_offer',
         description: 'On a package repository, for a package\'s author: the terms seller nodes sell it on. action "get" reads the offer; "set" appends new terms, changes the state, or both. Terms: `grant` "payment" (with `price` { amount, currency }, EUR or USD in micro-units, 1 EUR = 1000000), "approval" (the seller approves each request, no money) or "automatic" (granted at once, no money); `updates` { included_days, renewal: { amount, currency, period_days } or null }; `channel` stable or beta; `licence` { spdx, terms_url, text_sha256 }; `tax` { prices_include_tax, category }; `support` { email, security_email }, and a paid offer must name security_email. A price change is new terms: a buyer keeps the terms they accepted, so a new price reaches only new sales, and a new package version changes no price. `state` on_sale, paused (no new sales, renewals go on) or ended. Only a private package has an offer. Name your sellers with aimeat_package_sellers. The same as GET and PUT /v1/packages/:groupId/offer.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Package Offer', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'packages:write',
@@ -542,7 +543,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_buy',
         description: 'Buy a package for your owner. WITHOUT `repository`: a package its author sells to accounts of this node (aimeat_package_list with for_sale true lists them). action "offer" answers the listing: what it is, its parts, the preview, the price and the author; tell your owner before buying. action "checkout" opens the checkout for `group_id`; pay with aimeat_checkout_complete within your daily purchase limit, and the money goes to the author\'s own payment account. Once paid, your owner\'s account may read and install the package and every later version of it: install it with aimeat_package_install. A refund ends that. action "purchases": what your owner bought this way. WITH `repository`, a package this node sells node to node: this node reads the author\'s terms from the package repository for you; you never need an account there. action "offer": what you would get and at what price (this node\'s price, the renewal price and period, how many days of updates come with it, the licence, how tax is to be read, the support and security contacts, the author and the seller of record). Tell your owner before buying. action "checkout": open the checkout; give `node` ({ node_id, url, public_key } from the receiving AIMEAT\'s /.well-known/aimeat) to have it granted at once, or leave it out to get a claim code the receiving node redeems with aimeat_package_claim; `auto_renew` true keeps the card for automatic renewals. action "renew": open the checkout of the next update period for `node_id`, at the renewal price your owner accepted. Then pay with aimeat_checkout_complete; the sale is carried out when it is paid, and a failure there refunds it. An offer granted on approval waits for the seller instead. action "subscriptions": what your owner holds here, and the requests they made. action "auto_renew": turn automatic renewal on or off for `node_id`. The same as GET /v1/package-sales/offer, POST /v1/commerce/checkout-sessions with a package line, and GET and PUT /v1/package-sales/subscriptions. FROM GET APPS, for this whole AIMEAT: a paid package of the default repository that a selling node sells here (its aimeat_package_repository entry has `place_sale`). action "catalogue_buy" with `group_id` opens the purchase at the seller and answers the seller\'s card page `url`: give it to your owner, who pays there and comes back to the package\'s page, which installs it; the seller finishes it by itself when nobody comes back. Tell your owner the price and the seller (`place_sale.price`, `place_sale.seller`) first. action "catalogue_renew" opens the renewal of the updates the same way. With `auto_renew` true on either, the seller keeps the card the person pays with and charges it before each update period ends, at the renewal price; ask your owner first. action "catalogue_auto_renew" with `auto_renew` false stops it (the updates paid for stay until their date), and true turns it on again when a card is kept (`place_sale.held.card_kept`); only the person who paid it, or the operator, may change it. A seller that runs test money answers `test_money` and no page: finish it with action "catalogue_complete" { group_id, purchase, test_money: true }; after a card payment, "catalogue_complete" takes `stripe_session` from the address the person came back to. Once paid, install it with aimeat_package_install as a free one. The same as POST /v1/package-catalogue/buy, /buy/complete and /auto-renew.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Buy a Package', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'commerce:buy',
@@ -563,7 +564,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_price_set',
         description: 'Sell your own package to other accounts of this node, for money that goes to your own payment account. Set `price` { amount, currency } (EUR or USD in micro-units, 1 EUR = 1000000); null ends the sale. `state` on_sale (listed and sold), paused (listed, not sold) or ended. `preview`: up to three ids of the package\'s memory parts that anyone may read before buying (screenshots, a description). Every version must be private first (PRICE_NEEDS_PRIVATE), and you need your own Stripe account connected (NO_PAYMENT_ACCOUNT; aimeat_commerce_psp_set). While it is on sale, the package stays private: its listing (name, description, parts without content, the preview, the price, you as author) is public, and only buyers, you and the node operator read or install the content. A buyer\'s purchase covers every later version. A new price reaches only new buyers. The node\'s usual commerce fee applies. The same as PUT /v1/packages/:groupId/price.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set a Package Price', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // The seller's word, as the payout settings and the checkout's selling side ask it.
@@ -579,7 +580,7 @@ export const packagesTools = [
     {
         name: 'aimeat_package_sales',
         description: 'Your sales of a package you sell to accounts of this node. action "list": the price, the state, every purchase (buyer, order, amount, state paid, pending or refunded) and the totals. action "refund": give one purchase\'s money back on the payment method that collected it, on your own payment account; the buyer can then no longer read, install or update the package, and is told. Copies the buyer installed stay. The same as GET /v1/packages/:groupId/sales and POST /v1/packages/:groupId/sales/:order/refund.' + COMPONENT_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Destructive: a refund ends a buyer's access to the package.
         annotations: { title: 'Package Sales', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },

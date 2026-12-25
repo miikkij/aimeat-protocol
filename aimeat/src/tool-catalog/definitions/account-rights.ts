@@ -11,6 +11,7 @@
  * @structure accountRightsTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-22 — aimeat_subscription_list says what a waiting renewal, an unanswered charge and a test
  *     payment are (security review portion 34, C4, C10).
  *   2026-12-23 — aimeat_provenance_embed says that the copy gets the file's classification label (security
@@ -27,7 +28,7 @@ export const accountRightsTools = [
     {
         name: 'aimeat_adult_status',
         description: 'Whether your owner is a verified adult: verified true or false, the method (eudiw, ftn or credit-card) and when, never a birth date. Ask it before buying or opening adult content for them. When it is false, tell them they can verify with a bank identification or by paying with a credit card; a debit or prepaid card does not count. After a card payment to a seller who does not run this node, they confirm it themselves with one press in their notifications ("I paid with my own card"); you cannot press it for them.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Verified Adult', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // The word GET /v1/ghii/me/adult asks: the answer is a record of the account.
@@ -38,7 +39,7 @@ export const accountRightsTools = [
     {
         name: 'aimeat_subscription_list',
         description: 'Your owner\'s subscriptions to plans that extensions offer (a creator\'s or a studio\'s monthly plan, for example), running and ended: the plan, its price, when it runs until, and whether it renews on the kept card. renewal_waits says whose deactivated account the renewal waits for, renewal_unknown that the payment provider has not answered yet, and reason TEST_PURCHASE that a test payment paid it and the seller takes real money now. To subscribe, open a checkout with an item { kind: "subscription", app: <extension>, tool: <plan id> } (aimeat_checkout_open). A membership of an app that its owner sells is listed here too (kind "membership", with app and role): buy one with an item { kind: "membership", app: "<owner>/<app file>", tool: "<role>" }; GET /v1/apps/<owner>/<file>/membership names the roles for sale and their price.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Subscriptions', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'wallet:read',
@@ -48,7 +49,7 @@ export const accountRightsTools = [
     {
         name: 'aimeat_subscription_cancel',
         description: 'Stop one of your owner\'s subscriptions from renewing. The period already paid runs to its end and nothing is refunded. Ask your owner first.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Cancel Subscription', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'commerce:buy',
@@ -61,7 +62,7 @@ export const accountRightsTools = [
     {
         name: 'aimeat_provenance_embed',
         description: 'Write the AI provenance INTO an exported file, so it stays with the file: a PNG, a JPEG, a PDF or a CBZ (a ZIP of pages) in storage, marked with the records its content was made from (the provenance_id each picture of aimeat_image_generate came with). The marked copy is stored beside the original as <key>.marked.<ext>, or at output_key; the original stays as it was. The copy gets the classification label of the original; CLASSIFIED means its place has a lower label that a person set. It contains the IPTC digital source type that image tools and platforms read, and each record\'s address. Several records, or composite: true, mark it as combined from AI and human work.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Mark an Export', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'storage:write',

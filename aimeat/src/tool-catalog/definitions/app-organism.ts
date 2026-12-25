@@ -9,6 +9,7 @@
  * @structure appOrganismTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.1.0 — 2026-12-08 — list without organism_id: every organism of the caller's (app space phase 4).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
@@ -19,7 +20,7 @@ export const appOrganismTools = [
     {
         name: 'aimeat_app_organism',
         description: 'Make an app belong to an organism (a company, a team), so that it stays the organism\'s when people change. Neither side binds alone: the app\'s owner asks and an owner or admin of the organism accepts, or an owner or admin of the organism asks and the app\'s owner accepts; a person who is both binds at once. The app\'s owner must be a member. Once bound, the owner is the app\'s responsible person (pays for it, its contact on the legal pages, which name the organism); the organism\'s owners and admins build it at the full level, decide who else builds it (one of the organism\'s groups at a level they name), and are the only ones who give it to another owner (aimeat_app_transfer), unbind it or delete it. When the responsible person leaves the organism, the app stays the organism\'s and waits in custody (paid calls, sales and AI stopped) until the organism gives it to a member; when they delete their account, the organism\'s oldest owner holds it the same way. Deleting or archiving the organism unbinds its apps, which stay with their responsible people. Its app spaces count against the organism\'s own ceiling, quota.app_space_organism_mb. Actions: `status` (the app\'s organism, responsible person, custody, builders and an open request), `bind` (needs `organism_id`), `accept`, `decline`, `cancel` (withdraw your own request), `unbind`, `builders` (`group` and `level`, or group null for none), `keep` (the holder of an app in custody, an owner or admin of the organism, keeps it as its responsible person), `list` (with `organism_id`: the organism\'s apps, its open requests, whether you manage it and its use of the shared ceiling; without it: the same for every organism of yours that has apps or requests). Refused: FORBIDDEN, ORGANISM_APP (only the organism\'s owners and admins do that), NOT_A_MEMBER, ALREADY_BOUND, REQUEST_OPEN, REQUEST_STALE, APP_IN_CUSTODY, NOT_BOUND, NOT_FOUND. Same as /v1/apps/{appId}/organism, GET /v1/organisms/{id}/app-bindings and GET /v1/me/organism-apps.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Organism App', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
         scope: 'app:write',

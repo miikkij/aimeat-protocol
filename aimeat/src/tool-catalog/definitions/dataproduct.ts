@@ -9,6 +9,7 @@
  * @structure dataProductTools · DATAPRODUCT_ACTIONS
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — define takes the source kind `url`.
  *   2026-12-23 — define takes `content` and `history`.
  *   2026-12-22 — "get" and "list" name `origins`, and "list" `consumer_refs`.
@@ -51,7 +52,7 @@ export const dataProductTools = [
             + 'WHAT THE ROWS ARE: content { kind, time_column? } says it to every reader: current (the newest state), time_series (values of many days) or events (each row is one event); the last two name the date column, and readers then search by period. When the source keeps only the newest state and the person wants to see how it changes, use history { keep_months?, column? }: each run adds the state as the rows of its day (one state per day, a later run of the day replaces it), kept 12 months unless keep_months says otherwise, and the readers get a time series. The node then also runs the product once a day. A product with a history keeps its 10 newest versions, because each holds the whole history. With a personal column it is refused with HISTORY_PERSONAL_DATA until the person agrees that the history also keeps what the source deletes later (history.confirm_personal true); another source column or a longer keep_months asks again. '
             + 'WHO READS IT: visibility private (the default), members, organism:<id> or public; it may not be wider than its narrowest source (a private record, an organism workspace, or an extension action that read one of them, refuses public with AUDIENCE_WIDER_THAN_SOURCE). A column the data map marks personal is left out unless columns names it with include true, and then public is refused with PERSONAL_DATA_PUBLIC until the person confirms (confirm_personal_public true). '
             + 'Reading needs storage:read; define, run and delete need storage:write and memory:write; each source needs the permission its own read needs (organism:read, memory:read, ext:invoke, storage:read).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Data products: define, preview, run', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
         // The read word: every action needs at least it. define, run and delete ask storage:write and

@@ -6,6 +6,7 @@
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
  *   2026-12-25 — aimeat_workflow_save says a save that sets costCapMorsels is refused.
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_agent_delete says what the providers of its accounts did not end (security review,
  *     decisions of portions 53 and 54).
  *   2026-12-25 — aimeat_task_start takes action (release, pause, request_changes) and message, and
@@ -167,7 +168,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_schedule_create',
         description: 'Create a recurring schedule the AIMEAT server runs on a cron schedule (survives your disconnect; the owner can pause/cancel it any time). FIRST, if a person asked for an AGENT that does something regularly ("every morning", "each week", "keep track of"), load the skill `node:aimeat-recurring-work` and follow it instead of assembling this yourself: they may already have an agent that does this, and a schedule you build here over a key nothing writes looks finished and stays empty. kind="ai" runs a server-side OpenRouter completion over predefined owner memory keys and stores the result (use for "translate the news every morning"); kind="agent_task" queues a task into your own queue each fire (for work needing your tools); kind="extension" runs an installed extension action with zero tokens (for fetch+store); kind="refinery" runs one batch of a mail refinery definition each fire (input: { prefix }, the definition being the owner\'s `<prefix>.config`; needs connections:read-through, ai:use, organism:rows and memory:write, and runs as you, so its mailbox must be one you connected). Prefer extension/ai over agent_task when no agent reasoning is required (AIMEAT-first). Pass a timezone for daily schedules.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Create Schedule', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         // Creates work that will run.
@@ -204,7 +205,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_schedule_list',
         description: 'List the schedules you created (id, kind, cron, enabled, last/next run, run count); with workflow:read, the timers of your owner\x27s workflows too. Use before updating or deleting one. With detail: true each schedule also includes what it tells the model or the agent on every fire: `prompt` (an ai schedule\x27s instruction, or the description of the task an agent_task schedule creates), `system_prompt`, `task_title`, and its description, purpose and input.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'List Schedules', readOnlyHint: true },
         surfaces: ['agent'],
@@ -215,7 +216,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_schedule_update',
         description: 'Update one of your schedules: pause/resume (enabled=false/true), change the cron, timezone, display name, or prompt. A new prompt replaces an ai schedule\x27s instruction or the description of the task an agent_task schedule creates, and keeps the rest of its input; other kinds have no prompt and refuse NO_PROMPT. Read the current one first with aimeat_schedule_list detail: true. Re-arms the live cron immediately. The timer of a workflow is paused and resumed here; its time is changed with aimeat_workflow_save (409 WORKFLOW_TIMER).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Update Schedule', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Changes something that runs on its own afterwards.
@@ -239,7 +240,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_schedule_delete',
         description: 'Cancel and remove one of your schedules. Already-spawned task occurrences are left intact; only future fires stop. The timer of a workflow is taken off in the workflow, with aimeat_workflow_save and another trigger (409 WORKFLOW_TIMER); pause it here with aimeat_schedule_update.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Schedule', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'memory:write',
@@ -249,7 +250,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_schedule_trigger',
         description: 'Run one of your schedules once, right now, without waiting for its cron. Use it immediately after creating a schedule: a job that has never run is unproven, and this is how you find out before telling anyone it works. The reply says what actually happened — "created" queued a task, "ran" executed a server-side job, "busy" means a previous run is still going, "limited" means a constraint stopped it, "error" means it ran and failed. Only "created" and "ran" are success. Then read the key the job writes to and check there is content in it; that, not this reply, is the proof.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Not idempotent: each call is another real run of the job, with whatever that job does to the
         // world. openWorld because the job it runs may itself reach outside the node (ai, extension).
@@ -262,7 +263,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_schedule_report_internal',
         description: 'If you run your OWN recurring jobs outside AIMEAT (your own cron/heartbeat), report them here so the owner sees them in the scheduler. Pass your full current set each time (it replaces the previous report). AIMEAT only displays these — it does not run them.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Report Internal Schedules', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'memory:write',
@@ -284,7 +285,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_save',
         description: 'Create or update an Agent Workflow: a declared, ordered set of steps with per-step input (required_to_function) and output (success_signal) signals, run by ONE trigger, with the signal checked after each step (so you see "did it produce", not just "did it fire"). Use instead of chaining separate schedules when steps depend on each other. Pass the whole descriptor as `definition`; each step names an agent + offer and inherits that offer\'s signals + deliverable location. Rejected at save if the after-graph is not a DAG or an offer is not workflow-compatible (must publish success_signal + required_to_function + deliverable.location). A schedule trigger creates one backing cron; an event trigger fires on a matching memory write (on:"memory.write", match.key), an offer order (on:"offer.ordered", match.offer), or rows appended to a workspace row space (on:"workspace.rows", match.organism and match.workspace required, match.space optional; one run per append call, and only while the workflow\'s owner is a member who may read that space). A run an event starts receives it as variables usable in key templates and sent to an agent step as var.<name>: event_on, event_at, event_folded, and event_key | event_offer | event_organism, event_workspace, event_space, event_count, event_row_ids. One run per workflow is live at a time: an event that arrives during a run starts nothing, unless the trigger says coalesce:true, which starts ONE more run when the live run ends for everything that arrived meanwhile (event_folded says how many events, event_at is the first one\'s time); do not set coalesce on a workflow whose own step writes what its trigger matches. A step costs the permission its own endpoint asks, at save and again at a full run: work:request for an agent step (giving an agent work; a workflow saved before 2026-09-25 keeps its agent steps free), ai:use for an ai step or llm.approved, ext:invoke for an extension step, memory:read + storage:write + memory:write for a datapackage step, memory:read + work:request for export-out, work:request for trigger-geai, work:request + ai:use for a function step ({ kind: "function", function: "aifn:<owner>/<name>", input: { field: "{var}" } or input_key, result_to_key }, which calls an AI function as the run\'s principal and is bound at save to the function\'s version then unless it names one), and memory:read for a workflow that reads the owner\'s records (every signal leaf and every agent step reads one; a signals-only check needs it too); without it the answer is SCOPE_DENIED naming the permission. maxCostUsd caps what one run may spend on AI, in US dollars, counting its ai steps and the node\'s model judging its llm signals. Before an ai step\'s model call starts, the node sets aside what one attempt is expected to cost (the most one attempt cost in the workflow\'s last ten finished runs, else an equal share of the cap nobody holds) and starts it only when that fits beside what the run has spent and what its open calls hold, so ai steps that fit together still run side by side. A call holds its share until it answers, also after a timeout or a retry moved its step on. A step that does not fit waits while a call is open; with none open, the run stops with status "stopped" and says why. A step expected to cost more than the whole cap starts alone while the run has spent less. Past the cap an llm signal is not judged and passes. A save that sets costCapMorsels is refused (a morsel is not money); use maxCostUsd. The save records you as the workflow\'s saver: a run its own trigger starts answers to you, and does not start (status "refused", the owner told once) when you are disconnected or no longer hold a permission its steps need. A workspace workflow is a workflow that belongs to a workspace of an organism, so its members share it: each step names the member who does it (`by: { owner: "<account>" }`; a question may instead name `by: { group: "<group id of the organism>" }` or `by: { role: "admin" | "member" }`, and the first answer decides), the workflow may name its `owner`, who is told when a step waits for its doer, its keys stay inside the workspace, and it is saved as a draft that runs nothing until a manager of the workspace, or its named owner, publishes it with aimeat_workflow_publish. Pass organism_id and ws to save one: any member who may write in the workspace saves the draft, the answer has draft_version and installed_version, and propose, confirm_token and expected_version are refused there. A step may run another workflow as its work: action { kind: "workflow", workflow: "<id>", version?, ws?, vars?: { childVar: "{parentVar}" } }; the step waits for that child run and is green when it ends done, else red with failure code CHILD_<STATUS> naming the child run. A personal workflow runs your own personal workflows; a workspace workflow runs a published workflow of its own workspace or of another workspace of the same organism (ws), which runs there with that workspace\'s rights and its doers\' consent. Leave version out and the save binds the step to the version published now and answers it in `subflows` (with the child\'s contract and price, and `tree`, what the whole tree may do); a newer version changes nothing until you save the step with it, and that save answers `contract_diff` and is refused CONTRACT_BROKEN when a step of yours would lose a record it reads, unless the definition says accept_contract_change: true (aimeat_workflow_compare shows it first). A cycle (A runs B runs A) and more than 5 levels of sub-workflows are refused; the child\'s required variables must be in vars; a child that spends AI in a loop or a fan-out makes this workflow need maxCostUsd, which then covers the whole tree; cancelling this run cancels its children.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Save Workflow', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Agent Workflows (REST: PUT/run → workflow:write; GET → workflow:read)
@@ -301,7 +302,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_get',
         description: 'Inspect workflows. Omit id to list all your workflows; pass an id for its definition + the derived blueprint (the whole input→output flow + the memory keys each step touches) + recent runs. The recent runs are the ones that dispatched agents; a signals-only check is not a run and is not listed among them. A run the node ended itself has a reason: "stopped" at its spending limit (maxCostUsd), or "refused" when its trigger found the workflow\'s saver disconnected or short of a permission (the owner can run it once as themselves from the notification, or approve the permission again). Use before editing or running, and to read a run\'s outcome. The answer for one workflow also has `version`, the number aimeat_workflow_save takes as expected_version, and `health`, the trend over its last 20 runs. One run is aimeat_workflow_run_get, the earlier versions aimeat_workflow_versions, the older runs aimeat_workflow_history. With organism_id and ws it reads that workspace\'s workflows instead, for any member who reads the workspace: without id one line per workflow (installed, draft, last run); with id the installed definition, the draft waiting for a manager, `doers` (who does each step and whether that member allowed it), `health`, recent runs, and whether you are a manager (`manager`) and may save drafts (`may_write`).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'shared',
         visibility: agentEverywhere,
         annotations: { title: 'Get Workflow', readOnlyHint: true },
         scope: 'workflow:read',
@@ -311,7 +312,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_run_get',
         description: 'Read ONE run of a workflow: its status, each step with its state, what the definition and its checks were when it started (`defSnapshot`, `resolved`), the version of the definition it ran (`defVersion`), its variables, and `reruns` when it was continued from a failed step. Use it to say where a run is or why it ended; the step states are pending, dispatched, waiting-human, green, input-red, output-red, timed-out, agent-offline, skipped (a step before it failed) and not-taken (its `when` did not hold, which is no failure). A run older than the ones the workflow keeps answers NOT_FOUND: it is one line in aimeat_workflow_history. With organism_id and ws it reads a run of that workspace\'s workflow, with the values its steps observed; any member who reads the workspace may.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'shared',
         visibility: agentEverywhere,
         annotations: { title: 'Get Workflow Run', readOnlyHint: true },
         scope: 'workflow:read',
@@ -327,7 +328,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_versions',
         description: 'The versions of a workflow definition. Every save writes a new version and keeps the one it replaced, 50 of them. The answer lists the current version and the kept earlier ones, newest first, each with when and by whom it was saved and what it changed against the one before: the steps added, removed and changed by id, whether the trigger changed, and the settings that differ. Pass `version` to get that version\'s whole definition as `definition` as well. Use it when a workflow stopped working after a change, to say what changed, and before aimeat_workflow_restore. With organism_id and ws it lists the installed versions of that workspace\'s workflow; any member who reads the workspace may.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'shared',
         visibility: agentEverywhere,
         annotations: { title: 'Workflow Versions', readOnlyHint: true },
         scope: 'workflow:read',
@@ -341,7 +342,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_restore',
         description: 'Save an earlier version of a workflow definition again as the newest one. A restore is a save: the version in force now stays in the history, nothing is rewound, the trigger is synced, and you need what any save of that definition needs. Read the versions with aimeat_workflow_versions and say to the owner what the restore changes before you do it. ALREADY_CURRENT when the version is the current one; NOT_FOUND when it is not kept. With organism_id and ws it restores a version of that workspace\'s workflow: a manager of the workspace does this (MANAGER_REQUIRED otherwise), and the version is saved as the workspace\'s draft and published again at once.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Restore Workflow Version', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'workflow:write',
@@ -355,7 +356,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_history',
         description: 'The older runs of a workflow. A workflow keeps its 50 newest runs whole, its failed runs for 90 days and its 10 newest checks; an older run is folded into ONE summary line (the day, the result, the duration, what it spent on AI, the step counts) and its record is deleted. The answer has those lines newest first, `folded` (how many runs were ever folded), `foldable` (how many stored runs a fold would take now) and `keeps` (the limits). When a run ends the node folds the three oldest on its own, however many wait; aimeat_workflow_fold folds them all at once. With organism_id and ws it reads the history of that workspace\'s workflow; any member who reads the workspace may.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'shared',
         visibility: agentEverywhere,
         annotations: { title: 'Workflow Run History', readOnlyHint: true },
         scope: 'workflow:read',
@@ -365,7 +366,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_fold',
         description: 'Fold every stored run a workflow no longer keeps whole into a summary line, and delete the run records. The step details and the values those runs observed are gone after it, and it CANNOT be undone. Read `foldable` from aimeat_workflow_history first, say the count to the owner, and fold only when they said yes. With organism_id and ws it folds the runs of that workspace\'s workflow: a manager of the workspace does this (MANAGER_REQUIRED otherwise).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Fold Workflow Runs', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'workflow:write',
@@ -375,7 +376,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_preflight',
         description: 'What a run of this workflow would do if it started now, without starting anything: the agents it would give work to, each step with what is in memory now and whether it would be skipped as already done, how many steps would run, the longest the steps may wait in all, the last run, the resolved variables, maxRounds (the most times one step may run over its loops) and maxBranches (the most branches one fan-out step may dispatch). A workflow with a paid loop or fan-out also gets `cost` {per_round_usd, worst_case_usd, rounds_covered_by_cap, basis, note, max_paid_calls}: null where no estimate exists, never a guess; agent steps in a loop or fan-out give `tasks` {max_per_run}. Show it to the owner before the first run of a workflow or after a change. It reads the owner\'s records as a check does, so it needs the same permissions; WORKFLOW_STALE means an offer a step names has changed or gone. With organism_id and ws it checks that workspace\'s published workflow; any member who reads the workspace may.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'shared',
         visibility: agentEverywhere,
         annotations: { title: 'Preflight Workflow', readOnlyHint: true },
         scope: 'workflow:read',
@@ -385,7 +386,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_cancel',
         description: 'Stop a workflow run that is in flight (running or waiting for a step or a person). Its open steps are marked skipped and nothing after them starts; work already given to an agent is left as it is. A run that has ended while branches of a fan-out step go on (join rest continue) keeps its status, and those branches and their child runs stop. RUN_NOT_CANCELLABLE when the run is unknown, or has ended with nothing going on. Do not cancel a run only because it waits for the owner: a waiting run is doing what it should. With organism_id and ws it stops a run of that workspace\'s workflow; a member who may write in the workspace may.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Cancel Workflow Run', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'workflow:write',
@@ -399,7 +400,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_rerun',
         description: 'Continue a workflow run that ended `partial` from the step that failed, in the SAME run. That step and every step after it that did not produce go back to pending and run again; the steps that produced are left alone; the run\'s spending limit keeps counting what it already spent. Fix the cause first (the missing input, the agent that was offline), then continue: a step that fails the same way ends the run partial again. You answer for the remaining steps, so you need what starting the run needs. STEP_NOT_FAILED when the step is not the failed one (continue from the step that failed, the skipped ones follow), RUN_NOT_PARTIAL when the run did not end with a failed step, RUN_IN_FLIGHT when another run of a workflow that does not allow overlap is live. With organism_id and ws it continues a run of that workspace\'s workflow; a member who may write in the workspace may.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Continue Workflow Run', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'workflow:write',
@@ -414,7 +415,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_delete',
         description: 'Delete a workflow: its definition, its trigger and its schedule. It CANNOT be undone, so do it only when the owner asked for exactly this workflow to go. Without with_runs its runs stay readable by id; with_runs:true removes its run records and the summary lines of its older runs too. With organism_id and ws it deletes that workspace\'s workflow, its draft and its installed copy: a manager of the workspace does this (MANAGER_REQUIRED otherwise). The installed copy of a workspace workflow is never deleted without them (WORKSPACE_WORKFLOW).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Workflow', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'workflow:write',
@@ -428,7 +429,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_run',
         description: 'Run a workflow. mode="signals-only" is a CHECK: it evaluates every step\'s signals against existing memory with NO dispatch, costs nothing, returns each step\'s verdict inline, and is kept apart from the runs (it does not appear in the run history or the health); mode="full" executes the steps live (dispatches the agent tasks, which takes time and spends their budget; poll aimeat_workflow_get for progress). Use signals-only to validate a workflow or to see what is already in memory before a full run. A full start while a live run of the same workflow is in flight starts NOTHING unless the definition sets parallel:true: the answer then has skipped:true and the id of the run that is running, not a new one. Read the flag before treating the id as yours. With organism_id and ws it starts that workspace\'s published workflow (a draft runs nothing): a member who may write in the workspace may, the run records that member as its starter, each step is done by the member the step names, and target "sandbox" is refused.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'shared',
         visibility: agentEverywhere,
         annotations: { title: 'Run Workflow', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'workflow:write',
@@ -444,7 +445,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_pending_inputs',
         description: 'List every workflow step currently WAITING FOR HUMAN INPUT across the owner\'s active runs: the pinned question (prompt + options), when it was asked, and the deadline after which the step\'s timeout policy fires. Use to list "things waiting on the owner" — then relay the owner\'s decision with aimeat_workflow_answer. The list also has the questions of workspace workflows put to the owner (a workspace workflow belongs to a workspace, and each question names the members it is put to): such a question has organism_id and ws (pass both to aimeat_workflow_answer), `to` (the members it is put to), and, when its step says so, `work` (what kind of work it is for the person), `about_key` (the record it is about), `escalates_at` and `escalates_to` (when it moves on and to whom) and `escalated_from` (whom it was put to before).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'List Pending Workflow Inputs', readOnlyHint: true },
         // The words GET /v1/workflows/pending-inputs asks (secaudit 2026-10 follow-up, A4).
@@ -455,7 +456,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_answer',
         description: 'Answer a workflow step that is waiting for human input (state "waiting-human") ON THE OWNER\'S BEHALF — only relay a decision the owner actually made (e.g. from a conversation or an inbox reply); never invent one. Picks are validated against the question pinned at ask time. The answer is written to the step\'s answer_to_key so downstream steps branch on it; the run then advances. A loop\'s limit question (the step\'s human.loop is set) takes picks ["accept"] (the loop ends, the run goes on), ["more"] with other = how many rounds to add (no step of the run runs more than 1000 times; the question says how many fit), or ["stop"] (the run is cancelled); exactly one pick, anything else is BAD_ANSWER. A loop\'s no-progress question (human.noProgress; only with the workflow\'s on_no_progress "ask") takes ["continue"] or ["stop"]. A run paused at its cost cap (the step\'s human.cost is set; only with on_cost_limit "ask") takes ["raise"] with other = the US dollars to add to this run\'s cap only (above 0, at most 10000), or ["stop"]; relay only an amount the owner chose. With organism_id and ws it answers a question of that workspace\'s workflow: only for an owner the question was put to (its `to` in aimeat_workflow_pending_inputs), and NOT_ASKED otherwise.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Answer Workflow Input', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'workflow:write',
@@ -472,7 +473,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_publish',
         description: 'Publish a workspace workflow, so it runs. A workspace workflow belongs to a workspace of an organism, each of its steps is done by the member the step names, and it is saved as a draft (aimeat_workflow_save with organism_id and ws) that runs nothing until it is published. A manager of the workspace publishes (its creator, or an admin or the creator of the organism; MANAGER_REQUIRED otherwise): the draft becomes the published version and is installed to run in that manager\'s name. Each agent step and ai step given to another member then waits until that member allows it, and the answer lists where each consent stands (`consents`: allowed, or waiting with the request the member answers). A member allows a step with aimeat_workflow_consent_set. Say to the owner what the workflow will do and who does each step before you publish. Read the draft first (aimeat_workflow_get with organism_id and ws) and send its `draft.version` and `draft.at` as draft_version and draft_at: when somebody saved another draft after you read it, nothing is published and the answer is DRAFT_CHANGED. Without them the draft that waits at that moment is published, and your owner\'s own steps in it are allowed with it. `warnings` in the answer names what is not as the definition says, for example a timer that stays paused.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Publish Workspace Workflow', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'workflow:write',
@@ -487,7 +488,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_consents',
         description: 'The steps of workspace workflows that are given to the owner, across every workspace, and where the owner\'s consent to each stands. A workspace workflow belongs to a workspace and each step is done by the member it names; an agent step gives work to that member\'s agent and an ai step runs on that member\'s AI account, so the step waits until the member allows it. Each entry has the organism and ws, the workflow, the step and its description, the kind (agent or ai), `state` (allowed, waiting, declined, withdrawn, expired, or changed when the published step is no longer the one allowed), `current` (false when the installed version no longer gives this step to the owner), who published it, and the dates. An entry with a daily limit has per_day and used_today. Use it when the owner asks what their workspaces\' workflows may do in their name; change one with aimeat_workflow_consent_set.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Workflow Step Consents', readOnlyHint: true },
         scope: 'workflow:read',
@@ -497,7 +498,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_workflow_consent_set',
         description: 'Allow, decline or take back the owner\'s consent to one step of a workspace workflow that is given to them. A workspace workflow belongs to a workspace and each step is done by the member it names: an agent step gives work to that member\'s agent and an ai step spends that member\'s AI account, so it runs only after that member allows it. decision "allow" lets the step run in the owner\'s name (days sets when the consent ends; without it, it does not end), and per_day sets the most times a day the step starts, a list step counted once per item; when the day is full the step waits until the next UTC day. On a step already allowed, per_day alone changes only the limit. "decline" answers a waiting request with no, "withdraw" takes an earlier consent back from the next step on. Only the member the step names decides (NOT_YOURS otherwise), and you need the permission the step spends: work:request for an agent step, ai:use for an ai step (SCOPE_DENIED otherwise). A question step needs no consent (INVALID_INPUT). Act only on the owner\'s own decision, and say what the step will do before you allow it.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set Workflow Step Consent', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'workflow:write',
@@ -514,7 +515,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_task_list',
         description: 'List the tasks assigned TO this agent (paginated; optional status filter such as queued, active, done, failed, declined). Each entry includes title, status, and todo counts. Poll for queued work, then aimeat_task_get for full detail. To assign a task to another same-owner agent, use aimeat_task_create instead.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'List Tasks', readOnlyHint: true },
         // On `primitives`: Take work, hand it back.
@@ -529,7 +530,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_task_create',
         description: 'Queue a task for one of your owner\'s agents (yourself or any same-owner agent). The owner sees it in their dashboard. Use this to ask another crew or worker to do something. Pass `files` to give the target agent documents to work on (an invoice PDF, a form, a dataset) — references only, never bytes; it reads them as presigned URLs via aimeat_task_get.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Create Task', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'task:write',
@@ -577,7 +578,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_task_get',
         description: 'Get the full detail of one task assigned to this agent: description, scope, rules, verification criteria, resources (including any attached FILES, each with a presigned download_url to fetch out-of-band), and the ordered todo list with per-todo status. Only the agent the task belongs to may read it. Call after aimeat_task_list to load everything needed before proposing todos or starting work.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Get Task', readOnlyHint: true },
         surfaces: ['agent', 'chat'],
@@ -586,7 +587,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_task_propose_todos',
         description: "Propose TODOs for a queued task, a task that started on its own and has no plan yet (e.g. the Hello Integration test task), or re-propose after the owner has requested changes. The server preserves the prior proposal as outdated history. Mark each step that spends money, sends mail or a message in the owner's name, or deletes the owner's data with `effects`: such a plan waits for the owner's OK whatever the agent's setting. The answer's `next` says what to do: 'go_on' (the task is active, carry out the plan) or 'wait_for_owner' (the owner has been told; do nothing until the task is active).",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Propose Task TODOs', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         surfaces: ['agent'],
@@ -605,7 +606,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_task_start',
         description: "Start a task that waits for the owner's OK, because the owner told you to (\"go ahead\", \"start it\"). Only on the owner's word, and only for another of their agents: never your own task. A task held because its agent can spend money, send mail as the owner or delete as the owner, or because its plan says it will, starts when you hold agent:write, agent:permissions-add and the same permission yourself; otherwise it is refused, and you tell the person to press Start in the notification they got or in Tasks. With `action` you steer such a task instead: \"release\" lets the agent see a draft, \"pause\" pauses a running task, \"request_changes\" with `message` sends the agent's plan back for changes, and \"start\" (the default) also starts a paused or stalled task again. These, and starting a paused or stalled task, need agent:write beside task:write.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Start a Waiting Task', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         // Starts work that was waiting for the owner's OK, on the owner's word.
@@ -622,7 +623,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_task_delete',
         description: "Remove a task that is not running: one of your own, or one of another agent of the same owner when the person tells you to (\"get rid of that waiting task\", \"clear what the news agent has queued\"). Find the task with aimeat_task_list (target_agent_name for another agent's). The task and its event history are removed for good; what the agent already produced stays in its memory. A task of another agent needs the permissions task:write and agent:write. An ACTIVE task is refused with INVALID_STATE: a running task is paused by the person in their Tasks view, or it finishes, and it is removed after that. To refuse your own task and keep it in the list with your reason, use aimeat_task_decline.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Remove a Task', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         // Ends work that was queued: the word that creates and starts a task.
@@ -634,7 +635,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_agent_scope_narrow',
         description: "Replace one of the owner's agents' \"all permissions\" (*) with the named permissions it actually used, as the node recorded them. Use it only when the person agrees after you showed them the list (aimeat_agents_list: task_start_wildcard.proposal) and told them what it takes away: everything the agent has not used so far. The node never makes this narrowing by itself; the agent keeps all permissions until the person decides. Refused when nothing it used is on record yet. Needs agent:permissions.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Narrow an Agent to What It Used', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Takes an agent's * away for the words it used: changing a sibling's permissions, the word
@@ -646,7 +647,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_agent_task_start_set',
         description: "Set whether one of the owner's agents starts its tasks on its own ('automatic': it proposes its plan and goes on, and the owner sees what was done) or waits for the owner's OK on each ('confirm'). Use it when the person says so (\"let the concierge start its tasks by itself\"). null leaves it to the agent's mode again. Never for yourself. An agent that can spend money, send mail as the owner or delete as the owner always waits whatever this says; the answer's task_start_held_by names those permissions. An app the person let start tasks may still start such a waiting task, and the person is told each time; task_start_app_waits true makes it wait for the person also then (\"don't let apps start the buyer's tasks\"), false lets the app start it again. Send task_start, task_start_app_waits or both; or, on its own, task_start_floor: the permissions from task_start_held_by that no longer hold the agent's tasks, which needs agent:permissions-add too and only names permissions you hold yourself. Do that only when the person says the agent may work without their OK.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set How an Agent\'s Tasks Start', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Changes whether an agent's work starts without asking: the agent:write word, like its mode.
@@ -662,7 +663,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_agent_stop',
         description: "Stop one of the owner's agents, or with `reach` stop more than one. Use it when the person says so (\"stop the concierge\", \"pause it over the weekend\", \"stop all my agents\"). A stopped agent starts no new work: the work it is doing finishes, its scheduled runs are skipped, and the tasks and messages it is given wait and are handled when it is started again. Its key and its permissions stay as they are. Never for yourself. ONE AGENT: give target_agent_name; aimeat_agent_start brings it back; the answer's stopped, stopped_at, stopped_by and stopped_reach say what the state is now. MORE THAN ONE: give reach and no target_agent_name. reach \"own\" stops every agent of the person's account except you, so the person still has an AI to talk to. reach \"place\" with organism_id stops the agents' work in one shared place, in that place only: an agent writes nothing there and is not woken by it, and goes on everywhere else; only a lead of the place (its creator or an admin) may. reach \"node\" stops every agent on this server: only an operator, and only while the server's setting agents.operator_stop_all is on, which every owner can see; the agents the operator requires go on unless include_required is true. With dry_run true nothing is stopped: the answer lists what would stop, from every point where work can start (waiting tasks, schedules, connections, webhooks, workflows, goals). Say that list to the person before a real stop when they have time for it. With drill_minutes (1 to 120) it is a test stop: a real stop for that many minutes, and then the server starts the agents again by itself. Whoever may stop a reach starts it again: you with aimeat_agent_start and the same reach, or the person on the Agent status page (/v1/profile?tab=fleet), a lead on the Organisms page, an operator on the admin Security page. An agent that is stopped itself starts nothing and runs no test stop (AGENT_STOPPED). The answer's report says what stopped, how fast and what the log holds; a second stop answers ok with changed false.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Stop an Agent', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Changes whether an agent works at all: the agent:write word, like its mode and its task start.
@@ -680,7 +681,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_agent_start',
         description: "Start one of the owner's agents that was stopped with aimeat_agent_stop, or with `reach` everything a stop of that reach holds. ONE AGENT: give target_agent_name. MORE THAN ONE: give reach and no target_agent_name, when the person says so (\"start my agents again\"): \"own\" starts the agents a stop of all your owner's agents or a test stop stopped, \"place\" with organism_id the agents' work in one shared place (a lead of the place), \"node\" every agent on this server (an operator). An agent that was stopped on its own before stays stopped. You must not be stopped yourself (AGENT_STOPPED). The tasks that waited go through the usual start decision: one that would have started on its own starts now, and one that needs the owner's OK goes on waiting for it. Messages that waited reach the agent. Scheduled runs that were skipped stay skipped, and the schedule's next run happens at its time. Never for yourself. The answer's released (with reach: started_agents and released_tasks) says how many waiting tasks started.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Start a Stopped Agent', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'agent:write',
@@ -694,7 +695,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_agent_delete',
         description: "Remove an agent you registered yourself, when the person tells you to: an agent you proposed with aimeat_agent_propose and they approved, or one you set up for them. The agent is signed out first and then removed: its credentials stop working at once, its open connections close, and the schedules and saved workflows it made stop until a new agent of that name runs them (the answer lists them in standing_work). The accounts it had connected elsewhere are disconnected; provider_access_left names those whose access this server could not end at the provider, and the person removes it in that service's own settings, except where the reason is still_used, which another connection of theirs needs. It cannot be taken back; to pause an agent, use aimeat_agent_stop. An agent somebody else registered is refused with ACCESS_DENIED: the person removes it on their Agents page (Profile, Agents), and you say so. Never for yourself. Name the agent and what stops with it, and let the person say yes, before you call this.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Remove an Agent', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         // Ends another principal: the word DELETE /v1/agents/:name asks of an agent caller.
@@ -705,7 +706,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_agent_workplace_set',
         description: "Say where the finished work of one of the owner's agents goes. By default the result of a task stays in the agent's own memory, which only the owner reads. Name a workspace (organism_id and workspace_id, from aimeat_organism_list and aimeat_workspace_list) and the result of each task the agent completes from then on is shared with that workspace's members; nothing is copied or moved, and work that is already finished stays as it is. Leave both ids out to go back to the agent's own memory. Use it when the person says so (\"share the news agent's work with the team\"). The owner must be a member of the organism. The agent's page on the owner's home shows the place.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: "Say Where an Agent's Work Goes", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Changes who reads what an agent produces: the agent:write word, like its mode and its stop.
@@ -720,7 +721,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_task_event',
         description: 'Append a progress event (e.g. started, progress, verification, message) to one of your ACTIVE tasks, optionally with details/telemetry that update the task\'s metrics. Use this to narrate work as it happens so the owner can follow along. Events can only be appended while the task is active; to flip individual todos use aimeat_task_todo, and to finish use aimeat_task_complete / aimeat_task_fail.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Append Task Event', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         surfaces: ['agent'],
@@ -739,7 +740,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_task_todo',
         description: 'Update the status of one TODO item within an ACTIVE task (pending, active, done, failed, skipped). Marking it done/failed/skipped also stamps a completion time and auto-appends a matching task event. Works only on active tasks; to first lay out the plan use aimeat_task_propose_todos.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Update Task TODO', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         surfaces: ['agent'],
@@ -754,7 +755,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_task_complete',
         description: 'Mark one of your ACTIVE or STALLED tasks as done, with an optional completion message and an optional deliverable_key naming the memory record you produced. Sets status to done, stamps completedAt, appends a completed event, and runs everything a completion sets off: the workflow step advances, the open item closes, your counters move, and a PUBLIC deliverable reaches the node feed. A stalled task counts because an agent that crashed and came back still finished the work. If it could not be done, use aimeat_task_fail instead.' + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Complete Task', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         surfaces: ['agent', 'primitives'],
@@ -771,7 +772,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_task_fail',
         description: 'Mark one of your ACTIVE or STALLED tasks as failed, recording the reason. Sets status to failed, stamps completedAt, and appends a failed event so the owner sees why. A stalled task counts: an agent that crashed is exactly the one that needs to report a failure. If the work succeeded, use aimeat_task_complete instead. If you chose not to do the work because the request is not one you should take, use aimeat_task_decline: a refusal is not a failure.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Fail Task', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         surfaces: ['agent'],
@@ -783,7 +784,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_task_decline',
         description: "Decline one of your QUEUED, ACTIVE or STALLED tasks because the request is not one you should take (off your topic, against your rules, outside what the owner allowed), with the reason. The task ends as declined, not failed: the owner's task list shows your reason as a refusal, and none of your failure counts move. Use aimeat_task_fail when you tried and could not do it.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Decline Task', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         surfaces: ['agent'],
@@ -795,7 +796,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_memory_read',
         description: 'Read one memory entry by its exact key for the calling agent. Use when you already know the key (from aimeat_memory_list or a prior write); for discovery use aimeat_memory_list, for content search use aimeat_memory_search. Returns the stored value plus visibility, tags, and version. The value may be any JSON type. response_format=concise returns only key+value.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Read Memory Entry', readOnlyHint: true },
         // Memory (GET /v1/memory/:key → memory:read; POST/PUT → memory:write)
@@ -813,7 +814,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_memory_write',
         description: 'Write (create or update) a memory entry. Memory is kept under whoever wrote it: without owner_scope the entry goes to YOUR own memory (the calling agent\'s), where the person\'s apps and their other AIs do not find it as theirs. When the person asks you to remember, note or save something about them, write THEIR memory with owner_scope: true. The value can be any JSON: string, number, boolean, object, or array. Visibility controls who can read it: private = only this agent, owner = all of the owner\'s agents, group = members of a sharing group (requires group_id), public = anyone. Re-writing the same key bumps its version. Use tags to group entries for later filtering with aimeat_memory_list. TIP: workspace documents can embed a key LIVE (an ```aimeat-memory fenced block naming the key shows its current value on every open) — store table-like data as an array of objects with consistent field names and re-write the SAME key to update every document embedding it. To change a few fields of a large object record (a context\'s core, a status line), send `patch` with only those fields instead of `value`.' + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Write Memory Entry', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'memory:write',
@@ -834,7 +835,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_memory_delete',
         description: 'Delete one of your memory entries. It is NOT gone at once: it leaves every read immediately (by key, in lists, in searches) and stays takeable back for a grace window the node sets, after which it is removed for good. The answer tells you the moment that window closes. Deleted entries take no room in the quota, but when they fill one more quota the oldest go earlier, as your owner writes or an agent with memory:purge does. Use aimeat_memory_restore to change your mind. This node deliberately had no delete for a long time - a value could be emptied but never removed - and the window is how that caution survives.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // destructiveHint TRUE even though a delete is takeable back for the grace window: the client
         // showing this hint is asking whether to warn a person, and "it can be undone for a few days"
@@ -852,7 +853,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_memory_restore',
         description: 'Put back a memory entry you deleted, whole, as long as the grace window has not closed and it was not removed earlier to make room. Refused once the entry has been removed for good, which is the honest answer to whether you can still have it. Also refused, saying what to do, when putting it back is your owner\'s decision (a crew definition with a browser site list, the welcome page open to anyone).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Restore Deleted Memory Entry', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // RESTORE IS A WRITE, not a delete. Putting a record back into the working set is making it
@@ -867,7 +868,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_memory_history',
         description: "The earlier versions of one memory entry, newest first, each with what that write changed (path, added, removed or changed). With `version`, that one version's whole value. A person's contexts (`context.`) and ontology modules (`vocab.ctx.`) keep their newest 50 versions; most other keys keep none. To restore, write the old value back with aimeat_memory_write and expected_version set to the current version: the version it replaces is kept too, so a restore can be undone. Read by the entry's owner, or with owner_scope by an agent holding memory:read-as-owner.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'Read Memory Entry History', readOnlyHint: true },
         scope: 'memory:read',
@@ -881,7 +882,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_context_check',
         description: "Check one of the person's contexts by machine: references that no longer open, included or composed contexts that are gone, and, when the context has an ontology module, source quotes no longer found in the records they name, ids that name nothing, replacement chains that loop, statements with no source; plus the marks for a context untouched for 90 days or with a core grown large. Reads only, changes nothing. Run it when the person asks how solid a context is, before you lean on it for something that matters, or after a large rewrite. A target you may not open is reported as not found or not open to you.",
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Check a Context', readOnlyHint: true },
         scope: 'memory:read',
@@ -892,7 +893,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_memory_list',
         description: 'List memory entries for the calling agent (metadata only, not full values — use aimeat_memory_read for a value). Set owner_scope=true to also include the owner GHII and every same-owner agent\'s memory. Filter with prefix (key prefix), visibility, and tags. Always pass limit on large stores. response_format=concise drops owner_gaii/version noise.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'List Memory Entries', readOnlyHint: true },
         scope: 'memory:read',
@@ -914,7 +915,7 @@ export const schedulesTasksMemoryTools = [
     {
         name: 'aimeat_memory_search',
         description: 'Full-text search across this agent\'s own memory entries (optionally filtered by visibility). Each query word matches a word that begins with it, in the key, the tags and the values (field names are not searched, values to six levels deep), the same rule as GET /v1/memory/search. Returns a SNIPPET per hit (a short window around the match) + key/bytes/tags — NOT the full value, so a broad query stays a sane size. Capped at `limit` hits (default 50) and skips `.version.N` history by default. Read a hit\'s full value with aimeat_memory_read on its exact key. Use when you know roughly what you stored but not the exact key; to browse keys by prefix/tag use aimeat_memory_list. `type` narrows to what a record IS rather than what it says — a semantic type such as schema:Person or aimeat:Task, several separated by commas, or a full IRI; it matches whichever spelling the writer used, so schema:Person finds a record written as https://schema.org/Person. Give a single `type` with no `query` to list records of that type; give both to search within one type. GET /v1/ns lists the types this node names for itself.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Search Memory', readOnlyHint: true },
         scope: 'memory:read',

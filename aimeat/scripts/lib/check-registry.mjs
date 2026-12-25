@@ -3,6 +3,7 @@
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
  *  - 2026-12-25: check:import-cycles, no file of src/ in a run-time import cycle, and the dynamic imports that close one may only fall. check:deps reported 0 such cycles while 191 files were in one.
+ *  - 2026-12-25: check:mcp-others-text, every catalog tool states the class of its answer (othersText), and the class agrees with what the tool takes.
  *  - 2026-12-25: check:suite-hygiene also counts the tests that return before their assertion and the assertions that accept a success and a refusal alike; both stand at zero.
  *  - 2026-12-25: `reach` on check:field-reach and check:test-types: the files each one reads. A plain check:fast runs a slow check when the change holds such a file; field-reach was red in 46 of the 90 red CI runs before it, and nothing local ran it.
  *  - 2026-12-20: check:migration-expand, a Postgres migration from 0171 on only expands the schema, so the previous release's code keeps working while both versions serve; a contraction comes one release later in a file with a `-- contract:` line.
@@ -134,6 +135,7 @@ export const FAST_CHECKS = [
     { script: 'check:living-nodes', label: 'Living node vocabulary ↔ the node modules\' own JSDoc' },
     { script: 'check:mcp-tools', label: 'MCP tool surface/handler parity' },
     { script: 'check:mcp-schemas', label: 'MCP tool input-schema parity' },
+    { script: 'check:mcp-others-text', label: 'Every MCP tool says whether its answer can hold text another account wrote, so the answer is marked as data' },
     // Wish wish-vertailutarkistus-python-paketin-ja-liittimen-kahdennuksille (2026-10-18): the Python
     // package and the connector are written twice, and nothing compared them.
     { script: 'check:python-shapes', label: 'The Python offer and signal builders name every node schema field, or the difference is listed; the pytest fixture is fresh' },

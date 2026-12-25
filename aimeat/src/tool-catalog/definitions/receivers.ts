@@ -15,6 +15,7 @@
  *   ADMIN_RECEIVER_ACTIONS
  * @usage const checked = checkReceiverInput(input); if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — A change that gives an approved webhook more waits for the operator, and decide takes
  *     `change_id` (security review, decisions of portions 53 and 54).
  *   2026-12-25 — `verbs` says which permission read and delete also need (security review portion 54).
@@ -89,7 +90,7 @@ export const receiverTools = [
             + `Actions: ${actionList}. `
             + 'target is exactly one of { key: "a.b" }, { prefix: "a", max_keys? } or { organism_id, ws, space } (a space of a workspace the owner belongs to: a row space takes rows; a record space takes one record per message, published, so an agent that watches that space wakes on it). limits: { per_minute?, per_day?, max_bytes? }. visibility of the records it writes: "private" (default), "owner" or "organism:<id>", never public. '
             + 'Refusals come back as CODE: message with the codes the REST routes /v1/receivers answer (SCOPE_DENIED, NOT_FOUND, NAME_TAKEN, RESERVED_TARGET, CSM_NOT_FOUND, RECEIVERS_OFF, INVALID_INPUT).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Incoming webhooks: an address an outside program writes to', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
         scope: READ,
@@ -118,7 +119,7 @@ export const receiverTools = [
             + '"stop" { owner, name, reason } stops one for everybody until the operator starts it; the owner sees that the operator stopped it and why. "start" { owner, name } lets it work again. '
             + '"decide" { owner, name, decision: "approve" or "refuse", reason? } answers one that waits for the operator (receivers.mode operator), or a change that gives an approved one more: the list shows it as pending_change beside the settings in force. An approved change is in force at once; a refused one is dropped and the incoming webhook goes on as it was approved. Send change_id (pending_change.id) with the decision, and a change the owner replaced since you read it answers CHANGE_REPLACED. The setting itself is changed with aimeat_admin_config_set (visibility.receivers_mode). '
             + 'Same as GET /v1/admin/receivers and POST /v1/admin/receivers/{owner}/{name}/stop|start|decide.',
-        caller: 'operator',
+        caller: 'operator', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Incoming webhooks', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'operator:admin',

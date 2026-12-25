@@ -14,6 +14,7 @@
  * @structure dataMapTools — the three definitions
  * @usage imported by catalog/definitions.ts into CLI_FALLBACK_TOOL_DEFINITIONS
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — aimeat_datamap_get says how an outside app is named (`owner/eco:<app>`).
  *   2026-12-22 — aimeat_datamap_get names `data_products`; the `data_map` parameter says that
  *     `whereExactly` names the organism and the workspace.
@@ -83,7 +84,7 @@ export const dataMapTools = [
     {
         name: 'aimeat_datamap_get',
         description: 'READ THIS BEFORE YOU CHANGE AN APP YOU DID NOT WRITE. An app\'s data map says what the app is for, what people use it for, what shape it is (one person, shared, a group, an organism workspace, static), how its data is actually arranged, what machinery it uses, and what leaves this server. Then one row per group of keys: what it holds, what kind of thing it is, what it is used for, where it is stored, who owns it, who reads it, who writes it, what shape the record is, how long it is kept, whether losing it matters, and ONE SENTENCE saying why it is there rather than somewhere else. That sentence is the reason this exists: without it a new feature\'s data goes wherever was easiest to reach, which is how a shared CRM ended up keeping the team\'s campaigns in one person\'s private memory where nobody else could see them. An app with no map says so plainly — that is a finding, not a blank, and writing one is the fix. For an app that uses AI the answer also includes `ai_act`: the node\'s EU AI Act questions (id, text, help, type, options), which of them are still as shipped (`built_in`), which the answers so far make the node ask (`asked`: outside an Annex III area only the area and the transparency questions), and which of those the map\'s `aiAct` leaves `unanswered`; the app\'s maker answers them in the map. `data_products` lists the data products made from the app\'s data, worked out from their definitions and the places the map names; the owner also gets each one\'s `consumers`, the apps and products that read it, so you see what a change of the app\'s data would reach. For an app of another account you get the public products and the public packages it reads, and `reads_not_public` counts the rest. For an outside app the person connected, name it `owner/eco:<app>`.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Data map: read', readOnlyHint: true },
         // No new word for the data map. It reads and writes a memory record, and a `datamap:*` word
@@ -98,7 +99,7 @@ export const dataMapTools = [
     {
         name: 'aimeat_datamap_set',
         description: 'Write an app\'s data map, replacing whatever it said before — REPLACES, so read it first and send the whole thing back. Write one whenever you build an app or change where it stores something: you are the only one who knows where you put things and why, and the next AI to open it has no other way to find out. Two fields hold the value and neither can be worked out from the code: the paragraph saying what the app is and what it is used for, and the one-sentence `why` on each row. Leave a `why` you do not know EMPTY rather than filling it with something plausible — an empty one shows as unfinished, and a wrong one is believed and acted on. Nothing here can refuse a publish; the map is a statement about storage, not a gate.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Data map: state it', destructiveHint: true, idempotentHint: true },
         scope: 'memory:write',
@@ -111,7 +112,7 @@ export const dataMapTools = [
     {
         name: 'aimeat_app_agent_tie',
         description: 'State that one of the owner\'s apps shows the work of one of the owner\'s agents. The tie is one `held` row of the app\'s data map that names the agent: this changes that row and nothing else, so you do not have to read and resend the whole map, and an app with no map gets one with only that row. With the tie, the agent\'s page on the owner\'s home lists the app and the app\'s page lists the agent. It grants nothing: what the app may read is decided by its permissions. Use it after you build an app on an agent\'s work when you did not write the row into the map yourself, or when the person says an app uses an agent\'s results. aimeat_app_agent_untie takes the tie away.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Tie an App to an Agent', destructiveHint: false, idempotentHint: true },
         scope: 'memory:write',
@@ -126,7 +127,7 @@ export const dataMapTools = [
     {
         name: 'aimeat_app_agent_untie',
         description: 'Take away the statement that one of the owner\'s apps shows the work of one of the owner\'s agents (the tie aimeat_app_agent_tie or the app\'s builder wrote into the app\'s data map). A row that exists only for the tie is removed; a row the builder wrote keeps everything except the agent\'s name. The app, the agent and the agent\'s work stay as they are. Use it when the person says an app no longer uses an agent\'s results.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Untie an App from an Agent', destructiveHint: false, idempotentHint: true },
         scope: 'memory:write',
@@ -139,7 +140,7 @@ export const dataMapTools = [
     {
         name: 'aimeat_memory_hands',
         description: 'How many principals have written to one memory key, and which ones. A key gets rewritten and the value changes; who touched it was never written down anywhere until this existed, and a field on the record could not hold it because the next write would overwrite it. Worth asking before overwriting something you did not write, and it is the answer somebody needs when a person asks what happened to their data. The answer states what it cannot see: counting began the day it was switched on, so a key written before that and never written since has no writers here, and it counts the endpoints and tools a principal comes through rather than the places AIMEAT writes on its own behalf. It covers the records you may read: without the memory:read-as-owner permission, a record the owner or another of their agents keeps private has no writers here, as it reads as absent, and the answer\'s note says so.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Memory: who has written here', readOnlyHint: true },
         scope: 'memory:read',

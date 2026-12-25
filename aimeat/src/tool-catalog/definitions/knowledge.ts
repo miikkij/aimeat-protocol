@@ -10,6 +10,7 @@
  * @usage spread into capabilitiesGroupsSkillsTools (./capabilities-groups-skills.ts) where the four
  *   tools stood, so CLI_FALLBACK_TOOL_DEFINITIONS keeps its order.
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.0.0 — 2026-11-25 — The four knowledge tools moved unchanged from ./capabilities-groups-skills.ts
  *     (max-file-lines), and aimeat_knowledge_create joins them: POST /v1/knowledge/import over MCP,
  *     which an agent could not reach (wish-knowledge-package-luonti-mcp-hen-ja-sana-package-yksiselitte).
@@ -34,7 +35,7 @@ export const knowledgeTools = [
     {
         name: 'aimeat_knowledge_list',
         description: 'List knowledge packages owned across your scope (your GHII and same-owner agents) — curated memory collections under "packages/", each with name, content type, tags, and entry count. Knowledge packages are structured memory bundles distinct from raw memory keys. Create one with aimeat_knowledge_create, read one with aimeat_knowledge_get, add to one with aimeat_knowledge_contribute.' + KNOWLEDGE_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'List Knowledge Packages', readOnlyHint: true },
         // Package manifests and entries are memory records: read with the word aimeat_memory_read asks
@@ -46,7 +47,7 @@ export const knowledgeTools = [
     {
         name: 'aimeat_knowledge_get',
         description: 'Get a knowledge package by id: its manifest plus every entry with the entry values inlined. Use after aimeat_knowledge_list when you need the actual content, not just the listing. To see relationships to other packages use aimeat_knowledge_links.' + KNOWLEDGE_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Read Knowledge Package', readOnlyHint: true },
         scope: 'memory:read',
@@ -61,7 +62,7 @@ export const knowledgeTools = [
             + 'It is your owner\'s own (audience owner) unless sharing.audience says members, organism:<id> or public; public lists it in the catalogue, and without publish:public that waits for your owner\'s approval (the answer carries publish_request). '
             + 'Answers package_id and entries_created. A manifest the schema refuses is SCHEMA_VALIDATION with the part named.'
             + KNOWLEDGE_PACKAGE_KIND + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Create Knowledge Package', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         // The words POST /v1/knowledge/import asks.
@@ -101,7 +102,7 @@ export const knowledgeTools = [
     {
         name: 'aimeat_knowledge_contribute',
         description: 'Add or update an entry in an existing knowledge package: pass the package id, a short entry key, and content (JSON is parsed if valid, otherwise stored as text). Bumps the entry version and registers it in the package manifest if new. The package must already exist: create it with aimeat_knowledge_create. The appdev-pitfalls package is reserved — use aimeat_appdev_pitfall_report for it.' + KNOWLEDGE_PACKAGE_KIND + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Contribute to Knowledge Package', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // These write memory records underneath, whatever the tool is called: a workspace
@@ -119,7 +120,7 @@ export const knowledgeTools = [
     {
         name: 'aimeat_knowledge_links',
         description: 'List the relationship links of a knowledge package (incoming, outgoing, or both) — each a source/target/relation describing how packages connect. Read-only graph view; for the package\'s own content use aimeat_knowledge_get.' + KNOWLEDGE_PACKAGE_KIND,
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Get Knowledge Links', readOnlyHint: true },
         scope: 'memory:read',

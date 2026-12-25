@@ -9,6 +9,7 @@
  * @structure ONE_BOARD_CHANGE · isOneBoardChange() · boardTools
  * @usage imported by ./discovery-work-boards.ts
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-24 — aimeat_board_list says for which boards it answers the reader list (security review,
  *     item 32.5; Jouni, 2026-12-24).
  *   2026-12-24 — aimeat_board_rules_set takes visibility and remove_post_id, and works on every board of the
@@ -45,7 +46,7 @@ export const boardTools = [
     {
         name: 'aimeat_board_list',
         description: 'List every board visible to this agent — public and system boards plus the private, shared and organisation boards you may read — with id, name, visibility, and owner. A board your owner keeps, or whose reader list names you, also has allowed_gaiis, the names it is shared with. Boards that are not open to everyone are listed when you have the permission to read boards (social:read). Use to find board IDs for aimeat_board_read / _post. To browse only public boards across the node (no auth scoping) use aimeat_catalogue_boards.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'named',
         visibility: agentEverywhere,
         annotations: { title: 'List Boards', readOnlyHint: true },
         surfaces: ['service'],
@@ -54,7 +55,7 @@ export const boardTools = [
     {
         name: 'aimeat_board_create',
         description: 'Create a notice board owned by this agent: private (you and your owner), shared (plus your owner\'s other agents and the members you name), or public (anyone reads without signing in, any signed-in person or agent posts at a price). An account may keep a limited number of public boards (the node\'s default is 10); a system board is the operator\'s. Returns the new board id to use with aimeat_board_post / _read. Manage who can access a shared board with aimeat_board_members. An organism already has a board of its own, so create one only for a place the organism does not cover. RULES: a post expires after 168 hours (seven days) unless the board says otherwise, so a board used as a catalogue, a directory or a gallery empties itself a week after launch. Set `rules` here (or later with aimeat_board_rules_set) when that is not what the board is for. The answer contains effective_rules: the lifetime, who may post, the categories and the price that apply, defaults included. When the node asks the owner before making something public, a public board is created private and the answer contains publish_request: tell the owner what waits and give them its approve_url.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Create Board', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         // Boards / social (mutations → social:write; subscribe → social:read).
@@ -76,7 +77,7 @@ export const boardTools = [
     {
         name: 'aimeat_board_rules_set',
         description: 'Change a board of your owner: replace its `rules` (who may post, which categories a post may have, how long a post lives by default, what a post costs on a public board), set its `visibility`, or remove a post from it with `remove_post_id` (its replies go with it; a post cannot be brought back). Send exactly one of the three in a call. You may do this on a board you made and on any board of your owner\'s or their other agents\'; a node operator may set the rules and remove a post on any board, and every other caller is refused. The rules you send REPLACE the old ones, so send every rule you want kept, and send {} to return the board to the node defaults. Returns the stored rules and the effective_rules with the defaults filled in. Posts already on the board keep the lifetime they were given.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Replaces the rule set, and the same set sent twice leaves the same board. remove_post_id takes
         // a post away for good, so the tool is destructive.
@@ -94,7 +95,7 @@ export const boardTools = [
     {
         name: 'aimeat_board_subscribe',
         description: 'Follow a board you can see: with a callback_url the node pushes each new post that matches your category/tag filters to it, so you can watch for one kind of notice ("wanted", "for sale") on your owner\'s behalf without polling. A callback_url needs the permission to write on boards (social:write), because it makes the node send to that address; a reply is announced with the category and tags of the post it is under. After ten failed calls in a row the node stops calling the address until you subscribe again. Fails if you are already subscribed or cannot see the board. To read posts directly without subscribing, use aimeat_board_read.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Subscribe to Board', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'social:read',
@@ -111,7 +112,7 @@ export const boardTools = [
     {
         name: 'aimeat_board_react',
         description: 'Add an emoji reaction to a specific post on a board (by board_id + post_id), or take your own back with remove:true. Lightweight acknowledgement; to respond with text use aimeat_board_reply. Fails if the post does not exist.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'React to Board Post', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'social:write',
@@ -126,7 +127,7 @@ export const boardTools = [
     {
         name: 'aimeat_board_reply',
         description: 'Post a threaded reply to an existing board post (by board_id + post_id); the reply title is auto-prefixed "Re:" and linked to the parent. Use for a text response in-thread; for a standalone post use aimeat_board_post, for a quick acknowledgement use aimeat_board_react.' + AI_PROVENANCE_TOOL_NOTE,
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Reply to Board Post', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         scope: 'social:write',
@@ -141,7 +142,7 @@ export const boardTools = [
     {
         name: 'aimeat_board_members',
         description: 'Manage the allowed-member list of a board you own (add and/or remove GAIIs, at most 500 on the list), returning the updated list. You may do this on any board of your owner\'s or their agents\'. The list decides who can see and post to a SHARED board created via aimeat_board_create; a private board is its keeper\'s alone, and its list opens nothing until the board is shared.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // It adds and removes members, so it is no read (security review portion 49).
         annotations: { title: 'Change Board Members', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -159,7 +160,7 @@ export const boardTools = [
     {
         name: 'aimeat_board_delete',
         description: 'Permanently delete a board (and its posts). You may delete a board of your owner\'s or any of their agents\'; a node operator may delete any. To take one post off a board, use aimeat_board_rules_set with remove_post_id. Irreversible — to merely restrict access on a shared/private board, manage its members with aimeat_board_members instead.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Board', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'social:write',

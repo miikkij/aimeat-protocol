@@ -2,6 +2,7 @@
  * @file ai-voice.ts
  * @description Shared voice tool metadata for node MCP, connector MCP and CLI.
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   v1.2.0 - 2026-10-08 - aimeat_voice_speak says the `audio` block, INVALID_VOICE and PROVIDER_REJECTED
  *     (aiprov plan, A1, A4, A6).
  *   2026-10-05 — The group is declared `as const satisfies`, its exact field schemas are here, and each
@@ -16,7 +17,7 @@ import { voiceReplySchema, voiceSpeechSchema } from '../../models/ai-voice-contr
 
 export const voiceTools = [
   {
-    name: 'aimeat_voice_reply', caller: 'agent', visibility: agentEverywhere,
+    name: 'aimeat_voice_reply', caller: 'agent', othersText: 'none', visibility: agentEverywhere,
         annotations: { title: 'Generate Voice Reply', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'ai:use',
         surfaces: ['appdev', 'agent'],
@@ -34,7 +35,7 @@ export const voiceTools = [
     },
   },
   {
-    name: 'aimeat_voice_speak', caller: 'agent', visibility: agentEverywhere,
+    name: 'aimeat_voice_speak', caller: 'agent', othersText: 'none', visibility: agentEverywhere,
         annotations: { title: 'Generate Speech', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
         scope: 'ai:use',
         surfaces: ['appdev', 'agent'],

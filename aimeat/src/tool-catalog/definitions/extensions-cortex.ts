@@ -12,6 +12,7 @@
  * @structure extensionsCortexTools[] — concatenated into organismsWorkspacesAppsTools
  * @usage import { extensionsCortexTools } from './extensions-cortex.js';
  * @version-history
+ *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-20 — aimeat_cortex_delete takes `force`; without it a cortex published apps load is refused
  *     CORTEX_IN_USE.
  *   2026-12-19 — aimeat_cortex_install says how an operator adds a third-party library to the node's
@@ -58,7 +59,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_extension_list',
         description: 'List the node\'s ACTIVE server-side extensions with their version, description, author, available actions (id/method/path), and federation flags. Use to discover what you can call via aimeat_extension_invoke; for one extension\'s full config use aimeat_extension_get. Inactive/installed-but-not-activated extensions are not shown here.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Extensions', readOnlyHint: true },
         surfaces: ['appdev'],
@@ -67,7 +68,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_extension_invoke',
         description: 'Run one action of an installed, active extension by extension name + action id, passing input params (optionally scoped to a specific extension instance). Executes server-side in the sandbox and returns the action\'s result. The extension and action must exist and be active. Discover actions with aimeat_extension_list / aimeat_extension_get. When the node already runs as many extension actions as its operator allows, at once or for your account, it answers EXTENSION_RUNS_BUSY with the seconds to wait; call again after them. An action the extension marks as the person\'s own decision (decision: person, such as approving a post or accepting a sale) does not run for you: the answer is an approval request (status awaiting_owner, approve_url). Tell your owner in one sentence what you prepared and give them that address; when they allow it, the node runs it as their decision with your input, so do not call it again.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         // openWorldHint: extension actions run user-provided WASM with ctx.fetch -- effects unbounded
         annotations: { title: 'Invoke Extension Action', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -85,7 +86,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_extension_install',
         description: 'Install or update a server-side extension (sandboxed WASM that can store ext: memory and call external APIs via ctx.fetch). BEFORE you build one to fetch something on a person\'s behalf on a schedule: check whether one of their agents should do it instead: load `node:aimeat-recurring-work`. An extension you write is a fourth parallel implementation if they already have an agent doing it, and it will not show up in any of their agent screens. Two modes: UPLOAD MODE (recommended) — call with no manifest to get an upload_url, then PUT a ZIP containing manifest.yaml at root and scripts in scripts/. INLINE MODE — provide the manifest YAML string plus a scripts map directly. Updating an installed extension: pass update:true to upsert it in place (activation status, lifecycle fields and its ext: memory are preserved; owner-gated). An update keeps the config the owner set: a field set with aimeat_extension_config_set, a stored secret the manifest gives no value and a host field (network.host_fields) keep the installed copy\'s value, and a field nobody set takes the new manifest\'s. The answer names them in config_kept, and in config_dropped the fields the owner had set that the new manifest no longer declares. Pass activate:true to activate in the same call; otherwise activate with aimeat_extension_activate.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Install Extension', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         // Install, activate, deactivate or delete an extension.
@@ -101,7 +102,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_extension_activate',
         description: 'Activate an installed extension by name so its actions become invokable and its capabilities are aggregated. Extensions install in an inactive state — call this after aimeat_extension_install. Reverse with aimeat_extension_deactivate.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Activate Extension', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         // Extension lifecycle (POST /v1/extensions/:name/activate etc. → ext:write)
@@ -114,7 +115,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_extension_deactivate',
         description: 'Deactivate an active extension by name, setting it inactive so its actions can no longer be invoked (it stays installed). Re-enable with aimeat_extension_activate, or remove entirely with aimeat_extension_delete.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Deactivate Extension', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'ext:write',
@@ -124,7 +125,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_extension_delete',
         description: 'Uninstall an extension by name, removing it from the node (it is deactivated first if active). Irreversible — its aggregated capabilities go away too. To merely pause it, use aimeat_extension_deactivate instead.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Extension', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'ext:write',
@@ -134,7 +135,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_extension_config_set',
         description: 'Change config values of an installed extension in place: no new version, no reinstall, its memory and status untouched. Give only the fields to change; the answer lists what changed and the extension\'s config, secrets masked. A field the manifest does not declare is refused, and a secret field is stored encrypted. A HOST FIELD (one the manifest names in network.host_fields, e.g. WAZUH_HOST) takes one hostname or IPv4 address with an optional :port, never a scheme, path, wildcard or list; its value is a host the extension may reach from its next run on, and the answer\'s network_hosts lists every host it reaches now. Use it when your owner\'s service moved to a new address. Only the installing owner (or an operator) may change it. emailPolicy "unrestricted" (the extension may email any address) is the operator\'s to give: unless you hold operator:admin, setting it asks this node\'s operators instead, the answer has approval_request (awaiting_operator), and you hear their answer as a message with that request id. ONE KEY FOR EVERY CALLER: pass shared_vault_secrets instead of config, a list of secret names from your owner\'s own vault (each stored with the host it is for, on the Access page or with aimeat_secret_set), and the extension fills {{secret:NAME}} with your owner\'s value for every caller who has no value of that name in their own vault, to that host only. The value never passes through you. Only the account that installed the extension can do it, in person or through an agent that holds secrets:manage; an empty list stops sharing. Every caller then spends your owner\'s key, so the extension should check who calls (ctx.caller.member for the app it serves).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Set Extension Config', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'ext:write',
@@ -148,7 +149,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_extension_unattended_reader',
         description: 'What one installed extension may read when it runs with NOBODY PRESENT: on a schedule, on an @activate job, or as a workflow step. Answers which principal wrote its code (installed_by_kind: self, agent, ecosystem, or unknown for one installed before the node recorded it) and whose reach its file reads are judged against (authority: "owner" = your person\'s own reach, private files included, which is the default on every node; "installer" = only what the principal that wrote the code can read). Read it when your person asks what an extension can see, or before you put an extension action on a schedule for them. YOU CANNOT CHANGE IT: it is their decision about their own data, and only they can make it, signed in in person. Tell them what this answers and send them to the Extensions section of their profile page; the answer has that address in changed_at_url.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Extension Unattended Reader', readOnlyHint: true },
         // The same word the rest of this group takes: it is a question about an extension this
@@ -162,7 +163,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_extension_get',
         description: 'Get one extension\'s full detail by name: status, version, author, required APIs, every action with input/output schemas, config, resource limits, federation, and instance support. Works for inactive extensions too (unlike aimeat_extension_list). Read this to learn an action\'s input shape before aimeat_extension_invoke. Pass include_source:true to get each action\'s installed script as well, plus `manifest` (YAML) and `scripts`, which install the extension again as it is: change what you need, raise metadata.version, and pass both to aimeat_extension_install with update:true. A secret is written as type: secret with no value, and the update keeps the stored one. Only the installing owner\'s own sessions holding ext:write may read the source, and anyone else is refused.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'Get Extension', readOnlyHint: true },
         surfaces: ['appdev'],
@@ -174,7 +175,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_iam_define',
         description: 'Design an app\'s in-app permission model and get the gate that enforces it. Validates a level schema (ordinal levels, lower = more power, each with app capability strings; a level 0 holding "*" is required) and a command manifest (each command names the capability it needs and a mutation tier read|write|irreversible). A level also holds every weaker level\'s capabilities. It changes no live state; it returns: `matrix`, per level the commands it may run and the ones a human should confirm; `extension`, only when app_id names an app as owner/name, an installable gate { name, manifest, scripts } with the actions check, commands and roles, which reads each caller\'s role from the app\'s member list on this node; and `apply`, setRoles/setLevels/setCommands payloads for the "admin" action of an aimeat-iam package install (aimeat_extension_invoke), which the generated gate does not need. To use the generated gate: install it with aimeat_extension_install { manifest: extension.manifest, scripts: extension.scripts, activate: true } (add update: true and the next version when regenerating over an installed gate), then in the app call AIMEAT.iam.init({ app: "<owner/file.html>", ext: extension.name }) from the aimeat-iam browser library. One model for both user kinds (a person and their agents).',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Design App IAM', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         surfaces: ['appdev'],
@@ -196,7 +197,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_cortex_list',
         description: 'List installed cortex extensions (browser-side UI/IIFE bundles) with name, version, status, visibility, namespace, tags, and author. Cortex code runs in the browser (not server-side like a regular extension), so it cannot be invoked here — manage its lifecycle with aimeat_cortex_activate / _deactivate / _delete. Install with aimeat_cortex_install. Give `name` to read one cortex in full (its components, versions and what its activation created), and add include_source: true to get its manifest and lib files, which is what you edit before replacing it with aimeat_cortex_install update: true; the source belongs to the owner who installed it, and reading it needs the cortex:write permission.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'always',
         visibility: agentEverywhere,
         annotations: { title: 'List Cortex Extensions', readOnlyHint: true },
         // The words GET /v1/cortex asks (secaudit 2026-10 follow-up, A4).
@@ -214,7 +215,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_cortex_install',
         description: 'Install a cortex extension (browser-side IIFE that reads ext data and user data and renders rich UI), or redeploy one you installed. Two modes. UPLOAD MODE: call with no manifest to get an upload_url, then PUT a ZIP containing manifest.yaml at root and lib files in libs/. INLINE MODE: provide the manifest YAML string plus a libs map directly. Activate a new one afterwards with aimeat_cortex_activate. A THIRD-PARTY LIBRARY FOR THE NODE (operator only): a manifest with spec.shelf: node, and spec.license, spec.copyright and spec.source for its licence, puts the cortex among the libraries of the node itself (GET /v1/library-packs, scope node, added true); a lib component with asset: true is a file beside the entry script (.js, .mjs, .css, .json or .wasm), and a .wasm is base64 text in libs, or the file as it is in the ZIP. REDEPLOYING: pass update:true with the inline manifest and libs to replace your installed cortex of that metadata.name in place, with no delete: it stays served for the whole call, an active one is taken down and activated again from the new manifest (its old actions, boards, schema locks and prompts go, its seed data stays), and identical bytes answer "unchanged". Without update:true an inline install of a name that already exists is refused. A ZIP upload that has the name of a cortex you installed replaces it the same way, without update:true. Do not delete a live cortex to reinstall it, because every app loading its lib breaks until the new one is active. The answer names each lib\'s address in lib_urls; that is the exact script src an app loads. When the node asks the owner before making something public, a new cortex whose manifest sets metadata.visibility public is installed private and the answer has publish_request: tell the owner what waits and give them its approve_url.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Install Cortex', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
         // Cortex management (POST/PUT/DELETE /v1/cortex* → cortex:write; PUT is the idempotent upsert)
@@ -230,7 +231,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_cortex_activate',
         description: 'Activate an installed cortex extension by name so its components become available to browser apps and its capabilities are aggregated. Idempotent — returns success if already active. Cortex installs inactive; call this after aimeat_cortex_install. Reverse with aimeat_cortex_deactivate.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Activate Cortex', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'cortex:write',
@@ -240,7 +241,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_cortex_deactivate',
         description: 'Deactivate an active cortex extension by name, setting it inactive so its components are no longer served to apps (it stays installed). Its actions leave the catalogue and its schema locks, boards, prompts and ontologies are removed, also when another principal of the person (the person, an agent or an app of theirs) activated it. Its seed data and lib files stay. Idempotent — returns success if already inactive. Re-enable with aimeat_cortex_activate, or remove with aimeat_cortex_delete.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Deactivate Cortex', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
         scope: 'cortex:write',
@@ -250,7 +251,7 @@ export const extensionsCortexTools = [
     {
         name: 'aimeat_cortex_delete',
         description: 'Uninstall a cortex extension by name. An active one is deactivated first, so its actions, boards, schema locks, prompts and ontologies go; then its seed data, stored lib files and kept versions go with it. Irreversible. While published apps load the cortex (by name or pinned to a version) the call is refused with CORTEX_IN_USE, naming the apps you may see and counting the rest; pass force: true to delete anyway. To merely pause it, use aimeat_cortex_deactivate instead.',
-        caller: 'agent',
+        caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Delete Cortex', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
         scope: 'cortex:write',
