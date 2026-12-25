@@ -11,6 +11,7 @@
  *   in memory, and on PostgreSQL too when DATABASE_URL is set (owners carry a run tag).
  * @usage cd aimeat && pnpm exec vitest run test/unit/finance-books.test.ts
  * @version-history
+ *   v1.0.2 — 2026-12-25 — A seller's name in capitals with Å, Ä and Ö is the same seller (security review portion 60).
  *   v1.0.1 — 2026-12-24 — The UTC day with no time zone set is tested with a seller in Sweden: a seller in
  *     Finland has Finnish time (finance-finnish-day.test.ts; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-23 — Initial.
@@ -133,6 +134,14 @@ describe.each(names)('%s: the books', provider => {
       expect(await storage.countInvoices({ ownerGhii: owner })).toBe(0);
       expect(await storage.listVouchers({ ownerGhii: owner })).toHaveLength(0);
       expect(await storage.listFiscalYears(owner)).toHaveLength(0);
+    });
+
+    it('a seller written in capitals, Å, Ä and Ö included, is the same seller, and another name is not', async () => {
+      for (const seller of ['ÅÄKKÖSET OY', 'Ååkköset Oy']) await call('POST', '/v1/finance/invoices', { seller: { name: seller, country: 'FI' }, buyer: BUYER, lines: LINES });
+      const of = (seller: string) => storage.countInvoices({ ownerGhii: owner, books: { otherOrganismIds: [], seller: { name: seller } } });
+      expect(await of('Åäkköset Oy')).toBe(1);
+      expect(await of(' åäkköset oy ')).toBe(1);
+      expect(await of('Akkoset Oy')).toBe(0);
     });
 
     it('ATTACK: a company that gets an organism goes on from its last number', async () => {

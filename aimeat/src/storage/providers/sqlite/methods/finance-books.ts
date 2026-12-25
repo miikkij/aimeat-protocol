@@ -8,6 +8,8 @@
  * @structure booksWhere(books, seller)
  * @usage const m = booksWhere(query.books, invoiceSeller); clauses.push(m.sql); params.push(...m.params);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A name is folded by aimeat_lower: lower() leaves Å, Ä and Ö as they are, so a
+ *     seller written in capitals had a second set of books (security review portion 60).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 44).
  */
 import type { BooksMatch, SellerMatch } from '../../../../models/finance-schemas.js';
@@ -24,9 +26,10 @@ export const quoteSeller = columns(`json_extract(record, '$.seller.businessId')`
 function sellerIs(match: SellerMatch, col: SellerColumns): { sql: string; params: unknown[] } {
   const parts: string[] = [];
   const params: unknown[] = [];
-  // Both sides are folded by the database, so a letter it does not fold still equals itself.
+  // Both sides are folded by the database. A name takes aimeat_lower (index.ts), which folds every letter
+  // as PostgreSQL does; a business id has the letters of lower() only.
   if (match.businessId !== undefined) { parts.push(`lower(trim(${col.businessId})) = lower(trim(?))`); params.push(match.businessId); }
-  if (match.name !== undefined) { parts.push(`lower(trim(${col.name})) = lower(trim(?))`); params.push(match.name); }
+  if (match.name !== undefined) { parts.push(`aimeat_lower(trim(${col.name})) = aimeat_lower(trim(?))`); params.push(match.name); }
   if (parts.length === 0) return { sql: '0', params };
   if (match.notBusinessIds?.length) {
     parts.push(`lower(trim(COALESCE(${col.businessId}, ''))) NOT IN (${match.notBusinessIds.map(() => 'lower(trim(?))').join(',')})`);
@@ -36,7 +39,7 @@ function sellerIs(match: SellerMatch, col: SellerColumns): { sql: string; params
   const named = `COALESCE(${parts.join(' AND ')}, 0)`;
   if (match.nameWithoutId === undefined) return { sql: named, params };
   params.push(match.nameWithoutId);
-  return { sql: `(${named} OR (trim(COALESCE(${col.businessId}, '')) = '' AND COALESCE(lower(trim(${col.name})) = lower(trim(?)), 0)))`, params };
+  return { sql: `(${named} OR (trim(COALESCE(${col.businessId}, '')) = '' AND COALESCE(aimeat_lower(trim(${col.name})) = aimeat_lower(trim(?)), 0)))`, params };
 }
 
 export function booksWhere(books: BooksMatch, col: SellerColumns): { sql: string; params: unknown[] } {

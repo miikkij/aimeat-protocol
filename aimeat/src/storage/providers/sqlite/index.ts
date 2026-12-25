@@ -19,6 +19,7 @@
  *     (transaction-guard.ts). The guard named the writes by their first word, and a spend, a take or a
  *     claim did not wait (security review portion 58, coherence C6).
  *   2026-12-25 — accountHoldMethods bound (withAccounts, holdAccountForErasure; security review portion 58).
+ *   2026-12-25 — The SQL function aimeat_lower, the lower case of every letter (security review portion 60).
  *   2026-12-25 — erasedAppRemainsMethods bound (security review, decisions of portions 53 and 54; no new table).
  *   2026-12-22 — agentProfileMethods bound (updateAgentProfileIf; no new table).
  *   2026-12-23 — Work started inside a transaction that runs after its end is outside it: it waits for an
@@ -218,6 +219,8 @@ export class SqliteStorage {
     const makeTransaction = this.db.transaction.bind(this.db);
     this.db.transaction = ((fn: Parameters<typeof makeTransaction>[0]) => makeTransaction(fn).immediate) as typeof this.db.transaction;
     this.db.pragma('foreign_keys = ON');
+    // SQLite's own lower() folds A to Z only; PostgreSQL's folds Å, Ä and Ö too.
+    this.db.function('aimeat_lower', { deterministic: true }, (v: unknown) => (v === null ? null : String(v).toLowerCase()));
     // A test lane only (docs/pitfalls.md §7): SQLite then returns a query with no ORDER BY in the
     // reverse of its usual order, which is how SQLite's own documentation says to find code that
     // depends on an order it was never promised. PostgreSQL promises none either, and a pick of "the
