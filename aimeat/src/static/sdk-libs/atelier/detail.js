@@ -16,6 +16,7 @@
  * @usage
  *   AIMEAT.atelier.detail({ target: '#loan', from: loans, id, actions: ['edit', 'remove'] });
  * @version-history
+ *   v0.83.0 — 2026-12-25 — The title of a `related` list may be a function, which gets how many there are.
  *   v0.83.0 — 2026-12-25 — `related` takes a part of the app's own (`draw`) and a match of its own.
  *   v0.81.0 — 2026-12-25 — Without `id`, the record chosen in the view; who wrote the record and who checked it.
  *   v0.80.0 — 2026-12-25 — `related`: the records that point at this one, under it.
@@ -86,23 +87,30 @@ export function detail(spec) {
     lists.forEach(function (l) { l.destroy(); });
     lists = shown.map(function (/** @type {any} */ r) {
       const box = partEl('section', 'ak-detail__related', 'related');
-      if (r.title !== false) box.appendChild(el('h4', { class: 'ak-detail__relatedname' }, r.title || r.from.label));
+      const mine = function () { return [r.match ? function (/** @type {any} */ x) { return r.match(x, col.get(id) || rec); } : { [r.by]: String(id) }].concat(r.where == null ? [] : r.where); };
+      const name = el('h4', { class: 'ak-detail__relatedname' });
+      const say = function () {
+        const n = typeof r.title === 'function' && r.from ? r.from.items({ where: mine() }).length : 0;
+        name.textContent = typeof r.title === 'function' ? r.title(col.get(id) || rec, n) : r.title || r.from.label;
+      };
+      const quiet = typeof r.title === 'function' && r.from ? r.from.on(say) : function () {};
+      if (r.title !== false) { say(); box.appendChild(name); }
       root.appendChild(box);
       if (r.draw) {
         const host = el('div', { class: 'ak-detail__part' });
         box.appendChild(host);
         const own = r.draw(host, rec);
         return {
-          update: function (/** @type {any} */ now) { if (own && own.update) own.update(now); },
-          destroy: function () { if (own && own.destroy) own.destroy(); box.remove(); },
+          update: function (/** @type {any} */ now) { if (typeof r.title === 'function') say(); if (own && own.update) own.update(now); },
+          destroy: function () { quiet(); if (own && own.destroy) own.destroy(); box.remove(); },
         };
       }
       const drawn = /** @type {any} */ (drawList)(Object.assign({ variant: 'dense', onPick: 'open' }, r, {
-        target: box, where: [r.match ? function (/** @type {any} */ x) { return r.match(x, col.get(id) || rec); } : { [r.by]: String(id) }].concat(r.where == null ? [] : r.where),
+        target: box, where: mine(),
         with: r.match ? [col].concat(r.with || []) : r.with,
         add: r.add ? Object.assign({}, r.add === true ? {} : typeof r.add === 'string' ? { label: r.add } : r.add, { values: Object.assign(r.by ? { [r.by]: id } : {}, r.add.values) }) : undefined,
       }));
-      return { destroy: function () { drawn.destroy(); box.remove(); } };
+      return { update: typeof r.title === 'function' ? say : undefined, destroy: function () { quiet(); drawn.destroy(); box.remove(); } };
     });
   }
 

@@ -127,6 +127,32 @@ describe('the parts of an opened record', () => {
   });
 });
 
+describe('the heading of the related records', () => {
+  it('may be a function of the record and how many there are, and follows both', async () => {
+    const m = await model();
+    const at = host();
+    detail.detail({ target: at, from: m.spot, id: 'a', related: [{ from: m.trip, by: 'spot', title: (r: any, n: number) => 'Trips to ' + r.name + ' (' + n + ')' }] });
+    await settle();
+    expect(words(at)).toContain('Trips to Tower (1)');
+    await m.trip.save({ id: 't2', name: 'Evening', spot: 'a' });
+    await m.trip.save({ id: 't3', name: 'Night', spot: 'b' });
+    await settle();
+    expect(words(at)).toContain('Trips to Tower (2)');
+    await m.spot.save({ id: 'a', name: 'Mill' });
+    await settle();
+    expect(words(at)).toContain('Trips to Mill (2)');
+  });
+});
+
+describe('a list with the chosen record beside it', () => {
+  it('has a line under the second one when the app names it', async () => {
+    const m = await model();
+    const draw = async (fields: any) => { const at = host(); kit.listDetail({ target: at, from: m.trip, fields }); await settle(); return all(at).filter((n) => n.attrs?.class === 'ak-list__meta').map((n) => n.textContent); };
+    expect(await draw({ title: 'name', note: 'spot', when: { show: (r: any) => 'Trip ' + r.id } })).toEqual(['Trip t']);
+    expect((await draw({ title: 'name', note: 'spot' })).filter(Boolean)).toEqual([]);
+  });
+});
+
 describe('what an agent proposes', () => {
   it('is in no list, is shown as before and after, and leaves the page when it is accepted', async () => {
     const m = await model();

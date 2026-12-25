@@ -164,6 +164,24 @@ describe('rows', () => {
     expect(l.rows()[1].sum).toBe(80);
   });
 
+  it('fills other cells from a column\'s new value, once per value, and hands a sum the fields under the rows', () => {
+    const asked: any[] = [];
+    const columns = [
+      { name: 'product', label: 'Product', type: 'choice', options: { door: 'Door', sill: 'Sill' }, onChange: (v: any, row: any) => { asked.push([v, row.n]); return v === 'door' ? { price: 99, what: 'Oak door' } : undefined; } },
+      ...COLUMNS.slice(0, 3), { ...COLUMNS[3]!, value: (r: any, _all: any[], extra: any) => r.n * r.price * (1 - (extra.off || 0) / 100) },
+    ];
+    const l = make({ columns, items: [{ id: '1', what: 'Work', n: 2, price: 10 }], extra: [{ name: 'off', label: 'Off, %', type: 'number', value: 50 }] });
+    expect(l.rows()[0].sum).toBe(10);
+    type(l, 0, 'product', 'door');
+    type(l, 0, 'product', 'door', 'change');
+    expect([input(l, 0, 'price').value, input(l, 0, 'what').value, l.rows()[0].sum]).toEqual(['99', 'Oak door', 99]);
+    type(l, 0, 'price', '80', 'change');
+    type(l, 0, 'product', 'door', 'change');
+    expect(l.rows()[0].price).toBe(80);
+    type(l, 0, 'product', 'sill', 'change');
+    expect([asked, l.rows()[0].price]).toEqual([[['door', 2], ['sill', 2]], 80]);
+  });
+
   it('draws the first 100 of many, counts all, and draws a new one', () => {
     const l = make({ items: Array.from({ length: 1000 }, (_, i) => ({ id: String(i), what: 'w' + i, n: 1, price: 1 })), totals });
     expect(parts(l.el, 'row')).toHaveLength(100);

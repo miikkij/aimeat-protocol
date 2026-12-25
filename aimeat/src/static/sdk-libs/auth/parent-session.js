@@ -12,7 +12,7 @@
  */
 import { parseJwt, isExpired } from './crypto.js';
 import { NODE_URL } from './config.js';
-import { sessionHeaders } from './http.js';
+import { sessionHeaders, sentOptions } from './http.js';
 import { nodeAddress } from '../_core/node-path.js';
 import { parentAuth } from './app-frame.js';
 import { notifyLink } from './notify-link.js';
@@ -37,7 +37,8 @@ export async function parentSession(timeout) {
     ghii: null,
     identity: null,
     get valid() { return jwt && !isExpired(jwt); },
-    async fetch(path, opts = {}) {
+    async fetch(path, given = {}) {
+      const opts = sentOptions(given);
       const url = nodeAddress(path, effectiveNodeUrl);
       const headers = sessionHeaders(opts.headers, jwt, opts.body);
       const resp = await fetch(url, { ...opts, headers });

@@ -25,6 +25,7 @@
  *     totals: (rows) => [{ label: 'Total', value: rows.reduce((s, r) => s + r.sum, 0), type: 'money', strong: true }],
  *     onSave: (rows) => model.quote.save({ id: quote.id, lines: rows }) });
  * @version-history
+ *   v0.83.0 — 2026-12-25 — `onChange` of a column fills other cells of the row, and `value` gets the fields under the rows.
  *   v0.83.0 — 2026-12-25 — Initial.
  */
 import { el, clear, resolve, uid, whileBusy } from './dom.js';
@@ -43,21 +44,22 @@ import { tl } from './line-items-i18n.js';
 /** How many rows are drawn at first; the rest come with the button under them. */
 const DRAWN = 100;
 
-/** @typedef {{ key: string, data: Record<string, any>, node: HTMLElement|null, cells: Map<string, import('./line-cells.js').Cell>, busy: any, fresh?: boolean }} Row */
+/** @typedef {{ key: string, data: Record<string, any>, node: HTMLElement|null, cells: Map<string, import('./line-cells.js').Cell>, busy: any, fresh?: boolean, told: Record<string, any> }} Row  `told` is what each onChange knew last */
 
 /**
  * @param {{
  *   target?: string|Element, items: any[], label?: string,
  *   columns: { name: string, label: string, type: 'text'|'longtext'|'number'|'money'|'choice'|'yesno'|'date', options?: any, currency?: string,
  *     min?: number, max?: number, step?: number, width?: 'short'|'date'|'medium'|'long'|'full', required?: boolean, readonly?: boolean,
- *     value?: (row: any, all: any[]) => any }[],
+ *     value?: (row: any, all: any[], extra: Record<string, any>) => any, onChange?: (value: any, row: any) => Record<string, any>|void }[],
  *   products?: { from: any, label?: (rec: any) => string, values: (rec: any) => Record<string, any> },
  *   totals?: (rows: any[], extra: Record<string, any>) => { label: string, value: any, type?: string, currency?: string, strong?: boolean }[],
  *   extra?: any[], editable?: boolean, reason?: string,
  *   onSave?: (rows: any[], extra: Record<string, any>) => any, onChange?: (rows: any[], extra: Record<string, any>) => void,
- *   add?: false|string|{ label?: string, values?: Record<string, any>|(() => Record<string, any>) }, variant?: 'dense'|'plain', look?: string,
- * }} spec  a column with `value` is calculated from the row, in the order of the columns, and its value is in the
- *   rows that `totals`, onSave and rows() get. `add: false` takes no new rows; a text is the button's label
+ *   add?: false|string|{ label?: string, values?: Record<string, any>|(() => Record<string, any>) }, variant?: 'dense'|'plain', layout?: 'table'|'cards', look?: string,
+ * }} spec  `layout: 'cards'` gives every row its own block with the labels in it, for a row of eight fields or more; a column with `value` is calculated from the row, in the order of the columns, and its value is in the
+ *   rows that `totals`, onSave and rows() get. `onChange` of a column answers what its new value changes in the
+ *   row, once the person has left the field or made the choice: a product brings its price. `add: false` takes no new rows; a text is the button's label
  * @returns {{ el: HTMLElement, rows: () => any[], extra: () => Record<string, any>, dirty: () => boolean, set: (patch: Record<string, any>) => void, destroy: () => void }}
  */
 export function lineItems(spec) {
@@ -121,7 +123,8 @@ export function lineItems(spec) {
       return v;
     });
     const counted = cols.filter(function (c) { return c.value; });
-    all.forEach(function (v) { counted.forEach(function (c) { v[c.name] = c.value(v, all); }); });
+    const under = counted.length ? extra.read() : {};
+    all.forEach(function (v) { counted.forEach(function (c) { v[c.name] = c.value(v, all, under); }); });
     return all;
   }
   const datas = () => rows.map(function (r) { return r.data; });
@@ -140,7 +143,7 @@ export function lineItems(spec) {
 
   const copyOf = function (/** @type {any[]} */ list) { return (list || []).map(function (x) { return Object.assign({}, x); }); };
   /** @param {any} data @param {boolean} [fresh] @returns {Row} */
-  const rowOf = function (data, fresh) { return { key: uid('ak-line'), data: data, node: null, cells: new Map(), busy: null, fresh: !!fresh }; };
+  const rowOf = function (data, fresh) { return { key: uid('ak-line'), data: data, node: null, cells: new Map(), busy: null, fresh: !!fresh, told: Object.assign({}, data) }; };
 
   /** Show these rows. One that says the same as before keeps its place on the page, and the keyboard with it. @param {any[]} list */
   function load(list) {
@@ -149,6 +152,7 @@ export function lineItems(spec) {
       const old = before[i];
       if (!old || stampOf(old.data, true) !== stampOf(data, true)) return rowOf(data);
       old.data = data;
+      old.told = Object.assign({}, data);
       old.cells.forEach(function (c) { c.mark(''); });
       return old;
     });
@@ -168,7 +172,13 @@ export function lineItems(spec) {
     if (conf.onChange) conf.onChange(now, extra.read());
   }
   function typed(/** @type {Row} */ row, /** @type {any} */ col, /** @type {any} */ value, /** @type {boolean} */ left) {
+    const other = left && col.onChange && !Number.isNaN(value) && (row.told[col.name] ?? null) !== (value ?? null) ? col.onChange(value, Object.assign({}, row.data, { [col.name]: value })) : null;
     row.data[col.name] = value;
+    if (left) row.told[col.name] = value;
+    if (other) {
+      Object.assign(row.data, other);
+      Object.keys(other).forEach(function (n) { const c = row.cells.get(n); if (c) { c.show(other[n]); c.mark(''); } row.told[n] = other[n]; });
+    }
     const cell = row.cells.get(col.name);
     // Nothing is said while a field is written the first time; a sentence that is there follows the typing.
     if (cell && (left || cell.input.hasAttribute('aria-invalid'))) cell.mark(problemsOf(row)[col.name] || '');
@@ -434,6 +444,8 @@ export function lineItems(spec) {
 
   /** Everything that does not come from the rows. */
   function frame() {
+    root.removeAttribute('data-ak-rows');
+    if (conf.layout === 'cards') root.setAttribute('data-ak-rows', 'cards');
     root.removeAttribute('data-ak-variant');
     applyVariant(root, conf, ['dense', 'plain']);
     if (conf.look) root.setAttribute('data-ak-look', conf.look); else root.removeAttribute('data-ak-look');

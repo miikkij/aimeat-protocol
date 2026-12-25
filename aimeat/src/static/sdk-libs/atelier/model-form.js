@@ -26,6 +26,7 @@
  * @usage
  *   boundForm({ target, from: loans, fields: ['thing', 'who', 'due'], values: { state: 'out' }, onSaved: close });
  * @version-history
+ *   v0.83.0 — 2026-12-25 — editRecord() hands over values() and setValues(), so one field can fill others.
  *   v0.83.0 — 2026-12-25 — A refusal that names the fields it needs (`ask`) adds them to the form. A choice offers only the
  *     options whose `when` holds with what the form holds. A stored choice that is no longer offered stays as it is.
  *   v0.82.0 — 2026-12-25 — A field's `default`, and a choice among many records is found by typing.
@@ -298,6 +299,8 @@ export function boundForm(spec) {
  * The form in a dialog: a new record, or a change to one.
  * @param {any} col @param {any} rec  null for a new one
  * @param {{ title?: string, text?: string, fields?: any[], values?: any, prepare?: any, onSaved?: (rec: any) => void, onSubmit?: any, submitLabel?: string, sets?: any, onClosed?: (saved: boolean) => void }} [opts]
+ * @returns {{ el: HTMLElement, close: (reason?: string) => void, destroy: () => void, values: () => any, setValues: (values: any) => void }}
+ *   with `onChange` of a field, setValues() fills the others: a chosen company brings its address
  */
 export function editRecord(col, rec, opts) {
   const o = opts || {};
@@ -316,7 +319,10 @@ export function editRecord(col, rec, opts) {
     },
     onClose: function () { if (drawn) drawn.destroy(); if (o.onClosed) o.onClosed(stored); },
   });
-  return box;
+  return Object.assign(box, {
+    values: function () { return drawn ? drawn.values() : {}; },
+    setValues: function (/** @type {any} */ values) { if (drawn) drawn.setValues(values); },
+  });
 }
 
 /**

@@ -7,6 +7,7 @@
  * @usage AIMEAT.atelier.listDetail({ target: '#items', from: model.item, fields: { title: 'name', state: ['late', 'state'] },
  *          actions: ['edit', 'remove'], related: [{ from: model.loan, by: 'item', title: t('loans') }], add: true });
  * @version-history
+ *   v0.83.0 — 2026-12-25 — `fields.when` is the line under the second one.
  *   v0.82.0 — 2026-12-25 — The first 100 records are listed, and a button shows the next ones (`page`).
  *   v0.81.0 — 2026-12-25 — The opened record is the one chosen in the view, when `from` is one.
  *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
@@ -27,7 +28,7 @@ listsWith(records);
 
 /**
  * @param {any} spec  listDetail()'s own, with `from`, `where`, `sort` and `limit`. `fields` place the row as in
- *   records() (title, person or note as the second line, state as its badge); `detail` is the spec of
+ *   records() (title, person or note as the second line, `when` under it, state as its badge); `detail` is the spec of
  *   detail() for the opened record, `actions` and `related` its short forms, or `renderDetail(item, body)` with
  *   `item.rec` draws it. `page` is how many are listed at first (100, `false` for all). `add` offers a new record, and `selected` opens one at first
  * @param {(spec: any) => any} draw  the listDetail that takes `items`
@@ -63,7 +64,7 @@ export function boundListDetail(spec, draw) {
       const said = f.state && typeof f.state.show === 'function' ? textOf(rec, f.state) : '';
       const tone = said && f.state.tone ? f.state.tone(rec) : null;
       const sub = [textOf(rec, f.person), textOf(rec, f.note)].filter(Boolean)[0] || (f.more || []).map(function (/** @type {any} */ m) { return textOf(rec, m); }).filter(Boolean)[0];
-      return { id: String(rec.id), title: textOf(rec, f.title) || col.label, sub: sub || undefined, badge: said || undefined, badgeTone: tone || undefined, rec: rec };
+      return { id: String(rec.id), title: textOf(rec, f.title) || col.label, sub: sub || undefined, meta: (conf.fields && conf.fields.when && textOf(rec, f.when)) || undefined, badge: said || undefined, badgeTone: tone || undefined, rec: rec };
     });
   }
 

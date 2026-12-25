@@ -10,9 +10,10 @@
  *   signInWithPasskey. Moving the two functions to a leaf breaks it. session.js still re-exports
  *   them, so every existing `import { api } from './session.js'` is untouched.
  *
- * @structure api(path, opts) · authApi(path, jwt, opts) · sessionHeaders(given, jwt, body)
+ * @structure api(path, opts) · authApi(path, jwt, opts) · sessionHeaders(given, jwt, body) · sentOptions(given)
  * @usage import { api } from './http.js';
  * @version-history
+ *   v1.3.0 — 2026-12-25 — sentOptions: a plain object or a list as the body goes out as JSON.
  *   v1.2.1 — 2026-12-25 — A path with a `.` or `..` part, or one that names another host, is refused and
  *     not sent (_core/node-path.js; security review portion 55).
  *   v1.2.0 — 2026-11-10 — The thrown error carries the HTTP status, so the sign-in dialog can tell
@@ -24,6 +25,19 @@
  */
 import { NODE_URL } from './config.js';
 import { nodeAddress } from '../_core/node-path.js';
+
+/**
+ * The options a session's fetch sends. A plain object or a list as the body becomes JSON: the browser would send
+ * the text "[object Object]", which no route can read. A string, FormData, Blob and the like go out as they are.
+ * @param {Record<string, any>} given
+ * @returns {Record<string, any>}
+ */
+export function sentOptions(given) {
+  const { body } = given;
+  if (!body || typeof body !== 'object') return given;
+  const kind = Object.getPrototypeOf(body);
+  return Array.isArray(body) || kind === null || kind === Object.prototype ? { ...given, body: JSON.stringify(body) } : given;
+}
 
 export async function api(path, opts = {}) {
   const url = nodeAddress(path, NODE_URL);

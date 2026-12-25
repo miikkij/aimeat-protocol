@@ -14,6 +14,7 @@
  *   scheduleAutoRefresh/createSession · refreshOnFocus · the `auth` object.
  * @usage import { auth, api, isAppOrigin, restoreSessionFromAppOrigin } from './session.js';
  * @version-history
+ *   v1.16.0 — 2026-12-25 — session.fetch sends a plain object or a list as JSON.
  *   v1.15.1 — 2026-12-25 — session.fetch refuses a path with a `.` or `..` part and one that names another
  *     host, and sends nothing (_core/node-path.js; security review portion 55).
  *   v1.15.0 — 2026-12-25 — Security review portion 55. Every place that replaces a token compares the
@@ -100,7 +101,7 @@ import { emit, on, off } from './events.js';
 import { mountPill, showLoginModal } from './session-ui.js';
 import { isAppOrigin, appScopeDrift, silentAppToken, endNodeSession, apexLogout, openNodeSignOut, requestConsentPopup, reportUngrantableScopes } from './app-origin.js';
 import { passkeySupported, passkeySignIn, passkeyAdd } from './passkey.js';
-import { api, authApi, sessionHeaders } from './http.js';
+import { api, authApi, sessionHeaders, sentOptions } from './http.js';
 import { nodeAddress } from '../_core/node-path.js';
 import { onLoginWhileOpen } from './on-login.js';
 import { parentSession } from './parent-session.js';
@@ -389,8 +390,8 @@ export function createSession(data) {
     // that was refused is never the basis of a write (AIMEAT.data.get() resolves null only for
     // NOT_FOUND and throws for the rest). An answer that is not JSON rejects from resp.json().
     // A path with a `.` or `..` part, or one that names another host, rejects and is not sent (node-path.js).
-    async fetch(path, opts = {}) {
-      const url = nodeAddress(path, NODE_URL);
+    async fetch(path, given = {}) {
+      const url = nodeAddress(path, NODE_URL), opts = sentOptions(given);
       if (isExpired(session.jwt)) await session.refresh();
       // Merged by header NAME (http.js sessionHeaders): an object spread let a lower-case
       // content-type become a second header and the route received an empty body.

@@ -7,9 +7,10 @@
  *
  *   A narrow box is a CONTAINER query, as in records.css: under 700px of the part's own width each row is a
  *   block and every field has its label at it. A wider table that does not fit scrolls inside its own box.
- * @structure the part · table · cells · lines and buttons · under the rows · bar · narrow · variants
+ * @structure the part · table · cells · lines and buttons · under the rows · bar · narrow · cards · variants
  * @usage  Imported by ../aimeat-atelier.css; never link this part directly.
  * @version-history
+ *   v0.83.0 — 2026-12-25 — `layout: 'cards'`: each row is a block at every width.
  *   v0.83.0 — 2026-12-25 — Initial.
  */
 
@@ -90,6 +91,22 @@
   .ak-lineitems__products { flex: 1 1 100%; }
   .ak-lineitems__totals { flex: 1 1 100%; }
   .ak-lineitems__bar > .ak-btn { flex: 1 1 auto; }
+}
+
+/* ── `layout: 'cards'`: the same block at every width, for a row of many fields ─────────────── */
+.ak-lineitems[data-ak-rows='cards'] .ak-lineitems__scroll { overflow-x: visible; border: 0; border-radius: 0; background: none; }
+.ak-lineitems[data-ak-rows='cards'] .ak-lineitems__table, .ak-lineitems[data-ak-rows='cards'] .ak-lineitems__table tbody { display: block; }
+.ak-lineitems[data-ak-rows='cards'] .ak-lineitems__table thead { display: none; }
+.ak-lineitems[data-ak-rows='cards'] .ak-lineitems__table tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ak-lineitems-gap, var(--ak-gap)); }
+.ak-lineitems[data-ak-rows='cards'] .ak-lineitems__row { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)); gap: 8px 12px; padding: 12px; border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius); background: var(--ak-surface); }
+.ak-lineitems[data-ak-rows='cards'] .ak-lineitems__table td, .ak-lineitems[data-ak-rows='cards'] .ak-lineitems__table tbody .ak-lineitems__no, .ak-lineitems[data-ak-rows='cards'][data-ak-readonly] tbody .ak-lineitems__no { display: block; width: auto; min-width: 0; padding: 0; border: 0; line-height: 1.5; }
+.ak-lineitems[data-ak-rows='cards'] .ak-lineitems__table tbody .ak-lineitems__no, .ak-lineitems[data-ak-rows='cards'] .ak-lineitems__acts, .ak-lineitems[data-ak-rows='cards'] .ak-lineitems__cell:is([data-ak-w='medium'], [data-ak-w='long'], [data-ak-w='full']) { grid-column: 1 / -1; }
+.ak-lineitems[data-ak-rows='cards'] .ak-lineitems__label { position: static; width: auto; height: auto; margin: 0 0 4px; overflow: visible; clip-path: none; white-space: normal; display: block; }
+.ak-lineitems[data-ak-rows='cards'] .ak-lineitems__name { display: block; }
+.ak-lineitems[data-ak-rows='cards'] .ak-lineitems__cell--num :is(.ak-input, .ak-lineitems__value), .ak-lineitems[data-ak-rows='cards'] .ak-lineitems__cell--num .ak-lineitems__value { text-align: start; }
+.ak-lineitems[data-ak-rows='cards'] .ak-lineitems__value { min-height: 0; padding: 4px 0; }
+@container (min-width: 700px) {
+  .ak-lineitems[data-ak-rows='cards'] .ak-lineitems__cell[data-ak-w='medium'] { grid-column: span 2; }
 }
 
 .ak-lineitems[data-ak-variant='dense'] { --ak-lineitems-gap: 8px; }

@@ -186,6 +186,20 @@ describe('session.fetch builds its headers the way the browser merges them', () 
     expect(lastHeaders().has('content-type')).toBe(false);
   });
 
+  it('sends a plain object or a list as JSON, and leaves every other body alone', async () => {
+    const s = createSession({ owner: 'alice', ghii: 'alice@n1', jwt: jwt(3600) });
+    const sent = async (body: any) => { await s.fetch('/v1/x', { method: 'POST', body }); return calls[calls.length - 1].init.body; };
+    expect(await sent({ title: 'Quote', parties: ['bob'] })).toBe('{"title":"Quote","parties":["bob"]}');
+    expect(lastHeaders().get('content-type')).toBe('application/json');
+    expect(await sent([1, 2])).toBe('[1,2]');
+    const blob = new Blob(['x'], { type: 'image/png' });
+    expect(await sent(blob)).toBe(blob);
+    expect(lastHeaders().has('content-type')).toBe(false);
+    expect(await sent('{"a":1}')).toBe('{"a":1}');
+    await s.fetch('/v1/x');
+    expect(calls[calls.length - 1].init.body).toBeUndefined();
+  });
+
   it('still sends JSON and the bearer when the caller passes nothing', async () => {
     const s = createSession({ owner: 'alice', ghii: 'alice@n1', jwt: jwt(3600) });
     await s.fetch('/v1/x', { method: 'POST', body: '{"a":1}' });
