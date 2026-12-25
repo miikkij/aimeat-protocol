@@ -5,8 +5,9 @@
  * @description Background job that scans extensions, actions, and cortex modules
  *   to auto-create/update capability records.
  * @version-history
- *   v1.10.1 - 2026-12-25 - The cleanup step leaves a row written after the scan began: an extension
- *     installed while the scan ran was disabled, and its actions answered 410 until the next scan.
+ *   v1.10.1 - 2026-12-26 - The cleanup step leaves a row written after the scan began, and reads an
+ *     extension itself before and after it changes a row of it: an extension that went live while the
+ *     scan ran was disabled, and its actions answered 410 until the next scan.
  *   v1.10.0 - 2026-12-22 - Security review portion 33: the scan's row of a source is the one whose id is the
  *     source ref, never a person's own capability over the same source; a row of another account under
  *     that id is written whole (takeOver); app tools come from public manifests of apps the operator did
@@ -273,6 +274,17 @@ export async function aggregateExtensionNow(config: AimeatConfig, storage: Stora
   } catch (err) {
     logger.error('Capability aggregator: the rows of an extension that just went live were not made; the next scan makes them', { extension: name, error: String(err) });
   }
+}
+
+/**
+ * The name of the extension whose action a ref names, when that extension is on and has the action now;
+ * null otherwise. The scan's cleanup asks it, because its own list of extensions was read earlier.
+ */
+async function liveExtensionOf(storage: Storage, ref: string): Promise<string | null> {
+  const [kind, name, actionId] = ref.split(':');
+  if (kind !== 'ext' || !name || !actionId) return null;
+  const ext = await storage.getExtension(name);
+  return ext?.status === 'active' && ext.actions?.some(a => a.id === actionId) ? ext.name : null;
 }
 
 /** The five source types the scan reads, in the order it reads them. */
@@ -621,6 +633,9 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
         // its type. The next scan reads both.
         if (cap.updatedAt > now) continue;
         if (!seenRefs.has(cap.source.ref)) {
+          // An extension that went live after the list was read is not gone. Its activation writes no
+          // row when the row is active and unchanged, so the row's time does not show it.
+          if (sourceType === 'extension' && await liveExtensionOf(storage, cap.source.ref)) continue;
           if (cap.status === 'active') {
             await storage.updateCapability(cap.id, { status: 'disabled', updatedAt: now });
             disabled++;
@@ -629,6 +644,10 @@ export async function runCapabilityAggregation(config: AimeatConfig, storage: St
             await storage.deleteCapability(cap.id);
             disabled++;
           }
+          // It may also go live between that read and this write, and then its activation can have read
+          // the row before the write. An activation that comes later makes the row itself.
+          const live = sourceType === 'extension' ? await liveExtensionOf(storage, cap.source.ref) : null;
+          if (live) await aggregateExtensionNow(config, storage, live);
         }
       }
     } catch (err) { logger.error('Capability aggregator: cleanup scan failed', { error: String(err) }); }
