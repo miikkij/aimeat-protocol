@@ -40,6 +40,8 @@
  *   const out = await createModerationFlag({ storage, config }, flaggedBy, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-25 — The check for an earlier flag of the same reporter and the insert run under one run
+ *     lock, so two reports sent at once store one flag (security review portion 61a, lead of u002).
  *   2026-10-31 — One account is one reporter toward a hide: activeReporterCount, which the board hide
  *     and the public summary enforce, and the weighted count, which takes an account's heaviest
  *     principal once. withoutFlagHiddenMemory: discovery, the librarian and organism search hide a
@@ -49,12 +51,29 @@
  *     and are re-exported: the tool catalog states them (secaudit 2026-10, M3).
  *   v1.0.0 — 2026-08-11 — Initial (August 2026 audit step 8): the flag write moves off both surfaces.
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, FlagRecord, OrganismRecord } from '../storage/interface.js';
 import { emitChange } from './event-bus.js';
 import { logger } from '../utils/logger.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
+import { RunLock } from './workflow/engine-lock.js';
+
+const locks = new WeakMap<Storage, RunLock>();
+
+/**
+ * Run `fn` while no other report of this reporter on this target is checked or stored, in any process
+ * of the node: the run lock of services/workflow/engine-lock.ts, as the contact invitations take it.
+ * The lease is named by a hash, because a target id may be 256 characters long.
+ */
+function inReporterOrder<T>(storage: Storage, config: AimeatConfig, reporterAndTarget: string, fn: () => Promise<T>): Promise<T> {
+    let lock = locks.get(storage);
+    if (!lock) {
+        lock = new RunLock(storage, config);
+        locks.set(storage, lock);
+    }
+    return lock.run(`flag.${createHash('sha256').update(reporterAndTarget).digest('hex').slice(0, 32)}`, fn);
+}
 
 /**
  * `app` and `ai_provenance` exist for the AI Act correction procedure (TARGET-058 Phase 8).
@@ -164,39 +183,42 @@ export async function createModerationFlag(
         };
     }
 
-    // One principal, one flag per target. A second report from the same reporter would count twice
-    // towards auto-hide, which is what the weighting below exists to prevent.
-    const existing = await storage.getFlagByUser(targetType, targetId, flaggedBy);
-    if (existing) {
-        return { ok: false, status: 409, code: 'ALREADY_FLAGGED', message: 'You have already flagged this target' };
-    }
-
     // An organism may turn flagging off for its own content. The tool surface never asked.
     const organism = await resolveOrganismForFlag(storage, targetType, targetId);
-    if (organism && !organism.moderationConfig.flagsEnabled) {
-        return {
-            ok: false, status: 403, code: 'FLAGS_DISABLED',
-            message: 'Flagging is disabled for this organism\'s content',
-        };
-    }
 
-    const now = new Date().toISOString();
-    const id = `flag-${randomBytes(8).toString('hex')}`;
+    // One principal, one flag per target. A second report from the same reporter would count twice
+    // towards auto-hide, which is what the weighting below exists to prevent. The check and the insert
+    // run under one lock per reporter and target, so two reports sent at once store one flag.
+    const taken = await inReporterOrder(storage, config, `${targetType}\n${targetId}\n${flaggedBy}`, async (): Promise<FlagRecord | FlagCreateResult> => {
+        const existing = await storage.getFlagByUser(targetType, targetId, flaggedBy);
+        if (existing) {
+            return { ok: false, status: 409, code: 'ALREADY_FLAGGED', message: 'You have already flagged this target' };
+        }
 
-    const flag = await storage.createFlag({
-        id,
-        // FlagRecord still names four target types and five reasons, one list behind what both doors
-        // accept since the AI Act correction procedure added `app`, `ai_provenance` and
-        // `undisclosed_ai`. Widening the stored type is a storage change, which this move does not
-        // make; the value written is one of FLAG_TARGET_TYPES, checked above.
-        targetType: targetType as FlagRecord['targetType'],
-        targetId,
-        flaggedBy,
-        reason: reason as FlagRecord['reason'],
-        description: input.description ?? undefined,
-        status: 'active',
-        createdAt: now,
+        if (organism && !organism.moderationConfig.flagsEnabled) {
+            return {
+                ok: false, status: 403, code: 'FLAGS_DISABLED',
+                message: 'Flagging is disabled for this organism\'s content',
+            };
+        }
+
+        return storage.createFlag({
+            id: `flag-${randomBytes(8).toString('hex')}`,
+            // FlagRecord still names four target types and five reasons, one list behind what both doors
+            // accept since the AI Act correction procedure added `app`, `ai_provenance` and
+            // `undisclosed_ai`. Widening the stored type is a storage change, which this move does not
+            // make; the value written is one of FLAG_TARGET_TYPES, checked above.
+            targetType: targetType as FlagRecord['targetType'],
+            targetId,
+            flaggedBy,
+            reason: reason as FlagRecord['reason'],
+            description: input.description ?? undefined,
+            status: 'active',
+            createdAt: new Date().toISOString(),
+        });
     });
+    if ('ok' in taken) return taken;
+    const flag = taken;
 
     // The counter on the memory record itself, which is what every reader of that memory sees. A
     // flag raised through the tool used to leave it untouched, so the same memory read as clean.
