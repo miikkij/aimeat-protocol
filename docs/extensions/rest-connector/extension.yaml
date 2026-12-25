@@ -14,7 +14,7 @@ extension: "1.0"
 
 metadata:
   name: rest-connector
-  version: "1.1.0"
+  version: "1.2.0"
   description: "Generic REST connector — fetch an external endpoint with a per-instance secret API key and cache the result in ext: memory."
   author: aimeat-core
 
@@ -34,7 +34,7 @@ instances:
       baseUrl:
         type: string
         label: "Base URL"
-        description: "HTTPS endpoint to fetch on each sync (e.g. https://api.example.com/v1/data)."
+        description: "HTTPS endpoint to fetch on each sync (e.g. https://api.example.com/v1/data). The API key is sent only to this scheme, host and port."
     required:
       - apiKey
 
@@ -42,14 +42,14 @@ actions:
   - id: pull
     method: POST
     path: "/v1/ext/rest-connector/pull"
-    description: "Fetch the configured endpoint (optionally overridden by input.url) using the instance's secret API key, then cache a summary into ext: memory under `latest`."
+    description: "Fetch the configured endpoint (optionally overridden by input.url) using the instance's secret API key, then cache a summary into ext: memory under `latest`. The key is sent only to the origin of `baseUrl`."
     script: "actions/pull.js"
     input:
       type: object
       properties:
         url:
           type: string
-          description: "Optional override URL to fetch instead of the instance baseUrl."
+          description: "Optional URL to fetch instead of the instance baseUrl. On another scheme, host or port it is fetched without the API key."
     output:
       type: object
 

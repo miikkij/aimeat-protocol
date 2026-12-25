@@ -10,12 +10,15 @@
 // Run via the CI runner: cd aimeat && pnpm exec node --env-file=.env.test.sqlite \
 //   --import tsx test/run-e2e-ci.ts --test=extension-secrets
 //
+// 2026-12-25 — The key goes only to the origin of baseUrl: another port, a user part and a redirect get none.
 // 2026-10-09 — the stored form is the bound ciphertext v2:iv:tag:ct (secrets audit 2026-10-09, 1.1).
 // 2026-12-25 — A refused address answers 403 URL_NOT_ALLOWED; any error passed before.
 // 2026-12-25 — The stored form is read on Postgres too; it was read on SQLite only and passed elsewhere.
 // 2026-11-15 — Audit M277: ext:write is proven on instance POST, PATCH and DELETE with two agents.
 
 import { readFileSync } from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 import { resolve } from 'node:path';
 import { serverDbUrl, serverSqlitePath } from './helpers/server-db.js';
@@ -177,6 +180,57 @@ await test('POST action pull with internal url — rejected by SSRF guard', asyn
   assert(/Fetch blocked/.test(body.error.message) && !JSON.stringify(body).includes(SECRET), `the reason, and no secret: ${body.error.message}`);
   const latest = await json(`/v1/memory/${encodeURIComponent('ext:rest-connector.acme')}/latest`);
   assert(latest.body.data?.value?.fetched === null, `the refused call left the last summary: ${JSON.stringify(latest.body.data?.value)}`);
+});
+
+// ─── Phase 4b: The key goes to the configured origin and to no other ───
+console.log('Phase 4b — The key goes only to the origin of baseUrl');
+
+/** What each request to a listener carried in Authorization, null for none. */
+async function listener(redirectTo?: () => string): Promise<{ origin: string; got: Array<string | null>; close: () => void }> {
+  const got: Array<string | null> = [];
+  const server = http.createServer((req, res) => {
+    got.push(req.headers.authorization ?? null);
+    if (req.url === '/away' && redirectTo) { res.writeHead(302, { Location: redirectTo() }); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.end('rows');
+  });
+  await new Promise<void>(r => server.listen(0, () => r()));
+  return { origin: `http://localhost:${(server.address() as AddressInfo).port}`, got, close: () => { server.close(); server.closeAllConnections(); } };
+}
+
+await test('the key goes to baseUrl and to another path of its origin, and not to another origin, a user part or a redirect away', async () => {
+  const other = await listener();
+  const own = await listener(() => `${other.origin}/landed`);
+  try {
+    const inst = await json('/v1/extensions/rest-connector/instances', {
+      method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
+      body: JSON.stringify({ id: 'gamma', config: { apiKey: SECRET, baseUrl: `${own.origin}/data` } }),
+    });
+    assert(inst.status === 201, `instance status ${inst.status}: ${JSON.stringify(inst.body)}`);
+    const pull = async (instance: string, url?: string) => {
+      const r = await json(`/v1/ext/rest-connector/${instance}/pull`, {
+        method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify(url ? { url } : {}),
+      });
+      assert(!JSON.stringify(r.body).includes(SECRET), 'no secret in the answer');
+      return r;
+    };
+    const bearer = `Bearer ${SECRET}`;
+
+    const base = await pull('gamma');
+    assert(base.status === 200 && base.body.data?.keySent === true && base.body.data?.preview === 'rows', `baseUrl: ${base.status} ${JSON.stringify(base.body)}`);
+    const path = await pull('gamma', `${own.origin.toUpperCase().replace('HTTP', 'http')}/other?x=1`);
+    assert(path.status === 200 && path.body.data?.keySent === true, `another path of the origin: ${path.status} ${JSON.stringify(path.body)}`);
+    assert(JSON.stringify(own.got) === JSON.stringify([bearer, bearer]), `both carried the key: ${own.got.length} requests`);
+
+    const away = await pull('gamma', `${other.origin}/data`);
+    assert(away.status === 200 && away.body.data?.keySent === false && away.body.data?.preview === 'rows', `another origin: ${away.status} ${JSON.stringify(away.body)}`);
+    await pull('gamma', `${own.origin.replace('//', '//x@')}@${other.origin.slice('http://'.length)}/data`);
+    const hop = await pull('gamma', `${own.origin}/away`);
+    assert(hop.status === 200 && hop.body.data?.keySent === true, `redirect: ${hop.status} ${JSON.stringify(hop.body)}`);
+    const without = await pull('acme', `${other.origin}/data`);
+    assert(without.status === 200 && without.body.data?.keySent === false, `no baseUrl: ${without.status} ${JSON.stringify(without.body)}`);
+    assert(other.got.length >= 3 && other.got.every(a => a !== bearer), `the other origin got no key in ${other.got.length} requests`);
+  } finally { own.close(); other.close(); }
 });
 
 // ─── Phase 5: Scheduled (cron) sync decrypts the instance secret ───
