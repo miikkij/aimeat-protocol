@@ -14,6 +14,8 @@
  *   tsx scripts/e2e-coverage-map.ts build --raw=<dir> --out=<file> [--commit=<sha>]
  *   tsx scripts/e2e-coverage-map.ts merge --out=<file> <part.json>...
  * @version-history
+ *   v1.0.1 -- 2026-12-25 -- `build` fails when no suite left coverage. The nightly's coverage step may
+ *     fail without stopping its job, so a shard that ran nothing was green with an empty part.
  *   v1.0.0 -- 2026-11-15 -- Initial (report of 2026-11-15, 4.2.6).
  */
 import { execFileSync } from 'node:child_process';
@@ -75,6 +77,7 @@ function build(): void {
             }
         }
     }
+    if (files.size === 0) throw new Error(`${raw} holds no coverage of src/ from any suite, so there is no map to build`);
     const map: CoverageMap = { commit: opt('commit') ?? headCommit(), built: new Date().toISOString(), suites, files: {} };
     for (const [path, byRange] of [...files].sort((x, y) => x[0].localeCompare(y[0]))) {
         if (byRange.size === 0) continue; // loaded, no function of it ran: the map does not know it

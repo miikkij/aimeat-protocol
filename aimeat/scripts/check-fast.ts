@@ -31,6 +31,7 @@
  *   cd aimeat && pnpm check:fast --fresh      # the whole set also after a red one; without it only the red ones run again
  *   cd aimeat && pnpm check:fast --main-red=check:locales   # main fails it without these commits (pnpm ready passes it on)
  * @version-history
+ *   v1.8.1 — 2026-12-25 — `--only=` with a name that is no check is refused; it ran nothing and passed.
  *   v1.8.0 — 2026-12-25 — `--main-red=` leaves out what main itself fails, in a plain run.
  *   v1.7.0 — 2026-12-25 — A plain run after a red one runs only what was red (scripts/lib/red-left.ts).
  *   v1.6.0 — 2026-12-20 — The longest checks start first, by the seconds in scripts/lib/check-durations.json
@@ -166,6 +167,13 @@ async function main(): Promise<void> {
     }
     const jobsArg = args.find(a => a.startsWith('--jobs='));
     const jobs = jobsArg ? Math.max(1, Number(jobsArg.slice('--jobs='.length)) || 1) : Math.max(2, Math.min(4, cpus().length - 1));
+
+    // CI's field-reach job names one check: a name the registry no longer has would run nothing and pass.
+    const unknown = (NAMED ?? []).filter(n => !AUDIT_CHECKS.some(c => c.script.split(' ')[0] === n));
+    if (NAMED && (unknown.length || !NAMED.length)) {
+        console.error(`[check:fast] --only names no check of the registry: ${unknown.join(', ') || '(nothing)'}`);
+        process.exit(1);
+    }
 
     // One run at a time on this machine: two runs compete for the same cores and both take many
     // times longer than running one after the other.

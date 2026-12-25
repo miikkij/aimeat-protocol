@@ -15,10 +15,10 @@ on:
     - cron: '0 0 * * *'
   workflow_dispatch:
     inputs:
-      # Added for pnpm ready's runs on GitHub (2026-11-19; pnpm ready runs locally since 2026-11-22
-      # with the same rule, test/run-e2e-retry.ts): a suite red in its shard runs once more alone, and
-      # one that passes alone is named [e2e-flaky] instead of stopping the merge. The nightly leaves it off, so
-      # a suite that fails for timing stays red there, where it is seen and fixed.
+      # For a run started by hand: a suite red in its shard runs once more alone, and one that passes
+      # alone is named [e2e-flaky] and is not red (test/run-e2e-retry.ts). Nothing sets it by itself. The
+      # nightly leaves it off, so a suite that fails for timing stays red there, where it is seen and
+      # fixed, and so does `pnpm nightly:preflight --dispatch`, whose run a release reads.
       retry_red:
         description: 'Run a red suite once more, alone; green alone is named flaky, not red'
         type: boolean
@@ -28,7 +28,7 @@ permissions:
   contents: read
 
 jobs:
-  # FOUR SHARDS PER BACKEND (2026-11-15). One job per backend took 46.5 min on SQLite and 59.1 min
+  # EACH BACKEND IN SHARDS (2026-11-15). One job per backend took 46.5 min on SQLite and 59.1 min
   # on PostgreSQL on 2026-11-14. The repository is public, so standard runners cost nothing, and
   # each shard is a whole run of its own share of the suites: `--shard=i/N` splits the suites by
   # their measured time (test/run-e2e-plan.ts, test/e2e-suite-times.json), the same way on every
@@ -184,7 +184,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # ONE RESULT PER BACKEND, under the name every reader of the nightly knows. It merges the four
+  # ONE RESULT PER BACKEND, under the name every reader of the nightly knows. It merges the
   # shards' results files (scripts/e2e-merge-shards.ts), writes the same `::error` annotations and
   # job summary the runner wrote for a whole run, and fails when a suite is red or a shard wrote no
   # results. It also publishes the measured suite times, which `pnpm e2e:nightly times` reads.
@@ -301,7 +301,22 @@ jobs:
         env:
           AIMEAT_E2E_NO_ANNOTATIONS: '1'
           AIMEAT_E2E_NODE_ENTRY: dist
+          AIMEAT_E2E_TOOL_SURFACE_LOG: ${{ runner.temp }}/cli-surface.log
         run: pnpm test:e2e:cli-lane:sqlite
+
+      # A call with no CLI handler falls back to the node MCP, and a lane that lost its setting would
+      # make every call there, green and with nothing of the CLI tested. The log has one line per call.
+      - name: The lane ran CLI handlers
+        if: ${{ !cancelled() }}
+        env:
+          SURFACE_LOG: ${{ runner.temp }}/cli-surface.log
+        run: |
+          CLI="$(grep -c '^cli ' "$SURFACE_LOG" || true)"
+          echo "tool calls through a CLI handler: ${CLI:-0}; through the node MCP: $(grep -c '^mcp ' "$SURFACE_LOG" || true)"
+          if [ "${CLI:-0}" -eq 0 ]; then
+            echo "::error title=CLI surface lane::no tool call ran through a CLI handler, so the lane tested the node MCP only"
+            exit 1
+          fi
 
   coverage-shard:
     runs-on: ubuntu-24.04
@@ -495,20 +510,41 @@ jobs:
   # test settles through the in-process test.money handler, which a production node does not register,
   # so nothing ran the Stripe handler to success. This job runs the handler against Stripe (a payment
   # and its refund, the hold rail, a kept card, a decline) and one card sale through the node, with the
-  # repository secret STRIPE_TEST_SECRET_KEY: a test-mode key of an account kept for this. Without the
-  # secret both steps report their cases as SKIPPED (vitest's skip, and the runner's Skipped count),
-  # never as passed. Both refuse a key that is not a test-mode key.
+  # repository secret STRIPE_TEST_SECRET_KEY: a test-mode key of an account kept for this. Both refuse a
+  # key that is not a test-mode key.
+  # WITHOUT THE KEY THE JOB IS RED here (since 2026-12-25): both tests skip themselves then, and the job
+  # was green every night with nothing run. A fork has no such secret, so there the tests are left out
+  # and the job summary says so. With the key, each run's results file must hold a passed test and no
+  # skipped one (scripts/assert-tests-ran.ts).
   stripe-testmode:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
+      - name: Is the Stripe test key here
+        id: key
+        env:
+          STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        run: |
+          if [ -n "$STRIPE_TEST_SECRET_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REPOSITORY" = "miikkij/aimeat-protocol" ]; then
+            echo "::error title=Stripe test mode::the repository secret STRIPE_TEST_SECRET_KEY is empty, so no card payment was tested"
+            exit 1
+          else
+            echo "Stripe test mode: NOT TESTED. This repository has no secret STRIPE_TEST_SECRET_KEY, so no card payment ran." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: ${{ steps.key.outputs.present == 'true' }}
         with:
           persist-credentials: false
 
       - name: Install pnpm
+        if: ${{ steps.key.outputs.present == 'true' }}
         uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
 
       - name: Setup Node.js
+        if: ${{ steps.key.outputs.present == 'true' }}
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: 24.x
@@ -516,27 +552,36 @@ jobs:
           cache-dependency-path: aimeat/pnpm-lock.yaml
 
       - name: Install dependencies
+        if: ${{ steps.key.outputs.present == 'true' }}
         working-directory: aimeat
         run: pnpm install --frozen-lockfile
+
       - name: Prepare the E2E env file (from the committed example)
+        if: ${{ steps.key.outputs.present == 'true' }}
         working-directory: aimeat
         run: cp .env.test.sqlite.example .env.test.sqlite
 
       - name: Reserve the E2E port range
+        if: ${{ steps.key.outputs.present == 'true' }}
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=40000-40999
 
       - name: The Stripe handler against Stripe test mode
+        if: ${{ steps.key.outputs.present == 'true' }}
         working-directory: aimeat
         env:
           STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
-        run: pnpm test:stripe-testmode
+        run: |
+          pnpm test:stripe-testmode --reporter=default --reporter=json --outputFile=test-results/stripe/handler.json
+          pnpm exec tsx scripts/assert-tests-ran.ts test-results/stripe/handler.json
 
       - name: A card sale through the node, settled on Stripe test mode
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.key.outputs.present == 'true' }}
         working-directory: aimeat
         env:
           STRIPE_TEST_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
-        run: node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-stripe-testmode
+        run: |
+          node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-stripe-testmode --results-out=test-results/stripe/sale.json
+          pnpm exec tsx scripts/assert-tests-ran.ts test-results/stripe/sale.json
 
   # THE UPGRADE EVERY SELF-HOSTED NODE TAKES (QA audit P6-05, 2026-10-16). The current code starts on a
   # database that the previous release tag created and wrote, on each backend, and its schema is held to
@@ -545,6 +590,7 @@ jobs:
   # full history is fetched because the release is found with git describe.
   upgrade-from-release:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -750,7 +796,7 @@ jobs:
   # dispatched one on its ready/<session> branch) tests work that is not on main; its red is not
   # main's, so it opens and closes nothing.
   issue:
-    needs: [sweep, pack-smoke, stripe-testmode, upgrade-from-release, docker-image, a11y-sweep, a11y-production]
+    needs: [sweep, pack-smoke, cli-lane, stripe-testmode, upgrade-from-release, docker-image, a11y-sweep, a11y-production]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -771,6 +817,10 @@ jobs:
           - job: pack-smoke
             title: Nightly start of the packed npm package is red
             what: The npm tarball packed, installed with production dependencies only and started (aimeat/scripts/pack-smoke.mjs)
+          - job: cli-lane
+            title: Nightly CLI surface lane is red
+            what: The MCP suites of aimeat/test/cli-lane-suites.txt, run through each tool's CLI handler on SQLite
+            advice: Open the job's log for the red suites. A suite red here and green in the sweep is a CLI handler that does something its MCP tool does not (aimeat/test/helpers/cli-surface.ts).
           - job: stripe-testmode
             title: Nightly Stripe test-mode run is red
             what: The Stripe card handler and a card sale against **Stripe test mode**

@@ -48,6 +48,7 @@
  *   of the four page checks. The report is <out>/index.html. Under GitHub Actions each failing page is
  *   also an error annotation titled "Accessibility <path>", which the nightly's issue job copies.
  * @version-history
+ *   v1.2.1 — 2026-12-25 — A run with no page fails, and --fail-on counts a page that answered 4xx or 5xx.
  *   v1.2.0 — 2026-12-23 — --looks, --open, --templates and --only-templates: dark mode, phone width, opened
  *     dialogs and menus, and the pages apps are started from (wish-accessibility-production-contrast-a-wider-nightly-sweep-ever).
  *   v1.1.0 — 2026-12-21 — --except, the four page checks counted by --fail-on, and an annotation per
@@ -287,6 +288,7 @@ async function main(): Promise<void> {
     ? given.split(',').filter(Boolean).map((p) => ({ path: p.startsWith('/') ? p : `/${p}`, signedIn: false }))
     : await pageList({ base: BASE, fetchBase: FETCH_BASE, signedIn: SIGNED_IN, only: ONLY });
   if (flag('templates') || flag('only-templates')) pages.push(...(await templateTargets()).filter(t => matchesOnly(t.path, ONLY)));
+  if (!pages.length) throw new Error(`no page to check on ${BASE}`);
   console.log(`a11y sweep: ${pages.length} pages on ${BASE}, in ${looks.join(', ')}`);
   const browser = await chromium.launch();
   const rows: Result[] = [];
@@ -331,6 +333,8 @@ async function main(): Promise<void> {
       .filter(r => !EXCEPT.has(r.path.split('?')[0]))
       .map(r => ({ r, why: [
         ...(r.error ? [`not checked: ${r.error}`] : []),
+        // An error page passes every rule and says nothing about the page it stands for.
+        ...(r.status >= 400 ? [`not checked: the page answered ${r.status}`] : []),
         ...r.violations.filter(v => IMPACTS.indexOf(v.impact) >= floor).map(v => `${v.id} (${v.impact}, ${v.nodes} element(s)${v.state ? `, ${v.state}` : ''})`),
         ...factFindings(r),
       ] }))

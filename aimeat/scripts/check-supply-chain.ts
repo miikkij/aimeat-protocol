@@ -104,8 +104,8 @@ export const SECRET_JOB_EXEMPTIONS: Readonly<Record<string, { secrets: readonly 
     reason: 'The test is the dependency code: it runs the Stripe card handler against Stripe test mode, so the '
       + 'process under test has to hold the key. The key is a TEST-MODE secret of a Stripe account kept for this '
       + 'test, which moves no real money, and both tests refuse a key that is not a test-mode key before any call. '
-      + 'The job holds only contents: read, installs from the pinned lockfile, and passes the secret to the two '
-      + 'steps that run the tests, not to the install (QA audit W30, ruled in the brief of 2026-10-16).',
+      + 'The job holds only contents: read, installs from the pinned lockfile, and passes the secret to the step '
+      + 'that asks whether it is set and the two that run the tests, not to the install (QA audit W30, ruled in the brief of 2026-10-16).',
   },
 };
 
