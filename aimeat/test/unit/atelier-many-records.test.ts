@@ -6,6 +6,7 @@
  *   stay drawn, one choice among many found by typing, what a new record starts with, and the short forms
  *   an action's `when` takes.
  * @version-history
+ *   v1.3.0 — 2026-12-25 — `page` over the app's own items.
  *   v1.2.0 — 2026-12-25 — Headings that order a table, and filters a view keeps from one page to the next.
  *   v1.1.0 — 2026-12-25 — A component that names a field the model does not have; long chart figures and colours.
  *   v1.0.0 — 2026-12-25 — Initial.
@@ -113,6 +114,16 @@ describe('a long list', () => {
     const every = host();
     kit.records({ target: every, from: m.deal, page: false });
     await settle();
+    expect(drawn(every)).toBe(250);
+  });
+
+  it('draws as many of the app\'s own items as the app asks, and all of them when it says nothing', async () => {
+    const items = deals.map((d) => ({ id: d.id, name: d.name }));
+    const h = host();
+    kit.records({ target: h, items, fields: { title: 'name' }, page: 10 });
+    expect([drawn(h), byAttr(h, 'data-ak-act', 'more')[0].textContent]).toEqual([10, 'Show more (240 left)']);
+    const every = host();
+    kit.records({ target: every, items, fields: { title: 'name' } });
     expect(drawn(every)).toBe(250);
   });
 

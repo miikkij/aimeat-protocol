@@ -7,6 +7,7 @@
  *   offers the copy route, a stored result is drawn again without a call, and the model field is a
  *   select with the library and a text field without it.
  * @version-history
+ *   v1.3.0 - 2026-12-25 - `title: false` draws no title.
  *   v1.2.1 - 2026-10-10 - The cost line is compared with the SDK formatter's own output, so the
  *     test passes on a machine whose locale is not English.
  *   v1.2.0 - 2026-10-02 - A stored result: show() and `result` draw it with its label, model and
@@ -93,6 +94,16 @@ describe('aiTask', () => {
     await settle();
     expect(calls.filter((c) => c.op !== 'md')).toEqual([]);
     h.destroy();
+  });
+
+  it('draws no title when the app says false, and still marks a sample', async () => {
+    const own = await ready({});
+    expect(part(own.host, 'title').length).toBe(1);
+    const none = await ready({ title: false, appId: '<app-id>' });
+    expect(part(none.host, 'title').length).toBe(0);
+    expect(none.host.textContent).toContain('Sample content');
+    own.h.destroy();
+    none.h.destroy();
   });
 
   it('shows the library\'s own fix when the text capability is off, and no run button', async () => {

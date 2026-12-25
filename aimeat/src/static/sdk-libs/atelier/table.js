@@ -23,6 +23,7 @@
  * @fork searchBar Two elements and a debounce; copy them if the shape is wrong.
  * @use searchBar search
  * @version-history
+ *   v0.83.0 — 2026-12-25 — `wrap` on a column: a long text breaks into lines.
  *   v0.51.0 — 2026-09-05 — THE CELL AND THE HEADING TAKE WHAT THE APP GIVES THEM: `parts.cell`
  *     (value, row, column) and `parts.head` (column) accept a node where `format` only ever
  *     accepted a string, `parts.row` replaces a whole row, every element carries `data-ak-part`
@@ -52,6 +53,7 @@ const RECORD = new WeakMap();
  * @property {string} label
  * @property {'left'|'right'} [align]
  * @property {boolean} [sortable]
+ * @property {boolean} [wrap]  a column of sentences: the text breaks into lines, at most 20rem wide
  * @property {(value: any, row: any) => string} [format]
  */
 
@@ -156,7 +158,7 @@ export function table(spec) {
       const given = partValue(spec, 'cell', raw, row, col);
       const own = col.format ? col.format(raw, row) : raw == null ? '' : String(raw);
       const td = el('td', {
-        class: col.align === 'right' ? 'ak-table__num' : null,
+        class: [col.align === 'right' ? 'ak-table__num' : '', col.wrap ? 'ak-table__wrap' : ''].filter(Boolean).join(' ') || null,
         'data-ak-part': 'cell', 'data-ak-key': col.key,
       });
       fillPart(td, given === undefined ? own : given);

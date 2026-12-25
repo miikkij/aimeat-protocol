@@ -13,6 +13,8 @@
  *   ak-input/ak-input--range/ak-check/ak-toggle · ak-table · ak-search
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.83.0 — 2026-12-25 — A sortable heading of a column of numbers is at the right too; .ak-table__wrap is a
+ *     column whose long text breaks into lines.
  *   v0.83.0 — 2026-12-25 — The heading of a column of numbers stands at the right, over its numbers.
  *   v0.83.0 — 2026-12-25 — On a narrow window the hint of a checkbox or a switch stands under its label:
  *     beside it the two shared one line, and the label broke into four.
@@ -199,6 +201,8 @@
   cursor: pointer;
   touch-action: manipulation;
 }
+.ak-table__num .ak-table__sort { width: 100%; text-align: right; }
+.ak-table td.ak-table__wrap { max-width: 20rem; white-space: normal; }
 .ak-table__row--pick { cursor: pointer; }
 .ak-table__row--pick:hover td { background: color-mix(in oklab, var(--ak-accent) 6%, var(--ak-surface)); }
 /* The table's three shapes: custom.css, with the rest of the customisation model. */

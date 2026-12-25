@@ -8,6 +8,7 @@
  *   refusal line, which is an alert.
  * @usage cd aimeat && pnpm exec vitest run test/unit/atelier-shop-words.test.ts
  * @version-history
+ *   v1.2.0 - 2026-12-25 - A message that was not sent is back in the field of the discussion.
  *   v1.1.1 - 2026-10-25 - The clock is fixed at a midday, so "24 hours ago" is Yesterday on the
  *     autumn clock-change day too.
  *   v1.1.0 - 2026-10-01 - crew's live count, the palette, compare and the tour take their words
@@ -318,6 +319,29 @@ describe('the dropzone refusal', () => {
     expect(err.textContent).toContain('a.txt');
     expect(err.getAttribute('role')).toBe('alert');
     z.destroy();
+  });
+});
+
+describe('a message the app could not send', () => {
+  it('goes back into the field with the reason, thrown or refused later, and the next press clears it', async () => {
+    const h = host();
+    let how: 'throw' | 'reject' | 'ok' = 'throw';
+    lenis.thread({ target: h, data: { messages: [] }, onSend: () => {
+      if (how === 'throw') throw new Error('No network');
+      return how === 'reject' ? Promise.reject(new Error('')) : Promise.resolve(true);
+    } });
+    const input = byClass(h, 'ak-thread__input')[0];
+    const said = byClass(h, 'ak-thread__refused')[0];
+    const send = byClass(h, 'ak-btn--primary')[0];
+    const press = async (text: string) => { input.value = text; click(send); await new Promise((r) => setTimeout(r, 0)); };
+    await press('Hello');
+    expect([input.value, said.hidden, said.textContent]).toEqual(['Hello', false, 'No network']);
+    how = 'reject';
+    await press('Hello again');
+    expect([input.value, said.hidden, said.textContent]).toEqual(['Hello again', false, 'The message was not sent.']);
+    how = 'ok';
+    await press('Third');
+    expect([input.value, said.hidden]).toEqual(['', true]);
   });
 });
 

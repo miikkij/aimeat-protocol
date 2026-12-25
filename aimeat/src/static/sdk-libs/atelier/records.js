@@ -43,6 +43,7 @@
  * @fork records Do not fork it for a layout or a look: set `layout`, `look` or a token. For content it does not have, fill the `extra` slot.
  * @use records list · view · act · status
  * @version-history
+ *   v0.83.0 — 2026-12-25 — `page` holds for `items` too.
  *   v0.83.0 — 2026-12-25 — A heading of a table over a view orders it by that field; `scroll` for a table with many columns.
  *   v0.82.0 — 2026-12-25 — The first 100 records of a collection are drawn, and a button shows the next ones (`page`). In a
  *     table that is short of room (`rowActions` names those that stay on the row) the buttons give way first, and an amount, a day and a choice are never broken.
@@ -116,7 +117,7 @@ function oneOf(v, allowed, what) {
 
 /**
  * The app's records, each with its own actions.
- * IN A TEST a record is reached by `[data-ak-id="<id>"]` and its action by `[data-ak-act="<action id>"]`.
+ * IN A TEST a record is reached by `[data-ak-id="<id>"]` and its action by `[data-ak-act="do:<action id>"]`.
  * @param {{
  *   target?: string|Element, items?: any[],
  *   rowActions?: string[]|false,
@@ -140,7 +141,7 @@ function oneOf(v, allowed, what) {
  *   undoMs?: number,
  *   empty?: { title?: string, hint?: string, action?: { label: string, onClick?: () => void } },
  * }} spec  `from` is a collection of the data model, in place of `items`; `where`, `sort` ("due", "-due")
- *   and `limit` choose what is shown of it; `page` is how many are drawn at first (100, and `false` draws
+ *   and `limit` choose what is shown of it; `page` is how many are drawn at first (100 of a collection, and `false` draws
  *   them all), with a button for the next ones. Without `fields` the model's types place them. `with` lists
  *   further collections your own places read (`with: [model.loan]`), so a change there draws this again.
  *   `bulk` gives each row a box and names the actions for all the chosen (true: the model's steps and
@@ -212,7 +213,7 @@ export function records(spec) {
   /** @type {Map<string, string>} a picture's address, once its load() answered */
   const pictures = new Map();
   /** How many of a collection's records are drawn, and those drawn although they stand further down. */
-  let drawnTo = col ? pageSize(conf.page, PAGE) : Infinity;
+  let drawnTo = col || typeof conf.page === 'number' ? pageSize(conf.page, PAGE) : Infinity;
   const kept = new Set();
   let emptyCard = /** @type {any} */ (null);
   let alive = true;

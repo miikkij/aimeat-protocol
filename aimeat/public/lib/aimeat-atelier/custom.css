@@ -27,6 +27,7 @@
  *   the statRow and figure's · the dialog's · the search bar's
  * @usage imported by /lib/aimeat-atelier.css; never linked on its own
  * @version-history
+ *   v0.83.0 — 2026-12-25 — A long figure fits its tile in every look; the title of a numbered row is beside its number.
  *   v0.81.0 — 2026-12-25 — A long figure fits its tile in the two looks with very large figures.
  *   v0.51.0 — 2026-09-05 — Initial (wish-atelier-always-excellent, part 3). Pure extraction of
  *     the rules first written into content.css, shell.css, data.css and planner.css beside the
@@ -64,6 +65,7 @@
   color: var(--ak-ink-dim);
   font-variant-numeric: tabular-nums;
 }
+.ak-list[data-ak-variant='numbered'] .ak-list__text { flex: 1 1 auto; }
 
 /* ── The card grid ─────────────────────────────────────────────────────────────────────────── */
 .ak-grid[data-ak-variant='dense'] { --ak-card-min: 8rem; --ak-card-pad: 10px; }
@@ -157,7 +159,8 @@
  * One baseline, so the unit sits under the number's shoulder rather than beside it as another
  * number. The direction is a tone, not a colour written here: --ak-stat-up and --ak-stat-down
  * fall back to the look's own ok/err text tokens, so a look retunes them with everything else. */
-[data-ak-look='editorial'] .ak-statrow__tile[data-ak-long], [data-ak-look='broadsheet'] .ak-statrow__tile[data-ak-long] { container-type: inline-size; }
+.ak-statrow__tile[data-ak-long] { container-type: inline-size; }
+.ak-statrow__tile[data-ak-long] .ak-statrow__value { font-size: min(var(--ak-stat-figure-size), max(1rem, calc(150cqi / var(--ak-chars)))); }
 [data-ak-look='editorial'] .ak-statrow__tile[data-ak-long] .ak-statrow__value,
 [data-ak-look='broadsheet'] .ak-statrow__tile[data-ak-long] .ak-statrow__value { font-size: min(clamp(2.4rem, 6vw, 4rem), max(1.2rem, calc(150cqi / var(--ak-chars)))); }
 .ak-statrow__figure { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; min-width: 0; }

@@ -59,6 +59,7 @@
  *     onResult: (r) => AIMEAT.data.set('my-app.analyses.' + id, r) });
  *   task.show(await AIMEAT.data.get('my-app.analyses.' + id));
  * @version-history
+ *   v0.83.0 — 2026-12-25 — `title: false` draws no title, for a place that already has one.
  *   2026-11-28 — Comment only: AiResult's JSDoc says the app passes it to show() again.
  *   v0.64.0 — 2026-10-02 — The way to the fix: with the AI off, the notice carries an Open AI
  *     settings button (part `settings`) to the node's `settingsUrl`, which opens the person's AI
@@ -289,7 +290,7 @@ export function errorWords(e) {
  * @typedef {object} AiTaskSpec
  * @property {string|Element} [target]
  * @property {string} appId  the app_id the call is made under (and the person's allowlist reads)
- * @property {string} [title]
+ * @property {string|false} [title]  without one the kit writes its own; `false` draws none
  * @property {string} [hint]  one line under the title
  * @property {{ placeholder?: string, minChars?: number, multiline?: boolean, label?: string }|null} [input]
  *   the prompt box; null draws a run button only, and prompt() gets ''
@@ -410,8 +411,10 @@ export function aiTask(spec) {
     // The sample answer is drawn in the current language, so a language change redraws it too. A
     // stored result the app handed in stays: showing it calls nothing.
     if (state.avail === 'sample' && !state.stored) state.answer = sampleAnswer();
-    root.appendChild(el('h3', { class: 'ak-aitask__title', 'data-ak-part': 'title' },
-      [s.title || tai('aiTask.title'), state.avail === 'sample' ? sampleMark() : null].filter(Boolean)));
+    const heading = s.title === false ? null : s.title || tai('aiTask.title');
+    const sample = state.avail === 'sample' ? sampleMark() : null;
+    if (heading) root.appendChild(el('h3', { class: 'ak-aitask__title', 'data-ak-part': 'title' }, [heading, sample].filter(Boolean)));
+    else if (sample) root.appendChild(el('p', { class: 'ak-aitask__hint' }, [sample]));
     if (s.hint) root.appendChild(el('p', { class: 'ak-aitask__hint', 'data-ak-part': 'hint' }, s.hint));
     for (const n of aiNotice('aitask', state, !!s.copyPrompt)) root.appendChild(n);
     // The box is also the copy route's input: without it a pasted-answer route would build the

@@ -12,6 +12,7 @@
  * @structure MANY · matching(options, q) · pickControl(field, id, describedBy)
  * @usage const c = pickControl({ name: 'company', label: 'Company', value: 'c1', options }, id, describedBy); c.read();
  * @version-history
+ *   v0.83.0 — 2026-12-25 — In a dialog the opened list is brought into view.
  *   v0.82.0 — 2026-12-25 — Initial (wish-atelier-taso-2-tietomalli-lukee-ty-tilan-rivitaulut-dokument).
  */
 import { el, clear, uid } from './dom.js';
@@ -62,6 +63,8 @@ export function pickControl(field, id, describedBy) {
     list.hidden = !on;
     input.setAttribute('aria-expanded', on ? 'true' : 'false');
     if (!on) { active = -1; input.removeAttribute('aria-activedescendant'); }
+    // In a dialog the list takes its own room under the field, which can be below what is in view.
+    else if (list.closest && list.closest('.ak-dialog__body') && list.scrollIntoView) list.scrollIntoView({ block: 'nearest' });
   }
 
   /** @param {number} i */

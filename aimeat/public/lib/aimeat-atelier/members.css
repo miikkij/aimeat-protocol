@@ -8,6 +8,7 @@
  * @structure .ak-mem (shared) · tabs · faces · rows and the person cell · add and suggestions ·
  *   table · plan · the ask · a members-only area · variants list, table, dense
  * @version-history
+ *   v0.83.0 — 2026-12-25 — In a dialog the list of choices takes its own room: over the fields it was cut at the edge.
  *   v0.82.0 — 2026-12-25 — A name typed into a field has the weight of the other fields.
  *   v0.74.0 — 2026-12-11 — The person picker: the list scrolls inside itself, its headings and notes,
  *     and the row the keyboard is on.
@@ -136,6 +137,7 @@
   box-shadow: 0 8px 24px color-mix(in oklab, var(--ak-ink) 18%, transparent);
 }
 .ak-mem__suggest[hidden] { display: none; }
+.ak-dialog__body .ak-mem__suggest { position: static; margin-top: 4px; box-shadow: none; }
 .ak-mem__pick {
   display: flex;
   align-items: center;

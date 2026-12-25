@@ -35,6 +35,7 @@
  *   or `priceMicros` on a line or a delivery option. Currency 'morsels' shows the amounts as
  *   pacing ("pacing 5 morsels"): a morsel is never a price.
  * @version-history
+ *   v0.83.0 — 2026-12-25 — A message the app could not send goes back into the field, with the reason under it.
  *   v0.66.2 — 2026-10-11 — checkout shows a 'morsels' amount as pacing, never as a price
  *     (decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
  *   v0.62.1 — 2026-10-01 — The words of thread and checkout come from the kit dictionary
@@ -200,8 +201,9 @@ function messagesOf(d) {
  *   target?: string|Element, title?: string, placeholder?: string,
  *   data?: { messages?: Array<{ id: string, who: string, label?: string, text: string, at: string,
  *     mine?: boolean, agent?: boolean, status?: 'sent'|'read'|'failed' }> }|Array<any>|null,
- *   onSend?: (text: string) => void, empty?: { title?: string, hint?: string },
- * }} spec
+ *   onSend?: (text: string) => any, empty?: { title?: string, hint?: string },
+ * }} spec  `onSend` may answer a promise. When it throws or the promise is refused, the text goes back into
+ *   the field and the error's message stands under it.
  * @returns {{ el: HTMLElement, set: (patch: { data: any }) => void, destroy: () => void }}
  */
 export function thread(spec) {
@@ -314,11 +316,24 @@ export function thread(spec) {
       class: 'ak-input ak-input--area ak-thread__input', rows: 2,
       placeholder: hint, 'aria-label': hint,
     }));
+    const refused = el('p', { class: 'ak-form__error ak-thread__refused', role: 'alert', hidden: true });
+    /** Put a text that was not sent back; what was typed meanwhile stays, under it. @param {string} text @param {any} err */
+    const giveBack = function (text, err) {
+      input.value = input.value.trim() ? text + '\n' + input.value : text;
+      refused.textContent = (err && err.message) || t('threadRefused');
+      refused.hidden = false;
+    };
     const send = function () {
       const text = input.value.trim();
       if (!text) { attention(input, 'shake'); return; }
       input.value = '';
-      s.onSend(text);
+      refused.hidden = true;
+      try {
+        const sent = s.onSend(text);
+        if (sent && typeof sent.then === 'function') sent.then(null, function (/** @type {any} */ err) { giveBack(text, err); });
+      } catch (err) {
+        giveBack(text, err);
+      }
     };
     input.addEventListener('keydown', function (ev) {
       if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(); }
@@ -327,6 +342,7 @@ export function thread(spec) {
       input,
       el('button', { type: 'button', class: 'ak-btn ak-btn--primary', on: { click: send } }, t('send')),
     ]));
+    root.appendChild(refused);
   }
 
   render(messagesOf(s.data));
