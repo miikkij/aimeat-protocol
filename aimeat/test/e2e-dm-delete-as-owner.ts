@@ -196,7 +196,7 @@ await test('1. The tool is on the surface ONLY with the exact word — and NOT f
 await test('2. The owner deletes their own message, exactly as before', async () => {
     const id = await sendDm(bob.token, alice.ghii, 'one for alice to remove herself');
     const before = await inboxIds(alice.token);
-    assert(before.size >= 0, 'inbox readable');
+    assert(before.has(id), 'the message is in the owner inbox before the delete');
     const del = await json(`/v1/messages/${encodeURIComponent(id)}`, {
         method: 'DELETE', headers: { Authorization: `Bearer ${alice.token}` },
     });

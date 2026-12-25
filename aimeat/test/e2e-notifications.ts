@@ -260,7 +260,7 @@ await test('14b. REGRESSION: mark read finds a newer owner\'s rows when the node
 // straight into storage (1005 HTTP calls would be minutes), then one is created through the route.
 await test('14c. REGRESSION: an owner holding more than 1000 notifications still sees the newest, and the count is all of them', async () => {
     const provider = (process.env.AIMEAT_DB ?? 'sqlite') as StorageProvider;
-    if (provider !== 'sqlite' && provider !== 'postgres-kysely') { console.log(`     (skipped: the ${provider} backend lives inside the server)`); return; }
+    assert(provider === 'sqlite' || provider === 'postgres-kysely', `no direct storage for the ${provider} backend`);
     const E = await setupOwner('e');
     const base = (await json('/v1/notifications', { headers: auth(E.token) })).body.data.total as number;
     const storage: Storage = await createStorage({ provider, sqlitePath: serverSqlitePath(), dbUrl: serverDbUrl() });
@@ -478,7 +478,7 @@ await test('26. SECURITY: the owner, and an app the owner granted, cannot write 
 // the node's own database, the way an older record already sits there.
 await test('27. SECURITY: a record planted straight into storage is served without its off-node buttons', async () => {
     const provider = (process.env.AIMEAT_DB ?? 'sqlite') as StorageProvider;
-    if (provider !== 'sqlite' && provider !== 'postgres-kysely') { console.log(`     (skipped: the ${provider} backend lives inside the server)`); return; }
+    assert(provider === 'sqlite' || provider === 'postgres-kysely', `no direct storage for the ${provider} backend`);
     const storage: Storage = await createStorage({ provider, sqlitePath: serverSqlitePath(), dbUrl: serverDbUrl() });
     const now = new Date().toISOString();
     const value = planted('instorage', [

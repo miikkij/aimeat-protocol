@@ -649,7 +649,7 @@ await test('20. owner2 token sees only boards created under owner2 (agent-C)', a
 console.log('\nCleanup');
 
 await test('Cascade-delete owner2', async () => {
-    if (!owner2Token) return;
+    assert(!!owner2Token, 'owner2 was not registered');
     const { status, body } = await json(`/v1/owners/${encodeURIComponent(owner2Name)}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${owner2Token}` },

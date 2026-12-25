@@ -6,6 +6,7 @@
  *   cloning, reviews, organism-member consent resolution, contributed packages, the pacing amount's
  *   name, and the Federation switch of a package (a consent to everyone opens no private entry).
  * @version-history
+ *   2026-12-25 — The templates and the identities are asserted, where any answer passed.
  *   2026-11-28 — The F2 to F9 steps below moved to test/e2e-knowledge-package-rules.ts, so this suite
  *     stays under its line baseline (secaudit2026nov26).
  *   2026-11-28 — secaudit2026nov26: an organism share by a non-member is 403 NOT_MEMBER (F2); an inline
@@ -283,23 +284,19 @@ await test('Retrieve human prompt template', async () => {
   const { status, body } = await json('/v1/templates/knowledge-packager-human', {
     headers: { Authorization: `Bearer ${agentToken}` },
   });
-  // May be 404 if not seeded — acceptable for standalone test runs
-  assert(status === 200 || status === 404, `Expected 200 or 404, got ${status}`);
-  if (status === 200) {
-    assert(typeof body.data.prompt === 'string', 'Expected prompt to be a string');
-    assert(body.data.ghii, 'Expected ghii in response');
-  }
+  // Seeded at the first start (services/prompt-defaults).
+  assert(status === 200, `Expected 200, got ${status}: ${JSON.stringify(body.error)}`);
+  assert(String(body.data.prompt).includes('AIMEAT Knowledge Packager') && !body.data.prompt.includes('{{'), `the prompt with its values filled in: ${String(body.data.prompt).slice(0, 200)}`);
+  assert(body.data.ghii === ownerName, `the owner it is written for: ${body.data.ghii}`);
 });
 
 await test('Retrieve agent prompt template', async () => {
   const { status, body } = await json('/v1/templates/knowledge-packager-agent', {
     headers: { Authorization: `Bearer ${agentToken}` },
   });
-  assert(status === 200 || status === 404, `Expected 200 or 404, got ${status}`);
-  if (status === 200) {
-    assert(typeof body.data.prompt === 'string', 'Expected prompt to be a string');
-    assert(body.data.gaii, 'Expected gaii in response');
-  }
+  assert(status === 200, `Expected 200, got ${status}: ${JSON.stringify(body.error)}`);
+  assert(String(body.data.prompt).includes('AIMEAT Knowledge Packager') && !body.data.prompt.includes('{{'), `the prompt with its values filled in: ${String(body.data.prompt).slice(0, 200)}`);
+  assert(String(body.data.gaii).includes(`#${ownerName}@`), `the agent it is written for: ${body.data.gaii}`);
 });
 
 // ─── Phase 3: Discovery and Sharing ───

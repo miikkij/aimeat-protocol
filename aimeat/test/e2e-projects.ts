@@ -628,12 +628,12 @@ await test('Delete member (cascade)', async () => {
   assert(status === 200, `delete u2 ${status}`);
 });
 await test('Delete the gate admin (cascade)', async () => {
-  if (!gateAdmin) return;
-  const { status } = await json(`/v1/owners/${gateAdmin.ownerName}`, { method: 'DELETE', headers: bearer(gateAdmin.ownerToken) });
+  assert(!!gateAdmin, 'the gate admin was not registered');
+  const { status } = await json(`/v1/owners/${gateAdmin!.ownerName}`, { method: 'DELETE', headers: bearer(gateAdmin!.ownerToken) });
   assert(status === 200, `delete gate admin ${status}`);
 });
 await test('Delete third member (cascade)', async () => {
-  if (!u3) return;
+  assert(!!u3, 'the third member was not registered');
   const { status } = await json(`/v1/owners/${u3.ownerName}`, { method: 'DELETE', headers: bearer(u3.ownerToken) });
   assert(status === 200, `delete u3 ${status}`);
 });

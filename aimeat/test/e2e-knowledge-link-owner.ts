@@ -18,6 +18,7 @@
  *   account reads a members package's links; the anonymous viewer reads a public package's links; a
  *   clone's derived-from row is listed as incoming and counted in clone_count.
  * @version-history
+ *   2026-12-25 — R4: B's delete takes B's own row, and a second one finds nothing, A's row included.
  *   v1.0.1 — 2026-10-22 — R8: an agent without memory:write is refused the import that writes link
  *     rows, with a 403 (check:denial-coverage).
  *   v1.0.0 — 2026-10-22 — Initial (secaudit 2026-10, v78 and v79).
@@ -138,9 +139,11 @@ await test('R3. B\'s POST of a new target does not appear as a link of A\'s pack
     assert(!descriptions(own).includes('B-inject'), `A's listing shows B's row: ${show(own)}`);
 });
 
-await test('R4. B\'s DELETE removes no row of A\'s', async () => {
+await test('R4. B\'s DELETE of A\'s target removes B\'s own row and none of A\'s', async () => {
     const r = await json(`/v1/knowledge/${pa}/link`, { method: 'DELETE', headers: auth(B.token), body: JSON.stringify({ target: T_A }) });
-    assert(r.status === 200 || r.status === 404, `B's delete: ${show(r)}`);
+    assert(r.status === 200 && r.body.data.deleted === true, `B's delete of its own row from R2: ${show(r)}`);
+    const again = await json(`/v1/knowledge/${pa}/link`, { method: 'DELETE', headers: auth(B.token), body: JSON.stringify({ target: T_A }) });
+    assert(again.status === 404 && again.body.error?.code === 'NOT_FOUND', `B's second delete finds A's row: ${show(again)}`);
     const own = await links(pa, A.token);
     assert(descriptions(own).includes('A-private'), `A's row is gone: ${show(own)}`);
 });

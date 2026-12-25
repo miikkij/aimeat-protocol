@@ -1086,7 +1086,7 @@ await test('43. A reader sees the poster\'s standing: notices, thanks, since whe
 console.log('\nCleanup');
 
 await test('Cascade-delete non-operator owner', async () => {
-    if (!nonOpOwnerName) return; // skip if 31-pre failed
+    assert(!!nonOpOwnerName, 'the non-operator owner was not registered (31-pre)');
     const { status, body } = await json(`/v1/owners/${encodeURIComponent(nonOpOwnerName)}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${nonOpOwnerToken}` },

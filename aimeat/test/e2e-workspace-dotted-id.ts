@@ -22,6 +22,7 @@
  *   read, and the labels' cap on a space shared whole. Each "Refused:" test of that section fails on
  *   the tree before round 10b; each "Usage:" test there passes on both trees.
  * @version-history
+ *   2026-12-25 — A version row is held to 201, and a stranger is refused the workspace.
  *   2026-12-13 — F-be8672829d: the single-page public read of a shared space does not serve a page of
  *     an unshared space whose namespace is nested under it, and still serves the shared space's pages.
  *   2026-11-01 — The write side: a memory write of a dotted record key in a declared space is stored,
@@ -107,6 +108,16 @@ await test('Refused: a record id with a dot no longer makes the index unreadable
     }
 });
 
+await test('A signed-in stranger is refused the workspace that holds the dotted record, and writes nothing into it', async () => {
+    const stranger = await registerOwner(BASE, `wsds${stamp}`);
+    const read = await json(`/v1/organisms/${orgId}/workspace/index?ws=${WS}`, { headers: auth(stranger.token) });
+    assert(read.status === 403, `a stranger reads the index: ${read.status} ${JSON.stringify(read.body?.error)}`);
+    const write = await post(`/v1/organisms/${orgId}/workspace/drafts`, stranger.token, { ws: WS, space: 'note', id: 'v9.9', value: { title: 'Stranger' } });
+    assert(write.status === 403, `a stranger writes a draft: ${write.status} ${JSON.stringify(write.body?.error)}`);
+    const index = await json(`/v1/organisms/${orgId}/workspace/index?ws=${WS}`, { headers: auth(owner.token) });
+    assert(!JSON.stringify(index.body.data.index).includes('v9.9'), 'the refused draft is in the index');
+});
+
 await test('Usage: the dotted record lists under its whole id beside the others, and is read by it', async () => {
     const r = await json(`/v1/organisms/${orgId}/workspace/index?ws=${WS}`, { headers: auth(owner.token) });
     const ids = (r.body.data.index.note as any[]).map(n => n.id).sort();
@@ -120,7 +131,7 @@ await test('Usage: the dotted record lists under its whole id beside the others,
 await test('Usage: a history row with nothing current makes no empty entry', async () => {
     // A `.version.N` row alone, as an old publish can leave behind, is history, not a record.
     const v = await post('/v1/memory', owner.token, { key: `${root()}.${NS}.oldonly.version.1`, value: { title: 'history' }, visibility: 'private' });
-    assert(v.status === 201 || v.status === 422 || v.status === 403, `version row ${v.status}`);
+    assert(v.status === 201, `version row ${v.status}: ${JSON.stringify(v.body?.error)}`);
     const r = await json(`/v1/organisms/${orgId}/workspace/index?ws=${WS}`, { headers: auth(owner.token) });
     assert(r.status === 200, `index ${r.status}: ${JSON.stringify(r.body?.error)}`);
     const ids = (r.body.data.index.note as any[]).map(n => n.id);

@@ -669,14 +669,14 @@ await test('S7. An outsider reading a support thread learns nothing about it', a
     const { status, body } = await json(`/v1/messages/conversations/${supportConvId}`, {
         headers: { Authorization: `Bearer ${mal.token}` },
     });
-    // The read itself may answer 200 with an empty page — what must not happen is disclosure.
+    // The read answers 200 with an empty page, as for a thread that does not exist: what must not happen is disclosure.
+    assert(status === 200, `expected 200 with an empty page, got ${status}`);
     assert((body.data?.messages ?? []).length === 0, `an outsider must see no messages, got ${(body.data?.messages ?? []).length}`);
     assert(!body.data?.conversation, `an outsider was served the thread's metadata: ${JSON.stringify(body.data?.conversation)}`);
     const serialized = JSON.stringify(body);
     assert(!serialized.includes(op.ghii), `the operator's identity leaked to an outsider: ${serialized.slice(0, 220)}`);
     assert(!serialized.includes(alice.ghii), `the reporter's identity leaked to an outsider: ${serialized.slice(0, 220)}`);
     assert(!serialized.includes('Cannot finish onboarding'), `the thread's subject leaked to an outsider: ${serialized.slice(0, 220)}`);
-    assert(status === 200 || status === 403 || status === 404, `unexpected status ${status}`);
 
     // The participants still get theirs — the fix must not blind the people in the thread.
     const mine = await json(`/v1/messages/conversations/${supportConvId}`, { headers: { Authorization: `Bearer ${alice.token}` } });
@@ -779,12 +779,11 @@ await test('F1. REFUSAL — a caller cannot mark their own message as a node fau
         method: 'POST', headers: { Authorization: `Bearer ${alice.token}` },
         body: JSON.stringify({ to: 'support@operators', subject: 'Forged', body: 'pretending to be the node', kind: 'system-fault' }),
     });
-    assert(status === 201 || status === 400, `unexpected status ${status}: ${JSON.stringify(body)}`);
-    if (status === 201) {
-        const { body: inbox } = await json('/v1/messages/inbox', { headers: { Authorization: `Bearer ${op.token}` } });
-        const forged = (inbox.data?.messages ?? []).find((m: any) => m.subject === 'Forged' || /pretending/.test(m.preview ?? ''));
-        assert(!forged?.kind, `a caller's message must never carry a kind, got "${forged?.kind}"`);
-    }
+    assert(status === 201, `the message goes through without the mark, got ${status}: ${JSON.stringify(body)}`);
+    const { body: inbox } = await json('/v1/messages/inbox', { headers: { Authorization: `Bearer ${op.token}` } });
+    const forged = (inbox.data?.messages ?? []).find((m: any) => String(m.body).includes('pretending to be the node'));
+    assert(!!forged, `the operator received the message: ${JSON.stringify(inbox.data?.messages?.[0])}`);
+    assert(!forged.kind, `a caller's message must never carry a kind, got "${forged.kind}"`);
 });
 
 await test('F2. A person asking for help carries no mark at all — that is what makes the mark mean something', async () => {

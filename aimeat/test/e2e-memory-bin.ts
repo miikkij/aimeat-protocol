@@ -221,6 +221,13 @@ const binProviderKey = async (): Promise<boolean | undefined> => {
   return (r.body?.data?.providers ?? []).find((p: any) => p.id === BIN_PROVIDER)?.auth?.has_key;
 };
 const legacyGone = await removedOn(BASE, AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN);
+/** From 4.0.0 on the legacy record has no route of its own, so there is nothing to try the bin on. */
+const assertLegacyGone = async (method: string, body?: unknown): Promise<void> => {
+  const r = await json('/v1/openrouter/settings', { method, headers: auth(tokA), ...(body ? { body: JSON.stringify(body) } : {}) });
+  assert(r.status === 410 && r.body.error?.code === 'GONE', `${method} /v1/openrouter/settings: ${r.status} ${JSON.stringify(r.body)}`);
+  const rec = await json('/v1/memory/openrouter.apikey', { headers: auth(tokA) });
+  assert(rec.status === 404, `a legacy key record was written: ${rec.status} ${JSON.stringify(rec.body)}`);
+};
 
 await test('13. The generic delete refuses a credential record and names its own route (and the legacy record on 3.x)', async () => {
   const prov = await json(`/v1/ai/providers/${BIN_PROVIDER}`, {
@@ -238,7 +245,7 @@ await test('13. The generic delete refuses a credential record and names its own
   assert(String(d.body.error?.message).includes('DELETE /v1/ai/providers/{id}/key'), `the refusal names the route: ${d.body.error?.message}`);
   assert(await binProviderKey() === true, 'the key is still stored');
 
-  if (legacyGone) return;
+  if (legacyGone) return assertLegacyGone('PUT', { apiKey: 'sk-bin-probe-key-0002' });
   const legacyPut = await json('/v1/openrouter/settings', {
     method: 'PUT', headers: auth(tokA), body: JSON.stringify({ apiKey: 'sk-bin-probe-key-0002' }),
   });
@@ -260,7 +267,7 @@ await test('14. The generic restore refuses a credential record the owner remove
   assert(String(r.body.error?.message).includes('PUT /v1/ai/providers/{id}/key'), `the refusal names the route: ${r.body.error?.message}`);
   assert(await binProviderKey() === false, 'the removed key came back');
 
-  if (legacyGone) return;
+  if (legacyGone) return assertLegacyGone('DELETE');
   const ldel = await json('/v1/openrouter/settings', { method: 'DELETE', headers: auth(tokA) });
   assert(ldel.status === 200, `the owner removes the legacy key on its own route: ${ldel.status} ${JSON.stringify(ldel.body?.error)}`);
   const lr = await json('/v1/memory/openrouter.apikey/restore', { method: 'POST', headers: auth(tokA) });
