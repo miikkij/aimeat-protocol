@@ -240,15 +240,15 @@ export function authRouter(config: AimeatConfig, storage: Storage): Router {
   });
 
   // POST /v1/auth/token — exchange signature for JWT
-  // The agent and owner credential door. It verifies an Ed25519 signature, which is cheap to
-  // attempt and expensive in aggregate, and it stood behind nothing.
+  // An agent signs in here with its key. The route verifies an Ed25519 signature, which is cheap to
+  // attempt and expensive in aggregate.
   //
-  // The TARPIT and not the login rate limit. This door is not a password prompt: a fleet mints
+  // The TARPIT and not the login rate limit. This route takes no password: a fleet mints
   // tokens here all day, legitimately and in bursts, and a whole office or a whole fleet sits
   // behind one address. A fifteen-a-minute ceiling refuses the honest traffic and barely
   // inconveniences a signature guesser, who cannot get anywhere against Ed25519 anyway. The tarpit
   // costs nothing when the signature is right and grows only for whoever keeps getting it wrong,
-  // which is the shape this door actually needs.
+  // which is the shape this route needs.
   router.post('/v1/auth/token', loginTarpit(config), validateBody(AuthTokenRequestSchema, config.nodeId), async (req, res) => {
     const { gaii, owner: ownerName, timestamp, signature } = req.body ?? {};
 

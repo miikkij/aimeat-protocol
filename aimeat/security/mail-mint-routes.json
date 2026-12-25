@@ -38,6 +38,9 @@
     "POST /v1/auth/refresh": {
       "limiter": "QUESTION — not yet read"
     },
+    "POST /v1/auth/token": {
+      "two-step": "ANSWER — An agent signs in here with its own key, and an owner name gets 410 since the owner-key sign-in was removed; the two-step policy covers a person's sign-in, and agents are never covered (services/sign-in-policy.ts)."
+    },
     "POST /v1/auth/token/exchange": {
       "two-step": "QUESTION — not yet read"
     },
