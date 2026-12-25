@@ -8,6 +8,9 @@
  * @structure upsertWriteTally · upsertFamilyTally · listWriteTally · pseudonymiseWriter
  * @usage import * as repo from '../repos/memory-tally.js';
  * @version-history
+ *   2026-12-25 — pseudonymiseWriter folds the rows of the person and their agents on one key or family
+ *     into one: under the one marker they met the primary key, and the account could not be erased
+ *     (security review portion 59, F-aa0c3a631b).
  *   2026-12-13 — listWriteTally takes `after`: keyset pages in (key, writer) order, for the data export.
  *   v1.1.0 — 2026-09-09 — listFamilyTally and countTalliedKeys deleted: no caller.
  *   v1.0.0 — 2026-08-24 — Initial creation for TARGET-073 step 8.
@@ -84,20 +87,40 @@ export function listWriteTally(
  * A stable hash rather than a constant, so two erased writers stay two hands and do not merge into
  * one. Rows in the erased owner's OWN namespace are not touched here — the account cascade deletes
  * those with the rest of their data.
+ *
+ * The person and each of their agents have a row of their own, and the marker is the same for all of
+ * them, so the rows of one key (or key family) are folded into one: the counts added, the earliest
+ * firstAt, the latest lastAt and the tier of the latest write. A row an earlier erasure of the same
+ * name left takes the counts too. Two rows under one marker would break the primary key, and the whole
+ * erasure with it. Answers how many rows carried the name.
  */
 export function pseudonymiseWriter(db: Database.Database, ownerName: string, nodeId: string): number {
-  const marker = `erased:${createHash('sha256').update(`${ownerName}@${nodeId}`).digest('hex').slice(0, 12)}`;
   const mine = `${ownerName}@${nodeId}`;
-  const asAgent = `%#${ownerName}@${nodeId}`;
-  let n = 0;
-  for (const table of ['memory_write_tally', 'memory_family_tally']) {
-    const res = db.prepare(
-      `UPDATE ${table} SET writerPrincipal = ?
-       WHERE ownerGaii <> ? AND (writerPrincipal = ? OR writerPrincipal LIKE ?)`,
-    ).run(marker, mine, mine, asAgent);
-    n += res.changes;
-  }
-  return n;
+  const args = {
+    marker: `erased:${createHash('sha256').update(mine).digest('hex').slice(0, 12)}`,
+    mine,
+    asAgent: `%#${mine}`,
+  };
+  const carriesName = 'ownerGaii <> @mine AND (writerPrincipal = @mine OR writerPrincipal LIKE @asAgent)';
+  // The rows go in one at a time, the oldest first, so the second row of a key updates the first one's.
+  const add = `writeCount = writeCount + excluded.writeCount, deleteCount = deleteCount + excluded.deleteCount,
+      firstAt = min(firstAt, excluded.firstAt), lastAt = max(lastAt, excluded.lastAt)`;
+  return db.transaction((): number => {
+    db.prepare(`
+      INSERT INTO memory_write_tally (ownerGaii, key, writerPrincipal, writeCount, deleteCount, firstAt, lastAt)
+      SELECT ownerGaii, key, @marker, writeCount, deleteCount, firstAt, lastAt
+        FROM memory_write_tally WHERE ${carriesName} ORDER BY lastAt
+      ON CONFLICT(ownerGaii, key, writerPrincipal) DO UPDATE SET ${add}`).run(args);
+    db.prepare(`
+      INSERT INTO memory_family_tally (ownerGaii, keyFamily, writerPrincipal, tier, writeCount, deleteCount, firstAt, lastAt)
+      SELECT ownerGaii, keyFamily, @marker, tier, writeCount, deleteCount, firstAt, lastAt
+        FROM memory_family_tally WHERE ${carriesName} ORDER BY lastAt
+      ON CONFLICT(ownerGaii, keyFamily, writerPrincipal) DO UPDATE SET
+        tier = CASE WHEN excluded.lastAt >= lastAt THEN excluded.tier ELSE tier END, ${add}`).run(args);
+    const named = { mine: args.mine, asAgent: args.asAgent };
+    return db.prepare(`DELETE FROM memory_write_tally WHERE ${carriesName}`).run(named).changes
+      + db.prepare(`DELETE FROM memory_family_tally WHERE ${carriesName}`).run(named).changes;
+  })();
 }
 
 /** LIKE has its own wildcards; a key holding `%` or `_` must not become a prefix match for more. */

@@ -12,6 +12,9 @@
  * @structure memoryTallyMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryTallyMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — pseudonymiseTallyWriterDb folds the rows of the person and their agents on one key or
+ *     family into one: under the one marker they met the primary key, and the account could not be
+ *     erased (security review portion 59, F-aa0c3a631b).
  *   2026-12-13 — listMemoryWriteTally takes `after`: keyset pages in (key, writer) order, for the data export.
  *   v1.2.0 — 2026-12-09 — Both upserts fold their rows by the conflict key first (foldByConflict): a
  *     flush holding two keys of one family named the family row twice in one INSERT ... ON CONFLICT,
@@ -140,6 +143,13 @@ export const memoryTallyMethods = {
  * than reaching for the prototype method and landing outside it. A stable hash rather than a
  * constant, so two erased writers stay two hands and do not merge into one. Rows in the erased
  * owner's OWN namespace are untouched here — the cascade removes those with the rest of their data.
+ *
+ * The person and each of their agents have a row of their own, and the marker is the same for all of
+ * them, so the rows of one key (or key family) are folded into one: the counts added, the earliest
+ * firstAt, the latest lastAt and the tier of the latest write. A row an earlier erasure of the same
+ * name left takes the counts too. Two rows under one marker would break the primary key, and the whole
+ * erasure with it. One statement per table, so a count that lands beside it is never deleted unread.
+ * Answers how many rows carried the name.
  */
 export async function pseudonymiseTallyWriterDb(
   db: PostgresKyselyStorage['db'], ownerName: string, nodeId: string,
@@ -147,14 +157,30 @@ export async function pseudonymiseTallyWriterDb(
   const marker = `erased:${createHash('sha256').update(`${ownerName}@${nodeId}`).digest('hex').slice(0, 12)}`;
   const mine = `${ownerName}@${nodeId}`;
   const asAgent = `%#${ownerName}@${nodeId}`;
-  let total = 0;
-  for (const table of ['MemoryWriteTally', 'MemoryFamilyTally'] as const) {
-    const res = await db.updateTable(table)
-      .set({ writerPrincipal: marker })
-      .where('ownerGaii', '!=', mine)
-      .where(eb => eb.or([eb('writerPrincipal', '=', mine), eb('writerPrincipal', 'like', asAgent)]))
-      .executeTakeFirst();
-    total += Number(res?.numUpdatedRows ?? 0);
-  }
-  return total;
+  const carriesName = sql`"ownerGaii" <> ${mine} AND ("writerPrincipal" = ${mine} OR "writerPrincipal" LIKE ${asAgent})`;
+  const keys = await sql<{ n: string }>`
+    WITH gone AS (DELETE FROM "MemoryWriteTally" WHERE ${carriesName} RETURNING *),
+    kept AS (
+      INSERT INTO "MemoryWriteTally" AS t ("ownerGaii", "key", "writerPrincipal", "writeCount", "deleteCount", "firstAt", "lastAt")
+      SELECT "ownerGaii", "key", ${marker}, sum("writeCount")::bigint, sum("deleteCount")::bigint, min("firstAt"), max("lastAt")
+        FROM gone GROUP BY "ownerGaii", "key"
+      ON CONFLICT ("ownerGaii", "key", "writerPrincipal") DO UPDATE SET
+        "writeCount" = t."writeCount" + excluded."writeCount", "deleteCount" = t."deleteCount" + excluded."deleteCount",
+        "firstAt" = least(t."firstAt", excluded."firstAt"), "lastAt" = greatest(t."lastAt", excluded."lastAt")
+    )
+    SELECT count(*) AS n FROM gone`.execute(db);
+  const families = await sql<{ n: string }>`
+    WITH gone AS (DELETE FROM "MemoryFamilyTally" WHERE ${carriesName} RETURNING *),
+    kept AS (
+      INSERT INTO "MemoryFamilyTally" AS t ("ownerGaii", "keyFamily", "writerPrincipal", "tier", "writeCount", "deleteCount", "firstAt", "lastAt")
+      SELECT "ownerGaii", "keyFamily", ${marker}, (array_agg("tier" ORDER BY "lastAt" DESC))[1],
+             sum("writeCount")::bigint, sum("deleteCount")::bigint, min("firstAt"), max("lastAt")
+        FROM gone GROUP BY "ownerGaii", "keyFamily"
+      ON CONFLICT ("ownerGaii", "keyFamily", "writerPrincipal") DO UPDATE SET
+        "tier" = CASE WHEN excluded."lastAt" >= t."lastAt" THEN excluded."tier" ELSE t."tier" END,
+        "writeCount" = t."writeCount" + excluded."writeCount", "deleteCount" = t."deleteCount" + excluded."deleteCount",
+        "firstAt" = least(t."firstAt", excluded."firstAt"), "lastAt" = greatest(t."lastAt", excluded."lastAt")
+    )
+    SELECT count(*) AS n FROM gone`.execute(db);
+  return n(keys.rows[0]?.n) + n(families.rows[0]?.n);
 }
