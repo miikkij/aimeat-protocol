@@ -13,8 +13,11 @@
  * @structure WAITING_POSTS_LINK · waitingPostRef · makerName · tellPostWaits · closePostQuestion · tellMaker
  * @usage await tellPostWaits({ storage }, attempt, connection);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — tellMaker takes the node's config: the secrets of an agent's delivery targets are
+ *     stored sealed (services/agent/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   v1.0.0 — 2026-12-25 — Initial (security review, decisions of portions 53 and 54).
  */
+import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { ConnectionRecord, PublishAttempt } from '../../models/connection-schemas.js';
 import { localAccountName, ownerGhiiOf, parseGaiiLoose } from '../../utils/gaii.js';
@@ -96,7 +99,7 @@ function words(account: string, end: PostEnd): { title: string; body: string; va
 
 /** Tell the one who made the post how its wait ended. A maker who answered it themselves is not told. */
 export async function tellMaker(
-  deps: { storage: Storage }, attempt: PublishAttempt, accountLabel: string, end: PostEnd, decidedBy: string | null = null,
+  deps: { storage: Storage; config: AimeatConfig }, attempt: PublishAttempt, accountLabel: string, end: PostEnd, decidedBy: string | null = null,
 ): Promise<void> {
   const { publisher } = attempt;
   if (decidedBy === publisher) return;
@@ -116,7 +119,7 @@ export async function tellMaker(
           { kind: 'data', data: { attempt_id: attempt.id, ...end } },
         ],
         metadata: { kind: 'waiting-post-answer' },
-      });
+      }, deps.config);
       return;
     }
     await notify(storage, ownerGhii, {

@@ -11,6 +11,8 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-25 — sealStoredAgentSecrets(), after the node listens: the secrets of agent webhooks and delivery
+ *     targets stored in clear are sealed (security review portion 61b, F-7edfe092d0).
  *   2026-12-25 — The node context gets the extension runner (extensionRun) first, for an extension that
  *     serves as an AI provider; the import it replaces closed an import cycle.
  *   2026-12-25 — settleNamesLeftOnce: the names older account erasures left in other people's records
@@ -230,6 +232,7 @@ import { scheduleAgreementSweep } from '../services/compliance/agreements-gaps.j
 import { scheduleGoalSweep } from '../services/goals/goals-sweep.js';
 import { schedulePermissionSweep } from '../services/ai-permission/ending.js';
 import { startTaskPush } from '../services/agent/task-push.js';
+import { sealStoredAgentSecrets } from '../services/agent/outbound-secrets.js';
 import { scheduleOwnerExports } from '../services/owner-export/runner.js';
 import { sweepHeldPushes, sweepNotificationDigests } from '../services/notifications/sweeps.js';
 import { getNotifyPushService } from '../services/notify.js';
@@ -414,6 +417,8 @@ export async function initializeServices(
   // A data key re-encrypt job a stopped process left running is taken up again (services/key-reencrypt/
   // job.ts). Not awaited; on a node with one data key it reads nothing.
   resumeReencryptAtBoot(storage, config);
+  // What the node sends to an agent's own receivers, stored in clear before 2026-12-25, is sealed. Idempotent.
+  queueAfterListen('secrets of agent webhooks and delivery targets', () => sealStoredAgentSecrets(storage, config));
   // The files of a restored backup go back into their file store once the node listens (services/node-backup/files.ts).
   if (waitingFiles(config) > 0) queueAfterListen('files of a restored backup', () => returnFiles({ storage, config }));
 
@@ -809,7 +814,7 @@ export async function initializeServices(
   scheduleGoalSweep({ storage, config });
   schedulePermissionSweep({ storage, config }); // tells the managers before a permission to use AI ends, and when it has
   // A runnable agent task reaches the agent's v2 push targets as well as its tunnel.
-  startTaskPush(storage);
+  startTaskPush(storage, config);
   // The data export queue, one export at a time on the node, and the hourly removal of expired ones.
   scheduleOwnerExports({ storage, config });
 

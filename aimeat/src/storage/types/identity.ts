@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Identity + principal record types (owners, agents, ecosystem apps, GHII, sessions, personal nodes, agent activity). Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — AgentRecord.webhookSecret holds the sealed form (services/agent/outbound-secrets.ts;
+ *     security review portion 61b, F-7edfe092d0).
  *   2026-12-25 — AgentRecord.platformVersion may be null, which clears it (security review portion 58).
  *   2026-12-25 — EcosystemAppRecord.boundRef may be null, which clears it (security review portion 58).
  *   2026-12-16 — AgentIdentity.verifiedHost: the host a key-on-web check fetched the document from (stored
@@ -147,6 +149,7 @@ export interface AgentRecord {
   capabilityMap?: AgentCapabilityMap;
   // Webhook delivery (Phase A push layer)
   webhookUrl?: string;
+  /** Stored sealed with the node's data key; services/agent/outbound-secrets.ts seals and opens it. */
   webhookSecret?: string;
   webhookEnabled?: boolean;
   webhookLastSuccess?: string;

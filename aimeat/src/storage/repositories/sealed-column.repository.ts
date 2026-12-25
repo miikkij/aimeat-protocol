@@ -25,6 +25,9 @@
  *   const rows = await storage.listSealedColumn('connection.credential', { after: lastId, limit: 100 });
  *   const written = await storage.swapSealedColumn('connection.credential', row.id, row.value, resealed);
  * @version-history
+ *   v1.3.0 — 2026-12-25 — 'agent.webhook-secret', 'agent-v2-push.token' and 'agent-v2-push.credentials': the
+ *     secrets the node sends to an agent's own receivers (services/agent/outbound-secrets.ts), whose
+ *     start step also reads and writes through these methods (security review portion 61b, F-7edfe092d0).
  *   v1.2.0 — 2026-12-06 — 'company.einvoice-key': a company's own e-invoice operator account key
  *     (Company.einvoiceAccountKeyEnc), sealed with the data key.
  *   v1.1.0 — 2026-11-14 — 'secret-share.ciphertext' (a secret share's content), and a spec's `exclude`
@@ -61,6 +64,9 @@ export const SEALED_COLUMNS = {
   'system-setting.value': { pg: 'SystemSetting', sqlite: 'system_settings', ids: ['key'], column: 'value', json: false },
   'extension.config': { pg: 'Extension', sqlite: 'extensions', ids: ['name'], column: 'config', json: true },
   'extension-instance.config': { pg: 'ExtensionInstance', sqlite: 'extension_instances', ids: ['extensionName', 'id'], column: 'config', json: true },
+  'agent.webhook-secret': { pg: 'Agent', sqlite: 'agents', ids: ['gaii'], column: 'webhookSecret', json: false },
+  'agent-v2-push.token': { pg: 'AgentV2PushConfig', sqlite: 'agent_v2_push_configs', ids: ['id'], column: 'token', json: false },
+  'agent-v2-push.credentials': { pg: 'AgentV2PushConfig', sqlite: 'agent_v2_push_configs', ids: ['id'], column: 'authCredentials', json: false },
   'node-key.private-key': { pg: 'NodeKey', sqlite: 'node_key', ids: ['publicKey'], column: 'privateKey', json: false },
   'memory': { pg: 'Memory', sqlite: 'memory', ids: ['key', 'ownerGaii'], column: null, json: false },
 } as const satisfies Record<string, SealedColumnSpec>;

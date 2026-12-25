@@ -7,10 +7,11 @@
  *
  *   THE LIST. Memory records under nine key prefixes (the payment provider record, the AI and
  *   decision provider keys, the file store credentials, the event targets' secrets, the stored mail,
- *   a first sign-in's password waiting for a verified address), and twelve table columns
+ *   a first sign-in's password waiting for a verified address), and the table columns
  *   (connected accounts and their app secrets, MCP server credentials and transport values, a
  *   person's MCP sign-in, a company's SMTP password, the secrets vault, a secret share's content
- *   under protection open or sealed, two-step sign-in secrets,
+ *   under protection open or sealed, two-step sign-in secrets, an agent's webhook secret and the
+ *   token and credentials of its delivery targets,
  *   sealed Config rows, extension and instance configs, and the node key's database copy), plus the
  *   binding rows of an extension's shared secrets, which are named by an HMAC under the data key.
  *   test/unit/key-reencrypt-sources.test.ts holds the list to the code: a file that calls the data
@@ -33,6 +34,8 @@
  * @structure SourceCtx · RowPlan · ReencryptSource · REENCRYPT_SOURCES · SEALED_BY
  * @usage for (const s of REENCRYPT_SOURCES) { const rows = await storage.listSealedColumn(s.column, { prefix: s.prefix, ... }); }
  * @version-history
+ *   v1.0.5 — 2026-12-25 — The secrets the node sends to an agent's own receivers are three sources;
+ *     services/agent/outbound-secrets.ts is in SEALED_BY (security review portion 61b, F-7edfe092d0).
  *   v1.0.4 — 2026-12-19 — The secrets of the operator's event targets (security.event-targets) are a
  *     source; services/node-admin/event-targets/store.ts is in SEALED_BY.
  *   v1.0.3 — 2026-12-06 — A company's own e-invoice operator key (Company.einvoiceAccountKeyEnc) is a
@@ -60,6 +63,7 @@ import { contextOf as settingContext, SEALED_SETTING_PREFIX } from '../config/at
 import { extensionConfigSecrets, sharedBindingName, sharedBindingOwner } from '../owner/secrets.js';
 import { nodeKeyRowSealedWith, nodeKeySecretsNow, openNodePrivateKey } from '../../storage/node-key-at-rest.js';
 import { count, emptyTally, resealString, resealTree, type Tally } from './reseal.js';
+import { webhookSecretContext, pushSecretContext } from '../agent/outbound-secrets.js';
 import { logger } from '../../utils/logger.js';
 
 export interface SourceCtx { storage: Storage; config: AimeatConfig; key: Buffer }
@@ -90,13 +94,16 @@ function unboundTree(value: unknown, key: Buffer): RowPlan {
   return r.changed ? { next: r.value, tally } : { tally };
 }
 
-/** One column that holds a single unbound sealed string. */
-function unboundString(value: unknown, key: Buffer): RowPlan {
+/** One column that holds a single sealed string: bound to `context`, or unbound when it is null. */
+function boundString(value: unknown, key: Buffer, context: string | null): RowPlan {
   const tally = emptyTally();
-  const r = resealString(value, key, null);
+  const r = resealString(value, key, context);
   count(tally, r);
   return r.kind === 'moved' ? { next: r.next, tally } : { tally };
 }
+
+/** One column that holds a single unbound sealed string. */
+const unboundString = (value: unknown, key: Buffer): RowPlan => boundString(value, key, null);
 
 /** A memory source whose records hold unbound values only. */
 function unboundMemory(id: string, prefix: string, exactKey?: string): ReencryptSource {
@@ -210,6 +217,11 @@ export const REENCRYPT_SOURCES: readonly ReencryptSource[] = [
   // the column spec keeps it out of the listing, so it is neither moved nor counted.
   { id: 'secret shares', column: 'secret-share.ciphertext', planRow: (row, ctx) => unboundString(row.value, ctx.key) },
   { id: 'two-step sign-in secrets', column: 'ghii.totp-secret', planRow: (row, ctx) => unboundString(row.value, ctx.key) },
+  // What the node sends to an agent's own receivers, each bound to its row. A value still in clear is
+  // not a sealed one: it is left to the start step (services/agent/outbound-secrets.ts).
+  { id: 'agent webhook secrets', column: 'agent.webhook-secret', planRow: (row, ctx) => boundString(row.value, ctx.key, webhookSecretContext(row.id[0])) },
+  { id: 'agent delivery target tokens', column: 'agent-v2-push.token', planRow: (row, ctx) => boundString(row.value, ctx.key, pushSecretContext(row.id[0], 'token')) },
+  { id: 'agent delivery target credentials', column: 'agent-v2-push.credentials', planRow: (row, ctx) => boundString(row.value, ctx.key, pushSecretContext(row.id[0], 'credentials')) },
   {
     id: 'secret Config settings', column: 'system-setting.value',
     planRow: (row, ctx) => {
@@ -316,6 +328,7 @@ export const SEALED_BY: Readonly<Record<string, string>> = {
   'src/services/owner/secrets.ts': 'secrets vault',
   'src/services/secret-shares/service.ts': 'secret shares',
   'src/services/totp.ts': 'two-step sign-in secrets',
+  'src/services/agent/outbound-secrets.ts': 'agent webhook secrets, agent delivery target tokens, agent delivery target credentials',
   'src/services/config/at-rest.ts': 'secret Config settings',
   'src/services/extension/secrets.ts': 'extension settings, extension instance settings',
   'src/services/oauth/round-secrets.ts': 'none: a sign-in round lasts 10 to 15 minutes and opens with either key while it lasts',

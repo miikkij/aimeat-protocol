@@ -25,6 +25,8 @@
  * @structure AimeatA2ARequestHandler
  * @usage const handler = new AimeatA2ARequestHandler(storage, config, agent, caller, card, credentialHolds);
  * @version-history
+ *   2026-12-25 — A delivery target's token is stored sealed; the three reads open it for the answer
+ *     (services/agent/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   2026-12-25 — The task a delivery target is for is stored only while the caller's account stands
  *     (security review portion 58, C1).
  *   2026-12-16 — message/send and message/stream with a taskId read the task through readableTask
@@ -68,6 +70,7 @@ import {
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentRecord, AgentV2TaskRecord, MessagePart } from '../../storage/interface.js';
 import { toA2ATask, toA2APushConfig, fromA2APart } from './projection.js';
+import { withOpenToken } from '../agent/outbound-secrets.js';
 import { statusesForA2AState, matchesA2AState } from './task-state.js';
 import { a2aExtendedCardFrom } from './card.js';
 import { streamTask } from './stream.js';
@@ -385,7 +388,7 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     await account.write(() => this.storage.upsertAgentV2PushConfig({ ...record, taskId: params.taskId }));
 
     const saved = await this.storage.getAgentV2PushConfig(this.caller.owner, record.id);
-    return toA2APushConfig(saved ?? { ...record, taskId: params.taskId });
+    return toA2APushConfig(withOpenToken(this.config, saved ?? { ...record, taskId: params.taskId }));
   }
 
   async getTaskPushNotificationConfig(params: GetTaskPushNotificationConfigRequest, _context: ServerCallContext): Promise<TaskPushNotificationConfig> {
@@ -397,7 +400,7 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     if (!record || (params.taskId && record.taskId !== params.taskId)) {
       throw new JsonRpcPushNotificationNotSupportedError({ message: 'No such delivery target for that task.' });
     }
-    return toA2APushConfig(record);
+    return toA2APushConfig(withOpenToken(this.config, record));
   }
 
   async listTaskPushNotificationConfigs(params: ListTaskPushNotificationConfigsRequest, _context: ServerCallContext): Promise<ListTaskPushNotificationConfigsResponse> {
@@ -409,7 +412,7 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     const records = await this.storage.listAgentV2PushConfigs(this.caller.owner);
     const wanted = records.filter(r => out.value.some(c => c.id === r.id))
       .filter(r => !params.taskId || r.taskId === params.taskId);
-    return { configs: wanted.map(toA2APushConfig), nextPageToken: '' };
+    return { configs: wanted.map(r => toA2APushConfig(withOpenToken(this.config, r))), nextPageToken: '' };
   }
 
   async deleteTaskPushNotificationConfig(params: DeleteTaskPushNotificationConfigRequest, _context: ServerCallContext): Promise<void> {

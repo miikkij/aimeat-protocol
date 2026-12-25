@@ -60,6 +60,9 @@
  *   See: docs/superpowers/specs/2026-05-23-agent-integration-architecture-design.md, Appendix A
  *
  * @version-history
+ *   2026-12-25 -- The signing secret is stored sealed and opened where a delivery is signed
+ *     (services/agent/outbound-secrets.ts); one that does not open sends nothing, counts no failure and is
+ *     named in the delivery log (security review portion 61b, F-7edfe092d0).
  *   2026-12-22 -- A retry asks again whether the agent is stopped or its account deactivated, as the
  *     first attempt does (F-46bc853c89). The bookkeeping moved to webhook/delivery-books.ts (coherence
  *     C8). Security review portion 37.
@@ -90,6 +93,7 @@ import { errorFields } from '../utils/error-fields.js';
 import { type WebhookEventType, buildWebhookEnvelope } from '../models/webhook-schemas.js';
 import { isStopped, isWakeWebhookEvent } from './agent/stop-rules.js';
 import { deliverWithRetries, registerOutboxHandler } from './outbox.js';
+import { openWebhookSecret, WEBHOOK_SECRET_UNREADABLE } from './agent/outbound-secrets.js';
 import { deactivatedSince } from './account/deactivated.js';
 import { recordWebhookSuccess, recordWebhookFailure, logWebhookDelivery } from './webhook/delivery-books.js';
 
@@ -282,12 +286,19 @@ export function createWebhookDispatcher({ config, storage }: DispatchOptions) {
     // dispatch() asked this just before the first attempt.
     if (attemptNo > 1 && await heldBack(current, agentGaii, event)) return true;
     const url = current.webhookUrl;
+    // The secret is stored sealed and opened here, where the delivery is signed. One that does not open is
+    // this node's fault: nothing is sent, no failure is counted, and the delivery log says why.
+    const secret = openWebhookSecret(config, agentGaii, current.webhookSecret);
+    if (secret === null) {
+      await logWebhookDelivery(storage, agentGaii, event, data, { status: 'failed', errorMessage: WEBHOOK_SECRET_UNREADABLE, attemptCount: attemptNo - 1, latencyMs: 0 });
+      return true;
+    }
 
     try {
       // safeFetch re-validates every redirect hop so the webhook URL can't bounce to an internal target.
       const response = await safeFetch(url, {
         method: 'POST',
-        headers: signedWebhookHeaders(event, current.webhookSecret, body, d.deliveryId),
+        headers: signedWebhookHeaders(event, secret, body, d.deliveryId),
         body,
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       });

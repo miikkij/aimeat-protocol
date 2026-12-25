@@ -24,6 +24,8 @@
  *   listReadableV2Tasks() · setTaskStatus() · cancelTask() · announceTasksCancelled()
  * @usage const out = await createTask(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-25 — createTask gives the push the node's config: a target's secrets are stored sealed
+ *     (outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   2026-12-21 — A task for a connector's anchor is refused 409 AGENT_IS_ANCHOR (services/agent/anchor.ts).
  *   2026-12-21 — notify() gives an update its own delivery id (deliveryId): it went out under the task id,
  *     which the tunnel had already marked acknowledged for the assignment, so a connected assignee never
@@ -168,7 +170,7 @@ export async function createTask(
     void deliverTaskToPushTargets(storage, {
       owner: task.owner, to: task.assignedTo, taskId: task.taskId, title: task.statusMessage ?? '',
       status: task.status, from: task.createdBy, createdAt: task.createdAt, family: 'v2',
-    });
+    }, config);
   }
   return { ok: true, value: task };
 }

@@ -23,8 +23,10 @@
  *
  * @structure sendAgentV2Message() · deliverToPushTargets() · deliverTaskToPushTargets() · pushToTargets() ·
  *   MESSAGE_DELIVERY_KIND
- * @usage const msg = await sendAgentV2Message(storage, { owner, from, to, role, parts, ... });
+ * @usage const msg = await sendAgentV2Message(storage, { owner, from, to, role, parts, ... }, config);
  * @version-history
+ *   2026-12-25 — A target's token and credentials are stored sealed and opened where the POST is made
+ *     (outbound-secrets.ts), so the senders take the node's config (security review portion 61b, F-7edfe092d0).
  *   2026-12-22 — The push targets of a deactivated account are not called; the turn is stored (security
  *     review portion 32, C5).
  *   2026-12-12 — deliverTaskToPushTargets(): task news ("a task was given to you", spec aimeat.task/v1,
@@ -43,6 +45,7 @@ import { emitDelivery } from '../event-bus.js';
 import { safeFetch } from '../../utils/url-validator.js';
 import { logger } from '../../utils/logger.js';
 import { isStopped } from './stop-rules.js';
+import { openPushSecret, type SecretKeyConfig } from './outbound-secrets.js';
 import { deactivatedSince } from '../account/deactivated.js';
 
 /**
@@ -81,7 +84,7 @@ export interface SendAgentV2MessageInput {
  * Store the turn, then tell whoever is listening. Returns the stored record; the two delivery
  * attempts run after it and cannot fail the send.
  */
-export async function sendAgentV2Message(storage: Storage, input: SendAgentV2MessageInput): Promise<AgentV2MessageRecord> {
+export async function sendAgentV2Message(storage: Storage, input: SendAgentV2MessageInput, config: SecretKeyConfig): Promise<AgentV2MessageRecord> {
   const messageId = randomUUID();
   const message: AgentV2MessageRecord = {
     messageId,
@@ -111,7 +114,7 @@ export async function sendAgentV2Message(storage: Storage, input: SendAgentV2Mes
     });
   }
 
-  void deliverToPushTargets(storage, message);
+  void deliverToPushTargets(storage, message, config);
   return message;
 }
 
@@ -141,8 +144,8 @@ function envelope(message: AgentV2MessageRecord, token?: string | null): Record<
  * that fails ten times running is disabled and says so on the next read, which is a better answer
  * than a queue nobody drains.
  */
-export async function deliverToPushTargets(storage: Storage, message: AgentV2MessageRecord): Promise<void> {
-  await pushToTargets(storage, { owner: message.owner, to: message.to, taskId: message.taskId, ref: message.messageId },
+export async function deliverToPushTargets(storage: Storage, message: AgentV2MessageRecord, config: SecretKeyConfig): Promise<void> {
+  await pushToTargets(storage, config, { owner: message.owner, to: message.to, taskId: message.taskId, ref: message.messageId },
     token => envelope(message, token));
 }
 
@@ -166,8 +169,8 @@ export interface TaskPush {
  * runtime that wakes on its push target starts the task now instead of at its next check. Only a
  * notification: the task is stored and the recipient reads it with its own task tools.
  */
-export async function deliverTaskToPushTargets(storage: Storage, push: TaskPush): Promise<void> {
-  await pushToTargets(storage, { owner: push.owner, to: push.to, taskId: push.taskId, ref: push.taskId }, token => ({
+export async function deliverTaskToPushTargets(storage: Storage, push: TaskPush, config: SecretKeyConfig): Promise<void> {
+  await pushToTargets(storage, config, { owner: push.owner, to: push.to, taskId: push.taskId, ref: push.taskId }, token => ({
     spec: TASK_SPEC,
     event: 'task.assigned',
     task: { taskId: push.taskId, family: push.family, title: push.title, status: push.status, from: push.from, to: push.to, createdAt: push.createdAt },
@@ -177,7 +180,7 @@ export async function deliverTaskToPushTargets(storage: Storage, push: TaskPush)
 
 /** The POST to each of the recipient's push targets, for a turn or for task news. */
 async function pushToTargets(
-  storage: Storage, dest: { owner: string; to: string; taskId: string | null; ref: string },
+  storage: Storage, config: SecretKeyConfig, dest: { owner: string; to: string; taskId: string | null; ref: string },
   bodyFor: (token: string | null) => Record<string, unknown>,
 ): Promise<void> {
   let targets: AgentV2PushConfigRecord[];
@@ -204,19 +207,24 @@ async function pushToTargets(
     // everything, which is what every V4 target is and stays. Skipping the mismatch here rather
     // than filtering in the query keeps the one read per message that this path is built on.
     if (target.taskId && target.taskId !== dest.taskId) continue;
+    // Both secrets are stored sealed (outbound-secrets.ts). One that does not open is this node's fault and
+    // is logged there: nothing is sent and nothing is counted against the target.
+    const token = openPushSecret(config, target.id, 'token', target.token);
+    const credentials = openPushSecret(config, target.id, 'credentials', target.authCredentials);
+    if (!token.ok || !credentials.ok) continue;
     const at = new Date().toISOString();
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       // A2A's authentication block, applied the way it reads: the first scheme names the header's
       // prefix and `credentials` is the secret. The secret leaves the node ONLY here, only to the
       // URL registered for it.
-      if (target.authCredentials && target.authSchemes.length > 0) {
-        headers.Authorization = `${target.authSchemes[0]} ${target.authCredentials}`;
+      if (credentials.value && target.authSchemes.length > 0) {
+        headers.Authorization = `${target.authSchemes[0]} ${credentials.value}`;
       }
       const res = await safeFetch(target.url, {
         method: 'POST',
         headers,
-        body: JSON.stringify(bodyFor(target.token)),
+        body: JSON.stringify(bodyFor(token.value)),
         signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
       });
       const ok = res.ok;

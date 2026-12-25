@@ -21,6 +21,8 @@
  *   setPushTarget() · listPushTargets() · pushTargetFor() · deletePushTarget()
  * @usage const out = await sendTurn(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-25 — setPushTarget stores the token and the credentials sealed with the node's data key, and a
+ *     read opens the token it answers (outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   2026-12-25 — A delivery target is stored only while the account it is for stands (security review
  *     portion 58, C1).
  *   2026-12-23 — An agent that reads the account holder's own turns writes the owner's feed line
@@ -66,6 +68,7 @@ import { ownTurnsWhileStopped, ownTurnHeld, ownWaitsRefusal } from './own-work-r
 import { tokenIssuedAt } from '../../auth/credential-age.js';
 import { validateMessageInput, validatePushConfigInput, publicPushConfig } from '../../models/agent-v2-message.js';
 import { sendAgentV2Message } from './v2-messaging.js';
+import { sealPushSecret, withOpenToken } from './outbound-secrets.js';
 import { noteStandingUse } from '../ai-standing/use.js';
 import { validateOutboundUrl } from '../../utils/url-validator.js';
 
@@ -174,7 +177,7 @@ export async function sendTurn(
     contextId: input.contextId,
     taskId: input.taskId,
     metadata: input.metadata,
-  });
+  }, config);
   return { ok: true, value: message };
 }
 
@@ -353,19 +356,21 @@ export async function setPushTarget(
   }
 
   const now = new Date().toISOString();
+  const id = existing?.id ?? randomUUID();
   const record: AgentV2PushConfigRecord = {
-    id: existing?.id ?? randomUUID(),
+    id,
     principal: holder,
     // V4's doors never bind a target to a task; the A2A door does, through setPushTargetForTask.
     taskId: existing?.taskId ?? null,
     owner: auth.owner,
     url: input.url,
-    token: input.token,
+    // Both secrets are stored sealed with the node's data key (outbound-secrets.ts).
+    token: sealPushSecret(config, id, 'token', input.token),
     authSchemes: input.schemes,
     // Omitting credentials on a replace CLEARS them rather than keeping the old secret. A caller
     // that has stopped sending one has said something, and quietly continuing to send the previous
     // secret to a URL they may also have changed is the wrong reading of it.
-    authCredentials: input.credentials,
+    authCredentials: sealPushSecret(config, id, 'credentials', input.credentials),
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     lastSuccessAt: existing?.lastSuccessAt ?? null,
@@ -376,7 +381,7 @@ export async function setPushTarget(
     ...registrantOf(auth, self, now),
   };
   await accounts.write(() => storage.upsertAgentV2PushConfig(record));
-  return { ok: true, value: { config: publicPushConfig(record), created: !existing } };
+  return { ok: true, value: { config: publicPushConfig(withOpenToken(config, record)), created: !existing } };
 }
 
 /**
@@ -394,7 +399,7 @@ export async function listPushTargets(
     ? asked
     : (asked && mayManageTargetsOf(auth, self, asked) ? asked : self);
   const configs = await storage.listAgentV2PushConfigs(auth.owner, principal);
-  return { ok: true, value: configs.map(publicPushConfig) };
+  return { ok: true, value: configs.map(c => publicPushConfig(withOpenToken(config, c))) };
 }
 
 /**

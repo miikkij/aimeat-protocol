@@ -14,14 +14,17 @@
  *   ONE POST PER NODE. With several node processes a delivery is relayed to every process; only the
  *   process that produced it posts (isRemoteEvent), so a target hears about a task once.
  * @structure startTaskPush() · stopTaskPush() · taskPushOf()
- * @usage startTaskPush(storage);   // server-bootstrap/service-init.ts
+ * @usage startTaskPush(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-25 — startTaskPush takes the node's config: a target's secrets are stored sealed
+ *     (outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   v1.0.0 — 2026-12-12 — Initial (wish-teht-v-n-luonti-her-tt-agentin-push-osoitteen-ja-omistaja-as).
  */
 import type { Storage } from '../../storage/interface.js';
 import { onDeliveryEvent, offDeliveryEvent, isRemoteEvent, type DeliveryEvent } from '../event-bus.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
+import type { SecretKeyConfig } from './outbound-secrets.js';
 import { deliverTaskToPushTargets, type TaskPush } from './v2-messaging.js';
 
 /** The tunnel delivery kind every runnable agent task is announced with. */
@@ -51,13 +54,13 @@ export function taskPushOf(evt: Pick<DeliveryEvent, 'kind' | 'target' | 'payload
 }
 
 /** Register the listener once. A second call keeps the first. */
-export function startTaskPush(storage: Storage): void {
+export function startTaskPush(storage: Storage, config: SecretKeyConfig): void {
   if (handler) return;
   handler = (evt: DeliveryEvent) => {
     if (isRemoteEvent(evt)) return;
     const push = taskPushOf(evt);
     if (!push) return;
-    deliverTaskToPushTargets(storage, push)
+    deliverTaskToPushTargets(storage, push, config)
       .catch(err => logger.warn('task push: the push targets could not be told', { taskId: push.taskId, error: String(err) }));
   };
   onDeliveryEvent(handler);

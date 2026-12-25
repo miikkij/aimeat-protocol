@@ -12,6 +12,8 @@
  *   - GET    /v1/agents/:name/webhook/log   -- Get delivery log
  *   - GET    /v1/agents/:name/integration/overview -- Integration subtab composite (webhook + delivery log + onboarding checklist)
  * @version-history
+ *   2026-12-25 -- PUT stores the signing secret sealed with the node's data key, and the test opens it
+ *     (services/agent/outbound-secrets.ts). The answers are unchanged (security review portion 61b, F-7edfe092d0).
  *   2026-12-22 -- The test keeps the same books as an event's delivery (services/webhook/delivery-books.ts):
  *     a success sets the failure count to 0 and switches on a webhook the count had switched off, the
  *     tenth failure in a row switches it off, and the log is pruned (security review portion 37, C8).
@@ -49,6 +51,7 @@ import { createAgentIntegrationOverviewService } from '../services/db/agent-inte
 import { buildWebhookTestEnvelope, WEBHOOK_TEST_EVENT } from '../models/webhook-schemas.js';
 import { signedWebhookHeaders } from '../services/webhook-dispatcher.js';
 import { recordWebhookSuccess, recordWebhookFailure, logWebhookDelivery } from '../services/webhook/delivery-books.js';
+import { sealWebhookSecret, openWebhookSecret, WEBHOOK_SECRET_UNREADABLE } from '../services/agent/outbound-secrets.js';
 import { agentFromPath } from './agents/agent-path.js';
 
 /* ── Zod validation schema ── */
@@ -120,9 +123,11 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
     // Generate a random secret if not provided
     const webhookSecret = secret ?? randomBytes(32).toString('hex');
 
+    // Stored sealed with the node's data key (services/agent/outbound-secrets.ts); this answer is the one
+    // time it is shown.
     await storage.updateAgent(agentGaii, {
       webhookUrl: url,
-      webhookSecret,
+      webhookSecret: sealWebhookSecret(config, target.agent.gaii, webhookSecret),
       webhookEnabled: true,
       webhookFailCount: 0,
     });
@@ -204,6 +209,16 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
 
     const body = JSON.stringify(payload);
 
+    const secret = openWebhookSecret(config, agent.gaii, agent.webhookSecret);
+    if (secret === null) {
+      // Nothing was sent, so nothing is counted against the receiver.
+      await logWebhookDelivery(storage, agentGaii, WEBHOOK_TEST_EVENT, payload, {
+        status: 'failed', errorMessage: WEBHOOK_SECRET_UNREADABLE, attemptCount: 0, latencyMs: 0,
+      });
+      res.json(success(config.nodeId, { delivered: false, status: 'failed', http_status: null, error: WEBHOOK_SECRET_UNREADABLE, latency_ms: 0 }));
+      return;
+    }
+
     const startMs = Date.now();
     let httpStatus: number | undefined;
     let deliveryError: string | undefined;
@@ -212,7 +227,7 @@ export function agentWebhookRouter(config: AimeatConfig, storage: Storage): Rout
       // safeFetch validates the stored webhook URL + re-validates redirects (SSRF guard).
       const resp = await safeFetch(agent.webhookUrl, {
         method: 'POST',
-        headers: signedWebhookHeaders(WEBHOOK_TEST_EVENT, agent.webhookSecret, body, randomUUID()),
+        headers: signedWebhookHeaders(WEBHOOK_TEST_EVENT, secret, body, randomUUID()),
         body,
         signal: AbortSignal.timeout(10_000),
       });

@@ -26,6 +26,8 @@
  * @structure MessagePart · AgentV2MessageRecord · AgentV2PushConfigRecord
  * @usage import type { AgentV2MessageRecord } from '../interface.js';
  * @version-history
+ *   2026-12-25 — A delivery target's token and credentials hold the sealed form (services/agent/
+ *     outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   2026-12-16 — A delivery target records who registered it and when that credential was issued
  *     (registeredBy, registeredCredentialIssuedAt), so a key rotation or a migration ends only the
  *     targets the agent's old credential registered (Lifecycle Central decision of 2026-12-16;
@@ -86,6 +88,9 @@ export interface AgentV2MessageRecord {
  * owner's behalf. It is stored and used and never returned by any read: a read answers with the
  * schemes so a person can see what is configured, and the secret itself leaves only in an
  * Authorization header to the URL that was registered for it.
+ *
+ * BOTH SECRETS ARE STORED SEALED with the node's data key, so `token` and `authCredentials` here are
+ * the stored form. services/agent/outbound-secrets.ts seals and opens them.
  */
 export interface AgentV2PushConfigRecord {
   /** Server-assigned config id. A principal may register more than one target. */

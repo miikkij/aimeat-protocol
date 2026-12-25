@@ -11,6 +11,7 @@
  *   grant notices · marking read · delivery targets of an agent
  * @usage cd aimeat && pnpm exec vitest run test/unit/notice-delivery.test.ts
  * @version-history
+ *   2026-12-25 — deliverToPushTargets takes the node's config; no assertion changed (F-7edfe092d0).
  *   v1.0.0 — 2026-12-22 — Initial (F-01a0b70562, F-90282529fa, F-fb5816b378, F-0038786625, F-b060119c13,
  *     F-fff3296da0, F-cb455e921e, F-9fea6bf92b, F-f23cda2c1c, F-bdd1cdc82b, F-fdc0ad2e38, F-beb709c3d3, F-ccac36c162, C5, C8).
  */
@@ -333,11 +334,11 @@ describe('the delivery targets of an agent', () => {
         const turn = { messageId: 'm1', owner: 'alice', from: ALICE, to: KEEPER, role: 'user', parts: [], contextId: null, taskId: null, createdAt: now, metadata: null } as unknown as AgentV2MessageRecord;
         const failures = async () => (await storage.listAgentV2PushConfigs('alice', KEEPER))[0]!.failCount;
         await storage.updateOwner('alice', { disabledAt: now } as never);
-        await deliverToPushTargets(storage, turn);
+        await deliverToPushTargets(storage, turn, config);
         expect(await failures()).toBe(0);
         // Active again, the attempt is made: this address is refused at the send, which counts as a failure.
         await storage.updateOwner('alice', { disabledAt: null } as never);
-        await deliverToPushTargets(storage, turn);
+        await deliverToPushTargets(storage, turn, config);
         expect(await failures()).toBe(1);
     });
 });

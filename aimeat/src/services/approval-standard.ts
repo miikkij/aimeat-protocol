@@ -33,6 +33,8 @@
  *   const to = await approverGhiis({ storage, config }, accountGhii, 'operators');
  *   await tellAsker({ storage, config }, { accountGhii, asker, outcome: 'declined', sentence, decidedBy, contextId, what });
  * @version-history
+ *   2026-12-25 — The turn to an asking agent takes the node's config: the secrets of its delivery targets
+ *     are stored sealed (services/agent/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   v1.2.0 — 2026-11-04 — askerKind reads principalKindOf (services/caller-facts.ts), the one test of a
  *     stored identity's shape; the same answer for every principal (codebase analysis 2026-11-03, B1).
  *   v1.1.0 — 2026-10-25 — closeQuestion(): a decided question's notices show the answer and lose their
@@ -159,7 +161,7 @@ export async function tellAsker(deps: { storage: Storage; config: AimeatConfig }
           { kind: 'data', data: { request_id: a.contextId, outcome: a.outcome, ...(a.data ?? {}) } },
         ],
         metadata: { kind: a.messageKind ?? 'approval-answer' },
-      });
+      }, deps.config);
       return;
     }
     // A person is told in their own bell; an app through the bell of the account that runs it.
