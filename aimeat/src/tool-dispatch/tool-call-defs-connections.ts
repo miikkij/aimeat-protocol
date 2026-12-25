@@ -10,6 +10,8 @@
  *   resource allowlist and the whole outbound policy chain are the node's answer here too. Nothing
  *   in this file decides anything.
  * @version-history
+ *   2026-12-25 — aimeat_connection_providers refuses while connections are switched off, and aimeat_mail_aliases
+ *     answers the verified addresses, as the node MCP tools do.
  *   2026-12-25 — aimeat_connection_waiting (security review, decisions of portions 53 and 54).
  *   2026-11-13 — aimeat_mail_send forwards template_id, variables, invoice_id, from_name, company_id
  *     and links, and sends subject and body only when given (structure programme 2026-11, unit 3b).
@@ -94,7 +96,13 @@ export const connectionCliTools: ConnectCliToolDefinition[] = [
     {
         // → GET /v1/connections/providers
         name: 'aimeat_connection_providers',
-        handler: ({ client }) => client.get('/v1/connections/providers'),
+        //   The route answers while connections are switched off, for the page that ends one; an agent
+        //   asks what it can connect, so for it that is a refusal with the reason.
+        handler: async ({ client }) => {
+            const resp = await client.get('/v1/connections/providers');
+            if ((resp.data as { connections_enabled?: unknown } | undefined)?.connections_enabled !== false) return resp;
+            return { ok: false, error: { code: 'CONNECTIONS_DISABLED', message: 'Connecting outside accounts is switched off on this node (AIMEAT_CONNECTIONS_ENABLED). Whoever runs it can turn it on.' } };
+        },
     },
     {
         // → GET /v1/connections
@@ -176,9 +184,14 @@ export const connectionCliTools: ConnectCliToolDefinition[] = [
         },
     },
     {
-        // → POST /v1/connections/:id/read/sendAs
+        // → POST /v1/connections/:id/read/sendAs. The verified addresses only; Google's own list beside
+        //   them holds the unverified ones too. An older node answers that list alone.
         name: 'aimeat_mail_aliases',
-        handler: ({ client }, input) => read(client, requiredString(input, 'connection_id'), 'sendAs', {}),
+        handler: async ({ client }, input) => {
+            const resp = await read(client, requiredString(input, 'connection_id'), 'sendAs', {});
+            const data = resp.data as { addresses?: unknown; primary?: unknown } | undefined;
+            return resp.ok && Array.isArray(data?.addresses) ? { ...resp, data: { addresses: data.addresses, primary: data.primary ?? null } } : resp;
+        },
     },
     {
         // → POST /v1/outbound/send: the policied door, not around it. A send that did not go out

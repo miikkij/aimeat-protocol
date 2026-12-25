@@ -281,8 +281,9 @@ Three steps, and the first two happen at Google:
 3. The alias is in the From picker.
 
 `GET`ting the alias list is `POST /v1/connections/:id/read/sendAs`, and it needs only
-`gmail.readonly`; the read connection already has it, so the picker costs nothing. **Only verified
-addresses are listed**, because an unverified one is refused at send time for a reason the message
+`gmail.readonly`; the read connection already has it, so the picker costs nothing. The id may be the
+send connection's too: the list is read through the read connection of the same account. **Only
+verified addresses are in `addresses`** (`data` is Google's own list), because an unverified one is refused at send time for a reason the message
 does not state. An alias added at Google after the mailbox was connected can take a day to appear;
 read the list live rather than caching it, so the delay is Google's and not ours.
 

@@ -30,6 +30,8 @@
  *   GET    /v1/connections/delegations/:did/quota -- allowance left, BEFORE anything is refused
  * @usage app.use(connectionsRouter(config, storage));
  * @version-history
+ *   2026-12-25 — GET /v1/connections/providers says `connections_enabled`; POST /read/sendAs works from a send
+ *     connection and answers the verified `addresses` and the `primary` one, as aimeat_mail_aliases does.
  *   2026-12-25 — A post that waits keeps its file's digest; the waiting posts are read and answered in
  *     connections/waiting.ts (security review, decisions of portions 53 and 54).
  *   2026-12-25 — GET /v1/connections answers while connections are switched off, with
@@ -102,6 +104,7 @@ import { browserCanBind, browserRoundBinding } from '../middleware/oauth-round-c
 import { callerOf } from '../middleware/caller.js';
 import { revokeConnection, ensureFreshCredential } from '../services/connections/refresh.js';
 import { readResource, statusOfReadRefusal } from '../services/connections/read.js';
+import { aliasSource, verifiedAliases } from '../services/connections/send-mail.js';
 import { answerStoredAttachment } from './connections-attachment.js';
 import { attachCredential } from '../services/connections/attach.js';
 import { quotaStatus, openPublish, type StoredFileRecord } from '../services/connections/publish-gate.js';
@@ -171,9 +174,10 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
 
   // ── GET /v1/connections/providers ──
   // Discovery. Disabled providers are omitted, but the reason is available to an operator through
-  // the node's own config rather than leaking configuration state to every caller.
+  // the node's own config rather than leaking configuration state to every caller. It answers while
+  // connections are switched off, as the list does: AIMEAT.connect's panel reads the two together.
   router.get('/v1/connections/providers', requireAuth(), (_req: Request, res: Response) => {
-    res.json(success(config.nodeId, { providers: listProviderMeta(providers) }, [
+    res.json(success(config.nodeId, { providers: listProviderMeta(providers), connections_enabled: config.connectionsEnabled }, [
       { description: 'Start connecting an account', method: 'POST', url: '/v1/connections/start' },
     ]));
   });
@@ -753,14 +757,18 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
     if (req.params.resource === 'attachment' && params.store === true) {
       return answerStoredAttachment(req, res, config, storage, ctx, connection.id, principal, params);
     }
-    const out = await readResource(ctx, connection.id, req.params.resource as string, params as Record<string, unknown>);
+    // The alias list is read from the mailbox, so a send connection's is read through its reading sibling.
+    const aliases = req.params.resource === 'sendAs';
+    const source = aliases ? await aliasSource(ctx, connection) : connection;
+    if ('code' in source) return res.status(source.status).json(error(config.nodeId, source.code, source.message));
+    const out = await readResource(ctx, source.id, req.params.resource as string, params as Record<string, unknown>);
 
     if (!out.ok) return res.status(statusOfReadRefusal(out.code)).json(error(config.nodeId, out.code, out.message));
 
     // Mail is content from outside, read live: its content risk marks travel with it to an AI reader.
     res.json(success(config.nodeId, await withOutsideRisk({ storage, config }, callerOf(req, config.nodeId, storage),
       { ref: `${req.params.id as string}:${out.resource}`, content: out.data },
-      { provider: out.provider, resource: out.resource, data: out.data })));
+      { provider: out.provider, resource: out.resource, data: out.data, ...(aliases ? verifiedAliases(out.data) : {}) })));
   });
 
   return router;

@@ -12,4 +12,3 @@ e2e-mcp-a1d-limits  Holds that the node MCP counts calls by agent; the routes a 
 e2e-docsign-trust-path  Checks every file over the route and the tool, and here both share the route's 20 checks a minute; e2e-docsign-validation covers the handler.
 e2e-home-welcome  Reads the welcome section that the node MCP tool adds to the handbook; the CLI handler gives the route's handbook, which has none.
 e2e-anonymous-shared-agent-writes  Reads back every step through an anonymous visitor's own node MCP session, which a CLI handler does not hold.
-e2e-mcp-mail-connection-tools  Two causes (2026-12-25). A CLI handler defect that is open: aimeat_mail_aliases takes only a reading mailbox and answers the provider's raw list, where the node MCP tool also takes a sending one and lists the verified addresses alone (3e, 3f); it needs a REST route for that list. The rest is the refusal and answer shape of the routes (1b, 3g).

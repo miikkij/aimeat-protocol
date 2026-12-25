@@ -36,6 +36,8 @@
  *     over REST, and who may read the owner's calendar
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-mail-connection-tools
  * @version-history
+ *   2026-12-25 — Runs in the CLI surface lane too: 3f names the refusal code of each surface. 1c and 3e-rest
+ *     read the same two answers over REST.
  *   2026-11-30 — The node names its Google services (AIMEAT_CONNECT_GOOGLE_SERVICES); unset offers none.
  *   2026-11-28 — 1a-calendar and Phase 6: the read-only Google calendar is listed with its `events`
  *     resource on MCP and REST; its round asks for calendar.readonly alone; the events read passes
@@ -106,6 +108,7 @@ const { loadConfig } = await import('../src/config.js');
 const { installFakeUpstreams } = await import('./helpers/fake-mail-upstreams.js');
 const { registerOwner } = await import('./helpers/owner-login.js');
 const { makeAgent, openSession, callTool, toolNames } = await import('./helpers/mcp-session.js');
+const { refusedWith } = await import('./helpers/surface.js');
 
 const { config } = loadConfig({});
 config.port = PORT;
@@ -237,6 +240,19 @@ try {
         }
     });
 
+    await test('1c. over REST the provider list still answers while they are off, and says that they are', async () => {
+        const read = () => api('/v1/connections/providers', { method: 'GET', bearer: mailbot.token });
+        const on = await read();
+        assert(on.status === 200 && on.data.data.connections_enabled === true, `on: ${on.status} ${JSON.stringify(on.data?.data?.connections_enabled)}`);
+        config.connectionsEnabled = false;
+        try {
+            const off = await read();
+            assert(off.status === 200 && off.data.data.connections_enabled === false, `off: ${off.status} ${JSON.stringify(off.data?.data?.connections_enabled)}`);
+        } finally {
+            config.connectionsEnabled = true;
+        }
+    });
+
     // ── Phase 2: aimeat_connection_start and aimeat_connection_list ──
     console.log('\nPhase 2: aimeat_connection_start and aimeat_connection_list');
     let readConn = '';
@@ -311,7 +327,17 @@ try {
     });
     await test('3f. aimeat_mail_aliases refuses another owner\'s agent', async () => {
         const r = await callTool(sBob, 'aimeat_mail_aliases', { connection_id: sendConn });
-        assert(r.isError && /NO_SUCH_MAILBOX/.test(r.text) && !r.text.includes('billing@'), `bob's agent read the aliases: ${r.text}`);
+        refusedWith(r, { mcp: 'NO_SUCH_MAILBOX', cli: 'NOT_FOUND' }, 'bob\'s agent reads the aliases');
+        assert(!r.text.includes('billing@'), `the refusal names an alias: ${r.text}`);
+    });
+    await test('3e-rest. the sendAs read answers the same addresses from the send connection, and 404 to another owner\'s agent', async () => {
+        const path = `/v1/connections/${sendConn}/read/sendAs`;
+        const r = await api(path, { bearer: mailbot.token, body: {} });
+        assert(r.status === 200, `sendAs: ${r.status} ${JSON.stringify(r.data?.error)}`);
+        assert(r.data.data.addresses?.includes('billing@mail.example.test') && !r.data.data.addresses.includes('pending@mail.example.test'), `addresses: ${JSON.stringify(r.data.data.addresses)}`);
+        assert(r.data.data.primary && r.data.data.data.sendAs.length === 3, `primary ${r.data.data.primary}, Google's own list ${JSON.stringify(r.data.data.data)}`);
+        const other = await api(path, { bearer: bobbot.token, body: {} });
+        assert(other.status === 404 && other.data.error.code === 'NOT_FOUND', `bob's agent: ${other.status} ${JSON.stringify(other.data?.error)}`);
     });
     let contactId = '';
     await test('3g. aimeat_mail_send sends to a contact in the owner\'s book through the agent\'s own mailbox', async () => {

@@ -23,8 +23,11 @@
  *   - sendThroughMailbox                    -- Gmail's raw MIME, or Graph's JSON message
  *   - graphMessageHeaders                   -- the x- headers Graph accepts
  *   - listSendAsAliases                     -- the verified addresses a Gmail mailbox may send as
+ *   - aliasSource / verifiedAliases         -- its two halves: which connection is read, what of the answer counts
  * @usage const sender = await resolveMailboxSender(ctx, principal, connectionId, alias);
  * @version-history
+ *   v1.4.0 — 2026-12-25 — aliasSource and verifiedAliases out of listSendAsAliases, for POST
+ *     /v1/connections/:id/read/sendAs, which refused a send connection.
  *   v1.3.0 — 2026-12-25 — A send whose answer was lost is MAILBOX_UNCONFIRMED, not unreachable, and a
  *     refusal is read under a limit (security review portion 54).
  *   v1.2.0 — 2026-10-16 — graphMessageHeaders: the Graph path passes only x- headers, so a marketing
@@ -42,6 +45,7 @@ import { findProvider } from './providers.js';
 import { readResource } from './read.js';
 import { answerWasLost, nothingWasSent, providerSaid } from './publish-answers.js';
 import type { ConnectContext } from './oauth.js';
+import type { ConnectionRecord } from '../../models/connection-schemas.js';
 import type { EmailAttachment } from '../email.js';
 
 /** A mailbox this caller may send through, already checked. */
@@ -164,11 +168,20 @@ export async function listSendAsAliases(
   if (!conn || conn.principal !== principal) {
     return { code: 'NO_SUCH_MAILBOX', status: 404, message: 'No connected mailbox with that id.' };
   }
+  const source = await aliasSource(ctx, conn);
+  if ('code' in source) return source;
+  const res = await readResource(ctx, source.id, 'sendAs', {});
+  if (!res.ok) return { code: 'ALIAS_READ_FAILED', status: res.status ?? 502, message: res.message };
+  return verifiedAliases(res.data);
+}
+
+/** The connection the alias list of `conn` is read from: itself when it reads Gmail, else its reading sibling. */
+export async function aliasSource(ctx: ConnectContext, conn: ConnectionRecord): Promise<{ id: string } | MailboxRefusal> {
   // The alias list lives on the READ side. A caller holding only a send connection has a sibling
   // read connection or it has no aliases to offer, and either way this is where to look.
   const readConn = conn.provider === 'google-mail'
     ? conn
-    : (await ctx.storage.listConnections({ principal, provider: 'google-mail', status: 'active' }))
+    : (await ctx.storage.listConnections({ principal: conn.principal, provider: 'google-mail', status: 'active' }))
       // Matched by the ACCOUNT, not just by the provider: a person may hold two Gmail mailboxes,
       // and offering one mailbox's aliases as the other's would put a From address on a message
       // that the sending account has never verified.
@@ -180,10 +193,12 @@ export async function listSendAsAliases(
     };
   }
 
-  const res = await readResource(ctx, readConn.id, 'sendAs', {});
-  if (!res.ok) return { code: 'ALIAS_READ_FAILED', status: res.status ?? 502, message: res.message };
+  return { id: readConn.id };
+}
 
-  const body = res.data as { sendAs?: Array<Record<string, unknown>> } | null;
+/** The addresses in Google's sendAs answer that a message can really leave with, and the mailbox's own. */
+export function verifiedAliases(data: unknown): { addresses: string[]; primary: string | null } {
+  const body = data as { sendAs?: Array<Record<string, unknown>> } | null;
   const rows = Array.isArray(body?.sendAs) ? body.sendAs : [];
   const addresses: string[] = [];
   let primary: string | null = null;

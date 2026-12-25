@@ -230,6 +230,7 @@ e2e-mcp-exchange-twins
 e2e-mcp-gateway-egress
 e2e-mcp-grant-limits
 e2e-mcp-knowledge
+e2e-mcp-mail-connection-tools
 e2e-mcp-memory-misc-tools
 e2e-mcp-message-reads
 e2e-mcp-operator-site-tools

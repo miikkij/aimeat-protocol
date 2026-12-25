@@ -8,6 +8,7 @@
  *   (/v1/outbound/log), what the node mailed them (/v1/notifications/mail), and the chat prompt.
  * @usage import * as email from '/js/services/email.js';
  * @version-history
+ *   v1.2.0 — 2026-12-25 — sendAsAliases reads the verified `addresses`; it also offered an unverified alias.
  *   v1.1.0 — 2026-11-27 — waitForConnection moved to js/connection-wait.js, shared with the Access page: it
  *     waits on the `connections` live domain instead of polling, and notices a renewed sign-in too.
  *   v1.0.0 — 2026-08-30 — Initial (design canvas "AIMEAT Sähköpostin sivu", direction A).
@@ -45,9 +46,7 @@ export const setDelegation = (did, enabled) => apiPatch(`/v1/connections/delegat
 export async function sendAsAliases(connectionId) {
   try {
     const r = await apiPost(`/v1/connections/${encodeURIComponent(connectionId)}/read/sendAs`, {});
-    const d = r?.data?.data;
-    const list = Array.isArray(d?.sendAs) ? d.sendAs : Array.isArray(d) ? d : [];
-    return list.map(a => (typeof a === 'string' ? a : a.sendAsEmail || a.email || '')).filter(Boolean);
+    return r?.data?.addresses ?? [];
   } catch (err) { swallowed('email: aliases', err); return []; }
 }
 

@@ -10,6 +10,7 @@
  *   it ANSWERS, with a client that gives the route's answer back.
  * @usage cd aimeat && pnpm exec vitest run test/unit/cli-handler-answers.test.ts
  * @version-history
+ *   2026-12-25 — aimeat_connection_providers with connections switched off, and aimeat_mail_aliases.
  *   2026-12-25 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -53,6 +54,41 @@ describe('aimeat_knowledge_list on the CLI', () => {
     it('hands on a refusal as the route gave it', async () => {
         const no = { ok: false, error: { code: 'SCOPE_DENIED', message: 'memory:read' } };
         expect((await run('aimeat_knowledge_list', {}, () => no)).answer).toEqual(no);
+    });
+});
+
+describe('aimeat_connection_providers on the CLI', () => {
+    it('refuses when the node has connections switched off, instead of answering a list with no reason', async () => {
+        const { answer, sent } = await run('aimeat_connection_providers', {}, () => ({ ok: true, data: { providers: [], connections_enabled: false } }));
+        expect(sent).toEqual([{ method: 'GET', path: '/v1/connections/providers' }]);
+        expect(answer.ok).toBe(false);
+        expect(answer.error?.code).toBe('CONNECTIONS_DISABLED');
+        expect(answer.error?.message).toMatch(/switched off/);
+    });
+
+    it('answers the list when they are on, and from an older node that does not say', async () => {
+        for (const data of [{ providers: [{ id: 'google-mail' }], connections_enabled: true }, { providers: [{ id: 'google-mail' }] }]) {
+            expect((await run('aimeat_connection_providers', {}, () => ({ ok: true, data }))).answer).toEqual({ ok: true, data });
+        }
+    });
+});
+
+describe('aimeat_mail_aliases on the CLI', () => {
+    const raw = { sendAs: [{ sendAsEmail: 'alice@example.test', isPrimary: true }, { sendAsEmail: 'pending@example.test', verificationStatus: 'pending' }] };
+
+    it('answers the verified addresses and the primary one, and no unverified alias', async () => {
+        const { answer, sent } = await run('aimeat_mail_aliases', { connection_id: 'c1' }, () => ({ ok: true, data: {
+            provider: 'google-mail', resource: 'sendAs', data: raw, addresses: ['alice@example.test'], primary: 'alice@example.test',
+        } }));
+        expect(sent).toEqual([{ method: 'POST', path: '/v1/connections/c1/read/sendAs', body: {} }]);
+        expect(answer).toEqual({ ok: true, data: { addresses: ['alice@example.test'], primary: 'alice@example.test' } });
+    });
+
+    it("hands on an older node's answer and a refusal as they came", async () => {
+        const older = { ok: true, data: { provider: 'google-mail', resource: 'sendAs', data: raw } };
+        expect((await run('aimeat_mail_aliases', { connection_id: 'c1' }, () => older)).answer).toEqual(older);
+        const no = { ok: false, error: { code: 'NO_ALIAS_SOURCE', message: 'no reading connection' } };
+        expect((await run('aimeat_mail_aliases', { connection_id: 'c1' }, () => no)).answer).toEqual(no);
     });
 });
 

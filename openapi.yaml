@@ -99409,6 +99409,8 @@ paths:
         talk to it; an unconfigured one is absent rather than half-working. capabilities are the
         questions an app may ask about a connection at that provider - an app never reads the
         provider's own scope vocabulary, because it cannot know what those names mean.
+        The list also answers while the operator has connections switched off, with
+        `connections_enabled: false`; nothing can be connected then.
       tags: [Connections]
       security:
         - BearerAuth: []
@@ -99425,6 +99427,9 @@ paths:
                       data:
                         type: object
                         properties:
+                          connections_enabled:
+                            type: boolean
+                            description: False while the operator has connections switched off on this node.
                           providers:
                             type: array
                             items:
@@ -101236,7 +101241,8 @@ paths:
           description: >
             A name the provider declares (`resources` in GET /v1/connections/providers). Gmail
             offers `messages`, `message`, `attachment`, `profile` and `sendAs`; Google Calendar
-            offers `events`.
+            offers `events`. `sendAs` also takes the id of a Gmail send connection: the list is read
+            through the reading connection of the same account.
           schema:
             type: string
       requestBody:
@@ -101340,6 +101346,15 @@ paths:
                             type: string
                           data:
                             description: The provider's own answer, as it came.
+                          addresses:
+                            type: array
+                            items:
+                              type: string
+                            description: With resource `sendAs`, the verified addresses the mailbox may send as.
+                          primary:
+                            type: string
+                            nullable: true
+                            description: With resource `sendAs`, the mailbox's own address.
         '400':
           description: >
             No such resource on this provider, or a parameter it cannot use. Both name what to send
@@ -101361,7 +101376,9 @@ paths:
             owner's connection read by their agent without `connections:read-as-owner`, which is 403
             `READ_AS_OWNER_REQUIRED`.
         '409':
-          description: The connection was revoked, or its stored permission can no longer be read.
+          description: >
+            The connection was revoked, or its stored permission can no longer be read.
+            `NO_ALIAS_SOURCE`: `sendAs` was asked, and the account has no connection that reads its mail.
         '413':
           description: >
             More than 4 MB of answer; ask for a smaller window. With `store: true`: the attachment is

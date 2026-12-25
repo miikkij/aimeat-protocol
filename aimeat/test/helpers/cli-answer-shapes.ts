@@ -40,6 +40,7 @@ const RECORDS: Record<string, string> = {
     aimeat_app_template_get: 'template',
     aimeat_commerce_psp_status: 'stripe',
     aimeat_instance_status: 'chat_instance',
+    aimeat_mail_send: 'message',
     aimeat_mcp_registry_set: 'server',
     aimeat_organism_invitation_update: 'invitation',
     aimeat_package_buy: 'session',
