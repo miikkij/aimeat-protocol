@@ -15,6 +15,8 @@
  *   - settleDeletedAgentWorkDb(db, gaii) — that rule for one agent its owner deletes
  * @usage import { settleLeavingPartyWorkDb } from './work-ledger-erasure.js';
  * @version-history
+ *   2026-12-25 — settleLeavingPartyWorkDb locks the work it reads: work delivered at the same moment was
+ *     cancelled and its escrow returned as well as paid (security review portion 58, F-45d03b20b2).
  *   2026-12-24 — The task made from the work, and the notice for a personal node, take the pseudonym too (Jouni, 2026-12-24).
  *   2026-12-23 — Work another server asked for returns no morsels here (security review portion 43, coherence C2).
  *   2026-12-15 — An erasure empties the signed steps of work between two servers (work.federation.steps) (federation phase 5.3).
@@ -88,12 +90,17 @@ export async function settleLeavingPartyWorkDb(
   db: Db, party: LeavingParty, opts: { onlyToAccountsThen?: boolean } = {},
 ): Promise<{ cancelled: number; returned: number; kept: number; deleted: number }> {
   const { exact, suffixPatterns, pseudonym } = party;
+  // Locked as they are read, so each status below is the one the row has when it is written: a
+  // delivery, a refusal, an expiry or a dispute of the same moment either ended before this read or
+  // finds the row settled (transitionWorkStatus writes only from an open status). Work first and the
+  // balance after it, as those take them, and in one order, as forgetWorkPartyDb (work-forget.ts).
   const rows = await db.selectFrom('Work')
     .select(['trackingCode', 'status', 'providerGaii', 'requesterGaii', 'costTotal', 'createdAt', 'federation'])
     .where(eb => eb.or([
       eb('providerGaii', 'in', exact), ...suffixPatterns.map(p => eb('providerGaii', 'like', p)),
       eb('requesterGaii', 'in', exact), ...suffixPatterns.map(p => eb('requesterGaii', 'like', p)),
     ]))
+    .orderBy('trackingCode').forUpdate()
     .execute();
 
   const out = { cancelled: 0, returned: 0, kept: 0, deleted: 0 };

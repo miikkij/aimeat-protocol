@@ -16,6 +16,7 @@
  *   DISPUTED_WORK · PROVIDER_EVENTS · REQUESTER_EVENTS · resolveDisputeOnce
  * @usage await appendAuditEntry(storage, dispute.id, 'escalated', me, {});
  * @version-history
+ *   v1.1.1 — 2026-12-25 — resolveDisputeOnce runs again after a lost deadlock (security review portion 58).
  *   v1.1.0 — 2026-12-23 — appendAuditEntry locks the dispute and numbers from the last entry; resolveDisputeOnce
  *     writes the ruling, the trust score and the log entry with the move, and answers `no-receiver` when the
  *     refund has no account to go to; checkAuditChain (security review portion 43).
@@ -172,7 +173,8 @@ export type ResolveOutcome = 'resolved' | 'closed' | 'short' | 'no-receiver' | '
  * (secaudit2026oct22, dispute-resolution-without-cas). The claim is the compare-and-swap: a call that
  * did not move the status moves no morsel and answers 'closed'. When `moveMorsels` answers false (the
  * provider's balance is short), or the refund has no account to go to, the claim rolls back, so the
- * dispute stays open for the next try. The ruling and the log entry were written after the transaction
+ * dispute stays open for the next try. `moveMorsels` works in the storage only: after a lost deadlock
+ * the whole transaction runs again. The ruling and the log entry were written after the transaction
  * until 2026-12-23, so a stop between the two left a refund that no record explained.
  */
 export async function resolveDisputeOnce(
@@ -183,6 +185,8 @@ export async function resolveDisputeOnce(
     closing?: DisputeClosing,
 ): Promise<ResolveOutcome> {
     try {
+        // The balance is taken before the work here, and the deletion of an agent or an account takes
+        // the work first. When PostgreSQL ends this one of the two, nothing of it stayed and it runs again.
         return await storage.transaction(async () => {
             const now = new Date().toISOString();
             if (!await storage.transitionDisputeStatus(disputeId, closing?.from ?? ACTIVE_DISPUTE, 'resolved', now)) return 'closed' as const;
@@ -196,7 +200,7 @@ export async function resolveDisputeOnce(
                 if (closing.finishesAsked) await dropAsked(storage, disputeId);
             }
             return 'resolved' as const;
-        });
+        }, { againOnDeadlock: true });
     } catch (err) {
         if (err instanceof ProviderBalanceShort) return 'short';
         if (err instanceof RefundHasNoReceiver) return 'no-receiver';

@@ -25,6 +25,7 @@
  * @structure tellDisputeAcross() · creditRequester() · resolveAcross() · acceptFaultAcross() ·
  *   finishAskedRefund() · takeOwedRefund()
  * @version-history
+ *   2026-12-25 — takeOwedRefund runs again after a lost deadlock (security review portion 58).
  *   v1.1.0 — 2026-12-23 — An answer is read by send.ts stepOutcome; an unsigned refusal through a hub ends no refund; the
  *     row is locked before a settlement is reopened (security review portion 47).
  *   v1.0.0 — 2026-12-23 — tellDisputeAcross, creditRequester, resolveAcross and acceptFaultAcross moved from dispute.ts;
@@ -408,6 +409,8 @@ export async function takeOwedRefund(deps: Deps, owed: OwedRefund): Promise<void
   const { storage } = deps;
   const work = await storage.getWork(owed.tracking_code);
   const gone = !work || !await hasAccount(storage, work.providerGaii);
+  // The dispute is locked before the balance here, and an erasure takes the account and the work first.
+  // When PostgreSQL ends this one of the two, nothing of it stayed and it runs again.
   const done = await storage.transaction(async () => {
     const dispute = await storage.lockDispute(owed.dispute_id);
     if (!await owedRefund(storage, owed.dispute_id)) return false;
@@ -415,6 +418,6 @@ export async function takeOwedRefund(deps: Deps, owed: OwedRefund): Promise<void
     await dropOwed(storage, owed.dispute_id);
     if (dispute) await appendAuditEntry(storage, owed.dispute_id, gone ? 'refund_not_taken' : 'refund_taken', 'system', { morsels: owed.morsels });
     return true;
-  });
+  }, { againOnDeadlock: true });
   if (done) emitChange('disputes');
 }

@@ -16,9 +16,12 @@
  * @usage const out = await writeCounter(storage, dispute, me, { reason });
  *        if (out.kind !== 'written') return refusalOf(out.kind);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A statement runs again after a lost deadlock, and is written only while the account
+ *     that writes it stands (security review portion 58).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 43: F-050541ef01, F-4f062aa443, F-fba241da18, F-53738fd841).
  */
 import type { DisputeAuditEntry, DisputeRecord, Storage } from '../../storage/interface.js';
+import { accountsNow } from '../account/late-write.js';
 import { ACTIVE_DISPUTE, DISPUTED_WORK, PROVIDER_EVENTS, REQUESTER_EVENTS, appendAuditEntry } from './audit.js';
 
 /** The most statements one party writes to one dispute. Ending or escalating the dispute is never limited. */
@@ -48,12 +51,23 @@ export async function overEntryLimit(storage: Storage, disputeId: string, event:
   return (await storage.getDisputeAuditLog(disputeId, { events: own, withoutData: true })).length >= DISPUTE_ENTRY_LIMIT;
 }
 
+/**
+ * Run `write` in one transaction, while the account of `actor` stands. It locks the dispute and then the
+ * work, and an account erasure takes the work first: when PostgreSQL ends this one of the two, nothing of
+ * it stayed and it runs again, so `write` works in the storage only. A run that finds the writer's account
+ * erased meanwhile throws AccountGoneError (410), or the entry would name them for good.
+ */
+async function whileWriterStands<T>(storage: Storage, actor: string, write: () => Promise<T>): Promise<T> {
+  const accounts = await accountsNow(storage, null, [actor]);
+  return storage.transaction(() => accounts.write(write), { againOnDeadlock: true });
+}
+
 /** Run `write` with the dispute locked and active, and add its log entry in the same transaction. */
 async function statement(
   storage: Storage, disputeId: string, event: string, actor: string,
   write: (current: DisputeRecord) => Promise<{ status?: DisputeRecord['status']; data: Record<string, unknown> }>,
 ): Promise<StatementResult> {
-  return storage.transaction(async (): Promise<StatementResult> => {
+  return whileWriterStands(storage, actor, async (): Promise<StatementResult> => {
     const current = await storage.lockDispute(disputeId);
     if (!current || !ACTIVE_DISPUTE.includes(current.status)) return { kind: 'closed' };
     if (await overEntryLimit(storage, disputeId, event)) return { kind: 'limit' };
@@ -108,7 +122,7 @@ export function writeRejection(
 export async function escalateDispute(
   storage: Storage, dispute: DisputeRecord, actor: string, data: Record<string, unknown>,
 ): Promise<'escalated' | 'already' | 'closed'> {
-  return storage.transaction(async () => {
+  return whileWriterStands(storage, actor, async () => {
     const current = await storage.lockDispute(dispute.id);
     if (!current || !ACTIVE_DISPUTE.includes(current.status)) return 'closed' as const;
     if (current.status === 'escalated') return 'already' as const;

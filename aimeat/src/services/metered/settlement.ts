@@ -27,6 +27,7 @@
  *   contract from opposite ends: the door calls one of them, never both.
  * @structure settleMeteredCharge · resolvePacingToll · chargePacing · SettlementResult · BeneficiaryAccrual
  * @version-history
+ *   2026-12-25 — PacingCharge.reverse takes the hold its writes run in (security review portion 58).
  *   2026-12-23 — The shares of a call name their payment and say whether the rail moved money (security
  *     review portion 43, F-52cac75f0b).
  *   2026-12-22 — The call is counted on the contract before the money moves (`reservation`), so a meter that
@@ -114,8 +115,11 @@ export interface PacingCharge {
   fee: number;
   providerEarned: number;
   trackingCode: string;
-  /** Give it all back (the use failed after the charge). Safe to call once. */
-  reverse: () => Promise<void>;
+  /**
+   * Give it all back (the use failed after the charge). Safe to call once. `held` runs the writes in place of
+   * a plain transaction, for a caller that writes only while the payer's account stands.
+   */
+  reverse: (held?: (work: () => Promise<void>) => Promise<void>) => Promise<void>;
 }
 
 /** A pacing charge as a receipt shows it: the same fields, without the reverse function. */
@@ -190,7 +194,7 @@ export async function chargePacing(args: {
   let reversed = false;
   return {
     morsels: amount, burned, fee, providerEarned, trackingCode,
-    reverse: async () => {
+    reverse: async (held = work => storage.transaction(work)) => {
       if (reversed) return;
       reversed = true;
       // The payer gets back what was taken back plus the burned part. A share the provider or the
@@ -198,7 +202,8 @@ export async function chargePacing(args: {
       // full amount regardless added morsels on every such reversal (secaudit2026oct22).
       let refunded = 0;
       let unrecovered = 0;
-      await storage.transaction(async () => {
+      await held(async () => {
+        unrecovered = 0;   // A hold may run this again after a lost deadlock.
         if (providerEarned > 0 && !await storage.debitBalance(providerGhii!, providerEarned)) unrecovered += providerEarned;
         if (fee > 0 && !await storage.debitBalance(operatorGhii!, fee)) unrecovered += fee;
         refunded = amount - unrecovered;

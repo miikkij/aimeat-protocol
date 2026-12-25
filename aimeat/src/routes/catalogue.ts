@@ -9,6 +9,8 @@
  * @structure catalogueRouter(config, storage, directoryService?) — GET /v1/catalogue,
  *   /v1/catalogue/{actions,agents,boards,hash,directory,directory/stats,knowledge,:actionId}, POST /v1/catalogue.
  * @version-history
+ *   2026-12-25 — `category` given twice to GET /v1/catalogue and /v1/catalogue/actions answers 400 too. It
+ *     answered 500 on PostgreSQL and an empty list on SQLite (security review portion 58).
  *   2026-12-24 — A text parameter given twice (`search`, the library's `tags`, the directory's place and
  *     interests) answers 400 INVALID_INPUT and names it; it answered 500 (singleQuery; Jouni, 2026-12-24).
  *   2026-12-23 — A copy of an action of a peer in its de-peering grace is listed as that peer's, not as
@@ -99,7 +101,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
   const cachedBoards = () => cached('cat:boards', TTL.catalogue, () => storage.listBoards(), ['domain:boards']);
 
   // GET /v1/catalogue — public action catalogue (Tier 0, no auth)
-  router.get('/v1/catalogue', singleQuery(config.nodeId, 'search'), async (req, res) => {
+  router.get('/v1/catalogue', singleQuery(config.nodeId, 'search', 'category'), async (req, res) => {
     const search = req.query.search as string | undefined;
     const category = req.query.category as string | undefined;
     const page = Math.max(1, parseInt(req.query.page as string ?? '1', 10));
@@ -138,7 +140,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
   });
 
   // GET /v1/catalogue/actions — actions sub-catalogue (Tier 0)
-  router.get('/v1/catalogue/actions', async (req, res) => {
+  router.get('/v1/catalogue/actions', singleQuery(config.nodeId, 'category'), async (req, res) => {
     const category = req.query.category as string | undefined;
     const page = Math.max(1, parseInt(req.query.page as string ?? '1', 10));
     const perPage = Math.min(50, Math.max(1, parseInt(req.query.per_page as string ?? '20', 10)));

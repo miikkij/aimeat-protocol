@@ -12,6 +12,9 @@
  * @structure mcpServerMethods — attach · read · patch · credential · tool cache · refresh claim
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-25 — updateMcpUserCredential, and `renewalOf` / `judgedOn` on the credential and
+ *     status writers: a renewal or a verdict lands only on the credential it is about (security review
+ *     portion 58, F-c8ad450975).
  *   v1.2.0 — 2026-11-02 — A person's own sign-in on a shared server (mcp_user_credentials); deleting
  *     a server deletes its personal sign-ins.
  *   v1.1.0 — 2026-11-01 — updateMcpServerCredential writes the auth mode when given.
@@ -156,23 +159,27 @@ export const mcpServerMethods = {
   },
 
   async updateMcpServerCredential(
-    this: HasDb, id: string, credential: string | null, expiresAt: string | null, auth?: McpAuthMode,
-  ): Promise<void> {
+    this: HasDb, id: string, credential: string | null, expiresAt: string | null, auth?: McpAuthMode, renewalOf?: string,
+  ): Promise<boolean> {
     // status back to active and lastError cleared: a token exchange that worked is exactly the
     // evidence that whatever was wrong no longer is.
-    this.db.prepare(`
+    const params: unknown[] = [credential, expiresAt, auth ?? null, new Date().toISOString(), id];
+    let sql = `
       UPDATE mcp_servers
       SET credential = ?, expiresAt = ?, auth = COALESCE(?, auth), status = 'active', lastError = NULL, updatedAt = ?
-      WHERE id = ?
-    `).run(credential, expiresAt, auth ?? null, new Date().toISOString(), id);
+      WHERE id = ?`;
+    if (renewalOf !== undefined) { sql += ' AND credential = ?'; params.push(renewalOf); }
+    return this.db.prepare(sql).run(...params).changes > 0;
   },
 
   async setMcpServerStatus(
-    this: HasDb, id: string, status: McpServerStatus, error?: string | null,
-  ): Promise<void> {
-    this.db.prepare(
-      'UPDATE mcp_servers SET status = ?, lastError = ?, updatedAt = ? WHERE id = ?',
-    ).run(status, error ?? null, new Date().toISOString(), id);
+    this: HasDb, id: string, status: McpServerStatus, error?: string | null, judgedOn?: string | null,
+  ): Promise<boolean> {
+    const params: unknown[] = [status, error ?? null, new Date().toISOString(), id];
+    let sql = 'UPDATE mcp_servers SET status = ?, lastError = ?, updatedAt = ? WHERE id = ?';
+    // IS and not =: null is a verdict about a server that held no credential, and NULL never equals NULL.
+    if (judgedOn !== undefined) { sql += ' AND credential IS ?'; params.push(judgedOn); }
+    return this.db.prepare(sql).run(...params).changes > 0;
   },
 
   async touchMcpServerOk(this: HasDb, id: string): Promise<void> {
@@ -248,12 +255,22 @@ export const mcpServerMethods = {
     `).run(serverId, ownerGhii, credential, expiresAt, now, now);
   },
 
+  async updateMcpUserCredential(
+    this: HasDb, serverId: string, ownerGhii: string, credential: string, expiresAt: string | null, renewalOf: string,
+  ): Promise<boolean> {
+    return this.db.prepare(`
+      UPDATE mcp_user_credentials SET credential = ?, expiresAt = ?, status = 'active', lastError = NULL, updatedAt = ?
+      WHERE serverId = ? AND ownerGhii = ? AND credential = ?
+    `).run(credential, expiresAt, new Date().toISOString(), serverId, ownerGhii, renewalOf).changes > 0;
+  },
+
   async setMcpUserCredentialStatus(
-    this: HasDb, serverId: string, ownerGhii: string, status: 'active' | 'needs_reauth', error?: string | null,
-  ): Promise<void> {
-    this.db.prepare(
-      'UPDATE mcp_user_credentials SET status = ?, lastError = ?, updatedAt = ? WHERE serverId = ? AND ownerGhii = ?',
-    ).run(status, error ?? null, new Date().toISOString(), serverId, ownerGhii);
+    this: HasDb, serverId: string, ownerGhii: string, status: 'active' | 'needs_reauth', error?: string | null, judgedOn?: string,
+  ): Promise<boolean> {
+    const params: unknown[] = [status, error ?? null, new Date().toISOString(), serverId, ownerGhii];
+    let sql = 'UPDATE mcp_user_credentials SET status = ?, lastError = ?, updatedAt = ? WHERE serverId = ? AND ownerGhii = ?';
+    if (judgedOn !== undefined) { sql += ' AND credential = ?'; params.push(judgedOn); }
+    return this.db.prepare(sql).run(...params).changes > 0;
   },
 
   async claimMcpUserRefresh(

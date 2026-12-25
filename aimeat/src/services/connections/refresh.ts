@@ -26,6 +26,8 @@
  * @structure ensureFreshCredential · revocationOf · sendRevocation · revokeConnection
  * @usage import { ensureFreshCredential } from './refresh.js';
  * @version-history
+ *   2026-12-25 — The wait for another caller's renewal is services/renewal-wait.ts, shared with the MCP
+ *     servers; it is as long as before (security review portion 58).
  *   2026-12-25 — revocationOf and sendRevocation are parts of their own, for the removal of a whole principal
  *     (end-at-provider.ts; security review, decisions of portions 53 and 54).
  *   v1.3.0 — 2026-12-25 — Security review portion 54: the operator's switch is asked here; a renewal
@@ -47,6 +49,7 @@ import type { OutboundProvider } from './providers.js';
 import { mintSession } from './attach.js';
 import { renewInstagram } from './social-finish.js';
 import type { ConnectContext } from './oauth.js';
+import { renewedElsewhere } from '../renewal-wait.js';
 import { markNeedsReauth, announceConnectionChange } from './live.js';
 import { forgetRemovedDelegations } from './delegation-binding.js';
 import { PROVIDER_ANSWER_MAX_BYTES } from './publish-answers.js';
@@ -58,10 +61,6 @@ const REFRESH_SKEW_MS = 5 * 60 * 1000;
 
 /** A claim older than this is treated as abandoned — a crash mid-refresh must not wedge a connection. */
 const CLAIM_STALE_MS = 60 * 1000;
-
-/** How long a loser of the claim waits for the winner before giving up. */
-const WAIT_TOTAL_MS = 15 * 1000;
-const WAIT_STEP_MS = 250;
 
 export type FreshResult =
   | { ok: true; credential: ConnectionCredential; connection: ConnectionRecord }
@@ -75,8 +74,6 @@ function needsRefresh(c: ConnectionRecord, providers: OutboundProvider[]): boole
   const skew = findProvider(providers, c.provider)?.refreshSkewMs ?? REFRESH_SKEW_MS;
   return new Date(c.expiresAt).getTime() - Date.now() < skew;
 }
-
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 const UNREADABLE: FreshResult = { ok: false, code: 'UNREADABLE', reason: 'stored credential cannot be read; reconnect this account' };
 
@@ -145,20 +142,19 @@ export async function ensureFreshCredential(
   if (!won) {
     // Someone else is refreshing. Wait for their result instead of racing them into the failure
     // this whole mechanism exists to prevent.
-    for (let waited = 0; waited < WAIT_TOTAL_MS; waited += WAIT_STEP_MS) {
-      await sleep(WAIT_STEP_MS);
-      const latest = await ctx.storage.getConnection(conn.id);
+    const { id } = conn;
+    const seen = await renewedElsewhere(async (): Promise<FreshResult | undefined> => {
+      const latest = await ctx.storage.getConnection(id);
       if (!latest) return { ok: false, code: 'NOT_FOUND', reason: 'no such connection' };
       if (latest.status === 'needs_reauth') {
         return { ok: false, code: 'NEEDS_REAUTH', reason: latest.lastError ?? 'this account needs to be reconnected' };
       }
-      if (!needsRefresh(latest, ctx.providers)) {
-        const credential = openCredential(latest.credential, ctx.key);
-        if (!credential) return { ok: false, code: 'UNREADABLE', reason: 'stored credential cannot be read' };
-        return { ok: true, credential, connection: latest };
-      }
-    }
-    return { ok: false, code: 'REFRESH_BUSY', reason: 'another refresh is still running; try again' };
+      if (needsRefresh(latest, ctx.providers)) return undefined;
+      const credential = openCredential(latest.credential, ctx.key);
+      if (!credential) return { ok: false, code: 'UNREADABLE', reason: 'stored credential cannot be read' };
+      return { ok: true, credential, connection: latest };
+    });
+    return seen ?? { ok: false, code: 'REFRESH_BUSY', reason: 'another refresh is still running; try again' };
   }
 
   try {

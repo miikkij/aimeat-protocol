@@ -13,6 +13,9 @@
  * @structure mcpServerMethods — attach · read · patch · credential · tool cache · refresh claim
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-25 — updateMcpUserCredential, and `renewalOf` / `judgedOn` on the credential and
+ *     status writers: a renewal or a verdict lands only on the credential it is about (security review
+ *     portion 58, F-84ce316380).
  *   v1.2.0 — 2026-11-02 — A person's own sign-in on a shared server ("McpUserCredential",
  *     migrations/0123_mcp_user_credentials.sql); deleting a server deletes its personal sign-ins.
  *   v1.1.0 — 2026-11-01 — updateMcpServerCredential writes the auth mode when given.
@@ -183,22 +186,27 @@ export const mcpServerMethods = {
   },
 
   async updateMcpServerCredential(
-    this: HasDb, id: string, credential: string | null, expiresAt: string | null, auth?: McpAuthMode,
-  ): Promise<void> {
+    this: HasDb, id: string, credential: string | null, expiresAt: string | null, auth?: McpAuthMode, renewalOf?: string,
+  ): Promise<boolean> {
     // status back to active and lastError cleared: a token exchange that worked is exactly the
     // evidence that whatever was wrong no longer is.
-    await this.db.updateTable('McpServer').set({
+    let q = this.db.updateTable('McpServer').set({
       credential, expiresAt, ...(auth ? { auth } : {}), status: 'active', lastError: null,
       updatedAt: new Date().toISOString(),
-    }).where('id', '=', id).execute();
+    }).where('id', '=', id);
+    if (renewalOf !== undefined) q = q.where('credential', '=', renewalOf);
+    return ((await q.executeTakeFirst()).numUpdatedRows ?? 0n) > 0n;
   },
 
   async setMcpServerStatus(
-    this: HasDb, id: string, status: McpServerStatus, error?: string | null,
-  ): Promise<void> {
-    await this.db.updateTable('McpServer')
+    this: HasDb, id: string, status: McpServerStatus, error?: string | null, judgedOn?: string | null,
+  ): Promise<boolean> {
+    let q = this.db.updateTable('McpServer')
       .set({ status, lastError: error ?? null, updatedAt: new Date().toISOString() })
-      .where('id', '=', id).execute();
+      .where('id', '=', id);
+    // null is a verdict about a server that held no credential, and NULL never equals NULL.
+    if (judgedOn !== undefined) q = q.where('credential', 'is not distinct from', judgedOn);
+    return ((await q.executeTakeFirst()).numUpdatedRows ?? 0n) > 0n;
   },
 
   async touchMcpServerOk(this: HasDb, id: string): Promise<void> {
@@ -285,12 +293,24 @@ export const mcpServerMethods = {
     })).execute();
   },
 
+  async updateMcpUserCredential(
+    this: HasDb, serverId: string, ownerGhii: string, credential: string, expiresAt: string | null, renewalOf: string,
+  ): Promise<boolean> {
+    const r = await this.db.updateTable('McpUserCredential')
+      .set({ credential, expiresAt, status: 'active', lastError: null, updatedAt: new Date().toISOString() })
+      .where('serverId', '=', serverId).where('ownerGhii', '=', ownerGhii).where('credential', '=', renewalOf)
+      .executeTakeFirst();
+    return (r.numUpdatedRows ?? 0n) > 0n;
+  },
+
   async setMcpUserCredentialStatus(
-    this: HasDb, serverId: string, ownerGhii: string, status: 'active' | 'needs_reauth', error?: string | null,
-  ): Promise<void> {
-    await this.db.updateTable('McpUserCredential')
+    this: HasDb, serverId: string, ownerGhii: string, status: 'active' | 'needs_reauth', error?: string | null, judgedOn?: string,
+  ): Promise<boolean> {
+    let q = this.db.updateTable('McpUserCredential')
       .set({ status, lastError: error ?? null, updatedAt: new Date().toISOString() })
-      .where('serverId', '=', serverId).where('ownerGhii', '=', ownerGhii).execute();
+      .where('serverId', '=', serverId).where('ownerGhii', '=', ownerGhii);
+    if (judgedOn !== undefined) q = q.where('credential', '=', judgedOn);
+    return ((await q.executeTakeFirst()).numUpdatedRows ?? 0n) > 0n;
   },
 
   async claimMcpUserRefresh(

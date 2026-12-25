@@ -17,6 +17,7 @@
  * @structure runDisputeTimeoutJob
  * @usage await runDisputeTimeoutJob(config, storage);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The entry that a timed-out dispute waits runs again after a lost deadlock (security review portion 58).
  *   v1.0.0 — 2026-12-23 — Moved from core-jobs.ts; the one log writer, the active disputes read in pages, the other server
  *     and the provider told of the escalation, and the unfinished refunds between two servers (security
  *     review portion 43, F-5901e6d4f1, F-fe2caf649e).
@@ -74,7 +75,7 @@ async function tellTimeoutWaits(config: AimeatConfig, storage: Storage, disputeI
     if ((await storage.getDisputeAuditLog(disputeId, { events: ['timeout_waiting_operator'], withoutData: true })).length) return false;
     await appendAuditEntry(storage, disputeId, 'timeout_waiting_operator', 'system', { reason: w.reason, amount });
     return true;
-  });
+  }, { againOnDeadlock: true });
   if (!first) return;
   logger.warn(`Dispute ${disputeId} timed out and waits for an operator ruling: ${w.reason}`, { amount });
   await tellOperators({ storage, config }, disputeId, {

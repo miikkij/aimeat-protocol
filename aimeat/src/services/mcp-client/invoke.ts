@@ -19,6 +19,10 @@
  * @structure RemoteCallResult · callRemoteTool · listRemoteTools · toolCacheHash
  * @usage const r = await callRemoteTool({ storage, config, server, tool, args, caller, scopes });
  * @version-history
+ *   2026-12-25 — A 401, or a credential that does not open, marks only the credential the call spent, so
+ *     a late answer about an old sign-in no longer marks the new one. A person who signed out while the
+ *     renewal ran is answered as not signed in, and a server detached meanwhile is SERVER_DISABLED
+ *     (security review portion 58, F-84ce316380, F-c8ad450975).
  *   2026-12-16 — A call's usage row names its server's id (meta.serverId), which a grant's call cap counts
  *     by (security review portion 21, coherence C3).
  *   2026-12-16 — A tool call the far side answers with a JSON-RPC error, or that times out, is that call's
@@ -264,6 +268,12 @@ export function toolCacheHash(tools: RemoteToolSnapshot[]): string {
 }
 
 /**
+ * What a call authenticates with, and the ciphertext it was opened from (null when none is stored).
+ * The ciphertext is what a verdict of the far side is about: parkAndDescribe marks only that one.
+ */
+interface ResolvedCredential { credential: McpServerCredential | null; sealed: string | null }
+
+/**
  * Open the stored credential, or say why not.
  *
  * `auth: 'none'` legitimately has no credential and is not a failure. Everything else that cannot
@@ -274,9 +284,9 @@ async function resolveCredential(
   storage: Storage, config: AimeatConfig, server: McpServerRecord,
   /** The person the call is for. Read only on a server that takes personal sign-ins. */
   ownerGhii?: string,
-): Promise<{ credential: McpServerCredential | null } | { refusal: RemoteCallResult }> {
+): Promise<ResolvedCredential | { refusal: RemoteCallResult }> {
   if (takesPersonalSignIn(server)) return resolvePersonalCredential(storage, config, server, ownerGhii);
-  if (server.auth === 'none' || !server.credential) return { credential: null };
+  if (server.auth === 'none' || !server.credential) return { credential: null, sealed: server.credential ?? null };
 
   // Renew BEFORE the call rather than after a 401. A token that dies mid-flight costs a failed
   // call and a parked server, and the owner is told to reconnect something that only needed a
@@ -293,9 +303,19 @@ async function resolveCredential(
       },
     };
   }
+  // Detached while the renewal waited for the far side: no row is left to call on.
+  if (fresh === 'removed') {
+    return {
+      refusal: {
+        ok: false,
+        code: 'SERVER_DISABLED',
+        message: `"${server.slug}" was detached while this call was starting, so nothing was sent to it.`,
+      },
+    };
+  }
   if (fresh === null) {
     await storage.setMcpServerStatus(
-      server.id, 'needs_reauth', 'The stored credential could not be opened.',
+      server.id, 'needs_reauth', 'The stored credential could not be opened.', server.credential,
     );
     return {
       refusal: {
@@ -306,7 +326,7 @@ async function resolveCredential(
     };
   }
   const row = fresh;
-  if (!row.credential) return { credential: null };
+  if (!row.credential) return { credential: null, sealed: null };
 
   const opened = openMcpCredential(row.credential, config);
   if (opened === 'no-key') {
@@ -321,7 +341,7 @@ async function resolveCredential(
   }
   if (opened === null) {
     await storage.setMcpServerStatus(
-      server.id, 'needs_reauth', 'The stored credential could not be opened.',
+      server.id, 'needs_reauth', 'The stored credential could not be opened.', row.credential,
     );
     return {
       refusal: {
@@ -331,7 +351,7 @@ async function resolveCredential(
       },
     };
   }
-  return { credential: opened };
+  return { credential: opened, sealed: row.credential };
 }
 
 /**
@@ -343,7 +363,7 @@ async function resolveCredential(
  */
 async function resolvePersonalCredential(
   storage: Storage, config: AimeatConfig, server: McpServerRecord, ownerGhii: string | undefined,
-): Promise<{ credential: McpServerCredential | null } | { refusal: RemoteCallResult }> {
+): Promise<ResolvedCredential | { refusal: RemoteCallResult }> {
   const signIn = (why: string): { refusal: RemoteCallResult } => ({
     refusal: {
       ok: false,
@@ -353,12 +373,16 @@ async function resolvePersonalCredential(
     },
   });
   const row = ownerGhii ? await storage.getMcpUserCredential(server.id, ownerGhii) : undefined;
-  if (!ownerGhii || !row) return signIn(`Everyone signs in to "${server.slug}" with their own account, and you have not yet.`);
+  const notSignedIn = `Everyone signs in to "${server.slug}" with their own account, and you have not yet.`;
+  if (!ownerGhii || !row) return signIn(notSignedIn);
   if (row.status === 'needs_reauth') return signIn('Your sign-in no longer works.');
 
   const fresh = await refreshPersonalMcpOAuth(storage, config, server, row);
   if (fresh === 'renewal-failed') return signIn('Your sign-in could not be renewed.');
-  const opened = fresh ? openMcpCredential(fresh.credential, config) : null;
+  // They signed out while the renewal waited: the answer of a person who is not signed in.
+  if (fresh === 'removed') return signIn(notSignedIn);
+  const sealed = fresh ? fresh.credential : row.credential;
+  const opened = fresh ? openMcpCredential(sealed, config) : null;
   if (opened === 'no-key') {
     return {
       refusal: {
@@ -370,10 +394,10 @@ async function resolvePersonalCredential(
     };
   }
   if (!opened) {
-    await storage.setMcpUserCredentialStatus(server.id, ownerGhii, 'needs_reauth', 'The stored credential could not be opened.');
+    await storage.setMcpUserCredentialStatus(server.id, ownerGhii, 'needs_reauth', 'The stored credential could not be opened.', sealed);
     return signIn('Your stored sign-in cannot be read any more.');
   }
-  return { credential: opened };
+  return { credential: opened, sealed };
 }
 
 /**
@@ -446,7 +470,7 @@ export async function listRemoteTools(
       return refuseToolList(storage, server, `"${server.slug}" answered its tool list with more than `
         + `${MCP_RESPONSE_MAX_BYTES / 1024 / 1024} MB at once, which is more than this node reads of one answer, so nothing was stored.`);
     }
-    return { ok: false, ...(await parkAndDescribe(storage, server, err, person)) };
+    return { ok: false, ...(await parkAndDescribe(storage, server, err, resolved.sealed, person)) };
   }
 }
 
@@ -509,6 +533,8 @@ function isResponseTooLarge(err: unknown): boolean {
  */
 async function parkAndDescribe(
   storage: Storage, server: McpServerRecord, err: unknown,
+  /** The ciphertext the call authenticated with (ResolvedCredential.sealed); a 401 marks that one. */
+  spent: string | null,
   /** The person whose own sign-in the call spent, on a server that takes personal sign-ins. */
   person?: string,
   /** True for one tools/call (callRemoteTool); false for a tool listing, which is about the server. */
@@ -562,17 +588,30 @@ async function parkAndDescribe(
   }
   if (isUnauthorized(err) && person && takesPersonalSignIn(server)) {
     // One person's account at the far side refused: their sign-in is parked, and the server, which
-    // everybody else still reaches with their own, stays as it is.
-    await storage.setMcpUserCredentialStatus(server.id, person, 'needs_reauth', told);
+    // everybody else still reaches with their own, stays as it is. Only the sign-in this call spent:
+    // one stored while the call was under way was never refused.
+    const marked = await storage.setMcpUserCredentialStatus(server.id, person, 'needs_reauth', told, spent ?? undefined);
     await mcpClientPool.invalidate(server.id, person);
+    if (!marked && await storage.getMcpUserCredential(server.id, person)) {
+      return {
+        code: 'SIGN_IN_REQUIRED',
+        message: `"${server.slug}" did not accept the sign-in this call used, and you have signed in again since. Try the call again.`,
+      };
+    }
     return {
       code: 'SIGN_IN_REQUIRED',
       message: `"${server.slug}" did not accept your sign-in. Sign in again: aimeat_mcp_authorize with server "${server.slug}".`,
     };
   }
   if (isUnauthorized(err)) {
-    await storage.setMcpServerStatus(server.id, 'needs_reauth', told);
+    const marked = await storage.setMcpServerStatus(server.id, 'needs_reauth', told, spent);
     await mcpClientPool.invalidate(server.id);
+    if (!marked && await storage.getMcpServer(server.id)) {
+      return {
+        code: 'UPSTREAM_UNAUTHORIZED',
+        message: `"${server.slug}" did not accept the key this call used, and it has been connected again since. Try the call again.`,
+      };
+    }
     return {
       code: 'UPSTREAM_UNAUTHORIZED',
       // Two different sentences, because they are two different fixes: a server with no credential
@@ -768,7 +807,7 @@ export async function callRemoteTool(input: RemoteCallInput): Promise<RemoteCall
       isError,
     };
   } catch (err) {
-    const described = await parkAndDescribe(storage, server, err, personal ? ownerGhii : undefined, true);
+    const described = await parkAndDescribe(storage, server, err, resolved.sealed, personal ? ownerGhii : undefined, true);
     record('error', described.code);
     return { ok: false, ...described };
   }

@@ -25,11 +25,14 @@
  *   - setMcpServerToolCache — the cached tool list plus its hash
  *   - claimMcpRefresh / releaseMcpRefresh — the single-flight pair
  *   - deleteMcpServer / deleteMcpServersByOwner
- *   - get/list/put/setStatus/claim/release/delete McpUserCredential — a person's own sign-in on a
- *     shared server
+ *   - get/list/put/update/setStatus/claim/release/delete McpUserCredential — a person's own sign-in on
+ *     a shared server
  * @usage
  *   import type { McpServerRepository } from './repositories/mcp-server.repository.js';
  * @version-history
+ *   v1.3.0 — 2026-12-25 — A renewal names the credential it renews (updateMcpUserCredential, `renewalOf`)
+ *     and a verdict the one it is about (`judgedOn`), so neither lands on a removed or a newer sign-in
+ *     (security review portion 58, F-84ce316380, F-c8ad450975).
  *   v1.2.0 — 2026-11-02 — A person's own sign-in on a shared server (McpUserCredential), and
  *     deleteMcpServer removes those sign-ins with the server.
  *   v1.1.0 — 2026-11-01 — updateMcpServerCredential takes the auth mode, so a sign-in hangs an OAuth
@@ -91,13 +94,22 @@ export interface McpServerRepository {
    * Clears `lastError` and sets status back to `active`, because a token exchange that worked is
    * exactly the evidence that whatever was wrong no longer is. `auth`, when given, is written with
    * it: a row attached to sign in afterwards holds the mode the credential now belongs to.
+   *
+   * `renewalOf` is the ciphertext a renewal read before it asked the far side, as on
+   * updateConnectionCredential. With it the write applies only while that is still the stored
+   * credential, because somebody may sign in again, or detach the server, while the renewal waits.
+   * Answers false when it did not apply.
    */
   updateMcpServerCredential(
-    id: string, credential: string | null, expiresAt: string | null, auth?: McpAuthMode,
-  ): Promise<void>;
+    id: string, credential: string | null, expiresAt: string | null, auth?: McpAuthMode, renewalOf?: string,
+  ): Promise<boolean>;
 
-  /** Move to `needs_reauth`, `unreachable` or `disabled`, with a reason the owner can act on. */
-  setMcpServerStatus(id: string, status: McpServerStatus, error?: string | null): Promise<void>;
+  /**
+   * Move to `needs_reauth`, `unreachable` or `disabled`, with a reason the owner can act on.
+   * `judgedOn` is the ciphertext the verdict is about, null for a server that held none: with it the
+   * status changes only while that is still what the row holds. Answers false when it did not apply.
+   */
+  setMcpServerStatus(id: string, status: McpServerStatus, error?: string | null, judgedOn?: string | null): Promise<boolean>;
 
   /** Record that a call through this server just worked. Clears `lastError`. */
   touchMcpServerOk(id: string): Promise<void>;
@@ -147,17 +159,27 @@ export interface McpServerRepository {
   listMcpUserCredentials(ownerGhii: string): Promise<McpUserCredentialRecord[]>;
 
   /**
-   * Store a person's credential after a sign-in or a renewal. Takes ciphertext. Inserts or replaces,
-   * and sets status back to `active` with no error, for the reason updateMcpServerCredential does.
+   * Store a person's credential after a sign-in. Takes ciphertext. Inserts or replaces, and sets
+   * status back to `active` with no error, for the reason updateMcpServerCredential does. A renewal
+   * goes through updateMcpUserCredential: inserting here would undo a sign-out made while it waited.
    */
   putMcpUserCredential(
     serverId: string, ownerGhii: string, credential: string, expiresAt: string | null,
   ): Promise<void>;
 
-  /** Park one person's sign-in (`needs_reauth`) with a reason they can act on. */
+  /**
+   * Store what a renewal of `renewalOf` minted, `renewalOf` being the ciphertext the renewal read.
+   * It never makes a row, and it applies only while that is still the stored credential: the person
+   * may sign out or sign in again while the renewal waits. Answers false when it did not apply.
+   */
+  updateMcpUserCredential(
+    serverId: string, ownerGhii: string, credential: string, expiresAt: string | null, renewalOf: string,
+  ): Promise<boolean>;
+
+  /** Park one person's sign-in (`needs_reauth`) with a reason they can act on. `judgedOn` as on setMcpServerStatus. */
   setMcpUserCredentialStatus(
-    serverId: string, ownerGhii: string, status: 'active' | 'needs_reauth', error?: string | null,
-  ): Promise<void>;
+    serverId: string, ownerGhii: string, status: 'active' | 'needs_reauth', error?: string | null, judgedOn?: string,
+  ): Promise<boolean>;
 
   claimMcpUserRefresh(serverId: string, ownerGhii: string, staleAfterMs: number): Promise<boolean>;
   releaseMcpUserRefresh(serverId: string, ownerGhii: string): Promise<void>;

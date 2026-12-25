@@ -30,10 +30,25 @@
  *   THE CLIENT REGISTRATION IS SEALED WITH THE TOKENS, not stored beside them. A refresh needs the
  *   same client that minted the token, and putting it in the credential means one sealed document
  *   holds everything the renewal needs instead of two rows that can disagree.
+ *
+ *   A RENEWAL WRITES ONLY OVER WHAT IT READ, as an outside connection's does
+ *   (services/connections/refresh.ts). A person may sign out, sign in again or detach the server while
+ *   a renewal waits for the far side: what they did stands, and the renewal's result is dropped.
  * @structure startMcpOAuth · finishMcpOAuth · refreshMcpOAuth · refreshPersonalMcpOAuth · renewOnce ·
  *   McpOAuthProvider
  * @usage const r = await startMcpOAuth({ storage, config, server, ownerGhii });
  * @version-history
+ *   2026-12-25 — A person's own sign-in on a shared server is stored only while the account that started
+ *     it stands (accountsNow), so a sign-in finished beside an account erasure leaves no token for the
+ *     next holder of the name (security review portion 58, C1).
+ *   2026-12-25 — The caller that waits for another caller's renewal waits as long as an outside connection
+ *     does (services/renewal-wait.ts), and goes on when it has ended. It waited 2 seconds and then used
+ *     the old token (security review portion 58).
+ *   2026-12-25 — A renewal reads the credential again under its claim, so a refresh token that another
+ *     renewal has used is not sent once more (security review portion 58).
+ *   2026-12-25 — A renewal's result, and its refusal, apply only to the credential it renewed: it stored
+ *     its token with the write a sign-in uses, so it undid a sign-out, a detach and a newer sign-in
+ *     (security review portion 58, F-84ce316380, F-c8ad450975).
  *   2026-12-05 — With mcp.remote_registry_only on, startMcpOAuth answers REGISTRY_ONLY for a server
  *     an account or a group attached, and finishMcpOAuth does not exchange a code for one
  *     (registry-only.ts).
@@ -80,6 +95,8 @@ import { logger } from '../../utils/logger.js';
 import { roundBindingHeld, roundApprovalUrl, sealRoundSecret, openRoundSecret, type RoundBindCookie } from '../oauth/round-secrets.js';
 import { describeUpstreamError } from './upstream-error.js';
 import { registryOnlyCallRefusal } from './registry-only.js';
+import { accountsNow, AccountGoneError, type AccountsNow } from '../account/late-write.js';
+import { renewedElsewhere } from '../renewal-wait.js';
 import { LOCALES } from '../../i18n.js';
 
 /** How long a person has to finish the round in their browser before the state is dead. */
@@ -276,13 +293,15 @@ export async function startMcpOAuth(input: {
 
   const state = b64url(randomBytes(24));
   const provider = new McpOAuthProvider(config, { state });
+  // Before the far side is asked: a personal sign-in that comes back at once is stored for this account.
+  const account = input.personal ? await accountsNow(storage, ownerGhii) : undefined;
 
   try {
     const result = await auth(provider, { serverUrl: endpoint, fetchFn: guardedFetch });
     if (result === 'AUTHORIZED') {
       // The far side needed nothing from a person — a pre-registered client with a grant already in
       // place. Seal what came back and say the round is done.
-      await sealAndStore(storage, config, server, provider, input.personal ? ownerGhii : undefined);
+      await sealAndStore(storage, config, server, provider, input.personal ? ownerGhii : undefined, undefined, account);
       return { ok: true, authorizeUrl: '', approvalUrl: '', state };
     }
     if (!provider.captured.authorizationUrl) {
@@ -303,6 +322,7 @@ export async function startMcpOAuth(input: {
       provider.captured.authorizationUrl = withLocale.toString();
     }
   } catch (err) {
+    if (err instanceof AccountGoneError) throw err;
     // The reason is logged rather than returned: a discovery error can carry the endpoint, and the
     // endpoint is the one thing this design keeps away from callers.
     logger.warn('mcp-client: the OAuth round could not be started', {
@@ -423,6 +443,9 @@ export async function finishMcpOAuth(input: {
 
   const server = await storage.getMcpServer(payload.serverId);
   const personal = payload.personal === true;
+  // The account the round was started for, read before the exchange: one erased during the round, or made
+  // again under the same name since, gets no token.
+  const account = personal ? await accountsNow(storage, round.owner, [], { startedAt: round.createdAt }) : undefined;
   // A round started for one account cannot land on another's server even if the server row moved.
   // A personal round lands only on a server that takes personal sign-ins, for a person it admits.
   const admitted = !!server && (personal
@@ -465,7 +488,7 @@ export async function finishMcpOAuth(input: {
     };
   }
 
-  const stored = await sealAndStore(storage, config, server, provider, personal ? round.owner : undefined);
+  const stored = await sealAndStore(storage, config, server, provider, personal ? round.owner : undefined, undefined, account);
   if (!stored) {
     return {
       ok: false,
@@ -487,6 +510,14 @@ async function sealAndStore(
   storage: Storage, config: AimeatConfig, server: McpServerRecord, provider: McpOAuthProvider,
   /** Set for a person's own sign-in on a shared server: the credential lands on them, not the row. */
   personalOwner?: string,
+  /**
+   * Set for a renewal: the ciphertext it renews. The new token is stored only over that one, so a
+   * sign-out, a new sign-in or a detach made while the far side was answering stands, and the new
+   * token is dropped. A sign-in leaves it out and stores what it got.
+   */
+  renewalOf?: string,
+  /** The person's account, read when the sign-in started. Used for a person's own sign-in only. */
+  account?: AccountsNow,
 ): Promise<McpServerRecord | null> {
   const tokens = provider.captured.tokens;
   const key = requireEncryptionKey(config);
@@ -515,21 +546,63 @@ async function sealAndStore(
     ? new Date(Date.now() + tokens.expires_in * 1000).toISOString()
     : null;
 
+  const sealed = sealMcpCredential(credential, key);
+  let stored = true;
   if (personalOwner) {
     // The server row is shared and keeps no credential in this mode. Only this person's pooled
     // client goes: everybody else's session still holds a token that works.
-    await storage.putMcpUserCredential(server.id, personalOwner, sealMcpCredential(credential, key), expiresAt);
-    await mcpClientPool.invalidate(server.id, personalOwner);
-    return (await storage.getMcpServer(server.id)) ?? server;
+    if (renewalOf === undefined) {
+      const holder = account ?? await accountsNow(storage, personalOwner);
+      await holder.write(() => storage.putMcpUserCredential(server.id, personalOwner, sealed, expiresAt));
+    } else stored = await storage.updateMcpUserCredential(server.id, personalOwner, sealed, expiresAt, renewalOf);
+  } else {
+    // 'oauth' with it: a row attached to sign in afterwards, or one stored before 2026-11-01 as
+    // `none`, would otherwise hold the token and never send it (invoke.ts resolveCredential).
+    stored = await storage.updateMcpServerCredential(server.id, sealed, expiresAt, 'oauth', renewalOf);
   }
-
-  // 'oauth' with it: a row attached to sign in afterwards, or one stored before 2026-11-01 as
-  // `none`, would otherwise hold the token and never send it (invoke.ts resolveCredential).
-  await storage.updateMcpServerCredential(server.id, sealMcpCredential(credential, key), expiresAt, 'oauth');
+  if (!stored && renewalOf !== undefined) {
+    logger.info('mcp-client: a renewed token was dropped, its sign-in was removed or replaced meanwhile', { server: server.slug });
+  }
   // The pooled client is holding the OLD credential in its headers. Without this the next call
   // still presents the token the far side just replaced.
-  await mcpClientPool.invalidate(server.id);
+  await mcpClientPool.invalidate(server.id, personalOwner);
   return (await storage.getMcpServer(server.id)) ?? server;
+}
+
+/**
+ * The server as it stands after a renewal, whose result may not have applied: it was signed in to
+ * again (the running call uses that sign-in), or detached, while the far side was answering.
+ */
+async function serverAsItStands(storage: Storage, id: string): Promise<McpServerRecord | 'removed' | 'renewal-failed'> {
+  const now = await storage.getMcpServer(id);
+  if (!now) return 'removed';
+  return now.status === 'needs_reauth' ? 'renewal-failed' : now;
+}
+
+/** The same for a person's own sign-in: 'removed' when they signed out, or the server or the account went. */
+async function personalAsItStands(
+  storage: Storage, row: McpUserCredentialRecord,
+): Promise<McpUserCredentialRecord | 'removed' | 'renewal-failed'> {
+  const now = await storage.getMcpUserCredential(row.serverId, row.ownerGhii);
+  if (!now) return 'removed';
+  return now.status === 'needs_reauth' ? 'renewal-failed' : now;
+}
+
+/**
+ * Does a token with this expiry need a renewal before it is used? No expiry is a token that does not
+ * run out. The five minutes keep a call from starting with a token that runs out on the way.
+ */
+const runsOut = (expiresAt: string | null | undefined): boolean =>
+  !!expiresAt && new Date(expiresAt).getTime() - Date.now() <= 5 * 60_000;
+
+/**
+ * What another caller's renewal of `before` left, or undefined while it runs. A credential that is not
+ * the one of `before` is its result, also when the new token lasts less than the five minutes above.
+ */
+function endedElsewhere<R extends McpServerRecord | McpUserCredentialRecord>(now: R | undefined, before: R): R | 'removed' | 'renewal-failed' | undefined {
+  if (!now) return 'removed';
+  if (now.status === 'needs_reauth' && before.status !== 'needs_reauth') return 'renewal-failed';
+  return now.credential !== before.credential || !runsOut(now.expiresAt) ? now : undefined;
 }
 
 /** What the server row says when a renewal did not produce a new token. */
@@ -547,29 +620,35 @@ export const RENEWAL_FAILED_REASON = 'The sign-in could not be renewed. Sign in 
  * already in needs_reauth: the caller refuses the call rather than sending a token that is about to
  * expire, because a call that succeeded on it would set the row back to active and hide the failure
  * until the far side answered 401 (feature-list audit #9).
+ *
+ * A renewal writes only over the credential it read. When another sign-in was stored meanwhile, the
+ * row with that one is the answer; 'removed' when the server was detached meanwhile.
  */
 export async function refreshMcpOAuth(
   storage: Storage, config: AimeatConfig, server: McpServerRecord,
-): Promise<McpServerRecord | null | 'renewal-failed'> {
-  if (server.auth !== 'oauth' || !server.credential) return server;
-  // Not expired, or no expiry at all: nothing to do. The skew is what keeps a call from setting off
-  // with a token that dies in flight.
-  const SKEW_MS = 5 * 60_000;
-  if (!server.expiresAt || new Date(server.expiresAt).getTime() - Date.now() > SKEW_MS) return server;
+): Promise<McpServerRecord | null | 'renewal-failed' | 'removed'> {
+  if (server.auth !== 'oauth' || !server.credential || !runsOut(server.expiresAt)) return server;
 
   const won = await storage.claimMcpRefresh(server.id, 60_000);
   if (!won) {
-    // Somebody else is refreshing. Wait briefly and take whatever they wrote, rather than racing.
-    await new Promise((r) => setTimeout(r, 2_000));
-    return (await storage.getMcpServer(server.id)) ?? server;
+    // Somebody else is refreshing. Wait and take whatever they wrote, rather than racing.
+    const read = () => storage.getMcpServer(server.id);
+    return await renewedElsewhere(async () => endedElsewhere(await read(), server)) ?? await read() ?? 'removed';
   }
 
   try {
-    const renewed = await renewOnce(config, server, server.credential);
+    // Read again under the claim, as an outside connection is: `server` may have been read before a
+    // renewal that has ended since, and its refresh token is then used already.
+    const now = await storage.getMcpServer(server.id);
+    if (!now) return 'removed';
+    if (now.status === 'needs_reauth' && server.status !== 'needs_reauth') return 'renewal-failed';
+    if (now.auth !== 'oauth' || !now.credential || !runsOut(now.expiresAt)) return now;
+    const renewed = await renewOnce(config, now, now.credential);
     if (renewed === 'unreadable') return null;
-    if (renewed === 'no-endpoint') return server;
-    if ('failed' in renewed) return await markRenewalFailed(storage, server, renewed.failed);
-    return await sealAndStore(storage, config, server, renewed.provider);
+    if (renewed === 'no-endpoint') return now;
+    if ('failed' in renewed) await markRenewalFailed(storage, now, renewed.failed);
+    else if (!await sealAndStore(storage, config, now, renewed.provider, undefined, now.credential)) return null;
+    return await serverAsItStands(storage, server.id);
   } finally {
     await storage.releaseMcpRefresh(server.id);
   }
@@ -624,47 +703,50 @@ async function renewOnce(
  *
  * The same contract as refreshMcpOAuth, on mcp_user_credentials: the renewed credential, null when
  * it cannot be opened, or 'renewal-failed' with that person's row (and only theirs) in needs_reauth.
+ * The person's newer sign-in when they signed in again meanwhile, and 'removed' when they signed out.
  */
 export async function refreshPersonalMcpOAuth(
-  storage: Storage, config: AimeatConfig, server: McpServerRecord, row: McpUserCredentialRecord,
-): Promise<McpUserCredentialRecord | null | 'renewal-failed'> {
-  const SKEW_MS = 5 * 60_000;
-  if (!row.expiresAt || new Date(row.expiresAt).getTime() - Date.now() > SKEW_MS) return row;
+  storage: Storage, config: AimeatConfig, server: McpServerRecord, read: McpUserCredentialRecord,
+): Promise<McpUserCredentialRecord | null | 'renewal-failed' | 'removed'> {
+  if (!runsOut(read.expiresAt)) return read;
 
-  const won = await storage.claimMcpUserRefresh(server.id, row.ownerGhii, 60_000);
+  const won = await storage.claimMcpUserRefresh(server.id, read.ownerGhii, 60_000);
   if (!won) {
-    await new Promise((r) => setTimeout(r, 2_000));
-    return (await storage.getMcpUserCredential(server.id, row.ownerGhii)) ?? row;
+    const now = () => storage.getMcpUserCredential(server.id, read.ownerGhii);
+    return await renewedElsewhere(async () => endedElsewhere(await now(), read)) ?? await now() ?? 'removed';
   }
   try {
+    // Read again under the claim, for the reason refreshMcpOAuth gives.
+    const row = await storage.getMcpUserCredential(server.id, read.ownerGhii);
+    if (!row) return 'removed';
+    if (row.status === 'needs_reauth' && read.status !== 'needs_reauth') return 'renewal-failed';
+    if (!runsOut(row.expiresAt)) return row;
     const renewed = await renewOnce(config, server, row.credential);
     if (renewed === 'unreadable') return null;
     if (renewed === 'no-endpoint') return row;
     if ('failed' in renewed) {
       logger.warn('mcp-client: a personal sign-in could not be renewed', { server: server.slug, error: renewed.failed });
-      await storage.setMcpUserCredentialStatus(server.id, row.ownerGhii, 'needs_reauth', RENEWAL_FAILED_REASON);
+      await storage.setMcpUserCredentialStatus(server.id, row.ownerGhii, 'needs_reauth', RENEWAL_FAILED_REASON, row.credential);
       await mcpClientPool.invalidate(server.id, row.ownerGhii);
-      return 'renewal-failed';
-    }
-    await sealAndStore(storage, config, server, renewed.provider, row.ownerGhii);
-    return (await storage.getMcpUserCredential(server.id, row.ownerGhii)) ?? null;
+    } else await sealAndStore(storage, config, server, renewed.provider, row.ownerGhii, row.credential);
+    return await personalAsItStands(storage, row);
   } finally {
-    await storage.releaseMcpUserRefresh(server.id, row.ownerGhii);
+    await storage.releaseMcpUserRefresh(server.id, read.ownerGhii);
   }
 }
 
 /**
  * Park the row in needs_reauth after a failed renewal and drop the pooled client, which still holds
  * the old token in its headers. The detail is logged without an endpoint or an upstream body
- * (describeUpstreamError); the row carries the sentence the owner acts on.
+ * (describeUpstreamError); the row carries the sentence the owner acts on. The verdict is about the
+ * credential in `server`: one that was stored meanwhile is not marked.
  */
 async function markRenewalFailed(
   storage: Storage, server: McpServerRecord, detail: string,
-): Promise<'renewal-failed'> {
+): Promise<void> {
   logger.warn('mcp-client: a token could not be renewed; the server needs a new sign-in', {
     server: server.slug, error: detail,
   });
-  await storage.setMcpServerStatus(server.id, 'needs_reauth', RENEWAL_FAILED_REASON);
+  await storage.setMcpServerStatus(server.id, 'needs_reauth', RENEWAL_FAILED_REASON, server.credential);
   await mcpClientPool.invalidate(server.id);
-  return 'renewal-failed';
 }
