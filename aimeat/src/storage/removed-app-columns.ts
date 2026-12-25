@@ -13,9 +13,11 @@
  *   beside it (erased-account-records.ts). A table added to a cascade is added here;
  *   test/unit/removed-app-columns.test.ts reads both cascades and says which one is missing.
  *
- * @structure IdentityColumn · CASCADE_IDENTITY_COLUMNS · REMOVED_APP_COLUMNS
+ * @structure IdentityColumn · CASCADE_IDENTITY_COLUMNS · REMOVED_APP_COLUMNS · isAppIdentityOf(id, owner, nodeId)
  * @usage for (const c of REMOVED_APP_COLUMNS) select(c.pg, c.column);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — isAppIdentityOf, for the clean-up of accounts erased earlier (security review,
+ *     decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-25 — Initial. The lookups read five tables, and what a removed app wrote on a board
  *     stayed (security review portion 54, change-prover).
  */
@@ -81,6 +83,12 @@ export const CASCADE_IDENTITY_COLUMNS: readonly IdentityColumn[] = [
   { pg: 'Connection', sqlite: 'connections', column: 'principal' },
   { pg: 'ProviderClient', sqlite: 'provider_clients', column: 'principal' },
 ];
+
+/** Is `id` the identity `eco:<app>#<owner>@<nodeId>` of an app of exactly this account? */
+export function isAppIdentityOf(id: string, owner: string, nodeId: string): boolean {
+  const end = `#${owner}@${nodeId}`;
+  return id.startsWith('eco:') && id.endsWith(end) && id.length > 4 + end.length && !id.slice(4, -end.length).includes('#');
+}
 
 /** Every column an account deletion looks for a removed app in. */
 export const REMOVED_APP_COLUMNS: readonly IdentityColumn[] = [

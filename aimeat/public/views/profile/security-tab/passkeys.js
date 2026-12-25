@@ -19,6 +19,7 @@
  * @structure PasskeysSection({ showToast, inRow })
  * @usage html`<${PasskeysSection} showToast=${showToast} inRow />`
  * @version-history
+ *   v1.13.0 -- 2026-12-25 -- After a removal the section offers to sign out everywhere (sign-out-offer.js): the removal signs nobody out (security review, decisions of portions 53 and 54).
  *   v1.12.0 -- 2026-11-01 -- On a node the store sold, the note under "add this device" names the sign-in link, not a password (stillHavePasswordPlace; Jouni's review of the Access page).
  *   v1.11.1 -- 2026-09-28 -- No escHtml() on text preact renders: preact escapes text and attributes
  *     itself, so a passkey name with a quote or an ampersand showed as &quot; / &amp;.
@@ -65,6 +66,7 @@ import { TextField } from '/components/TextField.js';
 import { SubHeading } from '/components/SubHeading.js';
 import { Space } from '/components/Layout.js';
 import { List, Row, Name, Doors } from '/components/List.js';
+import { SignOutOffer } from './sign-out-offer.js';
 
 /** What the device is, in the person's words rather than the protocol's. */
 function whereItLives(p) {
@@ -79,6 +81,8 @@ export function PasskeysSection({ showToast, inRow }) {
   const [busy, setBusy] = useState(false);
   const [renaming, setRenaming] = useState(null);
   const [renameValue, setRenameValue] = useState('');
+  // A device was removed here: the offer to sign out everywhere stands until it is taken or put away.
+  const [offerSignOut, setOfferSignOut] = useState(false);
 
   const load = useCallback(async () => {
     try { setState(await securityService.listPasskeys()); }
@@ -130,6 +134,7 @@ export function PasskeysSection({ showToast, inRow }) {
       try {
         await securityService.deletePasskey(p.id);
         showToast(t('profile.security.passkeys.removed'));
+        setOfferSignOut(true);
         await load();
       } catch (e) { showToast(e.message || t('profile.error'), true); }
     }, { danger: true });
@@ -165,6 +170,7 @@ export function PasskeysSection({ showToast, inRow }) {
       <${Space} above="section"><${SubHeading} level=${3}>${t('profile.security.passkeys.title')}<//><//>
       <${Space} below="large"><${Note}>${t('profile.security.passkeys.desc')}<//><//>`}
     <${Card} tone="section" inRow=${inRow}>
+      ${offerSignOut && html`<${SignOutOffer} showToast=${showToast} onDismiss=${() => setOfferSignOut(false)} />`}
       ${state.count === 0
         ? html`<${Space} below="small"><${Note} kind="quiet">${t('profile.security.passkeys.none')}<//><//>`
         : html`<${Space} below="large"><${List} cols="name-doors">${state.passkeys.map(device)}<//><//>`}

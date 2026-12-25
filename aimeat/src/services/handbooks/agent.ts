@@ -7,6 +7,7 @@
  *   and the other surface handbooks so they never get tangled). Tool list mirrors
  *   src/tool-catalog/surfaces.ts → MCP_SURFACES.agent.
  * @version-history
+ *   2026-12-25 — Connected accounts: aimeat_connection_waiting (security review, decisions of portions 53 and 54).
  *   2026-12-24 — Deleting the account: aimeat_account_delete tells what would happen and gives the page.
  *   2026-12-24 — The classification paragraph moved unchanged to agent-classification.ts (the 800-line limit).
  *   2026-12-24 — An agent that holds the permission decides itself: starting agents after a stop, another
@@ -867,7 +868,10 @@ your owner set one.
 what you published through your own connected accounts, newest first, with where each item was published and
 its latest numbers, and \`aimeat_connection_replies { attempt_id }\` reads what people answered to one of
 them from the provider now (nothing is stored, and on X every read costs money), so call it only when
-someone asks and tell them what matters rather than pasting every reply.
+someone asks and tell them what matters rather than pasting every reply. \`aimeat_connection_waiting\`
+lists the posts that apps and agents made for your owner's accounts and that wait for an answer, and
+sends or refuses one (it needs \`connections:write\`). Tell your owner what the post says and where it
+goes before you approve it. You cannot answer a post you made yourself.
 
 **SharePoint and OneDrive — the company's documents.** A connection to \`microsoft-files\` reads and one
 to \`microsoft-files-write\` writes (\`aimeat_connection_start\` gives the sign-in address for the

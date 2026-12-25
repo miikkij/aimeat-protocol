@@ -21,6 +21,9 @@
  *   log line; runScreenshotCapturePass() one batch scan; captureAppScreenshot() one app, with its
  *   own per-owner throttle; renderAndStore() the shared render both paths use.
  * @version-history
+ *   v1.12.0 — 2026-12-25 — A browser that starts only without its sandbox is used as before, and the
+ *     operator gets one incident about it (headless/sandbox-notice.ts). withHeadlessContext takes the
+ *     storage for that (security review, decisions of portions 53 and 54).
  *   v1.11.0 — 2026-11-28 — withHeadlessContext hands its callback the one context again: the app
  *     playtest, the only caller of the second one, is gone (Jouni, 2026-11-28, after secaudit2026nov26).
  *   v1.10.0 — 2026-11-27 — withHeadlessContext hands its callback a second argument that makes one
@@ -85,6 +88,7 @@ import {
 import {
   isBrowserBuildMissing, installPinnedBrowser, browserInstallHint, reportBrowserFault, clearBrowserFault, type InstallResult,
 } from './headless/browser-install.js';
+import { noteBrowserSandbox, type BrowserSandbox } from './headless/sandbox-notice.js';
 import { takeHeadlessSlot, HEADLESS_BUSY_MESSAGE } from './headless/slots.js';
 
 const VIEWPORT = { width: 1200, height: 750 };
@@ -136,8 +140,11 @@ export interface HeadlessBrowser { close(): Promise<void>; newContext(o: unknown
 /** One more context of a lent browser (withHeadlessContext's second argument): its pages, and its close. */
 export interface HeadlessContext { newPage(): Promise<unknown>; close(): Promise<void> }
 
-/** What one pass over the launch ladder gave: a browser, or the last error. No error and no browser: no playwright-core. */
-export interface LaunchOutcome { browser: HeadlessBrowser | null; error?: unknown }
+/**
+ * What one pass over the launch ladder gave: a browser, or the last error. No error and no browser: no
+ * playwright-core. `sandbox`: whether the browser has its own sandbox, and the error when it does not.
+ */
+export interface LaunchOutcome { browser: HeadlessBrowser | null; error?: unknown; sandbox?: BrowserSandbox }
 
 /**
  * Launch a headless browser: prefer the machine's installed Edge/Chrome via `channel`, then a
@@ -180,7 +187,7 @@ async function launchLadder(): Promise<LaunchOutcome> {
       await page.close();
       await probe.close();
       logger.info(`Screenshot auto-capture: using ${a.label}.`);
-      return { browser };
+      return { browser, sandbox: a.args === RELAXED ? { on: false, error: errorText(lastErr) } : { on: true } };
     } catch (e) {
       lastErr = e;
       // eslint-disable-next-line aimeat/no-silent-catch -- a browser that failed its probe may also fail to close; the attempt loop moves on either way
@@ -190,11 +197,16 @@ async function launchLadder(): Promise<LaunchOutcome> {
   return { browser: null, error: lastErr };
 }
 
-const launchErrorText = (out: LaunchOutcome): string => (out.error as Error | undefined)?.message ?? 'unknown';
+const errorText = (err: unknown): string => (err as Error | undefined)?.message ?? 'unknown';
+const launchErrorText = (out: LaunchOutcome): string => errorText(out.error);
 
-/** The ladder, with the log line when nothing started. Returns null (and the caller switches capture off) if none is usable. */
-async function launchBrowser(): Promise<HeadlessBrowser | null> {
+/**
+ * The ladder, with the log line when nothing started, and with the operator's notice about the sandbox when
+ * a `storage` is given. Returns null (and the caller switches capture off) if none is usable.
+ */
+async function launchBrowser(config: AimeatConfig, storage?: Storage): Promise<HeadlessBrowser | null> {
   const out = await launchLadder();
+  if (out.sandbox && storage) await noteBrowserSandbox(storage, config, out.sandbox);
   // Surface the real launch failure — a downloaded browser that can't start (missing Linux libs)
   // looks identical to "not installed" otherwise.
   if (!out.browser && out.error !== undefined) {
@@ -238,6 +250,7 @@ export async function ensureHeadlessBrowser(
       await out.browser.close();
       offUntil = 0;
       await clearBrowserFault(storage, config);
+      if (out.sandbox) await noteBrowserSandbox(storage, config, out.sandbox);
       return true;
     }
     if (out.error === undefined) return false; // no playwright-core: launchLadder said so
@@ -314,13 +327,14 @@ export const NO_HEADLESS_BROWSER =
 /**
  * The same headless browser, lent out: launch, hand over a context, always close, and answer null
  * when no browser exists on this machine (the caller words its own "unavailable"). Exported for
- * the Design Book's guarantee bench — one renderer on the node, not two.
+ * the Design Book's guarantee bench — one renderer on the node, not two. `opts.storage` lets the operator
+ * be told when the browser runs without its sandbox (headless/sandbox-notice.ts), so every caller gives it.
  */
 export async function withHeadlessContext<T>(
   config: AimeatConfig,
   viewport: { width: number; height: number },
   fn: (ctx: { newPage(): Promise<unknown> }) => Promise<T>,
-  opts: { deadlineMs?: number; launch?: () => Promise<HeadlessBrowser | null> } = {},
+  opts: { deadlineMs?: number; launch?: () => Promise<HeadlessBrowser | null>; storage?: Storage } = {},
 ): Promise<T | null> {
   // The deadline starts before the launch: a launch or its page probe can stall under machine load,
   // and the caller's wait is the whole of it. The browser is closed by the deadline whatever the
@@ -335,7 +349,7 @@ export async function withHeadlessContext<T>(
   });
   // The races below read the deadline's rejection; this keeps one nobody races any more from being unhandled.
   deadline.catch((err: unknown) => { logger.debug('headless: deadline passed', { error: String(err) }); });
-  const launching = (opts.launch ?? launchBrowser)();
+  const launching = opts.launch ? opts.launch() : launchBrowser(config, opts.storage);
   let browser: HeadlessBrowser | null;
   try {
     browser = await Promise.race([launching, deadline]);
@@ -401,8 +415,8 @@ async function guardedContext<C>(
 }
 
 /** Launch, hand over a context, and always close. */
-async function withBrowser<T>(config: AimeatConfig, fn: (ctx: RenderCtx) => Promise<T>): Promise<T | null> {
-  const browser = await launchBrowser();
+async function withBrowser<T>(config: AimeatConfig, storage: Storage, fn: (ctx: RenderCtx) => Promise<T>): Promise<T | null> {
+  const browser = await launchBrowser(config, storage);
   if (!browser) {
     offUntil = Date.now() + RETRY_AFTER_MS;
     return null;
@@ -431,7 +445,7 @@ export async function runScreenshotCapturePass(config: AimeatConfig, storage: St
     }
     if (missing.length === 0) return 0;
 
-    await withBrowser(config, async (ctx) => {
+    await withBrowser(config, storage, async (ctx) => {
       for (const app of missing) {
         try {
           await renderAndStore(ctx, config, storage, app);
@@ -511,7 +525,7 @@ export async function captureAppScreenshot(
   // deadline when the render does not finish. A launch that finds no browser switches capture off
   // for an hour, as withBrowser does.
   const launch = opts.launch ?? (async () => {
-    const b = await launchBrowser();
+    const b = await launchBrowser(config, storage);
     if (!b) offUntil = Date.now() + RETRY_AFTER_MS;
     return b;
   });

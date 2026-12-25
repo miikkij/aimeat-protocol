@@ -23,6 +23,8 @@
  * @structure AccessTab() — state + handlers → renderPage(ctx)
  * @usage registered in profile.js TABS as id 'access'
  * @version-history
+ *   v3.3.0 — 2026-12-25 — An address that names a section (`&section=ac-accounts`) opens it and scrolls to
+ *     it, as on the Data Wallet page (security review, decisions of portions 53 and 54).
  *   v3.2.1 — 2026-12-14 — Taking a right away from an app says it stops at once when the node answers
  *     applies_within_seconds 0; it read 0 as missing and said "within N minutes".
  *   v3.2.0 — 2026-12-14 — `home` (access/home.js useHome): the person's home, identifier, move key and
@@ -72,6 +74,7 @@ import { apiGet, apiPost, apiPut, apiDelete, apiPatch } from '/js/api.js';
 import { getNodeUrl, passkeySupported, addPasskey } from '/js/services/auth.js';
 import { renderPage } from './access/page.js';
 import { x, keyRows, filterRows, dateWord, levelOf } from './access/frame.js';
+import { scrollToSection } from '/components/Rail.js';
 import { refusalMessage } from '/js/refusal-words.js';
 import { useHome } from './access/home.js';
 
@@ -134,6 +137,16 @@ export default function AccessTab({ session, showToast }) {
   // The closed rows of the page (every section but how you sign in), by section id; closed by default.
   const [folds, setFolds] = useState({});
   const openFold = (id) => setFolds((f) => ({ ...f, [id]: true }));
+  // An address that names a section (a notification's link: ?tab=access&section=ac-accounts) opens it
+  // once, when the page has drawn, as the Data Wallet does.
+  const drawn = !!ov;
+  useEffect(() => {
+    const id = drawn ? new URLSearchParams(window.location.search).get('section') : null;
+    if (!id) return;
+    openFold(id);
+    if (id !== 'ac-signin') setMoreOpen(true);
+    setTimeout(() => scrollToSection(id), 30);
+  }, [drawn]);
   const [secretForm, setSecretFormState] = useState(EMPTY_SECRET);
   const [secretMsg, setSecretMsg] = useState(null);
   const [replaceName, setReplaceName] = useState(null);

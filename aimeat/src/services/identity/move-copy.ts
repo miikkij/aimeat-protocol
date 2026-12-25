@@ -19,6 +19,8 @@
  * @structure agentsMovedHere(log, ghii) · startCopy(deps, move, pairs) · resumeCopies(deps)
  * @usage void startCopy(deps, move, agentsMovedHere(log, move.ghii));
  * @version-history
+ *   2026-12-25 — A file held here already is named as such, and the record says what the old home keeps
+ *     (security review, decisions of portions 53 and 54).
  *   2026-12-25 — The person's membership map is merged by node: a node that sent its list during the copy
  *     kept the whole map of the old home out.
  *   2026-12-25 — The copy stops when the account here was erased, and takes back what it wrote after that
@@ -44,6 +46,7 @@ import { sendMove } from './move-wire.js';
 import { pageBudget, pullFiles, staysOf } from './move-files.js';
 import { movedRecordFields, movedRecordRefusal } from './moved-record.js';
 import { isMadeByPerson, takeMade, type MadeThing } from './moved-made.js';
+import { leftFrom } from './move-left.js';
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
@@ -155,7 +158,7 @@ async function pullAll(deps: MoveDeps, move: MoveIn, pairs: AgentMove[]): Promis
     cursor = (page.data.next as { source: number; after: string | null } | null) ?? null;
   }
   const files = await pullFiles(deps, peer, move, ownerOf, running);
-  notMoved.push(...files.keptBack.map(k => ({ ...k, why: 'refused' as const })));
+  notMoved.push(...files.keptBack);
   // After the records and the files, which a definition names.
   await assertMoving(deps.storage, move);
   const defs = await takeMade(deps, move.ghii, made, takeBack => assertMoving(deps.storage, move, takeBack));
@@ -214,9 +217,10 @@ async function takeRecord(deps: MoveDeps, move: MoveIn, owner: string, r: Record
 async function tellArrived(deps: MoveDeps, move: MoveIn): Promise<void> {
   const done = await sendMove(deps, peerOf(deps, move), 'move-done', { request_id: move.request_id, person_id: move.person_id, counts: move.counts ?? null, kept_back: move.kept_back ?? [] });
   if (!done.ok) throw new Error(done.message);
+  const left = leftFrom(done.data.left, move.from.node_id);
   await putMoveIn(deps.storage, move.person_id, cur => {
     if (!cur || cur.request_id !== move.request_id) return UNCHANGED;
-    const next: MoveIn = { ...cur, state: 'done', done_at: new Date().toISOString(), ...(Array.isArray(done.data.peers) ? { peers: done.data.peers as PeerTold[] } : {}) };
+    const next: MoveIn = { ...cur, state: 'done', done_at: new Date().toISOString(), ...(Array.isArray(done.data.peers) ? { peers: done.data.peers as PeerTold[] } : {}), ...(left ? { left } : {}) };
     for (const k of ['error', 'copy_at', 'copied', 'kept_back'] as const) delete next[k];
     return next;
   });

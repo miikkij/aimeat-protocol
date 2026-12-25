@@ -34,6 +34,8 @@
  *   takesReceiverKey · verbOfMethod · parseReceiver
  * @usage const ref = receiverPrincipalOf('alice', 'ruuvi', config.nodeId);   // receiver:alice/ruuvi@node
  * @version-history
+ *   2026-12-25 — ReceiverRecord.pendingChange and changeDecision: settings that wait for the operator
+ *     (security review, decisions of portions 53 and 54).
  *   v1.3.0 — 2026-12-12 — Target kind `records`: a record space, where each message becomes a published
  *     record that wakes an agent watching the space (decision-verkkokoukku-her-tt-agentin-ja-agentti-voi-ostaa-ilman-aimea).
  *   v1.2.1 — 2026-11-08 — The validation messages say incoming webhook where they said receiver
@@ -193,6 +195,22 @@ export interface ReceiverRecord {
     stoppedFrom?: ReceiverState | null;
     /** The operator's decision when the node asks one (receivers.mode = operator). */
     operatorDecision?: { decision: 'approve' | 'refuse'; at: string; by: string; reason?: string } | null;
+    /** Settings that give it more than the operator approved, waiting for the operator (./pending-change.ts). */
+    pendingChange?: ReceiverPendingChange | null;
+    /** The operator's newest decision on such a change. A refused one leaves the receiver as it was. */
+    changeDecision?: { decision: 'approve' | 'refuse'; at: string; by: string; reason?: string } | null;
+}
+
+/** The settings of a waiting change; each is present only when it waits. `id` names the change as it was read. */
+export interface ReceiverPendingChange {
+    id: string;
+    askedAt: string;
+    askedBy: string;
+    verbs?: ReceiverVerb[];
+    limits?: Partial<ReceiverRecord['limits']>;
+    visibility?: ReceiverWriteVisibility;
+    maxKeys?: number;
+    schema?: ReceiverSchema | null;
 }
 
 /** `receiver:<owner>/<name>@<node>`, the principal a receiver writes as. */

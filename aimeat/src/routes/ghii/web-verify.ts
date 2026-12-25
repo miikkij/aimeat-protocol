@@ -6,6 +6,8 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — The app agent's new key ends the sign-ins of the program that held the old one, through the
+ *     shared cut (Jouni, 2026-12-25; security review, decisions of portions 53 and 54).
  *   2026-12-25 — The app agent's new key clears the old key's ML-DSA-65 pin, and its permissions are
  *     written over the stored list only (security review portion 53, C3). The emailed code is spent after
  *     the last refusal, in one conditional write (coherence remark 1).
@@ -144,7 +146,7 @@ import { usageLimitOptions } from '../../config/usage-limits.js';
 import { registrationRefusal, createAccountRows, createdAccountIsOperator, ownerRegistrationRefusal, announceOwnerRegistered, SetupCodeRefusedError } from '../../services/owner/provisioning.js';
 import { agentListingTags } from '../../services/content-defaults.js';
 import { newAgentClearance } from '../../services/agent/clearance.js';
-import { newAgentKey } from '../../services/agent/credential-cut.js';
+import { endAgentCredentials } from '../../services/agent/credential-cut.js';
 import { changeScopeList } from '../../services/scope/list-swap.js';
 import { checkSecondFactor } from '../../services/password-check.js';
 import { recoveryAddressIs, EMAIL_CHANGED_MESSAGE } from '../../services/recovery-address.js';
@@ -228,8 +230,13 @@ async function appAgentWithFreshKey(
             const missing = added.filter(w => !held.includes(w));
             return missing.length ? [...held, ...missing] : null;
         });
-        // The new key clears the ML-DSA-65 pin of the old one (services/agent/credential-cut.ts newAgentKey).
-        const stored = await storage.updateAgent(existing.gaii, { ...newAgentKey(keys.publicKey), ...(listed ? {} : { defaultScopes: given }) });
+        // The shared cut of a key change (services/agent/credential-cut.ts), as POST /v1/agents/:gaii/rekey
+        // makes it: the program that held the old key loses its sign-ins, and the agent, its permissions,
+        // its data and the owner's own delivery targets stay (Jouni, 2026-12-25). Before the token below is made.
+        await endAgentCredentials(storage, existing.gaii, {
+            key: keys.publicKey, fields: listed ? {} : { defaultScopes: given }, holderChanged: false, endTargetsItRegistered: true, tunnel: 'rekeyed',
+        });
+        const stored = await storage.getAgent(existing.gaii);
         return { agent: stored ?? { ...existing, defaultScopes: given }, privateKey: keys.privateKey, publicKey: keys.publicKey };
     }
     const gaii = buildGAII('app', ownerName, config.nodeId);

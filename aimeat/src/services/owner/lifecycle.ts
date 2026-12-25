@@ -35,11 +35,14 @@
  * @structure
  *   - OwnerLifecycleResult: what was ended, so the caller can claim it truthfully
  *   - deactivateOwner(storage, name, by): flag + revoke everything, one transaction
- *   - revokeOwnerCredentials(storage, name, config): every credential, approved backup computer and tunnel, no flag (a home move)
+ *   - revokeOwnerCredentials(storage, name, config): every credential, approved backup computer, home computer's
+ *     permission and tunnel, no flag (a home move)
  *   - reactivateOwner(storage, name, { onlyClosedBy }): clear the flag (only a closing that party made)
  *   - resolveOperatorAgentName / OPERATOR_AGENT_REFUSAL: re-exported from operator-principal.ts
  * @usage const result = await deactivateOwner(storage, 'alice', 'operator-bob');
  * @version-history
+ *   2026-12-25 — revokeOwnerCredentials also ends each home computer's permission to act in the account, and
+ *     answers which (security review, decisions of portions 53 and 54).
  *   2026-12-24 — revokeOwnerCredentials also ends the computers approved to back the account up: a home move left
  *     them, and such a computer still downloaded an export of the account (security review portion 53, C1).
  *   2026-12-24 — A deactivation closes the connections of the account's home computers.
@@ -96,6 +99,7 @@ import { inSavepoint } from '../tolerant-step.js';
 import { keepAccountNotices } from '../federation/member-account/notice.js';
 import { emitAccountSessionsClose } from '../event-bus.js';
 import { forgetAllComputers } from '../backup-computers/ops.js';
+import { endEveryHomeAccount } from '../home-link/account-access.js';
 
 // The operator tools import the question from here; its one home is operator-principal.ts.
 export { resolveOperatorAgentName, OPERATOR_AGENT_REFUSAL } from '../operator/principal.js';
@@ -180,12 +184,15 @@ async function revokeCredentialSteps(
  * (services/identity/move-home.ts). MCP OAuth access tokens carry no session row: they end through
  * each agent's credentialsValidAfter, and their refresh tokens are deleted. The open MCP sessions close.
  * With `config`, which both moves pass, the computers approved to back the account up end too, with the
- * export they ask for. That is not in revokeCredentialSteps: a closed account keeps the approval, which
- * is refused while it is closed and works again after (services/backup-computers/standing.ts).
+ * export they ask for, and so does the permission of each home computer to act in the account
+ * (services/home-link/account-access.ts; `homeComputersEnded` names those computers). Neither is in
+ * revokeCredentialSteps: a closed account keeps both, refused while it is closed, and they work again
+ * after (services/backup-computers/standing.ts).
  */
-export async function revokeOwnerCredentials(storage: Storage, name: string, config?: AimeatConfig): Promise<OwnerLifecycleResult> {
+export async function revokeOwnerCredentials(storage: Storage, name: string, config?: AimeatConfig): Promise<OwnerLifecycleResult & { homeComputersEnded: string[] }> {
   const incomplete: string[] = [];
   let counts = { sessionsRevoked: 0, patsRevoked: 0, grantsRevoked: 0 };
+  let homeComputersEnded: string[] = [];
   await storage.transaction(async () => { counts = await revokeCredentialSteps(storage, name, incomplete); });
   if (config) {
     try {
@@ -195,6 +202,13 @@ export async function revokeOwnerCredentials(storage: Storage, name: string, con
       incomplete.push('backup_computers');
       logger.warn('revokeOwnerCredentials: the approved backup computers were not all removed', { owner: name, error: String(err) });
     }
+    try {
+      const ghii = (await storage.getGHIIByOwner(name))?.ghii;
+      if (ghii) homeComputersEnded = await endEveryHomeAccount({ storage }, ghii);
+    } catch (err) {
+      incomplete.push('home_computers');
+      logger.warn('revokeOwnerCredentials: not every home computer lost its permission in the account', { owner: name, error: String(err) });
+    }
   }
   try {
     nodeContext().tunnel?.closeForOwner(name);
@@ -203,7 +217,7 @@ export async function revokeOwnerCredentials(storage: Storage, name: string, con
     logger.warn('revokeOwnerCredentials: tunnel close failed', { owner: name, error: String(err) });
   }
   await closeOpenMcpSessions(storage, name, incomplete);
-  return { ...counts, incomplete };
+  return { ...counts, incomplete, homeComputersEnded };
 }
 
 /**

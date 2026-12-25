@@ -28,6 +28,9 @@
  *   const pw = await checkPassword(storage, config, ghiiRecord, password);
  *   if (!pw.ok) { res.status(pw.status).json(error(config.nodeId, pw.code, pw.message)); return; }
  * @version-history
+ *   2026-12-25 — Wrong second-factor codes count with the lockout off too, on a count of their own: every
+ *     route asks for a code after the password or another first factor, so only its holder can reach the
+ *     count, and it slows guesses of the code (Jouni, 2026-12-25; security review, decisions of portions 53 and 54).
  *   2026-12-24 — A refusal by the account's lock carries `lockedUntil`, for a Retry-After header.
  *   2026-12-25 — A TOTP code and a backup code are each spent in one conditional write (spendTotpCode,
  *     spendTotpBackupCode): both were compared with the record the request read at its start, so one code
@@ -77,10 +80,10 @@ type TotpCheckConfig = Pick<AimeatConfig, 'totpIssuer' | 'totpPeriod' | 'totpWin
   | 'totpSecretEncryptionKey' | 'encryptionKey' | 'totpMaxFailedAttempts' | 'totpLockoutSeconds' | 'signInLockout'>;
 
 /**
- * Whether wrong attempts count and lock (auth.sign_in_lockout). Off, the default, nothing is counted and
- * no lock is read, one left from when it was on included, so nobody is kept out of an account by what
- * was typed at its name (Jouni, 2026-11-02 08.02). Asked here, so every route that takes a password or
- * a code follows it.
+ * Whether wrong attempts lock the account (auth.sign_in_lockout). Off, the default, no password is
+ * counted and no lock is read, one left from when it was on included, so nobody is kept out of an
+ * account by what was typed at its name (Jouni, 2026-11-02 08.02). Asked here, so every route that takes
+ * a password or a code follows it. Wrong codes have a wait of their own then: CODES_BEFORE_WAIT.
  */
 const lockoutOn = (config: Pick<AimeatConfig, 'signInLockout'>): boolean => config.signInLockout === 'on';
 
@@ -103,6 +106,18 @@ const parseCount = (v: unknown): number | null => {
 const TOTP_ATTEMPTS_NS = 'totp-attempts';
 
 /**
+ * With the lockout off, how many wrong codes in a row make the next one wait totpLockoutSeconds. After
+ * the wait, totpMaxFailedAttempts more make it wait again; a right code clears the count. A person who
+ * mistypes a few times never meets it, and no other way to sign in reads it. A code is asked for only
+ * after the password or another first factor, so guessing at a username reaches nothing here
+ * (Jouni, 2026-12-25).
+ */
+const CODES_BEFORE_WAIT = 20;
+
+/** The record of that count: a key of its own, so switching the lockout on or off never reads the other's count or lock. */
+const pacedKey = (ghii: string): string => `${ghii}#paced`;
+
+/**
  * The attempts record: the count, and since 2026-10-31 the lock it set (`lockedUntil`, ISO). A
  * record written before then has no lock; its lock is the account record's, read by the caller.
  */
@@ -123,10 +138,11 @@ type Reservation = { reserved: number; lockedUntil: string | null } | { locked: 
  * record's version, so the limit bounds the attempts that are compared, not only the ones counted
  * afterwards (secaudit2026oct31w2, W2-10). The attempt that reaches the limit writes the lock and is
  * still compared, as the last allowed guess always was. A count that could not be written after
- * every retry is answered as locked: an attempt that was not counted is not compared.
+ * every retry is answered as locked: an attempt that was not counted is not compared. `restartAt` is
+ * the count a lock that has run out leaves behind.
  */
 async function reserveAttempt(
-  storage: Storage, ns: string, ghii: string, seed: number | undefined, max: number, lockMs: number,
+  storage: Storage, ns: string, ghii: string, seed: number | undefined, max: number, lockMs: number, restartAt = 0,
 ): Promise<Reservation> {
   let outcome: Reservation = { locked: '' };
   try {
@@ -134,7 +150,7 @@ async function reserveAttempt(
       const now = Date.now();
       if (cur.lockedUntil && lockHolds(cur.lockedUntil, now)) { outcome = { locked: cur.lockedUntil }; return UNCHANGED; }
       // A lock of this record that has run out starts the count again.
-      const base = cur.lockedUntil ? 0 : (cur.count ?? seed ?? 0);
+      const base = cur.lockedUntil ? restartAt : (cur.count ?? seed ?? 0);
       const lockedUntil = new Date(now + lockMs).toISOString();
       if (base >= max) { outcome = { locked: lockedUntil }; return { count: base, lockedUntil }; }
       const lock = base + 1 >= max ? lockedUntil : null;
@@ -169,7 +185,9 @@ async function clearExpiredAttempts(storage: Storage, ns: string, ghii: string):
  * the next holder of the name starts with none counted (services/owner/erasure.ts). Answers how many.
  */
 export function forgetSignInAttempts(storage: Storage, ghii: string): Promise<number> {
-  return storage.bulkDeleteMemory([ATTEMPTS_NS, TOTP_ATTEMPTS_NS].map(ns => ({ ownerGaii: ns, key: ghii })));
+  return storage.bulkDeleteMemory([
+    { ownerGaii: ATTEMPTS_NS, key: ghii }, { ownerGaii: TOTP_ATTEMPTS_NS, key: ghii }, { ownerGaii: TOTP_ATTEMPTS_NS, key: pacedKey(ghii) },
+  ]);
 }
 
 async function resetAttempts(storage: Storage, ghii: string): Promise<void> {
@@ -272,7 +290,7 @@ export async function checkSecondFactor(
   if (totp_code && rec.totpLastUsedCode === totp_code) return REPLAYED;
 
   const slot = await reserveTotpAttempt(storage, config, rec);
-  if ('locked' in slot) return totpLocked(slot.locked);
+  if ('locked' in slot) return codeWaits(config, slot.locked);
 
   let verified = false;
 
@@ -286,7 +304,7 @@ export async function checkSecondFactor(
         totpFailedAttempts: 0,
         totpLockedUntil: null,
       });
-      await clearAttempts(storage, TOTP_ATTEMPTS_NS, rec.ghii);
+      await clearTotpAttempts(storage, rec.ghii);
     }
   }
 
@@ -297,17 +315,21 @@ export async function checkSecondFactor(
     if (backupResult.valid && await storage.spendTotpBackupCode(rec.ghii, rec.totpBackupCodes[backupResult.index])) {
       verified = true;
       await storage.updateGHII(rec.ghii, { totpFailedAttempts: 0, totpLockedUntil: null });
-      await clearAttempts(storage, TOTP_ATTEMPTS_NS, rec.ghii);
+      await clearTotpAttempts(storage, rec.ghii);
     }
   }
 
   if (verified) return { ok: true };
 
-  return totpWrongCode(storage, rec, slot, 'Invalid TOTP code or backup code.');
+  return totpWrongCode(storage, config, rec, slot, 'Invalid TOTP code or backup code.');
 }
 
 const totpLocked = (until: string): CheckRefusal => ({ ok: false, status: 429, code: 'TOTP_LOCKED', lockedUntil: until,
   message: `Account temporarily locked due to too many failed TOTP attempts. Try again after ${until}` });
+
+/** The refusal of a code that may not be compared yet: the account's lock, or with the lockout off the wait of CODES_BEFORE_WAIT. */
+const codeWaits = (config: TotpCheckConfig, until: string): CheckRefusal => (lockoutOn(config) ? totpLocked(until) : {
+  ...totpLocked(until), message: `Too many wrong codes in a row. The next code is accepted after ${until}. If you have a passkey, you can sign in with it now.` });
 
 /** The refusal while the account's TOTP lock holds, or null; a lock that has run out is cleared. */
 async function totpLockRefusal(storage: Storage, config: TotpCheckConfig, rec: GHIIRecord): Promise<CheckRefusal | null> {
@@ -327,12 +349,15 @@ async function totpLockRefusal(storage: Storage, config: TotpCheckConfig, rec: G
  */
 export async function clearTotpAttempts(storage: Storage, ghii: string): Promise<void> {
   await clearAttempts(storage, TOTP_ATTEMPTS_NS, ghii);
+  await clearAttempts(storage, TOTP_ATTEMPTS_NS, pacedKey(ghii));
 }
 
-/** Count one code before it is compared (reserveAttempt), with the TOTP limit and lock length. */
+/** Count one code before it is compared (reserveAttempt), with the TOTP limit and lock length, or CODES_BEFORE_WAIT with the lockout off. */
 function reserveTotpAttempt(storage: Storage, config: TotpCheckConfig, rec: GHIIRecord): Promise<Reservation> {
-  // With the lockout off nothing is counted: reserved 0 is the slot totpWrongCode writes nothing for.
-  if (!lockoutOn(config)) return Promise.resolve({ reserved: 0, lockedUntil: null });
+  if (!lockoutOn(config)) {
+    return reserveAttempt(storage, TOTP_ATTEMPTS_NS, pacedKey(rec.ghii), undefined, CODES_BEFORE_WAIT,
+      config.totpLockoutSeconds * 1000, Math.max(0, CODES_BEFORE_WAIT - config.totpMaxFailedAttempts));
+  }
   return reserveAttempt(storage, TOTP_ATTEMPTS_NS, rec.ghii, rec.totpFailedAttempts,
     config.totpMaxFailedAttempts, config.totpLockoutSeconds * 1000);
 }
@@ -340,12 +365,13 @@ function reserveTotpAttempt(storage: Storage, config: TotpCheckConfig, rec: GHII
 /**
  * Answer a wrong code that was counted before the compare: TOTP_LOCKED when it reached the limit,
  * else INVALID_TOTP with `message`. The account record's fields are written from the count, for
- * every reader of the account.
+ * every reader of the account. With the lockout off they are not: the account is not locked, only its
+ * next code waits.
  */
 async function totpWrongCode(
-  storage: Storage, rec: GHIIRecord, slot: { reserved: number; lockedUntil: string | null }, message: string,
+  storage: Storage, config: TotpCheckConfig, rec: GHIIRecord, slot: { reserved: number; lockedUntil: string | null }, message: string,
 ): Promise<CheckRefusal> {
-  if (slot.reserved === 0) return { ok: false, status: 401, code: 'INVALID_TOTP', message };
+  if (!lockoutOn(config)) return slot.lockedUntil ? codeWaits(config, slot.lockedUntil) : { ok: false, status: 401, code: 'INVALID_TOTP', message };
   const lockUntil = slot.lockedUntil ?? undefined;
   await storage.updateGHII(rec.ghii, { totpFailedAttempts: slot.reserved, totpLockedUntil: lockUntil });
   if (lockUntil) {
@@ -368,15 +394,15 @@ export async function checkEnrolmentCode(
   const locked = await totpLockRefusal(storage, config, rec);
   if (locked) return locked;
   const slot = await reserveTotpAttempt(storage, config, rec);
-  if ('locked' in slot) return totpLocked(slot.locked);
+  if ('locked' in slot) return codeWaits(config, slot.locked);
   if (!validateTotpCode(pendingSecret, code.trim(), totpConfigOf(config)).valid) {
-    return totpWrongCode(storage, rec, slot, 'That code does not match. Check the app and try again.');
+    return totpWrongCode(storage, config, rec, slot, 'That code does not match. Check the app and try again.');
   }
   // Marked as used, so it does not sign in again. The answer is not read: the setup ticket, spent after
   // this check, is what lets one request finish the enrolment.
   await spendTotpCode(config, rec.ghii, code.trim());
   if (rec.totpFailedAttempts) await storage.updateGHII(rec.ghii, { totpFailedAttempts: 0, totpLockedUntil: null });
-  await clearAttempts(storage, TOTP_ATTEMPTS_NS, rec.ghii);
+  await clearTotpAttempts(storage, rec.ghii);
   return { ok: true };
 }
 
@@ -398,11 +424,11 @@ export async function checkTotpManagementCode(
   const locked = await totpLockRefusal(storage, config, rec);
   if (locked) return locked;
   const slot = await reserveTotpAttempt(storage, config, rec);
-  if ('locked' in slot) return totpLocked(slot.locked);
+  if ('locked' in slot) return codeWaits(config, slot.locked);
   const verified = (!!code && !!rec.totpSecret && validateTotpCode(rec.totpSecret, code, totpConfigOf(config)).valid)
     || (!!backup && !!rec.totpBackupCodes && validateBackupCode(backup, rec.totpBackupCodes).valid);
-  if (!verified) return totpWrongCode(storage, rec, slot, wrongMessage);
+  if (!verified) return totpWrongCode(storage, config, rec, slot, wrongMessage);
   if (rec.totpFailedAttempts) await storage.updateGHII(rec.ghii, { totpFailedAttempts: 0, totpLockedUntil: null });
-  await clearAttempts(storage, TOTP_ATTEMPTS_NS, rec.ghii);
+  await clearTotpAttempts(storage, rec.ghii);
   return { ok: true };
 }

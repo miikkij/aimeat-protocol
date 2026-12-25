@@ -18,6 +18,8 @@
  *   fileBelongsToPart
  * @usage const sizes = await measureExport(storage, principals);
  * @version-history
+ *   2026-12-25 — The outside apps' records and files are in the parts and their sizes (security review,
+ *     decisions of portions 53 and 54).
  *   v1.1.0 — 2026-12-09 — The app spaces the person owns count in `memories` (keys and rows) and
  *     `files` (their files), and the parts say so (app-spaces.ts; app space phase 5).
  *   v1.0.0 — 2026-11-26 — Initial (wish-owner-data-export-as-a-chosen-parts-background-job).
@@ -28,6 +30,7 @@ import { loadOwnerAgents } from '../db/owner-identity.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { measureAppSpaces } from './app-spaces.js';
+import { appIdentitiesOf } from './ecosystem-app-data.js';
 
 export const EXPORT_PARTS = ['memories', 'ai_provenance', 'app_code', 'files', 'files_own_store'] as const;
 export type ExportPartId = (typeof EXPORT_PARTS)[number];
@@ -35,10 +38,10 @@ export type ExportPartId = (typeof EXPORT_PARTS)[number];
 /** What a part holds, in the words the page and the AI give the person. */
 export const PART_WHAT: Readonly<Record<ExportPartId | 'account', string>> = Object.freeze({
   account: 'Your profile, your agents and their settings, consents, messages, tasks, work, bookkeeping, connections without their credentials, and the facts of every app and file. Always included.',
-  memories: 'Every memory record of yours and of your agents, one JSON line each, and the keys and rows of your apps\' own spaces.',
+  memories: 'Every memory record of yours, of your agents and of the outside apps you connected, one JSON line each, and the keys and rows of your apps\' own spaces.',
   ai_provenance: 'The record of what an AI made for you: which model, when, and how much a person checked it.',
   app_code: 'The code of every app you published, every version of it.',
-  files: 'The contents of the files this node keeps for you, your agents and your apps\' own spaces.',
+  files: 'The contents of the files this node keeps for you, your agents, the outside apps you connected and your apps\' own spaces.',
   files_own_store: 'The contents of the files in a store you connected yourself. You hold these already, so they are left out unless you choose them.',
 });
 
@@ -48,14 +51,17 @@ export const DEFAULT_PARTS: readonly ExportPartId[] = ['memories', 'ai_provenanc
 export interface ExportPrincipals {
   ghii: string;
   agents: string[];
+  /** The outside apps' identities, the removed ones that left something included (ecosystem-app-data.ts). */
+  apps?: string[];
 }
 
-/** The account's GHII and its agents' GAIIs: the identities an export reads. */
+/** The account's GHII, its agents' GAIIs and its outside apps' GEAIs: the identities an export reads. */
 export async function exportPrincipals(storage: Storage, name: string): Promise<ExportPrincipals | null> {
   const ghii = (await storage.getGHIIByOwner(name))?.ghii;
   if (!ghii) return null;
   const agents = (await loadOwnerAgents(storage, name)).map(a => a.gaii);
-  return { ghii, agents };
+  const apps = (await appIdentitiesOf(storage, name, ghii)).map(a => a.geai);
+  return { ghii, agents, apps };
 }
 
 /** Whether a file's bytes are in a store the person connected (its own part), or the node holds them. */
@@ -78,7 +84,8 @@ export async function measureExport(storage: Storage, p: ExportPrincipals): Prom
     files: { count: 0, bytes: 0 }, files_own_store: { count: 0, bytes: 0 },
   };
 
-  for (const ns of [...all, ...(isValidGHII(p.ghii) ? [serviceNamespaceOf(p.ghii)] : [])]) {
+  const apps = p.apps ?? [];
+  for (const ns of [...all, ...apps, ...(isValidGHII(p.ghii) ? [serviceNamespaceOf(p.ghii)] : [])]) {
     const t = await storage.getMemoryTotals(ns);
     sizes.memories.count += t.keys;
     sizes.memories.bytes += t.bytes;
@@ -98,7 +105,7 @@ export async function measureExport(storage: Storage, p: ExportPrincipals): Prom
     }
   }
 
-  const files = await storage.listStorageFilesForOwners(all);
+  const files = await storage.listStorageFilesForOwners([...all, ...apps]);
   for (const list of Object.values(files)) {
     for (const f of list) {
       const part = sizes[fileBelongsToPart(f)];

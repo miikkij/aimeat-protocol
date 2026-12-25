@@ -28,6 +28,8 @@
  *     the targets the agent's old credentials registered end, the others stay.
  *   - a device taking an agent over with end_other_sessions (routes/agents/device-auth-approve.ts):
  *     every target ends; an agent coming back with end_other_sessions keeps its targets.
+ *   - a new key for the account's `app` agent from an emailed code or a sign-in link
+ *     (routes/ghii/web-verify.ts): as a rekey.
  *   - the end of an approval a revoked access token gave (services/owner/pat-approvals.ts
  *     endAgentApproval): a key nobody holds.
  *   - the operator's sweep (services/operator-services/sweep.ts): the key kept, the agent removed next.
@@ -48,6 +50,7 @@
  *   targetsTheCutEnds · endTargetsRegisteredBy · endEcosystemAppCredentials · endAgentCredentials
  * @usage await endAgentCredentials(storage, gaii, { key: newPublicKey, holderChanged: true, tunnel: 'moved' });
  * @version-history
+ *   2026-12-25 — The `app` agent's new key calls the cut too (security review, decisions of portions 53 and 54).
  *   2026-12-25 — endEcosystemAppCredentials: the same cut for an ecosystem app. A new key, a revoked
  *     access token and a removal each wrote their own, and two kept the app's push targets (security
  *     review portion 54, coherence C4).

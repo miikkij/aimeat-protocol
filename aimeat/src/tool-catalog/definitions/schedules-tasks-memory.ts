@@ -5,6 +5,8 @@
  * @description Schedule, workflow, task lifecycle, and agent memory (read/write/list/search) tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-25 — aimeat_agent_delete says what the providers of its accounts did not end (security review,
+ *     decisions of portions 53 and 54).
  *   2026-12-25 — aimeat_task_start takes action (release, pause, request_changes) and message, and
  *     aimeat_agent_task_start_set takes task_start_floor (security review, items E1.4 and E1.5).
  *   2026-12-24 — aimeat_agent_start takes reach, and aimeat_agent_stop drill_minutes (security review, item 50.5c).
@@ -690,7 +692,7 @@ export const schedulesTasksMemoryTools = [
     },
     {
         name: 'aimeat_agent_delete',
-        description: "Remove an agent you registered yourself, when the person tells you to: an agent you proposed with aimeat_agent_propose and they approved, or one you set up for them. The agent is signed out first and then removed: its credentials stop working at once, its open connections close, and the schedules and saved workflows it made stop until a new agent of that name runs them (the answer lists them in standing_work). It cannot be taken back; to pause an agent, use aimeat_agent_stop. An agent somebody else registered is refused with ACCESS_DENIED: the person removes it on their Agents page (Profile, Agents), and you say so. Never for yourself. Name the agent and what stops with it, and let the person say yes, before you call this.",
+        description: "Remove an agent you registered yourself, when the person tells you to: an agent you proposed with aimeat_agent_propose and they approved, or one you set up for them. The agent is signed out first and then removed: its credentials stop working at once, its open connections close, and the schedules and saved workflows it made stop until a new agent of that name runs them (the answer lists them in standing_work). The accounts it had connected elsewhere are disconnected; provider_access_left names those whose access this server could not end at the provider, and the person removes it in that service's own settings, except where the reason is still_used, which another connection of theirs needs. It cannot be taken back; to pause an agent, use aimeat_agent_stop. An agent somebody else registered is refused with ACCESS_DENIED: the person removes it on their Agents page (Profile, Agents), and you say so. Never for yourself. Name the agent and what stops with it, and let the person say yes, before you call this.",
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Remove an Agent', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

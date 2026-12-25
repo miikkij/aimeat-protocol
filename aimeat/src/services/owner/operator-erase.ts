@@ -20,6 +20,8 @@
  * @structure eraseOwnerByOperator(storage, config, target, by, actorGaii, opts?) → OperatorEraseResult
  * @usage const r = await eraseOwnerByOperator(storage, config, 'alice', 'operator-bob', 'operator-bob@node');
  * @version-history
+ *   2026-12-25 — The answer names the providers that did not end the node's access to a connected account
+ *     (security review, decisions of portions 53 and 54).
  *   2026-12-23 — The last active operator is not erased: 409 CONFLICT (operators.ts keepAnotherOperator;
  *     change-prover, security review portion 45).
  *   v1.1.0 — 2026-12-23 — `opts`: the operator half of DELETE /v1/owners/:name runs through here, so it
@@ -36,9 +38,14 @@ import { LegalRecordsConsentRequired } from '../app/transfer/erasure-apps.js';
 import type { ErasureChoice } from '../app/transfer/erasure-plan.js';
 import { recordOperatorAction } from '../operator/access-audit.js';
 import { announceOperatorServices } from '../operator-services/events.js';
+import { withoutAccounts } from '../connections/end-at-provider.js';
 
 export type OperatorEraseResult =
-  | { ok: true; agentsDeleted: number; deletionLog: string[] }
+  | {
+    ok: true; agentsDeleted: number; deletionLog: string[];
+    /** The providers that did not end the node's access. The operator is not told which account it was. */
+    accessLeft: ReturnType<typeof withoutAccounts>;
+  }
   | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
 
 /**
@@ -70,9 +77,9 @@ export async function eraseOwnerByOperator(
   });
 
   try {
-    const { agentsDeleted, deletionLog } = await eraseOwner(storage, config.nodeId, target, config, { apps: opts.apps ?? {}, legalConsent: null, keepAnOperator: true });
+    const { agentsDeleted, deletionLog, accessLeft } = await eraseOwner(storage, config.nodeId, target, config, { apps: opts.apps ?? {}, legalConsent: null, keepAnOperator: true });
     await announceOperatorServices(storage, config);
-    return { ok: true, agentsDeleted, deletionLog };
+    return { ok: true, agentsDeleted, deletionLog, accessLeft: withoutAccounts(accessLeft) };
   } catch (err) {
     if (err instanceof LastOperatorError) return { ok: false, status: err.status, code: err.code, message: err.message };
     if (err instanceof LegalRecordsConsentRequired) {

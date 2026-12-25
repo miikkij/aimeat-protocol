@@ -43,6 +43,10 @@
  *   2026-12-24 — team-start-weekly: the start message of the teams that have it weekly (services/team/start-message.ts).
  *   2026-12-13 — gate-expiry also settles the expired grouped requests for changes to public items and
  *     removes held files no request waits for (services/publish-requests/public-update.ts).
+ *   2026-12-25 — held-label-release also removes the records of who held an address nobody visited in 400
+ *     days (services/subdomain/origin-holders.ts; security review, decisions of portions 53 and 54).
+ *   2026-12-25 — publish-waiting: posts through connections that wait or that nobody finished
+ *     (services/connections/waiting-job.ts).
  *   2026-12-11 — publish-history-prune: finished publish attempts past their retention (services/connections/publish-prune.ts).
  *   2026-12-08 — app-space-unused: the app spaces nobody read in 12 months (services/app-space/unused-sweep.ts).
  *   2026-12-08 — legal-hold-sweep and app-custody-reminder (services/app/transfer/sweeps.ts).
@@ -438,6 +442,12 @@ export function registerCoreHandlers(
     await runPublishHistoryPrune(config, storage);
   });
 
+  // Posts through connections that wait or that nobody finished (services/connections/waiting-job.ts).
+  scheduler.registerCoreHandler('publish-waiting', async () => {
+    const { runPublishWaitingJob } = await import('./connections/waiting-job.js');
+    await runPublishWaitingJob(config, storage);
+  });
+
   // Lines of the capability call log past features.capability_log_retention_days.
   scheduler.registerCoreHandler('capability-log-prune', async () => {
     const { runCapabilityLogPrune } = await import('./capabilities/log-prune.js');
@@ -497,6 +507,10 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('held-label-release', async () => {
     const { sweepHeldAppLabels } = await import('./held-app-labels.js');
     await sweepHeldAppLabels(storage, config);
+    // Who held an address, 400 days after the last visit (services/subdomain/origin-holders.ts).
+    const { sweepOriginHolders } = await import('./subdomain/origin-holders.js');
+    const removed = await sweepOriginHolders(storage);
+    if (removed) logger.info('[held-label-release] records of holders of addresses nobody visits', { removed });
   });
   // The published versions of every app past apps.version_keep or apps.version_max_age_days
   // (services/app/version-retention.ts).

@@ -13,6 +13,8 @@
  *   - Storage interface: the full CRUD surface aggregated from the per-domain repositories
  *
  * @version-history
+ *   2026-12-25 — ErasedAppRemainsRepository: what removed apps left in accounts erased earlier
+ *     (security review, decisions of portions 53 and 54).
  *   2026-12-23 — FederationMoneyPage is exported beside OwnerUsagePage (security review portion 47).
  *   2026-12-13 — OwnerUsagePage is exported with UsageFoldCursor (the account export's usage pages).
  *   2026-12-08 — AppSpaceStatsRepository: what an app's own space holds, for the surfaces (types/app-space-stats.ts).
@@ -196,6 +198,7 @@ import type { CompanyRepository } from './repositories/company.repository.js';
 import type { SsoConnectionRepository } from './repositories/sso-connection.repository.js';
 import type { McpServerRepository } from './repositories/mcp-server.repository.js';
 import type { HeldAccountNameRepository } from './repositories/held-names.repository.js';
+import type { ErasedAppRemainsRepository } from './repositories/erased-app-remains.repository.js';
 import type { EphemeralClaimRepository } from './repositories/ephemeral-claim.repository.js';
 import type { SealedColumnRepository } from './repositories/sealed-column.repository.js';
 import type { SecretShareRepository } from './repositories/secret-share.repository.js';
@@ -255,6 +258,7 @@ export interface Storage extends
   SsoConnectionRepository,
   McpServerRepository,
   HeldAccountNameRepository,
+  ErasedAppRemainsRepository,
   EphemeralClaimRepository,
   SealedColumnRepository,
   SecretShareRepository,

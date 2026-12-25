@@ -8,6 +8,8 @@
  *   is unchanged.
  * @structure mountOutboundRouters(app, config, storage)
  * @version-history
+ *   v1.6.0 — 2026-12-25 — Mounts connectionsWaitingRouter: the posts that wait for the owner's answer
+ *     (security review, decisions of portions 53 and 54).
  *   v1.5.0 — 2026-11-02 — Mounts connectionFilesRouter after connectionsRouter: a connected SharePoint's
  *     file as text, stored, and the write route (routes/connections-files.ts).
  *   v1.4.0 — 2026-10-20 — Mounts contentRouter after the refinery: the content class pipeline, which
@@ -28,12 +30,14 @@ import { refineryRouter } from '../routes/refinery.js';
 import { mcpServersRouter } from '../routes/mcp-servers.js';
 import { oauthRoundsRouter } from '../routes/oauth-rounds.js';
 import { connectionsAgentsRouter } from '../routes/connections-agents.js';
+import { connectionsWaitingRouter } from '../routes/connections/waiting.js';
 import { connectionsRepliesRouter } from '../routes/connections-replies.js';
 import { connectionFilesRouter } from '../routes/connections-files.js';
 import { contentRouter } from '../routes/content.js';
 
 export function mountOutboundRouters(app: express.Express, config: AimeatConfig, storage: Storage): void {
   app.use(connectionsAgentsRouter(config, storage)); // the owner sees and revokes their agents' connections
+  app.use(connectionsWaitingRouter(config, storage)); // the posts that wait on a person's accounts, and the answer
   app.use(connectionsRepliesRouter(config, storage)); // replies to a published item; media a provider fetches
   app.use(connectionsRouter(config, storage));  // TARGET-057: outbound connections + delegations
   app.use(connectionFilesRouter(config, storage)); // a connected SharePoint: a file as text, stored, written

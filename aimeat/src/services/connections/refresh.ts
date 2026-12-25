@@ -23,9 +23,11 @@
  *
  *   A RENEWAL WRITES ONLY OVER WHAT IT READ. The person may connect the account again while a
  *   renewal waits for the provider; their new sign-in stands, and the renewal's result is dropped.
- * @structure ensureFreshCredential · revokeConnection
+ * @structure ensureFreshCredential · revocationOf · sendRevocation · revokeConnection
  * @usage import { ensureFreshCredential } from './refresh.js';
  * @version-history
+ *   2026-12-25 — revocationOf and sendRevocation are parts of their own, for the removal of a whole principal
+ *     (end-at-provider.ts; security review, decisions of portions 53 and 54).
  *   v1.3.0 — 2026-12-25 — Security review portion 54: the operator's switch is asked here; a renewal
  *     and its refusal apply only to the credential they read; a disconnect is told to the provider
  *     with the app the account was connected with; the provider's answers are read under a limit.
@@ -408,6 +410,64 @@ async function refreshInstagram(
   return storeRenewed(ctx, conn, next, out.expiresAt);
 }
 
+/** The request that ends a connection's access at its provider, ready to send. It holds the token: never stored or logged. */
+export interface Revocation { connectionId: string; provider: string; url: string; headers: Record<string, string>; body: string }
+
+/**
+ * The revocation of `conn`, or null when the provider has no address for it or the stored credential
+ * cannot be read. Built while the connection and its app registration are still stored, so a caller
+ * that deletes both first can send it after.
+ */
+export async function revocationOf(ctx: ConnectContext, conn: ConnectionRecord): Promise<Revocation | null> {
+  const provider = findProvider(ctx.providers, conn.provider);
+  const credential = openCredential(conn.credential, ctx.key);
+  // The app that issued the token speaks for it here as it does at a renewal: a provider refuses a
+  // token presented by another app, and it would stay live there after the disconnect.
+  const issuer = provider && credential && provider.endpoints(conn.instance)?.revoke
+    ? await clientThatIssued(ctx, provider, conn) : null;
+  const client = issuer && !('error' in issuer) ? issuer : null;
+  const revokeUrl = provider?.endpoints(conn.instance, client?.tenant ?? null)?.revoke ?? null;
+
+  if (!revokeUrl || !credential) return null;
+  const body = new URLSearchParams({ token: credential.refreshToken ?? credential.accessToken });
+  if (client) {
+    body.set('client_id', client.clientId);
+    body.set('client_secret', client.clientSecret);
+  }
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/x-www-form-urlencoded', ...(provider?.tokenHeaders ?? {}),
+  };
+  // A provider that wants its secret in a Basic header at the token endpoint wants it there at
+  // the revocation endpoint too (Reddit, X); in the body it is a 401 and the token stays live.
+  if (provider?.tokenAuth === 'basic' && client) {
+    headers.Authorization = `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString('base64')}`;
+    if (credential.refreshToken) body.set('token_type_hint', 'refresh_token');
+  }
+  return { connectionId: conn.id, provider: conn.provider, url: revokeUrl, headers, body: body.toString() };
+}
+
+/** Tell the provider. True only when it answered that the access ended. Never throws. */
+export async function sendRevocation(r: Revocation, timeoutMs = 10_000): Promise<boolean> {
+  try {
+    const answer = await safeFetch(r.url, {
+      method: 'POST',
+      headers: r.headers,
+      body: r.body,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    return answer.ok;
+  } catch (err) {
+    // NOT swallowed: the local removal is what the owner asked for and must happen whether or not the
+    // provider is reachable, but a token still live at the provider is exactly the kind of thing an
+    // operator needs to be able to find later. The answer reports it to the caller and this reports it
+    // to the log.
+    logger.warn('connections: provider revocation failed; the local credential is removed all the same', {
+      connectionId: r.connectionId, provider: r.provider, error: String(err),
+    });
+    return false;
+  }
+}
+
 /**
  * Revoke: tell the provider first where it offers a way to be told, then drop the credential.
  *
@@ -421,50 +481,8 @@ export async function revokeConnection(
   const conn = await ctx.storage.getConnection(connectionId);
   if (!conn) return { ok: false, code: 'NOT_FOUND', reason: 'no such connection' };
 
-  let toldProvider = false;
-  const provider = findProvider(ctx.providers, conn.provider);
-  const credential = openCredential(conn.credential, ctx.key);
-  // The app that issued the token speaks for it here as it does at a renewal: a provider refuses a
-  // token presented by another app, and it would stay live there after the disconnect.
-  const issuer = provider && credential && provider.endpoints(conn.instance)?.revoke
-    ? await clientThatIssued(ctx, provider, conn) : null;
-  const client = issuer && !('error' in issuer) ? issuer : null;
-  const revokeUrl = provider?.endpoints(conn.instance, client?.tenant ?? null)?.revoke ?? null;
-
-  if (revokeUrl && credential) {
-    try {
-      const body = new URLSearchParams({ token: credential.refreshToken ?? credential.accessToken });
-      if (client) {
-        body.set('client_id', client.clientId);
-        body.set('client_secret', client.clientSecret);
-      }
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/x-www-form-urlencoded', ...(provider?.tokenHeaders ?? {}),
-      };
-      // A provider that wants its secret in a Basic header at the token endpoint wants it there at
-      // the revocation endpoint too (Reddit, X); in the body it is a 401 and the token stays live.
-      if (provider?.tokenAuth === 'basic' && client) {
-        headers.Authorization = `Basic ${Buffer.from(`${client.clientId}:${client.clientSecret}`).toString('base64')}`;
-        if (credential.refreshToken) body.set('token_type_hint', 'refresh_token');
-      }
-      const r = await safeFetch(revokeUrl, {
-        method: 'POST',
-        headers,
-        body: body.toString(),
-        signal: AbortSignal.timeout(10_000),
-      });
-      toldProvider = r.ok;
-    } catch (err) {
-      // NOT swallowed: the local removal below is what the owner asked for and must happen whether
-      // or not the provider is reachable, but a token still live at the provider is exactly the kind
-      // of thing an operator needs to be able to find later. `toldProvider` reports it to the caller
-      // and this reports it to the log.
-      logger.warn('connections: provider revocation failed; the local credential was still removed', {
-        connectionId: conn.id, provider: conn.provider, error: String(err),
-      });
-      toldProvider = false;
-    }
-  }
+  const revocation = await revocationOf(ctx, conn);
+  const toldProvider = revocation ? await sendRevocation(revocation) : false;
 
   await ctx.storage.deleteConnection(conn.id);
   await forgetRemovedDelegations(ctx.storage, ctx.config.nodeId);

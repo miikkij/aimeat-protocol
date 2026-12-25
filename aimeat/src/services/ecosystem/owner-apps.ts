@@ -15,6 +15,9 @@
  *   const apps = await listOwnerEcosystemApps(storage, owner);
  *   const out = await revokeOwnerEcosystemApp({ storage, config, scheduler }, owner, 'zendesk');
  * @version-history
+ *   2026-12-25 — The providers of the accounts the app connected are told after the removal and within a time
+ *     limit, and `provider_access_left` names those that did not end the access (connections/end-at-provider.ts;
+ *     security review, decisions of portions 53 and 54).
  *   2026-12-25 — REMOVAL_TAKES: the removal also ends the accounts the app connected, its app
  *     registrations, its event subscriptions, the grants made to it and its undelivered advisories, and
  *     says how much of what it stored stays (security review portion 54).
@@ -31,9 +34,9 @@ import type { Storage, EcosystemAppRecord } from '../../storage/interface.js';
 import type { Scheduler } from '../scheduler.js';
 import { receiversMadeBy, noticeReceiversKept } from '../receivers/makers.js';
 import { endEcosystemAppCredentials } from '../agent/credential-cut.js';
-import { buildOutboundProviders } from '../connections/providers.js';
-import { requireEncryptionKey } from '../connections/credential.js';
-import { revokeConnection } from '../connections/refresh.js';
+import { forgetRemovedDelegations } from '../connections/delegation-binding.js';
+import { accountsToEnd, endAtProviders, noticeAccessLeft, type AccessLeft } from '../connections/end-at-provider.js';
+import { announceConnectionChange } from '../connections/live.js';
 import { emitEcosystemBindingRevoked, removeSubscriptions } from './events.js';
 import { outboxPrefix, pendingPrefix } from './automation-advisories.js';
 import { approvableDataAreas } from './access.js';
@@ -83,6 +86,8 @@ export type RevokeOutcome =
             /** How much of what the app stored stays with the owner. */
             data_kept: KeptData;
             receivers_kept: Awaited<ReturnType<typeof receiversMadeBy>>;
+            /** The accounts it had connected whose access the node could not end at the provider. */
+            provider_access_left: AccessLeft[];
         };
     }
     | { ok: false; status: 404; code: 'NOT_FOUND'; message: string };
@@ -153,21 +158,15 @@ const REMOVAL_TAKES: ReadonlyArray<{ what: string; bestEffort?: true; take(r: Re
 ];
 
 /**
- * End the accounts the app connected: the provider is told where it can be (revokeConnection), and the
- * stored credential goes in every case, also on a node that has no encryption key to read it with.
+ * Delete the accounts the app connected, with the app's delegations. Their providers are told after the
+ * removal (end-at-provider.ts), from what was read before this step.
  */
 async function endConnections({ storage, config, record }: Removal): Promise<number> {
-    const connections = await storage.listConnections({ principal: record.geai });
-    if (!connections.length) return 0;
-    const key = requireEncryptionKey(config);
-    if (key) {
-        const ctx = { config, storage, providers: buildOutboundProviders(config), key };
-        for (const c of connections) {
-            await revokeConnection(ctx, c.id).catch(err => { logger.warn('ecosystem app removal: the provider was not told that a connection ended', { connection: c.id, error: String(err) }); });
-        }
-    }
-    await storage.deleteConnectionsByPrincipal(record.geai);
-    return connections.length;
+    const n = await storage.deleteConnectionsByPrincipal(record.geai);
+    if (!n) return 0;
+    await forgetRemovedDelegations(storage, config.nodeId);
+    announceConnectionChange(record.geai);
+    return n;
 }
 
 /**
@@ -185,6 +184,8 @@ export async function revokeOwnerEcosystemApp(
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Ecosystem app "${app}" not found under owner "${owner}"` };
     }
     const ownerGhii = `${owner}@${config.nodeId}`;
+    // Read while the credentials and the app registrations are stored; the first steps delete them.
+    const accounts = await accountsToEnd({ storage, config }, [record.geai]);
     const removal: Removal = { ...deps, owner, ownerGhii, app, record };
     const took: Record<string, number> = {};
     for (const step of REMOVAL_TAKES) {
@@ -195,6 +196,8 @@ export async function revokeOwnerEcosystemApp(
     const dataKept = await noteRemoval(storage, record);
     const receiversKept = await receiversMadeBy(storage, ownerGhii, record.geai);
     await noticeReceiversKept(storage, ownerGhii, app, receiversKept);
+    const accessLeft = await endAtProviders(accounts);
+    await noticeAccessLeft(storage, ownerGhii, app, accessLeft);
 
     return {
         ok: true,
@@ -203,6 +206,7 @@ export async function revokeOwnerEcosystemApp(
             removed: { connections: took.connections ?? 0, provider_clients: took.provider_clients ?? 0, subscriptions: took.subscriptions ?? 0 },
             data_kept: dataKept,
             receivers_kept: receiversKept,
+            provider_access_left: accessLeft,
         },
     };
 }

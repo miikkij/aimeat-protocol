@@ -8,6 +8,7 @@
  *   node's answer here too. checkReceiverInput (the catalog's one table) runs first, as on the node MCP.
  *   Nothing in this file decides anything.
  * @version-history
+ *   2026-12-25 — decide forwards `change_id` (security review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
  */
 import type { ConnectCliToolDefinition, JsonObject } from './tool-call-helpers.js';
@@ -55,7 +56,8 @@ export const receiverCliTools: ConnectCliToolDefinition[] = [
             const reason = optionalString(input, 'reason');
             if (action === 'stop') return client.post(`${path}/stop`, { reason: requiredString(input, 'reason') });
             if (action === 'start') return client.post(`${path}/start`, {});
-            if (action === 'decide') return client.post(`${path}/decide`, { decision: requiredString(input, 'decision'), ...(reason !== undefined ? { reason } : {}) });
+            const changeId = optionalString(input, 'change_id');
+            if (action === 'decide') return client.post(`${path}/decide`, { decision: requiredString(input, 'decision'), ...(reason !== undefined ? { reason } : {}), ...(changeId !== undefined ? { change_id: changeId } : {}) });
             throw new Error('INVALID_INPUT: action is one of list, stop, start, decide');
         },
     },

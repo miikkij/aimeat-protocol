@@ -17,13 +17,16 @@
  * @structure useHome({ toast, confirm }) · homeSub(data) · homeDoors(ctx) · homeBlock(ctx)
  * @usage const home = useHome({ toast, confirm }); row('home', x('row.home'), homeSub(home.data), homeDoors(ctx), homeBlock(ctx))
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The connected accounts and scheduled posts that do not move, and the home computers that
+ *     lose their permission, before the move and after it at both homes (security review, decisions of portions
+ *     53 and 54).
  *   v1.2.0 — 2026-12-24 — The waiting move says when it took another request's place and which secrets stay;
  *     a done move names what did not move, by reason, and the workflows that wait to be started here
  *     (security review portion 53).
  *   v1.1.0 — 2026-12-14 — Moving here with the move key and the account export (4.3).
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.2).
  */
-import { h } from 'preact';
+import { h, Fragment } from 'preact';
 import htm from 'htm';
 import { useState, useEffect, useCallback } from 'preact/hooks';
 import { apiGet, apiPost } from '/js/api.js';
@@ -48,6 +51,7 @@ export function useHome({ toast, confirm }) {
   const [madeKey, setMadeKey] = useState('');
   const [withKey, setWithKey] = useState('');
   const [exportPick, setExportPick] = useState(null);
+  const [left, setLeft] = useState(null);
   const load = useCallback(async () => {
     try {
       const r = await apiGet('/v1/identity');
@@ -72,14 +76,14 @@ export function useHome({ toast, confirm }) {
   };
   const out = data?.move?.move_out;
   return {
-    data, busy, moveKey, setMoveKey, madeKey, withKey, setWithKey, exportPick,
+    data, busy, moveKey, setMoveKey, madeKey, withKey, setWithKey, exportPick, left,
     clearMadeKey: () => setMadeKey(''),
     makeMoveKey: () => confirm(x('home.keyConfirm'), () => run('key', '/v1/identity/move-key', {}, (d) => setMadeKey(d.move_key || ''))),
     startMove: () => confirm(x('home.startConfirm', { node: data?.home?.node_id || '' }), () => run('start', '/v1/identity/move', {}, () => toast(x('home.started')))),
     confirmMove: () => confirm(x('home.confirmConfirm', { node: out?.to?.node_id || '' }),
       () => run('confirm', '/v1/identity/move/confirm',
         { request_id: out?.request_id, ...(moveKey.trim() ? { move_key: moveKey.trim() } : {}) },
-        () => { setMoveKey(''); toast(x('home.moved')); }), { danger: true }),
+        (d) => { setMoveKey(''); setLeft(d.left ?? null); toast(x('home.moved')); }), { danger: true }),
     cancelMove: () => run('cancel', '/v1/identity/move/cancel', {}, () => toast(x('home.refused'))),
     /** The account export's account.json: the person's log and the agents with their keys. */
     pickExport: async (file) => {
@@ -145,6 +149,17 @@ function notMovedLines(into) {
   });
 }
 
+/** What the old home keeps: accounts and posts that still work there, an agent's own, and the home computers it no longer lets in. */
+function leftLines(left) {
+  if (!left) return [];
+  const node = left.node_id;
+  return [
+    left.connected_accounts || left.scheduled_posts ? x('home.left.services', { accounts: left.connected_accounts, posts: left.scheduled_posts, node }) : null,
+    left.agent_connected_accounts || left.agent_scheduled_posts ? x('home.left.agents', { accounts: left.agent_connected_accounts, posts: left.agent_scheduled_posts, node }) : null,
+    left.home_computers_ended?.length ? x('home.left.homeComputers', { list: namesOf(left.home_computers_ended), node }) : null,
+  ].filter(Boolean);
+}
+
 /** What opens under the row. */
 export function homeBlock(ctx) {
   const home = ctx.home;
@@ -153,6 +168,8 @@ export function homeBlock(ctx) {
   const out = d.move?.move_out;
   const into = d.move?.move_in;
   const busy = !!home.busy;
+  // After the move, on the old home: the state says it, and the answer of the confirmation right after the press.
+  const leftHere = out && out.state !== 'waiting' ? out.left : home.left;
   return html`
     ${out?.state === 'waiting' ? html`
       <${Box} tone="decide">
@@ -160,12 +177,14 @@ export function homeBlock(ctx) {
         ${out.replaced ? html`<br /><b>${x('home.replaced', { node: out.replaced.node_id, when: dateWord(out.replaced.asked_at), to: out.to.node_id })}</b>` : null}
         ${out.leaving ? html`<br />${x('home.leaving', out.leaving)}` : null}
         ${out.leaving?.secrets?.length ? html`<br />${x('home.leavingSecrets', { list: namesOf(out.leaving.secrets) })}` : null}
+        ${leftLines(out.left).map(line => html`<${Fragment} key=${line}><br />${line}<//>`)}
         ${d.move_key ? html`<${TextField} secret placeholder=${x('home.keyPlaceholder')} ariaLabel=${x('home.keyPlaceholder')} value=${home.moveKey} onInput=${(v) => home.setMoveKey(v)} />` : null}
         <${Actions}>
           <${Action} small tone="danger" disabled=${busy || (d.move_key && !home.moveKey.trim())} onClick=${() => home.confirmMove()}>${x('home.move')}<//>
           <${Action} small soft disabled=${busy} onClick=${() => home.cancelMove()}>${x('home.refuse')}<//>
         <//>
       <//>` : null}
+    ${out?.state !== 'waiting' ? leftLines(leftHere).map(line => html`<${Note} key=${line}>${line}<//>`) : null}
     <${List} cols="name-desc" keepCols dense under>
       <${Row}><${Name}>${x('home.identifier')}<//><${Desc}><${Code}>${d.person_id || x('home.none')}<//><//><//>
       <${Row}><${Name}>${x('home.home')}<//><${Desc}>${d.home.node_id}${d.home.url ? ` · ${d.home.url}` : ''}<//><//>
@@ -175,6 +194,7 @@ export function homeBlock(ctx) {
     ${into && toldLine(into) ? html`<${Note}>${toldLine(into)}<//>` : null}
     ${into?.counts?.refused ? html`<${Note} kind="aside" tone="irreversible">${x('home.notTaken', { refused: into.counts.refused, node: into.from.node_id })}<//>` : null}
     ${into ? notMovedLines(into).map(line => html`<${Note} key=${line}>${line}<//>`) : null}
+    ${into ? leftLines(into.left).map(line => html`<${Note} key=${line}>${line}<//>`) : null}
     ${into?.workflows_waiting?.length ? html`
       <${Note}>${x('home.workflowsWaiting', { list: into.workflows_waiting.join(', '), node: into.from.node_id })}<//>
       <${Actions}><${Action} small soft href="/v1/profile?tab=workflows">${x('home.openWorkflows')}<//><//>` : null}

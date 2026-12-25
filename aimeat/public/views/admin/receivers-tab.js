@@ -14,6 +14,8 @@
  * @structure ReceiversAdminTab · Strip · ModeSection · WaitingSection · WaitingItem · AllSection · StopDialog
  * @usage registered in admin.js NAV_GROUPS as id 'receivers' (group navNode, after internet-openings).
  * @version-history
+ *   2026-12-25 — A change that gives an approved webhook more waits here beside the new webhooks
+ *     (security review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
  */
 import { h } from 'preact';
@@ -37,7 +39,7 @@ import { Fields } from '/components/Field.js';
 import { TextField } from '/components/TextField.js';
 import { Stack } from '/components/Layout.js';
 import { swallowed } from '/js/swallowed.js';
-import { targetWords, shapeWords, stateTone, limitsWords, verbsWords } from '../profile/receivers/frame.js';
+import { targetWords, shapeWords, stateTone, limitsWords, verbsWords, changeRows } from '../profile/receivers/frame.js';
 
 const html = htm.bind(h);
 /** One word of this page. */
@@ -78,13 +80,19 @@ function WaitingItem({ r, onDecide }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const go = async (decision) => { setBusy(true); await onDecide(r, decision, reason.trim()); setBusy(false); };
+  // A new webhook shows all it may do; a change of one in use shows what it asks for and what is in force.
+  const change = r.state === 'awaiting_operator' ? null : r.pending_change;
   return html`
     <${Box} tone="waiting" name=${r.display_name || r.name} marks=${html` <${Code}>${r.owner}/${r.name}<//>`}
-      end=${html`<${Mark} kind="status" tone="attention">${stateWord(r.state)}<//>`}
+      end=${html`<${Mark} kind="status" tone="attention">${change ? O('state.change') : stateWord(r.state)}<//>`}
       doors=${html`
         <${Loud} control disabled=${busy} onClick=${() => go('approve')}>${O('approve')}<//>
         <${Action} small tone="danger" disabled=${busy} onClick=${() => go('refuse')}>${O('refuse')}<//>`}>
-      <${Facts} rows=${[
+      <${Facts} rows=${change ? [
+        { key: 'owner', k: O('col.owner'), v: r.owner },
+        ...changeRows(r),
+        { key: 'asked', k: O('f.asked'), v: dateTime(change.asked_at) },
+      ] : [
         { key: 'owner', k: O('col.owner'), v: r.owner },
         { key: 'target', k: O('f.target'), v: targetWords(r.target) },
         { key: 'shape', k: O('f.shape'), v: shapeWords(r), warn: !r.schema },
@@ -100,7 +108,7 @@ function WaitingItem({ r, onDecide }) {
 }
 
 function WaitingSection({ number, list, onDecide }) {
-  const waiting = list.filter((r) => r.state === 'awaiting_operator');
+  const waiting = list.filter((r) => r.state === 'awaiting_operator' || r.pending_change);
   return html`
     <${Section} id="adm-rc-waiting" num=${number} title=${O('waiting.title')} count=${waiting.length ? num(waiting.length) : undefined}>
       <${Note} kind="lead">${O('waiting.lead')}<//>
@@ -183,7 +191,9 @@ export default function ReceiversAdminTab({ data, switchPage }) {
   };
   const path = (r, act) => `/v1/admin/receivers/${enc(r.owner)}/${enc(r.name)}/${act}`;
   const nameOf = (r) => r.display_name || r.name;
-  const decide = (r, decision, reason) => write(() => apiPost(path(r, 'decide'), { decision, ...(reason ? { reason } : {}) }),
+  // The decision names the change on the screen, so one the owner replaced since is refused and shown again.
+  const changeId = (r) => (r.state !== 'awaiting_operator' && r.pending_change ? { change_id: r.pending_change.id } : {});
+  const decide = (r, decision, reason) => write(() => apiPost(path(r, 'decide'), { decision, ...changeId(r), ...(reason ? { reason } : {}) }),
     O(decision === 'approve' ? 'approved' : 'refused', { name: nameOf(r), owner: r.owner }));
   const stop = (r, reason) => write(() => apiPost(path(r, 'stop'), { reason }), O('stopped', { name: nameOf(r), owner: r.owner }));
   const start = (r) => confirm(O('startAsk', { name: nameOf(r), owner: r.owner }),

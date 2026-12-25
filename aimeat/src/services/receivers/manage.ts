@@ -20,7 +20,8 @@
  *   A session from another node is refused everything here.
  *
  *   THE NODE SETTING receivers.mode (./policy.ts): off (nothing is made, every receiver answers 503),
- *   operator (a new receiver waits for an operator), self (the owner's word is enough).
+ *   operator (a new receiver waits for an operator, and so does a change that gives an approved one
+ *   more, ./pending-change.ts), self (the owner's word is enough).
  *
  *   THE TARGET is checked when the receiver is made: a key or prefix the owner may write and that is
  *   not one the server itself trusts or keeps, or a row space of a workspace the owner belongs to. It
@@ -30,6 +31,9 @@
  *   operatorSetStopped · operatorDecide · mintReceiverKey · receiversUsingCsm
  * @usage const out = await createOrPropose(deps, caller, body, { propose: false });
  * @version-history
+ *   2026-12-25 — Where the operator approves incoming webhooks, a change that gives an approved one more
+ *     waits for the operator, and it keeps working as approved meanwhile (./pending-change.ts; security
+ *     review, decisions of portions 53 and 54).
  *   2026-12-25 — The verbs read and delete into the owner's memory ask for the caller's own permission to
  *     read or delete there (needVerbs), and a change of settings is merged onto the record it replaces
  *     (security review portion 54, F-f88532fa4e, F-6cbab91f3a).
@@ -68,6 +72,7 @@ import {
 } from './store.js';
 import { flushReceiverLogs, flushAllReceiverLogs, readReceiverLog, deleteReceiverLog, type ReceiverLog } from './deliveries.js';
 import { receiversModeOf } from './policy.js';
+import { applyPending, isApproved, pendingView, splitChange } from './pending-change.js';
 import { readWorkspaceManifest } from '../workspace/meta.js';
 import { isRowBackedSpace, type WorkspaceManifest } from '../workspace/meta-read.js';
 import { fencesOf } from '../fenced-space.js';
@@ -131,8 +136,12 @@ function logSummary(log: ReceiverLog) {
     };
 }
 
-function view(deps: ReceiverDeps, ownerName: string, r: ReceiverRecord, log?: ReceiverLog) {
-    return receiverView(r, ownerName, deps.config.nodeId, baseUrlOf(deps.config), log ? logSummary(log) : null);
+function view(deps: ReceiverDeps, ownerName: string, r: ReceiverRecord, log?: ReceiverLog): Record<string, unknown> {
+    return {
+        ...receiverView(r, ownerName, deps.config.nodeId, baseUrlOf(deps.config), log ? logSummary(log) : null),
+        ...(r.pendingChange ? { pending_change: pendingView(r.pendingChange) } : {}),
+        ...(r.changeDecision ? { change_decision: r.changeDecision } : {}),
+    };
 }
 
 /** Every receiver of the caller's account. */
@@ -360,20 +369,43 @@ export async function updateSettings(deps: ReceiverDeps, caller: CallerContext, 
     }
     // Merged onto the record the write replaces, not onto the one read above: a change that landed in
     // between keeps every setting this one does not name.
+    const operatorApproves = receiversModeOf(deps.config) === 'operator';
+    let waits = false;
     const out = await updateReceiver(deps.storage, caller.ownerGhii, name, r => {
         const merged = mergedSettings(r, patch);
         needVerbs(caller, r.target, merged.verbs.filter(v => !r.verbs.includes(v)));
-        return {
-            ...r, displayName: merged.displayName ?? r.displayName,
+        // A workspace target keeps the kind decided when it was made (a record space or a row space).
+        const target = merged.target.kind === 'space' ? r.target : merged.target;
+        const own = {
+            displayName: merged.displayName ?? r.displayName,
             ...(merged.description !== undefined ? { description: merged.description } : {}),
-            // A workspace target keeps the kind decided when it was made (a record space or a row space).
-            target: merged.target.kind === 'space' ? r.target : merged.target, verbs: merged.verbs, limits: merged.limits, visibility: merged.visibility,
-            ...(schema !== undefined ? { schema } : {}),
             ...(patch.expires_days !== undefined ? { expiresAt: new Date(Date.now() + merged.expiresDays * 86_400_000).toISOString() } : {}),
+        };
+        waits = false;
+        // The operator approved what this one may do: what gives it more waits, the rest applies now.
+        if (operatorApproves && isApproved(r)) {
+            const split = splitChange(r, {
+                verbs: merged.verbs, limits: merged.limits, visibility: merged.visibility, schema,
+                ...(target.kind === 'prefix' ? { maxKeys: target.maxKeys } : {}),
+            }, patch, caller.principal);
+            waits = split.added;
+            return { ...split.record, ...own };
+        }
+        return {
+            ...r, ...own, target, verbs: merged.verbs, limits: merged.limits, visibility: merged.visibility,
+            ...(schema !== undefined ? { schema } : {}),
+            // Nobody approves a change here, so nothing of an earlier one is left to wait.
+            ...(r.pendingChange ? { pendingChange: null } : {}),
         };
     });
     emitChange('receivers', caller.ownerGhii);
-    return { receiver: view(deps, caller.owner, out) };
+    return {
+        receiver: view(deps, caller.owner, out),
+        ...(waits ? {
+            waits_for_operator: true,
+            say: `What gives "${out.displayName}" more waits until the operator of this server approves it (pending_change). The incoming webhook ${out.state === 'active' ? 'keeps working' : 'stays as it is'} with the settings it was approved with, and the rest of the change applies now.`,
+        } : {}),
+    };
 }
 
 /** The owner pauses or resumes a receiver. A receiver the operator stopped stays stopped. */
@@ -463,7 +495,7 @@ export async function operatorList(deps: ReceiverDeps, caller: CallerContext, op
         counts: {
             receivers: rows.length, owners,
             active: rows.filter(r => r.state === 'active').length,
-            waiting: rows.filter(r => r.state === 'awaiting_operator').length,
+            waiting: rows.filter(r => r.state === 'awaiting_operator' || r.pending_change).length,
             writes_today: writesToday, refused_today: refusedToday, wrong_keys: wrongKeys,
         },
         receivers: rows,
@@ -497,13 +529,26 @@ export async function operatorSetStopped(deps: ReceiverDeps, caller: CallerConte
     return { receiver: { owner, ...view(deps, owner, out) } };
 }
 
-/** The operator's decision on a receiver waiting for one (receivers.mode = operator). */
-export async function operatorDecide(deps: ReceiverDeps, caller: CallerContext, owner: string, name: string, decision: 'approve' | 'refuse', reason?: string) {
+/**
+ * The operator's decision on a receiver waiting for one (receivers.mode = operator), or on a change that
+ * gives an approved receiver more. An approved change is in force at once; a refused one is dropped and
+ * the receiver goes on as it was approved. `changeId` names the change the operator read: when the owner
+ * changed it since, the decision is refused and the operator reads it again.
+ */
+export async function operatorDecide(
+    deps: ReceiverDeps, caller: CallerContext, owner: string, name: string, decision: 'approve' | 'refuse', reason?: string, changeId?: string,
+) {
     await needOperator(caller);
     const ownerGhii = `${owner}@${deps.config.nodeId}`;
     const out = await updateReceiver(deps.storage, ownerGhii, name, r => {
-        if (r.state !== 'awaiting_operator') throw new ReceiverError(409, 'NOT_WAITING', `"${name}" is not waiting for the operator.`);
         const d = { decision, at: new Date().toISOString(), by: caller.principal, ...(reason ? { reason: reason.slice(0, 500) } : {}) };
+        if (changeId !== undefined && r.pendingChange?.id !== changeId) {
+            throw new ReceiverError(409, 'CHANGE_REPLACED', `The change of "${name}" you read is not the one that waits now. Read it again and decide.`);
+        }
+        if (r.state !== 'awaiting_operator' && r.pendingChange) {
+            return { ...(decision === 'approve' ? applyPending(r) : { ...r, pendingChange: null }), changeDecision: d };
+        }
+        if (r.state !== 'awaiting_operator') throw new ReceiverError(409, 'NOT_WAITING', `"${name}" is not waiting for the operator.`);
         return decision === 'approve'
             ? { ...r, state: 'active', operatorDecision: d }
             : { ...r, state: 'stopped', stoppedAt: d.at, stopReason: reason?.slice(0, 500) ?? 'The operator did not approve this incoming webhook.', operatorDecision: d, stoppedFrom: 'awaiting_operator' };

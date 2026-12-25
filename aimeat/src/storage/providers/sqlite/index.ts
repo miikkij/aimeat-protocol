@@ -15,6 +15,7 @@
  *   held by `pnpm check:storage-file-parity`.
  * @usage new SqliteStorage(dbPath) — dbPath may be ':memory:' or a file path.
  * @version-history
+ *   2026-12-25 — erasedAppRemainsMethods bound (security review, decisions of portions 53 and 54; no new table).
  *   2026-12-22 — agentProfileMethods bound (updateAgentProfileIf; no new table).
  *   2026-12-23 — Work started inside a transaction that runs after its end is outside it: it waits for an
  *     open transaction like any other write, and opens one of its own. It counted as inside (transaction-binding.ts).
@@ -124,6 +125,7 @@ import { fileMethods } from './methods/files.js';
 import { financeMethods } from './methods/finance.js';
 import { heldNameMethods } from './methods/held-names.js';
 import { ephemeralClaimMethods } from './methods/ephemeral-claims.js';
+import { erasedAppRemainsMethods } from './methods/erased-app-remains.js';
 import { sealedColumnMethods } from './methods/sealed-columns.js';
 import { secretShareMethods } from './methods/secret-shares.js';
 import { helpMethods } from './methods/help.js';
@@ -370,6 +372,7 @@ Object.assign(
   financeMethods,
   heldNameMethods,
   ephemeralClaimMethods,
+  erasedAppRemainsMethods,
   sealedColumnMethods,
   secretShareMethods,
   helpMethods,

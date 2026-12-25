@@ -12,6 +12,8 @@
  *   - POST /v1/ghii/totp/setup: create encrypted secret, backup codes, and provisioning URI/QR
  *
  * @version-history
+ *   2026-12-25 — The answer that turns two-step sign-in on offers to sign out everywhere
+ *     (routes/ghii/sign-out-offer.ts; security review, decisions of portions 53 and 54).
  *   2026-12-03 — TOTP_NOT_SETUP names the Access and security page; it named "Profile → Security",
  *     a page that no longer exists.
  *   2026-10-25 —DELETE /v1/ghii/totp and POST /v1/ghii/totp/backup-codes check the code with the
@@ -52,6 +54,7 @@ import {
 } from '../services/totp.js';
 import { checkTotpManagementCode } from '../services/password-check.js';
 import type { TotpConfig } from '../services/totp.js';
+import { SIGN_OUT_EVERYWHERE, signOutEverywhereAction } from './ghii/sign-out-offer.js';
 
 export function totpRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -152,7 +155,9 @@ export function totpRouter(config: AimeatConfig, storage: Storage): Router {
     res.json(success(config.nodeId, {
       status: 'totp_enabled',
       note: 'TOTP two-factor authentication is now active.',
+      sign_out_everywhere: SIGN_OUT_EVERYWHERE,
     }, [
+      signOutEverywhereAction,
       { description: 'Regenerate backup codes', method: 'POST', url: '/v1/ghii/totp/backup-codes' },
       { description: 'Disable TOTP', method: 'DELETE', url: '/v1/ghii/totp' },
     ]));

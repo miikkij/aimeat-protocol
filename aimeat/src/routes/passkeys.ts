@@ -23,6 +23,8 @@
  *   - POST /v1/ghii/login/passkey/options|verify: sign in with a device
  * @usage app.use(passkeysRouter(config, storage));
  * @version-history
+ *   2026-12-25 — The answer of a removal offers to sign out everywhere (routes/ghii/sign-out-offer.ts; security
+ *     review, decisions of portions 53 and 54).
  *   2026-12-25 — A refused sign-in to an account whose home is another node names that node (details.home_node).
  *   v1.1.0 — 2026-09-14 — The verify door takes the account record from finishLogin, which now
  *     refuses a missing or deactivated account before it marks the device as used.
@@ -39,6 +41,7 @@ import { resolveIdentity } from '../utils/gaii.js';
 import { rateLimit } from '../middleware/rate-limit.js';
 import { beginRegistration, finishRegistration, beginLogin, finishLogin } from '../services/passkeys.js';
 import { completeOwnerLogin } from './ghii/owner-session.js';
+import { SIGN_OUT_EVERYWHERE, signOutEverywhereAction } from './ghii/sign-out-offer.js';
 import type { PasskeyRecord } from '../storage/types/passkeys.js';
 
 /** What a person sees about their own device. Never the public key: it is ours, not theirs to read. */
@@ -157,7 +160,8 @@ export function passkeysRouter(config: AimeatConfig, storage: Storage): Router {
       }, config);
     }
     emitChange('passkeys');
-    res.json(success(config.nodeId, { id: req.params.id, removed: true }));
+    // The removal ends no sign-in: a device that is signed in stays so until the person takes the offer.
+    res.json(success(config.nodeId, { id: req.params.id, removed: true, sign_out_everywhere: SIGN_OUT_EVERYWHERE }, [signOutEverywhereAction]));
   });
 
   // ── Signing in with a device ──

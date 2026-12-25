@@ -35,7 +35,9 @@ export type AgentActName =
   | 'outside_app_use_allowed' | 'outside_app_use_declined' | 'outside_app_use_withdrawn'
   | 'purchase_limit_set' | 'purchase_limit_removed'
   | 'lia_owner_choice'
-  | 'organism_joined';
+  | 'organism_joined'
+  // A post that waited on a connected account.
+  | 'post_approved' | 'post_refused';
 
 export interface AgentAct {
   act: AgentActName;

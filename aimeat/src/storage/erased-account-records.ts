@@ -33,6 +33,8 @@
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.10.0 — 2026-12-25 — ERASED_ACCOUNT_CLEARED: the text of a waiting post (security review, decisions
+ *     of portions 53 and 54).
  *   v1.9.0 — 2026-12-24 — OutboundMessage.sentBy, pseudonymised: a company's send log keeps the mail and
  *     not the name of the member who sent it (security review, item 51.3).
  *   v1.8.0 — 2026-12-23 — ERASED_COUNTERPARTY_TABLES: the usage rows of other accounts name the person by
@@ -146,6 +148,9 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
  */
 export const ERASED_ACCOUNT_CLEARED: readonly { pg: string; sqlite: string; column: string; clear: readonly string[] }[] = [
   { pg: 'Company', sqlite: 'companies', column: 'ownerGhii', clear: ['einvoiceAccountId', 'einvoiceAccountKeyEnc', 'signatories'] },
+  // The text of a post the person had waiting on somebody else's channel. The attempt stays in that
+  // channel's history; without the post and without its maker it is never sent (waiting-send.ts).
+  { pg: 'PublishAttempt', sqlite: 'publish_attempts', column: 'publisher', clear: ['post'] },
 ];
 
 /**

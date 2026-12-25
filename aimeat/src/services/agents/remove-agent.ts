@@ -29,6 +29,9 @@
  *     { owner: req.auth!.owner, principal: req.auth!.sub, ownerInPerson }, name);
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-25 — The providers of the accounts the agent connected are asked to end its access, after the
+ *     delete, and `provider_access_left` names those that did not (security review, decisions of portions
+ *     53 and 54).
  *   2026-12-22 — The order: an entry in the list of removals, then the record, then what names the agent. A
  *     delete that fails changes nothing, and no reader of agents meets an agent that is half removed. The
  *     delete acts on the record that was read, so of two removals at once the slower one leaves a new agent
@@ -79,6 +82,8 @@ import { placeKeepsRemovedAgentContent } from '../workspace/place-held.js';
 import { announceTasksCancelled } from '../agent/v2-tasks-ops.js';
 import { logger } from '../../utils/logger.js';
 import { openAcrossOf, tellAcrossCancelled } from '../federation/work/cancel.js';
+import { accountsToEnd, endAtProviders, noticeAccessLeft, type AccessLeft } from '../connections/end-at-provider.js';
+import { announceConnectionChange } from '../connections/live.js';
 
 export interface AgentRemoveDeps {
     storage: Storage;
@@ -114,6 +119,8 @@ export interface AgentRemoved {
     receivers_kept: Awaited<ReturnType<typeof receiversMadeBy>>;
     /** The schedules somebody else made to give this agent work, which this turned off (they stay in the list). */
     schedules_turned_off: ScheduleTurnedOff[];
+    /** The accounts it had connected elsewhere whose access the node could not end there: the person removes it at the provider. */
+    provider_access_left: AccessLeft[];
 }
 
 export type AgentRemoveResult =
@@ -189,7 +196,11 @@ export async function removeAgent(
     const acrossOpen = await openAcrossOf(storage, [agent.gaii])
         .catch(err => { logger.warn('deleteAgent: open work with other servers not read', { gaii: agent.gaii, error: String(err) }); return []; });
 
-    const ended = { sessions: 0, mcp: 0, schedules: [] as ScheduleTurnedOff[] };
+    // The accounts it connected elsewhere: the requests that end their access are made while the credentials
+    // are stored, and sent after the delete (services/connections/end-at-provider.ts).
+    const accounts = await accountsToEnd({ storage, config: deps.config }, [agent.gaii]);
+
+    const ended = { sessions: 0, mcp: 0, schedules: [] as ScheduleTurnedOff[], accessLeft: [] as AccessLeft[] };
     const done = (): AgentRemoveResult => ({
         ok: true,
         data: {
@@ -199,6 +210,7 @@ export async function removeAgent(
             standing_work: standing,
             receivers_kept: receiversKept,
             schedules_turned_off: ended.schedules,
+            provider_access_left: ended.accessLeft,
         },
     });
 
@@ -257,6 +269,10 @@ export async function removeAgent(
     await noticeStandingWork(storage, ownerGhiiOf(agent.gaii), agent.name, standing, 'stopped');
     await noticeReceiversKept(storage, ownerGhiiOf(agent.gaii), agent.name, receiversKept);
 
+    // Before the providers are asked: the removal is done, and an open page need not wait for them.
     emitChange('agents');
+    if (accounts.length) announceConnectionChange(agent.gaii);
+    ended.accessLeft = await endAtProviders(accounts);
+    await noticeAccessLeft(storage, ownerGhiiOf(agent.gaii), agent.name, ended.accessLeft);
     return done();
 }

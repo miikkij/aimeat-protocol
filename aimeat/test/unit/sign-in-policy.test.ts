@@ -11,6 +11,7 @@
  *   TOTP and open the session with the link's return address. A covered account with TOTP keeps the
  *   code step it had; an uncovered account keeps its session from the link.
  * @version-history
+ *   2026-12-25 — The enrolment's answer names the call that signs out everywhere.
  *   v1.3.0 — 2026-12-24 — The operator's agent makes the policy less strict too, so the cases of the
  *     removed rule are gone; who changes a setting is config-operator-answers.test.ts (security review,
  *     item 50.5a; Jouni, 2026-12-24).
@@ -174,6 +175,8 @@ describe('required two-step sign-in on an emailed link, and the setup token', ()
     const data = JSON.parse(finish.body).data;
     expect(data.redirect).toBe(`${base}/v1/profile`);
     expect(data.backup_codes.length).toBe(config.totpBackupCodeCount);
+    // Turned on here, it signs no other device out: the answer offers that (2026-12-25).
+    expect(data.sign_out_everywhere).toBe('DELETE /v1/auth/sessions');
     expect(hasRefreshCookie(finish.setCookie)).toBe(true);
     const armed = (await storage.getGHII(ghii.ghii))!;
     expect(armed.totpEnabled).toBe(true);

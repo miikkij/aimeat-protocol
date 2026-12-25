@@ -19,6 +19,8 @@
  * @structure twoStepViewHtml(i, field) · wireTwoStepStep(ctx) → { open(setupToken), keep(), resume(state) }
  * @usage import { twoStepViewHtml, wireTwoStepStep } from './modal-two-step.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-25 -- Under the backup codes, one line: devices that were already signed in stay so,
+ *     and where to sign them out (security review, decisions of portions 53 and 54).
  *   v1.2.1 -- 2026-11-28 -- The code field's example reads "6 digits" (modal.codePlaceholder): "123456"
  *     looked like a value already typed (usability review of the public pages, 2026-11-28).
  *   v1.2.0 -- 2026-11-08 -- keep() and resume(): the language switch draws the step again with the QR
@@ -69,6 +71,7 @@ export function twoStepViewHtml(i, field) {
     + '<h3 class="aimeat-sub-title">' + escHtml(i.twoStepCodesTitle || 'Save your backup codes') + '</h3>'
     + '<p class="aimeat-sub-desc">' + escHtml(i.twoStepCodesDesc || 'Each code signs you in once if you cannot use your phone. You see them only now, so save them somewhere safe.') + '</p>'
     + '<ul id="aimeat-ts-codes" class="aimeat-ts-codes"></ul>'
+    + '<p class="aimeat-hint">' + escHtml(i.twoStepOthersStay || 'Devices that were already signed in stay signed in. You can sign them out on the Access and security page.') + '</p>'
     + '<div class="aimeat-actions">'
     + '<button id="aimeat-ts-continue" class="aimeat-go">' + escHtml(i.twoStepCodesDone || 'I saved them, continue') + '</button>'
     + '</div>'

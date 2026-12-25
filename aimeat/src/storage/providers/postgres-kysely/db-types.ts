@@ -1126,6 +1126,7 @@ export interface PublishAttempt {
   externalRef: string | null;
   id: string;
   idempotencyKey: string;
+  post: Json | null;
   publisher: string;
   status: string;
   storageKey: string;

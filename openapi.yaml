@@ -1747,6 +1747,17 @@ components:
           maxItems: 50
           items: { type: string, maxLength: 1000 }
           description: Written rules every AI working here gets on its read of the organism or the workspace.
+    HomeMoveLeft:
+      type: object
+      description: What a home move leaves at the old home. Connected accounts and scheduled posts do not move; the person's own still work at `node_id`, and the person can remove them there.
+      properties:
+        node_id: { type: string, description: The old home }
+        connected_accounts: { type: integer, description: "The person's own connected accounts, and those of an ecosystem app of theirs" }
+        scheduled_posts: { type: integer, description: Posts scheduled to a connected account that have not ended }
+        agent_connected_accounts: { type: integer, description: "Accounts the person's agents connected. They end when the old home removes its copy of the agents; after a move with the move key it removes none, and they count under connected_accounts" }
+        agent_scheduled_posts: { type: integer, description: "Posts the person's agents scheduled, counted the same way" }
+        home_computers_ended: { type: array, maxItems: 50, items: { type: string }, description: "The names of the home computers whose permission to act in the account the move ends. The person may give each one again at the old home" }
+        note: { type: string, description: The same in one text; empty when nothing was left }
     HomeMoveStatus:
       type: object
       description: A person's home move, on the node that asked it (move_in) and on the home that holds it (move_out).
@@ -1766,9 +1777,10 @@ components:
             not_moved:
               type: array
               maxItems: 200
-              description: "What did not move, at most 200 of them. `why`: `refused` this node's rules or limits did not take it; `held` a record of that key was here already; `secret` a credential, which the person stores again here; `place` a file of a shared place, which stays with it. A workflow or a data product is saved here as the person would save it: one that names something that is not here is `refused`."
+              description: "What did not move, at most 200 of them. `why`: `refused` this node's rules or limits did not take it; `held` a record or a file of that key was here already, and stays as it is; `secret` a credential, which the person stores again here; `place` a file of a shared place, which stays with it. A workflow or a data product is saved here as the person would save it: one that names something that is not here is `refused`."
               items: { type: object, properties: { owner: { type: string, description: "The person or their agent, at the old home" }, key: { type: string }, kind: { type: string, enum: [record, file] }, why: { type: string, enum: [refused, held, secret, place] } } }
             workflows_waiting: { type: array, maxItems: 200, items: { type: string }, description: "The ids of the workflows that arrived and start by a schedule or an event. None of them starts here until the person, or an agent of theirs, saves it here, so it does not run at both homes" }
+            left: { $ref: '#/components/schemas/HomeMoveLeft' }
             error: { type: string }
         move_out:
           type: [object, 'null']
@@ -1780,6 +1792,7 @@ components:
             confirmed_at: { type: [string, 'null'], format: date-time }
             replaced: { type: object, description: "While the move waits: the request of another node whose place this one took. A confirmation without `request_id` is then refused, 409 MOVE_REPLACED.", properties: { node_id: { type: string }, asked_at: { type: string, format: date-time }, at: { type: string, format: date-time } } }
             leaving: { type: object, description: "While the move waits: what it would carry from here, and the keys of the credentials that stay (`secrets`, at most 200)", properties: { records: { type: integer }, files: { type: integer }, agents: { type: integer }, morsels: { type: integer }, secrets: { type: array, items: { type: string } } } }
+            left: { $ref: '#/components/schemas/HomeMoveLeft' }
     EventTarget:
       type: object
       description: One outside system the node sends its events to. Never holds the secret.
@@ -7649,6 +7662,79 @@ components:
         raw:
           type: object
           additionalProperties: true
+    WaitingPost:
+      type: object
+      description: A post that waits on a connected account, as it would be sent now.
+      required: [id, waits_for, provider, account, connection_id, app, asked_by, text, params, file, file_url, asked_at, fingerprint, can_be_sent, problem, approved]
+      properties:
+        id:
+          type: string
+        waits_for:
+          type: string
+          enum: [owner, allowance]
+          description: "`owner`: the account owner's answer. `allowance`: the provider's daily allowance, and then the node sends it by itself."
+        provider:
+          type: string
+        account:
+          type: string
+        connection_id:
+          type: string
+        app:
+          type: string
+          nullable: true
+          description: The app the permission belongs to. Null when the maker posts to their own account.
+        asked_by:
+          type: object
+          required: [principal, kind, name]
+          properties:
+            principal: { type: string }
+            kind: { type: string, enum: [agent, app, person] }
+            name: { type: string }
+        text:
+          type: string
+          nullable: true
+          description: The whole text. Null when the post began to wait before the node kept waiting posts.
+        params:
+          type: object
+          additionalProperties: true
+          description: What is sent with it, the delegation's fixed parameters included.
+        file:
+          type: object
+          nullable: true
+          required: [key, name, mime_type, size]
+          properties:
+            key: { type: string }
+            name: { type: string }
+            mime_type: { type: string }
+            size: { type: integer }
+        file_url:
+          type: string
+          nullable: true
+          description: Where the file is read on this node, with the same session or token.
+        asked_at:
+          type: string
+          format: date-time
+        fingerprint:
+          type: string
+          description: Names this post as it reads here. An answer sends it back.
+        can_be_sent:
+          type: boolean
+        problem:
+          type: object
+          nullable: true
+          description: Why it cannot be sent now.
+          required: [code, reason]
+          properties:
+            code: { type: string }
+            reason: { type: string }
+        approved:
+          type: object
+          nullable: true
+          description: The owner's yes, on a post that waits for the allowance after it.
+          required: [by, at]
+          properties:
+            by: { type: string }
+            at: { type: string, format: date-time }
     PublishHistoryItem:
       type: object
       description: One published item, with the account it went to and the newest reading of it.
@@ -7672,10 +7758,11 @@ components:
             connection that made it.
         status:
           type: string
-          enum: [in_flight, held, queued, done, failed, rejected, unconfirmed]
+          enum: [in_flight, held, queued, done, failed, rejected, unconfirmed, refused]
           description: >
             `unconfirmed`: it was sent and the provider did not confirm it, or a thread stopped half
             way, so it may be public. `externalRef` is then the part that is public, when one is known.
+            `refused`: the account's owner read the waiting post and did not send it.
         externalRef:
           type: string
           nullable: true
@@ -7729,6 +7816,17 @@ components:
           type: integer
           nullable: true
           description: Likes, favourites or score as the network reports it. Null when it does not report one.
+    ProviderAccessLeft:
+      type: object
+      description: A connected account whose access the node could not end at its provider when its holder was removed.
+      properties:
+        provider: { type: string }
+        provider_name: { type: string }
+        account: { type: string, description: The account as the provider names it. }
+        reason:
+          type: string
+          enum: [no_answer, not_possible, still_used]
+          description: '`no_answer`: the provider did not answer in time or refused. `not_possible`: it has no address for this, or the stored credential could not be read. `still_used`: another connection of the same person uses the account at that provider, and asking could end that one too, so nothing was asked.'
     PublicConnection:
       type: object
       description: >
@@ -12945,7 +13043,10 @@ paths:
         and offers to delete it (`earlier_data`). The incoming webhooks the app made, and those whose API key it
         changed and so holds, are the owner's and keep working; `receivers_kept` names them (`why`
         is `made` or `key`) and the owner gets a notice when there are any.
-        Returns `{ deleted: true, app, geai, removed, data_kept, receivers_kept }`.
+        After the removal the node asks the provider of each account the app had connected to end its
+        access, within 15 seconds in all; `provider_access_left` names those where it did not end, as in
+        DELETE /v1/agents/{name}, and the owner gets a notice.
+        Returns `{ deleted: true, app, geai, removed, data_kept, receivers_kept, provider_access_left }`.
         The owner, or the owner's own agent holding `account:security`; never an app grant or an
         ecosystem app. Also `aimeat_ecosystem_app_revoke`.
       tags: [Ecosystem Apps]
@@ -12959,7 +13060,7 @@ paths:
           description: The app name of the GEAI to disconnect.
       responses:
         '200':
-          description: "Deleted. Response data is `{ deleted: true, app, geai, removed: { connections, provider_clients, subscriptions }, data_kept: { records, files }, receivers_kept: { count, receivers: [{ name, display_name, state, why }] } }`."
+          description: "Deleted. Response data is `{ deleted: true, app, geai, removed: { connections, provider_clients, subscriptions }, data_kept: { records, files }, receivers_kept: { count, receivers: [{ name, display_name, state, why }] }, provider_access_left: [{ provider, provider_name, account, reason }] }`."
         '403':
           description: Neither the owner nor the owner's agent holding account:security.
         '404':
@@ -13602,6 +13703,12 @@ paths:
         a request an app page composed revokes its Bearer token, if it sent one, and leaves the
         browser's cookie session as it was. The answer is the same in both cases.
 
+        The node's sign-out bridge for apps (`/app-silent.html?mode=logout`) sends `for_app`: the
+        address of the app that frames it and the token the app holds. The cookie session then ends
+        only when that token is this node's, still counts, belongs to the app at that address and is
+        for the person the cookie signs in. Otherwise nothing ends, and the answer is `revoked: false`
+        with `reason: app_not_signed_in`; the bridge offers the person a page of the node to sign out on.
+
         The browser stops receiving the account's notifications: the Web Push subscription named in
         `push_endpoint` ends, and so do the ones this sign-in registered when the page named none. The
         account's other devices, and another account's subscription, stay. An app's sign-out ends the
@@ -13625,6 +13732,18 @@ paths:
                     at most 2048 characters. No type is declared, because a value of another kind
                     never refuses the sign-out: it ends no named subscription, and
                     `push_device_ended` is null.
+                for_app:
+                  type: object
+                  description: >
+                    Sent by the node's sign-out bridge only: the app that asks for the sign-out. A
+                    value of another shape proves nothing and leaves the cookie session as it is.
+                  properties:
+                    origin:
+                      type: string
+                      description: The address of the page that frames the bridge, as the browser tells it.
+                    token:
+                      type: string
+                      description: The access token that app holds for the person.
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
@@ -13645,7 +13764,9 @@ paths:
         caller's own marked current, the agents' by agent, and how many expired rows the store still
         keeps) and `connections` (the accounts connected at other services, the accounts the
         person's agents connected as `agent_connections`, the providers on offer, the person's own
-        app registrations). No secret leaves. Readable by the owner, or by a
+        app registrations, and `waiting_posts`, how many posts wait for the person's answer; with
+        `enabled: false` while the operator has connections switched off, and then only the accounts
+        and that count are given). No secret leaves. Readable by the owner, or by a
         principal holding `account:security`, the scope no wildcard includes.
         `token_presets` are the tasks a token is made for on this node, each `{ id, scopes,
         expires_in, does }` (publish, test-app, read-only, assistant; one with a word above the
@@ -13962,7 +14083,7 @@ paths:
                 code: { type: string }
                 code_verifier: { type: string }
                 redirect_uri: { type: string }
-                refresh_token: { type: string }
+                refresh_token: { type: string, description: 'A refresh token issued to an app''s draft stays the draft''s: every token it renews works on the draft side, whatever address the request comes from.' }
                 bytes: { type: string, enum: [unpublished], description: 'On a refresh, from the page that shows an app''s draft in a frame: the token''s app space work is on the draft side.' }
       responses:
         '200': { $ref: '#/components/responses/AimeatSuccess' }
@@ -14213,6 +14334,14 @@ paths:
         occurred_at, created_at, updated_at }`. A row says whether the person wrote it (`mine`) and
         never who did. The ZIP export writes the keys and rows under the part `memories` and the files'
         bytes under `files`.
+
+        Since 2026-12-25 it also includes `ecosystem_app_data`: what the person's outside (ecosystem)
+        apps stored in the person's name under their own identity, one entry per app `{ app,
+        display_name, geai, connected, removed_at, memories, memory_history, storage_files,
+        board_posts, boards_owned, actions_published, consents_granted, connections }`. An app the
+        person removed is in it with `connected: false` when it left something. No token, secret or
+        connection credential is in it. The ZIP export writes the memory records and the files' bytes
+        under the parts `memories` and `files`.
 
         Since 2026-12-13 it holds every store an account erasure deletes as the person's own
         (services/owner-export/erasure-map.ts names each erasure step's section, or why it stays out):
@@ -15652,6 +15781,11 @@ paths:
         copy of their text in a temporary folder on the server while its process runs; the node deletes
         the folder when the process ends. `deletion_log` then has `chat_tool_copy:kept` and the answer a
         `note` that says so.
+        After the deletion the node asks the provider of each account the person, their agents and their
+        outside apps had connected to end its access, within 15 seconds in all. `provider_access_left`
+        lists those where it did not end (ProviderAccessLeft), so that the person can remove the access
+        in that service's own settings; an operator who deletes the account gets the same list without
+        `account`.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -24263,7 +24397,7 @@ paths:
         Requires `memory:read`, which the person in person always holds. Each kind is then read only
         when the caller also holds the word its own route asks (agent proposals `memory:read`,
         waiting agent tasks `task:read`,
-        invitations, teams, an organism's approvals and join requests `organism:read`, publish requests `memory:write`, workflow questions
+        invitations, teams, an organism's approvals and join requests `organism:read`, publish requests `memory:write` (the posts that wait on connected accounts `connections:write`), workflow questions
         `workflow:read`, help questions `help:ask` or `help:answer`, shared matters `matters:write`, rules for the person's AIs `rules:write`, message rows the owner's mailbox
         read, open items the person in person); a kind it does not hold is named in `withheld` and
         left out of `by_kind`. A kind whose source failed is named in `partial`, and the rest answers.
@@ -24331,9 +24465,15 @@ paths:
                                   enum: [agent, app, person]
                                   description: What `from` names, on agent proposals and publish requests.
                                 subject: { type: string, description: "The thing itself (a proposal's name, a thread's subject or first words, an organism's name)." }
-                                detail: { type: string, maxLength: 200 }
+                                detail:
+                                  type: string
+                                  maxLength: 200
+                                  description: >-
+                                    On a `publish_request` row, the kind of thing asked about. `connection-post`:
+                                    posts that wait on one of the person's connected accounts, one row per
+                                    account with `count`, answered through GET /v1/connections/waiting.
                                 at: { type: string, format: date-time, description: When it began to wait. }
-                                count: { type: integer, description: "How many, on look rows, team rows and approval rows." }
+                                count: { type: integer, description: "How many, on look rows, team rows, approval rows and rows of waiting posts." }
                                 href: { type: string, description: The path on this node where a person opens it. }
                                 decide:
                                   type: object
@@ -41289,12 +41429,12 @@ paths:
     patch:
       operationId: updateReceiver
       summary: Change an incoming webhook's limits, verbs, end date, names, visibility or CSM version
-      description: receivers:manage. The name, the target and the CSM never change (400); `csm_version` moves to another version of the same CSM. A setting the body does not name stays as it is. Adding the verb `read` or `delete` asks for the same permission as making an incoming webhook with it.
+      description: receivers:manage. The name, the target and the CSM never change (400); `csm_version` moves to another version of the same CSM. A setting the body does not name stays as it is. Adding the verb `read` or `delete` asks for the same permission as making an incoming webhook with it. With visibility.receivers_mode `operator`, a setting that gives an approved incoming webhook more (a verb it does not have, a higher limit, more keys under a prefix, a wider visibility, a CSM version with another schema) waits for an operator in `receiver.pending_change` and the answer has `waits_for_operator` true; the rest applies at once and the incoming webhook keeps working with the settings it was approved with. A setting sent again replaces what waits for it, so its present value withdraws it.
       tags: [Receivers]
       security: [{ BearerAuth: [] }]
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
       responses:
-        '200': { description: '`{ receiver }`' }
+        '200': { description: '`{ receiver, waits_for_operator?, say? }`' }
         '403': { description: SCOPE_DENIED }
     delete:
       operationId: deleteReceiver
@@ -41404,7 +41544,8 @@ paths:
   /v1/admin/receivers/{owner}/{name}/decide:
     post:
       operationId: adminDecideReceiver
-      summary: Approve or refuse an incoming webhook waiting for the operator
+      summary: Approve or refuse an incoming webhook, or a change of one, waiting for the operator
+      description: '`{ decision, reason?, change_id? }`. On an incoming webhook with a `pending_change`, `approve` puts the change in force and `refuse` drops it; the incoming webhook goes on either way and `receiver.change_decision` holds the decision. `change_id` is `pending_change.id` as the operator read it: when the owner replaced the change since, the answer is 409 CHANGE_REPLACED and nothing changes.'
       tags: [Receivers]
       security: [{ BearerAuth: [] }]
       parameters:
@@ -41413,7 +41554,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
       responses:
         '200': { description: '`{ receiver }`' }
-        '409': { description: NOT_WAITING }
+        '409': { description: 'NOT_WAITING, CHANGE_REPLACED' }
   /v1/admin/parties/{owner}/{name}/stop:
     post:
       operationId: adminStopParty
@@ -48400,7 +48541,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '429':
-          description: PASSWORD_LOCKED or TOTP_LOCKED, the account's own lock (only with `auth.sign_in_lockout` on, off by default), or the per-IP limit
+          description: PASSWORD_LOCKED or TOTP_LOCKED, the account's own lock (with `auth.sign_in_lockout` on, off by default); TOTP_LOCKED also with it off, after twenty wrong codes in a row, until the next code is accepted; or the per-IP limit
 
   /v1/federation/auth/attest:
     post:
@@ -48912,8 +49053,8 @@ paths:
       description: |
         The home appends the move to the person's log, signed with the move key when the person made
         one (they give it here) and else with the node key, makes this account a member account of
-        the new home, signs out its sessions, ends its access tokens and its approved backup
-        computers, and sends the new home the log, the agents with their public keys, the morsels and
+        the new home, signs out its sessions, ends its access tokens, its approved backup
+        computers and each home computer's permission to act in the account, and sends the new home the log, the agents with their public keys, the morsels and
         the node consents. The new home then takes the memory records and the files page by page.
         The records and files of shared places, credentials and records only the node's services write
         stay here. Sign-in here answers SIGN_IN_AT_HOME with the new home from now on. The same
@@ -48933,7 +49074,7 @@ paths:
                 move_key: { type: string, maxLength: 200, description: "The person's move key, when they made one" }
       responses:
         '200':
-          description: '`move`: the move, state `confirmed`; `told_new_home`: the new home took it.'
+          description: '`move`: the move, state `confirmed`; `told_new_home`: the new home took it; `left`: what stays here and still works here.'
           content:
             application/json:
               schema:
@@ -48946,6 +49087,7 @@ paths:
                         properties:
                           move: { type: object }
                           told_new_home: { type: boolean }
+                          left: { $ref: '#/components/schemas/HomeMoveLeft' }
         '400':
           description: MOVE_KEY_REQUIRED — the person made a move key and gave none; WRONG_MOVE_KEY — the key is not a key
         '403':
@@ -48998,7 +49140,7 @@ paths:
             schema: { type: object, additionalProperties: false }
       responses:
         '200':
-          description: '`purged`: the old home took it.'
+          description: '`purged`: the old home took it; `left`: what stays there and still works there (HomeMoveLeft), when the old home says it.'
         '403':
           description: OWNER_IN_PERSON — the person's own session only
         '409':
@@ -49263,7 +49405,7 @@ paths:
                   items: { type: object, properties: { owner: { type: string }, key: { type: string }, kind: { type: string, enum: [record, file] } } }
       responses:
         '200':
-          description: '`purged`.'
+          description: '`purged`; `peers`: what each peer answered to the new log; `left`: what the old home keeps (HomeMoveLeft).'
         '401':
           description: UNAUTHORIZED; REPLAYED
         '403':
@@ -49298,7 +49440,7 @@ paths:
                 log: { type: object }
       responses:
         '200':
-          description: '`followed`: whether a member account here followed.'
+          description: '`followed`: whether a member account here followed; `left`: from the home the person left with their move key, what it keeps (HomeMoveLeft).'
         '401':
           description: UNAUTHORIZED; REPLAYED
         '403':
@@ -57568,7 +57710,8 @@ paths:
         changes is notified of the new role (`app_member_role_changed`); approving somebody into the
         role they hold renews the term and notifies nobody. The notifications are written in the
         member's own profile language (en, fi or es). `since` survives a role change. The owner
-        cannot be a member of their own app. Body:
+        cannot be a member of their own app. A person of another node is named by the full identity
+        (`bob@their-node`); one who has a member account here gets the role on that account. Body:
         `{ account, role, level?, note?, offerings?, days?, expiresAt? }` or
         `{ email, role, note?, locale?, level?, days?, expiresAt? }` or
         `{ party, role, note? }`, where `party` is an outside party of the app's owner,
@@ -63427,6 +63570,9 @@ paths:
         Scoped to your own account, so an id alone is not enough. The removal is recorded on your account
         feed. Removing the last one leaves the password (and two-step sign-in, if you armed it) as
         the sign-in method, which is why neither is replaced when a passkey is added.
+
+        The removal signs nobody out: a browser or device that is signed in stays signed in. The answer
+        offers to sign out everywhere, which is `DELETE /v1/auth/sessions`.
       tags: [Passkeys]
       security:
         - BearerAuth: []
@@ -63436,7 +63582,24 @@ paths:
           required: true
           schema: { type: string }
       responses:
-        '200': { description: Removed }
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          id: { type: string }
+                          removed: { type: boolean }
+                          sign_out_everywhere:
+                            type: string
+                            description: The call that ends every sign-in of the person, this one too, when they want that.
+                            example: DELETE /v1/auth/sessions
         '404': { description: No passkey of yours with that id }
 
   /v1/secrets:
@@ -64819,6 +64982,9 @@ paths:
       description: |
         Submit a TOTP code to confirm two-factor authentication setup.
         Must be called after /v1/ghii/totp/setup to activate 2FA.
+
+        Turning it on signs nobody out: a browser or device that is signed in stays signed in. The answer
+        offers to sign out everywhere, which is `DELETE /v1/auth/sessions`.
       tags: [TOTP]
       security:
         - BearerAuth: []
@@ -64847,28 +65013,38 @@ paths:
                       data:
                         type: object
                         properties:
-                          enabled:
-                            type: boolean
-                          backup_codes:
-                            type: array
-                            items:
-                              type: string
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '422':
-          description: Invalid TOTP code
+                          sign_out_everywhere:
+                            type: string
+                            description: The call that ends every sign-in of the person, this one too, when they want that.
+                            example: DELETE /v1/auth/sessions
+                          status:
+                            type: string
+                            enum: [totp_enabled]
+                          note:
+                            type: string
+                            description: The same in a sentence. The backup codes are not repeated here; POST /v1/ghii/totp/setup gave them.
+        '400':
+          description: INVALID_INPUT when `code` is missing, TOTP_NOT_SETUP when POST /v1/ghii/totp/setup has not been called.
           content:
             application/json:
               schema:
-                allOf:
-                  - $ref: '#/components/schemas/AimeatEnvelope'
-                  - type: object
-                    properties:
-                      error:
-                        type: object
-                        properties:
-                          code:
-                            example: VALIDATION_ERROR
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '401':
+          description: INVALID_TOTP when the code is wrong or no longer valid, or no sign-in on the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: TOTP_ALREADY_ENABLED. Two-factor authentication is on already.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
 
   /v1/ghii/totp:
     delete:
@@ -65320,6 +65496,11 @@ paths:
         `auth_error=INVALID_TOKEN`, `EXPIRED` or `ACCOUNT_DISABLED`, whatever
         `redirect` it has. For a program that wants an agent token instead,
         GET /v1/ghii/magic-link/verify takes the same token.
+
+        A request that accepts JSON and no HTML gets JSON and no redirect:
+        the account the link signs in to. The front page asks this before
+        the press, so the button names the account from the node and not
+        from the address. It spends nothing either.
       tags: [GHII-Web]
       parameters:
         - name: token
@@ -65336,6 +65517,27 @@ paths:
             maxLength: 2048
           description: The place the link returns to, as POST /v1/ghii/magic-link accepted it
       responses:
+        '200':
+          description: The account the link signs in to, for a request that accepts JSON and no HTML; nothing spent
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          account:
+                            type: string
+                            example: alice@aimeat-local-001-dev
+        '400':
+          description: The same request for a refused link, with the code INVALID_TOKEN, EXPIRED, ACCOUNT_DISABLED or SIGN_IN_AT_HOME
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
         '302':
           description: Redirect to the front page with `auth_step=login_link` and the token in the fragment for a good link, nothing spent; to the front page with `auth_error` on refusal
           headers:
@@ -65493,6 +65695,11 @@ paths:
         up, the answer is 403 TWO_STEP_SETUP_REQUIRED and no key: the link
         stays usable, and opening it in a browser
         (GET /v1/ghii/magic-link/open) leads to the enrolment.
+
+        Since 2026-12-25: the new key replaces the account's `app` agent key,
+        and the program that held the old key loses its sign-ins: its tokens,
+        its MCP refresh tokens and its connector tunnel. The agent, its
+        permissions and its data stay. POST /v1/ghii/verify-email does the same.
       tags: [GHII-Web]
       parameters:
         - name: token
@@ -66486,7 +66693,7 @@ paths:
           required: true
           schema: { type: string }
       responses:
-        '200': { description: 'Erased: deleted, owner, agents_deleted and deletion_log, and a note when the chat tool keeps its own copy of the account''s conversations' }
+        '200': { description: 'Erased: deleted, owner, agents_deleted, deletion_log and provider_access_left (provider, provider_name and reason of each connected account whose access the node could not end at the provider; the account itself is not named), and a note when the chat tool keeps its own copy of the account''s conversations' }
         '400': { description: You cannot erase your own account here }
         '403': { description: Operator role required }
         '404': { description: Owner not found }
@@ -100064,6 +100271,8 @@ paths:
         in a picker and to see that it needs attention. Any one of `connections:read`,
         `connections:use` or `connections:read-through` is enough, because an app that may publish
         through a connection or read through one has to be able to name it.
+        The list also answers while the operator has connections switched off, with
+        `connections_enabled: false`: the accounts can then be disconnected, and none of them used.
       tags: [Connections]
       security:
         - BearerAuth: []
@@ -100084,10 +100293,11 @@ paths:
                             type: array
                             items:
                               $ref: '#/components/schemas/PublicConnection'
+                          connections_enabled:
+                            type: boolean
+                            description: False while the operator has connections switched off on this node.
         '401':
           $ref: '#/components/responses/Unauthorized'
-        '503':
-          description: Connections are not enabled on this node, or it has no encryption key.
   /v1/connections/start:
     post:
       operationId: startConnection
@@ -100255,9 +100465,10 @@ paths:
 
         Two 200 responses are waiting states rather than successes: `held` is moderation and
         `queued` is a spent provider allowance. Neither is an error, because reporting them as one
-        teaches a caller to retry, and retrying makes both worse. The node does not send a `queued`
-        post by itself: send the same request again when the allowance is free, within a day, and it
-        goes out then.
+        teaches a caller to retry, and retrying makes both worse. A `held` post waits for the
+        account's owner, who reads it and sends or refuses it (GET /v1/connections/waiting). The node
+        sends a `queued` post by itself when the allowance has room again; the same request sent again
+        meanwhile answers the waiting one, or sends it when there is room.
 
 
         `url` is absent when there is no link to give, including the successful LinkedIn share that
@@ -100335,7 +100546,7 @@ paths:
                                 type: string
                               status:
                                 type: string
-                                enum: [in_flight, held, queued, done, failed, rejected, unconfirmed]
+                                enum: [in_flight, held, queued, done, failed, rejected, unconfirmed, refused]
                               externalRef:
                                 type: string
                                 nullable: true
@@ -100607,12 +100818,13 @@ paths:
                                 principal:
                                   type: string
                                   description: The agent's identity, which the connection is stored under.
+                          connections_enabled:
+                            type: boolean
+                            description: False while the operator has connections switched off on this node; the list answers all the same.
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
           description: Not the owner in person.
-        '503':
-          description: Outbound connections are not enabled on this node.
   /v1/connections/agents/{id}:
     delete:
       operationId: revokeAgentsConnection
@@ -100657,6 +100869,207 @@ paths:
           description: No such connection of this owner's agents.
         '503':
           description: The node has no encryption key.
+  /v1/connections/waiting:
+    get:
+      operationId: listWaitingPosts
+      summary: The posts that wait on your connected accounts
+      description: >
+        A post waits for the account's owner when its delegation holds posts (`waits_for: owner`), or for
+        the provider's daily allowance (`waits_for: allowance`), and then the node sends it by itself. Each
+        post is given whole, as it would be sent now: who made it and through which app, the account, the
+        text, the parameters with the delegation's fixed ones, the file and where it is read, since when it
+        waits, and `problem` when it cannot be sent at the moment. What needs an answer comes first, then
+        the longest wait. A page ends at `limit` or at about 100 000 characters.
+
+
+        Needs `connections:write`. The person reads it in person, and so does an agent of theirs with that
+        permission. An app is refused with 403 ACCESS_DENIED: it acts under the person's own identity, so it
+        could answer its own post. The list answers also while connections are switched off on the node. The
+        MCP tool is aimeat_connection_waiting. For a reader that is not the person, the answer carries the
+        content risk marks of the posts' words.
+      tags: [Connections]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          description: How many posts at most. 50 when omitted, 100 at most.
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: cursor
+          in: query
+          description: The `next_cursor` of the page before.
+          schema: { type: string }
+      responses:
+        '200':
+          description: What waits
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [posts, total, next_cursor, connections_enabled]
+                        properties:
+                          posts:
+                            type: array
+                            items:
+                              $ref: '#/components/schemas/WaitingPost'
+                          total:
+                            type: integer
+                            description: How many wait in all.
+                          next_cursor:
+                            type: string
+                            nullable: true
+                          connections_enabled:
+                            type: boolean
+                            description: False while the operator has connections switched off; nothing can then be sent, and a post can still be refused.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: ACCESS_DENIED for an app or a visitor from another node; SCOPE_DENIED without `connections:write`.
+  /v1/connections/waiting/{id}:
+    get:
+      operationId: getWaitingPost
+      summary: One waiting post, as it is now
+      tags: [Connections]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The post
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [post]
+                        properties:
+                          post:
+                            $ref: '#/components/schemas/WaitingPost'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: As the list.
+        '404':
+          description: No such post waits on an account of yours.
+    post:
+      operationId: answerWaitingPost
+      summary: Send a waiting post, or refuse it
+      description: >
+        The answer names the post as it was read, by its `fingerprint`: when the text, the parameters, the
+        file or the account changed after that, nothing is done and the answer is 409 POST_CHANGED with the
+        post as it is now in `details.post`. A post is answered once, so of two answers at the same time one
+        gets 409 ALREADY_ANSWERED.
+
+
+        `approve` sends it with the same step every publication uses, under the rights, the delegation and
+        the daily limits of this moment. When the provider's daily allowance is spent, the result is
+        `queued` and the node sends the approved post by itself later. `refuse` sends nothing, works while
+        connections are switched off, and the one who made the post is told. The account's owner answers, or
+        an agent of theirs with `connections:write`; the agent that made the post gets 403 OWN_POST.
+
+
+        A post whose account, permission or maker is gone can never be sent: it is closed with 409
+        NO_CONNECTION, NO_DELEGATION or MAKER_GONE, and its maker is told. Any other reason
+        (DELEGATION_DISABLED, CONNECTION_UNAVAILABLE, MAKER_NOT_ALLOWED, ACCOUNT_DEACTIVATED, NO_SUCH_FILE,
+        CLASSIFIED, FORMAT_NOT_DELEGATED, POST_NOT_KEPT, USER_LIMIT_REACHED) leaves it waiting.
+      tags: [Connections]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, fingerprint]
+              properties:
+                decision:
+                  type: string
+                  enum: [approve, refuse]
+                fingerprint:
+                  type: string
+                  description: The `fingerprint` the list gave with the post that was read.
+      responses:
+        '200':
+          description: Answered
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [result, attempt_id]
+                        properties:
+                          result:
+                            type: string
+                            enum: [sent, queued, refused]
+                          attempt_id:
+                            type: string
+                          url:
+                            type: string
+                            description: Where it was published. Absent when the provider gave no link.
+        '400':
+          description: INVALID_INPUT.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: ACCESS_DENIED as the list, or OWN_POST.
+        '404':
+          description: No such post on an account of yours.
+        '409':
+          description: POST_CHANGED, ALREADY_ANSWERED, or why the post cannot be sent.
+        '502':
+          description: The provider refused it or did not confirm it (PUBLISH_UNCONFIRMED). The attempt has the outcome.
+        '503':
+          description: CONNECTIONS_DISABLED, NO_ENCRYPTION_KEY or PUBLISH_BUSY. The post keeps waiting.
+  /v1/connections/waiting/{id}/file:
+    get:
+      operationId: readWaitingPostFile
+      summary: The file of a waiting post
+      description: >
+        The file as it would be sent now, for the same readers as the list. A file whose classification
+        keeps it on this node is refused with 403 CLASSIFIED.
+      tags: [Connections]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: The bytes
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: ACCESS_DENIED as the list, or CLASSIFIED.
+        '404':
+          description: No such waiting post, or it has no file.
   /v1/connections/attempts:
     get:
       operationId: listPublishHistory
@@ -100665,7 +101078,8 @@ paths:
         The same ledger that prevents double posts, finally readable. Every attempt was recorded
         before anything left, so this is a record of what was TRIED: `status` distinguishes a
         publication from one that was held for moderation, queued behind a spent allowance,
-        refused, or sent without a confirmation (`unconfirmed`).
+        refused by the account's owner (`refused`) or by the provider (`rejected`), or sent without a
+        confirmation (`unconfirmed`).
 
 
         `latest` is the most recent reading of how the item is doing, or null when nobody has asked
@@ -108284,6 +108698,10 @@ paths:
                               properties:
                                 id: { type: string }
                                 display_name: { type: string }
+                          provider_access_left:
+                            type: array
+                            description: The accounts this agent had connected at other services whose access the node could not end there. Their credentials are deleted here in every case. After the removal the node asks each provider to end the access, at most 5 at once, 5 seconds for each and 15 seconds in all. The owner gets a notice when there are any to remove.
+                            items: { $ref: '#/components/schemas/ProviderAccessLeft' }
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -110253,7 +110671,9 @@ paths:
         node's id as `audience` and the path to return to as `back`. There the person signs in and
         confirms, and the home node sends the browser back here with an attestation in the address
         fragment, which the sign-in dialog posts to POST /v1/ghii/login/federated (decision
-        2026-12-13, P5). A refusal redirects to `back` with `?auth_error=<CODE>`:
+        2026-12-13, P5). When a page of this node asks, the answer also sets a one-time httpOnly
+        cookie and puts the same value on `back` as `fed_state`, so that this node knows on the way
+        back that this browser started the sign-in. A refusal redirects to `back` with `?auth_error=<CODE>`:
         FEDERATION_AUTH_DISABLED, FEDERATION_UNREACHABLE (no active link to that node),
         FEDERATION_AUTH_NOT_ALLOWED, or HOME_SIGN_IN_UNAVAILABLE (the home node runs an older
         release; inside the password-relay window its people type the home password in this node's
@@ -110291,6 +110711,13 @@ paths:
         INVALID_ATTESTATION), this node as the audience (401 WRONG_AUDIENCE), a person of the
         signing node (401 INVALID_ATTESTATION), the end time (401 ATTESTATION_EXPIRED), and the single
         use within five minutes of `issued_at` (401 ATTESTATION_USED).
+
+        A browser (a request with an Origin or a Sec-Fetch-Site header) also shows that the person
+        wants this sign-in, because the address with the attestation opens in any browser: either
+        `state`, the `fed_state` value GET /v1/ghii/login/federated/start put on the return path,
+        with its cookie, or `confirmed: true` after a press that names the account and the home
+        node. Without either the answer is 409 SIGN_IN_NOT_CONFIRMED, given before the attestation
+        is read, so the same attestation works after the press. An API client sends neither.
       requestBody:
         required: true
         content:
@@ -110305,6 +110732,12 @@ paths:
                 signature:
                   type: string
                   description: The home node's Ed25519 signature over that text.
+                state:
+                  type: string
+                  description: The `fed_state` value of the return path, from a browser that started the sign-in here. It works once.
+                confirmed:
+                  type: boolean
+                  description: True when the person pressed to go on, on a page that named the account and the home node.
                 person_log:
                   type: object
                   description: The person's log (GET /v1/federation/person/{id}/log), when the client has it. Without it this node asks the home for it. The attestation's person_id is taken only when the log names the signing node as the person's home now; otherwise PERSON_NOT_VOUCHED (401).
@@ -110342,6 +110775,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '409':
+          description: SIGN_IN_NOT_CONFIRMED. This browser did not start the sign-in and `confirmed` is not true. The attestation is unused.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AimeatEnvelope'
         '429':
           $ref: '#/components/responses/RateLimited'
   /v1/ghii/login/two-step/start:
@@ -110447,6 +110886,7 @@ paths:
                           expires_at: { type: string }
                           owner_public_key: { type: string }
                           backup_codes: { type: array, items: { type: string }, description: Shown once }
+                          sign_out_everywhere: { type: string, example: DELETE /v1/auth/sessions, description: 'The call that ends every sign-in of the person, this one too. Turning two-step sign-in on ends none.' }
                           redirect: { type: string, description: 'An emailed link only: the place it returns to' }
         '400':
           description: INVALID_INPUT, no code

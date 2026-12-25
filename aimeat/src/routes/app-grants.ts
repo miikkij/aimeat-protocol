@@ -20,6 +20,8 @@
  *     routes/app-grants-manage.ts.
  * @usage app.use(appGrantsRouter(config, storage));
  * @version-history
+ *   2026-12-25 — A draft's refresh token stays the draft's for everybody, a drafter included, also from the
+ *     app's own address (Jouni, 2026-12-25; security review, decisions of portions 53 and 54).
  *   2026-12-24 — An app the operator hid gets no new token except its owner's: the silent bridge, the
  *     consent, the code exchange and the refresh ask services/app/grant-standing.ts (F-aee8b8cc30). A
  *     grant's words are written on the words that were read (F-008447ee23), a code approved before a
@@ -188,7 +190,7 @@ import { parseAppScopes } from '../services/protected-resource.js';
 import { beyondGrant, heldOwnerAdded, narrowToDeclared } from '../services/app/grant-scopes.js';
 import { appAllowanceWords, withAllowance } from '../services/app/scope-allowance-store.js';
 import { grantWrite, hashGrantToken, isDraftRefreshToken, newRefreshToken, type SavedGrant } from '../services/app/grant-upsert.js';
-import { approvalNow, closedToGrantee, draftStays, type CodeApproval } from '../services/app/grant-standing.js';
+import { approvalNow, closedToGrantee, type CodeApproval } from '../services/app/grant-standing.js';
 import { changeAppGrant } from '../services/scope/list-swap.js';
 import { grantGivenToEarlierAuthor, liveAppGrantFor } from '../services/app/grant-author.js';
 import type { AppGrantRecord } from '../storage/interface.js';
@@ -863,7 +865,7 @@ export function appGrantsRouter(config: AimeatConfig, storage: Storage): Router 
       // draft's whatever this request says or leaves out (F-5359fcaa5f). The request can only add it.
       const from = await sideOfAddress(String(req.headers.origin ?? ''), grant.app);
       const marked = isDraftRefreshToken(raw);
-      const draft = req.body?.bytes === 'unpublished' || from === 'draft' || (marked && (from !== 'live' || await draftStays(storage, grant.app, grant.gaii)));
+      const draft = req.body?.bytes === 'unpublished' || from === 'draft' || marked;
       // Rotate the refresh token (one-time use).
       const newRaw = newRefreshToken(marked || draft);
       // …and bring the grant down to what the app asks for TODAY. This is the second half of the

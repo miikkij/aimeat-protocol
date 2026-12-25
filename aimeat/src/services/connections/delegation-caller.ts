@@ -29,9 +29,11 @@
  *   use by the channel owner's own app binds it at once; a first use by an app of another author waits
  *   for the channel owner's one-press answer, also when the channel owner holds an app of that name,
  *   and the caller is answered pending.
- * @structure namesDelegationApp · DelegationCallerDecision · delegationCallerDecision
+ * @structure namesDelegationApp · DelegationCallerDecision · delegationCallerDecision · publisherRefusal
  * @usage const d = await delegationCallerDecision({ storage, config }, req.auth!, appId, action);
  * @version-history
+ *   2026-12-25 — publisherRefusal: the same rule for a post that waited, asked when it is about to be
+ *     sent (security review, decisions of portions 53 and 54).
  *   2026-10-29 — A delegation whose label is a bare file name belongs to one author's app: a first use
  *     by the channel owner's own app binds it, a first use by another author's app asks the channel
  *     owner once (also when the owner holds an app of that name) and answers pending until then, and
@@ -43,7 +45,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { VerifiedToken } from '../../auth/jwt.js';
 import { namesSignedApp } from '../ai/app-id.js';
-import { localAccountOf, ownerGhiiOf, resolveIdentity } from '../../utils/gaii.js';
+import { isGEAI, localAccountOf, ownerGhiiOf, resolveIdentity } from '../../utils/gaii.js';
+import type { ConnectionRecord, DelegationRecord } from '../../models/connection-schemas.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { filePublishRequest, readPublishRequest, effectiveState } from '../publish-requests/store.js';
 import {
@@ -177,6 +180,34 @@ export async function delegationCallerDecision(
     }
     return refuse(' and did not allow this one');
   });
+}
+
+/**
+ * Why `publisher` may not publish through the delegation now, or null when they may: the rule above,
+ * asked again for a post that waited, when there is no token to read. Nobody is asked anything here:
+ * an app the delegation is not bound to is a reason, as it is for a new post.
+ */
+export async function publisherRefusal(
+  ctx: { storage: Storage; config: AimeatConfig }, publisher: string, delegation: DelegationRecord, connection: ConnectionRecord,
+): Promise<string | null> {
+  const { storage, config } = ctx;
+  const owner = ownerGhiiOf(publisher);
+  if (owner === ownerGhiiOf(connection.principal)) return null;
+  const label = delegation.appId;
+  if (isGEAI(publisher)) {
+    const app = await storage.getEcosystemApp(publisher);
+    return app && namesEcoApp(label, app.app) ? null : `the permission on this channel belongs to the app "${label}" now`;
+  }
+  const account = localAccountOf(owner);
+  const grants = account ? await storage.listAppGrantsByOwner(account) : [];
+  const apps = grants.filter(g => !g.revoked && namesDelegationApp(label, g.app)).map(g => g.app);
+  if (!apps.length) return `the one who asked no longer uses the app "${label}"`;
+  if (labelNamesAuthor(label)) return null;
+  const bound = (await readDelegationApp(storage, config.nodeId, delegation.id)).app;
+  if (bound && apps.some(a => namesSignedApp(bound, a))) return null;
+  return bound
+    ? `the permission on this channel belongs to the app ${fileOf(bound)} by ${authorOf(bound)}, and the one who asked does not use it`
+    : `it is not decided yet whose app "${label}" may use this channel`;
 }
 
 /** Ask the channel owner once whether `app` may publish through the delegation; answer pending. */

@@ -2,17 +2,36 @@
  * @file src/services/owner/erasure-connections.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Closes the open connections of an erased account at the commit of its erasure. Moved out
- *   of services/owner/erasure.ts when that file passed the 800-line limit (code-files.md); the move
- *   changed nothing.
- * @structure closeOpenConnections(nodeId, name)
+ * @description Two parts of an account's erasure: the accounts the person and their agents connected
+ *   elsewhere are deleted here, and the open sockets of the erased account are closed at the commit.
+ *   Moved out of services/owner/erasure.ts when that file passed the 800-line limit (code-files.md); the
+ *   moves changed nothing.
+ * @structure eraseConnectedAccounts(storage, nodeId, principals) · closeOpenConnections(nodeId, name)
  * @usage closeOpenConnections(nodeId, name); // after the erasure's transaction has committed
  * @version-history
+ *   2026-12-25 — eraseConnectedAccounts, moved from the step connections of services/owner/erasure.ts.
  *   2026-12-25 — Moved from services/owner/erasure.ts.
  */
+import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { forgetRemovedDelegations } from '../connections/delegation-binding.js';
 import { nodeContext } from '../node/context.js';
 import { emitAccountErased } from '../event-bus.js';
+
+/**
+ * Outside accounts. Each row holds a SEALED credential to somebody's own Gmail, Outlook or publishing
+ * account, addressed by the GHII string, and a deleted username is released for reuse, so a surviving row
+ * would hand the next person to register that name the previous person's mailbox. Agents connect their own
+ * accounts under their own GAII, so both identities are cleared. The storage call takes the delegations
+ * with them. Answers the line for the deletion log, or null when there were none.
+ */
+export async function eraseConnectedAccounts(storage: Storage, nodeId: string, principals: string[]): Promise<string | null> {
+  let n = 0;
+  for (const principal of principals) n += await storage.deleteConnectionsByPrincipal(principal);
+  // The record beside each delegation names the app that published through the channel.
+  if (n) await forgetRemovedDelegations(storage, nodeId);
+  return n ? `connections:${n}` : null;
+}
 
 /**
  * Live connections, as deactivation closes them (owner-lifecycle.ts), at the commit: they are closed by

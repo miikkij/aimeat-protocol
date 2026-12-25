@@ -15,6 +15,8 @@
  *   ADMIN_RECEIVER_ACTIONS
  * @usage const checked = checkReceiverInput(input); if (!checked.ok) return toolError('INVALID_INPUT', checked.message);
  * @version-history
+ *   2026-12-25 — A change that gives an approved webhook more waits for the operator, and decide takes
+ *     `change_id` (security review, decisions of portions 53 and 54).
  *   2026-12-25 — `verbs` says which permission read and delete also need (security review portion 54).
  *   v1.1.0 — 2026-11-08 — The descriptions say incoming webhook and API key; the tool names, actions,
  *     fields and scopes stay as they are (secaudit2026nov08b round 15b).
@@ -46,7 +48,7 @@ export const RECEIVER_ACTIONS: Record<string, ReceiverAction> = {
     update: {
         fields: { name: true, verbs: false, limits: false, visibility: false, display_name: false, description: false, expires_days: false, csm_version: false, target_max_keys: false },
         scope: MANAGE,
-        summary: 'change limits, verbs, the end date (expires_days from now), names, the visibility of what it writes, or move to another version of the same CSM; name, target and CSM never change',
+        summary: 'change limits, verbs, the end date (expires_days from now), names, the visibility of what it writes, or move to another version of the same CSM; name, target and CSM never change. Where the operator approves incoming webhooks, what gives an approved one more (a verb, a higher limit, wider visibility, another CSM version) waits for the operator: the answer has waits_for_operator and receiver.pending_change, and the webhook keeps working as it was approved. Sending the present value of a setting withdraws what waits for it',
     },
     pause: { fields: { name: true }, scope: MANAGE, summary: 'stop taking messages until resumed' },
     resume: { fields: { name: true }, scope: MANAGE, summary: 'take messages again (not one the operator stopped)' },
@@ -114,7 +116,7 @@ export const receiverTools = [
         description: 'Operator-only. Every incoming webhook on this node (the addresses outside programs write into owners\' data through), the counts and the setting receivers.mode, and the operator\'s stop, start and decision. '
             + 'Action "list" (the default) { owner? } answers the mode, the counts (incoming webhooks, owners, active, waiting, writes and refusals today, wrong API keys) and every incoming webhook with its owner, target, state and last delivery; no API key and no content. '
             + '"stop" { owner, name, reason } stops one for everybody until the operator starts it; the owner sees that the operator stopped it and why. "start" { owner, name } lets it work again. '
-            + '"decide" { owner, name, decision: "approve" or "refuse", reason? } answers one that waits for the operator (receivers.mode operator). The setting itself is changed with aimeat_admin_config_set (visibility.receivers_mode). '
+            + '"decide" { owner, name, decision: "approve" or "refuse", reason? } answers one that waits for the operator (receivers.mode operator), or a change that gives an approved one more: the list shows it as pending_change beside the settings in force. An approved change is in force at once; a refused one is dropped and the incoming webhook goes on as it was approved. Send change_id (pending_change.id) with the decision, and a change the owner replaced since you read it answers CHANGE_REPLACED. The setting itself is changed with aimeat_admin_config_set (visibility.receivers_mode). '
             + 'Same as GET /v1/admin/receivers and POST /v1/admin/receivers/{owner}/{name}/stop|start|decide.',
         caller: 'operator',
         visibility: agentEverywhere,
@@ -127,6 +129,7 @@ export const receiverTools = [
             name: { type: 'string', description: 'For stop, start and decide: the incoming webhook\'s name.', zod: NAME },
             decision: { type: 'string', enum: ['approve', 'refuse'], description: 'For decide.' },
             reason: { type: 'string', description: 'For stop (required) and decide: why, which the owner reads.', zod: z.string().max(500) },
+            change_id: { type: 'string', description: 'For decide on a waiting change: pending_change.id from the list, so the decision is on what you read.', zod: z.string().max(80) },
         },
     },
 ] as const satisfies readonly AimeatToolDefinition[];

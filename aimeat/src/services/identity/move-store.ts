@@ -17,6 +17,7 @@
  *   dropMoveOut() · forgetMoves() · assertMoving() · moveRecordsOf() · MOVE_REQUEST_DAYS · MOVE_FORWARD_DAYS · MOVE_PURGE_DAYS
  * @usage const out = await getMoveOut(storage, 'alice@old');
  * @version-history
+ *   2026-12-25 — The records name what a move leaves at the old home (security review, decisions of portions 53 and 54).
  *   2026-12-25 — forgetMoves leaves nothing in the bin; assertMoving stops a copy whose account was erased
  *     (security review portion 53, change-prover).
  *   2026-12-24 — A change may leave the record as it is (UNCHANGED), and a delete is made on the version read;
@@ -30,6 +31,7 @@ import type { PeerInfo } from '../federation.js';
 import { updateRecord, type UNCHANGED } from '../record-cas.js';
 import { PERSON_GAII, storedHomeLog } from './person-store.js';
 import { verifyPersonLog } from './person-log.js';
+import type { LeftAtHome } from './move-left.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
 
 /** An unconfirmed request is dropped after this many days. */
@@ -78,6 +80,8 @@ export interface MoveIn {
   not_moved?: NotMoved[];
   /** Workflows that arrived and start by themselves: each waits until the person saves it here (moved-made.ts). */
   workflows_waiting?: string[];
+  /** What the old home says it kept: connected accounts, scheduled posts, home computers (move-left.ts). */
+  left?: LeftAtHome;
 }
 
 /** A record or file the new home did not take (its rules or limits, or a key it held already): the old home keeps it. */
@@ -129,6 +133,8 @@ export interface MoveOut {
   /** What the new home did not take, kept here when the moved data is removed. */
   kept_back?: KeptBack[];
   counts?: { records: number; files?: number; agents: number; morsels: number; refused?: number };
+  /** The home computers whose permission to act in the account the move ended, by name (move-left.ts). */
+  home_computers_ended?: string[];
 }
 
 const parseIn = (v: unknown): MoveIn | null => (v && typeof v === 'object' && (v as MoveIn).request_id ? v as MoveIn : null);

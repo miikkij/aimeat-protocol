@@ -12,6 +12,8 @@
  *   claim switched off: three of its four tests fail.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-space-draft
  * @version-history
+ *   2026-12-25 — A draft's token renewed at the app's own address stays the draft's (Jouni, 2026-12-25;
+ *     security review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-08 — Initial (wish-sovelluksen-oma-tila-muisti-tiedostot-ja-rivit-ilman-laajenn).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -137,7 +139,7 @@ try {
     expectRefusal(live, 403, 'DRAFT_ONLY');
   });
 
-  await test('a refresh keeps the draft side only from the draft origin, and a forged Origin gives a person nothing they lack', async () => {
+  await test('a refresh keeps the draft side from every address, and a forged Origin gives a person nothing they lack', async () => {
     const refresh = (rt: string, origin: string) => json(at('/v1/app-grants/token'), { method: 'POST', headers: { Origin: origin }, body: JSON.stringify({ grant_type: 'refresh_token', refresh_token: rt }) });
     // One live grant per person and app: each consent rotates the refresh token, so this one is new.
     const fromDraft = await consented(`${DRAFT}/callback`, D.token);
@@ -146,8 +148,20 @@ try {
     assert((await writeAs(again.body.data.access_token, 'levels.three', 1)).status === 200, 'the refreshed draft token writes the draft');
     const moved = await refresh(again.body.data.refresh_token, ORIGIN);
     assert(moved.status === 200, `refresh from own origin: ${moved.status}`);
+    // Until 2026-12-25 this token moved to the live side and was refused DRAFT_ONLY there. A token issued
+    // to a draft stays the draft's now, whatever address the refresh names (Jouni, 2026-12-25), so the
+    // write lands on the draft side and the live side gets nothing.
     const fromOwn = await writeAs(moved.body.data.access_token, 'levels.three', 2);
-    expectRefusal(fromOwn, 403, 'DRAFT_ONLY');
+    assert(fromOwn.status === 200 && fromOwn.body.data.side === 'draft', `the draft's token renewed at the app's own address: ${fromOwn.status} ${JSON.stringify(fromOwn.body)}`);
+    const readBack = await readAs(moved.body.data.access_token, 'levels.three');
+    assert(readBack.status === 200 && readBack.body.data.value === 2 && readBack.body.data.side === 'draft', `read back: ${JSON.stringify(readBack.body)}`);
+    const readLive = await readAs(moved.body.data.access_token, 'levels.one');
+    assert(readLive.status === 200 && readLive.body.data.value === 'draft', `it reads the draft's data, not the live app's: ${JSON.stringify(readLive.body)}`);
+    expectRefusal(await json(keyPath('levels.three'), { headers: auth(A.token) }), 404);
+    // Use kept: a sign-in at the app's own address, and its refresh, act on the live side.
+    const ownRefresh = await refresh((await consented(`${ORIGIN}/callback`, D.token)).refresh, ORIGIN);
+    assert(ownRefresh.status === 200, `refresh of an own-address sign-in: ${ownRefresh.status}`);
+    expectRefusal(await writeAs(ownRefresh.body.data.access_token, 'levels.three', 3), 403, 'DRAFT_ONLY');
     const stranger = await consented(`${ORIGIN}/callback`, S.token);
     const forged = await refresh(stranger.refresh, DRAFT);
     assert(forged.status === 200, `stranger refresh: ${forged.status}`);

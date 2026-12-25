@@ -29,6 +29,9 @@
  *   moveRound()
  * @usage const out = await confirmMoveOut(deps, caller.ownerGhii, { request_id });
  * @version-history
+ *   2026-12-25 — The confirmation and the done message answer what the move leaves here: connected accounts,
+ *     scheduled posts, and the home computers whose permission it ended (security review, decisions of portions
+ *     53 and 54).
  *   2026-12-25 — The new home gets the list of the person's organisms here once it took the move; it learned
  *     of them only when a membership happened to change after the confirmation.
  *   2026-12-24 — A shared place's rows and files, secrets and service records stay here; pages go to the present
@@ -55,6 +58,7 @@ import {
 import { sendMove, type MoveMessage } from './move-wire.js';
 import { filesPage, purgeMovedFiles } from './move-files.js';
 import { resumeCopies } from './move-copy.js';
+import { leftAtHome, type LeftAtHome } from './move-left.js';
 import { recordStays } from './moved-record.js';
 import { isMadeByPerson, removeMade } from './moved-made.js';
 import { filesSharedPlacesUse } from '../workspace/place-files.js';
@@ -123,7 +127,7 @@ export async function cancelMoveOut(deps: MoveDeps, ghii: string): Promise<{ ok:
  */
 export async function confirmMoveOut(
   deps: MoveDeps, ghii: string, input: { request_id?: string; move_key?: string },
-): Promise<{ ok: true; move: MoveOut; told_new_home: boolean } | Refusal> {
+): Promise<{ ok: true; move: MoveOut; told_new_home: boolean; left: LeftAtHome } | Refusal> {
   const held = await getMoveOut(deps.storage, ghii);
   if (!held || held.state !== 'waiting' || (input.request_id && input.request_id !== held.request_id)) return refuse(404, 'NO_MOVE', 'No move waits for you here.');
   if (!input.request_id && held.replaced) {
@@ -178,12 +182,15 @@ export async function confirmMoveOut(
   const move = await putMoveOut(deps.storage, ghii, () => ({
     ...held, state: 'confirmed', confirmed_at: at, agents: agentMoves,
     purge_after: daysFrom(at, MOVE_PURGE_DAYS), forward_until: daysFrom(at, MOVE_FORWARD_DAYS),
+    ...(revoked.homeComputersEnded.length ? { home_computers_ended: revoked.homeComputersEnded } : {}),
   }));
+  // What stays here and still works here, counted before the new home can have the agents removed.
+  const left = await leftAtHome(deps.storage, move);
   const told = await tellNewHome(deps, move, log);
   void tellPeers(deps, ghii, log, held.to.node_id).catch(err => logger.warn('Telling the peers of a move failed', { person: ghii, error: (err as Error).message }));
   emitChange('identity');
   logger.info('A person moved their home away', { person: ghii, to: held.to.node_id, told });
-  return { ok: true, move, told_new_home: told };
+  return { ok: true, move, told_new_home: told, left };
 }
 
 /** The confirmed move to the new home: the log, the agents with their keys, the morsels. */
@@ -214,8 +221,13 @@ async function tellNewHome(deps: MoveDeps, move: MoveOut, log: unknown): Promise
 }
 
 /** Every active peer gets the person's new log, so their member accounts follow the person. */
-/** Send the person's new log to every active peer but `except` (or to `only`), and say what each answered. */
-export async function announceMove(deps: MoveDeps, log: unknown, except: string, only?: ReadonlySet<string>): Promise<PeerTold[]> {
+/**
+ * Send the person's new log to every active peer but `except` (or to `only`), and say what each answered.
+ * `took` gets the whole answer of a peer that took it: the old home says there what it keeps.
+ */
+export async function announceMove(
+  deps: MoveDeps, log: unknown, except: string, only?: ReadonlySet<string>, took?: (node: string, answer: Record<string, unknown>) => void,
+): Promise<PeerTold[]> {
   const told: PeerTold[] = [];
   for (const peer of deps.peers.values()) {
     if (peer.status !== 'active' || isHomePeer(peer) || peer.nodeId === except || peer.nodeId === deps.config.nodeId) continue;
@@ -224,6 +236,7 @@ export async function announceMove(deps: MoveDeps, log: unknown, except: string,
     const outcome: PeerTold['outcome'] = out.ok ? (out.data.followed === true ? 'followed' : 'no_account')
       : out.code === 'NO_MEMBER_ACCOUNT' ? 'no_account' : out.code === 'NODE_UNREACHABLE' ? 'unreachable' : 'refused';
     if (outcome === 'refused' || outcome === 'unreachable') logger.warn('A peer did not take the person\'s new log', { peer: peer.nodeId, code: out.ok ? '' : out.code });
+    if (out.ok) took?.(peer.nodeId, out.data);
     told.push({ node: peer.nodeId, outcome, at: new Date().toISOString() });
   }
   return told;
@@ -298,7 +311,7 @@ async function moveOfRequest(deps: MoveDeps, msg: MoveMessage, step: 'pages' | '
 }
 
 /** 4. The new home took everything; with `purge`, the person confirmed it there and the copies here go. */
-export async function moveDone(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: true; purged: boolean; peers: PeerTold[] } | Refusal> {
+export async function moveDone(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: true; purged: boolean; peers: PeerTold[]; left: LeftAtHome } | Refusal> {
   const found = await moveOfRequest(deps, msg, 'done');
   if (!found.ok) return found;
   const m = found.move;
@@ -312,7 +325,8 @@ export async function moveDone(deps: MoveDeps, msg: MoveMessage): Promise<{ ok: 
   }
   const purge = msg.body.purge === true && await purgeMoved(deps, (await getMoveOut(deps.storage, m.ghii)) ?? m);
   emitChange('identity');
-  return { ok: true, purged: purge, peers: (await getMoveOut(deps.storage, m.ghii))?.peers ?? [] };
+  const now = (await getMoveOut(deps.storage, m.ghii)) ?? m;
+  return { ok: true, purged: purge, peers: now.peers ?? [], left: await leftAtHome(deps.storage, now) };
 }
 
 /**

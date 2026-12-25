@@ -7,9 +7,12 @@
  *   the erasure's pseudonym. deleteOwnerCascade (owner-cascade.ts) calls it inside its transaction,
  *   with the pseudonym the work and the receipts took. The SQLite twin is
  *   sqlite/repos/account-records-erasure.ts.
- * @structure eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym) · eraseNamedPlacesDb(db, name, ghiis, holderSince)
+ * @structure eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym) · eraseRecordsOfIdentitiesDb(db, ids) ·
+ *   eraseNamedPlacesDb(db, name, ghiis, holderSince)
  * @usage await eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.4.3 — 2026-12-25 — eraseRecordsOfIdentitiesDb is a function of its own, for what removed apps of
+ *     erased accounts left (methods/erased-app-remains.ts; security review, decisions of portions 53 and 54).
  *   v1.4.2 — 2026-12-24 — stopUsageRunsDb is exported for work-forget.ts.
  *   v1.4.1 — 2026-12-23 — stopUsageRunsDb: a usage summary run beside the erasure writes nothing back (change-prover, security review portion 49).
  *   v1.4.0 — 2026-12-23 — eraseCounterpartiesDb: the usage rows of other accounts name the person by the
@@ -125,13 +128,12 @@ export async function stopUsageRunsDb(db: Kysely<DB>): Promise<void> {
     ON CONFLICT ("stream") DO UPDATE SET "lastId" = "UsageRollupState"."lastId" || '0'`.execute(db);
 }
 
-/** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
-export async function eraseAccountRecordsDb(
-  db: Kysely<DB>, name: string, ghiis: string[], actors: string[], pseudonym: string,
-): Promise<number> {
-  const ids = erasedIdentities(name, ghiis, actors, pseudonym);
-  await stopUsageRunsDb(db);
-  let touched = await eraseThreadMembershipDb(db, name, ghiis) + await eraseAcceptancesDb(db, name, ghiis);
+/**
+ * Delete or pseudonymise every row of the 28 columns that names one of these identities. The caller ran
+ * stopUsageRunsDb first in the same transaction. Returns the rows touched.
+ */
+export async function eraseRecordsOfIdentitiesDb(db: Kysely<DB>, ids: Array<{ identity: string; replacement: string }>): Promise<number> {
+  let touched = 0;
   // A credential and other people's names leave a row that stays, before it takes the pseudonym.
   // The table and the columns come from the fixed list, never from a caller.
   for (const c of ERASED_ACCOUNT_CLEARED) {
@@ -152,7 +154,17 @@ export async function eraseAccountRecordsDb(
       touched += Number(r.numAffectedRows ?? 0);
     }
   }
-  touched += await eraseCounterpartiesDb(db, ids);
+  return touched + await eraseCounterpartiesDb(db, ids);
+}
+
+/** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
+export async function eraseAccountRecordsDb(
+  db: Kysely<DB>, name: string, ghiis: string[], actors: string[], pseudonym: string,
+): Promise<number> {
+  const ids = erasedIdentities(name, ghiis, actors, pseudonym);
+  await stopUsageRunsDb(db);
+  let touched = await eraseThreadMembershipDb(db, name, ghiis) + await eraseAcceptancesDb(db, name, ghiis);
+  touched += await eraseRecordsOfIdentitiesDb(db, ids);
   // The receivers' principals, numbered after the identities above so no two values meet.
   const receivers = await receiverPrincipalsDb(db, name, ghiis);
   const receiverIds = erasedIdentities(name, ghiis, [...actors, ...receivers], pseudonym).slice(ids.length);

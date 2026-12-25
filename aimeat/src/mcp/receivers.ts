@@ -10,6 +10,7 @@
  * @structure registerReceiverTools(mcp, config, storage, caller)
  * @usage registerReceiverTools(mcp, config, storage, caller);   // from registerCoreDataPackageTools
  * @version-history
+ *   2026-12-25 — decide takes `change_id` (security review, decisions of portions 53 and 54).
  *   2026-12-25 — A refusal names the permission the act lacks (security review portion 54, F-f88532fa4e).
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
  */
@@ -98,7 +99,7 @@ export function registerReceiverTools(
                 case 'start': return operatorSetStopped(deps, c, owner, name, false);
                 case 'decide': {
                     if (a.decision !== 'approve' && a.decision !== 'refuse') throw new ReceiverError(400, 'INVALID_INPUT', 'action "decide" needs decision "approve" or "refuse".');
-                    return operatorDecide(deps, c, owner, name, a.decision, reason);
+                    return operatorDecide(deps, c, owner, name, a.decision, reason, typeof a.change_id === 'string' ? a.change_id : undefined);
                 }
                 default: throw new ReceiverError(400, 'INVALID_INPUT', 'action is one of list, stop, start, decide.');
             }

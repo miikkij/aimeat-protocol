@@ -6,6 +6,8 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-25 -- A change of an approved incoming webhook waits for the operator (security review, decisions
+ *     of portions 53 and 54).
  *   2026-12-24 -- Account lifecycle: reading and clearing what a person's profile shows (security review, item 45.1).
  *   2026-12-24 -- An operator's agent sets the classification switch, the regulated modes and the
  *     enterprise grant either way, and decides on the node policy with classification:decide (security
@@ -376,7 +378,8 @@ and exactly one target. \`aimeat_admin_receivers\` \`list\` answers the setting,
 waiting, writes and refusals today, wrong API keys) and every incoming webhook with its owner; no API key
 and no content. \`stop\` { owner, name, reason } stops one for everybody, and the owner reads the reason
 and cannot start it again; \`start\` lets it work; \`decide\` { owner, name, decision } answers one waiting
-for the operator. Who may make incoming webhooks is \`visibility.receivers_mode\`: auto (operator on a
+for the operator, or a change (\`pending_change\` beside the settings in force) that gives an approved
+one more; send its id as \`change_id\`. Who may make incoming webhooks is \`visibility.receivers_mode\`: auto (operator on a
 node with signed-in content access, self elsewhere), off, operator or self; change it with
 \`aimeat_admin_config_set\` only on the operator's word. Five wrong API keys in an hour for one incoming
 webhook open a security incident. The page is the admin page Incoming webhooks. When you speak to the

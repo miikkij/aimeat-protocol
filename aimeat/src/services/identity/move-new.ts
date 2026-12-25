@@ -27,6 +27,8 @@
  * @structure startMoveIn() · receiveMoveConfirmed() · confirmArrived() · moveStatus()
  * @usage const out = await startMoveIn(deps, caller.ownerGhii);
  * @version-history
+ *   2026-12-25 — The status and the arrival name what the old home keeps: connected accounts, scheduled posts and
+ *     the home computers that lose their permission there (security review, decisions of portions 53 and 54).
  *   2026-12-24 — A confirmed move is taken once, with the agents the log names, two kinds of consent and capped
  *     morsels, and the person gets a notice of them; the copy moved to move-copy.ts (security review portion 53).
  *   2026-12-22 — A move waits, 503 RETRY and nothing written, while a removed agent of a moved agent's
@@ -49,6 +51,8 @@ import { dropMoveOut, getMoveIn, putMoveIn, getMoveOut, isServerLeave, NOT_MOVED
 import { sendMove, type MoveMessage } from './move-wire.js';
 import { agentsMovedHere, startCopy } from './move-copy.js';
 import { fileStays, recordStays } from './moved-record.js';
+import { leftAtHome, leftFrom, type LeftAtHome } from './move-left.js';
+import { homeComputers, liveAccess } from '../home-link/store.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { notify } from '../notify.js';
 import { UNCHANGED } from '../record-cas.js';
@@ -269,7 +273,7 @@ async function carryConsents(deps: MoveDeps, move: MoveIn, list: unknown): Promi
 }
 
 /** The person confirms here that everything arrived: the old home removes its copies (W8). */
-export async function confirmArrived(deps: MoveDeps, ghii: string): Promise<{ ok: true; purged: boolean } | Refusal> {
+export async function confirmArrived(deps: MoveDeps, ghii: string): Promise<{ ok: true; purged: boolean; left?: LeftAtHome } | Refusal> {
   const personId = (await deps.storage.getGHII(ghii))?.externalIdentities?.[PERSON_PROVIDER] ?? '';
   const move = personId ? await getMoveIn(deps.storage, personId) : null;
   if (!move || move.state !== 'done' || move.ghii !== ghii) return refuse(409, 'MOVE_NOT_DONE', 'Your move is not done yet.');
@@ -277,8 +281,12 @@ export async function confirmArrived(deps: MoveDeps, ghii: string): Promise<{ ok
   if (!peer) return refuse(409, 'HOME_UNREACHABLE', `${move.from.node_id} is no peer of this node.`);
   const out = await sendMove(deps, peer, 'move-done', { request_id: move.request_id, person_id: move.person_id, counts: move.counts ?? null, purge: true });
   if (!out.ok) return out;
-  if (Array.isArray(out.data.peers)) await putMoveIn(deps.storage, move.person_id, cur => ({ ...(cur ?? move), peers: out.data.peers as PeerTold[] }));
-  return { ok: true, purged: out.data.purged === true };
+  // Counted again there: the person may have removed some, and an agent's own ended with its copy.
+  const left = leftFrom(out.data.left, move.from.node_id);
+  if (Array.isArray(out.data.peers) || left) {
+    await putMoveIn(deps.storage, move.person_id, cur => ({ ...(cur ?? move), ...(Array.isArray(out.data.peers) ? { peers: out.data.peers as PeerTold[] } : {}), ...(left ? { left } : {}) }));
+  }
+  return { ok: true, purged: out.data.purged === true, ...(left ? { left } : {}) };
 }
 
 /**
@@ -302,6 +310,11 @@ async function leavingOf(storage: MoveDeps['storage'], ghii: string): Promise<{ 
   return { records, files, agents: agents.length, morsels, secrets };
 }
 
+/** The names of the home computers that may act in the account now: a move ends that. */
+async function homeComputersThatAct(storage: MoveDeps['storage'], ghii: string): Promise<string[]> {
+  return (await homeComputers(storage).list(ghii)).flatMap(r => (liveAccess(r.value) ? [r.value.name] : []));
+}
+
 /** What the person sees about a move: the one they asked here, and the one that waits for them here. */
 export async function moveStatus(deps: Pick<MoveDeps, 'storage'>, ghii: string): Promise<{ move_in: Partial<MoveIn> | null; move_out: unknown }> {
   const personId = (await deps.storage.getGHII(ghii))?.externalIdentities?.[PERSON_PROVIDER] ?? '';
@@ -316,6 +329,8 @@ export async function moveStatus(deps: Pick<MoveDeps, 'storage'>, ghii: string):
       request_id: out.request_id, state: out.state, to: { node_id: out.to.node_id, url: out.to.url, address: out.to.ghii }, asked_at: out.asked_at, confirmed_at: out.confirmed_at ?? null,
       ...(out.state === 'waiting' && out.replaced ? { replaced: out.replaced } : {}),
       ...(out.state === 'waiting' ? { leaving: await leavingOf(deps.storage, ghii) } : {}),
+      // While it waits: what it would leave. After it: what is still here now.
+      left: await leftAtHome(deps.storage, out.state === 'waiting' ? { ghii, home_computers_ended: await homeComputersThatAct(deps.storage, ghii) } : out),
     } : null,
   };
 }

@@ -15,6 +15,10 @@
  * @structure ConnectionsSection — GET /v1/connections + /providers + /clients, connect via a
  *   pop-up, revoke · OwnApp — one service's own-app credentials.
  * @version-history
+ *   v1.15.0 — 2026-12-25 — With connections switched off on the server, the stored accounts are listed
+ *     with Disconnect, the calendars among them, and nothing offers a new connection. The posts that
+ *     wait for the person's answer stand first (waiting-posts.js). (Security review, decisions of
+ *     portions 53 and 54.)
  *   v1.14.0 — 2026-12-25 — An account an outside app connected is named as the app's, no longer as an
  *     agent's (security review portion 54).
  *   v1.13.0 — 2026-12-05 — The calendars (Google and Microsoft, reading and adding events as separate
@@ -77,6 +81,7 @@ import { apiGet, apiPost, apiPut, apiDelete } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
 import { waitForConnection, snapshot } from '/js/connection-wait.js';
 import { CalendarsBlock, isCalendarProvider } from './calendars.js';
+import { WaitingPosts } from './waiting-posts.js';
 
 /** Things a user must be told BEFORE they try, because the failure they prevent is unreadable. */
 const NOTES = {
@@ -128,12 +133,17 @@ export function ConnectionsSection({ showToast, inRow, isOperator }) {
   /** Typed id/secret, held only until the PUT. The secret is write-only and never comes back. */
   const [ownDraft, setOwnDraft] = useState({});
   const [unavailable, setUnavailable] = useState(false);
+  /** The operator switched connections off: what is stored is listed, to be disconnected. */
+  const [off, setOff] = useState(false);
   const { confirm, ConfirmUI } = useConfirm();
 
   const load = useCallback(async () => {
     try {
-      const [list, provs, mine] = await Promise.all([
-        apiGet('/v1/connections'),
+      const list = await apiGet('/v1/connections');
+      // Switched off on this server: the list still answers, and nothing else is on offer.
+      const isOff = list?.data?.connections_enabled === false;
+      setOff(isOff);
+      const [provs, mine] = isOff ? [null, null] : await Promise.all([
         apiGet('/v1/connections/providers'),
         apiGet('/v1/connections/clients'),
       ]);
@@ -154,8 +164,7 @@ export function ConnectionsSection({ showToast, inRow, isOperator }) {
         setAgentConnections([]);
       }
     } catch (err) {
-      // A node with the capability switched off answers 503. Saying so beats an empty list that
-      // reads as "you have no accounts".
+      // The list could not be read. Nothing beats an empty list that reads as "you have no accounts".
       swallowed('connections-load', err);
       setUnavailable(true);
     }
@@ -345,7 +354,11 @@ export function ConnectionsSection({ showToast, inRow, isOperator }) {
     });
   }, [confirm, load, showToast]);
 
-  if (unavailable) return null;
+  // The posts that wait for the person's answer come first; they have a read of their own.
+  const waiting = html`<${WaitingPosts} showToast=${showToast}
+    providerLabel=${(id) => providerLabel(id, providers.find(p => p.id === id)?.label)} />`;
+  // Off and nothing stored: the page's own line says connections are off, and there is nothing to list.
+  if (unavailable || (off && !connections.length && !agentConnections.length)) return waiting;
 
   /** "Use your own app" for one provider, for the service blocks below and the calendars block. */
   const ownAppFor = (p) => html`
@@ -379,6 +392,8 @@ export function ConnectionsSection({ showToast, inRow, isOperator }) {
       <${Note}>${t('profile.access.cxIntro')
         || 'Accounts you have connected at other services. The credential stays on this server — an app is only ever told which account it may use, never the account itself.'}<//>`}
 
+    ${waiting}
+
     ${hasCalendars && html`
       <${CalendarsBlock}
         providers=${providers.map(p => ({ ...p, hasOwnApp: ownClients.some(c => c.provider === p.id) }))}
@@ -386,12 +401,13 @@ export function ConnectionsSection({ showToast, inRow, isOperator }) {
         onConnect=${connect} onChanged=${load} ownApp=${ownAppFor} showToast=${showToast} />
       <${Space} above="section"><${SubHeading} level=${4}>${t('profile.access.cal.others')}<//><//>`}
 
+    ${off && html`<${Note}>${t('profile.access.cxOffStored')}<//>`}
     <${List} cols="name-state" keepCols empty=${t('profile.access.cxEmpty') || 'No connected accounts yet.'}>
-      ${connections.filter(c => !isCalendarProvider(c.provider)).map(c => html`
+      ${connections.filter(c => off || !isCalendarProvider(c.provider)).map(c => html`
         <${Row} key=${c.id} hover>
-          <${Name} meta=${`${providerLabel(c.provider, providers.find(p => p.id === c.provider)?.label)}${c.status === 'needs_reauth' ? ' · ' + (t('profile.access.cxNeedsReauth') || 'needs reconnecting') : ''}`}>${c.accountLabel}<//>
+          <${Name} meta=${`${providerLabel(c.provider, providers.find(p => p.id === c.provider)?.label)}${c.status === 'needs_reauth' && !off ? ' · ' + (t('profile.access.cxNeedsReauth') || 'needs reconnecting') : ''}`}>${c.accountLabel}<//>
           <${Doors}>
-            ${c.status === 'needs_reauth' && html`
+            ${c.status === 'needs_reauth' && !off && html`
               <${Action} small row onClick=${() => connect({ id: c.provider })}>${t('profile.access.cxReconnect') || 'Reconnect'}<//>
             `}
             <${Action} small row tone="danger" onClick=${() => revoke(c)}>${t('profile.access.cxDisconnect') || 'Disconnect'}<//>

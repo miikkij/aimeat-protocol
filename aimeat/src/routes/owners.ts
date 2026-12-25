@@ -11,6 +11,8 @@
  *   - POST /v1/owners: validates name, runs pre_owner_registration hook, creates owner + keypair
  *
  * @version-history
+ *   2026-12-25 — DELETE /v1/owners/:name answers `provider_access_left`: the connected accounts whose access
+ *     the node could not end at the provider (security review, decisions of portions 53 and 54).
  *   2026-12-24 — DELETE /v1/owners/:name of one's own account asks for a confirmation: the password, or a
  *     recent sign-in when the account has none, and a code too with two-step sign-in on
  *     (services/owner/erasure-confirmation.ts). A session alone erased the account. GET /v1/owners/:name/erasure (owners/erasure.ts) says before it
@@ -95,6 +97,7 @@ import { eraseOwnerByOperator } from '../services/owner/operator-erase.js';
 import { confirmErasure, unknownReceivers, type ConfirmationInput } from '../services/owner/erasure-confirmation.js';
 import { callerOf } from '../middleware/caller.js';
 import { erasedChatNote } from '../services/chat/threads.js';
+import type { AccessLeft } from '../services/connections/end-at-provider.js';
 import { logger } from '../utils/logger.js';
 import { registerOwnerExportRoute } from './owners/export.js';
 import { registerOwnerExportJobRoutes } from './owners/exports.js';
@@ -384,12 +387,14 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', choices));
       return;
     }
-    const answer = (agentsDeleted: number, deletionLog: string[]): void => {
+    // `accessLeft`: with the accounts for the person, without them for an operator (connections/end-at-provider.ts).
+    const answer = (agentsDeleted: number, deletionLog: string[], accessLeft: Array<Partial<AccessLeft>>): void => {
       res.json(success(config.nodeId, {
         deleted: true,
         owner: name,
         agents_deleted: agentsDeleted,
         deletion_log: deletionLog,
+        provider_access_left: accessLeft,
         ...erasedChatNote(deletionLog),
       }));
       emitChange('owners');
@@ -399,7 +404,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
     // the person's confirmation from the operator's body (services/owner/operator-erase.ts, coherence C1).
     if (!own) {
       const r = await eraseOwnerByOperator(storage, config, name, req.auth!.owner, resolveIdentity(req.auth!, config.nodeId), { activeToo: true, apps: choices });
-      if (r.ok) answer(r.agentsDeleted, r.deletionLog);
+      if (r.ok) answer(r.agentsDeleted, r.deletionLog, r.accessLeft);
       else res.status(r.status).json(error(config.nodeId, r.code, r.message, r.status, r.details));
       return;
     }
@@ -441,7 +446,7 @@ export function ownersRouter(config: AimeatConfig, storage: Storage): Router {
       }
       throw err;
     }
-    answer(erased.agentsDeleted, erased.deletionLog);
+    answer(erased.agentsDeleted, erased.deletionLog, erased.accessLeft);
   });
 
   return router;

@@ -24,6 +24,10 @@
  * @structure cascadeSections(deps, who, reader, boards) · historyPages · handPages · valuePages · auditPages
  * @usage for await (const [key, value] of cascadeSections(deps, who, reader, boards)) yield [key, value];
  * @version-history
+ *   2026-12-25 — publish_history has the person's posts that wait on another person's account (security
+ *     review, decisions of portions 53 and 54).
+ *   2026-12-25 — historyPages is exported and takes `skip`, for what the person's outside apps stored
+ *     (ecosystem-app-data.ts; security review, decisions of portions 53 and 54).
  *   2026-12-25 — ecosystem_subscriptions: what the person's ecosystem apps are told about (security review
  *     portion 54, C5).
  *   v1.0.0 — 2026-12-13 — Initial (decision 4 of the M4 security review: the cascade's tables).
@@ -46,8 +50,8 @@ export interface BoardsRead {
   postsByBoard: Map<string, BoardPostRecord[]>;
 }
 
-/** Every kept prior version of one namespace, through the presentation of memory values. */
-async function* historyPages(storage: Storage, reader: ContentReader, owner: string) {
+/** Every kept prior version of one namespace, through the presentation of memory values; `skip` leaves keys out. */
+export async function* historyPages(storage: Storage, reader: ContentReader, owner: string, skip?: ReadonlySet<string>) {
   let after: { key: string; version: number } | undefined;
   for (;;) {
     const rows = await storage.listMemoryHistoryOfOwner(owner, { limit: PAGE, ...(after ? { after } : {}) });
@@ -57,6 +61,7 @@ async function* historyPages(storage: Storage, reader: ContentReader, owner: str
     }) as MemoryRecord);
     const shown = await presentMemories(reader, asRecords);
     for (let i = 0; i < shown.length; i++) {
+      if (skip?.has(shown[i].key)) continue;
       const r = rows.find(x => x.key === shown[i].key && x.version === shown[i].version);
       yield { owner, key: shown[i].key, version: shown[i].version, value: shown[i].value, actor: r?.actor ?? null, event: r?.event ?? null, recorded_at: shown[i].updatedAt };
     }
@@ -126,7 +131,7 @@ async function allPages<T>(read: (page: { limit: number; offset: number }) => Pr
   }
 }
 
-/** The publish history and delegations of the person's own outside accounts. */
+/** The publish history and delegations of the person's own outside accounts, and their posts that wait on another's. */
 async function connectionHistory(storage: Storage, principals: string[]) {
   const ids: string[] = [];
   for (const principal of principals) for (const c of await storage.listConnections({ principal })) ids.push(c.id);
@@ -136,6 +141,12 @@ async function connectionHistory(storage: Storage, principals: string[]) {
     delegations.push(...await storage.listDelegations(id));
     for (const a of await storage.listPublishAttempts({ connectionId: id })) {
       attempts.push({ ...a, metrics: await storage.listPublishMetrics(a.id) });
+    }
+  }
+  // A post of theirs that waits on another person's account holds its text until that person answers.
+  for (const publisher of principals) {
+    for (const a of await storage.listPublishAttempts({ publisher, status: ['held', 'queued'] })) {
+      if (!ids.includes(a.connectionId)) attempts.push({ ...a, metrics: [] });
     }
   }
   return { attempts, delegations };

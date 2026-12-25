@@ -19,6 +19,8 @@
  * @structure WAITING_MAX · WAITING_DOMAINS · waitingKey(max) · waitingPath(max) · useWaiting(on) · waitingByTab(data)
  * @usage const waiting = useWaiting(!!session); // waiting.total, waiting.unread, waiting.byTab.agents
  * @version-history
+ *   v1.7.0 — 2026-12-25 — A post that waits on a connected account, or its answer, reads the list again
+ *     (live domain `connections`; security review, decisions of portions 53 and 54).
  *   v1.6.0 — 2026-12-24 — Work between teams counts on the Organisms row.
  *   v1.5.0 — 2026-12-24 — What a lead decides between a unit and its teams counts on the Organisms row.
  *   v1.4.0 — 2026-12-24 — What the person's AI proposes to a team of theirs counts on the Organisms row
@@ -38,7 +40,7 @@ import { useShared } from '/views/surface/shared-read.js';
 export const WAITING_MAX = 12;
 
 /** The live-update domains that can change what waits. */
-export const WAITING_DOMAINS = ['agents', 'agent-tasks', 'messages', 'help', 'matters', 'learned-rules', 'team-proposals', 'organisms', 'memory', 'open-items', 'work'];
+export const WAITING_DOMAINS = ['agents', 'agent-tasks', 'messages', 'help', 'matters', 'learned-rules', 'team-proposals', 'organisms', 'memory', 'open-items', 'work', 'connections'];
 
 export const waitingKey = (max = WAITING_MAX) => `home-waiting|${max}`;
 export const waitingPath = (max = WAITING_MAX) => `/v1/home/waiting?limit=${max}`;

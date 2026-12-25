@@ -20,6 +20,9 @@
  *   summarizeSessions(sessions, ownerName, currentSessionId, now) — pure, unit-tested
  * @usage const access = await createAccessTabService(storage, config).overview(owner, `${owner}@${nodeId}`, req.auth.sessionId);
  * @version-history
+ *   v2.3.0 — 2026-12-25 — The connected accounts are listed while connections are switched off, with
+ *     `enabled: false`, and `waiting_posts` counts the posts that wait for the person's answer
+ *     (security review, decisions of portions 53 and 54).
  *   v2.2.1 — 2026-12-17 — The app grants are GET /v1/app-grants's own list (services/app/grant-list.ts
  *     listActiveAppGrants), so a grant given to an app of an earlier holder of the author's name is left
  *     out, and each grant carries owner_added_scopes (security review portion 24, coherence C5).
@@ -43,6 +46,7 @@ import { GRANDFATHERED_SCOPES } from '../scope/vocabulary-migration.js';
 import { presetsFor, tokenScopeFamilies, type TokenPreset, type TokenScopeFamily } from '../scope/token-presets.js';
 import { buildOutboundProviders, listProviderMeta, type OutboundProvider } from '../connections/providers.js';
 import { listOwnConnections, listAgentsConnections, toPublicClient } from '../connections/access.js';
+import { countHeldPosts } from '../connections/waiting-posts.js';
 
 // Each older section's payload mirrors its source endpoint's response `.data` exactly.
 export interface AccessOverview {
@@ -79,6 +83,8 @@ export interface ConnectionsOverview {
   agent_connections: Array<Record<string, unknown>>;
   providers: Array<Record<string, unknown>>;
   clients: Array<Record<string, unknown>>;
+  /** How many posts wait for this person's answer (GET /v1/connections/waiting lists them). */
+  waiting_posts: number;
 }
 
 export interface SessionSummary {
@@ -256,25 +262,25 @@ export class AccessTabService {
       };
 
       // ── accounts elsewhere: the owner's own connections, the services on offer, the own apps ──
-      let connections: ConnectionsOverview;
-      if (this.config.connectionsEnabled) {
-        const [list, clientRows, agentList] = await Promise.all([
-          listOwnConnections(this.storage, ownerGhii),
-          this.storage.listPrincipalProviderClients(ownerGhii),
-          listAgentsConnections(this.storage, ownerName),
-        ]);
-        const clients = await Promise.all(clientRows.map(async r =>
-          toPublicClient(r, await this.storage.countConnectionsByProviderClient(r.id))));
-        connections = {
-          enabled: true,
-          connections: list as unknown as Array<Record<string, unknown>>,
-          agent_connections: agentList as unknown as Array<Record<string, unknown>>,
-          providers: listProviderMeta(this.providers) as unknown as Array<Record<string, unknown>>,
-          clients: clients as unknown as Array<Record<string, unknown>>,
-        };
-      } else {
-        connections = { enabled: false, connections: [], agent_connections: [], providers: [], clients: [] };
-      }
+      // While the operator has connections off, what is stored is still listed, to be disconnected; there
+      // is nothing to connect, so the services and the own apps are left out.
+      const enabled = this.config.connectionsEnabled;
+      const [list, clientRows, agentList, waitingPosts] = await Promise.all([
+        listOwnConnections(this.storage, ownerGhii),
+        enabled ? this.storage.listPrincipalProviderClients(ownerGhii) : [],
+        listAgentsConnections(this.storage, ownerName),
+        countHeldPosts(this.storage, ownerGhii),
+      ]);
+      const clients = await Promise.all(clientRows.map(async r =>
+        toPublicClient(r, await this.storage.countConnectionsByProviderClient(r.id))));
+      const connections: ConnectionsOverview = {
+        enabled,
+        connections: list as unknown as Array<Record<string, unknown>>,
+        agent_connections: agentList as unknown as Array<Record<string, unknown>>,
+        providers: (enabled ? listProviderMeta(this.providers) : []) as unknown as Array<Record<string, unknown>>,
+        clients: clients as unknown as Array<Record<string, unknown>>,
+        waiting_posts: waitingPosts,
+      };
 
       return {
         consent,

@@ -27,6 +27,8 @@
  *   const out = await offerPart({ storage, config }, caller, body);
  *   if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.3.1 — 2026-12-25 — The runs give the storage, so the operator is told when the browser runs without
+ *     its sandbox (security review, decisions of portions 53 and 54).
  *   v1.3.0 — 2026-12-04 — The card names the apps that use the part, for its maker and the operator.
  *   v1.2.0 — 2026-12-04 — The search answers parts only: `written_by_hand` is gone with the pair
  *     mechanism, and the sentences about a run no longer name unjudged promises.
@@ -253,7 +255,7 @@ async function runMissing(deps: CultivarDeps, part: CultivarPart, promises: Stor
     if (text === null) continue;
     const run = await runPromises(deps.config, {
       text, script: promises.script, fixtures: promises.fixtures, libs: part.libs, label: v.label, promisesHash: part.promises_hash ?? '',
-    });
+    }, { storage: deps.storage });
     runs[v.hash] = run;
     if (!run.ran && !run.results) {
       // Not this version's fault: say the same for the others, so the card does not show an old script's result.
@@ -653,7 +655,7 @@ export async function tryText(deps: CultivarDeps, c: CallerContext, name: string
   const known = part.versions.find((v) => v.hash === hash);
   const run = await runPromises(deps.config, {
     text, script: promises.script, fixtures: promises.fixtures, libs: part.libs, label: known?.label ?? 0, promisesHash: part.promises_hash,
-  });
+  }, { storage: deps.storage });
   if (!run.ran || !run.results) {
     return { ok: true, data: { part: name, ran: false, reason: run.reason ?? 'The promises did not run.' } };
   }

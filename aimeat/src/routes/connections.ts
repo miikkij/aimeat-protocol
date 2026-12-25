@@ -30,6 +30,10 @@
  *   GET    /v1/connections/delegations/:did/quota -- allowance left, BEFORE anything is refused
  * @usage app.use(connectionsRouter(config, storage));
  * @version-history
+ *   2026-12-25 — A post that waits keeps its file's digest; the waiting posts are read and answered in
+ *     connections/waiting.ts (security review, decisions of portions 53 and 54).
+ *   2026-12-25 — GET /v1/connections answers while connections are switched off, with
+ *     `connections_enabled` (security review, decisions of portions 53 and 54).
  *   2026-12-25 — Security review portion 54: a delegated publish finishes in finishPublish, the function an
  *     own publish uses; `retry_unconfirmed` sends an item whose outcome is not known again; a removal works
  *     while connections are switched off; the metrics ask publishedItemOf, as the replies do; a round comes
@@ -100,7 +104,7 @@ import { revokeConnection, ensureFreshCredential } from '../services/connections
 import { readResource, statusOfReadRefusal } from '../services/connections/read.js';
 import { answerStoredAttachment } from './connections-attachment.js';
 import { attachCredential } from '../services/connections/attach.js';
-import { quotaStatus, openPublish } from '../services/connections/publish-gate.js';
+import { quotaStatus, openPublish, type StoredFileRecord } from '../services/connections/publish-gate.js';
 import { delegationCallerDecision } from '../services/connections/delegation-caller.js';
 import { bindOnSave, delegationView } from '../services/connections/delegation-binding.js';
 import { readMetrics, toStoredSample } from '../services/connections/metrics.js';
@@ -108,13 +112,16 @@ import { runOwnPublish, finishPublish, dailyLimitOf } from '../services/connecti
 import { listPublishHistory, attemptOf, publishedItemOf } from '../services/connections/history.js';
 import { readerFor } from '../services/classification/reader.js';
 import { fileTarget } from '../services/classification/labels.js';
-import type { ConnectionMode, ModerationMode } from '../models/connection-schemas.js';
+import type { ConnectionMode, ModerationMode, PublishAttempt } from '../models/connection-schemas.js';
 import { withOutsideRisk } from '../services/connections/outside-content.js';
 
 // The projection and the two access sentences live in services/connections/access.ts, so the MCP
 // door cannot carry a second copy of them. `toPublic` stays as the local name every handler below
 // already uses.
 const toPublic = toPublicConnection;
+
+/** An attempt for the one who made it: what it holds to be sent from later, and who approved it, stay here. */
+const withoutPost = ({ post: _post, ...attempt }: PublishAttempt): Omit<PublishAttempt, 'post'> => attempt;
 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
@@ -371,9 +378,13 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
   // "what may an app know" — while the credential and the provider's own scope vocabulary never
   // appear in it.
   router.get('/v1/connections', requireAuth(), requireAnyScope('connections:read', 'connections:use', 'connections:read-through'), async (req: Request, res: Response) => {
-    if (!capabilityOn(res)) return;
+    // Answered with connections switched off too, and the answer says so: a person sees what the node
+    // still holds and takes it away (Jouni, 2026-12-25). Nothing is used by listing it.
     // The caller's own, and an agent's owner's on the words for it (feature-list audit 128).
-    res.json(success(config.nodeId, { connections: await listUsableConnections(storage, holdersOf(req, 'name')) }));
+    res.json(success(config.nodeId, {
+      connections: await listUsableConnections(storage, holdersOf(req, 'name')),
+      connections_enabled: config.connectionsEnabled,
+    }));
   });
 
   // ── POST /v1/connections/start ──
@@ -524,7 +535,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
       }
       // Waiting states are honest outcomes, not errors: `held` is moderation and `queued` is a spent
       // allowance. Reporting either as a failure teaches a caller to retry, which makes both worse.
-      res.json(success(config.nodeId, { attempt: out.attempt, replay: out.replay, url: out.url }));
+      res.json(success(config.nodeId, { attempt: withoutPost(out.attempt), replay: out.replay, url: out.url }));
       return;
     }
 
@@ -548,6 +559,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
     // An app by another author on a delegation named by file name alone waits for the channel owner (round 8c).
     if (caller.kind === 'pending') return void res.status(202).json(success(config.nodeId, { approval_request: caller.pending }));
     let file: { bytes: Buffer; mimeType: string; name: string } | null = null;
+    let record: StoredFileRecord | null = null;
     if (storageKey) {
       const stored = await storage.getStorageFile(principal, storageKey);
       if (!stored) {
@@ -560,11 +572,12 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
         res.status(403).json(refuseClassified(config, { thing: 'file', done: 'published', details: { storage_key: storageKey, label: left[0]!.label, reason: left[0]!.reason } }));
         return;
       }
-      file ={ bytes: stored.data, mimeType: stored.mimeType, name: storageKey.split('/').pop() ?? storageKey };
+      record = stored;
+      file = { bytes: stored.data, mimeType: stored.mimeType, name: storageKey.split('/').pop() ?? storageKey };
     }
 
     const gate = await openPublish(
-      storage, { publisher: principal, appId, action, storageKey, caption, params, retryUnconfirmed }, { sharedDailyLimit: dailyLimitOf(c) },
+      storage, { publisher: principal, appId, action, storageKey, caption, params, retryUnconfirmed, file: record }, { sharedDailyLimit: dailyLimitOf(c) },
     );
     if (!gate.ok) {
       refusePublish(res, gate.code === 'NOT_FOUND' ? 404 : 400, gate);
@@ -577,7 +590,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
       refusePublish(res, out.stage === 'account' ? 400 : 502, out);
       return;
     }
-    res.json(success(config.nodeId, { attempt: out.attempt, replay: out.replay, url: out.url }));
+    res.json(success(config.nodeId, { attempt: withoutPost(out.attempt), replay: out.replay, url: out.url }));
   });
 
   // ── POST /v1/connections/:id/delegations ──

@@ -5,7 +5,8 @@
  * @description The permission of a home computer to act in the account that joined it, at the AIMEAT it
  *   joined. The person gives it on a page here, signed in themselves; it is kept with the computer's own
  *   record (`access` in home.computer.<id>), so the removal of the computer and the erasure of the account
- *   end it too.
+ *   end it too. A home move ends it as well (endEveryHomeAccount, from owner/lifecycle.ts); a closed
+ *   account keeps it, refused while the account is closed.
  *
  *   ONE HOME ACCOUNT. The permission names one account on the computer and when it was made; another
  *   user of the same computer, and a later account of the same name, get nothing. It is given only for
@@ -14,9 +15,11 @@
  *   EVERY CALL ASKS AGAIN (homeAccountFor), so what the person changes holds from the next call: the
  *   operator's setting, the record, the 90 idle days, the account, and the right the tool is under.
  * @structure homeAccountFor · approveHomeAccount · setHomeAccountRights · endHomeAccount ·
- *   accountAskRefusal · answerAccountAsk · noteHomeAccountUse
+ *   endEveryHomeAccount · accountAskRefusal · answerAccountAsk · noteHomeAccountUse
  * @usage const home = await homeAccountFor(deps, peer, { ghii, created_at, tool });
  * @version-history
+ *   2026-12-25 — endEveryHomeAccount: a home move ends the permission of every home computer (security
+ *     review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-24 — Initial (a home account connected to the person's account on the internet).
  */
 import { ownerRefuses, recordIssuedAt } from '../../auth/credential-age.js';
@@ -165,8 +168,25 @@ export async function endHomeAccount(deps: HubDeps, c: CallerContext, id: string
   return { ok: true, data: { ended: found.id, node_id: found.node_id } };
 }
 
+/**
+ * End the permission of every home computer of the account: a home move does, as it ends the approved
+ * backup computers. The computers stay joined, and the person may allow each one again. Answers the
+ * names of the computers whose permission held until now.
+ */
+export async function endEveryHomeAccount(deps: Pick<HubDeps, 'storage'>, ownerGhii: string): Promise<string[]> {
+  const ended: string[] = [];
+  for (const { value } of await homeComputers(deps.storage).list(ownerGhii)) {
+    if (!value.access) continue;
+    const was = await drop(deps, ownerGhii, value.id);
+    if (!was) continue;
+    if (liveAccess({ access: was })) ended.push(value.name);
+    tellHomeOf(deps.storage, localAccountName(ownerGhii), { node: value.node_id, ghii: was.ghii });
+  }
+  return ended;
+}
+
 /** Take the permission off the record. `ghii`: only when it is this home account's. Answers what was there. */
-async function drop(deps: HubDeps, ownerGhii: string, id: string, ghii?: string): Promise<HomeAccess | null> {
+async function drop(deps: Pick<HubDeps, 'storage'>, ownerGhii: string, id: string, ghii?: string): Promise<HomeAccess | null> {
   let was: HomeAccess | null = null;
   await change(deps, ownerGhii, id, (live) => {
     was = live.access && (!ghii || live.access.ghii === ghii) ? live.access : null;

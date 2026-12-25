@@ -13,6 +13,7 @@
  *   ReceiverStopSchema · ReceiverOperatorDecisionSchema · EmptyReceiverBodySchema
  * @usage router.post('/v1/receivers', ..., validateBody(ReceiverCreateSchema, config.nodeId), handler)
  * @version-history
+ *   2026-12-25 — The operator's decision takes `change_id` (security review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
  */
 import { z } from 'zod';
@@ -69,10 +70,11 @@ export const ReceiverRotateSchema = z.object({ overlap_minutes: z.number().int()
 /** POST /v1/admin/receivers/{owner}/{name}/stop: the reason the owner reads. */
 export const ReceiverStopSchema = z.object({ reason: z.string().max(500) });
 
-/** POST /v1/admin/receivers/{owner}/{name}/decide. */
+/** POST /v1/admin/receivers/{owner}/{name}/decide: `change_id` is pending_change.id as the operator read it. */
 export const ReceiverOperatorDecisionSchema = z.object({
     decision: z.enum(['approve', 'refuse']),
     reason: z.string().max(500).optional(),
+    change_id: z.string().max(INPUT_LIMITS.id).optional(),
 });
 
 /** The routes that take no body: pause, resume, start. */

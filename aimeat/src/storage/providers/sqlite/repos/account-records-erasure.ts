@@ -7,9 +7,12 @@
  *   the erasure's pseudonym. deleteOwner (methods/identity.ts) calls it inside its own transaction,
  *   with the pseudonym the work and the receipts took. The SQLite twin is
  *   postgres-kysely/methods/account-records-erasure.ts.
- * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym) · eraseNamedPlaces(db, name, ghiis, upTo)
+ * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym) · eraseRecordsOfIdentities(db, ids) ·
+ *   eraseNamedPlaces(db, name, ghiis, upTo)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
+ *   v1.4.3 — 2026-12-25 — eraseRecordsOfIdentities is a function of its own, for what removed apps of
+ *     erased accounts left (repos/erased-app-remains.ts; security review, decisions of portions 53 and 54).
  *   v1.4.2 — 2026-12-24 — stopUsageRuns is exported for work-forget.ts.
  *   v1.4.1 — 2026-12-23 — stopUsageRuns: a usage summary run beside the erasure writes nothing back (change-prover, security review portion 49).
  *   v1.4.0 — 2026-12-23 — eraseCounterparties: the usage rows of other accounts name the person by the
@@ -106,13 +109,12 @@ export function stopUsageRuns(db: Database.Database): void {
     ON CONFLICT(stream) DO UPDATE SET lastId = lastId || '0'`).run(now, now);
 }
 
-/** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
-export function eraseAccountRecords(
-  db: Database.Database, name: string, ghiis: string[], actors: string[], pseudonym: string,
-): number {
-  const ids = erasedIdentities(name, ghiis, actors, pseudonym);
-  stopUsageRuns(db);
-  let touched = eraseThreadMembership(db, name, ghiis) + eraseAcceptances(db, name, ghiis);
+/**
+ * Delete or pseudonymise every row of the 28 columns that names one of these identities. The caller ran
+ * stopUsageRuns first in the same transaction. Returns the rows touched.
+ */
+export function eraseRecordsOfIdentities(db: Database.Database, ids: Array<{ identity: string; replacement: string }>): number {
+  let touched = 0;
   // A credential and other people's names leave a row that stays, before it takes the pseudonym.
   for (const c of ERASED_ACCOUNT_CLEARED) {
     const set = c.clear.map(col => `${col} = NULL`).join(', ');
@@ -125,7 +127,16 @@ export function eraseAccountRecords(
         : db.prepare(`UPDATE ${rule.sqlite} SET ${rule.column} = ? WHERE ${rule.column} = ?`).run(replacement, identity).changes;
     }
   }
-  touched += eraseCounterparties(db, ids);
+  return touched + eraseCounterparties(db, ids);
+}
+
+/** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
+export function eraseAccountRecords(
+  db: Database.Database, name: string, ghiis: string[], actors: string[], pseudonym: string,
+): number {
+  const ids = erasedIdentities(name, ghiis, actors, pseudonym);
+  stopUsageRuns(db);
+  let touched = eraseThreadMembership(db, name, ghiis) + eraseAcceptances(db, name, ghiis) + eraseRecordsOfIdentities(db, ids);
   // The receivers' principals, numbered after the identities above so no two values meet.
   const receivers = receiverPrincipals(db, name, ghiis);
   const receiverIds = erasedIdentities(name, ghiis, [...actors, ...receivers], pseudonym).slice(ids.length);

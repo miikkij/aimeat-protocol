@@ -17,6 +17,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=totp-lifecycle
  * @version-history
+ *   2026-12-25 — Turning two-step sign-in on signs nobody out, and its answer offers to sign out everywhere.
  *   2026-12-24 — A locked account is not deleted with a correct code either; the operator erases the two
  *     locked accounts at the end (deleting one's own account asks for the code).
  *   2026-10-31 — Thirty wrong codes sent at the same moment: at most the limit is compared, and a
@@ -413,6 +414,34 @@ async function main() {
         assert(off.status === 200, `the right code removes the factor after four mistakes: ${off.status} ${JSON.stringify(off.body.error)}`);
         const del = await json(`/v1/owners/totptypo${stamp}`, { method: 'DELETE', headers: auth(typo) });
         assert(del.status === 200, `cleanup typo: ${del.status}`);
+    });
+
+    await test('turning it on signs nobody out, and the answer offers to sign out everywhere, which then does', async () => {
+        if (!armed) return;
+        const name = `totpout${stamp}`;
+        const here = await registerOwner(name);
+        const second = await ownerSignIn(BASE, name, PASSWORD);
+        assert(second.status === 200, `a second device signs in: ${second.status}`);
+        const elsewhere = second.body.data.token as string;
+        const me = async (token: string) => (await json('/v1/ghii/me', { headers: auth(token) })).status;
+        const setup = await json('/v1/ghii/totp/setup', { method: 'POST', headers: auth(here), body: '{}' });
+        const s = setup.body.data.totp_secret as string;
+        assert(setup.body.data.sign_out_everywhere === undefined, 'a setup nobody confirmed changes no sign-in, so it offers nothing');
+
+        const on = await json('/v1/ghii/totp/verify', { method: 'POST', headers: auth(here), body: JSON.stringify({ code: codeNow(s) }) });
+        assert(on.status === 200 && on.body.data.status === 'totp_enabled', `on: ${on.status} ${JSON.stringify(on.body.error)}`);
+        assert(on.body.data.sign_out_everywhere === 'DELETE /v1/auth/sessions', `the answer offers it: ${JSON.stringify(on.body.data)}`);
+        // USE: turning it on alone ends no sign-in.
+        assert(await me(here) === 200 && await me(elsewhere) === 200, 'both devices stay signed in');
+
+        const [method, path] = (on.body.data.sign_out_everywhere as string).split(' ');
+        const out = await json(path!, { method, headers: auth(here) });
+        assert(out.status === 200, `the offered act: ${out.status} ${JSON.stringify(out.body.error)}`);
+        assert(await me(here) === 401 && await me(elsewhere) === 401, 'both devices are signed out');
+        const bare = await ownerSignIn(BASE, name, PASSWORD);
+        assert(bare.status === 401, `the password alone does not sign in any more: ${bare.status}`);
+        const del = await json(`/v1/owners/${name}`, { method: 'DELETE', headers: auth(operatorToken) });
+        assert(del.status === 200, `cleanup: ${del.status} ${JSON.stringify(del.body)}`);
     });
 
     // A person deletes their own account with a code, and these two accounts' codes are locked, so the

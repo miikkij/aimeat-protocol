@@ -14,6 +14,8 @@
  * @structure followRelayAgents() · receivePersonMoved()
  * @usage const out = await receivePersonMoved(deps, message);
  * @version-history
+ *   2026-12-25 — The home the person left with their key answers what it keeps, and the home computers it ended
+ *     (security review, decisions of portions 53 and 54).
  *   2026-12-25 — The account is told whether the old home itself sent the notice, so its sign-ins stay then
  *     (security review portion 53, change-prover).
  *   2026-12-24 — The approved backup computers of the account that left end as well (security review portion 53, C1).
@@ -29,6 +31,7 @@ import { noticeDepsOf, sendMembershipNotice } from '../federation/member-act/mem
 import { verifyPersonLog, type PersonLog, type PersonState } from './person-log.js';
 import { adoptHomeLog, keepRemoteLog, personOfId, storedHomeLog } from './person-store.js';
 import { daysFrom, putMoveOut, MOVE_FORWARD_DAYS } from './move-store.js';
+import { leftAtHome, type LeftAtHome } from './move-left.js';
 import { revokeOwnerCredentials } from '../owner/lifecycle.js';
 import { logger } from '../../utils/logger.js';
 import { emitChange } from '../event-bus.js';
@@ -71,13 +74,14 @@ export async function followRelayAgents(
  * The old home hears that its person moved with their move key: it keeps the longer log, makes the
  * account a member account of the new home in the same row, ends every credential of it, and keeps
  * a move record, so messages are forwarded for 90 days and the moved agents are refused a token here.
- * Nothing moved from here, so nothing is removed: the data stays in the member account. False when no account here holds the identifier.
+ * Nothing moved from here, so nothing is removed: the data stays in the member account. Answers what the account
+ * keeps here (move-left.ts), or null when no account here holds the identifier.
  */
 async function leftByKey(
   deps: { storage: Storage; config: { nodeId: string } }, log: PersonLog, s: PersonState, agents: { from: string; to: string }[],
-): Promise<boolean> {
+): Promise<LeftAtHome | null> {
   const ghii = await personOfId(deps.storage, s.id);
-  if (!ghii || !(await storedHomeLog(deps.storage, ghii))) return false;
+  if (!ghii || !(await storedHomeLog(deps.storage, ghii))) return null;
   await adoptHomeLog(deps.storage, ghii, log);
   const record = await deps.storage.getGHII(ghii);
   await deps.storage.updateGHII(ghii, {
@@ -89,20 +93,25 @@ async function leftByKey(
   const revoked = await revokeOwnerCredentials(deps.storage, ownerName, deps.config as AimeatConfig);
   if (revoked.incomplete.length) logger.warn('A person who moved with their key kept some credentials here', { person: ghii, steps: revoked.incomplete });
   const at = new Date().toISOString();
-  await putMoveOut(deps.storage, ghii, () => ({
-    request_id: `mk-${s.head.slice(0, 16)}`, person_id: s.id, ghii,
-    to: { node_id: s.home.node_id, url: s.home.url ?? '', key: s.home.key, ghii: s.ghii },
-    state: 'done', by_key: true, asked_at: at, confirmed_at: at, done_at: at, agents,
-    forward_until: daysFrom(at, MOVE_FORWARD_DAYS),
-  }));
+  const requestId = `mk-${s.head.slice(0, 16)}`;
+  const move = await putMoveOut(deps.storage, ghii, (cur) => {
+    // The new home tells again when it did not hear the first answer: what ended then is still named.
+    const ended = [...new Set([...(cur?.request_id === requestId ? cur.home_computers_ended ?? [] : []), ...revoked.homeComputersEnded])];
+    return {
+      request_id: requestId, person_id: s.id, ghii,
+      to: { node_id: s.home.node_id, url: s.home.url ?? '', key: s.home.key, ghii: s.ghii },
+      state: 'done', by_key: true, asked_at: at, confirmed_at: at, done_at: at, agents,
+      forward_until: daysFrom(at, MOVE_FORWARD_DAYS), ...(ended.length ? { home_computers_ended: ended } : {}),
+    };
+  });
   emitChange('identity');
   logger.info('A person moved their home away with their move key', { person: ghii, to: s.home.node_id });
-  return true;
+  return leftAtHome(deps.storage, move);
 }
 
 export async function receivePersonMoved(
   deps: { storage: Storage; config: { nodeId: string } }, msg: MoveMessage,
-): Promise<{ ok: true; followed: boolean } | Refusal> {
+): Promise<{ ok: true; followed: boolean; left?: LeftAtHome } | Refusal> {
   const log = msg.body.log as PersonLog;
   const read = await verifyPersonLog(log);
   if (!read.ok) return read;
@@ -119,7 +128,7 @@ export async function receivePersonMoved(
   // of the new home, as a confirmed move makes it (move-home.ts confirmMoveOut).
   if (byKey && before.state.home.node_id === deps.config.nodeId) {
     const left = await leftByKey(deps, log, read.state, read.state.agentMoves.slice(before.state.agentMoves.length));
-    return left ? { ok: true, followed: true } : refuse(404, 'NO_MEMBER_ACCOUNT', `No account of ${read.state.id} on ${deps.config.nodeId}.`);
+    return left ? { ok: true, followed: true, left } : refuse(404, 'NO_MEMBER_ACCOUNT', `No account of ${read.state.id} on ${deps.config.nodeId}.`);
   }
   const account = await findMemberAccountByPerson(deps.storage, read.state.id);
   if (!account) return refuse(404, 'NO_MEMBER_ACCOUNT', `No member account of ${read.state.id} on ${deps.config.nodeId}.`);

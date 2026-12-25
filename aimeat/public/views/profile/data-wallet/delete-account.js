@@ -13,6 +13,8 @@
  *   secDeleteAccount(ctx, num)
  * @usage const del = useDeleteAccount({ … }); … ${secDeleteAccount(ctx, '07')}
  * @version-history
+ *   v1.1.0 — 2026-12-25 — onAccountDeleted also gets the connected accounts whose access the server could not
+ *     end at the provider (security review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-24 — Initial (wish-poista-tilini-painike-data-wallet-sivulle-ja-mcp-ty-kaluksi).
  */
 import { h } from 'preact';
@@ -77,9 +79,11 @@ export function useDeleteAccount({ session, federated, open, confirm, toast, onA
       ...(plan.confirm.two_step ? { [form.backup ? 'backup_code' : 'totp_code']: form.code.trim() } : {}),
     };
     const consent = form.exported && form.duty ? { legal_records_consent: { exported: true, accepts_duty: true } } : {};
+    let left;
     try {
       const r = await apiDelete(path, { ...secret, ...consent, ...(Object.keys(apps).length ? { apps } : {}) });
       if (r?.ok === false) throw r;
+      left = r?.data?.provider_access_left || [];
     } catch (err) {
       setMsg(refusalMessage(err, d('failed')));
       setFormState((f) => ({ ...f, password: '', code: '' }));
@@ -89,7 +93,7 @@ export function useDeleteAccount({ session, federated, open, confirm, toast, onA
       return;
     }
     // First the page that says it, then the sign-out: the end of the session closes this tab.
-    onAccountDeleted?.(owner);
+    onAccountDeleted?.(owner, left);
     try { await logout(); } catch (err) { swallowed('data-wallet: sign-out after the deletion', err); }
   };
 

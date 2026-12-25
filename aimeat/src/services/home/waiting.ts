@@ -32,6 +32,8 @@
  *   WAITING_SOURCES · homeWaitingFor(deps, caller, opts) · WAITING_LIMIT_DEFAULT · WAITING_LIMIT_MAX
  * @usage const answer = await homeWaitingFor({ storage, config }, callerOf(req, config.nodeId, storage), { limit: 20 });
  * @version-history
+ *   2026-12-25 — Kind `publish_request` also names the posts that wait on the person's connected accounts, one
+ *     row per account (services/connections/waiting-posts.ts; security review, decisions of portions 53 and 54).
  *   2026-12-24 — Kind `team_handover`: work that came to a team of theirs, and their own work that came back
  *     (services/team/handover-view.ts).
  *   2026-12-24 — Kind `team_unit`: teams that ask to belong to a unit, blockers nobody has taken and the
@@ -93,6 +95,8 @@ import { nameInvitationsOf } from '../organism-read/name-invitations.js';
 import { approvalsToDecideFor, joinRequestsToReviewFor } from '../organism-read/waiting.js';
 import { listPublishRequestsFor } from '../publish-requests/decide.js';
 import { requesterName } from '../publish-requests/store.js';
+import { answersFor } from '../connections/waiting-posts.js';
+import { WAITING_POSTS_LINK } from '../connections/waiting-notices.js';
 import { pendingHumanInputs } from '../workflow/lifecycle.js';
 import { HUMAN_TIMEOUT_MIN_DEFAULT } from '../workflow/engine-human.js';
 import { openCount } from '../open-items.js';
@@ -536,35 +540,61 @@ const joinRequests: WaitingSource = {
 };
 
 /**
+ * GET /v1/connections/waiting (connections:write): the posts made for the person's connected accounts,
+ * one row per account with how many. They are asked permission to be published, so they are publish
+ * requests here, with `detail` CONNECTION_POST. Their answer names the post that was read.
+ */
+async function connectionPostRows(deps: WaitingDeps, caller: CallerContext): Promise<WaitingRow[]> {
+    const held = await deps.storage.listPublishAttempts({ channelOwner: caller.ownerGhii, status: 'held' });
+    const byAccount = new Map<string, typeof held>();
+    for (const a of held) byAccount.set(a.connectionId, [...(byAccount.get(a.connectionId) ?? []), a]);
+    const rows = await Promise.all([...byAccount].map(async ([id, posts]): Promise<WaitingRow | null> => {
+        const account = await deps.storage.getConnection(id);
+        return account ? {
+            kind: 'publish_request', id, group: 'decide', subject: account.accountLabel, detail: CONNECTION_POST, count: posts.length,
+            at: posts[0]!.createdAt, href: WAITING_POSTS_LINK, act_with: 'aimeat_connection_waiting',
+        } : null;
+    }));
+    return rows.filter(r => r !== null);
+}
+const CONNECTION_POST = 'connection-post';
+
+/**
  * GET /v1/publish-requests (memory:write): the requests waiting for the owner's answer. No `decide`:
  * the decision route takes the decision in its body, so a bare POST is not a press.
  */
 const publishRequests: WaitingSource = {
     kind: 'publish_request',
-    readable: c => c.has('memory:write'),
+    readable: c => c.has('memory:write') || answersFor(c) === null,
     async read(deps, caller) {
-        const out = await listPublishRequestsFor(deps, { caller, ...(deps.app ? { app: deps.app } : {}) });
-        if (!out.ok) return [];
-        const waiting = out.requests.filter(r => r.state === 'awaiting_owner');
-        // An agent of the person is named as the Agents page names it, not by its handle.
-        const shown = waiting.some(r => r.requested_by.kind === 'agent') ? await agentShownNames(deps, caller.owner) : new Map<string, string>();
-        return waiting.map(r => {
-            const handle = requesterName({ principal: r.requested_by.principal, kind: r.requested_by.kind, sub: '' });
-            const asker = r.requested_by.kind === 'person'
-                ? { fromAccount: r.requested_by.principal }
-                : { from: (r.requested_by.kind === 'agent' && shown.get(handle)) || handle, from_kind: r.requested_by.kind };
-            return { r, asker };
-        }).map(({ r, asker }) => ({
-            kind: 'publish_request' as const, id: r.id, group: 'decide' as const,
-            ...asker,
-            subject: r.name || r.title,
-            detail: clip(r.kind),
-            at: r.created_at,
-            href: '/v1/profile?tab=notifications',
-            act_with: 'aimeat_publish_requests',
-        }));
+        const posts = answersFor(caller) === null ? await connectionPostRows(deps, caller) : [];
+        if (!caller.has('memory:write')) return posts;
+        return [...posts, ...await publishRequestRows(deps, caller)];
     },
 };
+
+async function publishRequestRows(deps: WaitingDeps, caller: CallerContext): Promise<WaitingRow[]> {
+    const out = await listPublishRequestsFor(deps, { caller, ...(deps.app ? { app: deps.app } : {}) });
+    if (!out.ok) return [];
+    const waiting = out.requests.filter(r => r.state === 'awaiting_owner');
+    // An agent of the person is named as the Agents page names it, not by its handle.
+    const shown = waiting.some(r => r.requested_by.kind === 'agent') ? await agentShownNames(deps, caller.owner) : new Map<string, string>();
+    return waiting.map(r => {
+        const handle = requesterName({ principal: r.requested_by.principal, kind: r.requested_by.kind, sub: '' });
+        const asker = r.requested_by.kind === 'person'
+            ? { fromAccount: r.requested_by.principal }
+            : { from: (r.requested_by.kind === 'agent' && shown.get(handle)) || handle, from_kind: r.requested_by.kind };
+        return { r, asker };
+    }).map(({ r, asker }) => ({
+        kind: 'publish_request' as const, id: r.id, group: 'decide' as const,
+        ...asker,
+        subject: r.name || r.title,
+        detail: clip(r.kind),
+        at: r.created_at,
+        href: '/v1/profile?tab=notifications',
+        act_with: 'aimeat_publish_requests',
+    }));
+}
 
 /** GET /v1/workflows/pending-inputs (workflow:read): workflow steps waiting for the person's answer. */
 const workflowInputs: WaitingSource = {

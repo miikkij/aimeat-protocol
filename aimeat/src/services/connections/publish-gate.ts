@@ -29,9 +29,14 @@
  *
  *   A CAP IS COUNTED AND TAKEN IN ONE STEP. The count and the row that uses the place run under one
  *   lock, so posts sent at the same moment cannot all see the last free place.
- * @structure buildIdempotencyKey · claimDeadAttempt · openAttempt · openPublish · openOwnPublish · quotaStatus
+ * @structure buildIdempotencyKey · claimDeadAttempt · openAttempt · openPublish · openOwnPublish · claimWaitingAttempt · quotaStatus
  * @usage import { openPublish } from './publish-gate.js';
  * @version-history
+ *   v1.4.0 — 2026-12-25 — A waiting attempt holds its post, claimWaitingAttempt takes one to be sent, and
+ *     a post on a channel its owner reads first waits for the owner before it waits for the allowance
+ *     (security review, decisions of portions 53 and 54).
+ *   v1.3.0 — 2026-12-25 — An attempt that stayed in flight for an hour is `unconfirmed` and is sent again
+ *     only when asked; it was sent again by the next request (security review, decisions of portions 53 and 54).
  *   v1.2.0 — 2026-12-25 — Security review portion 54: the caps are counted and taken under one lock;
  *     a delegated cap counts the person with their agents; a provider's daily allowance is one number
  *     for every connection made with the same app; an unconfirmed attempt is sent again only when
@@ -47,10 +52,11 @@
 import { randomUUID, createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type {
-  ConnectionRecord, DelegationRecord, NewPublishAttempt, PublishAttempt, PublishStatus,
+  ConnectionRecord, DelegationRecord, NewPublishAttempt, PublishAttempt, PublishStatus, WaitingPost,
 } from '../../models/connection-schemas.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { takeLock } from '../ephemeral-claims.js';
+import { settleAbandonedAttempts } from './abandoned-attempts.js';
 
 /** Window the shared ceiling is measured over. Providers publish daily allowances. */
 const SHARED_WINDOW_HOURS = 24;
@@ -62,7 +68,8 @@ const SHARED_WINDOW_HOURS = 24;
 const USES_A_PLACE: PublishStatus[] = ['in_flight', 'held', 'queued', 'done', 'unconfirmed'];
 
 /**
- * What uses the provider's daily allowance: the posts that were sent or are being sent. A waiting
+ * What uses the provider's daily allowance, and what a waiting post's own turn is counted against (see
+ * claimWaitingAttempt): the posts that were sent or are being sent. A waiting
  * one has used nothing, and counting it would let one person's queue hold the allowance of all.
  */
 const USES_THE_ALLOWANCE: PublishStatus[] = ['in_flight', 'done', 'unconfirmed'];
@@ -96,6 +103,23 @@ export interface PublishRequest {
   params?: Record<string, unknown>;
   /** The caller looked at the account and asks for an `unconfirmed` post to be sent again. */
   retryUnconfirmed?: boolean;
+  /** The stored file, for a post that comes to wait: its digest is kept with the post. */
+  file?: StoredFileRecord | null;
+}
+
+/** What the digest of a post's file is taken from (StorageFileRecord). */
+export interface StoredFileRecord { data: Buffer; createdAt: string; size: number; rowVersion?: string }
+
+/** The version of a stored file: a token every write of the row replaces, or its time for an older row. */
+export const fileVersion = (f: Omit<StoredFileRecord, 'data'>): string => f.rowVersion ?? `${f.createdAt}:${f.size}`;
+export const fileDigest = (data: Buffer): string => createHash('sha256').update(data).digest('hex');
+
+/** What a waiting attempt is sent from later. */
+function waitingPost(req: Pick<PublishRequest, 'caption' | 'params' | 'file'>): WaitingPost {
+  return {
+    caption: req.caption, params: req.params ?? {},
+    ...(req.file ? { file: { sha256: fileDigest(req.file.data), version: fileVersion(req.file) } } : {}),
+  };
 }
 
 export type OpenPublishResult =
@@ -125,15 +149,6 @@ export function buildIdempotencyKey(
 }
 
 /**
- * How long an attempt may sit `in_flight` before the process that opened it is presumed gone.
- *
- * Generous on purpose. The longest real publish on this node is a video upload, and the honest
- * failure mode of guessing too low is a DOUBLE post — the one thing this whole file exists to
- * prevent. Too high only costs a person the ability to resend for an hour.
- */
-const STALE_IN_FLIGHT_MS = 60 * 60 * 1000;
-
-/**
  * Take over an attempt that ended without reaching the platform, so the same message can be sent
  * again. Returns the reclaimed row, or null when the existing attempt must stand as a replay.
  *
@@ -144,30 +159,27 @@ const STALE_IN_FLIGHT_MS = 60 * 60 * 1000;
  * collides with its own dead row and is answered "already sent", pointing at an attempt that
  * reached nobody. That is what a production user hit, and there was no way out of it from the app.
  *
- * `in_flight` is the uncertain case and is treated as such: only claimed after STALE_IN_FLIGHT_MS,
- * because a row still in flight may be a publish that is about to succeed.
+ * `in_flight` is never claimed: it may be a publish that is about to succeed, and one that nobody
+ * finished in an hour is `unconfirmed` by the time this is asked (abandoned-attempts.ts).
  *
  * The race is settled in SQL. Two callers retrying at once both see the dead row, both ask, and the
  * conditional UPDATE matches for exactly one of them; the other is told `replay` as before.
  */
 export async function claimDeadAttempt(
-  storage: Storage, existing: PublishAttempt, status: PublishAttempt['status'],
+  storage: Storage, existing: PublishAttempt, status: PublishAttempt['status'], post?: WaitingPost,
 ): Promise<PublishAttempt | null> {
   if (existing.status === 'failed' || existing.status === 'rejected') {
-    return (await storage.reopenPublishAttempt(existing.id, status, ['failed', 'rejected'])) ?? null;
+    return (await storage.reopenPublishAttempt(existing.id, status, ['failed', 'rejected'], post)) ?? null;
   }
-  if (existing.status === 'in_flight') {
-    const staleBefore = new Date(Date.now() - STALE_IN_FLIGHT_MS).toISOString();
-    return (await storage.reopenPublishAttempt(existing.id, status, ['in_flight'], staleBefore)) ?? null;
-  }
-  if (existing.status === 'queued' && status !== 'queued') {
-    // It waited for the provider's allowance and was never sent, and there is room now. Nothing on the
-    // node sends a queued post later, so the next request for it is the one that does.
-    return (await storage.reopenPublishAttempt(existing.id, status, ['queued'])) ?? null;
+  if (existing.status === 'queued' && status !== 'queued' && !existing.post?.approved) {
+    // It waited for the provider's allowance and was never sent, and there is room now. The job sends it
+    // within minutes (waiting-send.ts); a request for it before that sends it at once. One the channel
+    // owner has approved stays with the job: asked again it would only wait for the same yes.
+    return (await storage.reopenPublishAttempt(existing.id, status, ['queued'], post)) ?? null;
   }
   // `done` and `held` stand: one landed, and the other waits for the channel owner, whose approval
-  // would publish it twice. `unconfirmed` stands too: it may be public. openAttempt sends it again
-  // when the caller says so.
+  // would publish it twice. `refused` stands: the channel owner said no to this post. `unconfirmed`
+  // stands too: it may be public. openAttempt sends it again when the caller says so.
   return null;
 }
 
@@ -185,6 +197,9 @@ export async function openAttempt(
   // The key already existed, so this repeats work that was opened before. The caller must NOT start
   // a second publish; it reports whatever the first one has become, unless that row published
   // nothing, in which case it is not something a second publish could duplicate.
+  if (attempt.status === 'in_flight' && await settleAbandonedAttempts(storage, attempt.id)) {
+    attempt = (await storage.getPublishAttempt(attempt.id)) ?? attempt;
+  }
   if (attempt.status === 'unconfirmed' && retryUnconfirmed) {
     // Its key is freed and a new row opened. Two callers at once: one frees the key, and the
     // other finds the row the first one opened.
@@ -192,7 +207,12 @@ export async function openAttempt(
     attempt = await storage.openPublishAttempt(row);
     if (attempt.id === row.id) return { attempt, replay: false };
   }
-  const claimed = await claimDeadAttempt(storage, attempt, row.status);
+  const claimed = await claimDeadAttempt(storage, attempt, row.status, row.post);
+  if (!claimed && row.post && !attempt.post && (attempt.status === 'held' || attempt.status === 'queued')) {
+    // It began to wait before a waiting attempt held its post. The same request says it again, so the
+    // channel owner can read it now.
+    attempt = (await storage.reopenPublishAttempt(attempt.id, attempt.status, [attempt.status], row.post)) ?? attempt;
+  }
   return { attempt: claimed ?? attempt, replay: !claimed };
 }
 
@@ -236,7 +256,7 @@ async function usedOfAllowance(storage: Storage, connection: ConnectionRecord): 
  * thread is up to 25 posts on the owner's account under a cap that counts one: an app gets it by
  * the action for it, or because the channel owner fixed the format themselves.
  */
-function delegatedParams(
+export function delegatedParams(
   delegation: DelegationRecord, provider: string, asked: Record<string, unknown>,
 ): { ok: true; params: Record<string, unknown> } | { ok: false; code: string; reason: string } {
   if (!delegation.action.startsWith('publish-')) {
@@ -329,7 +349,9 @@ export async function openPublish(
     // ── The provider's allowance ──
     // It is per PROJECT rather than per user: ten publishers close the channel before lunch unless
     // somebody counts. Queued rather than refused, because tomorrow it will work.
-    const queued = allowance !== null && await usedOfAllowance(storage, connection) >= allowance;
+    // The channel owner's answer comes first: a post they have not seen never waits for the allowance.
+    const status: PublishStatus = delegation.moderation === 'hold' ? 'held'
+      : allowance !== null && await usedOfAllowance(storage, connection) >= allowance ? 'queued' : 'in_flight';
 
     const { attempt, replay } = await openAttempt(storage, {
       id: randomUUID(),
@@ -338,7 +360,8 @@ export async function openPublish(
       connectionId: connection.id,
       delegationId: delegation.id,
       storageKey: req.storageKey,
-      status: queued ? 'queued' : delegation.moderation === 'hold' ? 'held' : 'in_flight',
+      status,
+      ...(status === 'in_flight' ? {} : { post: waitingPost(req) }),
     }, req.retryUnconfirmed);
     return { ok: true, replay, attempt, connection, delegation, params: merged.params };
   });
@@ -392,7 +415,7 @@ export async function openOwnPublish(
       // No delegation: this is the account holder using their own account.
       delegationId: null,
       storageKey: req.storageKey,
-      status: queued ? 'queued' : 'in_flight',
+      ...(queued ? { status: 'queued', post: waitingPost(req) } : { status: 'in_flight' }),
     }, req.retryUnconfirmed);
     return {
       ok: true, replay, attempt, connection,
@@ -403,6 +426,51 @@ export async function openOwnPublish(
     };
   });
   return opened ?? BUSY;
+}
+
+export type ClaimWaitingResult =
+  /** `in_flight`: this caller sends it now. `queued`: approved, and the allowance is spent. */
+  | { ok: true; attempt: PublishAttempt }
+  | { ok: false; code: 'USER_LIMIT_REACHED' | 'PUBLISH_BUSY' | 'NO_ROOM' | 'ALREADY_ANSWERED'; reason: string };
+
+/**
+ * Take a waiting attempt to be sent now, under the same two numbers and the same lock a new post is
+ * counted by. `from` is the state it waits in, and one conditional UPDATE decides who takes it, so
+ * two answers at the same moment send it once. With `approved` a post the allowance has no room for
+ * keeps the owner's yes and waits; without it (the job, on a post that already waits) it stays as it is.
+ */
+export async function claimWaitingAttempt(
+  storage: Storage, attempt: PublishAttempt & { post: WaitingPost }, connection: ConnectionRecord,
+  opts: { from: 'held' | 'queued'; delegation: DelegationRecord | null; sharedDailyLimit: DailyLimit; approved?: WaitingPost['approved'] },
+): Promise<ClaimWaitingResult> {
+  const { delegation } = opts;
+  const allowance = limitOf(opts.sharedDailyLimit, connection.provider);
+  const cap = delegation?.perUserLimit;
+  const person = ownerGhiiOf(attempt.publisher);
+  const lockKey = allowance !== null ? allowanceKey(connection) : cap && delegation ? `person:${delegation.id}:${person}` : null;
+  const taken = await underCapLock(lockKey, async (): Promise<ClaimWaitingResult> => {
+    if (cap && delegation) {
+      const since = new Date(Date.now() - cap.windowHours * 3600_000).toISOString();
+      // Counted against what was sent. The posts that wait got their places when they were asked for, and
+      // after the owner lowered the limit they would otherwise all keep each other waiting.
+      const used = await storage.countPublishAttempts({
+        publisherOwner: person, delegationId: delegation.id, status: USES_THE_ALLOWANCE, since,
+      });
+      if (used >= cap.count) {
+        return {
+          ok: false, code: 'USER_LIMIT_REACHED',
+          reason: `this person has used their ${cap.count} for the last ${cap.windowHours} hours on this channel, so the post waits`,
+        };
+      }
+    }
+    const room = allowance === null || await usedOfAllowance(storage, connection) < allowance;
+    if (!room && !opts.approved) return { ok: false, code: 'NO_ROOM', reason: 'the daily allowance at the provider is spent' };
+    const claimed = room
+      ? await storage.reopenPublishAttempt(attempt.id, 'in_flight', [opts.from])
+      : await storage.reopenPublishAttempt(attempt.id, 'queued', [opts.from], { ...attempt.post, approved: opts.approved });
+    return claimed ? { ok: true, attempt: claimed } : { ok: false, code: 'ALREADY_ANSWERED', reason: 'this post was answered already' };
+  });
+  return taken ?? { ok: false, code: 'PUBLISH_BUSY', reason: BUSY.reason };
 }
 
 /** What the owner's panel shows about a shared channel's allowance. */

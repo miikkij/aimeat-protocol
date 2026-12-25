@@ -26,6 +26,8 @@
  * @structure registerConnectionTools(mcp, storage, config, getAgentGaii, scopes, caller)
  * @usage registerConnectionTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-25 — aimeat_connection_list answers while connections are switched off, with
+ *     `connections_enabled` (security review, decisions of portions 53 and 54).
  *   2026-12-25 — aimeat_connection_replies carries content_risk, as the mail tools do
  *     (services/connections/outside-content.ts); aimeat_mail_read with store names its caller to the storage
  *     write (F-d16a571056; security review portion 54).
@@ -168,12 +170,12 @@ export function registerConnectionTools(
     mcp.registerTool('aimeat_connection_list', { description: descriptionFor('aimeat_connection_list'),
         inputSchema: zodShapeFor('aimeat_connection_list'),
         annotations: annotationsFor('aimeat_connection_list') },
-        async (): Promise<TextResult> => {
-            const off = capabilityOff();
-            if (off) return fail(off);
-            // The same service the REST door calls, so neither can list what the other would not.
-            return ok({ connections: await listUsableConnections(storage, holders('name')) });
-        });
+        // The same service the REST route calls, so neither can list what the other would not. It answers
+        // with connections switched off too, and says so.
+        async (): Promise<TextResult> => ok({
+            connections: await listUsableConnections(storage, holders('name')),
+            connections_enabled: config.connectionsEnabled,
+        }));
 
     // ── Connecting ──────────────────────────────────────────────────────────────────────────────
 

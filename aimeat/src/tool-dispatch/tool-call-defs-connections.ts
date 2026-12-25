@@ -10,6 +10,7 @@
  *   resource allowlist and the whole outbound policy chain are the node's answer here too. Nothing
  *   in this file decides anything.
  * @version-history
+ *   2026-12-25 — aimeat_connection_waiting (security review, decisions of portions 53 and 54).
  *   2026-11-13 — aimeat_mail_send forwards template_id, variables, invoice_id, from_name, company_id
  *     and links, and sends subject and body only when given (structure programme 2026-11, unit 3b).
  *   2026-10-16 — aimeat_mail_send forwards locale, image_url and image_alt to POST /v1/outbound/send.
@@ -116,6 +117,21 @@ export const connectionCliTools: ConnectCliToolDefinition[] = [
         // → GET /v1/connections/attempts — the caller's own publishes, newest first.
         name: 'aimeat_connection_history',
         handler: ({ client }, input) => client.get(`/v1/connections/attempts${query({ limit: optionalNumber(input, 'limit') })}`),
+    },
+    {
+        // → GET /v1/connections/waiting, GET and POST /v1/connections/waiting/:id
+        name: 'aimeat_connection_waiting',
+        handler: ({ client }, input) => {
+            const id = optionalString(input, 'attempt_id');
+            const decision = optionalString(input, 'decision');
+            const fingerprint = optionalString(input, 'fingerprint');
+            if (!decision && !fingerprint) {
+                return id
+                    ? client.get(`/v1/connections/waiting/${encodeURIComponent(id)}`)
+                    : client.get(`/v1/connections/waiting${query({ limit: optionalNumber(input, 'limit'), cursor: optionalString(input, 'cursor') })}`);
+            }
+            return client.post(`/v1/connections/waiting/${encodeURIComponent(requiredString(input, 'attempt_id'))}`, { decision, fingerprint });
+        },
     },
     {
         // → POST /v1/connections/attempts/:id/replies — read from the provider now, nothing stored.

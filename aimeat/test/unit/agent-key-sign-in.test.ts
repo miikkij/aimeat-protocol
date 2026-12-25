@@ -16,6 +16,7 @@
  *   Real routes on in-memory SQLite.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/agent-key-sign-in.test.ts
  * @version-history
+ *   2026-12-25 — The new key ends the old program's sign-ins (security review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 53, F-b486fc7b04, C3).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -126,7 +127,7 @@ beforeAll(async () => {
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   config.baseUrl = base;
-  for (const n of ['operator', 'alice', 'bob', 'carol']) await person(n);
+  for (const n of ['operator', 'alice', 'bob', 'carol', 'dave']) await person(n);
 }, 60_000);
 afterAll(async () => { server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); storage.close(); });
 
@@ -228,6 +229,30 @@ describe('a new key for the app agent', () => {
     const now = (await storage.getAgent(gaii))!;
     expect([now.pqPublicKey ?? null, now.pqPinnedAt ?? null]).toEqual([null, null]);
     expect((await signIn(gaii, privateKey)).status).toBe(200);
+  });
+
+  it('ends the sign-ins of the program that held the old key, and keeps the agent, its permissions and its data', async () => {
+    const { gaii, key } = await agent('dave', 'app');
+    await storage.updateAgent(gaii, { defaultScopes: ['memory:read', 'boards:read'] });
+    const old = await v1(gaii, key);
+    expect(old.status, old.text).toBe(200);
+    const at = new Date().toISOString();
+    await storage.createOAuthRefreshToken({ tokenHash: 'old-program', clientId: CLIENT, gaii, owner: 'dave', roles: ['agent'], createdAt: at } as never);
+    await storage.createOAuthRefreshToken({ tokenHash: 'another-agent', clientId: CLIENT, gaii: `other#dave@${NODE_ID}`, owner: 'dave', roles: ['agent'], createdAt: at } as never);
+    await storage.setMemory({ key: 'kept', ownerGaii: gaii, value: 1, visibility: 'private', tags: [], version: 1, createdAt: at, updatedAt: at } as never);
+    const who = async (token: string) => (await fetch(`${base}/v1/auth/sessions`, { headers: { Authorization: `Bearer ${token}` } })).status;
+    expect(await who(old.body.data.token)).not.toBe(401);
+
+    const { token, privateKey } = await verifyEmail('dave');
+
+    expect(await who(old.body.data.token), 'the old program\'s token').toBe(401);
+    expect(await storage.getOAuthRefreshToken('old-program') ?? null, 'and its MCP refresh token').toBe(null);
+    expect((await v1(gaii, key)).status, 'and its key').toBe(401);
+    expect(await who(token), 'the new program\'s token').not.toBe(401);
+    expect((await signIn(gaii, privateKey)).status).toBe(200);
+    expect((await storage.getAgent(gaii))!.defaultScopes).toEqual(['memory:read', 'boards:read']);
+    expect((await storage.getMemory(gaii, 'kept'))?.value).toBe(1);
+    expect(await storage.getOAuthRefreshToken('another-agent') ?? null, 'another agent of the person').not.toBe(null);
   });
 
   it('a permission the owner takes away while the key is made stays away, also from the token', async () => {

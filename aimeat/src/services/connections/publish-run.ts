@@ -18,7 +18,8 @@
  *
  *   HELD AND QUEUED ARE OUTCOMES, NOT ERRORS. `held` is moderation and `queued` is a spent provider
  *   allowance. A caller that reports either as a failure teaches the next layer to retry, which makes
- *   both worse. They come back as ok:true with a status.
+ *   both worse. They come back as ok:true with a status. waiting-send.ts sends them later through
+ *   finishPublish, the half every publish has.
  *
  *   ONE LAST HALF. finishPublish() is everything after the gate: the replay, the waiting states, the
  *   credential, the recipe and the record of what came of it. The delegated path
@@ -26,6 +27,8 @@
  * @structure PublishRunInput · PublishRunOutcome · FinishedPublish · finishPublish · runOwnPublish
  * @usage import { runOwnPublish, finishPublish } from './publish-run.js';
  * @version-history
+ *   v1.5.0 — 2026-12-25 — A post that starts to wait for the channel owner tells them so, once
+ *     (security review, decisions of portions 53 and 54).
  *   v1.4.0 — 2026-12-25 — finishPublish: the own and the delegated path share the half after the
  *     gate, so an answer has the same address on both. An outcome nobody confirmed is recorded as
  *     `unconfirmed` (PUBLISH_UNCONFIRMED) and `retryUnconfirmed` sends it again (security review
@@ -46,7 +49,9 @@
 
 import type { ConnectionRecord, PublishAttempt } from '../../models/connection-schemas.js';
 import { findProvider } from './providers.js';
-import { openOwnPublish, type DailyLimit } from './publish-gate.js';
+import { openOwnPublish, type DailyLimit, type StoredFileRecord } from './publish-gate.js';
+import { tellPostWaits } from './waiting-notices.js';
+import { announceConnectionChange } from './live.js';
 import { ensureFreshCredential } from './refresh.js';
 import { publishToProvider } from './publish.js';
 import type { ConnectContext } from './oauth.js';
@@ -142,6 +147,8 @@ export async function finishPublish(
     return { ok: true, replay: true, attempt, url: attempt.externalRef || undefined };
   }
   if (attempt.status === 'held' || attempt.status === 'queued') {
+    if (attempt.status === 'held') await tellPostWaits(ctx, attempt, connection);
+    announceConnectionChange(connection.principal);
     return { ok: true, replay: false, attempt };
   }
 
@@ -210,6 +217,7 @@ export async function runOwnPublish(
   const { storage } = ctx;
 
   let file: { bytes: Buffer; mimeType: string; name: string } | null = null;
+  let record: StoredFileRecord | null = null;
   if (input.storageKey) {
     const stored = await storage.getStorageFile(input.publisher, input.storageKey);
     if (!stored) {
@@ -229,6 +237,7 @@ export async function runOwnPublish(
         reason: `'${input.storageKey}' is ${left[0]!.reason}, so it is not published`,
       };
     }
+    record = stored;
     file = {
       bytes: stored.data,
       mimeType: stored.mimeType,
@@ -245,6 +254,7 @@ export async function runOwnPublish(
       caption: input.caption,
       params: input.params,
       retryUnconfirmed: input.retryUnconfirmed,
+      file: record,
     },
     { sharedDailyLimit: dailyLimitOf(ctx) },
   );

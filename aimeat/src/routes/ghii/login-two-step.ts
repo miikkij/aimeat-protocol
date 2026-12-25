@@ -25,6 +25,8 @@
  * @structure twoStepSetupAnswer() · twoStepSetupRedirect() · registerLoginTwoStepRoutes(router, config, storage)
  * @usage registerLoginTwoStepRoutes(router, config, storage);
  * @version-history
+ *   2026-12-25 — The finish answer names the call that signs out everywhere (`sign_out_everywhere`,
+ *     routes/ghii/sign-out-offer.ts; security review, decisions of portions 53 and 54).
  *   2026-12-25 — The setup token ends when the account's credentials change, an account whose home is
  *     another node is refused before anything is written, and a start whose token was spent meanwhile
  *     answers SETUP_TOKEN_EXPIRED (security review portion 53, F-6aac328512, C5).
@@ -46,6 +48,7 @@ import { TWO_STEP_SETUP_REQUIRED } from '../../services/sign-in-policy.js';
 import { signInRefusalFor } from '../../services/owner/sign-in-refusal.js';
 import { credentialStateOf, issueSetupToken, readSetupTicket, storePendingSecret, spendSetupTicket, SETUP_TOKEN_TTL_MS } from '../../services/two-step-setup.js';
 import { completeOwnerLogin } from './owner-session.js';
+import { SIGN_OUT_EVERYWHERE } from './sign-out-offer.js';
 import { TwoStepStartSchema, TwoStepFinishSchema, validateBody } from '../../models/schemas.js';
 
 const WHY = 'The operator of this server requires two-step sign-in for this account. Set up an authenticator app to finish signing in.';
@@ -171,7 +174,8 @@ export function registerLoginTwoStepRoutes(router: Router, config: AimeatConfig,
       ghiiRecord: armed ?? { ...ghii, totpEnabled: true },
       loginName: ghii.ownerName,
       wantsOwnerKey: req.body?.request_owner_key === true,
-      extra: { backup_codes: backup.plain, ...(ticket.back ? { redirect: ticket.back } : {}) },
+      // Turning it on ends no other sign-in of the person; the answer names the call that does.
+      extra: { backup_codes: backup.plain, sign_out_everywhere: SIGN_OUT_EVERYWHERE, ...(ticket.back ? { redirect: ticket.back } : {}) },
     });
   });
 }

@@ -15,6 +15,9 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.6.0 — 2026-12-25 — The post of a waiting attempt, endWaitingAttempt, channelOwner (security review,
+ *     decisions of portions 53 and 54).
+ *   v1.5.0 — 2026-12-25 — unconfirmStaleAttempts (security review, decisions of portions 53 and 54).
  *   v1.4.0 — 2026-12-25 — Conditional renewal and status change, deleteConnection with its
  *     delegations, publisherOwner, setAsideUnconfirmedAttempt (security review portion 54).
  *   v1.3.0 — 2026-12-11 — deletePublishAttemptsBefore: the retention sweep of finished attempts.
@@ -28,7 +31,7 @@ import type { ConnectionQuery, PublishAttemptQuery } from '../../../repositories
 import type {
   ConnectionRecord, ConnectionStatus, CredentialShape, ConnectionMode,
   DelegationRecord, ModerationMode, PublishAttempt, NewPublishAttempt, PublishStatus,
-  ProviderClientRecord, PublishMetricSample,
+  ProviderClientRecord, PublishMetricSample, WaitingPost,
 } from '../../../../models/connection-schemas.js';
 import type { SqliteStorage } from '../index.js';
 
@@ -83,6 +86,7 @@ function toAttempt(r: Row): PublishAttempt {
     status: r.status as PublishStatus,
     externalRef: (r.externalRef as string | null) ?? null,
     error: (r.error as string | null) ?? null,
+    ...(r.post ? { post: JSON.parse(r.post as string) as WaitingPost } : {}),
     createdAt: r.createdAt as string,
     updatedAt: r.updatedAt as string,
   };
@@ -136,6 +140,11 @@ function attemptWhere(query: PublishAttemptQuery): { sql: string; params: unknow
     params.push(...list);
   }
   if (query.delegationId) { clauses.push('delegationId = ?'); params.push(query.delegationId); }
+  if (query.channelOwner) {
+    const ofOwner = `#${query.channelOwner}`;
+    clauses.push('connectionId IN (SELECT id FROM connections WHERE principal = ? OR substr(principal, -length(?)) = ?)');
+    params.push(query.channelOwner, ofOwner, ofOwner);
+  }
   if (query.status) {
     const list = Array.isArray(query.status) ? query.status : [query.status];
     clauses.push(`status IN (${list.map(() => '?').join(',')})`);
@@ -318,12 +327,12 @@ export const connectionMethods = {
     this.db.prepare(`
       INSERT INTO publish_attempts
         (id, idempotencyKey, publisher, connectionId, delegationId, storageKey, status,
-         externalRef, error, createdAt, updatedAt)
-      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)
+         externalRef, error, post, createdAt, updatedAt)
+      VALUES (?, ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?)
       ON CONFLICT(idempotencyKey) DO NOTHING
     `).run(
       row.id, row.idempotencyKey, row.publisher, row.connectionId, row.delegationId,
-      row.storageKey, row.status, now, now,
+      row.storageKey, row.status, row.post ? JSON.stringify(row.post) : null, now, now,
     );
     const r = this.db.prepare('SELECT * FROM publish_attempts WHERE idempotencyKey = ?')
       .get(row.idempotencyKey) as Row;
@@ -338,19 +347,31 @@ export const connectionMethods = {
    */
   async reopenPublishAttempt(
     this: SqliteStorage,
-    id: string, status: PublishStatus, claimable: PublishStatus[], staleBefore?: string,
+    id: string, status: PublishStatus, claimable: PublishStatus[], post?: WaitingPost,
   ): Promise<PublishAttempt | undefined> {
     if (!claimable.length) return undefined;
     const holes = claimable.map(() => '?').join(', ');
     const now = new Date().toISOString();
-    const params: unknown[] = [status, now, now, id, ...claimable];
-    let sql = `UPDATE publish_attempts SET status = ?, error = NULL, externalRef = NULL, createdAt = ?, updatedAt = ?
-               WHERE id = ? AND status IN (${holes})`;
-    if (staleBefore) { sql += ' AND updatedAt < ?'; params.push(staleBefore); }
-    const info = this.db.prepare(sql).run(...params);
+    const info = this.db.prepare(`UPDATE publish_attempts SET status = ?, error = NULL, externalRef = NULL, post = ?, createdAt = ?, updatedAt = ?
+               WHERE id = ? AND status IN (${holes})`).run(status, post ? JSON.stringify(post) : null, now, now, id, ...claimable);
     if (!info.changes) return undefined;
     const r = this.db.prepare('SELECT * FROM publish_attempts WHERE id = ?').get(id) as Row;
     return toAttempt(r);
+  },
+
+  async endWaitingAttempt(
+    this: SqliteStorage, id: string, status: 'refused' | 'failed', error: string,
+  ): Promise<PublishAttempt | undefined> {
+    const r = this.db.prepare(`UPDATE publish_attempts SET status = ?, error = ?, post = NULL, updatedAt = ?
+      WHERE id = ? AND status IN ('held', 'queued') RETURNING *`).get(status, error, new Date().toISOString(), id) as Row | undefined;
+    return r ? toAttempt(r) : undefined;
+  },
+
+  async unconfirmStaleAttempts(this: SqliteStorage, before: string, error: string, id?: string): Promise<PublishAttempt[]> {
+    const params: unknown[] = [error, new Date().toISOString(), before];
+    let sql = "UPDATE publish_attempts SET status = 'unconfirmed', error = ?, updatedAt = ? WHERE status = 'in_flight' AND updatedAt < ?";
+    if (id !== undefined) { sql += ' AND id = ?'; params.push(id); }
+    return (this.db.prepare(`${sql} RETURNING *`).all(...params) as Row[]).map(toAttempt);
   },
 
   /** The row's own id makes the freed key unique, so any number of them can stand beside each other. */
@@ -399,7 +420,7 @@ export const connectionMethods = {
 
   /** The samples first: they key on attemptId with no foreign key. One transaction, so none orphan. */
   async deletePublishAttemptsBefore(this: SqliteStorage, before: string): Promise<number> {
-    const finished = `status IN ('done', 'failed', 'rejected', 'unconfirmed') AND updatedAt < ?`;
+    const finished = `status IN ('done', 'failed', 'rejected', 'unconfirmed', 'refused') AND updatedAt < ?`;
     return this.db.transaction(() => {
       this.db.prepare(`DELETE FROM publish_metrics WHERE attemptId IN (SELECT id FROM publish_attempts WHERE ${finished})`).run(before);
       return this.db.prepare(`DELETE FROM publish_attempts WHERE ${finished}`).run(before).changes;

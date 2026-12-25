@@ -23,6 +23,8 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-25 — ecosystem_app_data: what the person's outside apps stored in their name (security review,
+ *     decisions of portions 53 and 54).
  *   2026-12-25 — team_records: a team's own records only name the person.
  *   2026-12-25 — ecosystem_subscriptions, the event subscriptions of the person's ecosystem apps (security
  *     review portion 54, C5).
@@ -151,8 +153,10 @@ const DERIVED = 'A count the node keeps beside rows the export carries in full; 
  * For every table the account deletion's storage cascade deletes rows of (storage.deleteOwner: the
  * per-identity cascade, its helpers, and the `delete` rows of storage/erased-account-records.ts),
  * named as SQLite names it, the export sections that carry the person's rows, or why they stay out.
- * `agents.<field>` is a field of each agent's entry. The PostgreSQL cascade deletes the same tables
- * under its own names; check:storage-parity holds the two cascades to each other.
+ * `agents.<field>` is a field of each agent's entry. `ecosystem_app_data` has one entry per outside app,
+ * the removed ones included, with a list for each table that names it: the cascade runs for them too.
+ * The PostgreSQL cascade deletes the same tables under its own names; check:storage-parity holds the two
+ * cascades to each other.
  * test/unit/owner-export-erased-stores.test.ts reads every `DELETE FROM` of the SQLite cascade files and
  * fails on a table this list does not name.
  */
@@ -162,27 +166,27 @@ export const CASCADE_TABLES_IN_EXPORT: Readonly<Record<string, ErasureStepInExpo
   ghiis: { sections: ['ghii'] },
   agents: { sections: ['agents'] },
   // Memory and what the node keeps about it.
-  memory: { sections: ['memories', 'agents.memories'] },
-  memory_history: { sections: ['memory_history'] },
+  memory: { sections: ['memories', 'agents.memories', 'ecosystem_app_data'] },
+  memory_history: { sections: ['memory_history', 'ecosystem_app_data'] },
   memory_totals: { sections: ['memory_totals'] },
   memory_write_tally: { sections: ['memory_hands'] },
   memory_family_tally: { out: `${DERIVED} The family tally is memory_hands summed by key family.` },
   value_keys: { sections: ['value_signals'] },
   value_daily: { sections: ['value_daily'] },
   data_daily: { sections: ['data_daily'] },
-  storage_files: { sections: ['storage_files', 'agents.storage_files'] },
+  storage_files: { sections: ['storage_files', 'agents.storage_files', 'ecosystem_app_data'] },
   content_labels: { sections: ['content_labels'] },
   classification_audit: { sections: ['classification_audit'] },
   knowledge_links: { sections: ['knowledge_links'] },
   sharing_groups: { sections: ['sharing_groups'] },
   group_shares: { sections: ['group_shares'] },
   // Work, money, boards, consents, flags.
-  actions: { sections: ['actions_published'] },
+  actions: { sections: ['actions_published', 'ecosystem_app_data'] },
   wallet_transactions: { sections: ['ghii_transactions', 'agents.transactions'] },
-  boards: { sections: ['boards_owned'] },
-  board_posts: { sections: ['ghii_board_posts', 'agents.board_posts'] },
+  boards: { sections: ['boards_owned', 'ecosystem_app_data'] },
+  board_posts: { sections: ['ghii_board_posts', 'agents.board_posts', 'ecosystem_app_data'] },
   board_subscriptions: { sections: ['ghii_board_subscriptions', 'agents.board_subscriptions'] },
-  consents: { sections: ['ghii_consents_granted', 'agents.consents_granted'] },
+  consents: { sections: ['ghii_consents_granted', 'agents.consents_granted', 'ecosystem_app_data'] },
   consent_audit: { sections: ['ghii_consent_audit', 'agents.consent_audit'] },
   flags: { sections: ['ghii_flags_filed', 'agents.flags_filed'] },
   escrow_holds: { out: NO_WRITER },
@@ -203,7 +207,7 @@ export const CASCADE_TABLES_IN_EXPORT: Readonly<Record<string, ErasureStepInExpo
   agent_usage_daily: { sections: ['ai_usage_daily'] },
   ai_decisions: { sections: ['ai_decisions'] },
   // Outside accounts and the apps and components the person connected or installed.
-  connections: { sections: ['connections'] },
+  connections: { sections: ['connections', 'ecosystem_app_data'] },
   connection_delegations: { sections: ['connection_delegations'] },
   publish_attempts: { sections: ['publish_history'] },
   publish_metrics: { sections: ['publish_history'] },

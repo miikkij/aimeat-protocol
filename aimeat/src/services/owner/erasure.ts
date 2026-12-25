@@ -30,6 +30,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-25 — The providers of the connected accounts are asked to end the node's access, after the commit,
+ *     and `accessLeft` names those that did not (connections/end-at-provider.ts). The step connections is
+ *     eraseConnectedAccounts in ./erasure-connections.ts (security review, decisions of portions 53 and 54).
  *   2026-12-25 — Step connections also takes the record of which app each removed delegation was bound to
  *     (security review portion 54).
  *   2026-12-24 — The steps after the commit leave what the next holder of the name has: the open
@@ -395,13 +398,13 @@ import { removeMcpGrantsOfOwner } from '../mcp-client/grants.js';
 import { forgetPendingErasure, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
 import { forgetAgentsInNodeRecords } from './erasure-agent-records.js';
 import { forgetAccountInSharedRecords } from './erasure-shared-records.js';
-import { closeOpenConnections } from './erasure-connections.js';
+import { closeOpenConnections, eraseConnectedAccounts } from './erasure-connections.js';
+import { accountsToEnd, endAtProviders, type AccessLeft } from '../connections/end-at-provider.js';
 import { step } from './erasure-step.js';
 import { lineAfterCommit, sweepAfterCommit } from './erasure-sweeps.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetPersonInTeams } from '../team/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
-import { forgetRemovedDelegations } from '../connections/delegation-binding.js';
 import { forgetPersonInWatch } from '../usage-watch/erasure.js';
 import { keepAnotherOperator } from '../operators.js';
 
@@ -410,6 +413,8 @@ export interface OwnerErasureResult {
   deletionLog: string[];
   /** The clean-up steps that failed, when there were some: the name stays reserved (erasure-pending.ts). */
   nameReservedFor?: string[];
+  /** The connected accounts whose access the node could not end at the provider (connections/end-at-provider.ts). */
+  accessLeft: AccessLeft[];
 }
 
 /**
@@ -447,6 +452,8 @@ export async function eraseOwner(
   // after the commit (federation phase 5.3).
   const acrossWork = await acrossWorkOf(storage, [ghii, ...agents.map(a => a.gaii)]);
   const acrossOpen = openOf(acrossWork);
+  // The accounts connected elsewhere, the outside apps' among them: their providers are told at the end.
+  const accounts = await accountsToEnd({ storage, config }, [ghii, ...agents.map(a => a.gaii), ...(await storage.getEcosystemAppsByOwner(name)).map(a => a.geai)]);
   // What the account's buyers had paid for and not used, read before the contracts and the parties go.
   const owedToBuyers = await owedByErasedSeller(storage, ghii, await listEntitlementsByProvider(storage, ghii));
   // The sellers whose revenue split the person leaves, told after the commit.
@@ -682,18 +689,7 @@ export async function eraseOwner(
       return n ? `agent_v2_tasks:${n}` : null;
     }, deletionLog, storage, failed);
 
-    // Outside accounts. Each row holds a SEALED credential to somebody's own Gmail, Outlook or
-    // publishing account, addressed by the GHII string, and a deleted username is released for
-    // reuse — so a surviving row would hand the next person to register that name the previous
-    // person's mailbox. Agents connect their own accounts under their own GAII, so both identities
-    // are cleared. The storage call takes the delegations with them.
-    await step('connections', async () => {
-      let n = await storage.deleteConnectionsByPrincipal(ghii);
-      for (const agent of agents) n += await storage.deleteConnectionsByPrincipal(agent.gaii);
-      // The record beside each delegation names the app that published through the channel.
-      if (n) await forgetRemovedDelegations(storage, config.nodeId);
-      return n ? `connections:${n}` : null;
-    }, deletionLog, storage, failed);
+    await step('connections', () => eraseConnectedAccounts(storage, config.nodeId, [ghii, ...agents.map(a => a.gaii)]), deletionLog, storage, failed);
 
     // Remote MCP servers. Same argument as connections, and it has to be made separately because
     // check-storage-parity cannot see this table: its owner column is `ownerGhii`, which is
@@ -1117,5 +1113,6 @@ export async function eraseOwner(
     await keepAccountNotices(nodeId, name, 'erased', managedBy, accountMadeAt);
   }
 
-  return { agentsDeleted: liveAgents.length, deletionLog, ...(failed.length ? { nameReservedFor: [...new Set(failed)] } : {}) };
+  const accessLeft = await endAtProviders(accounts);
+  return { agentsDeleted: liveAgents.length, deletionLog, accessLeft, ...(failed.length ? { nameReservedFor: [...new Set(failed)] } : {}) };
 }

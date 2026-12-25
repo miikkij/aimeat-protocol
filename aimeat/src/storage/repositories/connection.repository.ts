@@ -22,11 +22,16 @@
  *   - claimConnectionRefresh / releaseConnectionRefresh — the single-flight pair
  *   - upsertDelegation / getDelegation / findDelegation / listDelegations / setDelegationEnabled
  *   - openPublishAttempt / getPublishAttempt / updatePublishAttempt / listPublishAttempts
+ *   - reopenPublishAttempt / endWaitingAttempt — the atomic claim of a waiting attempt, and its end
  *   - countPublishAttempts — the per-user cap and the shared daily quota, counted in SQL
  *   - deletePublishAttemptsBefore — the retention sweep of finished attempts and their metrics
  * @usage
  *   import type { ConnectionRepository } from './repositories/connection.repository.js';
  * @version-history
+ *   v1.6.0 — 2026-12-25 — A waiting attempt holds its post; endWaitingAttempt; channelOwner narrows a
+ *     list to the posts that go to one person's accounts (security review, decisions of portions 53 and 54).
+ *   v1.5.0 — 2026-12-25 — unconfirmStaleAttempts: what stayed in flight becomes `unconfirmed`, and
+ *     reopenPublishAttempt no longer takes such a row (security review, decisions of portions 53 and 54).
  *   v1.4.0 — 2026-12-25 — Security review portion 54: a renewal and a status change may name the
  *     credential they were made from; deleteConnection takes the channel's delegations with it;
  *     counting by the person behind a publisher; setAsideUnconfirmedAttempt.
@@ -43,7 +48,7 @@
  */
 import type {
   ConnectionRecord, ConnectionStatus, DelegationRecord,
-  PublishAttempt, NewPublishAttempt, PublishStatus, ProviderClientRecord, PublishMetricSample,
+  PublishAttempt, NewPublishAttempt, PublishStatus, ProviderClientRecord, PublishMetricSample, WaitingPost,
 } from '../../models/connection-schemas.js';
 
 /** Narrowing for a listing. All fields optional; omitted means "any". */
@@ -70,6 +75,11 @@ export interface PublishAttemptQuery {
    */
   connectionId?: string | string[];
   delegationId?: string;
+  /**
+   * The person (a GHII) whose account the post goes to: a connection of theirs, or of an agent or an
+   * ecosystem app of theirs. One statement, so what waits for a person is read without their agents.
+   */
+  channelOwner?: string;
   status?: PublishStatus | PublishStatus[];
   since?: string;
 }
@@ -192,10 +202,28 @@ export interface ConnectionRepository {
    *
    * `createdAt` moves to now: the counters read it, and a second try belongs to the window it is
    * sent in, not to the one its first try failed in.
+   *
+   * `post` is what a row that waits again is sent from later. Without it the row holds none, which is
+   * right for one that is being sent now: the caller has read it.
    */
   reopenPublishAttempt(
-    id: string, status: PublishStatus, claimable: PublishStatus[], staleBefore?: string,
+    id: string, status: PublishStatus, claimable: PublishStatus[], post?: WaitingPost,
   ): Promise<PublishAttempt | undefined>;
+
+  /**
+   * End the wait of a `held` or `queued` attempt without sending it: `refused` (the channel owner's
+   * no) or `failed` (it can no longer be sent), with the reason. The post it held is removed with the
+   * same statement. Conditional like the claim above, so an answer and a send exclude each other.
+   */
+  endWaitingAttempt(id: string, status: 'refused' | 'failed', error: string): Promise<PublishAttempt | undefined>;
+
+  /**
+   * Turn every attempt that is still `in_flight` and was last updated before `before` into
+   * `unconfirmed`, with `error` as its reason, and answer those rows. With `id`, that one only.
+   * `createdAt` stays: it is when the request may have left. One conditional UPDATE, so an attempt
+   * that is finished in the same moment keeps the outcome it was given.
+   */
+  unconfirmStaleAttempts(before: string, error: string, id?: string): Promise<PublishAttempt[]>;
 
   /**
    * Free the idempotency key of an `unconfirmed` attempt so its message can be sent again as a NEW
@@ -221,7 +249,7 @@ export interface ConnectionRepository {
   countPublishAttempts(query: PublishAttemptQuery): Promise<number>;
 
   /**
-   * The retention sweep: delete every attempt whose status is done, failed, rejected or unconfirmed and that was
+   * The retention sweep: delete every attempt whose status is done, failed, rejected, unconfirmed or refused and that was
    * last updated before `before`, with its metric samples. An attempt still in flight, held or queued
    * stays, because it has not finished. Returns how many attempts went.
    */

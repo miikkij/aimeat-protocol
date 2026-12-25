@@ -36,6 +36,8 @@
  * @usage await markOriginOwner(req, res, storage, config, app);   // before the app's page is sent
  *   await markOriginOwner(req, res, storage, config, { ownerName: sub });   // a portfolio origin
  * @version-history
+ *   2026-12-25 — A visit with a valid cookie also keeps the node's record of the origin, which now ends 400
+ *     days after the last visit (security review, decisions of portions 53 and 54).
  *   2026-12-24 — The cookie is `__Host-aimeat_origin_owner` on https, the earlier name can no longer stop
  *     the clearing, and a visit without the cookie asks the node's own record of the origin's holder
  *     (security review portion 53, F-5667b8bee3).
@@ -48,6 +50,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, AppRecord } from '../storage/interface.js';
 import { originChangedHands, KEPT_DAYS } from '../services/subdomain/origin-holders.js';
 import { cookieValue } from '../utils/cookies.js';
+import { logger } from '../utils/logger.js';
 
 /**
  * The cookie that names, as a hash, the owner of the app this origin last served to this browser. On an
@@ -83,11 +86,16 @@ export async function markOriginOwner(
   const secure = config.baseUrl.startsWith('https:');
   const name = secure ? `__Host-${ORIGIN_OWNER_COOKIE}` : ORIGIN_OWNER_COOKIE;
   const seen = cookieValue(req.headers.cookie, name);
-  if (seen === mark) return;
+  const origin = servedOrigin(req);
+  if (seen === mark) {
+    // The visit keeps the node's record of this origin. The page needs nothing from it, so it opens also
+    // when the record cannot be written; the next visit writes it.
+    if (origin) await originChangedHands(storage, origin, mark).catch(err => logger.warn('The visit of an app address was not recorded', { error: String(err) }));
+    return;
+  }
   // The name of before 2026-12-24 on https: any label's page may have written it, so it can say that the
   // origin had another holder and it cannot say that the origin had none.
   const earlier = seen ?? (secure ? cookieValue(req.headers.cookie, ORIGIN_OWNER_COOKIE) : null);
-  const origin = servedOrigin(req);
   const passedOn = origin ? await originChangedHands(storage, origin, mark) : false;
   if (seen || (earlier && earlier !== mark) || passedOn) res.setHeader('Clear-Site-Data', '"storage"');
   // No `domain`: host-only, so it reaches only this origin.

@@ -12,6 +12,8 @@
  * @structure renderDetail · doorsOf · secDeliveries · deliveryRow · secFacts · secAddress
  * @usage import { renderDetail } from './detail.js';
  * @version-history
+ *   2026-12-25 — A change that waits for the operator, and the operator's refusal of one (security
+ *     review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
  */
 import { h } from 'preact';
@@ -29,7 +31,7 @@ import { Tabs } from '/components/Tabs.js';
 import { Hint } from '/components/Hint.js';
 import {
   x, crumb, pageLinks, targetWords, shapeWords, stateWord, stateTone, byWords, limitsWords, verbsWords,
-  deliveryWords, statusTone, curlFor,
+  deliveryWords, statusTone, curlFor, changeRows,
 } from './frame.js';
 
 const html = htm.bind(h);
@@ -56,6 +58,11 @@ export function renderDetail(ctx) {
       ${r.state === 'stopped' ? html`<${Note} kind="aside" tone="irreversible">
         <b>${x('stoppedTitle')}</b> ${r.stop_reason ? x('stoppedWhy', { reason: r.stop_reason }) : x('stoppedNoReason')} ${x('stoppedOnly')}<//>` : null}
       ${r.state === 'awaiting_operator' ? html`<${Note} kind="aside" tone="waiting">${x('waitingOperator')}<//>` : null}
+      ${r.pending_change ? html`
+        <${Note} kind="aside" tone="waiting"><b>${x('change.title')}</b> ${x('change.waiting', { date: date(r.pending_change.asked_at) })}<//>
+        <${Facts} wide rows=${changeRows(r)} />` : null}
+      ${!r.pending_change && r.change_decision?.decision === 'refuse' ? html`<${Note} kind="aside">
+        <b>${x('change.refusedTitle')}</b> ${r.change_decision.reason ? x('stoppedWhy', { reason: r.change_decision.reason }) : x('stoppedNoReason')} ${x('change.refusedKeeps')}<//>` : null}
       ${r.state === 'expired' ? html`<${Note} kind="aside">${x('expiredNote', { date: date(r.expires_at) })}<//>` : null}
       ${r.state === 'proposed' ? html`<${Note} kind="aside" tone="waiting">${x('proposedNote')}<//>` : null}
       ${r.refused_today ? html`<${Note} kind="aside">${x('refusedToday', { n: num(r.refused_today) })}<//>` : null}

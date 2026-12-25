@@ -10,6 +10,8 @@
  * @structure HeldSection · IncidentsSection (CapOffers, EntryActions, SubdomainChoices) · AccountsSection · SettingsSection · AskAiSection ·
  *   isHeldIncident · entryLine
  * @version-history
+ *   2026-12-25 -- An incident the start of the server's own browser recorded shows where it came from, as one
+ *     of the server's start does (security review, decisions of portions 53 and 54).
  *   2026-12-24 -- The settings section starts with the settings in use outside their range: name, value,
  *     range and where the value came from (security review, item 45.3; Jouni, 2026-12-24).
  *   2026-12-23 -- The log row says when no refusal is written (security review portion 50, F-9ba4f4fe37).
@@ -354,8 +356,8 @@ export function IncidentsSection({ items, number, appHost, onResolve, onDelete, 
           const entriesLine = entries.length
             ? [entriesOpen ? S('incidents.held.rowOpen', { n: num(entriesOpen), total: num(entries.length) }) : S('incidents.entries.rowResolved'), tOr('admin.security.incidents.entries.lead.' + i.type, i.detail || '')]
             : '';
-          // The server's own start step recorded it: no person acted, and no upload was refused.
-          const byServer = caps.length || i.source === 'boot';
+          // The server's own start step, or the start of its browser, recorded it: no person acted, and no upload was refused.
+          const byServer = caps.length || i.source === 'boot' || i.source === 'browser_start';
           const upload = Boolean(i.quarantine_key) || (i.size_bytes || 0) > 0;
           // A type whose page sentence takes the incident's params says it in the reader's language;
           // the stored detail (English, with the API steps an AI uses) is the fallback.

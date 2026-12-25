@@ -23,6 +23,8 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   v1.4.0 — 2026-12-25 — The `ecosystem_app_data` section: what the person's outside apps stored in their
+ *     name (ecosystem-app-data.ts; security review, decisions of portions 53 and 54).
  *   v1.3.2 — 2026-12-23 — The verification history comes out through historyForExport(): without the value
  *     that tells two identity checks apart (security review portion 44, F-6f5e6dafa4).
  *   v1.3.1 — 2026-12-14 — An agent entry carries its public key, so a move with the move key makes the agent
@@ -62,6 +64,7 @@ import { ExportList } from './export-list.js';
 import { recordSections } from './erased-store-records.js';
 import { tableSections } from './erased-store-tables.js';
 import { agentCascadeFields, cascadeSections } from './erased-store-cascade.js';
+import { appIdentitiesOf, ecosystemAppEntries, NODE_NOTES } from './ecosystem-app-data.js';
 
 export { ExportList };
 
@@ -114,7 +117,7 @@ function memoryView(m: MemoryRecord) {
  */
 export async function* memoryPages(
   storage: Storage, reader: ContentReader, namespace: string,
-  organismKey: (key: string) => void, skip?: Set<string>, seen?: Set<string>,
+  organismKey: (key: string) => void, skip?: ReadonlySet<string>, seen?: Set<string>,
 ): AsyncGenerator<ReturnType<typeof memoryView>> {
   let after: string | undefined;
   for (;;) {
@@ -371,6 +374,13 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
     yield* recordSections(deps, who);
     yield* tableSections(storage, who, allFlags);
     yield* cascadeSections(deps, who, reader, { all: allBoards, postsByBoard });
+    // What the person's outside apps stored under their own identities, the removed ones included
+    // (ecosystem-app-data.ts). The ZIP job writes their memory records as NDJSON files (build.ts).
+    const apps = await appIdentitiesOf(storage, name, ghii);
+    yield ['ecosystem_app_data', new ExportList(() => ecosystemAppEntries(storage, {
+      apps, reader, postsByBoard,
+      ...(input.memories ? { memories: geai => memoryPages(storage, reader, geai, organismKey, NODE_NOTES) } : {}),
+    }))];
   }
 
   // Organism content is in this export because it is the person's own data; the file carries content an

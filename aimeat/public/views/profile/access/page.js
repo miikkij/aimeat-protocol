@@ -27,6 +27,9 @@
  *   tokenFold · secAccounts · secMcp · secSecrets · hostAskSwitch · secretFold · secGroups · secAddresses · secRoads
  * @usage import { renderPage } from './access/page.js';
  * @version-history
+ *   v1.43.0 -- 2026-12-25 -- With connections switched off, the accounts the server still holds are
+ *     listed with Disconnect, and the accounts' closed row says how many posts wait for the person's
+ *     answer (security review, decisions of portions 53 and 54).
  *   v1.42.0 -- 2026-12-14 -- The row "Your home" (access/home.js): the person's persistent identifier,
  *     their home, the move key and a home move (federation phase 4).
  *   v1.41.0 -- 2026-12-13 -- The row "Your AI on other AIMEAT servers": the servers this one may act on for
@@ -460,10 +463,14 @@ function createdBlock(ctx, created, presets) {
 function secAccounts(ctx) {
   const c = ctx.ov.connections;
   const count = c?.connections?.length || 0;
+  const state = c?.enabled ? x('secAccountsSub', { n: count, providers: c.providers.length }) : x('secAccountsOff');
+  // The closed row says that something waits, before how many accounts there are.
+  const sub = c?.waiting_posts ? `${x('secAccountsWaiting', { n: c.waiting_posts })} · ${state}` : state;
   return html`
-    <${Section} ...${foldOf(ctx, 'ac-accounts')} id="ac-accounts" num="03" title=${x('secAccounts')} sub=${c?.enabled ? x('secAccountsSub', { n: count, providers: c.providers.length }) : x('secAccountsOff')}>
+    <${Section} ...${foldOf(ctx, 'ac-accounts')} id="ac-accounts" num="03" title=${x('secAccounts')} sub=${sub}>
       <${Note} kind="lead">${x('accountsIntro')}<//>
-      ${c?.enabled ? html`<${ConnectionsSection} inRow isOperator=${ctx.isOperator} showToast=${ctx.showToast} />` : html`<${Note} kind="quiet">${x('accountsOffBody')}<//>`}
+      ${c?.enabled ? null : html`<${Note} kind="quiet">${x('accountsOffBody')}<//>`}
+      ${c && html`<${ConnectionsSection} inRow isOperator=${ctx.isOperator} showToast=${ctx.showToast} />`}
     <//>`;
 }
 

@@ -21,6 +21,8 @@
  * @usage
  *   const result = await runPartBench(storage, config, 'leiska-cover');
  * @version-history
+ *   v1.8.1 — 2026-12-25 — The bench gives the storage, so the operator is told when the browser runs
+ *     without its sandbox (security review, decisions of portions 53 and 54).
  *   v1.8.0 — 2026-10-29 — ornaments_drawn (ornament drawings with a box and a shape in them); an
  *     ORNAMENT part passes only when every viewport drew its figure.
  *   v1.7.2 — 2026-10-27 — One bench holds a node-wide headless slot for its six launches; a busy node
@@ -213,7 +215,7 @@ export async function runPartBench(
   const slot = takeHeadlessSlot(config);
   if (!slot) return { ran: false, reason: HEADLESS_BUSY_MESSAGE, at };
   try {
-    return await measureAtViewports(config, part, html, url, at);
+    return await measureAtViewports(storage, config, part, html, url, at);
   } finally {
     slot.release();
   }
@@ -221,7 +223,7 @@ export async function runPartBench(
 
 /** The two themes at the three bench viewports, one browser each, measured and judged (moved unchanged out of runPartBench). */
 async function measureAtViewports(
-  config: AimeatConfig, part: Awaited<ReturnType<DesignBookService['storedPart']>>, html: string, url: string, at: string,
+  storage: Storage, config: AimeatConfig, part: Awaited<ReturnType<DesignBookService['storedPart']>>, html: string, url: string, at: string,
 ): Promise<DesignBookBenchResult> {
   const viewports: BenchViewportResult[] = [];
   for (const theme of ['light', 'dark']) for (const vp of BENCH_VIEWPORTS) {
@@ -253,7 +255,7 @@ async function measureAtViewports(
         } finally {
           await page.close();
         }
-      });
+      }, { storage });
     } catch (err) {
       return {
         ran: false,

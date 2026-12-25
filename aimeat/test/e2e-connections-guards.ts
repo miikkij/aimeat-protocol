@@ -15,6 +15,7 @@
  * @structure boot · stand-in · helpers · phases 0-7
  * @usage cd aimeat && node --import tsx test/e2e-connections-guards.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The lists answer while connections are off (security review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 54).
  */
 import { randomBytes } from 'node:crypto';
@@ -63,7 +64,7 @@ Object.assign(process.env, {
 const { createServer } = await import('../src/server.js');
 const { loadConfig } = await import('../src/config.js');
 const { installSocialUpstreams } = await import('./helpers/fake-social-upstreams.js');
-const { makeAgent } = await import('./helpers/mcp-session.js');
+const { makeAgent, openSession, callTool } = await import('./helpers/mcp-session.js');
 const { appConsent, appGrantToken } = await import('./helpers/purpose-kit.js');
 
 const { config } = loadConfig({});
@@ -315,6 +316,25 @@ try {
   });
 
   console.log('\nPhase 7 — the operator switched connections off');
+  await test('the lists still answer and say that connections are off, and starting a new one is refused', async () => {
+    const agent = await makeAgent(BASE, alice, ['connections:read', 'connections:use']);
+    const tool = await openSession(BASE, agent.token);
+    config.connectionsEnabled = false;
+    const own = await get('/v1/connections', alice.token);
+    const agents = await get('/v1/connections/agents', alice.token);
+    const page = await get('/v1/access/overview', alice.token);
+    const mcp = await callTool(tool, 'aimeat_connection_list', {});
+    const start = await api('/v1/connections/start', { bearer: alice.token, body: { provider: 'x', return_url: '/profile#access' } });
+    config.connectionsEnabled = true;
+    assert(own.status === 200 && own.data.data.connections_enabled === false && own.data.data.connections.some((c: any) => c.id === xChannel), `own: ${own.status} ${JSON.stringify(own.data?.error ?? own.data?.data)}`);
+    assert(agents.status === 200 && agents.data.data.connections_enabled === false && Array.isArray(agents.data.data.connections), `agents: ${agents.status} ${JSON.stringify(agents.data?.error)}`);
+    const onPage = page.data.data.connections;
+    assert(onPage.enabled === false && onPage.connections.some((c: any) => c.id === xChannel) && onPage.providers.length === 0, `page: ${JSON.stringify(onPage)}`);
+    assert(!mcp.isError && mcp.data.connections_enabled === false && mcp.data.connections.some((c: any) => c.id === xChannel), `tool: ${mcp.text}`);
+    assert(start.status === 503 && start.data.error.code === 'CONNECTIONS_DISABLED', `start: ${start.status} ${start.data?.error?.code}`);
+    const on = await get('/v1/connections', alice.token);
+    assert(on.data.data.connections_enabled === true, `on again: ${JSON.stringify(on.data?.data)}`);
+  });
   await test('nothing uses an account, and a person still takes theirs away', async () => {
     const sent = statuses.length;
     config.connectionsEnabled = false;

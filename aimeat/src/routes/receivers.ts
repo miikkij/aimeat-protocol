@@ -11,6 +11,8 @@
  * @structure receiversRouter(config, storage)
  * @usage app.use(receiversRouter(config, storage));
  * @version-history
+ *   2026-12-25 — The operator's decision names the change it answers, `change_id` (security review,
+ *     decisions of portions 53 and 54).
  *   v1.0.1 — 2026-11-08 — The owner-only refusal says incoming webhook; routes and codes stay
  *     (secaudit2026nov08b round 15b).
  *   v1.0.0 — 2026-11-07 — Initial (wish-vastaanottimet-receivers-ulkopuolinen-ohjelma-kirjoittaa-yht).
@@ -118,7 +120,8 @@ export function receiversRouter(config: AimeatConfig, storage: Storage): Router 
     });
     router.post('/v1/admin/receivers/:owner/:name/decide', ...operator, validateBody(ReceiverOperatorDecisionSchema, config.nodeId), async (req, res) => {
         const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
-        await send(req, res, 200, (async () => operatorDecide(deps, caller(req), String(req.params.owner), String(req.params.name), decisionOf(req.body?.decision), reason))());
+        const changeId = typeof req.body?.change_id === 'string' ? req.body.change_id : undefined;
+        await send(req, res, 200, (async () => operatorDecide(deps, caller(req), String(req.params.owner), String(req.params.name), decisionOf(req.body?.decision), reason, changeId))());
     });
 
     return router;

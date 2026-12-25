@@ -97,6 +97,8 @@ e2e-compliance-report-mail
 e2e-compliance-report-retention
 e2e-compliance-usecase-patch
 e2e-config-ranges-and-limits
+e2e-connections-guards
+e2e-connections-waiting
 e2e-content-access
 e2e-content-defaults
 e2e-content-risk
@@ -223,6 +225,7 @@ e2e-purpose-reuse
 e2e-quota-full
 e2e-quote-to-payment
 e2e-receivers
+e2e-receivers-lifecycle
 e2e-redirect-app-deleted
 e2e-regulated-ai-modes
 e2e-reuse

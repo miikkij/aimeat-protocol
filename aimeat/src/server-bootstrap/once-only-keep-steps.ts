@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-25 -- clearAppsOfErasedAccountsOnce, in the background once the node listens: what removed
+ *     ecosystem apps left in accounts erased earlier goes (security review, decisions of portions 53 and 54).
  *   2026-12-25 -- closeMapsOfClosedAppsOnce, last: the data map records of closed apps, stored public before
  *     2026-12-24, become private (services/data-map/close-maps-once.ts).
  *   2026-12-24 -- keepAppAiScheduleRecordsOnce and keepAiRecordsForAppsOnce: the ai schedules of apps and the
@@ -229,6 +231,7 @@ import { bindPackageGrantKeysOnce } from '../services/packages/sale/package-gran
 import { startDistribution } from '../services/packages/distribution/distribution-migration.js';
 import { retagPackageSkillsOnce } from '../services/packages/install/package-skill-tags.js';
 import { keepBoardReadersOnce } from '../services/boards/read-scope.js';
+import { clearAppsOfErasedAccountsOnce } from '../services/ecosystem/erased-account-apps-once.js';
 import { queueAfterListen } from './after-listen.js';
 import { freezeInterfaceVersionsOnce } from '../services/app/frozen-interfaces.js';
 import { clearRemovedPrincipalsV2Once } from '../services/agent/v2-orphan-rows.js';
@@ -425,6 +428,10 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // (services/workspace/lost-workspaces.ts). Not awaited: the finder reads every workspace's rows,
   // and no request needs its answer, so it runs in the background once the node listens.
   queueAfterListen('lost workspaces', () => reportLostWorkspacesOnce(storage, config));
+  // What removed ecosystem apps and their subscriptions left in accounts erased before 2026-12-25 goes,
+  // only under a name no account holds (services/ecosystem/erased-account-apps-once.ts). Not awaited: it
+  // reads every column an app is named in, and no request needs its answer.
+  queueAfterListen('apps of erased accounts', () => clearAppsOfErasedAccountsOnce(storage, config));
   // Every pinned interface version of a sold app tool or data package is kept where only the node writes,
   // so a contract signed before the update is held to the version as it stands now
   // (services/app/frozen-interfaces.ts). Awaited, so no version is written again before its copy is made.

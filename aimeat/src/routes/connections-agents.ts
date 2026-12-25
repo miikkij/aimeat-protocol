@@ -23,6 +23,8 @@
  *   DELETE /v1/connections/agents/:id  -- revoke one at the provider, then locally
  * @usage app.use(connectionsAgentsRouter(config, storage));
  * @version-history
+ *   2026-12-25 — The list answers while connections are switched off, with `connections_enabled`
+ *     (security review, decisions of portions 53 and 54).
  *   2026-12-25 — The removal works while connections are switched off on the node, as the owner's own does
  *     (security review portion 54).
  *   v1.0.0 — 2026-10-09 — Initial (secrets audit 2026-10-09, chapter 2, F2).
@@ -56,14 +58,11 @@ export function connectionsAgentsRouter(config: AimeatConfig, storage: Storage):
   }
 
   router.get('/v1/connections/agents', requireAuth(), requireOwnerPrincipal(IN_PERSON_REASON), async (req: Request, res: Response) => {
-    if (!config.connectionsEnabled) {
-      res.status(503).json(error(config.nodeId, 'CONNECTIONS_DISABLED',
-        'Outbound connections are not enabled on this node (AIMEAT_CONNECTIONS_ENABLED).'));
-      return;
-    }
     const owner = ownerInPerson(req, res);
     if (!owner) return;
-    res.json(success(config.nodeId, { connections: await listAgentsConnections(storage, owner) }, [
+    res.json(success(config.nodeId, {
+      connections: await listAgentsConnections(storage, owner), connections_enabled: config.connectionsEnabled,
+    }, [
       { description: 'Revoke one', method: 'DELETE', url: '/v1/connections/agents/{id}' },
     ]));
   });

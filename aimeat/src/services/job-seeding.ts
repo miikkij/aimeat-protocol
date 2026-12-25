@@ -13,6 +13,7 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2026-12-25 — Seed core:publish-waiting (every ten minutes): posts that wait or that nobody finished.
  *   2026-12-25 — Seed core:compliance-report-prune (nightly, 03:33; security review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-24 — Seed core:reuse-daily (daily, 06:35).
  *   2026-12-23 — The two jobs that send mail are seeded on every node, because the operator may set the mail
@@ -99,6 +100,9 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
     { id: 'core:ai-decision-prune', name: 'AI Decision Prune', coreHandler: 'ai-decision-prune', cron: '20 3 * * *' },
     // Finished publish attempts past AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS. 03:25, after the three above.
     { id: 'core:publish-history-prune', name: 'Publish History Prune', coreHandler: 'publish-history-prune', cron: '25 3 * * *' },
+    // Posts through connections that wait, or that a stopped node left in the middle (connections/waiting-job.ts).
+    // Every ten minutes at :04; a node with none reads two indexed queries and stops.
+    { id: 'core:publish-waiting', name: 'Posts That Wait', coreHandler: 'publish-waiting', cron: '4,14,24,34,44,54 * * * *' },
     // Capability call log lines past AIMEAT_CAPABILITY_LOG_RETENTION_DAYS. 03:28, after the four above.
     { id: 'core:capability-log-prune', name: 'Capability Call Log Prune', coreHandler: 'capability-log-prune', cron: '28 3 * * *' },
     // Stored compliance reports past AIMEAT_COMPLIANCE_REPORT_RETENTION_DAYS. 03:33, after the five above.

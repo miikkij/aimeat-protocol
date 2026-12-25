@@ -772,6 +772,11 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('package_instances', 'setInstall', 'TEXT');
   safeAddColumn('package_instances', 'dependencyInstances', 'TEXT');
 
+  // The post itself while its attempt waits for the channel owner or for the provider's allowance
+  // (models/connection-schemas.ts WaitingPost), and the index what waits is read by. Mirrors Postgres 0186.
+  safeAddColumn('publish_attempts', 'post', 'TEXT');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_publish_status ON publish_attempts(status, createdAt)');
+
   // The language a person chose to be written to in. Postgres has had this column since the feature
   // shipped; SQLite never did, and `upsertNotificationPreferences` returned the CALLER's object, so
   // the write looked like it took and every push and email from a SQLite node went out in English

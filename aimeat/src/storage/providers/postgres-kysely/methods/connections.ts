@@ -17,6 +17,9 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.6.0 — 2026-12-25 — The post of a waiting attempt (0186), endWaitingAttempt, channelOwner (security
+ *     review, decisions of portions 53 and 54).
+ *   v1.5.0 — 2026-12-25 — unconfirmStaleAttempts (security review, decisions of portions 53 and 54).
  *   v1.4.0 — 2026-12-25 — Conditional renewal and status change, deleteConnection with its
  *     delegations, one attemptWhere for the list and the count (with publisherOwner, and an empty id
  *     list that matches nothing), setAsideUnconfirmedAttempt (security review portion 54).
@@ -33,7 +36,7 @@ import type { ConnectionQuery, PublishAttemptQuery } from '../../../repositories
 import type {
   ConnectionRecord, ConnectionStatus, CredentialShape, ConnectionMode,
   DelegationRecord, ModerationMode, PublishAttempt, NewPublishAttempt, PublishStatus,
-  ProviderClientRecord, PublishMetricSample,
+  ProviderClientRecord, PublishMetricSample, WaitingPost,
 } from '../../../../models/connection-schemas.js';
 import type {
   Connection as ConnectionRow,
@@ -95,6 +98,7 @@ function toAttempt(r: Selectable<PublishAttemptRow>): PublishAttempt {
     status: r.status as PublishStatus,
     externalRef: r.externalRef ?? null,
     error: r.error ?? null,
+    ...(r.post ? { post: r.post as unknown as WaitingPost } : {}),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
@@ -150,6 +154,13 @@ function attemptWhere(query: PublishAttemptQuery) {
       all.push(eb('connectionId', '=', query.connectionId));
     }
     if (query.delegationId) all.push(eb('delegationId', '=', query.delegationId));
+    if (query.channelOwner) {
+      const ofOwner = `#${query.channelOwner}`;
+      all.push(eb('connectionId', 'in', eb.selectFrom('Connection').select('id').where(c => c.or([
+        c('principal', '=', query.channelOwner!),
+        sql<boolean>`right("principal", char_length(${ofOwner}::text)) = ${ofOwner}::text`,
+      ]))));
+    }
     if (query.status) {
       all.push(Array.isArray(query.status) ? eb('status', 'in', query.status) : eb('status', '=', query.status));
     }
@@ -366,6 +377,7 @@ export const connectionMethods = {
       status: row.status,
       externalRef: null,
       error: null,
+      post: (row.post ? jsonb(row.post) : null) as unknown as Json,
       createdAt: now,
       updatedAt: now,
     }).onConflict((oc) => oc.column('idempotencyKey').doNothing()).execute();
@@ -383,17 +395,34 @@ export const connectionMethods = {
    */
   async reopenPublishAttempt(
     this: PostgresKyselyStorage,
-    id: string, status: PublishStatus, claimable: PublishStatus[], staleBefore?: string,
+    id: string, status: PublishStatus, claimable: PublishStatus[], post?: WaitingPost,
   ): Promise<PublishAttempt | undefined> {
     if (!claimable.length) return undefined;
     const now = new Date().toISOString();
-    let q = this.db.updateTable('PublishAttempt')
-      .set({ status, error: null, externalRef: null, createdAt: now, updatedAt: now })
+    const rows = await this.db.updateTable('PublishAttempt')
+      .set({ status, error: null, externalRef: null, post: (post ? jsonb(post) : null) as unknown as Json, createdAt: now, updatedAt: now })
       .where('id', '=', id)
-      .where('status', 'in', claimable);
-    if (staleBefore) q = q.where('updatedAt', '<', staleBefore);
-    const rows = await q.returningAll().execute();
+      .where('status', 'in', claimable).returningAll().execute();
     return rows.length ? toAttempt(rows[0] as Selectable<PublishAttemptRow>) : undefined;
+  },
+
+  async endWaitingAttempt(
+    this: PostgresKyselyStorage, id: string, status: 'refused' | 'failed', error: string,
+  ): Promise<PublishAttempt | undefined> {
+    const rows = await this.db.updateTable('PublishAttempt')
+      .set({ status, error, post: null, updatedAt: new Date().toISOString() })
+      .where('id', '=', id).where('status', 'in', ['held', 'queued']).returningAll().execute();
+    return rows.length ? toAttempt(rows[0] as Selectable<PublishAttemptRow>) : undefined;
+  },
+
+  async unconfirmStaleAttempts(
+    this: PostgresKyselyStorage, before: string, error: string, id?: string,
+  ): Promise<PublishAttempt[]> {
+    let q = this.db.updateTable('PublishAttempt')
+      .set({ status: 'unconfirmed', error, updatedAt: new Date().toISOString() })
+      .where('status', '=', 'in_flight').where('updatedAt', '<', before);
+    if (id !== undefined) q = q.where('id', '=', id);
+    return (await q.returningAll().execute()).map(r => toAttempt(r as Selectable<PublishAttemptRow>));
   },
 
   /** The row's own id makes the freed key unique, so any number of them can stand beside each other. */
@@ -441,7 +470,7 @@ export const connectionMethods = {
 
   /** The samples first: they key on attemptId with no foreign key. One transaction, so none orphan. */
   async deletePublishAttemptsBefore(this: PostgresKyselyStorage, before: string): Promise<number> {
-    const finished = ['done', 'failed', 'rejected', 'unconfirmed'];
+    const finished = ['done', 'failed', 'rejected', 'unconfirmed', 'refused'];
     return this.db.transaction().execute(async (trx) => {
       await trx.deleteFrom('PublishMetric')
         .where('attemptId', 'in', trx.selectFrom('PublishAttempt').select('id')

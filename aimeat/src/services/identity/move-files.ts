@@ -8,7 +8,8 @@
  *   is under FILE_PAGE_BYTES, and a larger file in slices across pages. The new home takes the pages
  *   in turn (pullFiles) and writes each file once its last slice arrived, through writeStorageFile,
  *   so the new home's own limits hold: the per-file ceiling and the account's storage quota. A file
- *   the new home refuses is counted, never retried. A file shared with a group or a workspace of the
+ *   the new home refuses is counted, never retried, and one whose key it holds already is not
+ *   written over: both stay at the old home, named with the reason. A file shared with a group or a workspace of the
  *   old home is stored private: those audiences do not exist on the new home. The old home removes
  *   the files that moved with the records (move-home.ts purgeMoved, purgeMovedFiles here).
  *
@@ -20,6 +21,8 @@
  *   const page = await filesPage(deps, move, msg.body);              // the old home
  *   const counts = await pullFiles(deps, peer, move, ownerOf);       // the new home
  * @version-history
+ *   2026-12-25 — A file that is at the new home already under that key stays, and the moved one is named with
+ *     its reason (security review, decisions of portions 53 and 54).
  *   2026-12-25 — No file is left for an account that was erased during the copy (security review portion 53, change-prover).
  *   2026-12-24 — A file is sized before its slices are kept, the pages come to an end (pageBudget), and a shared
  *     place's files stay at the old home (security review portion 53).
@@ -33,7 +36,7 @@ import { logger } from '../../utils/logger.js';
 import { writeStorageFile } from '../stored-files/write.js';
 import { isPipelineFileKey } from '../content/own-files.js';
 import { closedNodeLevel } from '../closed-node-level.js';
-import { NOT_MOVED_SHOWN, assertMoving, type KeptBack, type MoveDeps, type MoveIn, type MoveOut, type NotMoved } from './move-store.js';
+import { NOT_MOVED_SHOWN, assertMoving, type MoveDeps, type MoveIn, type MoveOut, type NotMoved } from './move-store.js';
 import { fileStays } from './moved-record.js';
 import { sendMove } from './move-wire.js';
 
@@ -132,14 +135,14 @@ export function pageBudget(principals: number, quotaMb: number): { ask(cursor: o
 /** The new home: take every page of files and write each file once it is whole. */
 export async function pullFiles(
   deps: MoveDeps, peer: PeerInfo, move: MoveIn, ownerOf: ReadonlyMap<string, string>, running: () => Promise<void> = async () => undefined,
-): Promise<{ files: number; keptBack: KeptBack[]; stays: NotMoved[] }> {
+): Promise<{ files: number; keptBack: NotMoved[]; stays: NotMoved[] }> {
   let cursor: FileCursor | null = { source: 0, after: null, key: null, offset: 0 };
   let files = 0;
   const largest = deps.config.storageMaxFileSizeMb * 1024 * 1024;
   const budget = pageBudget(ownerOf.size, deps.config.storageQuotaMb);
-  const refused = new Map<string, KeptBack>();
+  const refused = new Map<string, NotMoved>();
   const stays: NotMoved[] = [];
-  const refuse = (owner: string, key: string): void => { refused.set(`${owner} ${key}`, { owner, key, kind: 'file' }); };
+  const refuse = (owner: string, key: string, why: 'refused' | 'held' = 'refused'): void => { refused.set(`${owner} ${key}`, { owner, key, kind: 'file', why }); };
   let open: { owner: string; key: string; size: number; parts: Buffer[]; got: number; slice: FileSlice } | null = null;
   const finish = async (): Promise<void> => {
     if (!open) return;
@@ -149,8 +152,18 @@ export async function pullFiles(
     if (!owner || f.got !== f.size) { refuse(f.owner, f.key); return; }
     // What the old home read from another file: this node makes its own when it reads that file.
     if (isPipelineFileKey(f.key)) return;
+    const data = Buffer.concat(f.parts);
+    // A file of that key here already: the one here stays, and the one at the old home stays there,
+    // as a record does. The same bytes are the file this copy took before it stopped and started again.
+    // Asked right before the write, so a file the person stored while the slices came is found too.
+    const here = await deps.storage.getStorageFileMeta(owner, f.key);
+    if (here) {
+      if (here.size === data.length && (await deps.storage.getStorageFile(owner, f.key))?.data?.equals(data)) files++;
+      else refuse(f.owner, f.key, 'held');
+      return;
+    }
     const written = await writeStorageFile({ storage: deps.storage, config: deps.config }, owner, {
-      key: f.key, data: Buffer.concat(f.parts), mimeType: str(f.slice.mime_type) || 'application/octet-stream',
+      key: f.key, data, mimeType: str(f.slice.mime_type) || 'application/octet-stream',
       visibility: levelHere(deps.config, str(f.slice.visibility)), tags: (Array.isArray(f.slice.tags) ? f.slice.tags : []).filter(t => typeof t === 'string').slice(0, 50),
     });
     if (written.ok) {

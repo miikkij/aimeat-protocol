@@ -7,6 +7,10 @@
  *     Operator start: a receiver the owner paused, then the operator stopped, is paused again after the
  *       operator's start (403 PAUSED until the owner resumes); one waiting for the operator waits again;
  *       an active one stopped and started is active again (the designed use).
+ *     Change waiting: where the operator approves, a change that gives an approved receiver more (a verb, a
+ *       limit, another CSM version) waits for the operator and the receiver works as it was approved; the
+ *       approval puts it in force, a refusal drops it, a replaced change is 409 CHANGE_REPLACED; a narrower
+ *       setting, a name, an end date and a new key apply at once; elsewhere every change does.
  *     Deactivation: B's receiver key answers 403 ACCOUNT_DISABLED to a write, a read and a delete while
  *       B is deactivated, and writes again after the operator reactivates B. B's outside party key and
  *       party token answer 403 ACCOUNT_DISABLED the same way and read again after reactivation.
@@ -24,6 +28,7 @@
  *       after the lead starts the work both webhooks write again (the designed use).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=receivers-lifecycle
  * @version-history
+ *   2026-12-25 — Change waiting (security review, decisions of portions 53 and 54).
  *   2026-12-13 — Place stop (F-2bbf6fb531, decided 2026-12-13): the webhook's writes decided as the owner
  *     in person and landed in a stopped place.
  *   v1.1.0 — 2026-11-08 — Key holder removed and Erasure (secaudit2026nov08b round 15:
@@ -32,7 +37,7 @@
  *     owner-deactivation-not-asked, maker-lifecycle-not-surfaced, older item O3).
  */
 import { registerOwner, setupOperator, ownerToken } from './helpers/owner-login.js';
-import { makeAgent } from './helpers/mcp-session.js';
+import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
@@ -134,6 +139,150 @@ await test('Operator start: a receiver waiting for the operator, stopped and sta
         const d = await call(`/v1/admin/receivers/${A.name}/queued/decide`, { token: OP.token, body: { decision: 'approve' } });
         assert(d.status === 200 && d.body.data.receiver.state === 'active', `approve: ${show(d)}`);
         assert((await send(A.name, 'queued', key, { approved: true })).status === 201, 'writes after the approval');
+    } finally { await setMode('auto'); }
+});
+
+// ── A change of an approved webhook, where the operator approves ─────────────
+
+const decide = (name: string, body: Body, token = OP.token) => call(`/v1/admin/receivers/${A.name}/${name}/decide`, { token, body });
+const patch = (name: string, body: Body, token = A.token) => call(`/v1/receivers/${name}`, { token, method: 'PATCH', body });
+const mine = async (name: string): Promise<Body> => (await call(`/v1/receivers/${name}`, { token: A.token })).body.data.receiver as Body;
+/** A webhook of A's that the operator has approved: POST only, 60 calls a minute, one memory key. */
+async function approved(name: string, extra: Body = {}): Promise<string> {
+    const { key } = await make(A.token, { name, target: { key: `rlc.${name}` }, ...extra });
+    assert((await decide(name, { decision: 'approve' })).status === 200, `the operator approves ${name}`);
+    return key;
+}
+
+await test('Change waiting: a verb and higher limits wait for the operator (403 to the new verb), the webhook works as approved, and the approval puts them in force', async () => {
+    await setMode('operator');
+    try {
+        const key = await approved('grows');
+        assert((await send(A.name, 'grows', key, { v: 1 })).status === 201, 'writes as approved');
+        const p = await patch('grows', { verbs: ['write', 'read'], limits: { per_minute: 120 }, display_name: 'Grows more' });
+        assert(p.status === 200 && p.body.data.waits_for_operator === true, `the change waits: ${show(p)}`);
+        const r = await mine('grows');
+        assert(r.state === 'active' && r.verbs.join() === 'write' && r.limits.per_minute === 60, `in force: ${JSON.stringify(r)}`);
+        assert(r.display_name === 'Grows more', 'the new name applies at once');
+        assert(r.pending_change?.verbs?.join() === 'write,read' && r.pending_change.limits?.per_minute === 120, `waiting: ${JSON.stringify(r.pending_change)}`);
+        const early = await send(A.name, 'grows', key, undefined, 'GET');
+        assert(early.status === 403 && codeOf(early) === 'VERB_NOT_ALLOWED', `a read before the approval: ${show(early)}`);
+        assert((await send(A.name, 'grows', key, { v: 2 })).status === 200, 'writes while the change waits');
+        const op = (await call('/v1/admin/receivers', { token: OP.token })).body.data;
+        const row = (op.receivers as Body[]).find(x => x.owner === A.name && x.name === 'grows');
+        assert(row?.pending_change?.id === r.pending_change.id && op.counts.waiting >= 1, `the operator's list: ${JSON.stringify(row)}`);
+        assert((await decide('grows', { decision: 'approve' }, B.token)).status === 403, 'another owner approves nothing');
+        assert((await mine('grows')).verbs.join() === 'write', 'the refused approval changed nothing');
+        const ok = await decide('grows', { decision: 'approve', change_id: r.pending_change.id });
+        assert(ok.status === 200 && !ok.body.data.receiver.pending_change, `approve: ${show(ok)}`);
+        const after = await mine('grows');
+        assert(after.verbs.join() === 'write,read' && after.limits.per_minute === 120 && after.change_decision?.decision === 'approve', `after: ${JSON.stringify(after)}`);
+        const read = await send(A.name, 'grows', key, undefined, 'GET');
+        assert(read.status === 200 && read.body.data.value?.v === 2, `reads after the approval: ${show(read)}`);
+    } finally { await setMode('auto'); }
+});
+
+await test('Change waiting: a refusal keeps the webhook as approved; a decision on a replaced change is 409 CHANGE_REPLACED; the present value withdraws it', async () => {
+    await setMode('operator');
+    try {
+        const key = await approved('stays');
+        assert((await patch('stays', { limits: { per_day: 6000 } })).status === 200, 'the first change');
+        const first = (await mine('stays')).pending_change?.id;
+        assert((await patch('stays', { limits: { per_day: 90_000 } })).status === 200, 'the owner asks for more');
+        const stale = await decide('stays', { decision: 'approve', change_id: first });
+        assert(stale.status === 409 && codeOf(stale) === 'CHANGE_REPLACED', `the replaced change: ${show(stale)}`);
+        const now = await mine('stays');
+        assert(now.limits.per_day === 5000 && now.pending_change?.limits?.per_day === 90_000, `nothing decided: ${JSON.stringify(now)}`);
+        const no = await decide('stays', { decision: 'refuse', reason: 'too many a day', change_id: now.pending_change.id });
+        assert(no.status === 200, `refuse: ${show(no)}`);
+        const after = await mine('stays');
+        assert(after.state === 'active' && after.limits.per_day === 5000 && !after.pending_change, `after the refusal: ${JSON.stringify(after)}`);
+        assert(after.change_decision?.decision === 'refuse' && after.change_decision.reason === 'too many a day', 'the owner reads the reason');
+        assert((await send(A.name, 'stays', key, { v: 1 })).status === 201, 'still writes');
+        const none = await decide('stays', { decision: 'approve' });
+        assert(none.status === 409 && codeOf(none) === 'NOT_WAITING', `nothing waits: ${show(none)}`);
+        assert((await patch('stays', { limits: { per_day: 6000 } })).body.data.waits_for_operator === true, 'a new change waits');
+        assert((await patch('stays', { limits: { per_day: 5000 } })).body.data.waits_for_operator === undefined, 'the present value does not wait');
+        assert(!(await mine('stays')).pending_change, 'and withdraws the change');
+    } finally { await setMode('auto'); }
+});
+
+await test('Change waiting, designed use: a narrower setting, a later end date and a new key apply at once; a mixed change narrows now and widens later', async () => {
+    await setMode('operator');
+    try {
+        const old = await approved('narrows', { verbs: ['merge', 'delete'], limits: { per_minute: 50 } });
+        const before = (await mine('narrows')).expires_at;
+        const p = await patch('narrows', { verbs: ['write', 'merge'], limits: { per_minute: 20 }, expires_days: 500 });
+        assert(p.status === 200 && p.body.data.waits_for_operator === undefined, `nothing waits: ${show(p)}`);
+        const r = await mine('narrows');
+        assert(r.verbs.join() === 'write,merge' && r.limits.per_minute === 20 && Date.parse(r.expires_at) > Date.parse(before) && !r.pending_change, `applied: ${JSON.stringify(r)}`);
+        const rot = await call('/v1/receivers/narrows/rotate', { token: A.token, body: { overlap_minutes: 0 } });
+        assert(rot.status === 200 && rot.body.data.receiver.state === 'active', `rotate: ${show(rot)}`);
+        assert((await send(A.name, 'narrows', rot.body.data.key, { v: 1 })).status === 201, 'the new key works at once');
+        assert((await send(A.name, 'narrows', old, { v: 2 })).status === 401, 'the old key does not');
+        await patch('narrows', { verbs: ['write', 'read'] });
+        const mixed = await mine('narrows');
+        assert(mixed.verbs.join() === 'write' && mixed.pending_change?.verbs?.join() === 'write,read', `mixed: ${JSON.stringify(mixed)}`);
+        const merge = await send(A.name, 'narrows', rot.body.data.key, { v: 3 }, 'PATCH');
+        assert(merge.status === 403 && codeOf(merge) === 'VERB_NOT_ALLOWED', `the verb taken away is gone now: ${show(merge)}`);
+    } finally { await setMode('auto'); }
+});
+
+await test('Change waiting: another version of the CSM waits, and messages are checked against the approved version meanwhile', async () => {
+    const make1 = async (sample: Body) => {
+        const d = await call('/v1/csm/draft', { token: A.token, body: { name: `rlcshape${stamp}`, sample } });
+        assert(d.status === 200, `draft: ${show(d)}`);
+        return d.body.data.yaml as string;
+    };
+    const v1 = await call('/v1/csm', { token: A.token, body: { yaml: await make1({ temperature: 21.5 }), visibility: 'private' } });
+    assert(v1.status === 201, `CSM: ${show(v1)}`);
+    const csm = v1.body.data.csm.name as string;
+    await setMode('operator');
+    try {
+        const key = await approved('shaped', { csm });
+        assert((await send(A.name, 'shaped', key, { temperature: 1 })).status === 201, 'v1 message');
+        const v2 = await call(`/v1/csm/${encodeURIComponent(csm)}`, { token: A.token, method: 'PUT', body: { yaml: await make1({ humidity: 'wet' }), expected_version: 1 } });
+        assert(v2.status === 200, `CSM v2: ${show(v2)}`);
+        const p = await patch('shaped', { csm_version: 2 });
+        assert(p.status === 200 && p.body.data.waits_for_operator === true, `the version waits: ${show(p)}`);
+        const r = await mine('shaped');
+        assert(r.schema.version === 1 && r.pending_change?.schema?.version === 2, `versions: ${JSON.stringify(r)}`);
+        const early = await send(A.name, 'shaped', key, { humidity: 'dry' });
+        assert(early.status === 422, `a v2 message before the approval: ${show(early)}`);
+        assert((await decide('shaped', { decision: 'approve', change_id: r.pending_change.id })).status === 200, 'approve');
+        assert((await mine('shaped')).schema.version === 2, 'v2 in force');
+        assert((await send(A.name, 'shaped', key, { humidity: 'dry' })).status === 200, 'a v2 message after the approval');
+    } finally { await setMode('auto'); }
+});
+
+await test('Change waiting: where the owner\'s word is enough, a wider change is in force at once, as before', async () => {
+    const { key } = await make(A.token, { name: 'free', target: { key: 'rlc.free' } });
+    const p = await patch('free', { verbs: ['write', 'read'], limits: { per_minute: 200 } });
+    assert(p.status === 200 && p.body.data.waits_for_operator === undefined, `applies: ${show(p)}`);
+    const r = await mine('free');
+    assert(r.verbs.join() === 'write,read' && r.limits.per_minute === 200 && !r.pending_change, `in force: ${JSON.stringify(r)}`);
+    assert((await send(A.name, 'free', key, { v: 1 })).status === 201, 'writes');
+    assert((await send(A.name, 'free', key, undefined, 'GET')).status === 200, 'reads');
+});
+
+await test('Change waiting over MCP: aimeat_receiver update says it waits, and aimeat_admin_receivers decides it by change_id', async () => {
+    await setMode('operator');
+    try {
+        await approved('bytool');
+        const ag = await makeAgent(BASE, A, ['receivers:manage', 'receivers:read', 'memory:read-as-owner']);
+        const s = await openSession(BASE, ag.token, 'rlc-agent');
+        const up = await callTool(s, 'aimeat_receiver', { action: 'update', name: 'bytool', verbs: ['write', 'read'] });
+        assert(!up.isError && up.data?.waits_for_operator === true, `update: ${up.text?.slice(0, 300)}`);
+        const id = (await mine('bytool')).pending_change?.id;
+        assert(typeof id === 'string' && (await mine('bytool')).pending_change.asked_by === ag.gaii, 'the record names who asked');
+        const opAgent = await makeAgent(BASE, OP, ['*', 'operator:admin']);
+        const os = await openSession(BASE, opAgent.token, 'rlc-op');
+        const stale = await callTool(os, 'aimeat_admin_receivers', { action: 'decide', owner: A.name, name: 'bytool', decision: 'approve', change_id: 'chg_other' });
+        assert(stale.isError && /CHANGE_REPLACED/.test(stale.text), `another change's id: ${stale.text?.slice(0, 300)}`);
+        assert((await mine('bytool')).verbs.join() === 'write', 'nothing decided');
+        const ok = await callTool(os, 'aimeat_admin_receivers', { action: 'decide', owner: A.name, name: 'bytool', decision: 'approve', change_id: id });
+        assert(!ok.isError, `decide: ${ok.text?.slice(0, 300)}`);
+        assert((await mine('bytool')).verbs.join() === 'write,read', 'in force');
     } finally { await setMode('auto'); }
 });
 

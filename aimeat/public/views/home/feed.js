@@ -13,7 +13,8 @@
  * @version-history
  *   2026-12-25: agent_acted_for_you, filed under access: what one of your agents did in your place, one
  *     sentence for each act (AGENT_ACTS; security review, items E1.1 to E1.7, and the acts on secrets,
- *     outside apps, purchase limits, balancing tests and invitations, items E2.1 to E2.7).
+ *     outside apps, purchase limits, balancing tests and invitations, items E2.1 to E2.7; the posts that
+ *     waited on the person's accounts, decisions of portions 53 and 54).
  *   2026-12-24: operator_acted for profile content the operator cleared, with the parts and the reason
  *     (security review, item 45.1).
  *   2026-12-24: service_read_entries, the entries the agent of a service the operator set up read as you
@@ -150,6 +151,8 @@ const AGENT_ACTS = {
   purchase_limit_removed: () => tr('home.feed.agentAct.purchaseLimitRemoved', '{by} removed the daily purchase limit of {name}: {what}. {name} does not spend money in that currency now.'),
   lia_owner_choice: () => tr('home.feed.agentAct.liaOwnerChoice', '{by} set the balancing test of {what} so that only you can approve it.'),
   organism_joined: () => tr('home.feed.agentAct.organismJoined', '{by} accepted an invitation for you: you are now a member of {what}.'),
+  post_approved: () => tr('home.feed.agentAct.postApproved', '{by} approved a post that waited for your account {what}.'),
+  post_refused: () => tr('home.feed.agentAct.postRefused', '{by} refused a post that waited for your account {what}. It was not published.'),
 };
 
 /** The sentence of an agent_acted_for_you row, with its names filled in; '' for an act with none. */

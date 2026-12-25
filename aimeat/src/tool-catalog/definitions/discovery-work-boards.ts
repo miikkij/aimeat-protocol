@@ -5,6 +5,8 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-25 — aimeat_admin_owner_delete names the services that did not end this server's access (security
+ *     review, decisions of portions 53 and 54).
  *   2026-12-25 — aimeat_admin_agents: actions "anchor" and "move_to_key" on one person's connector, with
  *     owner, public_key, anchor_name, agents and install_id (security review, item E2.5).
  *   2026-12-24 — aimeat_admin_owner_disable: actions profile and clear_profile, with parts and reason
@@ -623,7 +625,7 @@ export const discoveryWorkBoardsTools = [
     },
     {
         name: 'aimeat_admin_owner_delete',
-        description: 'Operator-only. Erase an account that is already deactivated (aimeat_admin_owner_disable first): the account, its agents, its memory and its sessions go for good, and each of its apps follows its other users. An active account is refused with ACCOUNT_ACTIVE, so this tool never removes the account of a person still using it. You cannot erase your own account. When the node keeps legal records only with the person\'s own confirmation, the erase is refused with LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. Cannot be undone: confirm the name with the person who asked.',
+        description: 'Operator-only. Erase an account that is already deactivated (aimeat_admin_owner_disable first): the account, its agents, its memory and its sessions go for good, and each of its apps follows its other users. An active account is refused with ACCOUNT_ACTIVE, so this tool never removes the account of a person still using it. You cannot erase your own account. When the node keeps legal records only with the person\'s own confirmation, the erase is refused with LEGAL_RECORDS_CONSENT_REQUIRED and nothing is erased. provider_access_left names the services where the person had connected an account and this server could not end its access; the person removes it there. Cannot be undone: confirm the name with the person who asked.',
         caller: 'operator',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Erase Deactivated Account', readOnlyHint: false, destructiveHint: true, idempotentHint: false },

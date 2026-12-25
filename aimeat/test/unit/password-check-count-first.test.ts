@@ -13,6 +13,7 @@
  *   requests hold, so the order of the calls does not matter and the result is deterministic.
  * @usage cd aimeat && pnpm exec vitest run test/unit/password-check-count-first.test.ts
  * @version-history
+ *   2026-12-25 -- Wrong codes with the lockout off (security review, decisions of portions 53 and 54).
  *   v1.0.0 -- 2026-10-31 -- Initial (secaudit2026oct31w2 round 10, W2-10).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -94,6 +95,57 @@ describe('with the lockout off, the default, nothing locks an account', () => {
     let last = await checkPassword(storage, config, (await storage.getGHII(ghii))!, 'wrong-password');
     for (let i = 0; i < 5; i++) last = await checkPassword(storage, config, (await storage.getGHII(ghii))!, 'wrong-password');
     expect(last.ok ? '' : last.code).toBe('PASSWORD_LOCKED');
+  });
+});
+
+describe('with the lockout off, wrong two-step codes still slow the next guess (Jouni, 2026-12-25)', () => {
+  const fresh = async () => (await storage.getGHII(ghii))!;
+  const guess = async (cfg: never, i: number) => checkSecondFactor(storage, cfg, await fresh(), { totp_code: codeAt(-20 - i) });
+
+  it('twenty wrong codes in a row, and the next one waits, a right one and a backup code too', async () => {
+    for (let i = 0; i < 19; i++) { const r = await guess(lockoutOff, i); expect(r.ok ? '' : r.code).toBe('INVALID_TOTP'); }
+    const twentieth = await guess(lockoutOff, 19);
+    expect(twentieth.ok ? '' : twentieth.code).toBe('TOTP_LOCKED');
+    const right = await checkSecondFactor(storage, lockoutOff, await fresh(), { totp_code: codeAt() });
+    expect(right).toMatchObject({ ok: false, status: 429, code: 'TOTP_LOCKED', lockedUntil: expect.any(String) });
+    const managed = await checkTotpManagementCode(storage, lockoutOff, await fresh(), { code: codeAt() }, 'wrong');
+    expect(managed.ok ? '' : managed.code).toBe('TOTP_LOCKED');
+  });
+
+  it('codes sent at the same moment are bounded together', async () => {
+    const rec = await fresh();
+    const answers = await Promise.all(Array.from({ length: 30 }, (_, i) => checkSecondFactor(storage, lockoutOff, structuredClone(rec), { totp_code: codeAt(-20 - i) })));
+    expect(answers.filter(a => !a.ok && a.code === 'INVALID_TOTP')).toHaveLength(19);
+  });
+
+  it('the account itself is not locked: its record says nothing, and the password still answers right', async () => {
+    for (let i = 0; i < 25; i++) await guess(lockoutOff, i);
+    const rec = await fresh();
+    expect([rec.totpFailedAttempts ?? 0, rec.totpLockedUntil ?? null, rec.passwordLockedUntil ?? null]).toEqual([0, null, null]);
+    expect((await checkPassword(storage, lockoutOff, rec, 'Right-Password-1234')).ok).toBe(true);
+  });
+
+  it('after the wait five more tries pass, then it waits again', async () => {
+    const noWait = { ...(lockoutOff as object), totpLockoutSeconds: 0 } as never; // every wait has run out at once
+    for (let i = 0; i < 20; i++) await guess(noWait, i);
+    const codes: string[] = [];
+    for (let i = 0; i < 5; i++) { const r = await guess(noWait, 30 + i); codes.push(r.ok ? 'ok' : r.code); }
+    expect(codes).toEqual(['INVALID_TOTP', 'INVALID_TOTP', 'INVALID_TOTP', 'INVALID_TOTP', 'TOTP_LOCKED']);
+  });
+
+  it('a right code clears the count', async () => {
+    for (let i = 0; i < 18; i++) await guess(lockoutOff, i);
+    expect((await checkSecondFactor(storage, lockoutOff, await fresh(), { totp_code: codeAt() })).ok).toBe(true);
+    for (let i = 0; i < 18; i++) { const r = await guess(lockoutOff, 40 + i); expect(r.ok ? '' : r.code).toBe('INVALID_TOTP'); }
+  });
+
+  it('switching the lockout carries no count and no lock to the other side', async () => {
+    for (let i = 0; i < 12; i++) await guess(lockoutOff, i);
+    const first = await guess(config, 30);
+    expect(first.ok ? '' : first.code, 'twelve codes counted while it was off do not lock').toBe('INVALID_TOTP');
+    for (let i = 0; i < 4; i++) await guess(config, 31 + i);
+    const off = await checkSecondFactor(storage, lockoutOff, await fresh(), { totp_code: codeAt() });
+    expect(off.ok, 'a lock from when it was on does not hold').toBe(true);
   });
 });
 

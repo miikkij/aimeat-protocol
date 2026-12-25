@@ -21,6 +21,8 @@
  *   const run = await runPromises(config, { text, script, fixtures, libs, label, promisesHash });
  *   if (run.ran) console.log(summarise(run, label));
  * @version-history
+ *   v1.3.0 — 2026-12-25 — opts.storage: the operator is told when the browser runs without its sandbox
+ *     (headless/sandbox-notice.ts; security review, decisions of portions 53 and 54).
  *   v1.2.0 — 2026-12-04 — `unjudged` is gone with the harness's cannotJudge.
  *   v1.1.0 — 2026-12-04 — A result may be `unjudged` (the harness's cannotJudge). summarise counts
  *     it neither as passed nor in `of`, and names it, so a promise about the machine never makes a
@@ -28,6 +30,7 @@
  *   v1.0.0 — 2026-12-04 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
+import type { Storage } from '../../storage/interface.js';
 import { withHeadlessContext, NO_HEADLESS_BROWSER, HeadlessDeadlineError, type HeadlessBrowser } from '../screenshot-capture.js';
 import { takeHeadlessSlot, HEADLESS_BUSY_MESSAGE } from '../headless/slots.js';
 import type { HeadlessRoutable } from '../headless/network.js';
@@ -83,7 +86,7 @@ function nodeOrigin(config: Pick<AimeatConfig, 'baseUrl'>): string {
 /** Run the promises. Never throws for something the page did: every failure is an answer. */
 export async function runPromises(
   config: AimeatConfig, input: PromiseRunInput,
-  opts: { deadlineMs?: number; launch?: () => Promise<HeadlessBrowser | null> } = {},
+  opts: { deadlineMs?: number; launch?: () => Promise<HeadlessBrowser | null>; storage?: Storage } = {},
 ): Promise<PromiseRun> {
   const at = new Date().toISOString();
   const base = { at, promises_hash: input.promisesHash };
@@ -121,7 +124,7 @@ export async function runPromises(
       } finally {
         await page.close();
       }
-    }, { deadlineMs: opts.deadlineMs ?? PROMISE_RUN_DEADLINE_MS, ...(opts.launch ? { launch: opts.launch } : {}) });
+    }, { deadlineMs: opts.deadlineMs ?? PROMISE_RUN_DEADLINE_MS, storage: opts.storage, ...(opts.launch ? { launch: opts.launch } : {}) });
     if (answer === null) return { ran: false, reason: NO_HEADLESS_BROWSER, ...base };
     const results = (Array.isArray(answer.results) ? answer.results : []).slice(0, HARNESS_LIMITS.promises).map((r) => ({
       name: String(r.name).slice(0, HARNESS_LIMITS.nameChars),

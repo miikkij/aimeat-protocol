@@ -19,6 +19,9 @@
  * @structure buildExport(deps, job, signal, onProgress, turn?, dir?) → ExportVolume[]
  * @usage const volumes = await buildExport(deps, job, controller.signal, p => ..., () => atTurn(...));
  * @version-history
+ *   2026-12-25 — The outside apps' memory records (`memories/outside-apps/<app>`) and files
+ *     (`files/outside-apps/<app>/`), the removed apps included (ecosystem-app-data.ts; security review,
+ *     decisions of portions 53 and 54).
  *   2026-12-23 — `dir`: the folder the runner made for the job, so a change of the export folder
  *     meanwhile does not move the write (security review portion 50, F-34e806e9c1).
  *   v1.2.0 — 2026-12-14 — `turn`: the runner's checkpoint, after a written NDJSON file and before an
@@ -41,6 +44,7 @@ import { fileBelongsToPart, PART_WHAT, type ExportPartId } from './parts.js';
 import type { ExportJob } from './job-store.js';
 import { exportFolderPath } from './folders.js';
 import { ownedAppSpaces, spaceFileRecords, spaceKeyPages, spaceRowPages } from './app-spaces.js';
+import { appFolders, appIdentitiesOf, NODE_NOTES } from './ecosystem-app-data.js';
 import { SPACE_FILE_PREFIX } from '../app-space/prefixes.js';
 
 export interface BuildDeps { storage: Storage; config: AimeatConfig }
@@ -180,12 +184,16 @@ async function writeParts(
   const organismKeys: string[] = [];
   const organismKey = (k: string): void => { organismKeys.push(k); };
   const agents = await loadOwnerAgents(storage, job.owner);
+  const outsideApps = appFolders(await appIdentitiesOf(storage, job.owner, job.ghii));
 
   if (chosen.has('memories')) {
     progress('memories');
     await addNdjson('memories/you', 'memories', ownerMemoryPages(storage, reader, job.ghii, organismKey));
     for (const a of agents) {
       await addNdjson(`memories/agents/${agentLabel(a.gaii)}`, 'memories', memoryPages(storage, reader, a.gaii, organismKey));
+    }
+    for (const a of outsideApps) {
+      await addNdjson(`memories/${a.folder}`, 'memories', memoryPages(storage, reader, a.geai, organismKey, NODE_NOTES));
     }
   }
 
@@ -216,8 +224,9 @@ async function writeParts(
   }
 
   if (chosen.has('files') || chosen.has('files_own_store')) {
-    const lists = await storage.listStorageFilesForOwners(principals.map(p => p.gaii));
-    for (const p of principals) {
+    const holders = [...principals, ...outsideApps.map(a => ({ gaii: a.geai, label: a.folder }))];
+    const lists = await storage.listStorageFilesForOwners(holders.map(p => p.gaii));
+    for (const p of holders) {
       for (const f of lists[p.gaii] ?? []) {
         const part = fileBelongsToPart(f);
         if (!chosen.has(part)) continue;

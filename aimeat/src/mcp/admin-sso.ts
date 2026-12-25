@@ -11,6 +11,8 @@
  * @structure registerAdminSsoTools(mcp, storage, config, getAgentGaii, scopes) — the operator tools.
  * @usage registerAdminSsoTools(mcp, storage, config, () => agentGaii, scopes);
  * @version-history
+ *   2026-12-25 — aimeat_admin_owner_delete answers `provider_access_left` (security review, decisions of
+ *     portions 53 and 54).
  *   2026-12-24 — aimeat_admin_owner_disable: actions `profile` and `clear_profile` read and clear what a
  *     person's profile shows (services/owner/operator-profile.ts; security review, item 45.1).
  *   2026-12-23 — aimeat_admin_owner_delete says when goose keeps its copy of the account's conversations (security review portion 42).
@@ -194,7 +196,7 @@ export function registerAdminSsoTools(
       if (!r.ok) return toolError(r.code, r.message);
       emitChange('owners');
       emitChange('ghii');
-      return text({ deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog, ...erasedChatNote(r.deletionLog) });
+      return text({ deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog, provider_access_left: r.accessLeft, ...erasedChatNote(r.deletionLog) });
     });
 
   mcp.registerTool('aimeat_admin_totp_reset', { description: descriptionFor('aimeat_admin_totp_reset'),

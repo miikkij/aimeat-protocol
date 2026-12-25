@@ -24,6 +24,8 @@
  * @usage
  *   registerAllServerTools(mcp, { storage, config, agentGaii: () => gaii, ... });
  * @version-history
+ *   2026-12-25 — registerConnectionWaitingTools (aimeat_connection_waiting; security review, decisions of
+ *     portions 53 and 54).
  *   2026-12-25 — registerConnectionTools gets the caller, so a stored attachment names who writes it
  *     (security review portion 54).
  *   2026-12-25 — registerSecretTools gets the caller (security review, items E2.1 and E2.2).
@@ -250,6 +252,7 @@ import { registerToolLoader } from './tool-loader.js';
 import { registerAgentCrewTools } from './agent-crew.js';
 import { registerConnectionTools } from './connections.js';
 import { registerConnectionFileTools } from './connection-files.js';
+import { registerConnectionWaitingTools } from './connections-waiting.js';
 import { registerRefineryTools } from './refinery.js';
 import { registerContentTools } from './content.js';
 import { registerDocsignTools } from './docsign.js';
@@ -342,6 +345,7 @@ export function registerAllServerTools(mcp: McpServer, deps: ServerToolDeps): vo
     registerWorkspaceTools(mcp, storage, config, agentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
     registerConnectionTools(mcp, storage, config, agentGaii, scopes, caller);
     registerConnectionFileTools(mcp, storage, config, agentGaii, scopes, caller);
+    registerConnectionWaitingTools(mcp, storage, config, caller);
     registerRefineryTools(mcp, storage, config, agentGaii, scopes, caller);
     registerContentTools(mcp, storage, config, caller);
     registerDocsignTools(mcp, storage, config, caller);

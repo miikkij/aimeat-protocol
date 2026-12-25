@@ -331,6 +331,8 @@
  *   2026-11-28 -- The suitePort blocks start at 30100 (test/helpers/free-port.ts v2.1.0). Comment only.
  *   2026-11-26 -- e2e-stray-agent-faces.ts joins the list (not the guard tier): the copies of an app's agent
  *     face in visitors' memory are one Security page incident, once, on its own node on 28591.
+ *   2026-12-25 -- Add e2e-connections-waiting.ts: a post held for the owner of a connected account (security
+ *     review, decisions of portions 53 and 54).
  *   2026-12-25 -- Add e2e-connections-guards.ts: the edges of the outbound connections (security review portion 54).
  *   2026-12-24 -- Add e2e-home-folders.ts: a folder shared from a person's own computer.
  *   2026-12-24 -- Add e2e-home-account.ts and e2e-home-account-third-server.ts: a home account connected to the
@@ -1289,6 +1291,9 @@ const ALL_SUITES = [
     // What a delegation gives, a post whose answer was lost, whose answer finishes a round, risk marks on
     // outside words, the attachment key rule and the operator's switch: own in-process node (28329).
     'test/e2e-connections-guards.ts',
+    // A post held for the owner of a connected account: read, published or refused by the person or an
+    // agent of theirs, and by nobody else. Own in-process node (28331).
+    'test/e2e-connections-waiting.ts',
     'test/e2e-disputes.ts',
     // The operator's list of disputes that wait for a ruling, and a ruling over MCP.
     'test/e2e-disputes-operator.ts',

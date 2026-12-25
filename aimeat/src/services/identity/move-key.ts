@@ -26,6 +26,8 @@
  * @structure moveWithKey(deps, ghii, input) · announceKeyMoves(deps)
  * @usage const out = await moveWithKey(deps, caller.ownerGhii, { move_key, log, agents });
  * @version-history
+ *   2026-12-25 — The person's record names what the old home answers that it keeps (security review, decisions of
+ *     portions 53 and 54).
  *   2026-12-24 — A move onto a member account ends its other sign-ins, which the former home vouched for,
  *     and the record of an earlier move away from here (security review portion 53).
  *   2026-12-22 — A move waits, 503 RETRY and nothing written, while a removed agent of a moved agent's
@@ -41,7 +43,8 @@ import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, FEDERATION_SINCE_KEY, PE
 import { PERSON_LOG_KIND, verifyPersonLog, type PersonLog, type PersonLogEntry } from './person-log.js';
 import { adoptHomeLog, forgetHomeLog, forgetRemoteLog, keepRemoteLog, personOfId, remoteLogOf, storedHomeLog } from './person-store.js';
 import { endPersonSessions } from '../owner/session.js';
-import { daysFrom, dropMoveOut, listMoveIns, putMoveIn, MOVE_FORWARD_DAYS, type MoveIn } from './move-store.js';
+import { daysFrom, dropMoveOut, getMoveIn, listMoveIns, putMoveIn, MOVE_FORWARD_DAYS, type MoveIn } from './move-store.js';
+import { leftFrom, type LeftAtHome } from './move-left.js';
 import { announceMove, type MoveDeps } from './move-home.js';
 import { makeAgents, movedNamesHeld } from './move-new.js';
 
@@ -152,9 +155,12 @@ export async function moveWithKey(deps: MoveDeps, ghii: string, input: KeyMoveIn
 
 /** Every active peer, the old home among them, gets the new log; the answers go on the person's record. */
 async function tellKeyMove(deps: MoveDeps, personId: string, log: PersonLog, only?: ReadonlySet<string>): Promise<void> {
-  const told = await announceMove(deps, log, deps.config.nodeId, only);
+  // What the old home keeps comes with its own answer, and nobody else's counts.
+  const from = (await getMoveIn(deps.storage, personId))?.from.node_id;
+  const kept: { left?: LeftAtHome } = {};
+  const told = await announceMove(deps, log, deps.config.nodeId, only, (node, answer) => { if (node === from) kept.left = leftFrom(answer.left, node); });
   await putMoveIn(deps.storage, personId, cur => ({
-    ...(cur as MoveIn), peers: [...(cur?.peers ?? []).filter(p => !told.some(t => t.node === p.node)), ...told],
+    ...(cur as MoveIn), ...(kept.left ? { left: kept.left } : {}), peers: [...(cur?.peers ?? []).filter(p => !told.some(t => t.node === p.node)), ...told],
   }));
 }
 

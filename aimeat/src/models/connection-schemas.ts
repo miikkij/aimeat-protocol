@@ -29,6 +29,8 @@
  *   - PublishAttempt — idempotency key + attribution + quota accounting, written BEFORE the attempt
  * @usage import type { ConnectionRecord } from '../models/connection-schemas.js';
  * @version-history
+ *   2026-12-25 — PublishAttempt.post, the post itself while it waits, and the status `refused` (security
+ *     review, decisions of portions 53 and 54).
  *   2026-12-25 — PublishStatus has `unconfirmed`: the provider may have done it, and nobody knows (security
  *     review portion 54).
  *   2026-12-05 — PublishHistoryItem carries kind, event and writer for a recorded write (a calendar event).
@@ -214,8 +216,24 @@ export interface PublishAttempt {
   externalRef: string | null;
   /** Rejection reason as the provider gave it, for translating into something a person can act on. */
   error: string | null;
+  /** The post itself, only while it waits (`held`, `queued`). Absent on every other attempt. */
+  post?: WaitingPost;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * What a waiting post is sent from later: nobody is asking at that moment, so the attempt holds what
+ * the request said. The file stays in the publisher's storage and is read when the post is sent.
+ */
+export interface WaitingPost {
+  caption: string;
+  /** What the app asked for, before the delegation's fixed parameters are laid over it. */
+  params: Record<string, unknown>;
+  /** The file as it was when asked: its content digest, and the stored row's version it was taken from. */
+  file?: { sha256: string; version: string };
+  /** The channel owner's yes, on a post that then waits for the provider's allowance. */
+  approved?: { by: string; at: string; fingerprint: string };
 }
 
 /**
@@ -223,7 +241,8 @@ export interface PublishAttempt {
  * failures, and neither is retried as if it were one. `rejected` is the provider refusing the
  * content — permanent, and never retried automatically. `unconfirmed` is a request that left this
  * node and whose result is not known, or a thread of which a part is public (`externalRef` names it):
- * it counts, and it is sent again only when the caller asks for that.
+ * it counts, and it is sent again only when the caller asks for that. `refused` is the channel owner's
+ * no to a held post: it published nothing, it counts nowhere, and the same post is answered with it.
  */
 export type PublishStatus =
   | 'in_flight'
@@ -232,7 +251,8 @@ export type PublishStatus =
   | 'done'
   | 'failed'
   | 'rejected'
-  | 'unconfirmed';
+  | 'unconfirmed'
+  | 'refused';
 
 /**
  * The client registration this node holds AT one provider instance.
@@ -328,5 +348,5 @@ export interface PublicProviderClient {
 /** Rows a caller may set when opening an attempt; the rest is the store's business. */
 export type NewPublishAttempt = Pick<
   PublishAttempt,
-  'id' | 'idempotencyKey' | 'publisher' | 'connectionId' | 'delegationId' | 'storageKey' | 'status'
+  'id' | 'idempotencyKey' | 'publisher' | 'connectionId' | 'delegationId' | 'storageKey' | 'status' | 'post'
 >;

@@ -21,6 +21,7 @@
  *   - the two code-gated actions (regenerate, disable) ask for the code inline
  * @usage html`<${TwoFactorSection} twoFactor=${ov.two_factor} managed=${!!managedBy} ... />`
  * @version-history
+ *   v1.14.0 -- 2026-12-25 -- After it is turned on the section offers to sign out everywhere (sign-out-offer.js): turning it on signs nobody out (security review, decisions of portions 53 and 54).
  *   v1.13.0 -- 2026-11-01 -- On a node the store sold, the off line does not say the password is the only protection: the buyer signs in by emailed link (offDescPlace; Jouni's review, the Access page's red warning).
  *   v1.12.0 -- 2026-09-26 -- Every part is a component that takes data (Card section, Mark status,
  *     Note, Action/Loud with copy, TextField, SubHeading, Layout, and two new ones: QrCode and
@@ -63,6 +64,7 @@ import { SubHeading } from '/components/SubHeading.js';
 import { Row as Line, Space } from '/components/Layout.js';
 import { QrCode } from '/components/QrCode.js';
 import { CodeGrid } from '/components/CodeGrid.js';
+import { SignOutOffer } from './sign-out-offer.js';
 
 /** A six-digit field's value, kept to digits so a pasted "123 456" still submits. */
 function onlyDigits(value) {
@@ -82,6 +84,8 @@ export function TwoFactorSection({ twoFactor, managed, showToast, onChanged, inR
   // Freshly minted replacement codes, shown once after a regenerate.
   const [newCodes, setNewCodes] = useState(null);
   const [busy, setBusy] = useState(false);
+  // It was turned on here: the offer to sign out everywhere stands until it is taken or put away.
+  const [offerSignOut, setOfferSignOut] = useState(false);
 
   const tf = twoFactor || { available: false, enabled: false, pending: false, backup_codes_left: 0 };
 
@@ -114,6 +118,7 @@ export function TwoFactorSection({ twoFactor, managed, showToast, onChanged, inR
       await securityService.totpVerify(confirmCode);
       reset();
       showToast(t('profile.security.twoFactor.armed'));
+      setOfferSignOut(true);
       onChanged();
     } catch (e) { showToast(e.message || t('profile.error'), true); }
     setBusy(false);
@@ -207,6 +212,7 @@ export function TwoFactorSection({ twoFactor, managed, showToast, onChanged, inR
       `}
 
       ${tf.enabled && html`
+        ${offerSignOut && html`<${SignOutOffer} showToast=${showToast} onDismiss=${() => setOfferSignOut(false)} />`}
         <${Space} below="small"><${Note}>
           ${t('profile.security.twoFactor.codesLeft').replace('{n}', String(tf.backup_codes_left))}
         <//><//>

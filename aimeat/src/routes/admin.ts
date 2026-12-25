@@ -12,6 +12,8 @@
  *   - imports adminConfig/Monitoring/Agents/Maintenance/Economy/Memory sub-routers
  *
  * @version-history
+ *   2026-12-25 -- DELETE /v1/admin/owners/:name answers `provider_access_left`, the providers that did not end
+ *     the node's access to a connected account (security review, decisions of portions 53 and 54).
  *   2026-12-23 -- DELETE /v1/admin/owners/:name says when goose keeps its copy of the account's conversations (security review portion 42).
  *   2026-12-23 -- GET /v1/admin/setup is in the language of the request (en, fi, es; admin/setup-html-words.ts).
  *   2026-12-23 -- The morsels moved today leave out the rows that divide an earlier hold, which counted one
@@ -687,7 +689,7 @@ export function adminRouter(
         }
         emitChange('owners');
         emitChange('ghii');
-        res.json(success(config.nodeId, { deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog, ...erasedChatNote(r.deletionLog) }));
+        res.json(success(config.nodeId, { deleted: true, owner: name, agents_deleted: r.agentsDeleted, deletion_log: r.deletionLog, provider_access_left: r.accessLeft, ...erasedChatNote(r.deletionLog) }));
     });
 
     // DELETE /v1/admin/owners/:name/totp — take two-step sign-in off an account, without a code.

@@ -16,6 +16,8 @@
  *   crumb · pageLinks · LIMITS
  * @usage import { x, api, targetWords, curlFor } from './frame.js';
  * @version-history
+ *   2026-12-25 — changeRows: a waiting change as rows of what is in force and what is asked (security
+ *     review, decisions of portions 53 and 54).
  *   v1.3.0 — 2026-11-09 — api.csmVersion: the compiled schema of the version an incoming webhook checks
  *     against, for the key-once view's example message (secaudit2026nov08b round 15d).
  *   v1.2.0 — 2026-11-08 — sayToAi removed: the page start (components/PageStart.js) carries the
@@ -113,6 +115,29 @@ export function limitsWords(limits) {
 /** The verbs as the HTTP methods a program sends: "POST, PUT · PATCH". */
 export function verbsWords(verbs) {
   return (verbs || ['write']).map((v) => x('verb.' + v + 'Short')).join(' · ');
+}
+
+/** Who reads what the incoming webhook writes, in words. */
+export function visibilityWords(visibility) {
+  const v = String(visibility || 'private');
+  return v.startsWith('organism:') ? x('change.visOrganism', { id: v.slice('organism:'.length) }) : x(v === 'owner' ? 'change.visOwner' : 'change.visPrivate');
+}
+
+/**
+ * The settings that wait for the operator (pending_change), one row each: what is asked, and under it
+ * what is in force. The owner's page and the operator's page show the same rows.
+ */
+export function changeRows(r) {
+  const p = r?.pending_change;
+  if (!p) return [];
+  const row = (key, label, asked, now, extra = {}) => ({ key, k: label, v: asked, sub: x('change.now', { value: now }), ...extra });
+  return [
+    p.verbs ? row('verbs', x('f.verbs'), verbsWords(p.verbs), verbsWords(r.verbs), { mono: true }) : null,
+    p.limits ? row('limits', x('f.limits'), limitsWords({ ...r.limits, ...p.limits }), limitsWords(r.limits)) : null,
+    p.target_max_keys ? row('keys', x('f.target'), targetWords({ ...r.target, max_keys: p.target_max_keys }), targetWords(r.target)) : null,
+    p.schema ? row('shape', x('f.shape'), shapeWords(p), shapeWords(r)) : null,
+    p.visibility ? row('visibility', x('change.visibility'), visibilityWords(p.visibility), visibilityWords(r.visibility)) : null,
+  ].filter(Boolean);
 }
 
 /** The tone of a delivery's status code. */

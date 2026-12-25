@@ -23,6 +23,8 @@
  *   moreThanShown(data) · moreWords(n) · GROUPS
  * @usage html`<${WaitingBand} data=${data} navigate=${ctx?.navigate} />` (views/surface/blocks-home.js)
  * @version-history
+ *   v1.9.0 — 2026-12-25 — The posts that wait on one of the person's accounts at other services, one row
+ *     per account (security review, decisions of portions 53 and 54).
  *   v1.8.0 — 2026-12-24 — Kind `team_handover`: work that came to a team, and the person's own work that came back.
  *   v1.7.0 — 2026-12-24 — Kind `team_unit`: what a lead decides between a unit and its teams.
  *   v1.6.0 — 2026-12-24 — Kind `team_proposal`: what the person's AI proposes to a team of theirs.
@@ -99,6 +101,10 @@ function publishWords(item) {
   const subject = item.subject || '';
   const kind = item.detail || '';
   const thing = THING_OF_KIND[kind];
+  // Posts made for one of the person's accounts at other services: one row per account, with how many.
+  if (kind === 'connection-post') {
+    return { name: fill(tr('home.waiting.kind.connectionPosts', 'Posts waiting for your answer: {n}. Account: {subject}'), { n: item.count ?? 1, subject }), desc: '' };
+  }
   if (!MAKES_PUBLIC.has(kind)) {
     return {
       name: who

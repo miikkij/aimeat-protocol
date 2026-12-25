@@ -12,6 +12,8 @@
  * @structure ERASURE_STAYS · organismsAtErasure · erasurePreviewFor
  * @usage const out = await erasurePreviewFor({ storage, config }, caller, name, sessionId);
  * @version-history
+ *   2026-12-25 — The outside apps' records and files are counted by the export's own measure (security
+ *     review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-24 — Initial (wish-poista-tilini-painike-data-wallet-sivulle-ja-mcp-ty-kaluksi).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -84,10 +86,10 @@ export async function erasurePreviewFor(deps: Deps, caller: CallerContext, name:
   const principals = await exportPrincipals(storage, name);
   const sizes = principals ? await measureExport(storage, principals) : null;
   const who = await departingIdentities(storage, config.nodeId, name);
-  // The export measures the account and its agents; the records of its ecosystem apps go too.
+  // The export measures the account, its agents and its ecosystem apps; any other identity of it is added.
   let records = sizes?.memories.count ?? 0;
   for (const id of who.identities) {
-    if (principals && id !== principals.ghii && !principals.agents.includes(id)) records += (await storage.getMemoryTotals(id)).keys;
+    if (principals && id !== principals.ghii && !principals.agents.includes(id) && !principals.apps?.includes(id)) records += (await storage.getMemoryTotals(id)).keys;
   }
   const organisms = await organismsAtErasure(storage, name, ghii);
   const job = await readExportJob(storage, ghii);

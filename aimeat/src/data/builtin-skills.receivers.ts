@@ -10,6 +10,8 @@
  * @structure RECEIVERS_SKILL_ENTRY
  * @usage import { RECEIVERS_SKILL_ENTRY } from './builtin-skills.receivers.js';
  * @version-history
+ *   v1.5.3 — 2026-12-25 — A change that waits for the operator (security review, decisions of portions 53
+ *     and 54).
  *   v1.5.2 — 2026-12-25 — The permission the verbs read and delete also need, and what a test PATCH answers
  *     (security review portion 54).
  *   v1.5.1 — 2026-12-13 — Answers: 409 PLACE_AGENTS_STOPPED while a lead has stopped the agents' work in the
@@ -143,7 +145,9 @@ it later gets \`content_risk\` with the marks (skill aimeat-content-classes, con
 content. Common reasons: an old API key the program still holds (rotate gives an overlap), a field the
 shape does not have, the day limit, the end date (incoming webhooks expire after a year by default;
 \`update\` with \`expires_days\` extends), the operator stopped it (the reason is on the webhook), or the
-operator deactivated the person's account (it works again when the account is reactivated). The
-person's page is Incoming webhooks, /v1/profile?tab=receivers.
+operator deactivated the person's account (it works again when the account is reactivated). When an
+\`update\` answers \`waits_for_operator\`, the operator of the server approves what gives the webhook
+more: until then it works with the settings it was approved with, so a call the change was made for is
+still refused. Tell the person so, and do not make a second webhook for it. The person's page is Incoming webhooks, /v1/profile?tab=receivers.
 `,
 };

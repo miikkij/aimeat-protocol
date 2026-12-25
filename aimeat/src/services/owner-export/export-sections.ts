@@ -17,6 +17,8 @@
  *   const extra = await exportExtraSections(storage, ghii, agentGaiis);
  *   const messages = await exportAgentMessages(storage, agent.gaii);
  * @version-history
+ *   2026-12-25 — connectionsOf is exported, for the outside apps' own connections (ecosystem-app-data.ts;
+ *     security review, decisions of portions 53 and 54).
  *   2026-11-26 — Moved from routes/owners/ to services/owner-export/ (no Express in it), and the AI
  *     provenance records left this file: account-sections.ts reads them by keyset pages
  *     (provenancePages), because the offset pages here with a count each took 108 s on the largest
@@ -55,7 +57,7 @@ async function publishedApps(storage: Storage, owners: string[]) {
 }
 
 /** Outside-account connections, without the credential. */
-async function connections(storage: Storage, principals: string[]) {
+export async function connectionsOf(storage: Storage, principals: string[]) {
   const out = [];
   for (const principal of principals) {
     for (const c of await storage.listConnections({ principal })) {
@@ -93,7 +95,7 @@ export async function exportExtraSections(storage: Storage, ghii: string | undef
   const all = ghii ? [ghii, ...agentGaiis] : agentGaiis;
   return {
     published_apps: await publishedApps(storage, all),
-    connections: await connections(storage, all),
+    connections: await connectionsOf(storage, all),
     app_purchases: await appPurchases(storage, all),
   };
 }

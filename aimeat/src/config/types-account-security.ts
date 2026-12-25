@@ -22,13 +22,16 @@
  *
  *   THE LOCKOUT IS OFF UNLESS THE OPERATOR TURNS IT ON (signInLockout, auth.sign_in_lockout; Jouni,
  *   2026-11-02 08.02). A lock lets anyone who knows a username keep its owner out; the per-address
- *   tarpit and the login rate limit bound guessing without doing that.
+ *   tarpit and the login rate limit bound guessing without doing that. Wrong second-factor codes make the
+ *   next code wait also with it off, after twenty in a row (services/password-check.ts; Jouni, 2026-12-25).
  *
  * @structure AccountSecurityConfig · TwoStepRequired · PasswordSignIn · SignInLockout ·
  *   TWO_STEP_REQUIRED_VALUES · PASSWORD_SIGN_IN_VALUES · SIGN_IN_LOCKOUT_VALUES · BAND_COLOR_RE · BAND_IMAGE_RE ·
  *   accountSecurityDefaults()
  * @usage import type { AccountSecurityConfig } from './types-account-security.js';
  * @version-history
+ *   2026-12-25 — The header says what wrong codes do with the lockout off (security review, decisions of
+ *     portions 53 and 54).
  *   2026-12-23 — A list setting is read by textList: comma-separated, or a JSON array (security review
  *     portion 50, C1).
  *   v1.5.0 — 2026-12-02 — signInBand, signInBandBackground, signInBandTextColor and signInBandImage

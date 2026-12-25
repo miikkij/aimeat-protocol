@@ -13,17 +13,17 @@
  *   and the exchange. When the person revokes the app in that minute, the code gives nothing; when the
  *   person takes a permission away, the code does not bring it back. A code approved after either works
  *   at once. The revoked rows themselves say it, so every way a grant ends counts.
- * @structure closedToGrantee(storage, app, grantee) · CodeApproval · approvalNow(storage, code, live) ·
- *   draftStays(storage, app, principal)
+ * @structure closedToGrantee(storage, app, grantee) · CodeApproval · approvalNow(storage, code, live)
  * @usage const scopes = await approvalNow(storage, code, live); if (!scopes) refuse('INVALID_GRANT');
  * @version-history
+ *   2026-12-25 — draftStays is gone: a draft's refresh token stays the draft's with no exception, so its
+ *     mark alone decides (Jouni, 2026-12-25; security review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 53: F-aee8b8cc30, F-174c04d3ba, F-5359fcaa5f).
  */
 import type { AppGrantRecord, Storage } from '../../storage/interface.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { appClosedNow } from './access.js';
-import { effectiveDevLevel, mayAct } from './dev-grant.js';
 
 /** Did an operator hide the app at this grant target (`owner/filename`) from this account? Never from its owner. */
 export async function closedToGrantee(
@@ -64,18 +64,4 @@ export async function approvalNow(
   if (!live || !(fixed >= approvedAt)) return code.scopes;
   const kept = code.scopes.filter(s => live.scopes.includes(s));
   return kept.length ? kept : null;
-}
-
-/**
- * Does a refresh token issued to an app's draft stay the draft's when the request names the app's own
- * address? Yes, because the draft's code may be a collaborator's who may not change the live app, and
- * the address is only what the request says. The one exception is a drafter's own token: on the live
- * side it writes nothing, so it may move there (test/e2e-app-space-draft.ts).
- */
-export async function draftStays(storage: Storage, app: string, principal: string): Promise<boolean> {
-  const slash = app.indexOf('/');
-  const owner = localAccountName(app.slice(0, slash));
-  if (isSameAccount(principal, owner)) return true;
-  const dev = await effectiveDevLevel(storage, { owner, filename: app.slice(slash + 1), principal });
-  return !dev || mayAct(dev.level, 'publish');
 }

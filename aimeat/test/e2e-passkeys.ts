@@ -26,6 +26,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=passkeys
  * @version-history
+ *   v1.4.0 — 2026-12-25 — Removing a device signs nobody out; its answer offers to sign out everywhere, and
+ *     the offered act ends both sign-ins and leaves the agent working.
  *   v1.3.2 — 2026-12-24 — The account with two-step sign-in is erased with a backup code, which the erasure asks for now.
  *   v1.3.1 — 2026-10-16 — Passkeys off and two-step sign-in off are failures, not early returns that
  *     passed 25 tests with no ceremony run; the runner pins both switches on (QA audit F7b-02).
@@ -467,6 +469,42 @@ async function main() {
         const r = await passkeyLogin(device, alice);
         assert(r.status === 401, `expected 401, got ${r.status}`);
         assert(r.body.error?.code === 'PASSKEY_UNKNOWN', `expected PASSKEY_UNKNOWN, got ${r.body.error?.code}`);
+    });
+
+    await test('removing a device signs nobody out, and its answer offers to sign out everywhere, which then does', async () => {
+        const erin = `pkerin${Date.now() % 100000}`;
+        const here = await registerOwner(erin);
+        const again = await ownerSignIn(BASE, erin, PASSWORD);
+        assert(again.status === 200, `a second device signs in: ${again.status}`);
+        const elsewhere = again.body.data.token as string;
+        const agent = await agentToken(erin, here, 'helper');
+        const opts = await registerOptions(here);
+        const added = await json('/v1/ghii/passkeys/register/verify', {
+            method: 'POST', headers: auth(here),
+            body: JSON.stringify({ ceremony_id: opts.body.data.ceremony_id, response: new SoftAuthenticator(ORIGIN, RP_ID).register(opts.body.data.options) }),
+        });
+        assert(added.status === 201, `add: ${added.status} ${JSON.stringify(added.body.error)}`);
+        const status = async (token: string, path = '/v1/ghii/me') => (await json(path, { headers: auth(token) })).status;
+
+        const gone = await json(`/v1/ghii/passkeys/${encodeURIComponent(added.body.data.passkey.id)}`, { method: 'DELETE', headers: auth(here) });
+        assert(gone.status === 200 && gone.body.data.removed === true, `remove: ${gone.status} ${JSON.stringify(gone.body.error)}`);
+        assert(gone.body.data.sign_out_everywhere === 'DELETE /v1/auth/sessions', `the answer offers it: ${JSON.stringify(gone.body.data)}`);
+        // USE: the removal alone ends no sign-in.
+        for (const [who, token] of [['this device', here], ['the other device', elsewhere]] as const) {
+            assert(await status(token) === 200, `${who} stays signed in after the removal: ${await status(token)}`);
+        }
+
+        const [method, path] = (gone.body.data.sign_out_everywhere as string).split(' ');
+        const out = await json(path!, { method, headers: auth(here) });
+        assert(out.status === 200, `the offered act: ${out.status} ${JSON.stringify(out.body.error)}`);
+        for (const [who, token] of [['this device', here], ['the other device', elsewhere]] as const) {
+            assert(await status(token) === 401, `${who} is signed out: ${await status(token)}`);
+        }
+        assert(await status(agent, '/v1/memory') === 200, 'the agent goes on working');
+        const back = await ownerSignIn(BASE, erin, PASSWORD);
+        assert(back.status === 200, `the person signs in again: ${back.status}`);
+        const erased = await json(`/v1/owners/${erin}`, { method: 'DELETE', headers: auth(back.body.data.token) });
+        assert(erased.status === 200, `cleanup erin: ${erased.status}`);
     });
 
     // ── Two-step sign-in armed: the device must check the person (audit A3-2) ──
