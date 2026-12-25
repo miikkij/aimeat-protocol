@@ -14,6 +14,7 @@
  * @structure boot · helpers · phases 0-12
  * @usage cd aimeat && node --import tsx test/e2e-connections-social.ts
  * @version-history
+ *   2026-12-25 — A round's answer goes to the redirect address of that round (security review portion 54).
  *   v1.1.2 — 2026-12-23 — An unknown page name is answered with the names of the pages Facebook offered.
  *   v1.1.1 — 2026-11-30 — The node names its Google services (AIMEAT_CONNECT_GOOGLE_SERVICES); unset offers none.
  *   v1.1.0 — 2026-10-16 — Phase 10 holds who may read an owner's publish history and replies: an
@@ -28,7 +29,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
 import * as ed from '@noble/ed25519';
-import { BROWSER_START, roundCookie } from './helpers/oauth-round.js';
+import { BROWSER_START, callbackAddress, roundCookie } from './helpers/oauth-round.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 
 // A fixed own port, like the other in-process suites: the runner takes it under its port lock.
@@ -118,7 +119,7 @@ async function connect(bearer: string, provider: string, extra: Record<string, s
   });
   const start = await res.json() as any;
   assert(res.status === 200, `start ${provider}: ${res.status} ${start?.error?.message}`);
-  const cb = await fetch(`${BASE}/v1/connections/callback?state=${encodeURIComponent(start.data.state)}&code=code-${provider}`, {
+  const cb = await fetch(callbackAddress(start.data.authorize_url, { state: start.data.state, code: `code-${provider}` }), {
     redirect: 'manual', headers: { Cookie: roundCookie(res) },
   });
   const list = (await api('/v1/connections', { method: 'GET', bearer })).data.data.connections as any[];

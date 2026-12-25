@@ -9,12 +9,14 @@
  *   caller that is not the owner's browser (an agent, a CLI) carries no binding until the owner
  *   confirms it at /v1/oauth-rounds/:state/approve in their own browser. A test that drives the
  *   callback with the state alone now gets the refusal, which is what a stranger's browser gets.
- * @structure BROWSER_START (header) · roundCookie(res) · readRoundRow(state)
+ * @structure BROWSER_START (header) · roundCookie(res) · callbackAddress(authorizeUrl, answer) · readRoundRow(state)
  * @usage
  *   const res = await fetch(`${BASE}/v1/connections/start`, { method: 'POST', headers: { ...BROWSER_START, ... } });
  *   const cookie = roundCookie(res);
  *   await fetch(`${BASE}/v1/connections/callback?state=…&code=…`, { headers: { Cookie: cookie }, redirect: 'manual' });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — callbackAddress: the answer goes to the round's own redirect address
+ *     (security review portion 54).
  *   v1.0.0 — 2026-10-09 — Initial (secrets audit 2026-10-09: OAuth rounds bound to the starter).
  */
 import Database from 'better-sqlite3';
@@ -30,6 +32,17 @@ export function roundCookie(res: Response): string {
     .filter(c => c.startsWith('aimeat_oauth_'))
     .map(c => c.split(';')[0]!)
     .join('; ');
+}
+
+/**
+ * The address a provider sends the browser back to: the `redirect_uri` of the round's own authorize
+ * address, with the answer on it. A provider that runs on many servers has a callback address per
+ * server, so a test follows the one it was given, as a browser does.
+ */
+export function callbackAddress(authorizeUrl: string, answer: Record<string, string>): string {
+  const back = new URL(new URL(authorizeUrl).searchParams.get('redirect_uri') ?? '');
+  for (const [k, v] of Object.entries(answer)) back.searchParams.set(k, v);
+  return back.toString();
 }
 
 /** The raw Set-Cookie line of the round-binding cookie, for asserting its attributes. */

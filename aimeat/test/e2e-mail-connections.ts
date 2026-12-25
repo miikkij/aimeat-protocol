@@ -21,6 +21,7 @@
  *   dead connection gives
  * @usage cd aimeat && node --import tsx test/e2e-mail-connections.ts
  * @version-history
+ *   2026-12-25 — A round's answer goes to the redirect address of that round (security review portion 54).
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.3.2 — 2026-10-16 — The node this suite starts follows the run's backend
  *     (test/helpers/own-node-db.ts); it was SQLite on both runs (QA audit P1-02).
@@ -46,7 +47,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Server } from 'node:http';
 import type { RecordedCall } from './helpers/fake-mail-upstreams.js';
-import { BROWSER_START, roundCookie } from './helpers/oauth-round.js';
+import { BROWSER_START, callbackAddress, roundCookie } from './helpers/oauth-round.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { sameJson } from './helpers/same-json.js';
 
@@ -167,7 +168,7 @@ async function connect(bearer: string, provider: string, opts: { instance?: stri
   const start = { status: res.status, data: await res.json() as any };
   assert(start.status === 200 && start.data?.ok, `start ${provider}: ${start.status} ${start.data?.error?.message}`);
   const state = start.data.data.state as string;
-  const cb = await fetch(`${BASE}/v1/connections/callback?state=${encodeURIComponent(state)}&code=code-${provider}`, {
+  const cb = await fetch(callbackAddress(start.data.data.authorize_url, { state, code: `code-${provider}` }), {
     redirect: 'manual', headers: { Cookie: roundCookie(res) },
   });
   assert(cb.status === 302, `callback ${provider}: ${cb.status} ${await cb.text()}`);

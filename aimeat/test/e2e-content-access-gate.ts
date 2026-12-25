@@ -258,7 +258,7 @@ const OPEN_CODE_ROUTES = new Set<string>([
     // session by necessity: the live stream (its ticket) and a provider's redirect (state + cookie).
     // test/e2e-content-access-browser.ts holds the cases.
     'GET /sitemap.md', 'GET /.md', 'GET /v1/glossary.json', 'GET /v1/glossary.md', 'GET /v1/ai-transparency', 'GET /v1/ai-transparency.md', 'GET /v1/docs',
-    'GET /v1/events', 'GET /v1/connections/callback', 'GET /v1/mcp-servers/callback',
+    'GET /v1/events', 'GET /v1/connections/callback', 'GET /v1/connections/callback/{}', 'GET /v1/mcp-servers/callback',
 ]);
 
 // Asynchronous on purpose: listing the routes takes about five seconds, the node's keep-alive timeout.
