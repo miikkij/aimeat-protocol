@@ -13,6 +13,8 @@
  *   import { transcribeForOwner } from './transcription.js';
  *   const r = await transcribeForOwner(storage, config, gaii, { audio, appId: 'inbox' });
  * @version-history
+ *   2026-12-25 — Imports assertAudioSize from ai/audio-size.ts, where it moved; call-files.ts closed an
+ *     import cycle.
  *   2026-12-23 — A transcription on a paid key whose length nobody measured, or whose model has no price
  *     by the second, is priced by its tokens or at what the call held (security review portion 38,
  *     F-aac3d756a9).
@@ -59,7 +61,7 @@ import type { TranscriptionAudio } from '../openrouter.js';
 import { AiCompletionError, prepareAiCall } from './completion.js';
 import { runHeldCall } from './call-run.js';
 import { audioSecondsOf } from './call-estimate.js';
-import { assertAudioSize } from './call-files.js';
+import { assertAudioSize } from './audio-size.js';
 import { transcribeAudio } from './gateway.js';
 import type { AiRoute } from './route-run.js';
 import { providerFailureOf } from './errors.js';

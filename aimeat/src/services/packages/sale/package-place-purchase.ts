@@ -37,6 +37,7 @@
  *   setPlacePurchasePeers · placePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · setPlaceAutoRenew ·
  *   sweepPlacePurchases
  * @version-history
+ *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told, and
  *     no order is written under the erased name; it was answered as delivered already.
  *   2026-12-22 — A package of a deactivated seller opens no purchase, and a card page paid after the account
@@ -78,7 +79,7 @@ import { refundCollected, recordUndeliveredPayment, refundSentence, refusePaymen
 import { paymentAccounts } from '../../../commerce/payment-accounts.js';
 import { latePurchase, expiredAfterCollect, openPurchaseStale, refuseAfterPaidPage } from '../../../commerce/late-card-page.js';
 import { requireSellerOpen, sellerMaySell } from '../../../commerce/seller-open.js';
-import { sellerKeyMode } from '../../../commerce/stripe-handler.js';
+import { sellerKeyMode } from '../../../commerce/psp-secrets.js';
 import { testRailRefusal } from '../../../commerce/seller-money-mode.js';
 import { bookSessionlessSale } from '../../../commerce/session-service.js';
 import { isMoneyCurrency, percentFee } from '../../../commerce/money.js';

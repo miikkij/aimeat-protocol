@@ -21,6 +21,7 @@
  *   import { completeForOwner, AiCompletionError } from './completion.js';
  *   const r = await completeForOwner(storage, config, gaii, { prompt });
  * @version-history
+ *   2026-12-25 — The chat agent's name comes from chat/agent-name.ts, which ends an import cycle.
  *   2026-12-23 — A plan carries `estimateOn`: the estimate of each provider that may answer, not only of
  *     the first one (security review portion 38, round 1).
  *   2026-12-22 — A plan carries `spendMark` (ai/spend-mark.ts; security review portion 31, round 12).
@@ -207,7 +208,7 @@ import { textCallInputTokens } from './call-size.js';
 import { noticeBareNameMatch } from './app-name-notice.js';
 import { todayKey, getTodayUsage, recordAiUsage, parseUsageRecord, type UsageRecord } from './usage-record.js';
 import { agentCapStanding } from '../agent/ai-keys.js';
-import { CHAT_AGENT_NAME } from '../chat/agent.js';
+import { CHAT_AGENT_NAME } from '../chat/agent-name.js';
 import { withPersonFix, type RequestLanguage } from './ai-fix-words.js';
 import { DEFAULT_DAILY_BUDGET_USD, getDailyBudgetUsd } from './daily-budget.js';
 export { todayKey, getTodayUsage, recordAiUsage, type UsageRecord, DEFAULT_DAILY_BUDGET_USD, getDailyBudgetUsd };

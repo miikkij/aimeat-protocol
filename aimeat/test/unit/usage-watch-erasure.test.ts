@@ -8,6 +8,7 @@
  *   the person. The rule, the time and the counts stay: the node keeps them as its security record.
  *   What is about somebody else is not touched.
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The watch receives setAgentStopped (services/usage-watch/watch.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 49, F-7f5bf55523).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
@@ -15,6 +16,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
+import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { accountHold } from '../../src/services/usage-watch/steps-enforce.js';
 import { takeStep, type TakeInput } from '../../src/services/usage-watch/steps.js';
@@ -68,7 +70,7 @@ beforeEach(async () => {
   config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test', usageWatchMode: 'live', usageWatchParts: '', usageWatchRetentionDays: 14, usageWatchModelAssist: false, usageWatchCustomRules: [own] };
   await person('alice');
   await person('bob');
-  configureUsageWatch(config, storage);
+  configureUsageWatch(config, storage, setAgentStopped);
   stopStepsSync();
 });
 afterEach(async () => { await writeSteps(storage, NODE, () => []); await resetUsageWatchForTest(); resetFindingsStoreForTest(); });

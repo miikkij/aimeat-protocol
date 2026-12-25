@@ -34,6 +34,7 @@
  * @structure ForeignA2AHandler
  * @usage new ForeignA2AHandler(storage, config, agent, peer, card, payment)
  * @version-history
+ *   2026-12-25 -- Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
  *   2026-12-25 -- Paid work is stored only while the provider's account stands: a payment made beside its
  *     erasure goes back, or the operator is told, and nothing of it is written under the erased name.
  *   2026-12-16 -- A caller's work is fenced by its gaii and the key pin it holds (consumerPin): two key
@@ -90,9 +91,8 @@ import { refundCollected, refundSentence, recordUndeliveredPayment } from '../..
 import { paymentAccounts } from '../../commerce/payment-accounts.js';
 import type { CheckoutSessionRecord, PaymentContext, PaymentHandler } from '../../commerce/types.js';
 import { getPaymentHandler } from '../../commerce/payment-handlers.js';
-import { X402_HANDLER_ID } from '../../commerce/x402-handler.js';
 import { PossiblePaymentError, recordPossiblePayment } from '../../commerce/possible-payment.js';
-import { decodeXPayment } from '../../commerce/x402-facilitator.js';
+import { X402_HANDLER_ID, decodeXPayment } from '../../commerce/x402-facilitator.js';
 import { settleSessionlessSale } from '../../commerce/session-service.js';
 import { commerceFeePercent } from '../marketplace-fee.js';
 import { percentFee } from '../../commerce/money.js';

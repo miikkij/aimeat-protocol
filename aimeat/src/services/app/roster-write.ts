@@ -10,6 +10,7 @@
  * @structure setCarryPlan · setMember · removeRosterMember
  * @usage const out = await setMember(storage, config, caller, { owner, filename }, req.body);
  * @version-history
+ *   2026-12-25 — appDeepLink is imported from ./deep-link.ts, where it moved; no change in behaviour.
  *   2026-12-25 — An approval and a removal that name a person of another node by their home GHII reach
  *     their member account here when they have one (rosterAccountOf; security review portion 55).
  *   2026-12-24 — An invitation by email is refused while the usage watch blocks the account's mail sending,
@@ -42,7 +43,8 @@ import { saleRequestError, saleConflict } from './member-sale-rules.js';
 import { cancelSubscription } from '../../commerce/subscriptions.js';
 import { membershipExt } from '../../commerce/membership-sale.js';
 import { tokenOfThisApp } from './record-keys.js';
-import { approveMember, memberAddress, appDeepLink, appStem } from './member-approve.js';
+import { appDeepLink } from './deep-link.js';
+import { approveMember, memberAddress, appStem } from './member-approve.js';
 import { ROLE_RE, RESERVED_ROLES, roleShapeError, isManagerRole, sameSet } from './member-rules.js';
 import { displayNamesOf } from './member-roster.js';
 import { sendMemberNotice, noticeLang } from './member-notices.js';

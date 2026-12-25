@@ -35,6 +35,7 @@
  *   const out = await setAccountPrice({ storage, config }, { owner }, groupId, { price, state, preview });
  *   const rows = await listForSale(storage, { category: 'paneeli' });
  * @version-history
+ *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
  *   2026-12-23 — The author's refund is in the author's books, and takes back the fee and the shares of the
  *     sale, also when no webhook reports it (security review portion 43, coherence C5).
  *   2026-12-22 — A purchase paid with a test payment says so, and why it opens nothing once the author takes
@@ -60,7 +61,7 @@ import {
     NS_PACKAGE_ACCOUNT_SALES, saleKey, parseSale, readAccountSale, currentPrice, completedPurchase, testPurchaseStopped,
     type AccountSale, type AccountSaleState, type AccountPurchase,
 } from './package-account-entitlement.js';
-import { sellerKeyMode } from '../../../commerce/stripe-handler.js';
+import { sellerKeyMode } from '../../../commerce/psp-secrets.js';
 import { TEST_PURCHASE } from '../../../commerce/test-payment.js';
 import { nameHeldSince } from '../../account/instance.js';
 

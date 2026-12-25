@@ -32,6 +32,7 @@
  * @structure NS_PURCHASE · GuestPurchase · isGuestMembershipId · guestPurchaseRefusal · openGuestPurchase ·
  *   completeGuestPurchase · sweepGuestPurchases
  * @version-history
+ *   2026-12-25 — Imports sellerKeyMode from psp-secrets.ts, where it moved.
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told;
  *     it was answered as delivered already.
  *   2026-12-22 — A given membership books the seller's income (sale-income.ts).
@@ -61,7 +62,7 @@ import { CommerceError } from './errors.js';
 import { getPaymentHandler } from './payment-handlers.js';
 import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from './stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
-import { sellerKeyMode } from './stripe-handler.js';
+import { sellerKeyMode } from './psp-secrets.js';
 import { sellerMaySell } from './seller-open.js';
 import { bookSaleIncome } from './sale-income.js';
 import { isTestPayment, testRailRefusal } from './seller-money-mode.js';

@@ -40,6 +40,7 @@
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   2026-12-25 — Imports sellerKeyMode from psp-secrets.ts, where it moved.
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told;
  *     it was answered as a purchase paid already.
  *   2026-12-22 — A paid product books the seller's income (sale-income.ts).
@@ -70,7 +71,7 @@ import { CommerceError } from './errors.js';
 import { getPaymentHandler } from './payment-handlers.js';
 import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from './stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
-import { sellerKeyMode } from './stripe-handler.js';
+import { sellerKeyMode } from './psp-secrets.js';
 import { latePurchase, expiredAfterCollect, openPurchaseStale, refuseAfterPaidPage } from './late-card-page.js';
 import { refusePaymentWithNoSale } from './undelivered-payment.js';
 import { paymentAccounts } from './payment-accounts.js';

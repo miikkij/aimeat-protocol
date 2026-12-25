@@ -22,10 +22,12 @@
  *
  *   NO IMPORT OF THE HOLD DECISION. The memory writer imports this file, and the hold decision reaches
  *   the content pipeline, which writes through the memory writer. So risk-read.ts hands its question
- *   over when it is loaded (setHeldFromWriter); every process that gives out a held item has loaded it.
+ *   over when it is loaded (setHeldFromWriter); every process that gives out a held item has loaded it,
+ *   and the node loads it at start (server-bootstrap/process-buffers.ts).
  * @structure carriesHeldMark · withoutRiskMark · setHeldFromWriter · heldEchoRefusal
  * @usage const refused = await heldEchoRefusal(deps, caller, [{ key, value }]); if (refused) return refused;
  * @version-history
+ *   2026-12-25 — The header names where the node loads risk-read.ts (import cycle removed).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import type { Storage, MemoryRecord } from '../../storage/interface.js';

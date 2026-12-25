@@ -19,13 +19,14 @@
  * @structure desiredFromAiFunctions · aiFunctionNamesOf
  * @usage const desired = await desiredFromAiFunctions(storage, ownerGhii, ownerName, only, changes);
  * @version-history
+ *   2026-12-25 — functionCoordinate is imported from ai-functions/coordinate.ts, where it moved; no change in behaviour.
  *   v1.0.0 — 2026-12-13 — Initial (AI functions phase 5, selling).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { ReconcileChange, DesiredListing } from './projection-types.js';
 import { usageTermsOf, contentHash } from './source-terms.js';
 import { readFunction } from '../ai-functions/store.js';
-import { functionCoordinate } from '../ai-functions/sale.js';
+import { functionCoordinate } from '../ai-functions/coordinate.js';
 
 /** The names of the owner's AI functions that have a row in the registry. */
 export async function aiFunctionNamesOf(storage: Storage, ownerGhii: string): Promise<Array<{ name: string; shown: boolean }>> {

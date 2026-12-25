@@ -33,6 +33,7 @@
  *   const own_key = await ownKeyCoverage(storage, config, gaii);
  *   res.json(success(config.nodeId, { has_own_key: own_key.set, own_key }));
  * @version-history
+ *   2026-12-25 — The chat agent's name comes from chat/agent-name.ts, which ends an import cycle.
  *   v1.2.1 — 2026-10-23 — AgentRoad.llm may be `local` (a model on the crew's own machine).
  *   v1.2.0 — 2026-10-02 — `agents` lists only agents that have a runtime: enrolled (a key pinned at
  *     enrolment) or one that reported its runtime. The `app` principal and a v1 MCP agent run no
@@ -48,7 +49,7 @@ import type { Storage } from '../storage/interface.js';
 import type { AgentRecord } from '../storage/types/identity.js';
 import { chatUsesSharedKey } from './goose/env.js';
 import { ownerKeyIds, PROVIDER_KEY_PREFIX } from './ai/provider-store.js';
-import { CHAT_AGENT_NAME } from './chat/agent.js';
+import { CHAT_AGENT_NAME } from './chat/agent-name.js';
 import { localAccountOf } from '../utils/gaii.js';
 
 /** A part of the node that can spend AI on the owner's behalf. */

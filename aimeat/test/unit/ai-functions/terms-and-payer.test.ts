@@ -9,6 +9,7 @@
  *   keeps the writer and the grants' time of the version it copies.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-functions/terms-and-payer.test.ts
  * @version-history
+ *   2026-12-25 — The coordinate a sold function is listed and charged under is asserted as written.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 33: F-f080c77c4a, F-be45e47a3d, F-05e40bc1fa, F-9036d5c202).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -29,7 +30,7 @@ import { functionDetailFor } from '../../../src/services/ai-functions/ops.js';
 import { functionRecords } from '../../../src/services/ai-functions/store.js';
 import { functionAdmits } from '../../../src/services/ai-functions/reach.js';
 import { startUpdatePlans, plansFor } from '../../../src/services/ai-functions/plan.js';
-import { functionCoordinate } from '../../../src/services/ai-functions/sale.js';
+import { functionCoordinate } from '../../../src/services/ai-functions/coordinate.js';
 import { createEntitlement, revokeEntitlement } from '../../../src/services/metered/entitlements.js';
 import { writeEvalSet } from '../../../src/services/evals/eval-sets.js';
 import { aiCallerOfPrincipal } from '../../../src/services/ai/caller-context.js';
@@ -144,6 +145,7 @@ describe('the card of a sold function', () => {
     expect(await card(false, BOB)).toContain('"price":0.05');
     expect(await card(true, ALICE)).toContain('THE CRAFT');
     const coord = functionCoordinate('alice', 'sold');
+    expect(coord).toEqual({ ext: 'aifn:alice/sold', action: 'run' });
     await createEntitlement(n.storage, { consumerGaii: BOB, providerGhii: ALICE, ...coord, unit: 'money', pricePerCall: 50_000, currency: 'EUR', contractRef: 'c-1', createdBy: BOB });
     expect(await card(false, BOB)).toContain('THE CRAFT');
     expect(await card(false, `carol@${NODE}`)).not.toContain('THE CRAFT');

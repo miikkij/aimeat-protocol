@@ -8,6 +8,7 @@
  *   is sent also when the step ended first, a target is written in the form the checks compare, and the
  *   end of a stop step starts no agent its owner stopped or another step still holds.
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The steps receive setAgentStopped (services/usage-watch/steps.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 49).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
@@ -71,7 +72,7 @@ beforeEach(async () => {
   await person('oper', ['owner', 'operator']);
   await person('alice');
   configureEnforce(config);
-  configureSteps(config, storage);
+  configureSteps(config, storage, setAgentStopped);
   stopStepsSync();
 });
 afterEach(async () => { await stopFindingsFlush(); resetFindingsStoreForTest(); });

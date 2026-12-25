@@ -6,6 +6,7 @@
  *   they make room for a new step.
  * @usage cd aimeat && pnpm exec vitest run test/unit/usage-watch-network-steps.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The watch receives setAgentStopped (services/usage-watch/watch.ts).
  *   v1.0.0 — 2026-12-23 — Initial (change-prover, security review portion 49).
  */
 import { it, expect } from 'vitest';
@@ -13,6 +14,7 @@ import { loadConfig } from '../../src/config.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
+import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { decideStep, sweepSteps, takeStep } from '../../src/services/usage-watch/steps.js';
 import { readSteps, stopStepsSync, writeSteps } from '../../src/services/usage-watch/steps-store.js';
 import { configureUsageWatch } from '../../src/services/usage-watch/watch.js';
@@ -25,7 +27,7 @@ it('a full record of ended network blocks that name an agent takes a new step', 
   setThisNodeId(NODE);
   const storage = new SqliteStorage(':memory:') as unknown as Storage;
   const config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test', usageWatchMode: 'live' as const, usageWatchParts: '', usageWatchModelAssist: false };
-  configureUsageWatch(config, storage);
+  configureUsageWatch(config, storage, setAgentStopped);
   stopStepsSync();
   await storage.createOwner({ name: 'alice', displayName: 'alice', publicKey: 'pk', roles: ['owner'], createdAt: ago(0) } as never);
   const r = await takeStep({ kind: 'block_source', target: { source: '198.51.100.0/24', actor: `helper#alice@${NODE}` }, reason: 'r', hours: 24, defer_hours: 1, by: OP, via: 'operator', hold: true });

@@ -12,6 +12,7 @@
  * @structure DEV_RUNGS · listAppBuilders · setAppBuilder · removeAppBuilder
  * @usage const out = await setAppBuilder(storage, config, caller, { owner, filename }, account, body);
  * @version-history
+ *   2026-12-25 — appDeepLink is imported from ./deep-link.ts, where it moved; no change in behaviour.
  *   2026-12-08 — An organism's app: only the organism's owners and admins give and take a build right
  *     (403 ORGANISM_APP for the responsible person alone; app space phase 3b).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
@@ -29,7 +30,8 @@ import {
 } from './dev-grant.js';
 import { recordAppAudit } from './audit.js';
 import { notify } from '../notify.js';
-import { memberAddress, appDeepLink, appStem } from './member-approve.js';
+import { appDeepLink } from './deep-link.js';
+import { memberAddress, appStem } from './member-approve.js';
 import { rosterContext, rosterBucketOf, type RosterCaller } from './roster-context.js';
 import type { AppRef } from './roster-ops.js';
 import { done, refuse, type AppOpOutcome } from './op-outcome.js';

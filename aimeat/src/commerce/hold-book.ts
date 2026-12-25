@@ -40,6 +40,7 @@
  * @structure HoldRecord · createHold · getHold · listHolds · captureHold · releaseHold · endHoldByCharge
  * @usage import { createHold, captureHold, releaseHold } from '../commerce/hold-book.js';
  * @version-history
+ *   2026-12-25 — Imports sellerKeyMode from psp-secrets.ts, where it moved.
  *   2026-12-24 — A captured hold is on the seller's list of receivables with the other sales (Jouni, 2026-12-24).
  *   2026-12-23 — A capture books its shares by payment and sale line, and a partial refund takes a
  *     still-accrued share and the fee back in proportion (security review portion 43).
@@ -67,7 +68,8 @@ import type { PaymentContext, PaymentHandler } from './types.js';
 import { getPaymentHandler, PaymentError } from './payment-handlers.js';
 import { CommerceError } from './errors.js';
 import { isMoneyCurrency, percentFee } from './money.js';
-import { STRIPE_HANDLER_ID, sellerKeyMode } from './stripe-handler.js';
+import { STRIPE_HANDLER_ID } from './stripe-handler.js';
+import { sellerKeyMode } from './psp-secrets.js';
 import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
 import { testMoneyHandlerActive } from '../utils/test-money-guard.js';
 import { logger } from '../utils/logger.js';

@@ -25,6 +25,7 @@
  * @structure STRIPE_HANDLER_ID · StripeAnswerError · stripeIdempotencyKey · stripePaymentHandler · stripeApi
  * @usage registerPaymentHandler(stripePaymentHandler(config));
  * @version-history
+ *   2026-12-25 — sellerKeyMode moved unchanged to commerce/psp-secrets.ts, which ends an import cycle.
  *   2026-12-23 — The payable entry of a test payment says so (security review portion 43, F-52cac75f0b).
  *   2026-12-22 — The amount, the currency and whether the card is kept are in the key of a checkout's
  *     charge: Stripe refuses a known key with other parameters, so the same card could not pay for a changed
@@ -107,17 +108,6 @@ export function sellerKey(config: EncryptionConfig, seller: { psp?: unknown } | 
     );
   }
   return key;
-}
-
-/**
- * Which Stripe mode the seller's stored key charges in: `live`, `test`, or `none` when no key is
- * stored or it cannot be opened. Read from the key's own prefix (`sk_test_`, `rk_test_`), which is
- * how Stripe names a test key; any other stored key is taken as live. The key itself never leaves.
- */
-export function sellerKeyMode(config: EncryptionConfig, psp: unknown): 'live' | 'test' | 'none' {
-  const key = openPspSecret(config, (psp as { secretKey?: unknown } | undefined)?.secretKey);
-  if (!key) return 'none';
-  return /^(sk|rk)_test_/.test(key) ? 'test' : 'live';
 }
 
 /** A digest of a payment key: it says whether two charges were made on one account and in one mode, and gives nothing of the key. */

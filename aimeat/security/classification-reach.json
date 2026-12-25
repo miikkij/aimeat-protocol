@@ -3787,11 +3787,17 @@
       },
       "why": "Written 2026-12-03, the node's own read: the updating manager's own copy of the organism manifest, read for its version, visibility and tags so the AI rules are written on that version. Nothing of it is handed to a caller."
     },
+    "src/services/organism/comment-thread.ts": {
+      "reads": {
+        "listAllMemory": 1
+      },
+      "why": "Moved unchanged from src/services/organism/comments.ts on 2026-12-25 (removeDocumentThread). 2026-12-16: the bin sweep lists a purged document's comment rows to remove them (removeCommentRow); the node's own read, no content goes to a caller."
+    },
     "src/services/organism/comments.ts": {
       "reads": {
-        "listAllMemory": 3
+        "listAllMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Comments pass reader.show. 2026-09-30: deleteComment() reads one comment row to check its author before a soft delete; it hands no content to the caller (moved here unchanged from the DELETE route in routes/organisms/workspace-read.ts). 2026-12-16: the bin sweep lists a purged document's comment rows to remove them (removeCommentRow); the node's own read, no content goes to a caller."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), checked: Comments pass reader.show. 2026-09-30: deleteComment() reads one comment row to check its author before a soft delete; it hands no content to the caller (moved here unchanged from the DELETE route in routes/organisms/workspace-read.ts)."
     },
     "src/services/organism/decision-archive.ts": {
       "reads": {

@@ -15,6 +15,7 @@
  *   either writes (docs/pitfalls.md, better-sqlite3 entry).
  * @usage cd aimeat && pnpm exec vitest run test/unit/a2a-foreign-paid-turn.test.ts
  * @version-history
+ *   2026-12-25 — Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
  *   2026-11-08 — Initial (secaudit2026nov08 round 14).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,7 +27,7 @@ import type { Storage, AgentRecord, MemoryRecord } from '../../src/storage/inter
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { registerPaymentHandler } from '../../src/commerce/payment-handlers.js';
-import { X402_HANDLER_ID } from '../../src/commerce/x402-handler.js';
+import { X402_HANDLER_ID } from '../../src/commerce/x402-facilitator.js';
 import type { ForeignPeer } from '../../src/services/a2a/foreign.js';
 
 const RUN = randomUUID().slice(0, 8);

@@ -10,6 +10,7 @@
  *   opens one incident, and the model and the notices have a limit per hour.
  * @usage cd aimeat && pnpm exec vitest run test/unit/usage-watch-finding-limits.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The watch and the steps receive setAgentStopped (services/usage-watch/steps.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 49).
  */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
@@ -21,6 +22,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { UsageCallRecord } from '../../src/storage/types/usage.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
+import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { NOTIF_PREFIX } from '../../src/services/notify.js';
 import { listSecurityIncidents, securityOwner } from '../../src/services/security-incident.js';
 import { onUsageRecorded } from '../../src/services/usage/usage-buffer.js';
@@ -78,7 +80,7 @@ beforeEach(async () => {
     totpEnabled: false, morselBalance: 0, loginCount: 0, createdAt: at, updatedAt: at } as never);
   await storage.createOwner({ name: 'alice', displayName: 'alice', publicKey: 'pk', roles: ['owner'], createdAt: at } as never);
   startFindingsFlush(storage, NODE, () => 14);
-  configureSteps(config, storage);
+  configureSteps(config, storage, setAgentStopped);
   stopStepsSync();
 });
 afterEach(async () => { await stopFindingsFlush(); resetFindingsStoreForTest(); vi.useRealTimers(); });
@@ -175,7 +177,7 @@ describe('the counters', () => {
   it('of all rules together hold a limited number of groups, and a new caller is still counted', async () => {
     const own = ['a', 'b', 'c', 'd', 'e'].map(x => rule({ id: `own-${x}`, detection: { selection: { code: 'UWL_CEILING' } } }));
     const shadow: AimeatConfig = { ...config, usageWatchMode: 'shadow', usageWatchModelAssist: false, usageWatchCustomRules: own };
-    configureUsageWatch(shadow, storage);
+    configureUsageWatch(shadow, storage, setAgentStopped);
     try {
       const start = Date.now();
       for (let i = 0; i < 5500; i++) ingestWatchEvent(act({ at: start, code: 'UWL_CEILING', source: `198.${i >> 16}.${(i >> 8) & 255}.${i & 255}` }));

@@ -18,6 +18,8 @@
  *   const { webhookDispatcher, stats } = await initProcessBuffers(config, storage);
  *   await flushProcessBuffers(); // at shutdown
  * @version-history
+ *   2026-12-25 — configureUsageWatch gets setAgentStopped, which its stop step calls (import cycle), and
+ *     content/risk-read.ts is imported here, because no write path reaches it by itself any more.
  *   2026-12-24 — initServiceReadLog and its shutdown flush: the person's feed line when an operator
  *     service's agent reads their entries (security review, item 49.5).
  *   2026-12-19 — startEventTargetsSync, and one last send of the event targets' queues at shutdown
@@ -74,6 +76,7 @@ import { startEventTargetsSync } from '../services/node-admin/event-targets/stor
 import { startOperatorAlertSources } from '../services/notifications/operator-alert-sources.js';
 import { startNodeStateWatch } from '../services/node-admin/node-state-watch.js';
 import { configureUsageWatch } from '../services/usage-watch/watch.js';
+import { setAgentStopped } from '../services/agent/stop.js';
 import { watchAgentLifecycle } from '../services/agent/lifecycle-events.js';
 import { initTelemetryBuffer } from '../services/telemetry-buffer.js';
 import { initUsageBuffer } from '../services/usage/usage-buffer.js';
@@ -83,6 +86,10 @@ import { initValueSignals } from '../services/value/signal-buffer.js';
 import { initDataCounts } from '../services/value/data-buffer.js';
 import { initConsentAuditBuffer } from '../services/consent/audit-buffer.js';
 import { initClassificationAudit } from '../services/classification/audit.js';
+// Loaded for what it does when it loads: it gives the write paths the question whether an item is held from
+// its writer (services/content/risk-echo.ts setHeldFromWriter). Without it a held item that comes back
+// without its words is written over the original, and the write paths do not import it themselves.
+import '../services/content/risk-read.js';
 import { registerRegulatedSource } from '../services/compliance/regulated-ai.js';
 import { initAgentRefusals } from '../services/agent/refusals.js';
 import { sendPermissionAsk } from '../services/permission-ask-notice.js';
@@ -121,7 +128,7 @@ export async function initProcessBuffers(config: AimeatConfig, storage: Storage)
   startNodeStateWatch(storage, config);
   // The usage watch: it reads the usage stream and the refusal log above and judges each act; while
   // usage_watch.mode is off it reads nothing (services/usage-watch/watch.ts).
-  configureUsageWatch(config, storage);
+  configureUsageWatch(config, storage, setAgentStopped);
   // The life of an agent as events of the kind `agent`, read where every agent write ends
   // (services/agent/lifecycle-events.ts).
   watchAgentLifecycle(storage);

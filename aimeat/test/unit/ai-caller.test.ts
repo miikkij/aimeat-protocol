@@ -6,12 +6,13 @@
  *   agent stays `agent`, the owner `owner`, and an app grant `app`.
  * @usage cd aimeat && pnpm vitest run test/unit/ai-caller.test.ts
  * @version-history
+ *   2026-12-25 — Imports the name from services/chat/agent-name.ts; no case changed.
  *   v1.0.0 — 2026-09-28 — Initial. System 2 plan, V5.
  */
 import { describe, it, expect } from 'vitest';
 import type { Request } from 'express';
 import { aiCallerOf } from '../../src/routes/ai-policy.js';
-import { CHAT_AGENT_NAME } from '../../src/services/chat/agent.js';
+import { CHAT_AGENT_NAME } from '../../src/services/chat/agent-name.js';
 
 const NODE = 'aimeat-local-001-dev';
 

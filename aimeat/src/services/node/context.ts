@@ -21,6 +21,8 @@
  *   import { nodeContext } from './context.js';
  *   nodeContext().scheduler?.removeJob(id);
  * @version-history
+ *   v1.2.0 — 2026-12-25 — extensionRun: the runner of an extension action with nobody present, for the AI
+ *     provider code, whose import of it closed an import cycle.
  *   v1.1.0 — 2026-12-15 — mcpSessions: the closer of a principal's open MCP sessions, so a credential cut
  *     made in a service closes them as the routes' cuts do (coherence C4).
  *   v1.0.0 — 2026-11-04 — Initial: the five service locators become fields of one context
@@ -31,6 +33,7 @@ import type { EmailService } from '../email.js';
 import type { AiJobService } from '../ai-jobs/service.js';
 import type { WorkflowEngine } from '../workflow/engine.js';
 import type { ConnectTunnelManager } from '../connect-tunnel.js';
+import type { runExtensionActionAsSystem } from '../extension/system-run.js';
 
 /** The open MCP sessions and listen streams of this process (mcp/session-registry.ts), closed by principal. */
 export interface McpSessionCloser {
@@ -50,11 +53,19 @@ export interface NodeContext {
    * through routes/agents/pat-approval-hooks.ts.
    */
   readonly mcpSessions: McpSessionCloser | null;
+  /**
+   * Runs one extension action with nobody present (services/extension/system-run.ts). An extension that
+   * serves as an AI provider is run through this (services/ai/extension-provider.ts): an extension run
+   * can itself make an AI call, so an import of the runner there closes an import cycle.
+   */
+  readonly extensionRun: typeof runExtensionActionAsSystem | null;
 }
 
 // process-local: the services this process runs. Each process makes its own at boot; a second process
 // has its own scheduler, mail transport, AI job queue, workflow engine, tunnel sockets and MCP sessions.
-let context: NodeContext = { scheduler: null, email: null, aiJobs: null, workflow: null, tunnel: null, mcpSessions: null };
+let context: NodeContext = {
+  scheduler: null, email: null, aiJobs: null, workflow: null, tunnel: null, mcpSessions: null, extensionRun: null,
+};
 
 /** The node's running services. Read it at the moment of use; a field can be set after the caller loaded. */
 export function nodeContext(): NodeContext {

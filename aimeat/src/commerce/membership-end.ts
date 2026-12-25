@@ -35,6 +35,7 @@
  * @structure endMembershipsByCharge
  * @usage const ended = await endMembershipsByCharge(storage, config, sellerGhii, ['pi_…', 'ch_…']);
  * @version-history
+ *   2026-12-25 — appDeepLink is imported from services/app/deep-link.ts, where it moved; no change in behaviour.
  *   2026-12-23 — A lost chargeback ends it too, and the app's audit log says which of the two it was
  *     (wish-a-lost-chargeback-ends-the-right-the-payment-bought).
  *   2026-12-23 — The payment is noted as returned before anything is looked for, so a sale that is reported
@@ -64,7 +65,8 @@ import { listOwnerMembers, updateMemberRow, getMemberRow, accountOf, memberKey, 
 import { listOwnerPaidInvites, changePaidInvite, withoutPayment } from '../services/app/member-invites.js';
 import { endMembership, type EndedMembership } from '../services/app/member-end.js';
 import { sendMemberNotice } from '../services/app/member-notices.js';
-import { appDeepLink, appStem } from '../services/app/member-approve.js';
+import { appDeepLink } from '../services/app/deep-link.js';
+import { appStem } from '../services/app/member-approve.js';
 import { recordAppAudit } from '../services/app/audit.js';
 import { localAccountName } from '../utils/gaii.js';
 import { emitChange } from '../services/event-bus.js';

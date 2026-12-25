@@ -11,6 +11,7 @@
  *   import { registerOrganismsTools } from './organisms.js';
  *   registerOrganismsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-25 — commentPrefix is imported from services/organism/comment-thread.ts, where it moved; no change in behaviour.
  *   2026-12-23 — aimeat_organism_search answers the content_risk_warning of its hits, as GET
  *     /v1/organisms/:id/search does (security review portion 41, C2).
  *   2026-12-15 — The organism resource, aimeat_organism_get and aimeat_organism_members take the rows a
@@ -144,7 +145,8 @@ import { registerOrganismNameInviteTools } from './organisms-name-invites.js';
 import { registerOrganismEmailInviteTools } from './organisms-email-invites.js';
 import { searchOrganismContent } from '../services/organism/search.js';
 import { organismArchiveOp } from '../services/organism/archive-op.js';
-import { addComment, listComments, commentPrefix } from '../services/organism/comments.js';
+import { addComment, listComments } from '../services/organism/comments.js';
+import { commentPrefix } from '../services/organism/comment-thread.js';
 import { riskForRead, commentRiskItems, withRisk } from '../services/content/risk-read.js';
 import { commentWorkspace, deleteCommentIn } from '../services/organism-read/comments.js';
 import { organismMemberGate, organismForActiveMember, organismShownTo, organismRosterFor, organismToJoin } from '../services/organism-read/member.js';

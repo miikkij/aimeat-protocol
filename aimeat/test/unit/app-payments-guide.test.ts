@@ -14,6 +14,7 @@
  *     stored and names a test key as a test key.
  * @usage cd aimeat && pnpm exec vitest run test/unit/app-payments-guide.test.ts
  * @version-history
+ *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
  *   v1.0.0 — 2026-12-01 — Initial (wish-stripe-maksujen-nopea-k-ytt-notto-sovelluksiin-maksupohja-ja).
  */
 import { describe, it, expect } from 'vitest';
@@ -26,7 +27,7 @@ import { BUILTIN_SKILLS } from '../../src/data/builtin-skills.js';
 import { atelierPlatformPiece, ATELIER_PLATFORM } from '../../src/services/builder/atelier-platform.js';
 import { HARD_PART_CHARS } from '../../src/services/builder/app-layers.js';
 import { APP_MANAGE_ACTIONS } from '../../src/tool-catalog/definitions/app-manage.js';
-import { sellerKeyMode } from '../../src/commerce/stripe-handler.js';
+import { sellerKeyMode } from '../../src/commerce/psp-secrets.js';
 
 const src = (rel: string): string => readFileSync(resolve(__dirname, '../../src', rel), 'utf8');
 const TEXTS: Record<string, string> = {

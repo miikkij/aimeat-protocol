@@ -11,6 +11,8 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-25 — The node context gets the extension runner (extensionRun) first, for an extension that
+ *     serves as an AI provider; the import it replaces closed an import cycle.
  *   2026-12-25 — removeOrphanDelegations: a delegation whose channel was disconnected goes at the start
  *     (security review portion 54).
  *   2026-12-24 — startHomeLinks: a person's own computer joins this node, or this node joins one.
@@ -236,6 +238,7 @@ import { startAgentStop } from '../services/agent/stop-drill.js';
 import { registerScheduleKinds } from './schedule-kinds.js';
 import { registerAiFunctions } from './ai-functions.js';
 import { bindLegacyExtensionSecrets } from '../services/extension/secrets.js';
+import { runExtensionActionAsSystem } from '../services/extension/system-run.js';
 import { sealLegacyTransportSecrets } from '../services/mcp-client/transport-secrets.js';
 import { removeDeletedAgentsConnections, removeOrphanDelegations } from '../services/connections/agent-orphans.js';
 import { getEncryptionKey } from '../services/encryption.js';
@@ -283,6 +286,8 @@ export async function initializeServices(
   config: AimeatConfig,
   storage: Storage,
 ): Promise<ServiceInitResult> {
+  // Before the first await, so no AI call can start without it (services/ai/extension-provider.ts).
+  provideNodeService('extensionRun', runExtensionActionAsSystem);
   // The usage limits the per-account limiters read without a config in hand (config/usage-limits.ts):
   // the tiers of this node's config, which a saved setting changes in place.
   useUsageLimits(config.rateLimits);

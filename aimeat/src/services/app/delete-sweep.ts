@@ -61,6 +61,7 @@
  * @usage
  *   await removeAppLeftovers(storage, config, { ownerName, ownerGhii, filename, buckets: [app.ownerGaii] });
  * @version-history
+ *   2026-12-25 — INVITE_PREFIX comes from member-invites.ts, which no longer closes an import cycle.
  *   2026-12-24 — The teams that use the app: their records go with it (services/team/tools-store.ts).
  *   2026-12-23 — Step 'AI settings' reads the one list the transfer reads too (ai-settings-names.ts), and
  *     removes the app's own model list and its exceptions from the generation rules, which stayed for the
@@ -128,12 +129,7 @@ import { appConfigKey } from './config.js';
 import { appWorkspacesKey } from './workspaces.js';
 import { appIconKey } from './seo.js';
 import { appScopeAllowanceKey } from './scope-allowance-store.js';
-/**
- * The roster invitations' key prefix, as services/app/member-invites.ts writes it (INVITE_PREFIX).
- * Repeated here because importing that module closes an import cycle through member-approve.ts and
- * audit.ts back to lifecycle.ts; test/e2e-app-delete-sweep.ts fails if the two ever differ.
- */
-const INVITE_PREFIX = 'appmeminv.';
+import { INVITE_PREFIX } from './member-invites.js';
 import { cancelAppInviteLinks } from './invite-link.js';
 import { agentFaceKey } from '../agent/face.js';
 import { appToolsKey } from '../../models/app-tool-schemas.js';

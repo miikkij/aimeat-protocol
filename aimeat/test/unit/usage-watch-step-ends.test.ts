@@ -6,6 +6,7 @@
  *   steps no person is told of, and an incident in the bin about somebody else.
  * @usage cd aimeat && pnpm exec vitest run test/unit/usage-watch-step-ends.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The watch receives setAgentStopped (services/usage-watch/watch.ts).
  *   v1.0.0 — 2026-12-23 — Initial (change-prover, security review portion 49).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
@@ -62,7 +63,7 @@ beforeEach(async () => {
   config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test', usageWatchMode: 'live', usageWatchParts: '', usageWatchRetentionDays: 14, usageWatchModelAssist: false };
   await person('oper', ['owner', 'operator']);
   await person('alice');
-  configureUsageWatch(config, storage);
+  configureUsageWatch(config, storage, setAgentStopped);
   stopStepsSync();
 });
 afterEach(async () => { vi.restoreAllMocks(); await writeSteps(storage, NODE, () => []); await resetUsageWatchForTest(); resetFindingsStoreForTest(); });

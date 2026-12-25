@@ -10,6 +10,7 @@
  *   blocked network keeps the sign-in and nothing that shows or changes content, and every route it
  *   keeps is also open on a node that shows its content to its own accounts only.
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The steps receive setAgentStopped (services/usage-watch/steps.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 49, F-08ef677591, F-321ad9ae7a).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
@@ -20,6 +21,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { usageWatchGuard } from '../../src/middleware/usage-watch-guard.js';
 import { isOpenRoute } from '../../src/middleware/content-access-gate.js';
+import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { openApiDocument } from '../../src/services/openapi-file.js';
 import { getAimeatToolDefinition } from '../../src/tool-catalog/definitions.js';
 import { CONNECT_CLI_TOOLS } from '../../src/tool-dispatch/index.js';
@@ -51,7 +53,7 @@ beforeEach(async () => {
   const at = new Date().toISOString();
   for (const name of ['alice', 'bob']) await storage.createOwner({ name, displayName: name, publicKey: 'pk', roles: ['owner'], createdAt: at } as never);
   configureEnforce(config);
-  configureSteps(config, storage);
+  configureSteps(config, storage, setAgentStopped);
   stopStepsSync();
   for (const s of [{ kind: 'suspend' as const, target: { account: `alice@${NODE}` } }, { kind: 'block_source' as const, target: { source: '198.51.100.0/24' } }]) {
     const r = await takeStep({ ...s, reason: 'test', hours: 1, by: `oper@${NODE}`, via: 'operator', hold: true });

@@ -14,6 +14,7 @@
  *   declineRequest · rosterAuditTrail · cancelInvite
  * @usage const out = await listRoster(storage, config, caller, { owner, filename }, req.query);
  * @version-history
+ *   2026-12-25 — appDeepLink is imported from ./deep-link.ts, where it moved; no change in behaviour.
  *   2026-12-23 — cancelInvite cancels the invitation that was read: one paid for at the same moment answers
  *     409 INVITE_CHANGED and stays (security review portion 43).
  *   2026-12-17 — A membership request that is already open updates its note and notifies the owner
@@ -28,7 +29,8 @@ import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { accountOf, getRequest, putRequest, noteVisit, forgetVisit } from './members.js';
 import { sweepLapsedMemberships } from './member-sweep.js';
-import { memberAddress, appDeepLink, appStem } from './member-approve.js';
+import { appDeepLink } from './deep-link.js';
+import { memberAddress, appStem } from './member-approve.js';
 import { reaskRetryAt, suggestRole, parseRosterPaging, memberAuditRows, isManagerRole } from './member-rules.js';
 import { rosterView, memberRosterView, displayNamesOf, sampleRoles } from './member-roster.js';
 import { sendMemberNotice, memberActionLabel } from './member-notices.js';

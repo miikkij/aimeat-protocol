@@ -17,6 +17,8 @@
  *   fallback price.
  * @structure CAPABILITY_OP · assertOwnExtensionProvider() · extensionRunner()
  * @version-history
+ *   v1.4.3 — 2026-12-25 — The extension runner comes from the node context (services/node/context.ts
+ *     extensionRun) in place of an import that closed an import cycle.
  *   v1.4.2 — 2026-12-23 — An action that leaves out the sound's length or the token counts is not a
  *     charge of 0 (security review portion 38, F-aac3d756a9).
  *   v1.4.1 — 2026-12-22 — A key the owner replaced or removed after the plan is not sent either (isKeyNowHeld).
@@ -39,7 +41,7 @@ import { heldKeyRefusal, isKeyNowHeld } from './key-binding.js';
 import type { AiCapability, AiOp, ExtensionOpRunner } from './types.js';
 import type { AiProvider } from './providers.js';
 import { aiProviderDeclarationOf, type ExtensionAiProviderDeclaration } from '../extension/ai-provider-declaration.js';
-import { runExtensionActionAsSystem } from '../extension/system-run.js';
+import { nodeContext } from '../node/context.js';
 import { findExtension } from '../component/address.js';
 import { waitExtensionRunSlot } from '../extension/run-slots.js';
 import { extensionWallClockMs } from '../extension/run-deadline.js';
@@ -138,6 +140,12 @@ export function extensionRunner(
       throw heldKeyRefusal(p, decl.hosts);
     }
     const inject = key ? (decl.authHeader ? { name: decl.authHeader, value: key } : { name: 'Authorization', value: `Bearer ${key}` }) : undefined;
+    // initializeServices provides it before anything else; a process without it is the node's own fault,
+    // said before a slot is taken and before anything is sent.
+    const runExtensionActionAsSystem = nodeContext().extensionRun;
+    if (!runExtensionActionAsSystem) {
+      throw new AiCompletionError('INTERNAL_ERROR', 500, 'An extension provider was called before the node provided the extension runner.');
+    }
     // A request-driven sandbox run takes a slot on the owner's share, as POST /v1/ext does. The AI
     // call's caller is already waiting, so a full share makes it wait for a run to end (at most one
     // run's wall clock) instead of refusing a call that worked before (secaudit2026oct31w2 round 10).

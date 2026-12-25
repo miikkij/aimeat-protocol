@@ -37,6 +37,7 @@
  * @usage const view = await readHomeAgents({ config, storage }, owner, 5);
  *        const page = await readHomeAgents({ config, storage }, owner, 0, undefined, { all: true });
  * @version-history
+ *   2026-12-25 — The chat agent's name comes from chat/agent-name.ts, which ends an import cycle.
  *   v1.9.2 — 2026-12-21 — A connector's anchor is no worker (isWorker), so the Agents page lists it
  *     on no row of its own (services/agent/anchor.ts).
  *   v1.9.1 — 2026-12-20 — Each computer carries `runs_crews` (connector/registry.ts), so the new-agent
@@ -69,7 +70,7 @@ import type { Storage, AgentRecord, AgentV2PushConfigRecord } from '../../storag
 import { listProposals } from '../agent/proposals.js';
 import { listConnectors, wantedInstalls } from '../connector/registry.js';
 import { readCrewState } from '../crews/def-store.js';
-import { CHAT_AGENT_NAME } from '../chat/agent.js';
+import { CHAT_AGENT_NAME } from '../chat/agent-name.js';
 import { nodeTimeZone } from '../display-prefs.js';
 import { readAgentTies, type AgentApp, type AgentWorkplace } from '../agent/ties.js';
 import { readAvatarsOrEmpty, type AvatarView } from '../agent/avatar.js';

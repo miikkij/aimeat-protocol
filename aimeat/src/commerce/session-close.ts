@@ -30,6 +30,7 @@
  *   const done = await closeCheckout(storage, config, key, session, { completed, order, bookings }, accounts);
  *   await sweepStoppedCheckouts(storage, config);   // hourly, services/app/member-sweep.ts
  * @version-history
+ *   2026-12-25 — Imports X402_HANDLER_ID from x402-facilitator.ts, where it moved.
  *   2026-12-25 — closeCheckout writes only while the seller's and the buyer's accounts stand (security review
  *     portion 58).
  *   2026-12-24 — A full refund's ends take the data space kind from the caller; a checkout has none (Jouni, 2026-12-24).
@@ -55,7 +56,7 @@ import { saleMovedNoMoney } from './seller-money-mode.js';
 import { SESSION_KEY_PREFIX, sessionRecordTtlHours } from './session-record.js';
 import { STRIPE_HANDLER_ID, checkoutChargeKey, sellerAccountMark } from './stripe-handler.js';
 import { readPsp } from './psp-record.js';
-import { X402_HANDLER_ID } from './x402-handler.js';
+import { X402_HANDLER_ID } from './x402-facilitator.js';
 import { recordPossiblePayment } from './possible-payment.js';
 import { tellOperatorOfPayment, quoted } from './payment-record.js';
 import { recordUndeliveredPayment, settleUndeliveredPayment } from './undelivered-payment.js';

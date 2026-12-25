@@ -32,6 +32,7 @@
  * @usage
  *   for await (const u of runChatTurn({ storage, config }, ownerName, threadId, text)) { … }
  * @version-history
+ *   2026-12-25 -- The chat agent's name comes from agent-name.ts.
  *   v1.22.1 -- 2026-12-24 -- A goose session runs in its process's own folder, which ends with the process (goose/process-store.ts).
  *   v1.22.0 -- 2026-12-23 -- Security review portion 42. Only a program that does not start marks the chat out
  *     of use; a full pool answers CHAT_BUSY and another fault CHAT_NOT_STARTED, to that person alone
@@ -121,7 +122,8 @@ import {
     type GuardReason, type NodeUpdate, type ProgressStep,
 } from './turn-guard.js';
 import { DEFAULT_LOCALE, createT, type Locale } from '../../i18n.js';
-import { CHAT_AGENT_NAME, ensureChatAgent, mintChatAgentToken } from './agent.js';
+import { ensureChatAgent, mintChatAgentToken } from './agent.js';
+import { CHAT_AGENT_NAME } from './agent-name.js';
 import { AgentPool, AgentPoolFullError, type AgentLease, type PoolStart } from './agent-pool.js';
 import { NameNotReadyError } from '../agents/free-name.js';
 import { chatUsesSharedKey } from '../goose/env.js';

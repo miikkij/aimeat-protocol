@@ -19,6 +19,8 @@
  *   isTestSale() · testRailRefusal()
  * @usage const mode = sellerMoneyMode(config, (await storage.getMemory(sellerGhii, 'commerce.psp'))?.value);
  * @version-history
+ *   2026-12-25 — Imports no payment handler: sellerKeyMode is in psp-secrets.ts and X402_HANDLER_ID in
+ *     x402-facilitator.ts. The memory write reaches this file, and a handler reaches the memory write.
  *   2026-12-23 — movedNoMoney and saleMovedNoMoney: a test payment or a transfer on a test network, for
  *     every book and sum of money (security review portion 43, F-52cac75f0b).
  *   2026-12-23 — isTestSale: isTestPayment for a caller that has not read the seller's payment settings
@@ -30,11 +32,10 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import { sellerKeyMode } from './stripe-handler.js';
+import { sellerKeyMode } from './psp-secrets.js';
 import { getPaymentHandler } from './payment-handlers.js';
 import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
-import { X402_HANDLER_ID } from './x402-handler.js';
-import { getX402Network } from './x402-facilitator.js';
+import { X402_HANDLER_ID, getX402Network } from './x402-facilitator.js';
 import { CommerceError } from './errors.js';
 
 /** `live`, `test` or `none` for the seller whose stored payment settings are `psp`. The key never leaves. */

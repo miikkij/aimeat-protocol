@@ -13,6 +13,7 @@
  *   a stub registered under the x402 handler id.
  * @usage cd aimeat && pnpm exec vitest run test/unit/a2a-foreign-work-fence.test.ts
  * @version-history
+ *   2026-12-25 — Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
  *   2026-12-16 — Initial (security review portion 21).
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -24,7 +25,7 @@ import type { Storage, AgentRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { registerPaymentHandler } from '../../src/commerce/payment-handlers.js';
-import { X402_HANDLER_ID } from '../../src/commerce/x402-handler.js';
+import { X402_HANDLER_ID } from '../../src/commerce/x402-facilitator.js';
 import type { ForeignPeer } from '../../src/services/a2a/foreign.js';
 import { getWork, putWork } from '../../src/services/exchange/work.js';
 

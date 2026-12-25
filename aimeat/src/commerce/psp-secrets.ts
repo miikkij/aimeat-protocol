@@ -20,6 +20,7 @@
  * @structure
  *   - SealedPspSecret, isSealedPspSecret
  *   - sealPspSecret(key, plain) / openPspSecret(config, stored) / pspSecretHint(stored)
+ *   - sellerKeyMode(config, psp): whether the stored Stripe key is a live key, a test key or absent
  *   - sealPspRecord(key, record): encrypts the string secrets in one record
  *   - sealStoredPspRecords(storage, config): the boot pass over every owner's record
  * @usage
@@ -27,6 +28,8 @@
  *   record.secretKey = sealPspSecret(key, plain);
  *   const stripeKey = openPspSecret(config, psp.secretKey);
  * @version-history
+ *   2026-12-25 — sellerKeyMode moved here unchanged from commerce/stripe-handler.ts, so that
+ *     seller-money-mode.ts reads a key's mode without importing the payment handler (an import cycle).
  *   2026-12-22 — sealStoredPspRecords writes on the record's version (security review portion 34).
  *   v1.0.0 — 2026-09-16 — Initial. The Stripe key was stored in plain text and readable through the
  *     generic memory doors by the owner's apps and agents and by the operator.
@@ -76,6 +79,17 @@ export function openPspSecret(config: EncryptionConfig, stored: unknown): string
     logger.warn('psp-secrets: a sealed PSP secret could not be opened with this node key', { error: String(err) });
     return '';
   }
+}
+
+/**
+ * Which Stripe mode the seller's stored key charges in: `live`, `test`, or `none` when no key is
+ * stored or it cannot be opened. Read from the key's own prefix (`sk_test_`, `rk_test_`), which is
+ * how Stripe names a test key; any other stored key is taken as live. The key itself never leaves.
+ */
+export function sellerKeyMode(config: EncryptionConfig, psp: unknown): 'live' | 'test' | 'none' {
+  const key = openPspSecret(config, (psp as { secretKey?: unknown } | undefined)?.secretKey);
+  if (!key) return 'none';
+  return /^(sk|rk)_test_/.test(key) ? 'test' : 'live';
 }
 
 /** The last-four hint for a stored secret, or null when none is stored. */

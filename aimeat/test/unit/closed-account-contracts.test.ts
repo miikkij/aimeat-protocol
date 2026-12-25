@@ -9,6 +9,8 @@
  *   Real in-memory SQLite; the surfaces are in test/e2e-seller-deactivated.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/closed-account-contracts.test.ts
  * @version-history
+ *   2026-12-25 — The product addresses also hold agent work, an app's address on its own and a name that needs
+ *     encoding; productPage is imported from its new file.
  *   v1.0.0 — 2026-12-22 — Initial (Jouni, 2026-12-22).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -19,7 +21,8 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 import { closeOwnerByOperator } from '../../src/services/owner/operator-close.js';
 import { deactivateOwner, reactivateOwner, reactivateOwnerByOperator } from '../../src/services/owner/lifecycle.js';
 import { paidContractsStopped, stoppedClosings } from '../../src/services/account/contracts-stopped.js';
-import { productPage } from '../../src/services/account/contracts-stopped-notice.js';
+import { productPage } from '../../src/services/account/product-page.js';
+import { appDeepLink } from '../../src/services/app/deep-link.js';
 import { persistEntitlement, type MeteredEntitlement } from '../../src/services/metered/entitlements.js';
 
 const NODE = 'close-node';
@@ -95,6 +98,8 @@ describe('the operator closes an account', () => {
     expect(productPage('datapkg:alice/budget')).toBe('/v1/dataset/alice/budget');
     expect(productPage('apptool:alice/game.html')).toBe('/v1/apps/alice/game.html?mode=inline');
     expect(productPage('paidext')).toBe('/v1/profile?tab=extensions');
+    expect(productPage('agentwork:alice/writer')).toBe('/v1/profile?tab=inbox');
+    expect(appDeepLink('alice/my game.html'), 'the address a roster notification carries').toBe('/v1/apps/alice/my%20game.html?mode=inline');
   });
 
   it('opening the account ends the stop, and the next closing starts without one', async () => {

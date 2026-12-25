@@ -8,13 +8,15 @@
  *   empty list, an agent minted by the broken profile lookup is widened once, and a list the owner
  *   has touched is never touched back.
  * @version-history
+ *   2026-12-25 — Imports the name from services/chat/agent-name.ts; no case changed.
  *   v1.0.2 — 2026-12-25 — The storage double has alice's account and holds it (withAccounts); no case changed.
  *   v1.0.1 — 2026-12-22 — The storage double answers the read of the removals still open; no case changed.
  *   v1.0.0 — 2026-08-22 — Initial, with the fix that gave the chat agent the scopes of the mode it
  *     registers in.
  */
 import { describe, it, expect } from 'vitest';
-import { ensureChatAgent, CHAT_AGENT_NAME } from '../../src/services/chat/agent.js';
+import { ensureChatAgent } from '../../src/services/chat/agent.js';
+import { CHAT_AGENT_NAME } from '../../src/services/chat/agent-name.js';
 import type { AgentRecord, Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 

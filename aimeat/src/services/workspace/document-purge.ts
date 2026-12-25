@@ -11,7 +11,7 @@
  *   `meta.comments.<space>~<id>.`. The sweep (services/memory-bin-sweep.ts) reads the binned
  *   copies it is about to purge (binnedDocumentsBefore), purges, and then hands the documents to
  *   dropThreadsOfPurgedDocuments, which removes each thread through the comments' own removal step
- *   (services/organism/comments.ts removeDocumentThread).
+ *   (services/organism/comment-thread.ts removeDocumentThread).
  *
  *   Other ends of a document are not here: a workspace or organism delete removes every key under its
  *   prefix, comments included (services/organism/delete-op.ts, lifecycle.ts deleteOrganismRecords),
@@ -21,6 +21,7 @@
  * @usage const docs = await binnedDocumentsBefore(storage, cutoff); await storage.purgeDeletedMemory(cutoff);
  *   await dropThreadsOfPurgedDocuments(storage, config, docs);
  * @version-history
+ *   2026-12-25 — removeDocumentThread is imported from organism/comment-thread.ts, where it moved; no change in behaviour.
  *   v1.0.1 — 2026-12-16 — Two removals of a live document's thread closed (change-prover): a purged key
  *     with a dotted tail no longer names the id before it, and the bin is read past its first 100 rows
  *     under the document's prefix before a copy there is taken as gone.
@@ -29,7 +30,7 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { workspaceDocCopyOfKey } from '../content/shared-profile-key.js';
-import { removeDocumentThread } from '../organism/comments.js';
+import { removeDocumentThread } from '../organism/comment-thread.js';
 import { readWorkspaceManifest } from './meta.js';
 import { instanceFromKey } from './record-key.js';
 

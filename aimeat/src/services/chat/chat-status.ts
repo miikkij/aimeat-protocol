@@ -34,6 +34,7 @@
  * @structure ChatAiState · ChatAiStatus · chatAiStatus()
  * @usage const s = await chatAiStatus({ storage, config }, gaii, locale);
  * @version-history
+ *   2026-12-25 — The chat agent's name comes from agent-name.ts.
  *   v1.0.0 — 2026-11-07 — Initial (Jouni, 2026-11-07).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -43,7 +44,7 @@ import { prepareAiCall, type AiCallPlan } from '../ai/completion.js';
 import { AiCompletionError } from '../ai/errors.js';
 import { chatEnabled } from './session.js';
 import { chatUsesSharedKey } from '../goose/env.js';
-import { CHAT_AGENT_NAME } from './agent.js';
+import { CHAT_AGENT_NAME } from './agent-name.js';
 import { readRouting } from '../ai/routing.js';
 import { agentAiView } from '../agent/ai-keys.js';
 import { allowedModelsOf, modelsLocked } from '../ai/node-model-rules.js';

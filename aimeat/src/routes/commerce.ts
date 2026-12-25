@@ -19,6 +19,7 @@
  *   - PUT    /v1/commerce/payout/invoice               invoice credit for items delivered at once
  *   - GET/PUT /v1/commerce/app-tools/:app_id           an app's sellable tool manifest
  * @version-history
+ *   2026-12-25 — Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
  *   2026-12-25 — A line item takes `expected_price` and `expected_currency`, the price the buyer read, and a
  *     refusal carries its details (commerce/expected-price.ts; security review portion 56).
  *   2026-12-24 — The card page route keeps who opened the page, so what it pays is delivered as them when the
@@ -113,8 +114,7 @@ import { createHold, getHold, listHolds, captureHold, releaseHold } from '../com
 import type { CheckoutSessionRecord } from '../commerce/types.js';
 import { PaymentError } from '../commerce/payment-handlers.js';
 import { paymentChallenge, x402ExactAccepts } from '../commerce/x402.js';
-import { decodeXPayment, getX402Network, getX402Asset, x402SettlementCurrencies } from '../commerce/x402-facilitator.js';
-import { X402_HANDLER_ID } from '../commerce/x402-handler.js';
+import { X402_HANDLER_ID, decodeXPayment, getX402Network, getX402Asset, x402SettlementCurrencies } from '../commerce/x402-facilitator.js';
 import { pspSecretHint } from '../commerce/psp-secrets.js';
 import { readPsp, readPspStatus, changePsp, setInvoiceAcceptImmediate, type PspRecord } from '../commerce/psp-record.js';
 import { getEncryptionKey } from '../services/encryption.js';

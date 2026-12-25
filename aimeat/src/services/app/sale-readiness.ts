@@ -17,6 +17,7 @@
  * @structure SaleCheckLine · SaleCheck · saleReadiness
  * @usage const check = await saleReadiness(storage, config, 'alice/cards.html');
  * @version-history
+ *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
  *   2026-12-22 — The test purchases line says what holds for each kind sold: a product, a membership, an
  *     extension's plan and a package stop alike, a membership, plan or package bought before that day
  *     carries no mark, and a sale made in the seller's own Stripe carries none (security review portion 34, C4).
@@ -24,7 +25,7 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
-import { sellerKeyMode } from '../../commerce/stripe-handler.js';
+import { sellerKeyMode } from '../../commerce/psp-secrets.js';
 import { getPaymentHandler } from '../../commerce/payment-handlers.js';
 import { TEST_MONEY_HANDLER_ID } from '../../commerce/test-money-handler.js';
 import { MONEY_SCALE } from '../../commerce/money.js';

@@ -8,12 +8,14 @@
  *   brings, and a reset that takes a monitoring receiver away.
  * @usage cd aimeat && pnpm exec vitest run test/unit/usage-watch-config-signal.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The watch receives setAgentStopped (services/usage-watch/watch.ts).
  *   v1.0.0 — 2026-12-24 — Initial (security review, items 49.2 and 49.3; Jouni, 2026-12-24).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
+import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { ConfigProvenance, bindConfigProvenance } from '../../src/services/config/provenance.js';
 import { ALL_CONFIG_MAP } from '../../src/services/config/schema.js';
 import { applyWatchedConsulValues } from '../../src/services/config/consul-watch.js';
@@ -33,7 +35,7 @@ beforeEach(async () => {
   storage = new SqliteStorage(':memory:') as unknown as Storage;
   // A finding about an account that is gone gets a pseudonym, so the person who makes the changes exists.
   await storage.createOwner({ name: 'alice', displayName: 'alice', publicKey: 'pk', roles: ['owner', 'operator'], createdAt: new Date().toISOString() } as never);
-  configureUsageWatch(config, storage);
+  configureUsageWatch(config, storage, setAgentStopped);
 });
 afterEach(async () => { await resetUsageWatchForTest(); });
 

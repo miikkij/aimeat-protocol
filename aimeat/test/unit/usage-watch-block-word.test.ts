@@ -6,6 +6,7 @@
  *   account that has the name of a word in the prefix.
  * @usage cd aimeat && pnpm exec vitest run test/unit/usage-watch-block-word.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The steps receive setAgentStopped (services/usage-watch/steps.ts).
  *   v1.0.0 — 2026-12-23 — Initial (change-prover, security review portion 49).
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -13,6 +14,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { setThisNodeId, validateOwnerName } from '../../src/utils/gaii.js';
+import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { bindStopState, NO_STOPS } from '../../src/services/agent/stop-rules.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { actionHold, configureEnforce } from '../../src/services/usage-watch/steps-enforce.js';
@@ -40,7 +42,7 @@ beforeAll(async () => {
   config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test', usageWatchMode: 'live', usageWatchParts: '', usageWatchModelAssist: false };
   await person('carol', ['owner', 'operator']);
   configureEnforce(config);
-  configureSteps(config, storage);
+  configureSteps(config, storage, setAgentStopped);
   stopStepsSync();
 }, T);
 afterAll(() => stopStepsSync());

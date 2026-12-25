@@ -10,10 +10,12 @@
  *
  *   The caller has already decided WHO may do this and validated the input (role shape, account,
  *   date); this file does the act and reports a refusal it can only find out here (SEATS_FULL).
- * @structure memberAddress · appDeepLink · appStem · ApproveMemberInput · approveMember · takeRosterLock ·
+ * @structure memberAddress · appStem · ApproveMemberInput · approveMember · takeRosterLock ·
  *   approveInto · writeApproval · tellApproval
  * @usage const r = await approveMember(storage, config.nodeId, { appId, owner, filename, account, role, approvedBy, by, ownerGhii });
  * @version-history
+ *   2026-12-25 — appDeepLink moved unchanged to ./deep-link.ts, so a notice that only needs an app's address does
+ *     not import the approval (it closed an import cycle).
  *   v1.4.0 — 2026-12-23 — `purchase`: a bought term, its subscription, the row and the grants are written in one
  *     transaction, so a purchase that fails leaves everything as it was. The row and the grants of any
  *     other approval are one transaction too (security review portion 43).
@@ -40,6 +42,7 @@ import { syncGrantsForMember } from '../grant-sync.js';
 import { recordAppAudit } from './audit.js';
 import { sendMemberNotice } from './member-notices.js';
 import { appDisplayName } from './app-ref.js';
+import { appDeepLink } from './deep-link.js';
 import { takeLock } from '../ephemeral-claims.js';
 import { logger } from '../../utils/logger.js';
 
@@ -49,12 +52,6 @@ import { logger } from '../../utils/logger.js';
  * and appending this node's id to it named nobody.
  */
 export const memberAddress = (account: string, nodeId: string) => (account.includes('@') ? account : `${account}@${nodeId}`);
-
-/** A deep link back to the app, which is where every roster notification lands. */
-export function appDeepLink(appId: string): string {
-  const [o, f] = appId.split('/');
-  return `/v1/apps/${encodeURIComponent(o ?? '')}/${encodeURIComponent(f ?? '')}?mode=inline`;
-}
 
 /** The app's file name without .html, as the notifications name the app. */
 export const appStem = (filename: string) => appDisplayName(filename);

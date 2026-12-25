@@ -94,8 +94,8 @@ import { MODEL_RECOMMENDATION as M } from '../services/model-recommendation.js';
 
 /**
  * The shape of BuiltinSkill in builtin-skills.ts, written out here. Importing the type from there
- * is an import cycle (that file imports this one), which `pnpm check:deps` refuses for a new
- * module; the older sibling files carry the same cycle on the known-violations list. The two
+ * is an import cycle (that file imports this one) that closes through a type: `pnpm check:deps`
+ * warns about it and refuses nothing; the older sibling files have the same cycle. The two
  * shapes are held together by the compiler: builtin-skills.ts spreads these entries into a
  * BuiltinSkill[], so a field this lacks or spells differently fails the type check.
  */

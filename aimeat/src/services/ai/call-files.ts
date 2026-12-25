@@ -11,9 +11,10 @@
  *   that is not there answers 404: whether someone else's file exists is not something this says.
  *   An https URL is not accepted: the provider would fetch an address a caller chose, from outside.
  * @structure CALL_FILE_LIMITS · readCallFiles(deps, reader, callerGaii, files) · readCallerAudio(deps, reader, callerGaii, key)
- *   · countCallBeforeFiles(config, payer) · assertAudioSize · assertStoredAudioSize
+ *   · countCallBeforeFiles(config, payer) · assertStoredAudioSize
  *   · IMAGE_INPUT_LIMITS · readImageInputs(deps, reader, callerGaii, { references, mask }, payerGaii?)
  * @version-history
+ *   2026-12-25 — assertAudioSize moved unchanged to audio-size.ts, which ends an import cycle.
  *   v1.5.0 — 2026-12-22 — A `viewer` without storage:read (an app grant) is refused a storage key it names,
  *     before the size or the existence of the file is answered, unless the same app made the file with
  *     an AI call (security review portion 33, F-c06a8d99f2).
@@ -33,6 +34,7 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { AiCompletionError } from './errors.js';
+import { assertAudioSize } from './audio-size.js';
 import type { TextFile } from './gateway.js';
 import { readAiFile, aiFileDeps, type AiFileSource } from './inputs.js';
 import { fileWordError, type AiReadViewer } from './read-viewer.js';
@@ -91,13 +93,6 @@ async function storedSize(storage: Storage, owner: string, key: string, viewer?:
   const missing = await fileWordError(storage, viewer, key, meta);
   if (missing) throw new AiCompletionError(missing.code, missing.status, missing.message, missing.details);
   return meta?.size ?? null;
-}
-
-/** Refuse a recording over the node's limit (AIMEAT_STT_MAX_MB), with the one sentence for it. */
-export function assertAudioSize(config: { sttMaxMb: number }, bytes: number): void {
-  if (bytes <= config.sttMaxMb * 1024 * 1024) return;
-  throw new AiCompletionError('AUDIO_TOO_LARGE', 400,
-    `Audio is ${(bytes / 1048576).toFixed(1)} MB; this node accepts up to ${config.sttMaxMb} MB for transcription.`);
 }
 
 /** assertAudioSize on a stored recording, before its bytes are loaded; a `viewer` without storage:read is refused before. */

@@ -11,6 +11,7 @@
  *   isOutsideMcpAgent(agent) · firstMcpCallBeforeAgentMarks(markerValue)
  * @usage import { isNodeResidentAgent, hasHelloMcpProof } from './resident-agent.js';
  * @version-history
+ *   2026-12-25 — The chat agent's name comes from chat/agent-name.ts, which ends an import cycle.
  *   v1.2.0 — 2026-11-30 — isOutsideMcpAgent and the first-MCP-call date rule move here from
  *     journey-state.ts, so home/state.ts derives the person's own connection once for the finished
  *     home and the "connect" step both.
@@ -20,7 +21,7 @@
  *     outside AI was connected (aimeat-commercial-1c, test lane).
  */
 import type { Storage } from '../../storage/interface.js';
-import { CHAT_AGENT_NAME } from '../chat/agent.js';
+import { CHAT_AGENT_NAME } from '../chat/agent-name.js';
 import { basicAgentByName } from '../../data/basic-agents.js';
 import { getOwnerScopeMemory } from '../owner/memory.js';
 import { HELLO_MCP_KEY } from '../hello-mcp.js';

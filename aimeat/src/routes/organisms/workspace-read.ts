@@ -6,6 +6,7 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — commentPrefix is imported from services/organism/comment-thread.ts, where it moved; no change in behaviour.
  *   2026-12-23 — GET /:id/workspace gives the readme's content risk marks to an AI reader
  *     (`readme_content_risk`) and no readme that is held from it, and never a `_contentRisk` that a writer
  *     stored in a value (security review portion 41).
@@ -123,7 +124,8 @@ import { workspaceRowIndex } from '../../services/workspace-rows/row-service.js'
 import { emitChange } from '../../services/event-bus.js';
 import { searchOrganismContent } from '../../services/organism/search.js';
 import { scanOrganismDanglingRefs } from '../../services/dangling-refs.js';
-import { canAccessWorkspaceComments, addComment, listComments, commentPrefix, type WorkspaceComment } from '../../services/organism/comments.js';
+import { canAccessWorkspaceComments, addComment, listComments, type WorkspaceComment } from '../../services/organism/comments.js';
+import { commentPrefix } from '../../services/organism/comment-thread.js';
 import { riskForRead, recordsForReader, commentRiskItems, withRisk } from '../../services/content/risk-read.js';
 import { withoutRiskMark } from '../../services/content/risk-echo.js';
 import { commentWorkspace, deleteCommentIn } from '../../services/organism-read/comments.js';

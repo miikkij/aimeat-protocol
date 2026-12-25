@@ -10,6 +10,7 @@
  *   serves the capability, and a model the caller's policy allows.
  * @structure MODEL_CAPABILITIES · MAX_MODEL_ROWS · ModelQuery · modelView() · queryModels()
  * @version-history
+ *   2026-12-25 — The chat agent's name comes from chat/agent-name.ts, which ends an import cycle.
  *   2026-12-23 — A model of a type no provider has is listed without `ref` and with `reached_as`
  *     (security review portion 38, coherence C5).
  *   2026-12-22 — `allowed=true` in the node's own chat reads the chat agent's own model list (security
@@ -29,7 +30,7 @@ import { TYPE_CAPABILITIES } from '../providers.js';
 import { loadPolicyDecision } from '../policy-gate.js';
 import { isAllowed, isModelRef, refOf, type CallerClass } from '../policy.js';
 import type { AiCapability } from '../types.js';
-import { CHAT_AGENT_NAME } from '../../chat/agent.js';
+import { CHAT_AGENT_NAME } from '../../chat/agent-name.js';
 import { imagePromptLimitFor, promptLimitView } from './image-prompt-limits.js';
 
 export const MODEL_CAPABILITIES: readonly AiCapability[] = ['text', 'vision', 'files', 'image', 'speech', 'transcription', 'embed'];

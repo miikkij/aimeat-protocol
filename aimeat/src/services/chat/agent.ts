@@ -14,7 +14,7 @@
  *   whole of the person's tool surface, and it needs to live exactly as long as the goose session
  *   that carries it — the session row makes it revocable, and deleting the agent ends it.
  * @structure
- *   - CHAT_AGENT_NAME / CHAT_AGENT_MODE — the one place the name and the scope profile live
+ *   - CHAT_AGENT_MODE — the one place the scope profile lives (the name: agent-name.ts)
  *   - ensureChatAgent() — find or create the agent, returning its GAII and granted scopes
  *   - repairChatScopes() — widen an agent minted by the broken profile lookup, once
  *   - mintChatAgentToken() — a session-scoped MCP credential for it
@@ -22,6 +22,7 @@
  *   const agent = await ensureChatAgent(storage, config, ownerName);
  *   const { token } = await mintChatAgentToken(storage, config, agent);
  * @version-history
+ *   2026-12-25 — CHAT_AGENT_NAME moved to agent-name.ts, which ends an import cycle.
  *   2026-12-25 — A new chat agent is stored while its account stands (account/late-write.ts; security
  *     review portion 58, F-041e263869).
  *   2026-12-22 — A new chat agent waits until a removed one is cleared: ensureChatAgent throws
@@ -61,9 +62,7 @@ import { agentListingTags } from '../content-defaults.js';
 import { newAgentClearance } from '../agent/clearance.js';
 import { holdNameFree } from '../agents/free-name.js';
 import { accountsNow } from '../account/late-write.js';
-
-/** The agent's name component. One place, because it appears in a GAII, a UI and a log line. */
-export const CHAT_AGENT_NAME = 'chat';
+import { CHAT_AGENT_NAME } from './agent-name.js';
 
 /**
  * The mode it registers in, and the ONE name the scope profile is looked up by.

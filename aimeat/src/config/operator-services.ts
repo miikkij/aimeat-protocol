@@ -44,6 +44,7 @@
  *   const problem = operatorServiceProblem(value);
  *   if (problem) return refuse(problem);
  * @version-history
+ *   2026-12-25 — The reason of the reserved name `chat` names services/chat/agent-name.ts, where the name moved.
  *   v1.5.0 — 2026-11-26 — RESERVED_AGENT_NAMES and RESERVED_AGENT_PREFIXES: a name the node manages in every
  *     account is refused as an entry's id and credential_agent (operator services review, S3).
  *   v1.4.0 — 2026-11-26 — Phase 2: `audience`, `required`, `private_read_reason` (required with
@@ -119,7 +120,7 @@ export const PRIVATE_READ_WORD = 'memory:read-as-owner';
  */
 export const RESERVED_AGENT_NAMES: Readonly<Record<string, string>> = Object.freeze({
   app: 'the agent the node makes for a person\'s apps and rekeys at each identity verification (routes/ghii/web-verify.ts, routes/setup.ts)',
-  chat: 'the agent of the node\'s own chat, whose token the node mints itself (services/chat/agent.ts CHAT_AGENT_NAME)',
+  chat: 'the agent of the node\'s own chat, whose token the node mints itself (services/chat/agent-name.ts CHAT_AGENT_NAME)',
   shared: 'the shared anonymous agent (services/anonymous-principal-records.ts)',
   concierge: 'a basic agent the node offers every account (data/basic-agents.ts)',
   'workflow-manager': 'a basic agent the node offers every account (data/basic-agents.ts)',

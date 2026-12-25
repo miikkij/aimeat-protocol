@@ -25,6 +25,8 @@
  * @usage
  *   const out = await attachOrganismAgent(storage, config, { organismId, callerOwner, mayActAsPerson, agentGaii });
  * @version-history
+ *   2026-12-25 — Imports isOrganismOwner from organism/owners.ts, its own file; ownership.ts closed an
+ *     import cycle.
  *   v1.0.2 — 2026-12-25 — One agent goes on or off the list as it is stored at the write, so a change made
  *     at the same moment stays, and an attach that ends after its agent's owner has left does not list the
  *     agent (security review portion 58, coherence C3).
@@ -34,7 +36,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { OrganismRecord, Storage } from '../../storage/interface.js';
 import { parseGaiiLoose, localAccountName } from '../../utils/gaii.js';
-import { isOrganismOwner } from '../organism/ownership.js';
+import { isOrganismOwner } from '../organism/owners.js';
 import { agentAccessOf } from '../organism/agent-access.js';
 import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';

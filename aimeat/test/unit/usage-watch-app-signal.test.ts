@@ -6,12 +6,14 @@
  *   time in proportion to the page, whatever the page holds, it runs only while the watch tracks, and it
  *   still finds a password field and code decoded at run time.
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The watch receives setAgentStopped (services/usage-watch/watch.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 49, F-56c243d683).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
+import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { appRiskShapes, watchAppPublished } from '../../src/services/usage-watch/app-signal.js';
 import { configureUsageWatch, resetUsageWatchForTest, watchStatus } from '../../src/services/usage-watch/watch.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
@@ -74,7 +76,7 @@ describe('the scan runs only while the watch tracks', () => {
     };
     return { input, reads: () => reads };
   };
-  beforeEach(() => { config.usageWatchMode = 'off'; configureUsageWatch(config, new SqliteStorage(':memory:') as unknown as Storage); });
+  beforeEach(() => { config.usageWatchMode = 'off'; configureUsageWatch(config, new SqliteStorage(':memory:') as unknown as Storage, setAgentStopped); });
   afterEach(async () => { await resetUsageWatchForTest(); });
 
   it('off: the page is not read; on: it is, and the watch hears of it', () => {

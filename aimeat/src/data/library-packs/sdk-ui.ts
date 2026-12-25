@@ -78,7 +78,7 @@
  */
 // The type comes from ./types.js, not from ../library-packs.js: the parent re-exports it, and
 // importing it from there would close a cycle (library-packs → sdk → sdk-ui → library-packs)
-// that check:deps refuses. sdk.ts's own import of it is older than that gate.
+// through a type, which check:deps warns about. sdk.ts's own import of it is older than that gate.
 import type { LibraryPack } from './types.js';
 
 export const SDK_UI_PACKS: LibraryPack[] = [

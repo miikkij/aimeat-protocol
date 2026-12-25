@@ -24,9 +24,10 @@
  *   the session service tells the buyer the payment was NOT returned, stores an undelivered-payment
  *   record under the seller's account with the settlement reference, and tells the operator
  *   (commerce/undelivered-payment.ts).
- * @structure X402_HANDLER_ID · x402PaymentHandler
+ * @structure x402PaymentHandler
  * @usage registerPaymentHandler(x402PaymentHandler(config, facilitator));
  * @version-history
+ *   2026-12-25 -- X402_HANDLER_ID moved unchanged to commerce/x402-facilitator.ts, which ends an import cycle.
  *   2026-12-22 -- A settlement answered as failed with a transaction hash is a possible payment, stored
  *     with the hash, not a refusal that asks for a second one (security review portion 34, F-c409b47272).
  *   2026-10-25 -- A /settle call that throws (timeout, network, non-2xx) is a possible payment, not a
@@ -49,12 +50,9 @@ import type { PaymentHandler, PaymentContext } from './types.js';
 import { PaymentError } from './payment-handlers.js';
 import { PossiblePaymentError } from './possible-payment.js';
 import {
-  getX402Network, getX402Asset, x402SettlementCurrencies, buildExactRequirements, extractPayTo,
+  X402_HANDLER_ID, getX402Network, getX402Asset, x402SettlementCurrencies, buildExactRequirements, extractPayTo,
   type X402Facilitator, type X402PaymentPayload,
 } from './x402-facilitator.js';
-
-/** Reverse-DNS id advertised in the /.well-known/ucp payment_handlers list. */
-export const X402_HANDLER_ID = 'com.coinbase.x402';
 
 /**
  * The x402 USDC handler. `facilitator` is injected (the real safeFetch client in prod, the off-chain

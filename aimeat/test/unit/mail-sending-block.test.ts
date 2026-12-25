@@ -8,6 +8,7 @@
  *   sends a person about their own account never asks it. The HTTP half is test/e2e-mail-sending-block.ts.
  * @usage cd aimeat && pnpm exec vitest run test/unit/mail-sending-block.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The steps receive setAgentStopped (services/usage-watch/steps.ts).
  *   v1.0.0 — 2026-12-24 — Initial (security review, item 49.4; Jouni, 2026-12-24).
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -28,6 +29,7 @@ import { configureEnforce, mailHold } from '../../src/services/usage-watch/steps
 import { DEFAULT_STEP_POLICY, stepPolicyOf } from '../../src/services/usage-watch/steps-policy.js';
 import { configureSteps, decideStep, takeStep } from '../../src/services/usage-watch/steps.js';
 import { stopStepsSync } from '../../src/services/usage-watch/steps-store.js';
+import { setAgentStopped } from '../../src/services/agent/stop.js';
 import { bindStopState, NO_STOPS } from '../../src/services/agent/stop-rules.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 
@@ -71,7 +73,7 @@ beforeAll(async () => {
   await person('bob');
   await person('carol', ['owner', 'operator']);
   configureEnforce(config);
-  configureSteps(config, storage);
+  configureSteps(config, storage, setAgentStopped);
   stopStepsSync();
   provideNodeService('email', mailer);
 }, 60_000);

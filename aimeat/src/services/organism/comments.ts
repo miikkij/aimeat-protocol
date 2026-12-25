@@ -13,8 +13,10 @@
  *   - canAccessWorkspaceComments(...) -- membership + workspace-read gate
  *   - addComment(...) / listComments(storage, reader, ...) -- create + read a target's thread
  *   - deleteComment(...) -- author or creator/admin removes one comment
- *   - removeDocumentThread(...) -- the bin sweep removes a purged document's whole thread
+ *   The key prefix and the removal of a row or a whole thread are ./comment-thread.ts.
  * @version-history
+ *   2026-12-25 -- commentPrefix, removeCommentRow and removeDocumentThread moved unchanged to
+ *     ./comment-thread.ts: the recycle bin's import of this file closed an import cycle.
  *   2026-12-23 -- A deleted comment's content risk entry stays with it while it is in the bin
  *     (content/risk-keys.ts; security review portion 41).
  *   v1.6.0 -- 2026-12-16 -- removeDocumentThread(): the thread of a document whose last copy the bin
@@ -44,7 +46,7 @@ import type { ContentReader } from '../classification/reader.js';
 import { classificationWarningOf } from '../classification/present-memory.js';
 import { isOrganismOwner } from './ownership.js';
 import { contentRiskAfterWrite } from '../content/risk-intake.js';
-import { binWorkspaceRiskEntries } from '../content/risk-keys.js';
+import { commentPrefix, removeCommentRow } from './comment-thread.js';
 
 export interface CommentAnchor { section?: string; quote?: string }
 export interface WorkspaceComment {
@@ -56,9 +58,6 @@ export interface WorkspaceComment {
   /** The provenance record of the body, read from the comment's row; null is UNSTATED. Never stored in the value. */
   aiProvenanceId?: string | null;
 }
-
-export const commentPrefix = (id: string, ws: string, space: string, instanceId: string): string =>
-  `organism.${id}.w.${ws}.meta.comments.${space}~${instanceId}.`;
 
 /**
  * Membership (active member or org agent) AND can read the workspace (manifest gate).
@@ -142,37 +141,6 @@ export async function deleteComment(
   }
   await removeCommentRow(storage, config, organism.id, target.ws, rec.ownerGaii, key);
   return { ok: true };
-}
-
-/**
- * The removal of one comment row, once a caller decided it goes: soft-deleted into the bin
- * (deleteMemory), as a comment always was, and its risk marks with it (content/risk-keys.ts).
- */
-async function removeCommentRow(storage: Storage, config: AimeatConfig, organismId: string, ws: string, ownerGaii: string, key: string): Promise<void> {
-  await storage.deleteMemory(ownerGaii, key);
-  await binWorkspaceRiskEntries(storage, config.nodeId, organismId, ws, [`comment:${key}`]);
-}
-
-/**
- * Remove the whole thread of a document that is gone for good, every comment of every author, the
- * way deleteComment removes one. `spaces` names each spelling a comment's `space` may carry for the
- * document's space (its name and its namespace). The node's own housekeeping, with no caller to ask:
- * the bin sweep calls it once no copy of the document is left live or in the bin
- * (services/workspace/document-purge.ts). Answers how many comments went.
- */
-export async function removeDocumentThread(
-  storage: Storage, config: AimeatConfig, organismId: string, ws: string, spaces: readonly string[], instanceId: string,
-): Promise<number> {
-  let removed = 0;
-  for (const space of new Set(spaces)) {
-    const prefix = commentPrefix(organismId, ws, space, instanceId);
-    for (const r of (await storage.listAllMemory({ prefix, limit: 5000 })).items) {
-      if (!r.key.startsWith(prefix) || r.key.slice(prefix.length).includes('.')) continue;
-      await removeCommentRow(storage, config, organismId, ws, r.ownerGaii, r.key);
-      removed++;
-    }
-  }
-  return removed;
 }
 
 export async function listComments(

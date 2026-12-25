@@ -30,6 +30,7 @@
  * @structure configureSteps · plannedSteps · stepsForFinding · takeStep · decideStep · requestReview ·
  *   listSteps · stepsOfPerson · sweepSteps
  * @version-history
+ *   v1.1.3 — 2026-12-25 — configureSteps receives setAgentStopped in place of a run-time import (import cycle).
  *   v1.1.2 — 2026-12-25 — The notice of a step opens the Data Wallet; its link named no page.
  *   v1.1.1 — 2026-12-23 — The end of a stop step starts the agent only while the step still holds the stop
  *     (change-prover, security review portion 49).
@@ -51,7 +52,7 @@ import type { Storage } from '../../storage/interface.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
-import { setAgentStopped } from '../agent/stop.js';
+import type { setAgentStopped } from '../agent/stop.js';
 import { stopIsOwners } from '../agent/stop-rules.js';
 import { siemEmit } from '../node-admin/siem-export.js';
 import { notify } from '../notify.js';
@@ -65,16 +66,23 @@ import { holds, MAX_STEPS, personOf, readSteps, startStepsSync, stopperOf, stopS
 import { normalTarget } from './steps-target.js';
 import { NEVER_AUTOMATIC, STEP_KINDS, type StepKind, type StepPolicyItem, type WatchFinding, type WatchStep } from './types.js';
 
-type Deps = { config: AimeatConfig; storage: Storage };
-// process-local: every process binds the same config and storage at boot.
+/** The one implementation that stops and starts an agent (../agent/stop.ts). */
+export type SetAgentStopped = typeof setAgentStopped;
+type Deps = { config: AimeatConfig; storage: Storage; setAgentStopped: SetAgentStopped };
+// process-local: every process binds the same config, storage and stop function at boot.
 let deps: Deps | null = null;
 
 const MAX_DEFER_HOURS = 24 * 7;
 /** The most steps the watch holds by itself; the rest of the record is kept for the operator's own (F-b2fa4dd853). */
 const MAX_BY_WATCH = 800;
 
-export function configureSteps(config: AimeatConfig, storage: Storage): void {
-  deps = { config, storage };
+/**
+ * Bind what the steps act with. The stop function is handed in, because an import of ../agent/stop.ts
+ * here closes an import cycle through the content risk check; it is required, so a caller that does
+ * not hand it in does not compile.
+ */
+export function configureSteps(config: AimeatConfig, storage: Storage, stopAgent: SetAgentStopped): void {
+  deps = { config, storage, setAgentStopped: stopAgent };
   startStepsSync(storage, config.nodeId, steps => { void sweepSteps(steps); });
 }
 
@@ -252,7 +260,7 @@ async function stopFor(d: Deps, step: WatchStep, by: string): Promise<{ code: st
   if (step.kind !== 'stop_agent' || !step.target.actor) return null;
   const agent = await d.storage.getAgent(step.target.actor);
   if (!agent?.owner) return { code: 'AGENT_NOT_FOUND', message: `No agent on this node has the name ${step.target.actor}.` };
-  const out = await setAgentStopped(d, agent.owner, stopperOf(d.config.nodeId, by), step.target.actor, true);
+  const out = await d.setAgentStopped(d, agent.owner, stopperOf(d.config.nodeId, by), step.target.actor, true);
   return out.ok ? null : { code: out.code, message: out.message };
 }
 
@@ -266,7 +274,7 @@ async function startAfter(d: Deps, step: WatchStep, by: string): Promise<void> {
   const gaii = step.target.actor;
   const agent = await d.storage.getAgent(gaii);
   if (!agent?.owner || !agent.stoppedAt || stopIsOwners(agent) || await stopStepOn(d.storage, d.config.nodeId, gaii)) return;
-  const out = await setAgentStopped(d, agent.owner, stopperOf(d.config.nodeId, by), gaii, false, { ifStoppedBy: agent.stoppedBy ?? undefined });
+  const out = await d.setAgentStopped(d, agent.owner, stopperOf(d.config.nodeId, by), gaii, false, { ifStoppedBy: agent.stoppedBy ?? undefined });
   if (!out.ok) { logger.warn('usage-watch: the agent could not be started again', { step: step.id, code: out.code }); return; }
   // A step taken on the same agent between the read and the start found it stopped and wrote nothing.
   const other = await stopStepOn(d.storage, d.config.nodeId, gaii);

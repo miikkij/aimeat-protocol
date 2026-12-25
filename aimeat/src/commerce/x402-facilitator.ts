@@ -14,7 +14,7 @@
  *   registry is CURRENCY-AWARE: each network carries one settlement asset per money currency (USD →
  *   USDC, EUR → EURC), and a pair with no asset is absent, which is the gate that keeps a currency
  *   from ever being advertised as settleable.
- * @structure X402Asset · X402Network · X402_NETWORKS · getX402Network · getX402Asset ·
+ * @structure X402_HANDLER_ID · X402Asset · X402Network · X402_NETWORKS · getX402Network · getX402Asset ·
  *   x402SettlementCurrencies · X402PaymentRequirements · X402PaymentPayload · X402VerifyResult ·
  *   X402SettleResult · X402Facilitator · httpFacilitator · testFacilitator · decodeXPayment ·
  *   buildExactRequirements · extractPayTo
@@ -23,6 +23,8 @@
  *   const asset = getX402Asset(network, session.currency);   // undefined → this currency cannot settle
  *   const reqs = buildExactRequirements({ network, asset, payTo, amountMicros, resource, description });
  * @version-history
+ *   2026-12-25 -- X402_HANDLER_ID moved here unchanged from commerce/x402-handler.ts, so that
+ *     seller-money-mode.ts names the rail without importing the payment handler (an import cycle).
  *   2026-12-23 -- X402Network.testnet: base-sepolia says that its coins have no value (security review
  *     portion 43, F-6456ea9e73).
  *   v1.1.2 -- 2026-10-25 -- The test double settles a proof whose nonce starts with
@@ -36,6 +38,9 @@
  */
 import { safeFetch } from '../utils/url-validator.js';
 import { microsToTokenRaw, isSupportedMoneyCurrency, MONEY_CURRENCIES, type MoneyCurrency } from './money.js';
+
+/** Reverse-DNS id advertised in the /.well-known/ucp payment_handlers list. */
+export const X402_HANDLER_ID = 'com.coinbase.x402';
 
 /** One settlement token: the contract, its precision, and the EIP-712 domain the buyer signs against. */
 export interface X402Asset {

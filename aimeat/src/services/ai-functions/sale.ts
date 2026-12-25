@@ -2,8 +2,8 @@
  * @file src/services/ai-functions/sale.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A sold AI function (payers buyer, `sale` { price, currency }): its exchange coordinate
- *   and the charge of one run. A sold function is offered on the exchange like a priced app tool
+ * @description A sold AI function (payers buyer, `sale` { price, currency }): the charge of one run,
+ *   under its exchange coordinate (./coordinate.ts). A sold function is offered on the exchange like a priced app tool
  *   (services/exchange/projection-ai-function.ts); a buyer accepts the offering with
  *   aimeat_exchange_accept, and each run is settled through the one metered chokepoint
  *   (services/metered/access.ts authoriseMeteredCall): the buyer's contract is found and charged, the
@@ -12,10 +12,11 @@
  *
  *   The price model and the fee are the priced app tool's, the same path the spec names for selling
  *   (doc-mxjp18xajruw section 20).
- * @structure functionCoordinate(ownerName, name) · assertMayBuy(ref, spend, freeRun) · chargeSoldRun(deps, args) ·
+ * @structure assertMayBuy(ref, spend, freeRun) · chargeSoldRun(deps, args) ·
  *   holdsContract(storage, reader, ownerName, name) · endSoldContracts(storage, ownerGhii, ownerName, name)
  * @usage import { chargeSoldRun } from './sale.js';
  * @version-history
+ *   2026-12-25 — functionCoordinate moved unchanged to ./coordinate.ts: the exchange's import of it closed an import cycle.
  *   2026-12-22 — A buyer with a paid part left when the function is removed is told, and the author gets a record
  *     that it is owed (services/exchange/product-ended.ts; Jouni, 2026-12-22).
  *   v1.2.0 — 2026-12-22 — holdsContract: a sold function's card shows its instructions to a buyer only
@@ -34,14 +35,10 @@ import { authoriseMeteredCall } from '../metered/access.js';
 import { listEntitlementsByProvider, listGrantsByProvider, readEntitlementForCall, revokeEntitlement, revokeGrant } from '../metered/entitlements.js';
 import { meteredRefusalText } from '../extension-access/metered-response.js';
 import { tellPaidProductEnded } from '../exchange/product-ended.js';
+import { functionCoordinate } from './coordinate.js';
 import { FunctionRunError } from './run-error.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import type { CallerKind } from '../caller-facts.js';
-
-/** The metered coordinate of a sold function: `aifn:<owner>/<name>` and the action `run`. */
-export function functionCoordinate(ownerName: string, name: string): { ext: string; action: string } {
-  return { ext: `aifn:${ownerName}/${name}`, action: 'run' };
-}
 
 /**
  * The caller's session as the chokepoint reads it: an app grant (role `app`) must hold contract:spend and

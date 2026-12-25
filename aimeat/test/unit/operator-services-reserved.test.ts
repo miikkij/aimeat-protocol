@@ -6,12 +6,13 @@
  *   added there and not here fails this test.
  * @usage pnpm exec vitest run test/unit/operator-services-reserved.test.ts
  * @version-history
+ *   2026-12-25 — Imports the name from services/chat/agent-name.ts; no case changed.
  *   v1.0.0 — 2026-11-26 — Initial (operator services review, S3).
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { operatorServiceProblem, RESERVED_AGENT_NAMES, reservedAgentName } from '../../src/config/operator-services.js';
-import { CHAT_AGENT_NAME } from '../../src/services/chat/agent.js';
+import { CHAT_AGENT_NAME } from '../../src/services/chat/agent-name.js';
 import { BASIC_AGENTS } from '../../src/data/basic-agents.js';
 
 const entry = (over: Record<string, unknown> = {}) => ({

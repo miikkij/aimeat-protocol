@@ -22,6 +22,7 @@
  * @structure packageAccountSellableResolver()
  * @usage registerSellableResolver(packageAccountSellableResolver());
  * @version-history
+ *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
  *   v1.1.0 — 2026-12-22 — A purchase paid with a test payment is marked, the test money rail completes no
  *     purchase from an author with a live key, and a stored key that cannot be opened counts as none
  *     (security review portion 34, C4, remark 12).
@@ -32,7 +33,7 @@ import type { Sellable } from '../../../commerce/types.js';
 import { CommerceError } from '../../../commerce/errors.js';
 import { listPaymentHandlers } from '../../../commerce/payment-handlers.js';
 import { readPsp } from '../../../commerce/psp-record.js';
-import { sellerKeyMode } from '../../../commerce/stripe-handler.js';
+import { sellerKeyMode } from '../../../commerce/psp-secrets.js';
 import { isTestPayment, testRailRefusal } from '../../../commerce/seller-money-mode.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { ANONYMOUS_ACCOUNT } from '../../../auth/anonymous-principal.js';

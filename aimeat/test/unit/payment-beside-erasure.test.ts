@@ -15,6 +15,7 @@
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/payment-beside-erasure.test.ts
  *   PostgreSQL too: node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/payment-beside-erasure.test.ts
  * @version-history
+ *   2026-12-25 — Imports X402_HANDLER_ID from commerce/x402-facilitator.ts, where it moved.
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 58).
  */
 import { randomUUID } from 'node:crypto';
@@ -87,7 +88,7 @@ const { eraseOwner } = await import('../../src/services/owner/erasure.js');
 const { registerPaymentHandler } = await import('../../src/commerce/payment-handlers.js');
 const { stripePaymentHandler } = await import('../../src/commerce/stripe-handler.js');
 const { openStripeCheckout, stripeCheckoutHandler } = await import('../../src/commerce/stripe-checkout.js');
-const { X402_HANDLER_ID } = await import('../../src/commerce/x402-handler.js');
+const { X402_HANDLER_ID } = await import('../../src/commerce/x402-facilitator.js');
 const { registerSellableResolver } = await import('../../src/commerce/sellable-resolvers.js');
 const { createSession, completeSession } = await import('../../src/commerce/session-service.js');
 const { rememberCardPage } = await import('../../src/commerce/session-claim.js');

@@ -10,9 +10,10 @@
  *
  *   The words are the notification's locale keys `notiftext.exchange_seller_stopped.*`; the English here
  *   is the fallback.
- * @structure productPage(ext) · tellBuyersContractsStopped(storage, config, sellerGhii, since)
+ * @structure tellBuyersContractsStopped(storage, config, sellerGhii, since)
  * @usage const told = await tellBuyersContractsStopped(storage, config, 'alice@node', '2026-12-22');
  * @version-history
+ *   2026-12-25 — productPage moved unchanged to ./product-page.ts: the exchange's import of it closed an import cycle.
  *   v1.0.0 — 2026-12-22 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -22,25 +23,11 @@ import { listEntitlementsByProvider, type MeteredEntitlement } from '../metered/
 import { resolvePacingToll } from '../metered/settlement.js';
 import { notify } from '../notify.js';
 import { isPartyRef } from '../parties/contract.js';
-import { parseDatapackageCoordinate } from '../exchange/datapackage.js';
-import { appDeepLink } from '../app/member-approve.js';
 import { recordAccountEvent } from './events.js';
+import { productPage } from './product-page.js';
 
 /** How many contracts one notice names. */
 const NAMED = 5;
-
-/**
- * Where the buyer used what the contract gives: the data package's page, the app, or the extensions page.
- * The node has no page that lists a person's contracts, so the notice leads to the product.
- */
-export function productPage(ext: string): string {
-  const pkg = parseDatapackageCoordinate(ext);
-  if (pkg) return `/v1/dataset/${encodeURIComponent(pkg.ownerName)}/${encodeURIComponent(pkg.name)}`;
-  if (ext.startsWith('apptool:')) return appDeepLink(ext.slice('apptool:'.length));
-  // Agent work: the messages with the agent who does it are where it was ordered and delivered.
-  if (ext.startsWith('agentwork:')) return '/v1/profile?tab=inbox';
-  return '/v1/profile?tab=extensions';
-}
 
 /** Does the stop reach this contract: is it live, and does it cost its buyer a price or a pacing amount? */
 function reached(config: AimeatConfig, e: MeteredEntitlement): boolean {

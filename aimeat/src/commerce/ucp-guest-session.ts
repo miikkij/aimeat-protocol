@@ -18,6 +18,7 @@
  *   changeStoredCheckout · cancelGuestCheckout · sellerPaymentHandlers · toUcpCheckout · toUcpOrder · readUcpOrder
  * @usage const s = await createGuestCheckout(storage, config, { profileUrl, lineItems, buyer });
  * @version-history
+ *   2026-12-25 — Imports sellerKeyMode from psp-secrets.ts, where it moved.
  *   2026-12-22 — Initial: moved out of ucp-guest-checkout.ts (security review portion 34). A checkout
  *     remembers whether it was opened signed and then takes signed requests only (F-74227e8da0), the
  *     room of one seller is divided so that no stranger can use it up (F-b05bb53981), and a
@@ -31,7 +32,7 @@ import { getSellableResolver, type SellableRef } from './sellable-resolvers.js';
 import { CommerceError } from './errors.js';
 import { parseItemId } from './item-ids.js';
 import { sellerMaySell } from './seller-open.js';
-import { sellerKeyMode } from './stripe-handler.js';
+import { sellerKeyMode } from './psp-secrets.js';
 import { readPsp } from './psp-record.js';
 import { isValidEmail } from '../utils/email-validator.js';
 import { logger } from '../utils/logger.js';

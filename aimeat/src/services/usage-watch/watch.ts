@@ -21,6 +21,7 @@
  * @structure configureUsageWatch · ingestWatchEvent · watchStatus · currentRules · resetUsageWatchForTest ·
  *   watchContext · forgetPersonInCounters
  * @version-history
+ *   v1.3.1 — 2026-12-25 — configureUsageWatch receives setAgentStopped and hands it to the steps (import cycle).
  *   v1.3.0 — 2026-12-23 — Security review portion 49: groups and held findings whose time has passed go
  *     every minute, and all rules share one ceiling of groups (F-c56ec27ba3); an erased person leaves
  *     the counts and the held findings (F-7f5bf55523).
@@ -41,7 +42,7 @@ import { onAuthFailureRecorded } from '../auth-audit.js';
 import { fromRefusal, fromResponse, fromSignal, fromUsageCall, type SignalInput, type WatchContext } from './events.js';
 import { queueFinding, startFindingsFlush, stopFindingsFlush } from './findings-store.js';
 import { exportFinding, watchExportFailures } from './export.js';
-import { configureSteps, stepsForFinding } from './steps.js';
+import { configureSteps, stepsForFinding, type SetAgentStopped } from './steps.js';
 import { configureEnforce } from './steps-enforce.js';
 import { assessFinding } from './model-assist.js';
 import { raiseOperatorAlert } from '../notifications/operator-alerts.js';
@@ -299,14 +300,15 @@ export function watchResponse(r: Parameters<typeof fromResponse>[1]): void {
 
 /**
  * Bind the node's settings and attach to the usage stream and the refusal log. Called once at boot;
- * the settings are read on every act after that.
+ * the settings are read on every act after that. `stopAgent` is setAgentStopped (../agent/stop.ts), which
+ * a stop step calls (steps.ts configureSteps).
  */
-export function configureUsageWatch(config: WatchConfig, storage: Storage): void {
+export function configureUsageWatch(config: WatchConfig, storage: Storage, stopAgent: SetAgentStopped): void {
   bound = config;
   storageRef = storage;
   if (isFullConfig(config)) {
     full = config;
-    configureSteps(config, storage);
+    configureSteps(config, storage, stopAgent);
   }
   configureEnforce(config);
   startFindingsFlush(storage, config.nodeId, () => bound?.usageWatchRetentionDays ?? 14);
