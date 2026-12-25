@@ -11,6 +11,7 @@
 //   --import tsx test/run-e2e-ci.ts --test=extension-secrets
 //
 // 2026-10-09 — the stored form is the bound ciphertext v2:iv:tag:ct (secrets audit 2026-10-09, 1.1).
+// 2026-12-25 — A refused address answers 403 URL_NOT_ALLOWED; any error passed before.
 // 2026-12-25 — The stored form is read on Postgres too; it was read on SQLite only and passed elsewhere.
 // 2026-11-15 — Audit M277: ext:write is proven on instance POST, PATCH and DELETE with two agents.
 
@@ -171,11 +172,11 @@ await test('POST action pull with internal url — rejected by SSRF guard', asyn
     method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ url: 'http://169.254.169.254/latest/meta-data' }),
   });
-  assert(status >= 400, `expected error status, got ${status}`);
-  assert(body.ok === false, 'ok false');
-  const msg = JSON.stringify(body).toLowerCase();
-  assert(msg.includes('block') || msg.includes('ssrf') || msg.includes('not allowed') || msg.includes('internal'),
-    `error mentions the block: ${JSON.stringify(body.error)}`);
+  assert(status === 403 && body.error?.code === 'EXTENSION_REFUSED' && body.error?.details?.reason === 'URL_NOT_ALLOWED',
+    `expected 403 EXTENSION_REFUSED URL_NOT_ALLOWED, got ${status}: ${JSON.stringify(body.error)}`);
+  assert(/Fetch blocked/.test(body.error.message) && !JSON.stringify(body).includes(SECRET), `the reason, and no secret: ${body.error.message}`);
+  const latest = await json(`/v1/memory/${encodeURIComponent('ext:rest-connector.acme')}/latest`);
+  assert(latest.body.data?.value?.fetched === null, `the refused call left the last summary: ${JSON.stringify(latest.body.data?.value)}`);
 });
 
 // ─── Phase 5: Scheduled (cron) sync decrypts the instance secret ───

@@ -14,7 +14,7 @@ extension: "1.0"
 
 metadata:
   name: rest-connector
-  version: "1.0.0"
+  version: "1.1.0"
   description: "Generic REST connector — fetch an external endpoint with a per-instance secret API key and cache the result in ext: memory."
   author: aimeat-core
 

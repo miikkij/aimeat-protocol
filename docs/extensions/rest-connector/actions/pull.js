@@ -8,6 +8,7 @@
  *   under `latest`. Never logs or returns the raw secret — only its type/length/last-2-chars, so a
  *   caller can prove the secret was decrypted without exposing it.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — An address the node refuses to fetch is refused as URL_NOT_ALLOWED (403), not a 500.
  *   v1.0.0 — 2026-06-24 — Initial reference connector (Secretary P5 S-C: encrypted secret config)
  */
 export default async function (ctx, input) {
@@ -23,7 +24,15 @@ export default async function (ctx, input) {
     // ctx.fetch validates the URL and every redirect hop — internal/link-local hosts are rejected.
     const headers = {};
     if (apiKey) headers.Authorization = 'Bearer ' + apiKey;
-    const resp = await ctx.fetch(target, { method: 'GET', headers: headers });
+    let resp;
+    try {
+      resp = await ctx.fetch(target, { method: 'GET', headers: headers });
+    } catch (e) {
+      // An address the node refuses is a refusal with a code; any other failure stays a fault.
+      const why = String((e && e.message) || e);
+      if (why.indexOf('Fetch blocked') !== -1) throw new Error('URL_NOT_ALLOWED: ' + why);
+      throw e;
+    }
     httpStatus = resp.status;
     preview = resp.text ? resp.text.slice(0, 500) : null;
   }
