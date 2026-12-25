@@ -11,6 +11,7 @@
  *   first describe block below fails on that tree (QA audit P1-01, P1-08, P7-03, F03a-02, S1-08, F7d).
  * @usage cd aimeat && pnpm exec vitest run test/unit/production-lane.test.ts
  * @version-history
+ *   2026-12-25 — The ceiling of the exception list goes from 26 to 1.
  *   2026-10-16 — Initial (QA audit P1-01, P1-08, P7-03, P7-05, F03a-02, S1-08, F7d).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -28,7 +29,7 @@ const target: RunnerTarget = {
 };
 
 /** The most suites that may keep a relaxed setting on the lane. Lower it when one leaves; never raise it. */
-const EXCEPTION_CEILING = 26;
+const EXCEPTION_CEILING = 1;
 
 afterEach(() => { vi.unstubAllEnvs(); });
 

@@ -31,6 +31,8 @@
  * @usage
  *   node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --guards --production-settings
  * @version-history
+ *   2026-12-25 — 25 of the 26 exceptions are gone: the suites' agents name the scopes they need, later
+ *     operators come from the role grant, and e2e-notifications refuses an agent of a real owner.
  *   2026-10-16 — The auth and auth-challenge tiers stay raised: they meet a caller before its
  *     credential, keyed by the one loopback address, and e2e-account-doors hit 10 token requests a
  *     second on SQLite in the guard run.
@@ -63,46 +65,16 @@ export const PRODUCTION_SETTINGS: Record<SettingGroup, Record<string, string>> =
     },
 };
 
-/** The reason for a suite whose agents stand for agents granted every scope. */
-function scopes(words: string): string {
-    return `OPEN: its agents are registered with no scope list and stand for agents their owner granted every scope; on the shipped default they lack ${words}, which the suite exercises. Leaves when each agent is registered with the list it needs. The shipped default itself is asserted by e2e-mcp-scopes and e2e-production-posture.`;
-}
-const ADMIN_SETUP = 'OPEN: makes a second operator through POST /v1/admin/setup/register, which a shipped node closes after the first (410 SETUP_CLOSED). Leaves when it makes later operators by POST /v1/admin/roles/grant (QA audit F7d-05).';
 const ANONYMOUS_SUBJECT = 'Its subject includes anonymous mode itself (the shared anonymous identity and its token), which a production node runs off.';
 
 /**
- * The suites that keep a group at the full sweep's value on this lane, each with the reason.
- * A QUESTION entry (starts "OPEN:") says what has to change in the suite before it can leave.
+ * The suites that keep a group at the full sweep's value on this lane, each with the reason. Only a
+ * suite whose own subject is the relaxed setting belongs here. A suite that needs an agent with more
+ * than the shipped scopes registers it with the list it needs (helpers/mcp-session.ts makeAgent), and
+ * one that needs a second operator gets it by the role grant (helpers/owner-login.ts grantOperator).
  */
 export const PRODUCTION_LANE_EXCEPTIONS: Record<string, { keep: SettingGroup[]; reason: string }> = {
-    // Measured 2026-10-16: the first run of the whole guard tier on this lane. 114 of 140 suites were
-    // green on production settings as they stood; these are the rest, each with what it hit.
-    'e2e-security': { keep: ['agentScopes'], reason: scopes('work:publish, work:request') },
-    'e2e-money-audit': { keep: ['agentScopes'], reason: scopes('ext:invoke') },
-    'e2e-mcp-cross-owner': { keep: ['agentScopes'], reason: scopes('the extension and schedule tools') },
-    'e2e-federation-settlements-sync': { keep: ['agentScopes'], reason: scopes('work:publish, work:request') },
-    'e2e-app-roadmap': { keep: ['agentScopes'], reason: scopes('app:write (aimeat_app_publish)') },
-    'e2e-cortex-upload-ownership': { keep: ['agentScopes'], reason: scopes('the cortex tools') },
-    'e2e-federated-namesake': { keep: ['agentScopes'], reason: scopes('work:publish') },
-    'e2e-board-access': { keep: ['agentScopes'], reason: scopes('social:write') },
-    'e2e-storage-visibility': { keep: ['agentScopes'], reason: scopes('storage:write, storage:read') },
-    'e2e-auth-lib': { keep: ['agentScopes'], reason: scopes('app:write') },
-    'e2e-knowledge': { keep: ['agentScopes'], reason: scopes('organism:write, consent:manage') },
-    'e2e-mcp-workspaces': { keep: ['agentScopes'], reason: scopes('organism:write (aimeat_workspace_publish)') },
-    'e2e-mcp-organism-namespace': { keep: ['agentScopes'], reason: scopes('organism:write (aimeat_organism_create)') },
-    'e2e-mcp-extensions': { keep: ['agentScopes'], reason: scopes('ext:invoke') },
-    'e2e-agent-tasks': { keep: ['agentScopes'], reason: scopes('task:write') },
-    'e2e-appeals': { keep: ['agentScopes'], reason: scopes('social:write') },
-    'e2e-directory-index': { keep: ['agentScopes'], reason: scopes('consent:manage') },
-    'e2e-owner-export': { keep: ['agentScopes'], reason: scopes('social:write, consent:manage') },
-    'e2e-upsert': { keep: ['agentScopes'], reason: scopes('ext:invoke') },
-    'e2e-workspace-member-changes': { keep: ['agentScopes'], reason: scopes('organism:write (aimeat_workspace_suggestions)') },
-    'e2e-mcp-scopes': { keep: ['adminSetup'], reason: ADMIN_SETUP },
-    'e2e-catalogue-identity': { keep: ['adminSetup'], reason: ADMIN_SETUP },
-    'e2e-admin-doors-2': { keep: ['adminSetup'], reason: `${ADMIN_SETUP} It also asserts the setup route's own 400 answers, which a closed route answers with 410.` },
-    'e2e-mcp-proxy': { keep: ['adminSetup'], reason: ADMIN_SETUP },
     'e2e-memory-doors': { keep: ['anonymous'], reason: ANONYMOUS_SUBJECT },
-    'e2e-notifications': { keep: ['anonymous'], reason: `${ANONYMOUS_SUBJECT} OPEN: four assertions use the anonymous token as "an agent without the scope"; leaves when they use a narrow agent (QA audit F7d-03).` },
 };
 
 /** True when this run is the production-settings lane. */
