@@ -59,7 +59,7 @@
         "aimeat/src/services/federation/network/relay-receive.ts",
         "aimeat/src/services/federation/network/relay-attachments.ts"
       ],
-      "digest": "sha256:425d73a0cd94954bdff99b41"
+      "digest": "sha256:d68ddb0e668aa1c8f8f737bf"
     },
     "03-shared-responsibility.md": {
       "reviewedOn": "2026-12-24",
@@ -266,7 +266,7 @@
         "aimeat/src/services/compliance/ai-act-status.ts",
         "aimeat/src/services/config/admin-view.ts"
       ],
-      "digest": "sha256:8a39ebfbf63f123c76eb0775"
+      "digest": "sha256:c408fba1b3322d8443ee4b31"
     },
     "15-operations-runbook.md": {
       "reviewedOn": "2026-12-24",
@@ -444,7 +444,7 @@
       "aimeat/src/services/packages/catalogue/default-repository.ts": "92c88723e5e4202f",
       "aimeat/src/services/job-seeding.ts": "4a0c5782dde61ea8",
       "aimeat/src/services/packages/catalogue/place-buy.ts": "ccf3346524ffbf97",
-      "aimeat/src/services/agent/identities.ts": "702614730fc0548a",
+      "aimeat/src/services/agent/identities.ts": "20324c72a2caef36",
       "aimeat/src/services/federation/network/agreement-hub.ts": "786231816ee8fa04",
       "aimeat/src/services/federation/network/agreement-member.ts": "3ec7a742236edd2a",
       "aimeat/src/services/federation/network/agreement-handover.ts": "64665ed89a43cb72",
@@ -633,7 +633,7 @@
     },
     "14-compliance-mapping.md": {
       "aimeat/src/services/compliance/derived.ts": "e46a1190ef81526a",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "3ba7693d512509d7",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "18babdc21eb5423e",
       "aimeat/src/services/compliance/ai-act-status.ts": "5d0ae41859d5e20f",
       "aimeat/src/services/config/admin-view.ts": "7b626374b69fe3a8"
     },
