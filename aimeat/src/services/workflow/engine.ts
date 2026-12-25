@@ -663,8 +663,7 @@ export class WorkflowEngine {
     return {
       storage: this.storage, config: this.config,
       startRun: (o, n, w, opts) => this.startRun(o, n, w, opts),
-      // Handed over rather than imported there: lifecycle.ts reaches the scheduler, which reaches
-      // this engine, and a second import path into that circle is what check:deps refuses.
+      // Handed over, so engine-triggers.ts does not depend on lifecycle.ts (see TriggerDeps there).
       readEventTriggers, readEcosystemEventTriggers, readActiveRuns,
     };
   }

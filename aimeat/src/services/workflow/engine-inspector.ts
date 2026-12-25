@@ -31,8 +31,8 @@ import { withoutObservedValues } from './run-redaction.js';
 
 /**
  * What this module needs, named here rather than imported as engine-steps' StepDeps: engine-steps
- * imports this function, so taking its type back would be an import cycle and check:deps refuses a
- * new one. StepDeps satisfies this structurally, so the caller passes its own deps unchanged.
+ * imports this function, so taking its type back would be an import cycle through a type, which
+ * check:deps warns about. StepDeps satisfies this structurally, so the caller passes its own deps unchanged.
  */
 export interface InspectorDeps {
   storage: Storage;

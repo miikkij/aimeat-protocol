@@ -65,8 +65,8 @@ export interface EcosystemTriggerEntry {
 
 /**
  * What the fan-out needs from the engine. `startRun` is the engine's own, guard included. The
- * readers are handed in rather than imported: lifecycle.ts reaches the scheduler, which reaches
- * the engine, and an import here would close that circle a second time (check:deps).
+ * readers are handed in, so this file does not depend on lifecycle.ts. An import that closes a
+ * run-time cycle is refused by check:import-cycles.
  */
 export interface TriggerDeps {
   storage: Storage;
