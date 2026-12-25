@@ -139,6 +139,7 @@ describe('what stands on the screen', () => {
     change(null);
     await settle();
     expect(h.textContent).not.toContain('account of');
+    expect(h.textContent, 'a guest is asked to sign in, not told that the feature is off').toBe('Sign in to see your connected accounts.');
     panel.destroy();
     const n = calls.length;
     change(person(ALICE));

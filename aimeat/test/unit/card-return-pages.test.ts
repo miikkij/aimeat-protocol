@@ -221,4 +221,13 @@ describe.each([
     expect(node.calls).not.toContain(READ);
     expect(new URL(here()).searchParams.has('stripe_session')).toBe(false);
   });
+
+  it('Settings & Controls keeps the card page\'s parameters in the address until the Packages page has read them', async () => {
+    const { syncTabHistory } = await import('../../public/views/profile/landing-page.helpers.js');
+    at('/v1/profile?tab=packages&aimeat_checkout=cs-1&stripe_session=st_1&other=x');
+    syncTabHistory('packages', true);
+    expect(here()).toBe('https://node.test/v1/profile?tab=packages&aimeat_checkout=cs-1&stripe_session=st_1');
+    syncTabHistory('memory', true);
+    expect(new URL(here()).searchParams.get('tab')).toBe('memory');
+  });
 });

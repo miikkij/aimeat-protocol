@@ -14,7 +14,8 @@
  * @usage AIMEAT.connect.panel({ target: '#accounts' })
  * @version-history
  *   v1.1.1 — 2026-12-25 — The panel empties and reads again when another person signs in on the page
- *     (security review portion 56). destroy() takes it off the page and stops its listeners.
+ *     (security review portion 56). destroy() takes it off the page and stops its listeners. A guest is
+ *     asked to sign in; the panel told them that the server had the feature off.
  *   v1.1.0 — 2026-12-23 — The panel's words in Finnish and Spanish, in the page's language; the
  *     approved English wording.
  *   v1.0.0 — 2026-08-02 — Initial (TARGET-057 phase 3).
@@ -83,6 +84,7 @@ const STRINGS = {
     toldProvider: 'Disconnected, and the service was told.',
     notToldProvider: 'Disconnected here. The service could not be reached, so check it there too.',
     unavailable: 'Connecting accounts is not enabled on this server.',
+    signedOut: 'Sign in to see your connected accounts.',
   },
   fi: {
     title: 'Yhdistetyt tilit',
@@ -98,6 +100,7 @@ const STRINGS = {
     toldProvider: 'Yhteys on katkaistu, ja palvelu sai siitä tiedon.',
     notToldProvider: 'Yhteys on katkaistu täällä. Palveluun ei saatu yhteyttä, joten tarkista tilanne myös siellä.',
     unavailable: 'Tilien yhdistäminen ei ole käytössä tällä palvelimella.',
+    signedOut: 'Kirjaudu sisään, niin näet yhdistetyt tilisi.',
   },
   es: {
     title: 'Cuentas conectadas',
@@ -113,6 +116,7 @@ const STRINGS = {
     toldProvider: 'Desconectada, y el servicio recibió el aviso.',
     notToldProvider: 'Desconectada aquí. No se pudo contactar con el servicio, así que revísalo también allí.',
     unavailable: 'Conectar cuentas no está habilitado en este servidor.',
+    signedOut: 'Inicia sesión para ver tus cuentas conectadas.',
   },
 };
 
@@ -145,6 +149,10 @@ export async function mountConnectPanel(connect, opts = {}) {
       if (accountNow() !== who) return;
     } catch (err) {
       if (accountNow() !== who) return;
+      if (!who) {
+        root.replaceChildren(el('p', { cls: 'aim-conn-empty', text: s.signedOut }));
+        return;
+      }
       // A capability that is switched off answers 503; saying so beats an empty panel that looks
       // like "you have no accounts".
       root.replaceChildren(el('p', { cls: 'aim-conn-err', text: `${s.unavailable} (${(err && err.message) || err})` }));
@@ -279,7 +287,7 @@ export async function mountConnectPanel(connect, opts = {}) {
   const offChange = connect.on(() => void render());
   // The rows are the person's own: they go at once when another one, or nobody, is signed in.
   const offPerson = onPersonChange((next) => {
-    root.replaceChildren(el('p', { cls: 'aim-conn-note', text: s.intro }));
+    root.replaceChildren(el('p', { cls: next ? 'aim-conn-note' : 'aim-conn-empty', text: next ? s.intro : s.signedOut }));
     if (next) void render();
   });
   await render();
