@@ -314,7 +314,7 @@ try {
     });
     // Her leave for V (to sign her in) moved with her; she lets N act on V now.
     const leave = await N.json('/v1/consent', { method: 'POST', headers: auth(aliceOnN), body: JSON.stringify({ recipient: `node:${V_ID}`, scope: 'auth', data_pattern: '_act', purpose: 'federation_act' }) });
-    assert(leave.status === 201 || leave.status === 409, `she lets N act on V: ${leave.status}`);
+    assert(leave.status === 201, `she lets N act on V: ${leave.status}`);
     await eventually('N learns her team on V', async () => JSON.stringify((await N.json('/v1/memory/federation.memberships', { headers: auth(aliceOnN) })).body?.data?.value ?? '').includes(orgId));
     const nAgent = await makeAgent(N.baseUrl, { name: aliceNAccount.split('@')[0]!, token: aliceOnN }, ['organism:read', 'memory:read'], `hmnbot${stamp}`.slice(0, 30));
     const read = await callTool(await openSession(N.baseUrl, nAgent.token, 'hm-n'), 'aimeat_workspace_read', { organism_id: orgId, ws, ids: ['plan'] });

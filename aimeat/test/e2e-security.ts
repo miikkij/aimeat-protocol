@@ -5,6 +5,7 @@
  *   Security tab composite (owner-only) with GHII CORS input validation.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-security
  * @version-history
+ *   2026-12-25 — 5b names what the runner's setting allows, and holds that one answer.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-16 — 9d: an invalid JWT answers 401 INVALID_TOKEN, not AUTH_REQUIRED (QA audit F1-01).
  *   v1.3.1 — 2026-10-12 — The actions are published with pricing.toll_morsels; node 4.0.0 refuses
@@ -393,20 +394,17 @@ await test('5. SSRF: Federation test with cloud metadata IP is blocked', async (
     assert(body.error?.code === 'INVALID_URL', `expected INVALID_URL, got ${body.error?.code}`);
 });
 
-await test('5b. SSRF: Federation test with localhost is blocked', async () => {
+await test('5b. Federation test with localhost, where loopback fetches are allowed, says that no node answers', async () => {
     const { status, body } = await json('/v1/federation/test', {
         method: 'POST',
         headers: { Authorization: `Bearer ${ownerAToken}` },
         body: JSON.stringify({ target_url: 'http://localhost:22/secret' }),
     });
-    // In dev mode, loopback is allowed for webhook testing; in production it's blocked.
-    if (status === 400) {
-        assert(body.error?.code === 'INVALID_URL', `expected INVALID_URL, got ${body.error?.code}`);
-    } else {
-        // Dev mode allows loopback: the connection fails or times out. 500 is NOT in the accepted
-        // set — this branch must not be able to pass on the route crashing.
-        assert(status === 200 || status === 502 || status === 504, `unexpected status ${status}: ${JSON.stringify(body.error ?? body)}`);
-    }
+    // The runner sets AIMEAT_ALLOW_PRIVATE_EGRESS=true in every lane, so loopback is not refused here.
+    // The refusal without that setting is held by test/unit/url-validator.test.ts.
+    assert(status === 200 && body.data?.ready === false && body.data.checks.well_known.passed === false, `unexpected answer ${status}: ${JSON.stringify(body.error ?? body)}`);
+    const peers = await json('/v1/federation/peers', { headers: { Authorization: `Bearer ${ownerAToken}` } });
+    assert(peers.status === 200 && !JSON.stringify(peers.body.data).includes('localhost:22'), 'the test added a peer');
 });
 
 await test('5c. SSRF: Federation test with private class A IP is blocked', async () => {

@@ -151,7 +151,7 @@ await test('The operator deletes the job, and the person reads that in their fee
 
 await test('A core job the operator runs writes no person\'s feed', async () => {
     const r = await json('/v1/admin/scheduler/jobs/core:usage-rollup/trigger', { method: 'POST', headers: authed(OP.token) });
-    assert(r.status === 200 || r.status === 404, `core trigger: ${r.status} ${JSON.stringify(r.body)}`);
+    assert(r.status === 200 && r.body.data?.triggered === true, `core trigger: ${r.status} ${JSON.stringify(r.body)}`);
     assert((await operatorTrail(OP.token)).length === 0, 'a core job wrote an operator line in the operator\'s feed');
 });
 

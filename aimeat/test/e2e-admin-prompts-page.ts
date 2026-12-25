@@ -14,6 +14,7 @@
  *   asserted too: it switches a prompt that was off back on, and it says so in its answer.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=admin-prompts-page
  * @version-history
+ *   2026-12-25 — A switched-off prompt is read at its public address, where the test returned early.
  *   v1.0.0 — 2026-09-12 — Initial, with the page in the poster face.
  */
 import { registerOwner } from './helpers/owner-login.js';
@@ -61,9 +62,8 @@ const operatorName = `pr-op-${Date.now()}`;
 const memberName = `pr-member-${Date.now()}`;
 let operatorToken = '';
 let memberToken = '';
-/** A prompt that is the operator's to keep, and one the software rewrites on every boot. */
+/** A prompt that is the operator's to keep. */
 let mine = '';
-let codeOwned = '';
 let mineGroup = '';
 
 await test('Register the operator and an ordinary member', async () => {
@@ -90,7 +90,7 @@ await test('Every row says whose text it is and what an update will do to it', a
     const yours = prompts.find(p => p.source_kind === 'yours');
     const code = prompts.find(p => p.source_kind === 'code');
     assert(!!yours && !!code, 'both kinds exist on a fresh node');
-    mine = yours.id; mineGroup = yours.group; codeOwned = code.id;
+    mine = yours.id; mineGroup = yours.group;
 });
 
 await test('A freshly seeded node reports nothing changed here', async () => {
@@ -172,17 +172,19 @@ await test('A prompt the software no longer ships cannot be taken back', async (
 // ── Switching one off is not "use the shipped text" ──────────────────────────
 
 await test('A prompt that is switched off is served to nobody', async () => {
-    const target = await json(`/v1/admin/prompts/${codeOwned}`, { headers: auth(operatorToken) });
-    const servedAt = (target.body.data.prompt.usedIn ?? []).find((u: string) => u.startsWith('/v1/prompts/'));
-    if (!servedAt) return;   // this prompt is not reachable by a public address; nothing to prove here
-    await json(`/v1/admin/prompts/${codeOwned}`, {
-        method: 'PATCH', headers: auth(operatorToken), body: JSON.stringify({ active: false }),
+    // tier-openclaw is a shipped prompt whose public address answers with that one record.
+    const at = '/v1/prompts/openclaw';
+    const set = (active: boolean) => json('/v1/admin/prompts/tier-openclaw', {
+        method: 'PATCH', headers: auth(operatorToken), body: JSON.stringify({ active }),
     });
-    const asVisitor = await json(servedAt);
-    assert(asVisitor.status === 404, `expected the caller to be told it is not available, got ${asVisitor.status}`);
-    await json(`/v1/admin/prompts/${codeOwned}`, {
-        method: 'PATCH', headers: auth(operatorToken), body: JSON.stringify({ active: true }),
-    });
+    const served = await json(at, { headers: auth(memberToken) });
+    assert(served.status === 200, `the prompt is served while it is on: ${served.status}`);
+    const off = await set(false);
+    assert(off.status === 200, `switch off: ${off.status} ${JSON.stringify(off.body.error)}`);
+    const refused = await json(at, { headers: auth(memberToken) });
+    assert(refused.status === 404 && refused.body.error?.code === 'NOT_FOUND', `a prompt that is off: ${refused.status} ${refused.body.error?.code}`);
+    assert((await set(true)).status === 200, 'switch on');
+    assert((await json(at, { headers: auth(memberToken) })).status === 200, 'the prompt is served again');
 });
 
 // ── The refusals ─────────────────────────────────────────────────────────────

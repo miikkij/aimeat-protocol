@@ -525,7 +525,6 @@ async function run() {
         const name = `mrattach${stamp}`;
         const password = 'AttachEmailTotp1234';
         const reg = await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: name, display_name: name, password }) });
-        if (reg.status === 400 && reg.body.error?.code === 'EMAIL_REQUIRED') { console.log('    (this node requires an email to register; skipped)'); return; }
         assert(reg.status === 201, `register ${reg.status}: ${JSON.stringify(reg.body).slice(0, 300)}`);
         await armTotp(await passwordToken(BASE, name, password));
         const r = await json('/v1/ghii/login/attach-email', {

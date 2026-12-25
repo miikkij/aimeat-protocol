@@ -24,6 +24,7 @@
  *     earlier version (through `uv run`; counted as SKIPPED when uv is not on this machine).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=party-invite
  * @version-history
+ *   2026-12-25 — A test without its precondition is a skip.
  *   v1.2.0 — 2026-11-04 — The share link counts against the account's mail allowance (codebase
  *     analysis 2026-11-03, item A11).
  *   v1.1.0 — 2026-11-01 — The preview carries the licence's deed, the attribution and the words per
@@ -40,6 +41,7 @@ import { startFakeSmtp, type FakeSmtp } from './helpers/fake-smtp.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
+import { isSkip, skip } from './helpers/skip.js';
 
 const PORT = Number(process.env.E2E_PARTY_INVITE_PORT ?? 28566);
 const SMTP_PORT = PORT + 1;
@@ -49,7 +51,10 @@ const stamp = Date.now() % 1_000_000;
 let passed = 0, failed = 0, skipped = 0;
 async function test(name: string, fn: () => Promise<void>) {
     try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err) { failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`); }
+    catch (err) {
+        if (isSkip(err)) { skipped++; console.log(`  ⏭ ${name}: ${err.message}`); return; }
+        failed++; console.error(`  ❌ ${name}: ${(err as Error).message}`);
+    }
 }
 function assert(cond: unknown, msg: string): asserts cond { if (!cond) throw new Error(msg); }
 
@@ -337,11 +342,7 @@ async function run(): Promise<void> {
         assert(s.status === 201, `share: ${show(s)}`);
         const tok = await call('/v1/parties/token', { body: { grant_type: 'client_credentials', client_id: `${A.name}/engine`, client_secret: s.body.data.connection.key } });
         assert(tok.status === 200, `token: ${show(tok)}`);
-        if (spawnSync('uv', ['--version'], { encoding: 'utf8' }).status !== 0) {
-            skipped++;
-            console.log('  ⏭ SKIPPED: DuckDB and pandas read the shared package — uv is not on this machine, so the engines cannot run');
-            return;
-        }
+        if (spawnSync('uv', ['--version'], { encoding: 'utf8' }).status !== 0) skip('uv is not on this machine, so the engines cannot run');
         const script = fileURLToPath(new URL('./fixtures/party-engine-read.py', import.meta.url));
         const r = spawnSync('uv', ['run', '--quiet', '--with', 'duckdb', '--with', 'pandas', 'python', '-I', script,
             BASE, tok.body.access_token, A.name, nodeId, PKG, 'items', v1, v2.replace(/^sha256:/, '')], { encoding: 'utf8', timeout: 300_000, shell: false });

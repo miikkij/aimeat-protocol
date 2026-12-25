@@ -41,6 +41,7 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-setup-verification.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-setup-and-verification
  * @version-history
+ *   2026-12-25 — A test without its precondition is a skip.
  *   2026-12-16 — Test 10: an init whose node settings differ from the running ones is refused 409
  *     SETTINGS_NOT_APPLIED and creates nothing, the status names the settings the environment
  *     sets as locked, and POST /v1/setup/settings refuses them 409 SETTING_LOCKED. Test 10b: on a node
@@ -85,6 +86,7 @@ import { createHash } from 'node:crypto';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
+import { isSkip, skip } from './helpers/skip.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -108,12 +110,14 @@ const ENV_MARKER = '# placeholder written by test/e2e-setup-and-verification.ts;
  */
 const HAD_ENV = existsSync(PACKAGE_ENV) && readFileSync(PACKAGE_ENV, 'utf-8') !== ENV_MARKER;
 
-let passed = 0;
-let failed = 0;
+let passed = 0, failed = 0, skipped = 0;
 
 async function test(name: string, fn: () => Promise<void>) {
     try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
+    catch (err: any) {
+        if (isSkip(err)) { skipped++; console.log(`  ⏭ ${name}: ${err.message}`); return; }
+        failed++; console.error(`  ❌ ${name}: ${err.message}`);
+    }
 }
 
 function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
@@ -471,10 +475,7 @@ try {
             const cwdEnv = PACKAGE_ENV;
             const rootEnv = process.env[NODE_ENTRY_ENV] === 'dist' ? PACKAGE_ENV : join(dirname(PACKAGE_ENV), '..', '.env');
             const developersOwn = [cwdEnv, rootEnv].filter(p => existsSync(p) && readFileSync(p, 'utf-8') !== ENV_MARKER);
-            if (developersOwn.length > 0) {
-                console.log(`     (10b not run: ${developersOwn.join(', ')} is the developer's own .env, which the restarted node would read)`);
-                return;
-            }
+            if (developersOwn.length > 0) skip(`${developersOwn.join(', ')} is the developer's own .env, which the restarted node would read`);
             const restoreMarker = existsSync(cwdEnv);
             if (restoreMarker) unlinkSync(cwdEnv);
             const RENAMED = `renamed${stamp}`;
@@ -863,5 +864,5 @@ try {
     if (!HAD_ENV && existsSync(PACKAGE_ENV)) unlinkSync(PACKAGE_ENV);
 }
 
-console.log(`\n${passed} passed, ${failed} failed, ${passed + failed} total`);
+console.log(`\n${passed} passed, ${failed} failed, ${skipped} skipped`);
 if (failed > 0) process.exit(1);

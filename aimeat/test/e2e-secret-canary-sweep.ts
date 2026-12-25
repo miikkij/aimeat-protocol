@@ -354,9 +354,9 @@ async function main() {
         assert(leaks.length === 0, `\n      ${leaks.join('\n      ')}`);
     });
 
-    await test('a refusal is still a refusal: another owner reading the owner\'s vault list is refused', async () => {
+    await test('another owner\'s vault list holds none of the owner\'s names, and the protected app stays refused', async () => {
         const r = await json('/v1/secrets', { headers: auth(other.token) });
-        assert(r.status === 200 || r.status === 403 || r.status === 401, `vault list ${r.status}`);
+        assert(r.status === 200, `another owner reads their own vault list: ${r.status}`);
         assert(!JSON.stringify(r.body).includes('SWEEP_TOKEN'), 'another owner sees the owner\'s secret name');
         const own = await json(`/v1/apps/${owner.name}/${appFile}`, { headers: auth(other.token) });
         assert(own.status === 403, `another owner opening the protected app without its code: ${own.status}`);

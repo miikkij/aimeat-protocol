@@ -321,7 +321,7 @@ async function run() {
         for (const path of ['/v1/memory', '/v1/memory?owner_scope=true', '/v1/memory?prefix=namesake.']) {
             const l = await json(path, as(fedToken));
             const seen = JSON.stringify(l.body?.data ?? l.body ?? '');
-            assert(l.status < 500, `${path} broke for the visitor: ${l.status} ${seen.slice(0, 300)}`);
+            assert(l.status === 200, `${path} answers the visitor with their own keys: ${l.status} ${seen.slice(0, 300)}`);
             assert(!seen.includes('namesake.private'), `the visitor listed the local account's keys via ${path}: ${seen.slice(0, 300)}`);
         }
     });

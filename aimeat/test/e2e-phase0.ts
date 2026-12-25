@@ -7,6 +7,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=phase0
  * @version-history
+ *   2026-12-25 — Removing two-step sign-in that is off is held to its code, and the state is read after it.
  *   v1.3.0 — 2026-11-15 — Audit M261, L104: the consent audit trail is read for this grant's own
  *     grant and revoke entries; the TOTP cases no longer return early on 503, so TOTP off fails them.
  *   v1.2.1 — 2026-10-12 — The semantic-annotation action is published with pricing.toll_morsels; node
@@ -465,8 +466,9 @@ await test('DELETE /v1/ghii/totp → handles no TOTP enabled', async () => {
         method: 'DELETE',
         body: JSON.stringify({ code: '000000' }),
     }));
-    // 400 if not enabled; a 503 (TOTP off) fails here
-    assert(status === 400 || status === 200, `expected 400 or 200, got ${status}: ${JSON.stringify(body)}`);
+    assert(status === 400 && body.error?.code === 'TOTP_NOT_ENABLED', `expected 400 TOTP_NOT_ENABLED, got ${status}: ${JSON.stringify(body)}`);
+    const read = await json('/v1/access/overview', ghiiAuthed());
+    assert(read.status === 200 && read.body.data.sign_in.two_factor.enabled === false, `two-step sign-in stays off: ${read.status} ${JSON.stringify(read.body.data?.sign_in ?? read.body.error)}`);
 });
 
 // Clean up GHII test user

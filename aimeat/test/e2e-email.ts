@@ -4,6 +4,7 @@
  *   endpoints in GHII (POST /v1/ghii/email/verify, /email/confirm,
  *   /password/reset-request, /password/reset, /account/recover).
  * @version-history
+ *   2026-12-25 — Each refusal is held to one status and one code.
  *   v1.0.0 — 2026-03-16 — Initial test suite
  */
 
@@ -228,8 +229,7 @@ await test('POST /v1/ghii/password/reset — weak password returns 400', async (
         body: JSON.stringify({ username, code: '123456', newPassword: 'weak' }),
     });
     assert(data.ok === false, 'should fail with weak password');
-    // May be 429 if rate limited from previous requests
-    assert(data._status === 400 || data._status === 429, `expected 400 or 429, got ${data._status}`);
+    assert(data._status === 400 && data.error?.code === 'WEAK_PASSWORD', `expected 400 WEAK_PASSWORD, got ${data._status} ${data.error?.code}`);
 });
 
 await test('POST /v1/ghii/password/reset — wrong code returns error', async () => {
@@ -238,8 +238,7 @@ await test('POST /v1/ghii/password/reset — wrong code returns error', async ()
         body: JSON.stringify({ username, code: '999999', newPassword: 'NewPass999' }),
     });
     assert(data.ok === false, 'should fail with wrong code');
-    // 400 INVALID_CODE or 429 if rate limited
-    assert(data._status === 400 || data._status === 429, `expected 400 or 429, got ${data._status}`);
+    assert(data._status === 400 && data.error?.code === 'INVALID_CODE', `expected 400 INVALID_CODE, got ${data._status} ${data.error?.code}`);
 });
 
 // ─── Phase 3: Account Recovery ───
@@ -268,37 +267,28 @@ await test('POST /v1/ghii/account/recover — any email returns 200 (privacy)', 
 console.log('\nPhase 4 — Integration flow (request shapes)');
 
 await test('Full verify → confirm flow (endpoint shape validation)', async () => {
-    // Step 1: Request verification (may be rate limited from Phase 1)
+    // Step 1: Request verification
     const verify = await authApi('/v1/ghii/email/verify', agentJwt, {
         method: 'POST',
         body: JSON.stringify({ email: 'integration@example.com' }),
     });
-    if (verify._status === 429) {
-        // Rate limited — skip but don't fail
-        assert(true, 'rate limited, skipping integration test');
-        return;
-    }
-    assert(verify.ok === true, `verify should succeed: ${verify.error?.message}`);
+    assert(verify._status === 200, `verify should succeed: ${verify._status} ${verify.error?.message}`);
 
     // Step 2: Try confirming with wrong code (we can't get the real code without SMTP)
     const confirm = await authApi('/v1/ghii/email/confirm', agentJwt, {
         method: 'POST',
         body: JSON.stringify({ code: '000001' }),
     });
-    assert(confirm.ok === false, 'wrong code should fail');
+    assert(confirm._status === 400 && confirm.error?.code === 'INVALID_CODE', `wrong code: expected 400 INVALID_CODE, got ${confirm._status} ${confirm.error?.code}`);
 });
 
 await test('Password reset flow — request then attempt reset (no verified email)', async () => {
-    // Step 1: Request reset (may be rate limited from Phase 2)
+    // Step 1: Request reset
     const request = await api('/v1/ghii/password/reset-request', {
         method: 'POST',
         body: JSON.stringify({ username }),
     });
-    if (request._status === 429) {
-        assert(true, 'rate limited, skipping integration test');
-        return;
-    }
-    assert(request.ok === true, 'reset request should return ok');
+    assert(request._status === 200, `reset request should return ok: ${request._status}`);
 
     // Step 2: Try reset with code (no code was actually created since email not verified)
     const reset = await api('/v1/ghii/password/reset', {
@@ -306,7 +296,7 @@ await test('Password reset flow — request then attempt reset (no verified emai
         body: JSON.stringify({ username, code: '123456', newPassword: 'NewSecure999' }),
     });
     assert(reset.ok === false, 'reset should fail — no pending reset code exists');
-    assert(reset._status === 400 || reset._status === 429, `expected 400 or 429, got ${reset._status}`);
+    assert(reset._status === 400 && reset.error?.code === 'INVALID_CODE', `expected 400 INVALID_CODE, got ${reset._status} ${reset.error?.code}`);
 });
 
 // ─── Phase 5: Auth Requirements ───
@@ -333,8 +323,8 @@ await test('POST /v1/ghii/password/reset-request — no auth required (public)',
         method: 'POST',
         body: JSON.stringify({ username: 'anyone_phase5' }),
     });
-    // Should succeed without auth — this is a public endpoint (may be 429 if rate limited)
-    assert(data._status === 200 || data._status === 429, `expected 200 or 429, got ${data._status}`);
+    // Without auth, and the same answer for a name no account has.
+    assert(data._status === 200, `expected 200, got ${data._status}`);
 });
 
 await test('POST /v1/ghii/password/reset — no auth required (public)', async () => {

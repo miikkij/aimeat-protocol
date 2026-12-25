@@ -18,6 +18,7 @@
  *   test/run-e2e-ci.ts --test=totp-lifecycle
  * @version-history
  *   2026-12-25 — Turning two-step sign-in on signs nobody out, and its answer offers to sign out everywhere.
+ *   2026-12-25 — Every test runs its assertions; each returned early when two-step sign-in looked off.
  *   2026-12-24 — A locked account is not deleted with a correct code either; the operator erases the two
  *     locked accounts at the end (deleting one's own account asks for the code).
  *   2026-10-31 — Thirty wrong codes sent at the same moment: at most the limit is compared, and a
@@ -131,13 +132,9 @@ async function main() {
         assert(!!ownerToken, 'login returned a session token');
     });
 
-    // Nothing below can pass on a node that has TOTP switched off, and that is a legitimate
-    // configuration. Skip rather than fail, the way e2e-phase0 does.
-    let armed = false;
-
+    // The runner pins AIMEAT_TOTP_ENABLED and the encryption key, so a 503 below is a failure.
     await test('setup hands back a secret, a QR image and the backup codes', async () => {
         const r = await json('/v1/ghii/totp/setup', { method: 'POST', headers: auth(ownerToken), body: '{}' });
-        if (r.status === 503) { console.log('    (two-step sign-in is off on this node, skipping the rest)'); return; }
         assert(r.status === 200, `setup: ${r.status} ${JSON.stringify(r.body.error)}`);
         secret = r.body.data.totp_secret;
         backupCodes = r.body.data.backup_codes ?? [];
@@ -148,7 +145,6 @@ async function main() {
     });
 
     await test('the factor is NOT armed until a real code confirms it', async () => {
-        if (!secret) return;
         // The secret exists but setup is unfinished, so the password alone still gets in.
         const half = await login();
         assert(half.status === 200, `an unverified setup must not gate the login yet: ${half.status}`);
@@ -156,11 +152,9 @@ async function main() {
         const r = await json('/v1/ghii/totp/verify', { method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ code: codeNow(secret) }) });
         assert(r.status === 200, `verify with a real code: ${r.status} ${JSON.stringify(r.body.error)}`);
         assert(r.body.data.status === 'totp_enabled', `expected totp_enabled, got ${r.body.data.status}`);
-        armed = true;
     });
 
     await test('the security overview now says the factor is on', async () => {
-        if (!armed) return;
         const r = await json('/v1/security/overview', { headers: auth(ownerToken) });
         assert(r.status === 200, `overview: ${r.status}`);
         const tf = r.body.data.two_factor;
@@ -171,14 +165,12 @@ async function main() {
     });
 
     await test('the password alone is now refused, and says a code is needed', async () => {
-        if (!armed) return;
         const r = await login();
         assert(r.status === 401, `expected 401, got ${r.status}`);
         assert(r.body.error?.code === 'TOTP_REQUIRED', `expected TOTP_REQUIRED, got ${r.body.error?.code}`);
     });
 
     await test('a wrong code is refused without arming a session', async () => {
-        if (!armed) return;
         // A code from ten periods ago: correctly formed, well outside the window.
         const r = await login(() => ({ totp_code: codeNow(secret, -10) }));
         assert(r.status === 401, `expected 401, got ${r.status}`);
@@ -187,7 +179,6 @@ async function main() {
     });
 
     await test('the code from the app signs the person in', async () => {
-        if (!armed) return;
         const r = await login(() => ({ totp_code: codeNow(secret) }));
         assert(r.status === 200, `expected 200, got ${r.status} ${JSON.stringify(r.body.error)}`);
         assert(!!r.body.data.token, 'a session token came back');
@@ -195,7 +186,6 @@ async function main() {
     });
 
     await test('the same code cannot be replayed', async () => {
-        if (!armed) return;
         // Spend a code, then offer the same one again. Whether the first call here signs in or is
         // itself a replay of the previous test's code does not matter: the second call is a reuse
         // of a code the server has seen, and that is what has to be refused.
@@ -207,7 +197,7 @@ async function main() {
     });
 
     await test('a backup code works once, and only once', async () => {
-        if (!armed || backupCodes.length < 1) return;
+        assert(backupCodes.length >= 1, 'no backup code came back from setup');
         const code = backupCodes[0];
         const ok = await login(() => ({ backup_code: code }));
         assert(ok.status === 200, `first use of a backup code: ${ok.status} ${JSON.stringify(ok.body.error)}`);
@@ -218,7 +208,7 @@ async function main() {
     });
 
     await test('replacing the backup codes retires the old ones', async () => {
-        if (!armed || backupCodes.length < 2) return;
+        assert(backupCodes.length >= 2, 'setup gave fewer than two backup codes');
         const stillUnused = backupCodes[1];
         const r = await json('/v1/ghii/totp/backup-codes', {
             method: 'POST', headers: auth(ownerToken), body: JSON.stringify({ code: codeNow(secret, 1) }),
@@ -234,7 +224,6 @@ async function main() {
     });
 
     await test('turning it off needs a code, and a wrong one leaves it on', async () => {
-        if (!armed) return;
         const refused = await json('/v1/ghii/totp', {
             method: 'DELETE', headers: auth(ownerToken), body: JSON.stringify({ code: codeNow(secret, -10) }),
         });
@@ -245,7 +234,6 @@ async function main() {
     });
 
     await test('a real code turns it off, and the password alone gets in again', async () => {
-        if (!armed) return;
         // Removal does not carry the login's replay guard, so the current period's code is fine
         // here even if a login already spent it.
         const r = await json('/v1/ghii/totp', {
@@ -269,7 +257,6 @@ async function main() {
     // nobody can see is the same as no second factor at all.
 
     await test('the factor is armed again, for the operator door', async () => {
-        if (!armed) return;
         const s = await json('/v1/ghii/totp/setup', { method: 'POST', headers: auth(ownerToken), body: '{}' });
         assert(s.status === 200, `second setup: ${s.status} ${JSON.stringify(s.body.error)}`);
         secret = s.body.data.totp_secret;
@@ -278,38 +265,32 @@ async function main() {
     });
 
     await test('an ordinary account cannot reset anyone: 403', async () => {
-        if (!armed) return;
         const r = await json(`/v1/admin/owners/${owner}/totp`, { method: 'DELETE', headers: auth(bystanderToken) });
         assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body.error)}`);
     });
 
     await test('nobody at all cannot reset anyone: 401', async () => {
-        if (!armed) return;
         const r = await json(`/v1/admin/owners/${owner}/totp`, { method: 'DELETE' });
         assert(r.status === 401, `expected 401, got ${r.status}`);
     });
 
     await test('the account keeps its factor after both refusals', async () => {
-        if (!armed) return;
         const still = await login();
         assert(still.body.error?.code === 'TOTP_REQUIRED', `still armed, got ${still.status} ${still.body.error?.code}`);
     });
 
     await test('an operator cannot reset THEIR OWN factor: 400', async () => {
-        if (!armed) return;
         const r = await json(`/v1/admin/owners/${operatorName}/totp`, { method: 'DELETE', headers: auth(operatorToken) });
         assert(r.status === 400, `expected 400, got ${r.status} ${JSON.stringify(r.body.error)}`);
     });
 
     await test('an account with no factor has nothing to reset: 400', async () => {
-        if (!armed) return;
         const r = await json(`/v1/admin/owners/${bystanderName}/totp`, { method: 'DELETE', headers: auth(operatorToken) });
         assert(r.status === 400, `expected 400, got ${r.status} ${JSON.stringify(r.body.error)}`);
         assert(r.body.error?.code === 'TOTP_NOT_ENABLED', `expected TOTP_NOT_ENABLED, got ${r.body.error?.code}`);
     });
 
     await test('the operator removes it, and the password alone gets in', async () => {
-        if (!armed) return;
         const r = await json(`/v1/admin/owners/${owner}/totp`, { method: 'DELETE', headers: auth(operatorToken) });
         assert(r.status === 200, `reset: ${r.status} ${JSON.stringify(r.body.error)}`);
         assert(r.body.data.two_factor === false, 'the answer says the factor is off');
@@ -324,7 +305,6 @@ async function main() {
     });
 
     await test('the person is told, on their own feed, and it names the operator', async () => {
-        if (!armed) return;
         const ev = await json('/v1/account/events?limit=50', { headers: auth(ownerToken) });
         assert(ev.status === 200, `events: ${ev.status}`);
         const rows: any[] = ev.body.data.events ?? [];
@@ -341,7 +321,6 @@ async function main() {
     const locker = `totplock${stamp}`;
     let lockerToken = '';
     await test('wrong codes on removal and on new backup codes count toward the TOTP lock', async () => {
-        if (!armed) return;
         lockerToken = await registerOwner(locker);
         const setup = await json('/v1/ghii/totp/setup', { method: 'POST', headers: auth(lockerToken), body: '{}' });
         assert(setup.status === 200, `setup: ${setup.status}`);
@@ -372,7 +351,6 @@ async function main() {
     let bursterToken = '';
     let burstSecret = '';
     await test('codes sent at the same moment: at most the limit of them is compared, the rest are refused by the lock', async () => {
-        if (!armed) return;
         bursterToken = await registerOwner(burster);
         const setup = await json('/v1/ghii/totp/setup', { method: 'POST', headers: auth(bursterToken), body: '{}' });
         assert(setup.status === 200, `setup: ${setup.status}`);
@@ -394,7 +372,6 @@ async function main() {
     });
 
     await test('usage: a person who mistypes a code and then types the right one is let through, on every second-factor door', async () => {
-        if (!armed) return;
         const typo = await registerOwner(`totptypo${stamp}`);
         const setup = await json('/v1/ghii/totp/setup', { method: 'POST', headers: auth(typo), body: '{}' });
         const s = setup.body.data.totp_secret as string;
@@ -447,7 +424,6 @@ async function main() {
     // A person deletes their own account with a code, and these two accounts' codes are locked, so the
     // operator erases them.
     await test('the burst account cannot be deleted with a correct code while its codes are locked; the operator erases it', async () => {
-        if (!bursterToken) return;
         const own = await json(`/v1/owners/${burster}`, { method: 'DELETE', headers: auth(bursterToken), body: JSON.stringify({ totp_code: codeNow(burstSecret) }) });
         assert(own.status === 429 && own.body.error?.code === 'TOTP_LOCKED', `a correct code during the lock: ${own.status} ${JSON.stringify(own.body.error)}`);
         const still = await json('/v1/ghii/me', { headers: auth(bursterToken) });

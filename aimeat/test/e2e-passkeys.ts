@@ -28,6 +28,7 @@
  * @version-history
  *   v1.4.0 — 2026-12-25 — Removing a device signs nobody out; its answer offers to sign out everywhere, and
  *     the offered act ends both sign-ins and leaves the agent working.
+ *   2026-12-25 — Every test runs its assertions; each returned early when passkeys looked off.
  *   v1.3.2 — 2026-12-24 — The account with two-step sign-in is erased with a backup code, which the erasure asks for now.
  *   v1.3.1 — 2026-10-16 — Passkeys off and two-step sign-in off are failures, not early returns that
  *     passed 25 tests with no ceremony run; the runner pins both switches on (QA audit F7b-02).
@@ -154,7 +155,6 @@ async function main() {
     let aliceToken = '';
     let bobToken = '';
     let operatorToken = '';
-    let enabled = true;
     const device = new SoftAuthenticator(ORIGIN, RP_ID);
     const bobDevice = new SoftAuthenticator(ORIGIN, RP_ID);
     // A separate instance for the tests that register a THROWAWAY credential. register() makes a new
@@ -175,15 +175,13 @@ async function main() {
         assert(r.status === 200, `list: ${r.status} ${JSON.stringify(r.body.error)}`);
         // The runner pins AIMEAT_PASSKEY_ENABLED on, so "off" here is a defect, not a reason to pass the
         // rest of the suite by returning early (QA audit 2026-10-16, F7b-02).
-        enabled = r.body.data.available === true;
-        assert(enabled, `the node must offer passkeys here (AIMEAT_PASSKEY_ENABLED is pinned on), got available=${JSON.stringify(r.body.data.available)}`);
+        assert(r.body.data.available === true, `the node must offer passkeys here (AIMEAT_PASSKEY_ENABLED is pinned on), got available=${JSON.stringify(r.body.data.available)}`);
         assert(r.body.data.count === 0, `a new account has no passkeys, got ${r.body.data.count}`);
     });
 
     // ── Registering a device ──
 
     await test('a ceremony from a different account is refused', async () => {
-        if (!enabled) return;
         const mine = await registerOptions(aliceToken);
         assert(mine.status === 200, `options: ${mine.status}`);
         const answer = device.register(mine.body.data.options);
@@ -197,7 +195,6 @@ async function main() {
     });
 
     await test('an answer to a challenge nobody asked for is refused', async () => {
-        if (!enabled) return;
         const opts = await registerOptions(aliceToken);
         const answer = device.register(opts.body.data.options, { challengeOverride: 'bm90LXRoZS1jaGFsbGVuZ2U' });
         const r = await json('/v1/ghii/passkeys/register/verify', {
@@ -209,7 +206,6 @@ async function main() {
     });
 
     await test('an answer from another origin is refused', async () => {
-        if (!enabled) return;
         const opts = await registerOptions(aliceToken);
         const answer = device.register(opts.body.data.options, { originOverride: 'https://not-this-node.example' });
         const r = await json('/v1/ghii/passkeys/register/verify', {
@@ -222,7 +218,6 @@ async function main() {
 
     let aliceKeyId = '';
     await test('the device is registered, and shows up in the list', async () => {
-        if (!enabled) return;
         const opts = await registerOptions(aliceToken);
         assert(opts.status === 200, `options: ${opts.status} ${JSON.stringify(opts.body.error)}`);
         assert(typeof opts.body.data.options?.challenge === 'string', 'the options carry a challenge');
@@ -245,7 +240,6 @@ async function main() {
     });
 
     await test('a ceremony is single use: the same answer twice is refused', async () => {
-        if (!enabled) return;
         const opts = await registerOptions(aliceToken);
         const answer = spare.register(opts.body.data.options);
         const first = await json('/v1/ghii/passkeys/register/verify', {
@@ -267,7 +261,6 @@ async function main() {
     // ── Signing in ──
 
     await test('an unknown credential is refused, and says nothing about the account', async () => {
-        if (!enabled) return;
         const opts = await loginOptions();
         const answer = bobDevice.register(opts.body.data.options); // never registered anywhere
         const r = await json('/v1/ghii/login/passkey/verify', {
@@ -278,7 +271,6 @@ async function main() {
     });
 
     await test('a username nobody has is answered like one that exists', async () => {
-        if (!enabled) return;
         const real = await loginOptions(alice);
         const fake = await loginOptions(`nobody${stamp}`);
         assert(real.status === 200 && fake.status === 200, `both answer 200, got ${real.status} and ${fake.status}`);
@@ -287,7 +279,6 @@ async function main() {
     });
 
     await test('the device signs in, by name', async () => {
-        if (!enabled) return;
         const opts = await loginOptions(alice);
         assert(opts.status === 200, `options: ${opts.status} ${JSON.stringify(opts.body.error)}`);
         const allow = opts.body.data.options?.allowCredentials ?? [];
@@ -301,7 +292,6 @@ async function main() {
     });
 
     await test('the device signs in with no username at all (discoverable)', async () => {
-        if (!enabled) return;
         const opts = await loginOptions();
         assert((opts.body.data.options?.allowCredentials ?? []).length === 0, 'a discoverable ceremony offers no list');
         const r = await passkeyLogin(device);
@@ -311,7 +301,6 @@ async function main() {
     });
 
     await test('the counter and the last-used moment are stored', async () => {
-        if (!enabled) return;
         const list = await json('/v1/ghii/passkeys', { headers: auth(aliceToken) });
         const mine = list.body.data.passkeys.find((p: any) => p.id === aliceKeyId);
         assert(!!mine, 'the key is still listed');
@@ -319,7 +308,6 @@ async function main() {
     });
 
     await test('a signature over another node\'s relying party id is refused', async () => {
-        if (!enabled) return;
         const opts = await loginOptions(alice);
         const answer = device.authenticate(opts.body.data.options, { rpIdOverride: 'not-this-node.example' });
         const r = await json('/v1/ghii/login/passkey/verify', {
@@ -329,7 +317,6 @@ async function main() {
     });
 
     await test('an answer from a phishing origin is refused', async () => {
-        if (!enabled) return;
         const opts = await loginOptions(alice);
         const answer = device.authenticate(opts.body.data.options, { originOverride: 'https://aimeat.example.evil' });
         const r = await json('/v1/ghii/login/passkey/verify', {
@@ -339,7 +326,6 @@ async function main() {
     });
 
     await test('a challenge from another ceremony is refused', async () => {
-        if (!enabled) return;
         const a = await loginOptions(alice);
         const b = await loginOptions(alice);
         const answer = device.authenticate(a.body.data.options, { challengeOverride: b.body.data.options.challenge });
@@ -352,7 +338,6 @@ async function main() {
     // ── Whose device is it ──
 
     await test('another account cannot register a credential id already here', async () => {
-        if (!enabled) return;
         const opts = await registerOptions(bobToken);
         // Bob's authenticator makes a NEW key pair but claims Alice's credential id, in the attested
         // credential data where the verifier actually reads it. Everything else about the answer is
@@ -369,7 +354,6 @@ async function main() {
     });
 
     await test('another account cannot rename or delete your device', async () => {
-        if (!enabled) return;
         const rename = await json(`/v1/ghii/passkeys/${encodeURIComponent(aliceKeyId)}`, {
             method: 'PATCH', headers: auth(bobToken), body: JSON.stringify({ label: 'mine now' }),
         });
@@ -381,7 +365,6 @@ async function main() {
     });
 
     await test('nobody at all cannot list or register: 401', async () => {
-        if (!enabled) return;
         const list = await json('/v1/ghii/passkeys');
         assert(list.status === 401, `list: expected 401, got ${list.status}`);
         const opts = await json('/v1/ghii/passkeys/register/options', { method: 'POST', body: '{}' });
@@ -389,7 +372,6 @@ async function main() {
     });
 
     await test('the owner renames their own device', async () => {
-        if (!enabled) return;
         const r = await json(`/v1/ghii/passkeys/${encodeURIComponent(aliceKeyId)}`, {
             method: 'PATCH', headers: auth(aliceToken), body: JSON.stringify({ label: 'Work laptop' }),
         });
@@ -399,7 +381,6 @@ async function main() {
     });
 
     await test('adding and removing a device lands on the account feed', async () => {
-        if (!enabled) return;
         const ev = await json('/v1/account/events?limit=50', { headers: auth(aliceToken) });
         assert(ev.status === 200, `events: ${ev.status}`);
         const kinds: string[] = (ev.body.data.events ?? []).map((e: any) => e.kind);
@@ -408,7 +389,6 @@ async function main() {
     });
 
     await test('an agent of this account cannot register a device on it: 403', async () => {
-        if (!enabled) return;
         const agent = await agentToken(alice, aliceToken, `pkagent${stamp}`);
         const opts = await json('/v1/ghii/passkeys/register/options', { method: 'POST', headers: auth(agent), body: '{}' });
         assert(opts.status === 403, `options: expected 403, got ${opts.status} ${JSON.stringify(opts.body.error)}`);
@@ -419,7 +399,6 @@ async function main() {
     });
 
     await test('a deactivated account gets no session from this door either, and no mark on the device', async () => {
-        if (!enabled) return;
         // REFUSE BEFORE THE WRITE. The device's answer checks out and the account is then found
         // deactivated — but the counter and "last used" were stored between those two steps, so a
         // sign-in that never happened showed on the owner's own device list as one that did. That
@@ -462,7 +441,6 @@ async function main() {
     });
 
     await test('a removed device can no longer sign in', async () => {
-        if (!enabled) return;
         const del = await json(`/v1/ghii/passkeys/${encodeURIComponent(aliceKeyId)}`, { method: 'DELETE', headers: auth(aliceToken) });
         assert(del.status === 200, `delete: ${del.status} ${JSON.stringify(del.body.error)}`);
 
@@ -514,7 +492,6 @@ async function main() {
     // device shows the rule switching on, and every other account staying as it was.
 
     let carolToken = '';
-    let carolArmed = false;
     let carolBackup = '';
     let noPinKeyId = '';
     const noPinKey = new SoftAuthenticator(ORIGIN, RP_ID);
@@ -526,7 +503,6 @@ async function main() {
     await test('without two-step sign-in, a key with no PIN is added and signs in, as before', async () => {
         // Registered before the check, so the cleanup can erase her whether passkeys are on or off.
         carolToken = await registerOwner(carol);
-        if (!enabled) return;
         const opts = await registerOptions(carolToken);
         assert(opts.status === 200, `options: ${opts.status}`);
         assert(opts.body.data.options.authenticatorSelection?.userVerification === 'preferred',
@@ -542,7 +518,6 @@ async function main() {
     });
 
     await test('once two-step sign-in is armed, the key with no PIN is refused and leaves no mark', async () => {
-        if (!enabled || !carolToken) return;
         const setup = await json('/v1/ghii/totp/setup', { method: 'POST', headers: auth(carolToken), body: '{}' });
         // Two-step sign-in is pinned on by the runner: a 503 is a failure here, not a skip (F7b-02).
         assert(setup.status === 200, `totp setup: ${setup.status} ${JSON.stringify(setup.body.error)}`);
@@ -550,7 +525,6 @@ async function main() {
             method: 'POST', headers: auth(carolToken), body: JSON.stringify({ code: codeNow(setup.body.data.totp_secret) }),
         });
         assert(verify.status === 200, `totp verify: ${verify.status} ${JSON.stringify(verify.body.error)}`);
-        carolArmed = true;
         carolBackup = setup.body.data.backup_codes[0];
 
         const usedBefore = await lastUsed(carolToken, noPinKeyId);
@@ -567,7 +541,6 @@ async function main() {
     });
 
     await test('on the armed account, a device must check the person to be added, and one that does signs in', async () => {
-        if (!enabled || !carolArmed) return;
         const opts = await registerOptions(carolToken);
         assert(opts.body.data.options.authenticatorSelection?.userVerification === 'required',
             `adding a device asks for the check, got ${opts.body.data.options.authenticatorSelection?.userVerification}`);
@@ -592,7 +565,6 @@ async function main() {
     await test('an erased account takes its devices with it: the next holder of the name is not signed in by them', async () => {
         // HOLE (secrets audit 2026-10-09, finding 1.2): erasure left the Passkey rows, the name is
         // released for reuse, and the sign-in checked only that an account with that name existed.
-        if (!enabled) return;
         const dave = `pkdave${Date.now() % 100000}`;
         const daveDevice = new SoftAuthenticator(ORIGIN, RP_ID);
         const first = await registerOwner(dave);

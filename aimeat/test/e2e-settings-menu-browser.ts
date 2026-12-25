@@ -23,6 +23,7 @@
  *   Boots its own node in-process (block 31400).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-settings-menu-browser
  * @version-history
+ *   2026-12-25 — Test 8 is two: the 403 over the API, and the page in a browser, a skip without one.
  *   v1.1.0 — 2026-12-20 — Case 2b: the browser tab names the open Settings page before the menu word
  *     ("Skills · Settings & Controls — AIMEAT") and follows a menu press to another page. Case 7
  *     waits for the Themes & Styles tab row to draw: read at once it was empty in 1 of 3 runs.
@@ -236,15 +237,19 @@ await test('7. the Compliance page\'s link to Fonts opens Themes & Styles on its
     assert(here(p) === '/v1/admin?tab=themes', `a menu press carries no view: ${here(p)}`);
 });
 
-await test('8. a signed-in owner who is not the operator gets no admin page: the dashboard read is refused with 403', async () => {
-    // Over the API, so the refusal is asserted whether or not this machine has a browser. Without a
-    // browser the setup registered nobody, and the first account on a fresh node is its operator:
-    // one is registered here first, so `other` is never the node's first account.
-    if (!browser) await registerOwner(N, `menuop${stamp}`);
-    const other = await registerOwner(N, `menuother${stamp}`);
+// Without a browser the setup registered nobody, and the first account on a fresh node is its
+// operator: one is registered here first, so `other` is never the node's first account.
+if (!browser) await registerOwner(N, `menuop${stamp}`);
+const other = await registerOwner(N, `menuother${stamp}`);
+
+await test('8. a signed-in owner who is not the operator is refused the dashboard read with 403', async () => {
+    // Over the API, so the refusal is asserted whether or not this machine has a browser.
     const r = await fetch(`${N}/v1/admin/dashboard`, { headers: { Authorization: `Bearer ${other.token}` } });
     assert(r.status === 403, `another owner reads the admin dashboard: ${r.status}`);
-    if (!browser) return;
+});
+
+await test('8b. a signed-in owner who is not the operator gets no admin page', async () => {
+    if (!browser) skip(`no browser: ${noBrowser}`);
     const ctx = await browser.newContext({ locale: 'en-US', viewport: { width: 1400, height: 900 } });
     const p = await ctx.newPage();
     await p.goto(`${N}/v1/home`, { waitUntil: 'domcontentloaded' });
@@ -256,6 +261,8 @@ await test('8. a signed-in owner who is not the operator gets no admin page: the
     await p.waitForFunction(() => !!(window as any).AIMEAT?.auth?.getSession?.()?.jwt, null, { timeout: 15_000 });
     await p.goto(`${N}/v1/admin?tab=config&q=visibility.receivers_mode`, { waitUntil: 'domcontentloaded' });
     await settle(p);
+    // The refusal is drawn after the dashboard read answers, which can come after the network is idle.
+    await p.waitForFunction((t) => document.body.innerText.includes(t), word('dashboard.accessDenied'), { timeout: 15_000 }).catch(() => {});
     const menu = await p.locator('button.operator-menu-item').count();
     const text = await p.evaluate(() => document.body.innerText);
     assert(menu === 0 && text.includes(word('dashboard.accessDenied')), `the admin page opened for another owner: ${menu} menu items`);

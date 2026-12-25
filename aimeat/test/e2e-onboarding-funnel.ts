@@ -14,6 +14,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-onboarding-funnel
  * @version-history
+ *   2026-12-25 — The operator role is asserted before the operator tests.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   v1.2.0 — 2026-11-15 — Audit M018 (a real uxtest-* account is activated and still excluded) and
  *     M019 (the two negatives are read for a 2 s window instead of once after a fixed sleep).
@@ -178,8 +179,7 @@ await test('An AGENT write activates its owner with kind=agent', async () => {
 
 console.log('\nPhase 3: the operator view');
 
-/** Roles from a JWT payload — the node grants `operator` to the node's FIRST owner, so which of
- *  these accounts is privileged depends on whether this suite ran alone or after others. */
+/** Roles from a JWT payload — the node grants `operator` to the node's FIRST owner. */
 const rolesOf = (jwt: string): string[] => {
     try {
         const p = JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8'));
@@ -195,12 +195,8 @@ await test('A NON-operator owner cannot read the funnel', async () => {
 });
 
 await test('An operator reads cohorts + rows, and this account appears activated', async () => {
-    // Solo run: ownerApp is the node's first owner and holds operator. In a shared run it does
-    // not, and the assertion above already covers the gate — say which branch ran either way.
-    if (!rolesOf(tokenApp).includes('operator')) {
-        console.log('     (skipped: no operator token in this run — the 403 gate above is the coverage)');
-        return;
-    }
+    // The runner empties the database before each suite, so ownerApp is the node's first owner.
+    assert(rolesOf(tokenApp).includes('operator'), 'the first owner of a clean node holds the operator role');
     const { status, body } = await json('/v1/admin/onboarding-funnel', auth(tokenApp));
     assert(status === 200, `operator read ${status}: ${JSON.stringify(body.error)}`);
     const rows = body.data?.rows ?? [];
@@ -220,7 +216,6 @@ await test('An operator reads cohorts + rows, and this account appears activated
 });
 
 await test('Test accounts (uxtest-*) are excluded from the funnel', async () => {
-    if (!rolesOf(tokenApp).includes('operator')) return;
     // A uxtest account activated through the same app route, so there is something to exclude.
     const uxName = `uxtest-${stamp}`;
     const uxToken = (await registerOwner(uxName)).token;

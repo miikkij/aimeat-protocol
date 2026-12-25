@@ -8,6 +8,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=profile-tabs
  * @version-history
+ *   2026-12-25 — Permissions, wallet, the second owner and the deletes are asserted, where an early return passed.
  *   2026-12-24 — A sibling agent holding social:write deletes a post on its owner's board (security review, item
  *     32.6; Jouni, 2026-12-24); another owner's agent is refused as before.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -238,8 +239,7 @@ await test('DELETE /v1/memory/files/test-file.txt — delete file', async () => 
 
 await test('GET /v1/permissions/memory/test-key — get key permissions', async () => {
     const { status, body } = await authJson('/v1/permissions/memory/test-key', agentToken);
-    // May return 404 if key doesn't exist, or 200 with permissions
-    assert(status === 200 || status === 404, `status ${status}: ${JSON.stringify(body.error)}`);
+    assert(status === 200 && body.data.found === false && body.data.effective_rules.length === 0, `a key nobody wrote has no rules: ${status} ${JSON.stringify(body)}`);
 });
 
 // ══════════════════════════════════════════════════════════════════
@@ -261,12 +261,12 @@ await test('GET /v1/wallet/transactions — list transactions', async () => {
 });
 
 await test('POST /v1/wallet/request — request morsels', async () => {
-    const { status, body } = await authJson('/v1/wallet/request', agentToken, {
-        method: 'POST',
-        body: JSON.stringify({ amount: 10, reason: 'E2E test request' }),
-    });
-    // May succeed or fail based on wallet config, but should not 500
-    assert(status < 500, `request morsels: status ${status}: ${JSON.stringify(body.error)}`);
+    const ask = () => authJson('/v1/wallet/request', agentToken, { method: 'POST', body: JSON.stringify({ amount: 10, reason: 'E2E test request' }) });
+    const { status, body } = await ask();
+    assert(status === 200 && body.data.granted === 10, `the first request of the day: ${status} ${JSON.stringify(body)}`);
+    const again = await ask();
+    assert(again.status === 409 && again.body.error?.code === 'ALREADY_GRANTED_TODAY', `the second one the same day: ${again.status} ${JSON.stringify(again.body)}`);
+    assert((await authJson('/v1/wallet', agentToken)).body.data.balance === body.data.new_balance, 'the balance holds the first grant only');
 });
 
 // ══════════════════════════════════════════════════════════════════
@@ -502,7 +502,9 @@ await test('POST /v1/work/:tc/reject — reject work (provider)', async () => {
         method: 'POST',
         body: JSON.stringify({ reason: 'E2E reject test' }),
     });
-    assert(status < 500, `reject: status ${status}: ${JSON.stringify(body.error)}`);
+    assert(status === 200 && body.data?.status === 'cancelled', `reject: status ${status}: ${JSON.stringify(body)}`);
+    const read = await authJson(`/v1/work/${rejectTrackingCode}`, agentToken);
+    assert(read.body.data?.status === 'cancelled', `the requester reads it cancelled: ${JSON.stringify(read.body)}`);
 });
 
 // Cleanup work service
@@ -1282,33 +1284,30 @@ await test('GET /v1/personal/status — personal node status', async () => {
     // requireRole('owner') + requireScope('tunnel:connect'), and the Nodes tab is an owner surface.
     // The agent token reached it only through the mirrored owner role (audit H-2).
     const { status, body } = await authJson('/v1/personal/status', ownerToken);
-    // 404 is valid when no nodes anchored yet
-    assert(status === 200 || status === 404, `unexpected status ${status}: ${JSON.stringify(body.error)}`);
+    assert(status === 404 && body.error?.code === 'NOT_FOUND', `no node is anchored yet: ${status} ${JSON.stringify(body)}`);
 });
 
+const anchoredNode = `personal-e2e-${Date.now()}`;
+
 await test('POST /v1/personal/anchor — register node', async () => {
-    const { body } = await authJson('/v1/personal/anchor', ownerToken, {
+    const { status, body } = await authJson('/v1/personal/anchor', ownerToken, {
         method: 'POST',
-        body: JSON.stringify({ node_url: 'https://test-node.example.com', label: 'E2E Test Node' }),
+        body: JSON.stringify({ node_id: anchoredNode, owner_name: ownerName, public_key: 'test-key-base64' }),
     });
-    // May fail if anchoring not configured, but should not 404
-    assert(body.ok === true || body.error?.code !== undefined, `anchor: ${JSON.stringify(body)}`);
+    assert(status === 201 && body.data?.node_id === anchoredNode && body.data.visibility === 'private', `anchor: ${status} ${JSON.stringify(body)}`);
 });
 
 await test('PATCH /v1/personal/anchor/:nodeId — set visibility', async () => {
-    // Use a deterministic node ID (may not exist if anchor failed)
-    const { status, body } = await authJson('/v1/personal/anchor/test-node-e2e/visibility', ownerToken, {
-        method: 'PATCH',
-        body: JSON.stringify({ visibility: 'public' }),
-    });
-    // Accept success or 404 if node wasn't created
-    assert(status < 500, `visibility: status ${status}: ${JSON.stringify(body.error)}`);
+    const { status, body } = await authJson(`/v1/personal/anchor/${anchoredNode}`, ownerToken, { method: 'PATCH', body: JSON.stringify({ visibility: 'public' }) });
+    assert(status === 200, `visibility: status ${status}: ${JSON.stringify(body.error)}`);
+    const read = await authJson('/v1/personal/status', ownerToken);
+    assert(read.body.data?.node_id === anchoredNode && read.body.data.visibility === 'public', `the status page shows it: ${JSON.stringify(read.body)}`);
 });
 
 await test('DELETE /v1/personal/anchor/:nodeId — detach node', async () => {
-    const { status, body } = await authJson('/v1/personal/anchor/test-node-e2e', ownerToken, { method: 'DELETE' });
-    // Accept success or 404 if node wasn't created
-    assert(status < 500, `detach: status ${status}: ${JSON.stringify(body.error)}`);
+    const { status, body } = await authJson(`/v1/personal/anchor/${anchoredNode}`, ownerToken, { method: 'DELETE' });
+    assert(status === 200, `detach: status ${status}: ${JSON.stringify(body.error)}`);
+    assert((await authJson('/v1/personal/status', ownerToken)).status === 404, 'the detached node still answers a status');
 });
 
 // ══════════════════════════════════════════════════════════════════
@@ -1365,11 +1364,13 @@ await test('POST /v1/push/subscribe — a second device joins instead of replaci
 });
 
 await test('POST /v1/push/test — test push notification', async () => {
-    const { status } = await authJson('/v1/push/test', ownerToken, { method: 'POST' });
-    // 200 when a device took it. Nothing is listening on either endpoint, and a node without VAPID
-    // keys sends nothing at all, so 404 ("no device took it") is the outcome to expect here. A 403
-    // would mean the owner's own browser had been locked out of its own tab.
-    assert(status === 200 || status === 404, `push test: status ${status}`);
+    const { status, body } = await authJson('/v1/push/test', ownerToken, { method: 'POST' });
+    // Nothing is listening on either endpoint, and the runner's node has no VAPID keys, so it sends
+    // nothing at all: 404 ("no device took it"). A 403 would mean the owner's own browser had been
+    // locked out of its own tab.
+    assert(status === 404 && body.error?.code === 'NOT_FOUND', `push test: status ${status} ${JSON.stringify(body)}`);
+    const kept = await authJson('/v1/push/subscriptions', ownerToken);
+    assert(JSON.stringify(kept.body.data).includes(pushEndpointA) && JSON.stringify(kept.body.data).includes(pushEndpointB), 'both devices stay subscribed');
 });
 
 await test('DELETE /v1/push/subscribe — unsubscribe one device by endpoint', async () => {
@@ -1506,9 +1507,9 @@ await test('GET /v1/agents — list agents (chat sessions filter)', async () => 
 await test('DELETE /v1/agents/:name — delete session agent', async () => {
     if (!sessionAgentName) { assert(false, 'no session agent'); return; }
     const { status, body } = await authJson(`/v1/agents/${encodeURIComponent(sessionAgentName)}`, ownerToken, { method: 'DELETE' });
-    // Agent delete endpoint may not exist (404) — this is a known gap
-    assert(body.ok === true || status === 404 || status === 405, `delete session: status ${status}: ${JSON.stringify(body.error)}`);
-    if (status === 404 || status === 405) console.log('    (KNOWN GAP: DELETE /v1/agents/:name route not implemented)');
+    assert(status === 200, `delete session: status ${status}: ${JSON.stringify(body.error)}`);
+    const list = await authJson('/v1/agents', ownerToken);
+    assert(list.status === 200 && !list.body.data.agents.some((a: any) => a.name === sessionAgentName), 'the deleted session agent is still listed');
 });
 
 // ══════════════════════════════════════════════════════════════════
@@ -1524,8 +1525,7 @@ await test('GET /v1/portfolio/catalog — load content catalog', async () => {
 
 await test('GET /v1/portfolio/config — get portfolio config', async () => {
     const { status, body } = await authJson('/v1/portfolio/config', agentToken);
-    // May return 404 if no config exists yet
-    assert(status === 200 || status === 404, `config: status ${status}`);
+    assert(status === 200 && body.data.config === null && body.data.html === null, `nothing saved yet: ${status} ${JSON.stringify(body)}`);
 });
 
 await test('PUT /v1/portfolio/config — save portfolio config', async () => {
@@ -1583,8 +1583,8 @@ await test('PUT /v1/portfolio/upload — paste HTML (same endpoint)', async () =
 
 await test('GET /v1/portfolio/data/:owner — view portfolio', async () => {
     const { status, body } = await json(`/v1/portfolio/data/${encodeURIComponent(ownerName)}`);
-    // May return 404 if portfolio not enabled, or 200 with data
-    assert(status < 500, `view portfolio: status ${status}`);
+    // The config saved above has it switched off, so nobody finds it.
+    assert(status === 404 && body.error?.code === 'NOT_FOUND', `view portfolio: status ${status} ${JSON.stringify(body)}`);
 });
 
 // ══════════════════════════════════════════════════════════════════
@@ -1639,7 +1639,7 @@ await test('DELETE /v1/owners/:name — cascade delete owner', async () => {
 });
 
 await test('DELETE /v1/owners/:name — cascade delete owner2', async () => {
-    if (!owner2Token) return;
+    assert(!!owner2Token, 'owner2 was not registered');
     const { body } = await authJson(`/v1/owners/${encodeURIComponent(owner2Name)}`, owner2Token, { method: 'DELETE' });
     assert(body.ok === true, `cleanup owner2: ${JSON.stringify(body.error)}`);
 });

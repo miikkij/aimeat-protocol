@@ -41,6 +41,7 @@
  *   500, the verified:false pin, per-peer scopes) · 9 cleanup.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federated-session
  * @version-history
+ *   2026-12-25 — An end time that is no date is asserted on both backends.
  *   2026-12-20 — The password relay closes in 4.9.0: the visitor signs in with the home node's signed
  *     attestation (POST /v1/ghii/login/federated, helpers/home-sign-in.ts), the refusals are those of
  *     that route, the password sign-in answers 409 FEDERATED_SIGN_IN_AT_HOME with nothing sent home,
@@ -89,7 +90,7 @@ import * as ed from '@noble/ed25519';
 import { registerOwner } from './helpers/owner-login.js';
 import { homeAttestation } from './helpers/home-sign-in.js';
 import { createStorage } from '../src/storage/storage-factory.js';
-import { pinnedSqlitePath } from './helpers/server-db.js';
+import { pinnedSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { BASE, test, assert, json, finish, nowClearOfCronMark } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -917,16 +918,15 @@ async function run() {
     await test('a sign-in consent whose end time does not parse still signs the person in, as before the end-time check', async () => {
         // Only SQLite can hold such a row: the Postgres column is TIMESTAMP(3), and no write route
         // accepts one (ConsentCreateSchema asks for a datetime). Written behind the server's back.
-        const provider = process.env.AIMEAT_DB ?? '';
-        if (provider !== 'sqlite') { console.log(`    (skipped on ${provider || 'this backend'}: the column cannot hold an unparseable time)`); return; }
-        const sqlitePath = pinnedSqlitePath();
-        assert(!!sqlitePath, 'the SQLite file of the server under test is not named');
-        const storage = await createStorage({ provider: 'sqlite', sqlitePath });
-        await storage.createConsent({
+        const sqlite = process.env.AIMEAT_DB === 'sqlite';
+        const storage = await createStorage(sqlite ? { provider: 'sqlite', sqlitePath: pinnedSqlitePath() } : { provider: 'postgres-kysely', dbUrl: serverDbUrl() });
+        const written = await storage.createConsent({
             id: `fedv15-${stamp}`, ownerGaii: `${localPerson.name}@${NODE_ID}`, dataPattern: '_identity',
             recipient: `node:${homeNodeId}`, purpose: 'federation_login', scope: 'auth', expires: 'not-a-date',
             status: 'active', grantedAt: new Date().toISOString(), revokedAt: null,
-        });
+        }).then(() => true, () => false);
+        if (!sqlite) { assert(!written, 'Postgres took an end time that does not parse, so the sign-in must be tried with it here too'); return; }
+        assert(written, 'the row with the unreadable end time was not written');
         const r = await verifyAsPeer();
         assert(r.status === 200 && typeof r.body.data?.signature === 'string' && typeof r.body.data?.attestation === 'string',
             `an end time nobody can read is no end: ${r.status} ${JSON.stringify(r.body.error ?? r.body.data)}`);
