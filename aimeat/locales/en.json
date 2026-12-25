@@ -24613,6 +24613,8 @@
       "scopeWordsKeptOne": "{name} keeps working as before after the AIMEAT update: it got the permissions the update now asks for ({words}). You can take them away in the agent's settings.",
       "scopeWordsKeptTokenOne": "The token {name} keeps working as before after the AIMEAT update: it got the permissions the update now asks for ({words}). You can revoke it on the Access and security page.",
       "scopeWordsKeptTokenMany": "The tokens {names} keep working as before after the AIMEAT update: they got the permissions the update now asks for ({words}). You can revoke a token on the Access and security page.",
+      "scopeWordsKeptFunctionOne": "Your AI function {name} keeps working as before after the AIMEAT update: it got the permissions the update now asks for ({words}). If you do not want it to have them, ask your AI to publish a new version of the function.",
+      "scopeWordsKeptFunctionMany": "Your AI functions {names} keep working as before after the AIMEAT update: they got the permissions the update now asks for ({words}). If you do not want a function to have them, ask your AI to publish a new version of it.",
       "agentPermissionsAdded": "{by} gave {name} new permissions: {words}. You can take them away on {name}'s page.",
       "agentAct": {
         "identityRemoved": "{by} removed {name}'s identity in another system: {what}.",

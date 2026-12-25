@@ -89510,6 +89510,9 @@ paths:
                         function's account for any caller who may reach it, with only `ownerScopes`
                         (required then), and only words the writer holds itself (403 SCOPE_DENIED);
                         at each run a version an agent wrote holds only what that agent still holds.
+                        A version from before 2026-12-25 whose extension action publishes data packages
+                        also holds the words the action asks for since then; its owner reads them as
+                        `function.versions[].kept_words` in the capability's detail.
                         `caller` (default) runs it only for the owner's side.
                       properties:
                         allowed: { type: array, minItems: 1, items: { type: string, enum: [caller, owner] } }

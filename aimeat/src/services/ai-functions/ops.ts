@@ -18,6 +18,7 @@
  * @structure FunctionCapabilityInput · createFunctionCapability · updateFunctionCapability ·
  *   deleteFunctionCapability · functionDetailFor · loadFunctionForRow
  * @version-history
+ *   v1.6.1 — 2026-12-25 — The owner's side reads the words a version kept at an update (`kept_words`).
  *   v1.6.0 — 2026-12-22 — A sold function's instructions show to a buyer with a contract, not to every reader
  *     of its card; the card says who really pays (paid_by) (security review portion 33, F-05e40bc1fa, F-be45e47a3d).
  *   v1.5.0 — 2026-12-13 — A removed sold function's contracts end with it (endSoldContracts); `sale` shows in the detail view.
@@ -245,7 +246,11 @@ export async function functionDetailFor(storage: Storage, cap: CapabilityRecord,
   return {
     id: cap.id,
     current: rec.current,
-    versions: rec.versions.map(v => ({ version: v.version, published_at: v.publishedAt })),
+    versions: rec.versions.map(v => ({
+      version: v.version, published_at: v.publishedAt,
+      // The words the version kept at an update, beside runAs.ownerScopes (caller-words-keep.ts): its owner's to read.
+      ...(ownersSide && v.keptWords ? { kept_words: v.keptWords.map(k => k.word).sort() } : {}),
+    })),
     ...(def ? {
       // Who really pays for a run (contract.ts payerOf), which the declared `payers` alone does not say.
       paid_by: payerOf(def),

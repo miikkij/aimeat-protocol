@@ -68,8 +68,8 @@
  *   migrateRestScopeKeepWorkingOnce(storage, config, { existedBefore: before });
  * @version-history
  *   2026-12-25 — The step no longer asks which release runs; its own record alone decides whether it runs.
- *   2026-12-25 — tellOwners is exported and takes the step's record and whether the principals are access
- *     tokens, and keptAccounts() is the one list of accounts both steps walk
+ *   2026-12-25 — tellOwners is exported and takes the step's record and whether the line is about access
+ *     tokens or AI functions, and keptAccounts() is the one list of accounts both steps walk
  *     (services/extension/caller-scope-keep.ts).
  *   2026-11-06 — workflow:write is passedBy memory:write: PATCH /v1/schedules/:id, its one gate, admits
  *     either word since 4f911dee3, so a principal holding memory:write already passes it.
@@ -405,12 +405,14 @@ export async function tellAppOwners(
 
 /**
  * One feed line per owner: the agents and apps that got words, and the words. `subject` is the step's
- * record; `tokens` when `changed` holds personal access tokens, whose line links to the Access page.
+ * record; `what` when `changed` holds personal access tokens, whose line links to the Access page, or AI
+ * functions, whose line links to the capabilities.
  */
 export async function tellOwners(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'accountEventWindow'>, changed: KeptPrincipal[],
-  opts: { subject?: string; tokens?: boolean } = {},
+  opts: { subject?: string; what?: 'token' | 'function' } = {},
 ): Promise<void> {
+  const tab = opts.what === 'token' ? 'access' : opts.what === 'function' ? 'capabilities' : 'agents';
   const byOwner = new Map<string, KeptPrincipal[]>();
   for (const p of changed) byOwner.set(p.owner, [...(byOwner.get(p.owner) ?? []), p]);
   for (const [owner, principals] of byOwner) {
@@ -419,10 +421,10 @@ export async function tellOwners(
       ownerGhii: owner.includes('@') ? owner : `${owner}@${config.nodeId}`,
       kind: 'scope_words_kept',
       subject: opts.subject ?? REST_SCOPE_KEEP_WORKING_KEY,
-      link: opts.tokens ? '/v1/profile?tab=access' : '/v1/profile?tab=agents',
+      link: `/v1/profile?tab=${tab}`,
       data: {
         names: principals.map(p => p.name).join(', '), count: String(principals.length), words: words.join(', '),
-        ...(opts.tokens ? { what: 'token' } : {}),
+        ...(opts.what ? { what: opts.what } : {}),
       },
     }, config);
   }

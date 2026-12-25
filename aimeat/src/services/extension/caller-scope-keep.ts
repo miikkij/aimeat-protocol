@@ -27,16 +27,22 @@
  *   account, as services/rest-scope-keep-working-migration.ts takes every principal from before its
  *   gates. Anonymous mode's shared agent gets nothing.
  *
+ *   AI FUNCTIONS whose body is an extension action (services/ai-functions/caller-words-keep.ts). A stored
+ *   version that runs in its owner's name gets the words beside its definition. A principal recorded as
+ *   having run a function that runs as its caller gets them as above, without ext:invoke, which running a
+ *   function does not ask.
+ *
  *   A TOKEN IS A CEILING. The words take effect from the principal's next session token, as in the
  *   earlier steps; an app grant has them from its next refresh.
  *
- *   WHO IS TOLD. Each app's owner and each principal's owner by one line in the account feed, and the
- *   operator by one incident on the Security page. It runs once per node: a new install, a new app and a
- *   new principal get nothing.
+ *   WHO IS TOLD. The owner of each app, principal and function by one line in the account feed per kind,
+ *   and the operator by one incident on the Security page. It runs once per node: a new install, a new
+ *   app, a new principal and a new function get nothing.
  * @structure EXTENSION_CALLER_KEEP_KEY · CallerKeepResult · keepExtensionCallersOnce(storage, config, opts?)
  * @usage
  *   await keepExtensionCallersOnce(storage, config, { existedBefore: before });   // once-only-keep-steps.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — AI functions with an extension body, and the principals that ran one as themselves.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -45,6 +51,7 @@ import { appSlug } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { packageOfReadScope } from '../../utils/package-read-scope.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { functionCallsOf, keepFunctionWords, type KeptFunction } from '../ai-functions/caller-words-keep.js';
 import { keepWorkingAppsOnce, type KeptApp } from '../app/scope-allowance.js';
 import { EXTENSION_CALLER_RULE, EXTENSION_PACKAGE_READ_RULE, type ScopeNeed } from '../app/scope-needs.js';
 import { claimOnceOnlyStep, keptBefore, madeBefore } from '../once-only-step.js';
@@ -69,17 +76,19 @@ export interface CallerKeepResult {
     agents: KeptPrincipal[];
     ecosystemApps: KeptPrincipal[];
     tokens: KeptPrincipal[];
+    /** AI functions that run in their owner's name and got words on a stored version. */
+    functions: KeptFunction[];
 }
 
 /**
- * Give every app, agent, ecosystem app and personal access token from before `existedBefore` the words
- * the extensions it calls now ask of it, tell the owners and the operator, and record the run. Throws
+ * Give every app, agent, ecosystem app, personal access token and AI function from before
+ * `existedBefore` the words the extensions it calls now ask of it, tell the owners and the operator, and record the run. Throws
  * when a read or a write fails, and then leaves no record, so the next start tries again.
  */
 export async function keepExtensionCallersOnce(
     storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'accountEventWindow'>, opts: { existedBefore?: string } = {},
 ): Promise<CallerKeepResult> {
-    const result: CallerKeepResult = { ran: false, apps: [], agents: [], ecosystemApps: [], tokens: [] };
+    const result: CallerKeepResult = { ran: false, apps: [], agents: [], ecosystemApps: [], tokens: [], functions: [] };
     const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, EXTENSION_CALLER_KEEP_KEY);
     if (!claim) return result;
     try {
@@ -87,6 +96,7 @@ export async function keepExtensionCallersOnce(
         const cutoff = keptBefore(claim, opts.existedBefore);
         const appCalls: AppCalls = new Map();
         await keepPrincipals(storage, config.nodeId, asking, cutoff, result, appCalls);
+        if (asking.shortNames.size) result.functions = await keepFunctionWords(storage, config.nodeId, await keptAccounts(storage), asking, cutoff);
         result.apps = await keepWorkingAppsOnce(storage, config, cutoff, {
             only: [READ, ...PUBLISH], rules: [EXTENSION_CALLER_RULE, EXTENSION_PACKAGE_READ_RULE],
             find: (app, sources) => extensionNeeds(asking, appCalls, app, sources),
@@ -94,17 +104,19 @@ export async function keepExtensionCallersOnce(
         });
         await tellAppOwners(storage, config, result.apps, EXTENSION_CALLER_KEEP_KEY);
         await tellOwners(storage, config, [...result.agents, ...result.ecosystemApps], { subject: EXTENSION_CALLER_KEEP_KEY });
-        await tellOwners(storage, config, result.tokens, { subject: EXTENSION_CALLER_KEEP_KEY, tokens: true });
-        const changed = [...result.agents, ...result.ecosystemApps, ...result.tokens];
+        await tellOwners(storage, config, result.tokens, { subject: EXTENSION_CALLER_KEEP_KEY, what: 'token' });
+        await tellOwners(storage, config, result.functions, { subject: EXTENSION_CALLER_KEEP_KEY, what: 'function' });
+        const changed = [...result.agents, ...result.ecosystemApps, ...result.tokens, ...result.functions];
         if (changed.length + result.apps.length > 0) await tellOperator(storage, config, result);
         const listed = (ps: KeptPrincipal[]) => ps.map(p => ({ id: p.id, words: p.words }));
         await claim.finish({
             at: new Date().toISOString(), apps: result.apps.map(a => ({ id: a.appId, words: a.words, grants: a.grants })),
             agents: listed(result.agents), ecosystemApps: listed(result.ecosystemApps), tokens: listed(result.tokens),
+            functions: listed(result.functions),
         });
         if (changed.length + result.apps.length > 0) {
-            logger.info(`Extension callers: ${result.apps.length} published app(s), ${result.agents.length} agent(s), ${result.ecosystemApps.length} ecosystem app(s) `
-                + `and ${result.tokens.length} access token(s) kept the permissions the extensions they call now ask for`,
+            logger.info(`Extension callers: ${result.apps.length} published app(s), ${result.agents.length} agent(s), ${result.ecosystemApps.length} ecosystem app(s), `
+                + `${result.tokens.length} access token(s) and ${result.functions.length} AI function(s) kept the permissions the extensions they call now ask for`,
             { apps: result.apps.map(a => `${a.appId}: ${a.words.join(', ')}`), principals: changed.map(p => `${p.id}: ${p.words.join(', ')}`) });
         }
     } catch (err) {
@@ -158,7 +170,9 @@ async function keepPrincipals(
     const recordedSince = (await restCallsRecordedSince(storage)) ?? '9999';
     for (const owner of await keptAccounts(storage)) {
         const candidates = await candidatesOf(storage, owner, cutoff, result);
-        const calls = await extensionCallsOf(storage, { name: owner, ghii: `${owner}@${nodeId}` }, asking, cutoff);
+        const account = { name: owner, ghii: `${owner}@${nodeId}` };
+        const calls = await extensionCallsOf(storage, account, asking, cutoff);
+        const functionCalls = await functionCallsOf(storage, account, asking, cutoff);
         const known = new Set(candidates.map(c => c.principal));
         for (const [actor, called] of calls) {
             const app = known.has(actor) ? undefined : /^eco:([^#]+)#/.exec(actor)?.[1];
@@ -167,9 +181,11 @@ async function keepPrincipals(
         for (const c of candidates) {
             const unrecorded = (c.createdAt ?? '').slice(0, 10) < recordedSince;
             const reached = await reachedBy(asking, calls.get(c.principal), owner, unrecorded);
-            if (!reached.length) continue;
+            const byFunction = functionCalls.get(c.principal) ?? [];
+            if (!reached.length && !byFunction.length) continue;
             const changed = await changeScopeList(storage, c.target, c.scopes, held => {
-                const missing = wordsAskedOf(c, held, reached);
+                // Calling an extension asks ext:invoke; running an AI function does not.
+                const missing = wordsAskedOf(c, held, scopeIsCovered([...held], 'ext:invoke') ? [...reached, ...byFunction] : byFunction);
                 return missing.length ? [...held, ...missing] : null;
             });
             if (changed) c.into.push({ id: c.target.id, owner, name: c.name, words: changed.after.slice(changed.before.length) });
@@ -183,10 +199,9 @@ async function reachedBy(asking: AskingExtensions, calls: PrincipalCalls | undef
     return calls?.unnamed || unrecorded ? [...named, ...await asking.unnamed(owner)] : named;
 }
 
-/** The words these extensions ask of the principal and it does not hold; none for one that may not call an extension. */
+/** The words these extensions ask of the principal and it does not hold. */
 function wordsAskedOf(c: Candidate, held: readonly string[], reached: readonly AskingExtension[]): string[] {
     const list = [...held];
-    if (!scopeIsCovered(list, 'ext:invoke')) return [];
     const asked = new Set<string>();
     for (const e of reached) {
         const own = c.kind === 'agent' && e.installedBy === c.owner;
@@ -260,20 +275,23 @@ function hasWord(text: string, word: string): boolean {
 /** One incident on the Security page with the counts and the names, so the operator sees the whole node at once. */
 async function tellOperator(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, r: CallerKeepResult): Promise<void> {
     const principals = [...r.agents, ...r.ecosystemApps, ...r.tokens];
-    const owners = new Set([...r.apps.map(a => a.owner), ...principals.map(p => p.owner)]).size;
+    const owners = new Set([...r.apps, ...principals, ...r.functions].map(p => p.owner)).size;
     const grants = r.apps.reduce((n, a) => n + a.grants, 0);
-    const names = [...r.apps.map(a => `${a.appId} (${a.words.join(', ')})`), ...principals.map(p => `${p.name} of ${p.owner} (${p.words.join(', ')})`)];
+    const names = [
+        ...r.apps.map(a => `${a.appId} (${a.words.join(', ')})`), ...principals.map(p => `${p.name} of ${p.owner} (${p.words.join(', ')})`),
+        ...r.functions.map(f => `${f.id} (${f.words.join(', ')})`),
+    ];
     await recordSecurityIncident(storage, config, {
         type: 'scope_words_kept',
         code: 'SCOPE_WORDS_KEPT',
         actorGhii: `system@${config.nodeId}`,
         actorName: 'node',
         source: 'boot',
-        detail: `The node gave storage permissions to ${r.apps.length} published app(s), ${r.agents.length} agent(s), ${r.ecosystemApps.length} ecosystem app(s) `
-            + `and ${r.tokens.length} access token(s) of ${owners} owner(s): ${names.join(', ')}. `
+        detail: `The node gave storage permissions to ${r.apps.length} published app(s), ${r.agents.length} agent(s), ${r.ecosystemApps.length} ecosystem app(s), `
+            + `${r.tokens.length} access token(s) and ${r.functions.length} AI function(s) of ${owners} owner(s): ${names.join(', ')}. `
             + 'Since 2026-12-25 an extension reads a file that is not public only for a caller that holds storage:read, and publishes a data package only for one that holds storage:write and memory:write. '
             + 'These callers, made before it, use such extensions without holding the permission. '
             + `${grants} live app grant(s) got the permissions. An app's owner removes one with aimeat_app_manage scope_allowance_remove, an agent is narrowed in its settings `
-            + 'or with aimeat_agent_scope_narrow, and an access token is revoked on its owner\'s Access page.',
+            + 'or with aimeat_agent_scope_narrow, an access token is revoked on its owner\'s Access page, and an AI function holds only the words its runAs.ownerScopes names from its next version.',
     });
 }

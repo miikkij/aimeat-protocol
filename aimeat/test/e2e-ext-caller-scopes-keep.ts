@@ -15,11 +15,14 @@
  *   KEPT (red without the step): the app, a person's second app that loads the call from a cortex library,
  *   the agent on REST and on MCP, the ecosystem app and the access token read bob's file; each publishes a
  *   package, and a reader opens it. An agent that called its owner's own extension publishes through it.
+ *   An AI function whose body is such an action publishes in its owner's name, and an agent that ran one
+ *   as itself publishes through it (services/ai-functions/caller-words-keep.ts).
  *   REFUSED: an agent and a token that never called it, an app that names no extension, an app and an agent
  *   made after the update with the same shape, and a grant bob narrowed before the update.
  * @structure setup · before the step · the step · kept · refused · told
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-ext-caller-scopes-keep
  * @version-history
+ *   v1.1.0 — 2026-12-25 — AI functions whose body is such an action, in the owner's name and as the caller.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -57,6 +60,7 @@ const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
 const scripts = {
   fetchfile: 'export default async function(ctx, input){ var f = await ctx.files.read(input.ref); return { base64: f ? f.base64 : null }; }',
   release: `export default async function(ctx, input){
+    if (input.check) return { ready: true };
     return await ctx.datapackage.publish({ name: input.name, changes: 'made by an action', visibility: 'public',
       resources: [{ name: 'rows', rows: [{ id: 'r1', n: 1 }], schema: 'infer' }] });
   }`,
@@ -198,6 +202,37 @@ async function refused(token: string, action: 'fetchfile' | 'release', word: str
   assert(list.status === 200 && !JSON.stringify(list.body.data.packages).includes(name), `${who} left a package: ${show(list)}`);
 }
 
+// ── bob's AI functions, whose body is the release action of his own extension ──
+
+const fnRef = (label: string) => `aifn:${bob.name}/eckfn-${label}-${stamp}`;
+const fnOf = (label: string, extra: Record<string, unknown> = {}) => ({
+  name: `eckfn-${label}-${stamp}`, version: '1.0.0', title: 'Release', summary: 'Publishes a package.',
+  input: { type: 'object', properties: { name: { type: 'string' }, check: { type: 'boolean' } } }, output: { type: 'object' },
+  body: { kind: 'extension', extension: OWN, action: 'release' }, visibility: { grants: [alice.ghii] }, ...extra,
+});
+/** It runs in bob's name with one word, and that word is not one the release asks. */
+const inBobsName = { runAs: { allowed: ['owner'], default: 'owner', ownerScopes: ['memory:read'] } };
+async function functionOf(label: string, extra: Record<string, unknown> = {}): Promise<void> {
+  const def = fnOf(label, extra);
+  const r = await json('/v1/capabilities', { method: 'POST', headers: auth(bob.token), body: JSON.stringify({ name: def.title, summary: def.summary, visibility: 'private', function: def }) });
+  assert(r.status === 201, `function ${label}: ${show(r)}`);
+}
+const runFunction = (token: string, label: string, input: Record<string, unknown>, version?: string) =>
+  json(`/v1/capabilities/${encodeURIComponent(fnRef(label))}/invoke`, { method: 'POST', headers: auth(token), body: JSON.stringify({ input, ...(version ? { version } : {}) }) });
+const packageNamed = async (name: string) => JSON.stringify((await json('/v1/datapackages', { headers: auth(bob.token) })).body?.data?.packages).includes(name);
+async function functionPublishes(token: string, label: string, who: string, version?: string): Promise<void> {
+  const name = `eck-fn-${who.replace(/[^a-z]+/g, '-')}-${stamp}`;
+  const r = await runFunction(token, label, { name }, version);
+  assert(r.status === 200, `${who} runs ${label}: ${show(r)}`);
+  assert(await packageNamed(name), `${who}: bob does not find ${name}`);
+}
+async function functionRefused(token: string, label: string, who: string): Promise<void> {
+  const name = `eck-fn-refused-${who.replace(/[^a-z]+/g, '-')}-${stamp}`;
+  const r = await runFunction(token, label, { name });
+  assert(r.status === 403 && decodeURIComponent(r.body?.error?.message ?? '').includes('storage:write'), `${who} runs ${label}: expected 403 with storage:write, got ${show(r)}`);
+  assert(!(await packageNamed(name)), `${who} left a package`);
+}
+
 console.log('\n=== The callers of an extension from before the update keep working (services/extension/caller-scope-keep.ts) ===\n');
 
 let server = await startServer();
@@ -229,6 +264,9 @@ await test('Setup: two accounts, two extensions, and programs of bob\'s that hol
   await ecosystemApp('early');
   await accessToken('script');
   await accessToken('idle');
+  await functionOf('named', inBobsName);
+  await functionOf('called');
+  for (const name of ['runner', 'idler']) agent[name] = await makeAgent(BASE, bob, ['work:request', 'ai:use'], `eck${name}${stamp}`);
 });
 
 await test('Before the update: each program calls the extension, and the node records it', async () => {
@@ -238,6 +276,8 @@ await test('Before the update: each program calls the extension, and the node re
   await readsPublic(agent.own.token, 'the agent in its owner\'s extension', OWN);
   const m = await callTool(await openSession(BASE, agent.talker.token), 'aimeat_extension_invoke', { extension_name: OWN, action_id: 'fetchfile', input: publicRef() });
   assert(!m.isError && m.text.includes(b64(PUBLIC_TEXT)), `MCP: ${m.text.slice(0, 400)}`);
+  const f = await callTool(await openSession(BASE, agent.runner.token), 'aimeat_capabilities_invoke', { id: fnRef('called'), input: { check: true } });
+  assert(!f.isError && f.text.includes('ready'), `the function over MCP: ${f.text.slice(0, 400)}`);
 });
 
 await test('Without the step the same programs are refused what the earlier version gave them', async () => {
@@ -247,6 +287,8 @@ await test('Without the step the same programs are refused what the earlier vers
     await refused(token, 'release', 'storage:write', who);
   }
   await refused(agent.own.token, 'release', 'storage:write', 'agent in its owner\'s extension', OWN);
+  await functionRefused(bob.token, 'named', 'function in the owner\'s name');
+  await functionRefused(agent.runner.token, 'called', 'agent through a function');
 });
 
 await test('The node restarts as if updated now, and every program signs in again', async () => {
@@ -294,6 +336,20 @@ await test('An agent that called its owner\'s own extension, on REST or over MCP
   // Its own extension never asked it for the read word, so it was not given one for anybody else's.
   await refused(agent.own.token, 'fetchfile', 'storage:read', 'own agent elsewhere');
 });
+await test('An AI function in its owner\'s name publishes for the owner and for a person it is shared with, and its card says what it has', async () => {
+  await functionPublishes(bob.token, 'named', 'function for its owner');
+  await functionPublishes(alice.token, 'named', 'function for alice');
+  const card = await json(`/v1/capabilities/${encodeURIComponent(fnRef('named'))}`, { headers: auth(bob.token) });
+  const { versions, definition } = card.body?.data?.function ?? {};
+  assert(JSON.stringify(versions?.[0]?.kept_words) === JSON.stringify(['memory:write', 'storage:write']), `the card: ${show(card)}`);
+  assert(JSON.stringify(definition?.runAs?.ownerScopes) === JSON.stringify(['memory:read']), `the definition changed: ${show(card)}`);
+});
+await test('An agent that ran an AI function as itself publishes through it, on REST and over MCP', async () => {
+  await functionPublishes(agent.runner.token, 'called', 'agent through a function');
+  const name = `eck-fn-mcp-${stamp}`;
+  const m = await callTool(await openSession(BASE, agent.runner.token), 'aimeat_capabilities_invoke', { id: fnRef('called'), input: { name } });
+  assert(!m.isError && await packageNamed(name), `MCP: ${m.text.slice(0, 400)}`);
+});
 
 console.log('\nRefused, as the new rule says');
 
@@ -314,6 +370,21 @@ await test('A new app, a new agent, a new ecosystem app and a new token of the s
     await refused(token, 'release', 'storage:write', who);
   }
 });
+await test('An agent that never ran the function, a new function and a new version of the kept one', async () => {
+  await functionRefused(agent.idler.token, 'called', 'idle agent');
+  await functionOf('late', inBobsName);
+  await functionRefused(bob.token, 'late', 'new function');
+  const def = fnOf('named', { ...inBobsName, version: '1.1.0' });
+  const up = await json(`/v1/capabilities/${encodeURIComponent(fnRef('named'))}`, { method: 'PUT', headers: auth(bob.token), body: JSON.stringify({ function: def }) });
+  assert(up.status === 200, `a new version: ${show(up)}`);
+  await functionRefused(bob.token, 'named', 'new version');
+  await functionPublishes(bob.token, 'named', 'the version from before', '1.0.0');
+  // The author names the words, and the new version has them.
+  const full = { ...def, version: '1.2.0', runAs: { ...inBobsName.runAs, ownerScopes: ['memory:read', 'memory:write', 'storage:write'] } };
+  const named = await json(`/v1/capabilities/${encodeURIComponent(fnRef('named'))}`, { method: 'PUT', headers: auth(bob.token), body: JSON.stringify({ function: full }) });
+  assert(named.status === 200, `the words named: ${show(named)}`);
+  await functionPublishes(alice.token, 'named', 'the words named');
+});
 await test('A third start gives the new programs nothing', async () => {
   await stopServer(server);
   server = await startServer();
@@ -331,7 +402,7 @@ await test('The app\'s author and the programs\' owner see it in their feed', as
   const kinds = async (token: string) => ((await json('/v1/account/events', { headers: auth(token) })).body?.data?.events as Array<{ kind: string; link?: string }>) ?? [];
   assert((await kinds(alice.token)).some(e => e.kind === 'app_scope_words_kept'), 'alice was not told');
   const his = (await kinds(bob.token)).filter(e => e.kind === 'scope_words_kept').map(e => e.link).sort();
-  assert(JSON.stringify(his) === JSON.stringify(['/v1/profile?tab=access', '/v1/profile?tab=agents']), `bob was told: ${JSON.stringify(his)}`);
+  assert(JSON.stringify(his) === JSON.stringify(['/v1/profile?tab=access', '/v1/profile?tab=agents', '/v1/profile?tab=capabilities']), `bob was told: ${JSON.stringify(his)}`);
 });
 
 await stopServer(server);

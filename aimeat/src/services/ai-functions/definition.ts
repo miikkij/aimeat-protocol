@@ -22,12 +22,13 @@
  *   function its definition does not name, so the dependencies a card shows are the ones that run.
  *
  *   Pure: it reads no storage, so the doors, the store and the unit tests share it.
- * @structure AiFunctionDefinition · AiFunctionVersion · AiFunctionRecord · FUNCTION_NAME_RE ·
+ * @structure AiFunctionDefinition · AiFunctionVersion · KeptWord · AiFunctionRecord · FUNCTION_NAME_RE ·
  *   LIMITS · checkDefinition(raw) · compareSemver(a, b) · functionRef(owner, name) · parseFunctionRef(ref)
  * @usage
  *   const checked = checkDefinition(body.function, { name: body.name, summary: body.summary, ... });
  *   if (!checked.ok) return refuse(400, checked.code, checked.message);
  * @version-history
+ *   2026-12-25 — A version keeps the words its action began to ask after it was published (`keptWords`).
  *   2026-12-22 — A version keeps when its grants were given (`grantedAt`, grantedAtOf), for one an update plan published (security review portion 33, F-9036d5c202).
  *   v1.4.0 — 2026-12-13 — Phase 5: `sale`, the price of a sold function (payers buyer; contract.ts).
  *   v1.3.0 — 2026-12-12 — Phase 4: dataMap, aiAct and externalContent (compliance.ts); no field waits for a later phase but a buyer payer.
@@ -164,7 +165,16 @@ export interface AiFunctionVersion {
   publishedBy: string;
   /** An update plan's version: when its grants were given, which is when the version it copies was published. */
   grantedAt?: string;
+  /**
+   * Words this version holds in its owner's name beside its runAs.ownerScopes: what its extension action
+   * asks since 2026-12-25 and did not ask when the version was published. Written once, by the step
+   * caller-words-keep.ts; an update plan's version keeps those of the one it copies.
+   */
+  keptWords?: KeptWord[];
 }
+
+/** A word a version kept, and whether the agent that wrote the version held it then: that one ends with the agent's own (run.ts ownerWordsNow). */
+export interface KeptWord { word: string; writerHeld: boolean }
 
 /** When a version's grants were given: a name in them holds only for the account that held it then. */
 export const grantedAtOf = (v: Pick<AiFunctionVersion, 'publishedAt' | 'grantedAt'>): string => v.grantedAt ?? v.publishedAt;

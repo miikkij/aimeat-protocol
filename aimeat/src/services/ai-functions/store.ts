@@ -20,6 +20,7 @@
  * @usage
  *   const rec = await readFunction(storage, ownerGhii, 'rate-offer');
  * @version-history
+ *   v1.2.2 — 2026-12-25 — publishFunctionVersion() takes the words an update plan's version keeps (definition.ts KeptWord).
  *   v1.2.1 — 2026-12-22 — publishFunctionVersion() takes when the grants were given (an update plan), and the
  *     row names the payer that really pays (security review portion 33, F-9036d5c202, F-be45e47a3d).
  *   v1.2.0 — 2026-12-13 — The row's usage says who pays as the function's payer is: the caller, its author (with its
@@ -31,7 +32,7 @@ import { createHash } from 'node:crypto';
 import type { Storage, CapabilityRecord } from '../../storage/interface.js';
 import { serviceRecords } from '../service-records.js';
 import { payerOf } from './contract.js';
-import { compareSemver, functionRef, parseFunctionRef, LIMITS, type AiFunctionDefinition, type AiFunctionRecord } from './definition.js';
+import { compareSemver, functionRef, parseFunctionRef, LIMITS, type AiFunctionDefinition, type AiFunctionRecord, type AiFunctionVersion } from './definition.js';
 
 /** The record prefix in the account's service namespace. */
 export const FUNCTION_RECORD_PREFIX = 'aifn.';
@@ -76,10 +77,12 @@ export class FunctionRecordRefusal extends Error {
  * Add one version and make it current. The list and the newer-version check are made from the
  * record the write reads, and made again when a concurrent publish got there first, so two
  * publishes at the same moment never lose one another's version, and an older one is refused.
+ * `copied`: what an update plan's version keeps of the one it copies.
  */
 export async function publishFunctionVersion(
-  storage: Storage, ownerGhii: string, def: AiFunctionDefinition, publishedBy: string, grantedAt?: string,
+  storage: Storage, ownerGhii: string, def: AiFunctionDefinition, publishedBy: string, copied: Pick<AiFunctionVersion, 'grantedAt' | 'keptWords'> = {},
 ): Promise<AiFunctionRecord> {
+  const { grantedAt, keptWords } = copied;
   return functionRecords(storage).update(ownerGhii, def.name, live => {
     if (!live) throw new FunctionRecordRefusal(404, 'NOT_FOUND', 'The function was removed while the new version was published.');
     if (compareSemver(def.version, live.current) <= 0) {
@@ -88,7 +91,7 @@ export async function publishFunctionVersion(
     const now = new Date().toISOString();
     return {
       ...live, current: def.version, updatedAt: now,
-      versions: [{ version: def.version, def, publishedAt: now, publishedBy, ...(grantedAt ? { grantedAt } : {}) }, ...live.versions].slice(0, LIMITS.versionsKept),
+      versions: [{ version: def.version, def, publishedAt: now, publishedBy, ...(grantedAt ? { grantedAt } : {}), ...(keptWords ? { keptWords } : {}) }, ...live.versions].slice(0, LIMITS.versionsKept),
     };
   });
 }

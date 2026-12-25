@@ -24,11 +24,14 @@
  *   extensions of the principal's own account are taken, and another account's whose app is free to
  *   everybody, because a call of any other extension has its own `extension` row.
  * @structure ScriptAsks · AskingExtension · AskingExtensions · readAskingExtensions(storage) ·
- *   PrincipalCalls · extensionCallsOf(storage, account, asking, cutoff) · restCallsRecordedSince(storage)
+ *   PrincipalCalls · eachUsageCall(storage, ghii, wants, cutoff, visit) ·
+ *   extensionCallsOf(storage, account, asking, cutoff) · restCallsRecordedSince(storage)
  * @usage
  *   const asking = await readAskingExtensions(storage);
  *   const calls = await extensionCallsOf(storage, { name: 'alice', ghii: 'alice@node' }, asking, cutoff);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — What each action asks by itself (asksOf), and eachUsageCall, for the AI functions
+ *     whose body is one action (services/ai-functions/caller-words-keep.ts).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { ExtensionRecord, Storage } from '../../storage/interface.js';
@@ -50,7 +53,11 @@ export interface ScriptAsks {
 }
 
 /** One extension a call reaches, at the version the call names. */
-export interface AskingExtension { name: string; installedBy: string; asks: ScriptAsks; actionIds: string[] }
+export interface AskingExtension {
+    name: string; installedBy: string; asks: ScriptAsks; actionIds: string[];
+    /** What each action that asks something asks by itself, by action id. */
+    asksOf: ReadonlyMap<string, ScriptAsks>;
+}
 
 export interface AskingExtensions {
     /** The short names of every installed extension, for a cheap first look at an app's text. */
@@ -68,8 +75,8 @@ function uses(script: string, api: string, methods: string): boolean {
     return new RegExp(String.raw`\bctx\s*\??\.\s*${api}\b(?!${member}\w)`).test(script) && new RegExp(String.raw`\b(?:${methods})\b`).test(script);
 }
 
-function asksOf(actions: ReadonlyArray<{ scriptContent?: string }> | undefined): ScriptAsks {
-    const scripts = (actions ?? []).map(a => a.scriptContent ?? '');
+function scriptAsks(actions: ReadonlyArray<{ scriptContent?: string }>): ScriptAsks {
+    const scripts = actions.map(a => a.scriptContent ?? '');
     return {
         file: scripts.some(s => uses(s, 'files', 'read')),
         packageRead: scripts.some(s => uses(s, 'datapackage', 'open|rows')),
@@ -91,8 +98,10 @@ export async function readAskingExtensions(storage: Storage): Promise<AskingExte
         const kept = version ? await storage.getComponentVersion('extension', e.name, version) : null;
         if (version && !kept && version !== e.version) return null;
         const actions = (kept?.snapshot as Partial<ExtensionRecord> | undefined)?.actions ?? (await storage.getExtension(e.name))?.actions ?? [];
-        const asks = asksOf(actions);
-        return asksAnything(asks) ? { name: e.name, installedBy: e.installedBy, asks, actionIds: actions.map(a => a.id) } : null;
+        const asks = scriptAsks(actions);
+        if (!asksAnything(asks)) return null;
+        const asksOf = new Map(actions.map(a => [a.id, scriptAsks([a])] as const).filter(([, one]) => asksAnything(one)));
+        return { name: e.name, installedBy: e.installedBy, asks, actionIds: actions.map(a => a.id), asksOf };
     };
     const at = (e: ExtensionRecord, version: string | null): Promise<AskingExtension | null> => {
         const key = `${e.name}@${version ?? ''}`;
@@ -169,38 +178,46 @@ function addressesIn(row: UsageCallRecord): string[] {
 }
 
 /**
- * The successful extension calls of the principals of one account before `cutoff`, by principal, from the
- * recent rows and the archived ones. The account's day totals (kept for good) say from which day such a
- * call exists, so an account that never made one costs one read.
+ * Visit the successful calls of one account before `cutoff` that `wants` names, from the recent rows and
+ * the archived ones. The account's day totals (kept for good) say from which day such a call exists, so
+ * an account that never made one costs one read.
  */
-export async function extensionCallsOf(
-    storage: Storage, account: { name: string; ghii: string }, asking: AskingExtensions, cutoff: number,
-): Promise<Map<string, PrincipalCalls>> {
-    const { name: owner, ghii } = account;
-    const out = new Map<string, PrincipalCalls>();
+export async function eachUsageCall(
+    storage: Storage, ghii: string, wants: (row: { surface: string; coordinate: string }) => boolean, cutoff: number,
+    visit: (row: UsageCallRecord) => void | Promise<void>,
+): Promise<void> {
     const totals = await readUsageRollup(storage, { cut: 'call.owner.tool', grain: 'day', ownerGhii: ghii }, 'call');
-    const days = totals.rows.filter(isExtensionCall).map(r => r.bucket.slice(0, 10)).sort();
-    if (!days.length && !totals.rowsLeftOut) return out;
+    const days = totals.rows.filter(wants).map(r => r.bucket.slice(0, 10)).sort();
+    if (!days.length && !totals.rowsLeftOut) return;
     // Totals that did not fit in one read can hide an earlier day, so the rows are then read from the start.
     const from = totals.rowsLeftOut ? undefined : { ts: `${days[0]}T00:00:00.000Z`, id: '' };
     for (const archive of [false, true]) {
         for (let after = from; ;) {
             const rows = await storage.listOwnerUsageCalls({ ownerGhii: ghii, archive, after, limit: PAGE });
             for (const row of rows) {
-                if (row.outcome !== 'ok' || !isExtensionCall(row) || Date.parse(row.ts) >= cutoff) continue;
-                const calls = out.get(row.actorGaii) ?? { named: new Map<string, AskingExtension>(), unnamed: false };
-                out.set(row.actorGaii, calls);
-                const addresses = addressesIn(row);
-                if (!addresses.length) { calls.unnamed = true; continue; }
-                for (const address of addresses) {
-                    for (const e of await asking.resolve(address, owner)) calls.named.set(`${e.name}|${splitPinnedName(address).version ?? ''}`, e);
-                }
+                if (row.outcome === 'ok' && wants(row) && Date.parse(row.ts) < cutoff) await visit(row);
             }
             const last = rows.at(-1);
             if (rows.length < PAGE || !last) break;
             after = { ts: last.ts, id: last.id };
         }
     }
+}
+
+/** The successful extension calls of the principals of one account before `cutoff`, by principal. */
+export async function extensionCallsOf(
+    storage: Storage, account: { name: string; ghii: string }, asking: AskingExtensions, cutoff: number,
+): Promise<Map<string, PrincipalCalls>> {
+    const out = new Map<string, PrincipalCalls>();
+    await eachUsageCall(storage, account.ghii, isExtensionCall, cutoff, async row => {
+        const calls = out.get(row.actorGaii) ?? { named: new Map<string, AskingExtension>(), unnamed: false };
+        out.set(row.actorGaii, calls);
+        const addresses = addressesIn(row);
+        if (!addresses.length) { calls.unnamed = true; return; }
+        for (const address of addresses) {
+            for (const e of await asking.resolve(address, account.name)) calls.named.set(`${e.name}|${splitPinnedName(address).version ?? ''}`, e);
+        }
+    });
     return out;
 }
 

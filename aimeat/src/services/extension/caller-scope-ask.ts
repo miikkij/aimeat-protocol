@@ -24,12 +24,13 @@
  *
  *   WHAT CALLED AN EXTENSION BEFORE THIS RULE keeps working: caller-scope-keep.ts gives the words once, at
  *   the first start with the rule, to the apps, agents, ecosystem apps and access tokens that used one
- *   whose scripts ask them. What is made after that start names the words itself. A new word asked here
- *   needs such a step too.
+ *   whose scripts ask them, and to the AI functions whose body is such an action. What is made after that
+ *   start names the words itself. A new word asked here needs such a step too.
  * @structure callsOwnCode(extensionOwner, caller, callingApp) ·
  *   callerScopeAsks(baseUrl, ext, action, caller, callingApp) → { read?, publish? }
  * @usage const asks = callerScopeAsks(config.baseUrl, ext, action.id, caller, callingApp);
  * @version-history
+ *   v1.0.2 — 2026-12-25 — An AI function in its owner's name is told which words its runAs.ownerScopes lacks.
  *   v1.0.1 — 2026-12-25 — The header names the step that keeps the callers from before the rule.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -64,6 +65,11 @@ export function callerScopeAsks(
         const missing = words.filter(w => !scopeIsCovered([...caller.scopes], w));
         if (missing.length === 0) return undefined;
         const named = missing.join(' and ');
+        if (caller.kind === 'agent' && !caller.gaii.includes('#')) {
+            // An AI function in its owner's name: the caller is the account itself with the function's words
+            // (services/ai-functions/ext-fn.ts), so there is no agent to allow anything for.
+            return `This AI function may not ${what}: it runs in its owner's name, and its runAs.ownerScopes does not include ${named}. Its author publishes a new version whose runAs.ownerScopes names ${named}. ${after}`;
+        }
         if (caller.kind === 'agent') {
             return permissionAskText({ baseUrl, agentGaii: caller.gaii, tool: `the extension action ${ext.name}/${actionId}`, words: missing });
         }

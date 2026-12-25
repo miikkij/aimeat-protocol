@@ -152,12 +152,27 @@ those words once to what used such an extension before it
   the usage records show calling it;
 - an agent, an ecosystem app or an access token that the usage records show calling it. The records
   name the extension of a REST call since 2026-11-01. For a call over MCP, and for one made before
-  the records began, the node takes the extensions of the caller's own account.
+  the records began, the node takes the extensions of the caller's own account;
+- an AI function whose body is an action of such an extension (`aimeat/src/services/ai-functions/caller-words-keep.ts`).
+  One that runs in its owner's name (`runAs` owner) gets the words itself, on each stored version. One
+  that runs as its caller needs the caller's own words, so each agent, ecosystem app or access token
+  recorded as having run it gets them. The records are the function's trace (its newest 200 runs of the
+  last 30 days) and the usage records.
 
 It works like the steps above: one feed line per owner, one incident for the operator, a word its owner
-removed is not given back, and nothing made later gets a word. An app whose code puts the extension's
-name together at run time, and that nobody used before the update, is not found: its author names the
-words in `aimeat-scopes`.
+removed is not given back, and nothing made later gets a word. That includes a new version of an AI
+function: its author names `storage:write` and `memory:write` in `runAs.ownerScopes`. An app whose code
+puts the extension's name together at run time, and that nobody used before the update, is not found: its
+author names the words in `aimeat-scopes`.
+
+**Changed behaviour: an action bought with `ctx.buy` does not use the buying account's private files.**
+The first start keeps nothing here (Jouni, 2026-12-25). The buying account is the account that installed
+the buying extension, never the person who uses the app. A bought action runs with no permission of that
+account (`aimeat/src/services/extension/purchase.ts`), so since 2026-12-25 its `ctx.files.read` is refused
+for a file of the buying account that is not public, and its `ctx.datapackage.publish` and `fail` are
+refused in that account. Change the buying extension: it reads the file itself, in a run that its own
+account started (the owner, their agent or a schedule), and passes the content in the `input` of the
+purchase. The bought action returns its result, and the buying extension publishes the package.
 
 **A schema lock of an ordinary account governs that account's own records.** On the same start each such
 lock moves to the account that set it (`aimeat/src/services/schema-lock/move-to-accounts.ts`). A second

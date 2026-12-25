@@ -25548,6 +25548,8 @@
       "scopeWordsKeptOne": "{name} toimii AIMEATin päivityksen jälkeen kuten ennenkin: se sai oikeudet, joita päivitys nyt vaatii ({words}). Voit poistaa ne agentin asetuksista.",
       "scopeWordsKeptTokenOne": "Käyttöavain {name} toimii AIMEATin päivityksen jälkeen kuten ennenkin: se sai oikeudet, joita päivitys nyt vaatii ({words}). Voit perua käyttöavaimen Pääsy ja turvallisuus -sivulla.",
       "scopeWordsKeptTokenMany": "Käyttöavaimet {names} toimivat AIMEATin päivityksen jälkeen kuten ennenkin: ne saivat oikeudet, joita päivitys nyt vaatii ({words}). Voit perua käyttöavaimen Pääsy ja turvallisuus -sivulla.",
+      "scopeWordsKeptFunctionOne": "Tekoälyfunktiosi {name} toimii AIMEATin päivityksen jälkeen kuten ennenkin: se sai oikeudet, joita päivitys nyt vaatii ({words}). Jos et halua sille näitä oikeuksia, pyydä tekoälyäsi julkaisemaan funktiosta uusi versio.",
+      "scopeWordsKeptFunctionMany": "Tekoälyfunktiosi {names} toimivat AIMEATin päivityksen jälkeen kuten ennenkin: ne saivat oikeudet, joita päivitys nyt vaatii ({words}). Jos et halua jollekin niistä näitä oikeuksia, pyydä tekoälyäsi julkaisemaan siitä uusi versio.",
       "agentPermissionsAdded": "{by} antoi agentille {name} uusia oikeuksia: {words}. Voit poistaa ne agentin {name} sivulla.",
       "agentAct": {
         "identityRemoved": "{by} poisti agentin {name} tunnuksen toisessa järjestelmässä: {what}.",

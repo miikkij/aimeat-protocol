@@ -10,6 +10,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-functions/terms-and-payer.test.ts
  * @version-history
  *   2026-12-25 — The coordinate a sold function is listed and charged under is asserted as written.
+ *   v1.0.1 — 2026-12-25 — A plan's version keeps the words the node kept for the one it copies.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 33: F-f080c77c4a, F-be45e47a3d, F-05e40bc1fa, F-9036d5c202).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -169,7 +170,9 @@ describe('a version an update plan published', () => {
     const records = functionRecords(n.storage);
     const given = new Date(Date.now() - 3_600_000).toISOString();
     const before = (await records.get(ALICE, 'outer')) as AiFunctionRecord;
-    await records.put(ALICE, 'outer', { ...before, versions: before.versions.map(v => ({ ...v, publishedAt: given })) });
+    // Words the node kept for the version (caller-words-keep.ts): the plan's version has the same body.
+    const keptWords = [{ word: 'storage:write', writerHeld: false }];
+    await records.put(ALICE, 'outer', { ...before, versions: before.versions.map(v => ({ ...v, publishedAt: given, keptWords })) });
     const row = async () => (await n.storage.getCapability(n.ref('alice', 'outer')))!;
     expect(await functionAdmits(n.storage, await row(), { identity: BOB }, 'invoke')).toBeNull();
 
@@ -183,5 +186,6 @@ describe('a version an update plan published', () => {
     expect(after.versions[0]!.def.calls).toEqual([{ function: inner, version: '1.1.0' }]);
     expect(await functionAdmits(n.storage, await row(), { identity: BOB }, 'invoke')).toBeNull();
     expect(after.versions[0]!.publishedBy).toBe(bot);
+    expect(after.versions[0]!.keptWords).toEqual(keptWords);
   });
 });

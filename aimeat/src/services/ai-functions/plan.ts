@@ -21,6 +21,7 @@
  *   before, so the plans of an account are bounded by its functions and their calls.
  * @structure UpdatePlan · startUpdatePlans · plansFor
  * @version-history
+ *   v1.0.3 — 2026-12-25 — A plan's version keeps the words the node kept for the version it copies.
  *   v1.0.2 — 2026-12-22 — A plan's version keeps the writer of the version it copies and the time its grants
  *     were given (security review portion 33, F-9036d5c202).
  *   v1.0.1 — 2026-12-22 — A plan whose account is erased while its tests run asks for no further case,
@@ -195,9 +196,10 @@ async function runPlan(deps: Deps, actor: PlanActor, a: AiFunctionRecord, def: A
     await account.mustBeThere();
     // The version is the one it copies with a lock moved, so its writer and the time its grants were given
     // stay: a run in the owner's name asks what that writer holds now (run.ts ownerWordsNow), and a name in
-    // the grants holds for the account that held it then (reach.ts).
+    // the grants holds for the account that held it then (reach.ts). The words it kept at an update stay too.
     const copied = a.versions.find(v => v.version === def.version);
-    const rec = await publishFunctionVersion(deps.storage, a.ownerGhii, next, copied?.publishedBy ?? actor.principal, copied ? grantedAtOf(copied) : undefined);
+    const rec = await publishFunctionVersion(deps.storage, a.ownerGhii, next, copied?.publishedBy ?? actor.principal,
+      copied ? { grantedAt: grantedAtOf(copied), ...(copied.keptWords ? { keptWords: copied.keptWords } : {}) } : {});
     const cap = await deps.storage.getCapability(plan.function);
     const current = rec.versions.find(v => v.version === rec.current)?.def ?? next;
     if (cap) await upsertRow(deps.storage, rowFor(localAccountOf(a.ownerGhii) ?? a.ownerGhii, a.ownerGhii, current, { visibility: cap.visibility, status: cap.status, now: new Date().toISOString(), createdAt: cap.createdAt }));

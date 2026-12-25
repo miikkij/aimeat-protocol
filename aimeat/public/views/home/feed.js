@@ -11,7 +11,8 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
- *   2026-12-25: scope_words_kept says it of the person's own tokens for agents too (data.what 'token').
+ *   2026-12-25: scope_words_kept says it of the person's own tokens for agents too (data.what 'token'),
+ *     and of their AI functions (data.what 'function').
  *   2026-12-25: agent_acted_for_you, filed under access: what one of your agents did in your place, one
  *     sentence for each act (AGENT_ACTS; security review, items E1.1 to E1.7, and the acts on secrets,
  *     outside apps, purchase limits, balancing tests and invitations, items E2.1 to E2.7; the posts that
@@ -312,6 +313,14 @@ export function line(item) {
           ? tr('home.feed.scopeWordsKeptTokenOne', 'The token {name} keeps working as before after the AIMEAT update: it got the permissions the update now asks for ({words}). You can revoke it on the Access and security page.')
             .replace('{name}', d.names || '').replace('{words}', d.words || '')
           : tr('home.feed.scopeWordsKeptTokenMany', 'The tokens {names} keep working as before after the AIMEAT update: they got the permissions the update now asks for ({words}). You can revoke a token on the Access and security page.')
+            .replace('{names}', d.names || '').replace('{words}', d.words || '');
+      }
+      // An AI function has no settings page of its own: a new version of it holds only what it names.
+      if (d.what === 'function') {
+        return d.count === '1'
+          ? tr('home.feed.scopeWordsKeptFunctionOne', 'Your AI function {name} keeps working as before after the AIMEAT update: it got the permissions the update now asks for ({words}). If you do not want it to have them, ask your AI to publish a new version of the function.')
+            .replace('{name}', d.names || '').replace('{words}', d.words || '')
+          : tr('home.feed.scopeWordsKeptFunctionMany', 'Your AI functions {names} keep working as before after the AIMEAT update: they got the permissions the update now asks for ({words}). If you do not want a function to have them, ask your AI to publish a new version of it.')
             .replace('{names}', d.names || '').replace('{words}', d.words || '');
       }
       return d.count === '1'

@@ -29,6 +29,7 @@
  * @usage
  *   const out = await runAiFunction({ storage, config }, { session, ai, aiAllowed }, record, input, { version });
  * @version-history
+ *   2026-12-25 — In the owner's name a version also holds the words it kept at an update (ownerWordsNow, caller-words-keep.ts).
  *   2026-12-23 — The runner of an extension body comes from body-extension-hook.ts, registered at boot: the import closed a cycle.
  *   v3.4.0 — 2026-12-22 — Security review portion 33: outside the owner's side a pinned version runs on the
  *     current version's terms (version-terms.ts); a closed function's failure keeps its inside
@@ -237,22 +238,35 @@ const localName = (ghii: string) => localAccountOf(ghii) ?? ghii;
  * The words a function in its owner's name holds at this run: its ownerScopes, and when an agent wrote
  * the version, only those the agent still holds now. A version whose writing agent is gone runs
  * nothing in the owner's name (secreview phase 3, finding 1; references.ts checks the same at save).
+ *
+ * A word a version kept at an update (definition.ts KeptWord) is added when every version read here has it,
+ * as a kept word or in its ownerScopes. One its writing agent held then ends when the agent loses it.
  */
 async function ownerWordsNow(storage: Storage, rec: AiFunctionRecord, def: AiFunctionDefinition, ref: string, terms: string): Promise<string[]> {
-  // The writer of the body, and of the version the terms are from when that is another one (version-terms.ts).
-  const writers = new Set([def.version, terms].map(version => rec.versions.find(v => v.version === version)?.publishedBy ?? ''));
+  // The version of the body, and the one the terms are from when that is another one (version-terms.ts).
+  const versions = [...new Set([def.version, terms])].map(version => rec.versions.find(v => v.version === version));
   let words = def.runAs.ownerScopes;
-  for (const by of writers) {
-    if (principalKindOf(by) === 'person') continue;
-    // Loaded here, with the workflow bodies, for the reason the bodies are (the comment at runWorkflowBody).
-    const { saverAuthority } = await import('../workflow/trigger-authority.js');
-    const now = await saverAuthority(storage, { kind: principalKindOf(by) === 'eco' ? 'ecosystem' : 'agent', id: by });
-    if (now.gone) {
-      throw new FunctionRunError('SCOPE_DENIED', 403, `${ref} runs in its owner's name with the words its writer held, and ${now.name} is no longer connected to the account. Its owner publishes the version again.`);
+  const has: Array<(word: string) => boolean> = [];
+  for (const v of versions) {
+    const by = v?.publishedBy ?? '';
+    let writerHolds = (_word: string): boolean => true;
+    if (principalKindOf(by) !== 'person') {
+      // Loaded here, with the workflow bodies, for the reason the bodies are (the comment at runWorkflowBody).
+      const { saverAuthority } = await import('../workflow/trigger-authority.js');
+      const now = await saverAuthority(storage, { kind: principalKindOf(by) === 'eco' ? 'ecosystem' : 'agent', id: by });
+      if (now.gone) {
+        throw new FunctionRunError('SCOPE_DENIED', 403, `${ref} runs in its owner's name with the words its writer held, and ${now.name} is no longer connected to the account. Its owner publishes the version again.`);
+      }
+      writerHolds = word => scopeIsCovered(now.scopes, word);
     }
-    words = words.filter(w => scopeIsCovered(now.scopes, w));
+    words = words.filter(writerHolds);
+    has.push(word => {
+      const kept = v?.keptWords?.find(k => k.word === word);
+      return kept ? !kept.writerHeld || writerHolds(word) : !!v && writerHolds(word) && scopeIsCovered(withDefaults(v.def).runAs.ownerScopes, word);
+    });
   }
-  return words;
+  const kept = new Set(versions.flatMap(v => v?.keptWords ?? []).map(k => k.word));
+  return [...words, ...[...kept].filter(word => !scopeIsCovered(words, word) && has.every(h => h(word)))];
 }
 
 /** The prompt a function sends as its system message, for the prompt export and a dry run's trace. */
