@@ -1,12 +1,13 @@
 /**
  * @file e2e-phase0.ts
  * @description Phase 0 features end to end: schema locking, CSM, the consent layer, TOTP, MSM and
- *   the semantic ontology annotations that ride on memory, actions and boards.
+ *   the semantic ontology annotations that ride on memory and actions. A board takes none on create.
  * @structure Setup (owner, then agent) · 0.1 schema locking · 0.2 CSM · 0.3 consent · 0.5 TOTP ·
  *   MSM · 0.7 semantic ontology · cleanup.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=phase0
  * @version-history
+ *   2026-12-25 — The board case reads back what it created. It never sent an annotation, and its last assertion was always true.
  *   2026-12-25 — Removing two-step sign-in that is off is held to its code, and the state is read after it.
  *   2026-12-25 — Rule 2b: the deleted CSM is read as gone; a wrong TOTP code answers INVALID_TOTP, which only a stored secret gives.
  *   v1.3.0 — 2026-11-15 — Audit M261, L104: the consent audit trail is read for this grant's own
@@ -566,18 +567,17 @@ await test('POST /v1/actions with semantic annotation → 201, preserved in GET'
     assert(gBody.data?.semantic?.['@type'] === 'schema:Action', `semantic @type in GET, got ${gBody.data?.semantic?.['@type']}`);
 });
 
-await test('POST /v1/boards with semantic → 201, visible in board list', async () => {
+await test('POST /v1/boards by the operator → 201, in the public list as it was created', async () => {
     // Audit H-2: a public board is the operator's to create, and this used to send the agent token.
     // It passed because POST /v1/auth/token copied the owner's roles onto the agent JWT, so the
-    // agent arrived holding 'operator'. The mint now issues ['agent'] alone. The subject here is the
-    // semantic annotation surviving create and list, so the caller changes and the flow does not:
+    // agent arrived holding 'operator'. The mint now issues ['agent'] alone, so the owner creates it:
     // the owner registered in setup is the node's first real owner and therefore its operator.
     const { status, body } = await json('/v1/boards', authed({
         method: 'POST',
         body: JSON.stringify({
-            name: 'Semantic Test Board',
+            name: 'Phase 0 Test Board',
             visibility: 'public',
-            description: 'Board with semantic annotation',
+            description: 'A public board read back without a session',
         }),
     }));
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
@@ -590,9 +590,8 @@ await test('POST /v1/boards with semantic → 201, visible in board list', async
     assert(lStatus === 200, `list status ${lStatus}`);
     const found = lBody.data?.boards?.find((b: any) => b.id === boardId);
     assert(found, `board ${boardId} found in list`);
-    // semantic may or may not be set depending on whether the create route wires it —
-    // the important thing is that the board was created successfully and the field exists in the response shape
-    assert('semantic' in found || found.semantic === undefined, 'semantic field is in board shape');
+    assert(found.name === 'Phase 0 Test Board' && found.visibility === 'public' && found.description === 'A public board read back without a session' && found.posts === 0,
+        `the list gives the board as it was created: ${JSON.stringify(found)}`);
 });
 
 const noSemanticKey = 'no-semantic-test';

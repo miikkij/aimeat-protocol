@@ -240,7 +240,7 @@ async function agentWithScopes(
     body: JSON.stringify({ name: agentName, owner: owner.name, capabilities: ['memory'], model: 'test' }),
   });
   assert(made.status === 201, `agent: ${made.status}: ${JSON.stringify(made.body)}`);
-  // Through their own door, for the reason phase 0 gives: POST /v1/agents ignores a scope list.
+  // PATCH sets exactly this list: the scopes sent to POST /v1/agents pass the place's default first.
   const scoped = await json(`/v1/agents/${agentName}/scopes`, {
     method: 'PATCH', headers: auth, body: JSON.stringify({ scopes }),
   });
