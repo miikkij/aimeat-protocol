@@ -75,6 +75,9 @@ const GREEN = fixture('green', {
     [`/repos/${SLUG}/actions/workflows/ci.yml/runs`]: { workflow_runs: [run(5, null, 'e'.repeat(40), '2026-10-16T11:00:00Z', 'in_progress'), run(4, 'success', 'd'.repeat(40), '2026-10-16T10:30:00Z')] },
     [`/repos/${SLUG}/actions/workflows/e2e-full.yml/runs`]: { workflow_runs: [run(9, 'failure', 'b'.repeat(40), '2026-10-16T00:10:00Z')] },
     [`/repos/${SLUG}/actions/runs/9/jobs`]: { jobs: [{ name: 'sweep (sqlite)', conclusion: 'failure' }] },
+    // A run that found its commit tested cancels itself, and the red one before it stays the answer.
+    [`/repos/${SLUG}/actions/workflows/e2e-main.yml/runs`]: { workflow_runs: [run(8, 'cancelled', 'd'.repeat(40), '2026-10-16T12:20:00Z'), run(7, 'failure', 'd'.repeat(40), '2026-10-16T09:20:00Z')] },
+    [`/repos/${SLUG}/actions/runs/7/jobs`]: { jobs: [{ name: 'sweep (postgres-kysely)', conclusion: 'failure' }] },
 });
 const OFFLINE = fixture('offline', { __offline: true });
 
@@ -104,12 +107,16 @@ describe.skipIf(NO_BASH)('the session-start hook says what CI on main says', { t
         expect(out).toMatch(/CI on main: RED \(ccccccccc, 2026-10-16 10:00 UTC\), 2 run\(s\) in a row since 2026-10-16 09:00 UTC; failed: unit/);
         expect(out).toContain(`https://github.com/${SLUG}/actions/runs/3`);
         expect(out).toMatch(/Nightly E2E sweep: GREEN \(bbbbbbbbb/);
+        // This fixture has no run of e2e-main.yml, as a repository without that workflow.
+        expect(out).not.toContain('E2E on main');
     });
 
     it('prints a green CI with the run in progress, and a red nightly with its failed leg', () => {
         const out = sessionStart(REPO, env(GREEN));
         expect(out).toMatch(/CI on main: GREEN \(ddddddddd, 2026-10-16 10:30 UTC\); a run for eeeeeeeee is in progress/);
         expect(out).toMatch(/Nightly E2E sweep: RED .*failed: sweep \(sqlite\)/);
+        expect(out).toMatch(/E2E on main, every three hours: RED \(ddddddddd, 2026-10-16 09:20 UTC\), .*failed: sweep \(postgres-kysely\)/);
+        expect(out).toContain('is one of them yours?');
     });
 
     it('says unknown when GitHub cannot be read and nothing is cached, and does not fail', () => {

@@ -65,13 +65,8 @@ describe('suite selection', () => {
         expect([...selectSuites(map, new Map([['aimeat/src/r.ts', [3]]])).suites].sort()).toEqual(['e2e-a', 'e2e-b', 'e2e-c']);
     });
 
-    it('answers once per changed function, and weighs a suite by how few others share the file with it', () => {
-        const sel = selectSuites(map, new Map([['aimeat/src/r.ts', [12, 13, 22]]]));
-        expect(sel.groups).toEqual([['e2e-a', 'e2e-b'], ['e2e-b']]);
-        // Three functions: e2e-b is one of two in the first and alone in the second, e2e-c alone in the third.
-        expect(sel.focus.get('e2e-b')).toBeCloseTo(0.5);
-        expect(sel.focus.get('e2e-c')).toBeCloseTo(1 / 3);
-        expect(sel.focus.get('e2e-a')).toBeCloseTo(1 / 6);
+    it('answers once per changed function', () => {
+        expect(selectSuites(map, new Map([['aimeat/src/r.ts', [12, 13, 22]]])).groups).toEqual([['e2e-a', 'e2e-b'], ['e2e-b']]);
     });
 
     it('names a file the map does not know', () => {

@@ -3,7 +3,8 @@
  * @file scripts/ci-state.mjs
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Prints main's CI state and the nightly sweep's state. A report: it refuses nothing.
+ * @description Prints main's CI state, the nightly sweep's state and the state of the E2E run on main every
+ *   three hours. A report: it refuses nothing.
  *
  *   WHY. CI on main was red for eleven days and 236 runs, across a release, and nobody was told:
  *   the rule is not to wait for GitHub, and nothing local read its answer (QA audit P2-01, P4-01,
@@ -46,7 +47,7 @@ async function main() {
     }
     if (state.ci?.state !== 'red') return;
     console.error('[pre-push] for information, the push goes on: CI on main is red.');
-    for (const l of describeState(state)) if (!l.startsWith('Nightly')) console.error(`  ${l}`);
+    for (const l of describeState({ ...state, e2e: undefined })) if (!l.startsWith('Nightly')) console.error(`  ${l}`);
 }
 
 main().catch((e) => {

@@ -1,0 +1,276 @@
+name: E2E on main
+
+# EVERY E2E SUITE ON POSTGRESQL, EVERY THREE HOURS, WHEN MAIN HAS CHANGED (Jouni, 2026-12-25). A push
+# runs the guard tier only (ci.yml), and `pnpm test:e2e:reach --run` gives a change two minutes before
+# it. Of the 38 new reds of the nightlies of 2026-12-19 to 2026-12-25 that choice held 16, so the rest
+# was seen the next morning, after 23 to 54 pushes. This run sees them within three hours, and for each
+# red suite it names the commits that can have caused it (aimeat/scripts/e2e-suspects.ts). SQLite, the
+# coverage map, the upgrade and the browser paths stay with the nightly (e2e-full.yml), which is also
+# the midnight round of this clock. A release reads the nightly, never this run.
+#
+# It is a run of eight jobs. On 2026-12-25 this account ran at most 40 jobs at once, and a job waited
+# 7 seconds at the median and 7 minutes at the most, with a nightly beside CI.
+
+on:
+  schedule:
+    - cron: '20 3,6,9,12,15,18,21 * * *'
+  # Started by hand it always runs, also on a commit that has a result.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-main
+  cancel-in-progress: false
+
+jobs:
+  # A commit that this workflow or the nightly has tested is not tested again. The run then cancels
+  # itself: a run whose jobs were all skipped counts as a success, and a red main would read as green
+  # (scripts/lib/ci-runs.mjs counts a cancelled run as no verdict).
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    outputs:
+      run: ${{ steps.tested.outputs.run }}
+    steps:
+      - name: Has this commit a result already
+        id: tested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            for workflow in e2e-main.yml e2e-full.yml; do
+              tested="$(gh run list --workflow "$workflow" --commit "$GITHUB_SHA" --status completed --json conclusion --jq '[.[] | select(.conclusion == "success" or .conclusion == "failure")] | length')"
+              if [ "$tested" -gt 0 ]; then
+                echo "$workflow has tested $GITHUB_SHA." | tee -a "$GITHUB_STEP_SUMMARY"
+                gh run cancel "$GITHUB_RUN_ID"
+                sleep 120
+                exit 1
+              fi
+            done
+          fi
+          echo "run=true" >> "$GITHUB_OUTPUT"
+
+  # The steps are the nightly's `shard` job for PostgreSQL, whose comments give the reasons
+  # (e2e-full.yml); test/unit/workflow-jobs-test-something.test.ts holds the two to each other. A red
+  # suite runs once more alone here: this run names commits, and a suite that is red by chance would
+  # name an innocent one. The nightly keeps such a suite red.
+  shard:
+    needs: [changed]
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: appuser
+          POSTGRES_PASSWORD: devpassword123
+          POSTGRES_DB: aimeat_kysely_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+          cache-dependency-path: aimeat/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: aimeat
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare E2E env files (from committed examples)
+        working-directory: aimeat
+        run: |
+          cp .env.test.sqlite.example .env.test.sqlite
+          cp .env.test.postgres-kysely.example .env.test.postgres-kysely
+
+      - name: Reserve the E2E port range
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=40000-40999
+
+      - name: Raise the PostgreSQL connection limit and skip the disk flushes
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -c "ALTER SYSTEM SET max_connections = 300"
+          for s in "fsync = off" "synchronous_commit = off" "full_page_writes = off"; do
+            docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -c "ALTER SYSTEM SET $s"
+          done
+          docker restart "$PG_CONTAINER"
+          for i in $(seq 1 30); do docker exec "$PG_CONTAINER" pg_isready -U appuser -d aimeat_kysely_e2e && break; sleep 1; done
+          test "$(docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -tAc 'SHOW max_connections')" = 300
+          test "$(docker exec "$PG_CONTAINER" psql -U appuser -d aimeat_kysely_e2e -tAc 'SHOW fsync')" = off
+
+      - name: Build the node the sweep starts
+        working-directory: aimeat
+        run: pnpm build
+
+      - name: Full sweep (postgres-kysely, shard ${{ matrix.shard }} of 6)
+        working-directory: aimeat
+        env:
+          AIMEAT_E2E_NODE_ENTRY: dist
+          AIMEAT_E2E_NO_ANNOTATIONS: '1'
+        run: pnpm test:e2e:postgres-kysely --shard=${{ matrix.shard }}/6 --results-out=test-results/e2e-shard/results-postgres-kysely-${{ matrix.shard }}.json --retry-red
+
+      - name: Hand the shard's results to the merge job
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-results-postgres-kysely-${{ matrix.shard }}
+          path: aimeat/test-results/e2e-shard/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Keep the node logs of the red suites
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-node-logs-postgres-kysely-${{ matrix.shard }}
+          path: aimeat/test-results/e2e-node/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The one result of the run, under the nightly's name for it, and the commits behind each red suite.
+  sweep:
+    name: sweep (postgres-kysely)
+    needs: [changed, shard]
+    if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # actions: read is for the artifacts of earlier runs: the last state and the nightly's coverage map.
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      # The whole history: the suspects are the commits since a suite was green.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+          cache-dependency-path: aimeat/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: aimeat
+        run: pnpm install --frozen-lockfile
+
+      - name: Collect the shards' results
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          pattern: e2e-results-postgres-kysely-*
+          path: aimeat/test-results/e2e-shards/
+          merge-multiple: true
+
+      - name: Merge the shards (postgres-kysely)
+        working-directory: aimeat
+        run: pnpm exec tsx scripts/e2e-merge-shards.ts --dir=test-results/e2e-shards --db=postgres-kysely --shards=6
+
+      - name: Name the commits behind each red suite
+        if: ${{ !cancelled() }}
+        working-directory: aimeat
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          for run in $(gh run list --workflow e2e-main.yml --branch main --status completed --limit 30 --json databaseId --jq '.[].databaseId'); do
+            gh run download "$run" -n e2e-main-state -D test-results/e2e-state 2>/dev/null && break
+          done
+          pnpm e2e:nightly coverage || echo "No coverage map: the suites of a commit are found by name alone."
+          pnpm exec tsx scripts/e2e-suspects.ts --dir=test-results/e2e-shards --shards=6 --state=test-results/e2e-state/state.json --state-out=test-results/e2e-next/state.json --out=test-results/e2e-suspects/suspects.md
+          { echo; cat test-results/e2e-suspects/suspects.md; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the state for the next run
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-main-state
+          path: aimeat/test-results/e2e-next/state.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Hand the suspects to the issue job
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-suspects
+          path: aimeat/test-results/e2e-suspects/suspects.md
+          if-no-files-found: ignore
+          retention-days: 30
+
+  # One issue, open while the run is red. This job writes to GitHub, so it runs no code of the tree.
+  issue:
+    needs: [changed, sweep]
+    if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: E2E on main is red
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Collect the suspects
+        if: needs.sweep.result != 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: e2e-suspects
+
+      - name: Open or update the issue
+        if: needs.sweep.result != 'success'
+        run: |
+          {
+            echo "The E2E run of ${GITHUB_SHA:0:10} on PostgreSQL is red: $RUN_URL"
+            echo
+            if [ -s suspects.md ]; then cat suspects.md; else echo "The run names no suite: open it and read the jobs."; fi
+            echo
+            echo "The session whose commit is named runs the suite, fixes it and says so here. A named commit is a candidate, not a proof (aimeat/scripts/e2e-suspects.ts)."
+          } > body.md
+          EXISTING="$(gh issue list --label e2e-main --state open --json number --jq '.[0].number')"
+          if [ -n "$EXISTING" ]; then
+            gh issue comment "$EXISTING" --body-file body.md
+          else
+            gh label create e2e-main --description "Opened by the E2E run on main" --color B60205 2>/dev/null || true
+            gh issue create --title "$TITLE" --label e2e-main --body-file body.md
+          fi
+
+      - name: Close the issue when the run is green
+        if: needs.sweep.result == 'success'
+        run: |
+          EXISTING="$(gh issue list --label e2e-main --state open --json number --jq '.[0].number')"
+          if [ -n "$EXISTING" ]; then
+            gh issue close "$EXISTING" --comment "Green at ${GITHUB_SHA:0:10}: $RUN_URL"
+          fi

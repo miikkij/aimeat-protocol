@@ -131,7 +131,7 @@ When the work looks done, commit it and run `pnpm check:fast` once, with `pnpm t
 it. Then run `pnpm ready` from `aimeat/`: it rebases onto `main`, runs only what you have not seen
 green, and takes the commits to `main` at once. It runs no E2E suite, so run your area's suites
 before it. Do not wait for GitHub CI, which tests `main` after the push; read it once at the end and
-fix what is red from your commits. The nightly runs the full sweep. `CLAUDE.md` (Git) is the source of this rule; see also
+fix what is red from your commits. `main` runs every E2E suite every three hours, and the nightly both backends. `CLAUDE.md` (Git) is the source of this rule; see also
 [testing requirements](testing-requirements.md).
 
 ## Find the implementation

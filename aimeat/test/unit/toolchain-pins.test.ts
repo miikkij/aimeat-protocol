@@ -39,7 +39,7 @@ describe('toolchain pins', () => {
     });
 
     it('every PostgreSQL image CI and compose run is the supported floor', () => {
-        const files = ['.github/workflows/ci.yml', '.github/workflows/e2e-full.yml', 'aimeat/docker-compose.yml']
+        const files = ['.github/workflows/ci.yml', '.github/workflows/e2e-full.yml', '.github/workflows/e2e-main.yml', 'aimeat/docker-compose.yml']
             .map(f => join(ROOT, f)).filter(existsSync);
         expect(files.length).toBeGreaterThan(0);
         for (const f of files) {

@@ -2,8 +2,8 @@
  * @file scripts/lib/ci-runs.mjs
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What GitHub Actions says about main: the CI workflow's state, the nightly sweep's
- *   state, and the runs of one commit. Read through the public REST API with fetch, so it needs no
+ * @description What GitHub Actions says about main: the CI workflow's state, the state of the E2E run
+ *   every three hours and of the nightly sweep, and the runs of one commit. Read through the public REST API with fetch, so it needs no
  *   `gh` CLI and no token; a GH_TOKEN or GITHUB_TOKEN in the environment is used when present, and
  *   otherwise the signed-in `gh` CLI's token (githubToken), so the reads count against the
  *   account's 5 000 an hour instead of the IP address's shared 60.
@@ -25,6 +25,7 @@
  *   describeState() · runsForCommit()
  * @usage import { readCiState, describeState } from './lib/ci-runs.mjs';
  * @version-history
+ *   v1.3.0 -- 2026-12-25 -- The state of the E2E run on main every three hours (e2e-main.yml).
  *   v1.2.0 -- 2026-12-20 -- summarise names greenSha, the last green run before a red streak, so a
  *     push can tell whose commits turned CI red (ci-state.mjs --push-check).
  *   v1.1.0 -- 2026-11-11 -- githubToken: the `gh` CLI's token when the environment has none, after the
@@ -38,6 +39,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 
 export const CI_WORKFLOW = 'ci.yml';
 export const NIGHTLY_WORKFLOW = 'e2e-full.yml';
+export const E2E_MAIN_WORKFLOW = 'e2e-main.yml';
 const DEFAULT_SLUG = 'miikkij/aimeat-protocol';
 const REQUEST_TIMEOUT_MS = 2500;
 /** Conclusions that say nothing about the code: a run somebody stopped or GitHub skipped. */
@@ -184,12 +186,14 @@ export async function readCiState(opts = {}) {
             : { slug, source: 'none', error: 'AIMEAT_CI_STATE=off', ci: { state: 'unknown' }, nightly: { state: 'unknown' } };
     }
     try {
-        const [ci, nightly] = await Promise.all([
+        const [ci, nightly, e2e] = await Promise.all([
             // Pushes to main only: a pull request's run says nothing about main.
             workflowState(slug, CI_WORKFLOW, 'branch=main&event=push&per_page=30'),
             workflowState(slug, NIGHTLY_WORKFLOW, 'branch=main&per_page=10'),
+            // A repository without this workflow answers 404, and the other two states still count.
+            workflowState(slug, E2E_MAIN_WORKFLOW, 'branch=main&per_page=30').catch(() => ({ state: 'unknown' })),
         ]);
-        const fresh = { slug, fetchedAt: now, ci, nightly };
+        const fresh = { slug, fetchedAt: now, ci, nightly, e2e };
         try { mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify(fresh, null, 2) + '\n'); } catch { /* a read-only cache costs the next caller one more request, nothing else */ }
         return { ...fresh, source: 'live', ageMs: 0 };
     } catch (e) {
@@ -229,6 +233,8 @@ function describeOne(label, s) {
  */
 export function describeState(state) {
     const lines = [...describeOne('CI on main', state.ci), ...describeOne('Nightly E2E sweep', state.nightly)];
+    if (state.e2e && state.e2e.state !== 'unknown') lines.push(...describeOne('E2E on main, every three hours', state.e2e));
+    if (state.e2e?.state === 'red') lines.push('  Its summary and the open issue "E2E on main is red" name the commits behind each red suite: is one of them yours?');
     if (state.source === 'live') lines.push(`  (read from GitHub just now, ${state.slug})`);
     else if (state.source === 'cache') lines.push(`  (read from GitHub ${age(state.ageMs)} ago, ${state.slug})`);
     else if (state.source === 'stale') lines.push(`  (GitHub could not be read: ${state.error}; this is what it said ${age(state.ageMs)} ago)`);

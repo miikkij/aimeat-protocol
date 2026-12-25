@@ -2,12 +2,13 @@
  * @file test/unit/workflow-jobs-test-something.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A green job of ci.yml or e2e-full.yml has tested what its name says. The nightly
+ * @description A green job of ci.yml, e2e-full.yml or e2e-main.yml has tested what its name says. The nightly
  *   stripe-testmode job was green while the repository had no test key and every case skipped itself,
- *   and the purpose tier ran in no automatic run. This holds the parts of the two workflows that
+ *   and the purpose tier ran in no automatic run. This holds the parts of the workflows that
  *   prevent both, runs the shell steps that decide it as GitHub would, and runs the scripts they call.
  * @version-history
  *   2026-12-25 — The job that opens the nightly's issues reads every part of a job that runs in parts.
+ *   2026-12-25 — The E2E run on main every three hours.
  *   2026-12-25 — Initial.
  */
 import { spawnSync } from 'node:child_process';
@@ -29,6 +30,7 @@ const workflow = (name: string): Record<string, Job> =>
 
 const ci = workflow('ci.yml');
 const nightly = workflow('e2e-full.yml');
+const e2eMain = workflow('e2e-main.yml');
 const work = mkdtempSync(join(tmpdir(), 'aimeat-workflow-jobs-'));
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
@@ -43,8 +45,9 @@ function runStep(step: Step, env: Record<string, string>): { status: number | nu
     return { status: r.status, out: `${r.stdout}${r.stderr}`, output: readFileSync(files.GITHUB_OUTPUT, 'utf8'), summary: readFileSync(files.GITHUB_STEP_SUMMARY, 'utf8') };
 }
 
-describe('both workflows', () => {
-    it.each([...Object.entries(ci).map(([id, j]) => ['ci.yml', id, j] as const), ...Object.entries(nightly).map(([id, j]) => ['e2e-full.yml', id, j] as const)])(
+describe('the workflows', () => {
+    it.each([...Object.entries(ci).map(([id, j]) => ['ci.yml', id, j] as const), ...Object.entries(nightly).map(([id, j]) => ['e2e-full.yml', id, j] as const),
+        ...Object.entries(e2eMain).map(([id, j]) => ['e2e-main.yml', id, j] as const)])(
         '%s: %s has a time limit', (_file, _id, job) => {
             expect(job['timeout-minutes']).toBeGreaterThan(0);
         });
@@ -114,6 +117,55 @@ describe('the nightly Stripe test-mode job', () => {
             const file = /assert-tests-ran\.ts (\S+)/.exec(r)![1]!;
             expect(r).toMatch(new RegExp(`--(outputFile|results-out)=${file.replace(/[.]/g, '\\.')}`));
         }
+    });
+});
+
+describe('the E2E run on main every three hours', () => {
+    const shard = e2eMain.shard!;
+
+    it('prepares and starts each shard as the nightly does on PostgreSQL', () => {
+        const theirs = nightly.shard!.steps.filter(s => s.name && !s.name.startsWith('Full sweep') && s.run);
+        expect(theirs.length).toBeGreaterThan(4);
+        for (const step of theirs) expect(shard.steps.find(s => s.name === step.name)?.run, step.name).toBe(step.run);
+        expect(shard.services).toEqual(nightly.shard!.services);
+        const sweep = (j: Job): Step => j.steps.find(s => s.name?.startsWith('Full sweep'))!;
+        expect(sweep(shard).env).toEqual(sweep(nightly.shard!).env);
+    });
+
+    it('its shards add up to the whole, and the merge and the suspects expect that many', () => {
+        const shards = shard.strategy!.matrix.shard!;
+        expect(shards).toEqual(shards.map((_, i) => i + 1));
+        expect(shard.steps.find(s => s.name?.startsWith('Full sweep'))!.run).toContain(`--shard=\${{ matrix.shard }}/${shards.length} `);
+        for (const script of ['e2e-merge-shards.ts', 'e2e-suspects.ts']) {
+            expect(e2eMain.sweep!.steps.find(s => s.run?.includes(script))!.run, script).toContain(`--shards=${shards.length}`);
+        }
+    });
+
+    /** The first job's step with a `gh` that answers `tested` runs for the commit and records a cancel. */
+    const changed = (tested: number, event: string) => {
+        const bin = mkdtempSync(join(work, 'bin-'));
+        const calls = join(bin, 'calls').replaceAll('\\', '/');
+        writeFileSync(join(bin, 'gh'), `#!/bin/bash\necho "$@" >> "${calls}"\nif [ "$2" = list ]; then echo ${tested}; fi\n`, { mode: 0o755 });
+        writeFileSync(join(bin, 'sleep'), '#!/bin/bash\n', { mode: 0o755 });
+        writeFileSync(calls, '');
+        const step = e2eMain.changed!.steps[0]!;
+        const r = runStep({ ...step, run: `PATH="$(cd "${bin.replaceAll('\\', '/')}" && pwd):$PATH"\n${step.run}` }, { EVENT: event, GITHUB_SHA: 'a'.repeat(40), GITHUB_RUN_ID: '77' });
+        return { ...r, calls: readFileSync(calls, 'utf8') };
+    };
+
+    it('runs on a commit that has no result, and cancels itself on one that has', () => {
+        const fresh = changed(0, 'schedule');
+        expect(fresh.status, fresh.out).toBe(0);
+        expect(fresh.output.trim()).toBe('run=true');
+        expect(fresh.calls).toContain('--workflow e2e-main.yml');
+        expect(fresh.calls).toContain('--workflow e2e-full.yml');
+        const tested = changed(1, 'schedule');
+        expect(tested.output).toBe('');
+        expect(tested.calls).toContain('run cancel 77');
+    });
+
+    it('runs when somebody starts it, on any commit', () => {
+        expect(changed(1, 'workflow_dispatch').output.trim()).toBe('run=true');
     });
 });
 

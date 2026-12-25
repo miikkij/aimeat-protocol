@@ -3,11 +3,12 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Which E2E suites a change reaches (scripts/lib/e2e-reach.ts, `pnpm test:e2e:reach`): the
- *   fewest that prove it, the lookup by name for what the coverage map does not know, and the files no
+ *   most telling ones within two minutes, the lookup by name for what the coverage map does not know, and the files no
  *   suite is found for, on a real git repository in a temporary folder. The command itself starts no suite
  *   without --run and refuses a flag it does not know.
  * @version-history
- *   v1.0.0 — 2026-12-25 — Initial; the cases of fewestSuites, backendsFor and suiteArgs are from the tests of
+ *   v2.0.0 — 2026-12-25 — bestSuites in place of fewestSuites: worth per second and a time limit.
+ *   v1.0.0 — 2026-12-25 — Initial; the cases of the choice, backendsFor and suiteArgs are from the tests of
  *     pnpm ready's batch, which is gone.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -16,44 +17,57 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { backendsFor, fewestSuites, MAX_SUITES, namesIn, planReach, registeredSuites, suiteArgs, type ReachPlan } from '../../scripts/lib/e2e-reach.js';
+import { backendsFor, bestSuites, LANES, LIMIT_SECONDS, namesIn, planReach, registeredSuites, suiteArgs, type ReachPlan } from '../../scripts/lib/e2e-reach.js';
 
 const many = (stem: string): string[] => Array.from({ length: 200 }, (_, i) => `e2e-${stem}-${String(i).padStart(3, '0')}`);
 
-describe('the fewest suites that prove a change', () => {
+describe('the suites that most probably find an error in time', () => {
     const src = ['aimeat/src/x.ts'];
+    /** Every suite takes `fits` of the limit in its lane, unless it is named. */
+    const each = (s: number, named: Record<string, number> = {}) => (suite: string): number => named[suite] ?? s;
 
-    it('one suite for one changed function, however many reach it', () => {
-        const r = fewestSuites([], src, { needs: [many('other')] });
-        expect(r.run).toHaveLength(1);
-        expect(r.left).toBe(199);
+    it('as many as fit in the limit, and the rest is left', () => {
+        const r = bestSuites([], src, { needs: [many('other')], seconds: each(40) });
+        expect(r.run).toHaveLength(LIMIT_SECONDS / (40 / LANES));
+        expect(r).toMatchObject({ left: 188, seconds: LIMIT_SECONDS });
     });
-    it('no second suite for what one of them proves already', () => {
-        expect(fewestSuites([], src, { needs: [['e2e-a', 'e2e-b'], ['e2e-b', 'e2e-c'], ['e2e-b']] })).toEqual({ run: ['e2e-b'], left: 2 });
+    it('the suite that alone reaches a changed thing before one that shares it with many', () => {
+        const r = bestSuites([], src, { needs: [many('other'), ['e2e-zebra']], seconds: each(100), limit: 100 / LANES });
+        expect(bestSuites([], src, { needs: [many('other'), ['e2e-zebra']], seconds: each(20), limit: 20 }).run).toContain('e2e-zebra');
+        expect(r.run).toEqual([]);
     });
-    it('every changed thing while the limit has room, and the limit after that', () => {
-        const alone = many('other').map(s => [s]);
-        expect(fewestSuites([], src, { needs: alone.slice(0, 7) }).run).toEqual(many('other').slice(0, 7));
-        expect(fewestSuites([], src, { needs: alone })).toMatchObject({ run: { length: MAX_SUITES }, left: 200 - MAX_SUITES });
+    it('a quick suite before a slow one that reaches the same', () => {
+        expect(bestSuites([], src, { needs: [['e2e-long', 'e2e-short']], seconds: each(0, { 'e2e-long': 100, 'e2e-short': 90 }), limit: 100 / LANES + 80 }).run).toContain('e2e-short');
+        expect(bestSuites([], src, { needs: [['e2e-long', 'e2e-short']], seconds: each(0, { 'e2e-long': 40, 'e2e-short': 10 }), limit: 40 / LANES + 2 }).run).toEqual(['e2e-short']);
     });
-    it('the suite that uses the changed code most, before one that only shares its name', () => {
-        const reached = [...many('wallet'), 'e2e-zebra'];
-        const weight = new Map(reached.map(s => [s, s === 'e2e-zebra' ? 0.5 : 0.01]));
-        expect(fewestSuites([], ['aimeat/src/services/wallet/refunds.ts'], { needs: [reached], weight }).run).toEqual(['e2e-zebra']);
+    it('another changed thing before a second proof of the same one', () => {
+        const needs = [['e2e-a', 'e2e-b'], ['e2e-c', 'e2e-d', 'e2e-e']];
+        const { run } = bestSuites([], src, { needs, seconds: each(10), limit: 10 });
+        expect(run.length).toBeGreaterThan(2);
+        const two = bestSuites([], src, { needs, seconds: each(2), limit: 2 * (2 / LANES) + 1 }).run;
+        expect(two.some(s => ['e2e-a', 'e2e-b'].includes(s)) && two.some(s => ['e2e-c', 'e2e-d', 'e2e-e'].includes(s))).toBe(true);
     });
-    it('the suite named like the change when their use of it is equal', () => {
-        expect(fewestSuites([], ['aimeat/public/views/profile/wallet-tab.js'], { needs: [[...many('other'), 'e2e-wallet-page']] }).run).toEqual(['e2e-wallet-page']);
+    it('a hundred functions that the same suites reach count as one', () => {
+        const needs = [...Array.from({ length: 100 }, () => many('other')), ['e2e-one', 'e2e-two']];
+        expect(bestSuites([], src, { needs, seconds: each(8), limit: 8 }).run).toEqual(expect.arrayContaining(['e2e-one', 'e2e-two']));
+    });
+    it('no suite that alone takes longer than the limit', () => {
+        expect(bestSuites([], src, { needs: [['e2e-slow']], seconds: each(LIMIT_SECONDS + 1) })).toEqual({ run: [], left: 1, seconds: 0 });
+    });
+    it('the suite named like the change when all else is equal', () => {
+        const { run } = bestSuites([], ['aimeat/public/views/profile/wallet-tab.js'], { needs: [[...many('other'), 'e2e-wallet-page']], seconds: each(4), limit: 4 });
+        expect(run).toContain('e2e-wallet-page');
     });
     it('a draw between equal suites that the tree decides and the alphabet does not', () => {
-        const draw = (seed: string): string => fewestSuites([], src, { needs: [many('other')], seed }).run[0]!;
+        const draw = (seed: string): string => bestSuites([], src, { needs: [many('other')], seconds: each(4), seed, limit: 4 }).run.join();
         expect(draw('tree-1')).toBe(draw('tree-1'));
         expect(new Set(Array.from({ length: 10 }, (_, i) => draw(`tree-${i}`))).size).toBeGreaterThan(3);
     });
-    it('a suite whose own file changed always runs, beside the limit, and proves what it reaches', () => {
-        expect(fewestSuites(['e2e-app-join'], src, { needs: [[...many('admin'), 'e2e-app-join']] }).run).toEqual(['e2e-app-join']);
-        const r = fewestSuites(['e2e-app-join'], src, { needs: many('admin').map(s => [s]) });
-        expect(r.run).toContain('e2e-app-join');
-        expect(r.run).toHaveLength(MAX_SUITES + 1);
+    it('a suite whose own file changed always runs, and its time counts', () => {
+        const r = bestSuites(['e2e-app-join'], src, { needs: [many('admin')], seconds: each(40, { 'e2e-app-join': LIMIT_SECONDS * LANES }) });
+        expect(r).toMatchObject({ run: ['e2e-app-join'], left: 200 });
+        const half = bestSuites(['e2e-app-join'], src, { needs: [many('admin')], seconds: each(40, { 'e2e-app-join': LIMIT_SECONDS * LANES / 2 }) });
+        expect(half.run).toHaveLength(1 + LIMIT_SECONDS / 2 / (40 / LANES));
     });
 });
 
@@ -127,13 +141,10 @@ describe('the suites for a change in a repository', { timeout: 60_000 }, () => {
         expect(plan()).toMatchObject({ changed: 1, run: [], unproven: [] });
     });
 
-    it('one suite that ran the changed function, by the map, and none the runner no longer has', () => {
+    it('the suites that ran the changed function, by the map, and none the runner no longer has', () => {
         withMap();
         write('src/services/notes.ts', NOTES.replace('return 1', 'return 10'));
-        const read = plan();
-        expect(read.run).toHaveLength(1);
-        expect(['e2e-notes-read', 'e2e-notes-list']).toContain(read.run[0]);
-        expect(read.left).toBe(1);
+        expect(plan()).toMatchObject({ run: ['e2e-notes-list', 'e2e-notes-read'], left: 0, needs: [['e2e-notes-read', 'e2e-notes-list']] });
         write('src/services/notes.ts', NOTES.replace('return 2', 'return 20'));
         expect(plan()).toMatchObject({ run: ['e2e-tools'], left: 0, unproven: [] });
     });
@@ -163,7 +174,7 @@ describe('the suites for a change in a repository', { timeout: 60_000 }, () => {
         expect(plan()).toMatchObject({ own: ['e2e-other'], run: ['e2e-other'] });
     });
 
-    it('leaves a slow suite to the nightly and says so, and runs it when its own file changed', () => {
+    it('leaves a suite over the limit to the runs on main and says so, and runs it when its own file changed', () => {
         write('src/routes/slow.ts', "router.get('/v1/slow-thing', handler);\n");
         expect(plan()).toMatchObject({ run: [], slow: ['e2e-connect-cli'], unproven: [] });
         write('test/e2e-connect-cli.ts', 'changed\n');
@@ -187,7 +198,7 @@ describe('the suites for a change in a repository', { timeout: 60_000 }, () => {
         write('test/e2e-other.ts', 'changed\n');
         const planned = reach('HEAD');
         expect(planned.status, planned.stderr).toBe(0);
-        expect(planned.stdout).toContain('1 suite(s) prove it: e2e-other');
+        expect(planned.stdout).toMatch(/1 suite\(s\), about 0\.\d min: e2e-other/);
         expect(planned.stdout).toContain('nothing was run');
         const unknown = reach('HEAD', '--full');
         expect(unknown.status).toBe(1);

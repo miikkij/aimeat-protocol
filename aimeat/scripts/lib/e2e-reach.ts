@@ -2,8 +2,8 @@
  * @file scripts/lib/e2e-reach.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The E2E suites a change reaches, and the fewest of them that prove it, for
- *   `pnpm test:e2e:reach`. It is the one place that chooses E2E suites from a change.
+ * @description The E2E suites a change reaches, and the ones that most probably find an error in it
+ *   within two minutes, for `pnpm test:e2e:reach`. It is the one place that chooses E2E suites from a change.
  *
  *   THE COVERAGE MAP. The nightly records which src/ function every suite executed
  *   (scripts/lib/e2e-coverage-map.ts). A changed line picks the suites that ran its function. The map is
@@ -16,12 +16,18 @@
  *   path of a page or a library, the helper's file name. A suite that holds the name reaches it. A changed
  *   file that no suite is found for is named, never left out in silence.
  *
- *   THE FEWEST. One suite for each changed function, route, tool or file, no second one for the same
- *   thing, at most MAX_SUITES beside the change's own (Jouni, 2026-12-25). The nightly runs the rest.
- * @structure coverageSelection() · registeredSuites() · namesIn() · fewestSuites() · planReach() ·
+ *   TWO MINUTES (Jouni, 2026-12-25). A suite is worth the changed things it reaches, each of them divided by
+ *   the number of suites that reach it: a function that every suite runs says little about any of them. That
+ *   worth is divided by the suite's measured time, and the best run until LIMIT_SECONDS is full. Measured on
+ *   the 290 pushes of 2026-12-19 to 2026-12-25 and the 38 nightly reds they brought: one suite for each
+ *   changed thing, at most 20, held 13 of them; this choice holds 16. The run on main every three hours
+ *   (.github/workflows/e2e-main.yml) finds the rest.
+ * @structure coverageSelection() · registeredSuites() · namesIn() · bestSuites() · planReach() ·
  *   backendsFor() · suiteArgs()
  * @usage const plan = planReach(process.cwd(), 'origin/main');
  * @version-history
+ *   v3.0.0 — 2026-12-25 — The suites with the most changed things per second of their run, for two minutes,
+ *     in place of one suite for each changed thing and at most 20.
  *   v2.0.0 — 2026-12-25 — Was gate-coverage.ts. The choice of suites from pnpm gate, ready-reach.ts and
  *     ready-train.ts is one choice here; the walk through the importers is gone, and a name takes its place.
  *   v1.2.0 — 2026-12-23 — The answer also holds the suites per changed function and each suite's use of
@@ -33,16 +39,20 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
+import { laneWeight } from '../../test/run-e2e-plan.js';
 import { selectSuites, translateLines, type CoverageMap } from './e2e-coverage-map.js';
 import { changedFiles } from './unit-use.js';
 
 const MAX_AGE_MS = 24 * 60 * 60_000;
 
-/** The most suites that run beside the change's own; most changes need far fewer (Jouni, 2026-12-25). */
-export const MAX_SUITES = 20;
-
-/** Suites that take 5 to 29 minutes each: only when their own file changed; the nightly runs them (Jouni, 2026-11-29). */
-export const NIGHTLY_ONLY_SUITES = new Set(['e2e-connect-cli', 'e2e-setup-code', 'e2e-federation-peer-consent', 'e2e-two-process-leases']);
+/** How long the picked suites may take together, in seconds; the change's own suites run in any case (Jouni, 2026-12-25). */
+export const LIMIT_SECONDS = 120;
+/** The runner's lanes in `pnpm test:e2e:reach --run`. */
+export const LANES = 4;
+/** The node start in front of a suite, in seconds, on PostgreSQL (RESTART_SECONDS in test/run-e2e-ci.ts). */
+const NODE_START_SECONDS = 8.6;
+/** What a changed thing is still worth to the next suite when one that runs already reaches it. */
+const SECOND_PROOF = 0.3;
 
 /**
  * The connector runs in a process of its own, which the coverage map does not see. On 2026-12-15 a CLI
@@ -63,9 +73,8 @@ export interface Coverage {
     note: string;
     /** Changed src/ files the map does not know (new, or executed by no suite). */
     unknown: string[];
-    /** Per changed function the suites that executed it, and each suite's use of the changed files (Selection). */
+    /** Per changed function the suites that executed it. */
     groups: string[][];
-    focus: Map<string, number>;
 }
 
 function git(root: string, args: string[]): string {
@@ -103,9 +112,9 @@ function loadMap(aimeat: string, refresh: boolean): { map: CoverageMap | null; n
 /** The suites that executed a line the change touched under aimeat/src/. */
 export function coverageSelection(root: string, aimeat: string, files: string[], mergeBase: string, opts: { refresh: boolean }): Coverage {
     const src = files.filter(f => /^aimeat\/src\/.+\.ts$/.test(f));
-    if (src.length === 0) return { suites: [], note: 'no src/ change for the coverage map', unknown: [], groups: [], focus: new Map() };
+    if (src.length === 0) return { suites: [], note: 'no src/ change for the coverage map', unknown: [], groups: [] };
     const { map, note } = loadMap(aimeat, opts.refresh);
-    if (!map) return { suites: null, note, unknown: src, groups: [], focus: new Map() };
+    if (!map) return { suites: null, note, unknown: src, groups: [] };
     let mapCommitKnown = true;
     try { git(root, ['cat-file', '-e', `${map.commit}^{commit}`]); } catch { mapCommitKnown = false; }
     const changes = new Map<string, number[]>();
@@ -121,7 +130,7 @@ export function coverageSelection(root: string, aimeat: string, files: string[],
         changes.set(f, translateLines(lines, toMap));
     }
     const sel = selectSuites(map, changes);
-    return { suites: [...sel.suites].sort(), note: note + (mapCommitKnown ? '' : '; its commit is not in this clone, so whole files were matched'), unknown: sel.unknown, groups: sel.groups, focus: sel.focus };
+    return { suites: [...sel.suites].sort(), note: note + (mapCommitKnown ? '' : '; its commit is not in this clone, so whole files were matched'), unknown: sel.unknown, groups: sel.groups };
 }
 
 /** The names of the suites the runner knows: ALL_SUITES in test/run-e2e-ci.ts, read as text because the runner starts work on load. */
@@ -176,30 +185,41 @@ const NAME_NOISE = new Set(['index', 'test', 'tests', 'aimeat', 'routes', 'route
 const nameTokens = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 4 && !NAME_NOISE.has(t));
 
 /**
- * The fewest suites that prove the change: one for each thing it needs proven (`needs`, the suites that
- * reach it), and no second one for the same thing. Each step takes the suite that proves the most things
- * still open; between equals the one that uses the change more (`weight`), then the one whose name shares
- * more words with the changed files' names, then a draw by `seed`, so the alphabet decides nothing. A
- * suite of `own` always runs, beside the limit. `left` is how many reached suites wait for the nightly.
+ * The suites that most probably find an error in the change within `limit` seconds. `needs` holds, for each
+ * changed function, route, tool or file, the suites that reach it; two with the same suites count once. A
+ * suite's worth is the sum of one divided by the number of suites over the things it reaches, and a thing that
+ * a picked suite reaches already counts SECOND_PROOF of that. Each step takes the most worth per second of what
+ * still fits; between equals the one whose name shares more words with the changed files' names, then a draw
+ * by `seed`, so the alphabet decides nothing. A suite of `own` always runs, and its time counts. `left` is how
+ * many reached suites do not run here, and `seconds` how long the picked ones take on LANES lanes.
  */
-export function fewestSuites(own: string[], changed: string[], o: { needs: string[][]; weight?: Map<string, number>; seed?: string; cap?: number }): { run: string[]; left: number } {
-    const { weight = new Map<string, number>(), seed = '', cap = MAX_SUITES } = o;
-    const run = new Set(own);
-    const most = run.size + cap;
+export function bestSuites(own: string[], changed: string[], o: { needs: string[][]; seconds: (suite: string) => number; seed?: string; limit?: number }): { run: string[]; left: number; seconds: number } {
+    const { seed = '', limit = LIMIT_SECONDS } = o;
+    const run = new Set<string>();
+    let lanes = 0;
+    const things = [...new Map(o.needs.map(n => [...new Set(n)].sort()).filter(n => n.length).map(n => [n.join(' '), { suites: n, worth: 1 / n.length }])).values()];
+    const take = (suite: string): void => {
+        run.add(suite);
+        lanes += o.seconds(suite) / LANES;
+        for (const t of things) if (t.suites.includes(suite)) t.worth *= SECOND_PROOF;
+    };
+    own.forEach(take);
     const words = new Set(changed.flatMap(f => f.split('/').flatMap(p => nameTokens(p.replace(/\.[^.]+$/, '')))));
     const shared = (s: string): number => nameTokens(s).filter(t => words.has(t)).length;
     const draw = (s: string): string => createHash('sha256').update(`${seed}\n${s}`).digest('hex');
-    let open = o.needs.filter(n => n.length && !n.some(s => run.has(s)));
-    while (open.length && run.size < most) {
-        const proves = new Map<string, number>();
-        for (const n of open) for (const s of new Set(n)) proves.set(s, (proves.get(s) ?? 0) + 1);
-        const best = [...proves].map(([s, n]) => ({ s, n, w: weight.get(s) ?? 0, words: shared(s), draw: draw(s) }))
-            .sort((a, b) => b.n - a.n || b.w - a.w || b.words - a.words || (a.draw < b.draw ? -1 : 1))[0]!.s;
-        run.add(best);
-        open = open.filter(n => !n.includes(best));
+    // One suite runs in one lane, so one longer than the limit never fits.
+    const open = new Map([...new Set(things.flatMap(t => t.suites))].filter(s => !run.has(s) && o.seconds(s) <= limit).map(s => [s, { words: shared(s), draw: draw(s) }]));
+    for (;;) {
+        const worth = new Map<string, number>();
+        for (const t of things) for (const s of t.suites) if (open.has(s)) worth.set(s, (worth.get(s) ?? 0) + t.worth);
+        const best = [...worth].filter(([s]) => lanes + o.seconds(s) / LANES <= limit).map(([s, w]) => ({ s, w: w / o.seconds(s), ...open.get(s)! }))
+            .sort((a, b) => (Math.abs(b.w - a.w) > 1e-9 ? b.w - a.w : b.words - a.words || (a.draw < b.draw ? -1 : 1)))[0];
+        if (!best) break;
+        take(best.s);
+        open.delete(best.s);
     }
     const reached = new Set([...own, ...o.needs.flat()]);
-    return { run: [...run].sort(), left: reached.size - run.size };
+    return { run: [...run].sort(), left: reached.size - run.size, seconds: Math.max(lanes, ...[...run].map(o.seconds)) };
 }
 
 export interface ReachPlan {
@@ -209,10 +229,13 @@ export interface ReachPlan {
     note: string;
     /** Suites whose own file changed. */
     own: string[];
-    /** The suites to run, `own` among them, and how many more reach the change. */
+    /** The suites to run, `own` among them, how many more reach the change, and the time they take. */
     run: string[];
     left: number;
-    /** Suites that reach something no quick suite does and that only the nightly runs. */
+    seconds: number;
+    /** For each changed function, route, tool or file, the suites that reach it. */
+    needs: string[][];
+    /** Suites longer than LIMIT_SECONDS that alone reach something the change touches: they run on main only. */
     slow: string[];
     /** Changed files a suite could see and none is known to reach. */
     unproven: string[];
@@ -246,11 +269,19 @@ export function planReach(aimeat: string, ref: string, opts: { refresh: boolean 
     }
     if (files.some(f => CONNECTOR_PROCESS.test(f))) for (const s of CONNECTOR_PROCESS_SUITES) if (registered.has(s)) needs.push([s]);
 
-    const quick = needs.map(n => n.filter(s => !NIGHTLY_ONLY_SUITES.has(s) || own.includes(s)));
-    const slow = [...new Set(needs.filter((n, i) => n.length && !quick[i]!.length).flat())].sort();
+    // A storage change runs on both backends, so it pays for both.
+    const storage = files.some(f => f.startsWith('aimeat/src/storage/'));
+    const times = new Map<string, number>();
+    const seconds = (s: string): number => {
+        let t = times.get(s);
+        if (t === undefined) times.set(s, t = laneWeight(s, 'postgres-kysely', NODE_START_SECONDS) + (storage ? laneWeight(s, 'sqlite', NODE_START_SECONDS) : 0));
+        return t;
+    };
+    const long = (s: string): boolean => !own.includes(s) && seconds(s) > LIMIT_SECONDS;
+    const slow = [...new Set(needs.filter(n => n.length && n.every(long)).flat())].sort();
     const seed = git(root, ['rev-parse', 'HEAD^{tree}']).trim();
-    const picked = fewestSuites(own, files, { needs: quick, weight: cover.focus, seed });
-    return { changed: files.length, note: cover.note, own, ...picked, slow, unproven, storage: files.some(f => f.startsWith('aimeat/src/storage/')) };
+    const picked = bestSuites(own, files, { needs, seconds, seed });
+    return { changed: files.length, note: cover.note, own, ...picked, needs, slow, unproven, storage };
 }
 
 export type Backend = 'postgres' | 'sqlite';
