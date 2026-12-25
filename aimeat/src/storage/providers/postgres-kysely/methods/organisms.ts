@@ -7,6 +7,8 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-25 — updatePendingApproval writes only while the row is what `expect` names (security review
+ *     portion 59, F-cb62d9abe3).
  *   2026-12-23 — deleteInvitedMembershipsOf takes sentUpTo (security review portion 37).
  *   2026-12-22 — activateInvitedMembership: an invitation becomes a membership only while it is one.
  *     deleteInvitedMembershipsOf: the named invitations an erased account sent. updateMembership
@@ -45,7 +47,7 @@
 import { sql, type Selectable } from 'kysely';
 import type {
   ArchiveFilter, JoinRequestRecord, OrganismMembershipRecord, OrganismRecord,
-  OrganismReputationRecord, PendingApprovalRecord,
+  OrganismReputationRecord, PendingApprovalExpect, PendingApprovalRecord, PendingApprovalUpdate,
 } from '../../../interface.js';
 import type { JoinRequest, Organism, OrganismMembership, PendingApproval } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
@@ -447,7 +449,7 @@ export const organismMethods = {
     for (const r of await q.orderBy('createdAt', 'desc').execute()) (out[r.organismId] ??= []).push(toApproval(r));
     return out;
   },
-  async updatePendingApproval(this: PostgresKyselyStorage, id: string, updates: Partial<PendingApprovalRecord>): Promise<PendingApprovalRecord | null> {
+  async updatePendingApproval(this: PostgresKyselyStorage, id: string, updates: PendingApprovalUpdate, expect?: PendingApprovalExpect): Promise<PendingApprovalRecord | null> {
     const data: Record<string, unknown> = {};
     if (updates.status !== undefined) data.status = updates.status;
     if (updates.decidedBy !== undefined) data.decidedBy = updates.decidedBy;
@@ -456,7 +458,12 @@ export const organismMethods = {
     if (updates.arguments !== undefined) data.arguments = jsonb(updates.arguments ?? null);
     if (updates.deadline !== undefined) data.deadline = updates.deadline ? new Date(updates.deadline) : null;
     data.updatedAt = updates.updatedAt ? new Date(updates.updatedAt) : new Date();
-    const rows = await this.db.updateTable('PendingApproval').set(data as never).where('id', '=', id).returningAll().execute();
+    let q = this.db.updateTable('PendingApproval').set(data as never).where('id', '=', id);
+    // Tested in the UPDATE: a second writer waits for the row and then finds what the first one stored.
+    if (expect?.status !== undefined) q = q.where('status', '=', expect.status);
+    // An approval filed without arguments holds SQL NULL, one written back without them JSON null.
+    if (expect && 'arguments' in expect) q = q.where(sql<boolean>`COALESCE("arguments", 'null'::jsonb) = ${jsonb(expect.arguments ?? null)}`);
+    const rows = await q.returningAll().execute();
     return rows[0] ? toApproval(rows[0]) : null;
   },
   async listOverduePendingApprovals(this: PostgresKyselyStorage, nowIso: string): Promise<PendingApprovalRecord[]> {

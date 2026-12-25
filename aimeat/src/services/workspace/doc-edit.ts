@@ -34,6 +34,8 @@
  *   const res = await appendToDocument({ storage, config }, caller,
  *     { organismId, wsId, space: 'notes', id: 'doc-x', markdown: '## Found\n\n…' });
  * @version-history
+ *   2026-12-25 — An edit of an archived document answers ARCHIVED, no longer NOT_FOUND (security review
+ *     portion 59, coherence C1).
  *   2026-12-23 — A section refusal names no heading of a document held from the caller (security review
  *     portion 41).
  *   2026-12-22 — The write takes its room before it lands (services/quota/room.ts).
@@ -72,6 +74,7 @@ import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { readWorkspaceManifest } from './meta.js';
 import { resolveSpace, type WriteObjectType } from './write-items.js';
 import { archivedRefusal } from './write-guards.js';
+import { isRecordArchived } from '../archive.js';
 import { memoryCeilings } from '../memory/ceilings.js';
 import { memoryRoom, reserveRoom } from '../quota/room.js';
 import { validateMemoryWrite } from '../schema-validator.js';
@@ -290,6 +293,10 @@ async function editDocument(
     // 3. Archived is read-only, and it means it on every surface.
     const wsArchived = await archivedRefusal(storage, `${root}.`);
     if (wsArchived) throw new WorkspaceDocError('ARCHIVED', 409, wsArchived);
+    // The document itself: the reads below leave an archived copy out, so it is asked for by itself.
+    if (await isRecordArchived(storage, base)) {
+        throw new WorkspaceDocError('ARCHIVED', 409, 'This document is archived (read-only). Unarchive it before writing.');
+    }
 
     const ownerGhii = `${caller.owner}@${config.nodeId}`;
     let lastVersion = 0;

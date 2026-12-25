@@ -213,7 +213,7 @@
       "note": "Where the chosen conversations are kept and for how long, the shape of an answer pasted back, and the fields and limits of the open item a finding becomes are decided in these two files."
     },
     "node:aimeat-ask-someone-who-knows": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/services/help/questions.ts",
         "aimeat/src/services/help/respond.ts",
@@ -221,7 +221,7 @@
         "aimeat/src/services/help/participants.ts",
         "aimeat/src/services/help/report.ts"
       ],
-      "digest": "sha256:0eb9f36c9146a01d1821374a",
+      "digest": "sha256:4c0c8a32ac74957a15da29dc",
       "note": "The order an AI follows (find, show, ask), the AI level the node enforces on an answer, the close with thanks and keep, the owner's choices an AI may only lower, and the operator's report tools are decided in these five files."
     },
     "node:aimeat-guided-journey": {
@@ -612,7 +612,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:ad51d15593aa5b59e2a15ecd",
+      "digest": "sha256:c3acd7b626cbbbe6ffcc5c43",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -1160,7 +1160,7 @@
       "aimeat/src/services/owner/erasure.ts": "51cfa0e993c67999",
       "aimeat/src/services/owner/erasure-organisms.ts": "cafc095fda6786ae",
       "aimeat/src/services/owner/erasure-sweeps.ts": "62f3964e1bfdc602",
-      "aimeat/src/services/archive.ts": "42232bcf0d72eca3",
+      "aimeat/src/services/archive.ts": "1e77f9b221321ed7",
       "aimeat/src/mcp/organisms.ts": "c27e4ca7e34d4213"
     },
     "node:aimeat-mcp-servers": {
@@ -1258,8 +1258,8 @@
     },
     "node:aimeat-ask-someone-who-knows": {
       "aimeat/src/services/help/questions.ts": "1d98a92eb9b51a47",
-      "aimeat/src/services/help/respond.ts": "e612a7ce30c1ea91",
-      "aimeat/src/services/help/close.ts": "805970380a80274b",
+      "aimeat/src/services/help/respond.ts": "36358f0f68d433d3",
+      "aimeat/src/services/help/close.ts": "8418ed231b805089",
       "aimeat/src/services/help/participants.ts": "fb2eb08d71dca066",
       "aimeat/src/services/help/report.ts": "48cb06a031c1ab19"
     },

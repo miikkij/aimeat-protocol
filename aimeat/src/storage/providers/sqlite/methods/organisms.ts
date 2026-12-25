@@ -8,6 +8,8 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updatePendingApproval writes only while the row is what `expect` names (security review
+ *     portion 59, F-cb62d9abe3).
  *   2026-12-23 — deleteInvitedMembershipsOf takes sentUpTo (security review portion 37).
  *   2026-12-22 — activateInvitedMembership: an invitation becomes a membership only while it is one
  *     deleteInvitedMembershipsOf: the named invitations an erased account sent
@@ -36,15 +38,21 @@
  *     listMembers, …) moved here from community.ts so the file mirrors postgres-kysely/methods/organisms.ts
  *     (secaudit 2026-10, M8).
  */
+import { isDeepStrictEqual } from 'node:util';
 import type {
-  ArchiveFilter, OrganismRecord, OrganismMembershipRecord, JoinRequestRecord, PendingApprovalRecord,
-  OrganismReputationRecord,
+  ArchiveFilter, OrganismRecord, OrganismMembershipRecord, JoinRequestRecord, PendingApprovalExpect, PendingApprovalRecord,
+  PendingApprovalUpdate, OrganismReputationRecord,
 } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
 import { logger } from '../../../../utils/logger.js';
 import * as revisionRepo from '../repos/workspace-row-revisions.js';
 import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
 import { membershipChanged } from '../../../membership-change.js';
+
+/** A JSON value as the column gives it back: without its undefined fields, and null when there is none. */
+function asStored(value: unknown): unknown {
+  return value === undefined ? null : JSON.parse(JSON.stringify(value));
+}
 
 /** The organism `owners` JSON array, or the single owner the row had before the column existed. */
 function parseOwners(raw: unknown, creatorGhii: string): string[] {
@@ -613,10 +621,17 @@ export const organismMethods = {
     return out;
   },
 
-  async updatePendingApproval(this: SqliteStorage, id: string, updates: Partial<PendingApprovalRecord>): Promise<PendingApprovalRecord | null> {
-    const existing = await this.getPendingApproval(id);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates, id: existing.id };
+  async updatePendingApproval(this: SqliteStorage, id: string, updates: PendingApprovalUpdate, expect?: PendingApprovalExpect): Promise<PendingApprovalRecord | null> {
+    // The read, the test of `expect` and the write are one run of synchronous statements, so no other
+    // write comes between them.
+    const row = this.db.prepare('SELECT * FROM pending_approvals WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const existing = this.deserializePendingApproval(row);
+    if (expect?.status !== undefined && existing.status !== expect.status) return null;
+    if (expect && 'arguments' in expect && !isDeepStrictEqual(existing.arguments ?? null, asStored(expect.arguments))) return null;
+    // A field given as undefined is not written, as on PostgreSQL; null takes the field off.
+    const given = Object.fromEntries(Object.entries(updates).filter(([, v]) => v !== undefined));
+    const updated = { ...existing, ...given, id: existing.id } as PendingApprovalUpdate & PendingApprovalRecord;
     this.db.prepare(
       `UPDATE pending_approvals SET organismId = ?, flowGateId = ?, stageId = ?, actor = ?, action = ?,
          arguments = ?, risk = ?, approverRole = ?, prompt = ?, status = ?, decidedBy = ?, decidedAt = ?,
@@ -627,7 +642,7 @@ export const organismMethods = {
       updated.prompt ?? null, updated.status, updated.decidedBy ?? null, updated.decidedAt ?? null,
       updated.resolutionNote ?? null, updated.deadline ?? null, updated.createdAt, updated.updatedAt, id,
     );
-    return updated;
+    return this.deserializePendingApproval(this.db.prepare('SELECT * FROM pending_approvals WHERE id = ?').get(id) as Record<string, unknown>);
   },
 
   async listOverduePendingApprovals(this: SqliteStorage, nowIso: string): Promise<PendingApprovalRecord[]> {

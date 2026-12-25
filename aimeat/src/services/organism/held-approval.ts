@@ -17,6 +17,8 @@
  *   const held = await holdForApproval(storage, { orgId, principal, action, kind, parts, ... });
  *   if (held) → answer held.status with held.code, held.message and held.details
  * @version-history
+ *   v1.1.1 — 2026-12-25 — The first-use mark and the note are written only on the approval as it was read;
+ *     when it changed, it is read again (security review portion 59, F-cb62d9abe3).
  *   v1.1.0 — 2026-12-07 — `note`: the requester's note to the approver, stored on the approval and
  *     replaced when the same ask comes again with another (wish-hyv-ksynt-pyynt-kertoo-mit-hyv-ksyt).
  *   v1.0.0 — 2026-12-03 — Moved out of services/team/action-gate.ts (gateIn) for the agent policy
@@ -83,8 +85,23 @@ export function fingerprintOf(kind: string, parts: unknown): string {
 
 const RETRY = 'After a person approves, make the same call again with the same input; it then runs once.';
 
+/** How many times the approvals are read again when one of them changed between the read and the write. */
+const HOLD_ATTEMPTS = 5;
+
 /** Null when the ask may run now (an approval of it is usable), else the refusal to answer. */
 export async function holdForApproval(storage: Storage, spec: HoldSpec): Promise<HeldRefusal | null> {
+    for (let attempt = 1; attempt < HOLD_ATTEMPTS; attempt++) {
+        const answer = await answerHold(storage, spec);
+        if (answer !== CHANGED) return answer;
+    }
+    // The approvals change faster than they are read: answered as they are, without the write that lost.
+    return await answerHold(storage, spec, true) as HeldRefusal | null;
+}
+
+/** The answer of a round whose approval another write changed first. */
+const CHANGED = Symbol('changed');
+
+async function answerHold(storage: Storage, spec: HoldSpec, last = false): Promise<HeldRefusal | null | typeof CHANGED> {
     const fingerprint = fingerprintOf(spec.kind, spec.parts);
     const now = Date.now();
     const mine = (await storage.listPendingApprovals(spec.orgId))
@@ -98,7 +115,13 @@ export async function holdForApproval(storage: Storage, spec: HoldSpec): Promise
         // The first use starts a short window, so a record written or removed key by key (its draft,
         // its published copy, its versions) passes on one approval; after it the same ask waits again.
         if (usedAt(usable) === null) {
-            await storage.updatePendingApproval(usable.id, { arguments: { ...usable.arguments, used_at: new Date(now).toISOString() }, updatedAt: new Date(now).toISOString() });
+            // On the approval as read: a second ask at the same moment finds the first one's mark and
+            // passes inside its window. In the last round only the status is asked, so that no use of an
+            // approval goes unmarked.
+            const marked = await storage.updatePendingApproval(usable.id,
+                { arguments: { ...usable.arguments, used_at: new Date(now).toISOString() }, updatedAt: new Date(now).toISOString() },
+                { status: 'approved', ...(last ? {} : { arguments: usable.arguments }) });
+            if (!marked && !last) return CHANGED;
         }
         return null;
     }
@@ -113,7 +136,12 @@ export async function holdForApproval(storage: Storage, spec: HoldSpec): Promise
     }
     let id = pending?.id;
     if (pending && spec.note && pending.arguments?.note !== spec.note) {
-        await storage.updatePendingApproval(pending.id, { arguments: { ...pending.arguments, note: spec.note }, updatedAt: new Date(now).toISOString() });
+        // Only on one that still waits: a note written over an approval that was used in between took the
+        // mark of that use off it, and the ask passed again later.
+        const noted = await storage.updatePendingApproval(pending.id,
+            { arguments: { ...pending.arguments, note: spec.note }, updatedAt: new Date(now).toISOString() },
+            { status: 'pending', arguments: pending.arguments });
+        if (!noted && !last) return CHANGED;
         emitChange('organisms');
     }
     if (!id) {

@@ -42,6 +42,7 @@
  *   2026-12-22 -- Add e2e-ai-use-reach.ts: what ai:use alone lets an app and an agent read and replace.
  *   2026-12-22 -- Add e2e-capability-reader-view.ts: what the capability registry answers somebody who does not own an entry.
  *   2026-12-24 -- Add e2e-table-file.ts: a stored Excel or CSV file is read whole or refused with its size.
+ *   2026-12-25 -- Add e2e-archived-record-publish.ts: a publish does not write over an archived record (security review portion 59, C1).
  *   2026-12-24 -- Add e2e-workspace-published-over-bare.ts: a publish wins over a record from before versions, in every reader and in a workflow's question.
  *   2026-12-23 -- Add e2e-admin-acts-recorded.ts: an operator's acts on the admin routes are in the trail, on REST, MCP and the CLI (security review portion 45).
  *   2026-12-23 -- Add e2e-operator-bounds.ts: what bounds a restore by the operator's agent, an operator's erase and the operator role (security review portion 45).
@@ -2593,6 +2594,8 @@ const ALL_SUITES = [
     'test/e2e-organism-comments.ts',
     'test/e2e-organism-batch.ts',
     'test/e2e-organism-archive.ts',
+    // A publish of an archived record is refused, and the record keeps its first text.
+    'test/e2e-archived-record-publish.ts',
     // The archived count of the organism and workspace overviews equals what the archive read lists.
     'test/e2e-archived-count.ts',
     // The same, past one read window of 5000 active rows.

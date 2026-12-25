@@ -6,6 +6,11 @@
  *   publish-gate + change-guard), revert-to-draft, and human approval resolution. Extracted from
  *   src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — A publish of an archived record answers 409 ARCHIVED and files no approval (security review
+ *     portion 59, coherence C1).
+ *   2026-12-25 — The approval endpoint takes the decision before it publishes, and only on an approval
+ *     that still waits: the second of two people who decide at the same moment gets 409
+ *     ALREADY_RESOLVED (security review portion 59, F-cb62d9abe3).
  *   2026-12-14 — The publish review gate's approval is filed by services/organism/publish-approval.ts
  *     (filePublishApproval), which aimeat_workspace_publish runs too; this route's answer is unchanged.
  *   2026-12-13 — A member's suggestion decided here takes the body's `revision` too, as its own route
@@ -88,7 +93,7 @@ import { resolveIdentity } from '../../utils/gaii.js';
 import { emitChange } from '../../services/event-bus.js';
 import { expireOverdueApprovals } from '../../services/gate-expiry.js';
 import { requestApprovalOp, listApprovalsOp } from '../../services/organism/approvals.js';
-import { isKeyArchived } from '../../services/archive.js';
+import { isKeyArchived, isRecordArchived, RECORD_ARCHIVED } from '../../services/archive.js';
 import { updateOrganismStructure } from '../../services/structure/snapshot.js';
 import { canReadWorkspace } from '../../services/workspace/access.js';
 import { resolveSpaceNamespace, type UndeclaredSpaceRefusal } from '../../services/workspace/write-items.js';
@@ -105,6 +110,7 @@ import { checkOrganismNamespaceAccess } from '../../services/organism/namespace-
 import { isTeamGateAction } from '../../services/team/action-gate.js';
 import { isAgentPolicyAction, mayDecideAgentAct } from '../../services/organism/agent-policy.js';
 import { siemEmit } from '../../services/node-admin/siem-export.js';
+import { takeDecision } from '../../services/organism/approval-decision.js';
 import { cleanApprovalNote } from '../../services/organism/approval-context.js';
 import { draftBindingOf } from '../../services/organism/draft-binding.js';
 
@@ -226,7 +232,9 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     // policy's approval, only when there is a draft; with none, its refusal still comes first and
     // then NOT_FOUND, before the publish review gate below could file one either.
     const hasDraft = (await draftedInstances(id, wsId, namespace, [instance])).has(instance);
-    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance, hasDraft ? 'publish' : undefined, note)) return;
+    // An archived record is read-only and refused below, so neither gate files an approval for it.
+    const recordArchived = hasDraft && await isRecordArchived(storage, `${wsId ? `organism.${id}.w.${wsId}` : `organism.${id}`}.${namespace}.${instance}`);
+    if (await refusedWorkspaceWrite(req, res, id, wsId, namespace, instance, hasDraft && !recordArchived ? 'publish' : undefined, note)) return;
     if (!hasDraft) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No draft to publish at ${namespace}.${instance}`));
       return;
@@ -235,6 +243,10 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     const pubGuard = await isKeyArchived(storage, wsId ? `organism.${id}.w.${wsId}.` : `organism.${id}.`);
     if (pubGuard.archived) {
       res.status(409).json(error(config.nodeId, 'ARCHIVED', `This ${pubGuard.level} is archived (read-only). Unarchive it before publishing.`));
+      return;
+    }
+    if (recordArchived) {
+      res.status(409).json(error(config.nodeId, 'ARCHIVED', RECORD_ARCHIVED));
       return;
     }
 
@@ -259,6 +271,8 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     if (!result.ok) {
       if (result.code === 'UNDECLARED_SPACE') {
         sendRefusal(res, result.refusal);
+      } else if (result.code === 'ARCHIVED') {
+        res.status(409).json(error(config.nodeId, 'ARCHIVED', RECORD_ARCHIVED));
       } else if (result.code === 'NO_DRAFT') {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No draft to publish at ${namespace}.${instance}`));
       } else {
@@ -471,41 +485,55 @@ export function registerOrganismGateRoutes(router: Router, config: AimeatConfig,
     const decider = resolveIdentity(req.auth!, config.nodeId);
     const now = new Date().toISOString();
 
-    // A publish gate executes the publish on approve/edit BEFORE the decision is recorded, so a
-    // failed publish (no draft / invalid) leaves the approval pending rather than falsely approved.
-    if (approval.action === 'publish' && d !== 'reject') {
-      const pargs = approval.arguments as Record<string, unknown> | undefined;
-      const ns = typeof pargs?.namespace === 'string' ? pargs.namespace : undefined;
-      const inst = typeof pargs?.instance === 'string' ? pargs.instance : undefined;
-      const pws = typeof pargs?.ws === 'string' ? pargs.ws : undefined;
-      if (ns && inst) {
+    const newStatus: PendingApprovalRecord['status'] = d === 'approve' ? 'approved' : d === 'reject' ? 'rejected' : 'edited';
+    const updates: Partial<PendingApprovalRecord> & Pick<PendingApprovalRecord, 'status'> = { status: newStatus, decidedBy: decider, decidedAt: now, updatedAt: now };
+    if (typeof note === 'string') updates.resolutionNote = note;
+    if (d === 'edit' && editedArguments !== undefined) updates.arguments = editedArguments;
+
+    // A publish gate executes the publish on approve/edit. The decision is TAKEN first, so of two people
+    // who decide at the same moment one decides and nothing is published against a rejection, and a
+    // publish that does not happen (no draft / invalid) puts the approval back to pending rather than
+    // leaving it falsely approved (services/organism/approval-decision.ts).
+    const pargs = approval.arguments as Record<string, unknown> | undefined;
+    const ns = typeof pargs?.namespace === 'string' ? pargs.namespace : undefined;
+    const inst = typeof pargs?.instance === 'string' ? pargs.instance : undefined;
+    const pws = typeof pargs?.ws === 'string' ? pargs.ws : undefined;
+    const publish = approval.action === 'publish' && d !== 'reject' && ns && inst
+      ? async () => {
         const pexp = typeof pargs?.expected_version === 'number' ? pargs.expected_version : null;
         // An approval filed with its draft's binding publishes that draft only; one filed before the
         // binding existed names none and publishes as it did.
         const pub = await publishDraft(id, pws, ns, inst, decider, pexp, draftBindingOf(pargs?.draft));
-        if (!pub.ok) {
-          // The approval stays pending on every refusal, an undeclared space included: the space can
-          // be declared and the same approval approved again.
-          if (pub.code === 'UNDECLARED_SPACE') {
-            sendRefusal(res, pub.refusal);
-          } else if (pub.code === 'DRAFT_CHANGED') {
-            res.status(409).json(error(config.nodeId, 'DRAFT_CHANGED', 'The draft changed after you were asked to approve it, so nothing was published. Reject this request and ask the writer to send it again.', 409, { namespace: ns, id: inst }));
-          } else if (pub.code === 'NO_DRAFT') {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No draft to publish at ${ns}.${inst}`));
-          } else {
-            res.status(422).json(error(config.nodeId, 'SCHEMA_VALIDATION_FAILED', 'Draft does not match the schema', 422, { violations: pub.violations }));
-          }
-          return;
+        return { done: pub.ok, value: pub };
+      }
+      : undefined;
+    const taken = await takeDecision(storage, approval, updates, publish);
+    if (!taken.taken) {
+      if (!taken.now) res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Approval not found'));
+      else res.status(409).json(error(config.nodeId, 'ALREADY_RESOLVED', `Approval already ${taken.now.status}`));
+      return;
+    }
+    if (!taken.done) {
+      const pub = taken.value;
+      if (!pub.ok) {
+        // The approval stays pending on every refusal, an undeclared space included: the space can
+        // be declared and the same approval approved again.
+        if (pub.code === 'UNDECLARED_SPACE') {
+          sendRefusal(res, pub.refusal);
+        } else if (pub.code === 'ARCHIVED') {
+          res.status(409).json(error(config.nodeId, 'ARCHIVED', RECORD_ARCHIVED));
+        } else if (pub.code === 'DRAFT_CHANGED') {
+          res.status(409).json(error(config.nodeId, 'DRAFT_CHANGED', 'The draft changed after you were asked to approve it, so nothing was published. Reject this request and ask the writer to send it again.', 409, { namespace: ns, id: inst }));
+        } else if (pub.code === 'NO_DRAFT') {
+          res.status(404).json(error(config.nodeId, 'NOT_FOUND', `No draft to publish at ${ns}.${inst}`));
+        } else {
+          res.status(422).json(error(config.nodeId, 'SCHEMA_VALIDATION_FAILED', 'Draft does not match the schema', 422, { violations: pub.violations }));
         }
       }
+      return;
     }
 
-    const newStatus: PendingApprovalRecord['status'] = d === 'approve' ? 'approved' : d === 'reject' ? 'rejected' : 'edited';
-    const updates: Partial<PendingApprovalRecord> = { status: newStatus, decidedBy: decider, decidedAt: now, updatedAt: now };
-    if (typeof note === 'string') updates.resolutionNote = note;
-    if (d === 'edit' && editedArguments !== undefined) updates.arguments = editedArguments;
-
-    const updated = await storage.updatePendingApproval(aid, updates);
+    const updated = taken.approval;
     const verb = d === 'approve' ? 'approved' : d === 'reject' ? 'rejected' : 'edited & approved';
     await writeDecision(id, decider, `${verb} gate: ${approval.action}`, [aid]);
     // A team's approval decided by a lead goes to the organisation's monitoring (services/node-admin/siem-export.ts, T10).

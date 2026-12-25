@@ -11,6 +11,8 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2026-12-25 — updatePendingApproval takes `expect`: the write only while the stored approval still is
+ *     what the caller read (security review portion 59, F-cb62d9abe3).
  *   2026-12-23 — deleteInvitedMembershipsOf takes sentUpTo (security review portion 37).
  *   2026-12-22 — activateInvitedMembership: a named invitation becomes a membership only while it is
  *     still an invitation. deleteInvitedMembershipsOf: the named invitations an account sent, for its
@@ -34,7 +36,7 @@
  *   v1.1.0 — 2026-07-16 — Add listPendingApprovalsForOrgs batch primitive (Phase 3 fan-out→IN).
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
-import type { ArchiveFilter, OrganismRecord, OrganismMembershipRecord, JoinRequestRecord, OrganismReputationRecord, PendingApprovalRecord } from '../interface.js';
+import type { ArchiveFilter, OrganismRecord, OrganismMembershipRecord, JoinRequestRecord, OrganismReputationRecord, PendingApprovalExpect, PendingApprovalRecord, PendingApprovalUpdate } from '../interface.js';
 
 export interface OrganismRepository {
   createOrganism(record: OrganismRecord): Promise<OrganismRecord>;
@@ -127,6 +129,13 @@ export interface OrganismRepository {
    * once per member organism. Keyed by organismId (an org with none is absent).
    */
   listPendingApprovalsForOrgs(organismIds: string[], opts?: { status?: string }): Promise<Record<string, PendingApprovalRecord[]>>;
-  updatePendingApproval(id: string, updates: Partial<PendingApprovalRecord>): Promise<PendingApprovalRecord | null>;
+  /**
+   * Write the given fields of one approval and answer it as it is stored after. With `expect` the write
+   * happens only while the stored row still is what `expect` names, tested in the statement itself: a
+   * decision names `status: 'pending'`, so of two decisions one is stored, and a writer that changes the
+   * arguments names the ones it read. Null when nothing was written: no such row, or another write
+   * came first.
+   */
+  updatePendingApproval(id: string, updates: PendingApprovalUpdate, expect?: PendingApprovalExpect): Promise<PendingApprovalRecord | null>;
   listOverduePendingApprovals(nowIso: string): Promise<PendingApprovalRecord[]>;
 }

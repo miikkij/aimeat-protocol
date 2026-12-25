@@ -30,6 +30,8 @@
  *   const r = await readWorkspaceOp({ storage, config }, caller, { organismId, ws });
  *   if (!r.ok) return fail(r.message);
  * @version-history
+ *   2026-12-25 — A draft write and a publish of an archived record answer 409 ARCHIVED whoever holds the
+ *     archived copy (security review portion 59, coherence C1).
  *   2026-12-24 — A read that the place's permission to use AI refuses answers AI_NOT_ALLOWED with the reason, not "no manifest".
  *   2026-12-23 — An item opened beside its draft has `draft_content_risk` only when the draft is marked,
  *     held or not completely checked (security review portion 41).
@@ -199,6 +201,7 @@ import { filePublishApproval, publishGateOf } from '../organism/publish-approval
 import { workspaceRowIndex } from '../workspace-rows/row-service.js';
 import type { RowObjectType } from '../workspace-rows/row-space.js';
 import { archivedRefusal, checkWorkspaceWriteLimits } from './write-guards.js';
+import { archivedRecords, isRecordArchived, recordBaseOf, RECORD_ARCHIVED } from '../archive.js';
 import { memoryRoom, reserveRoom, valueBytesOf } from '../quota/room.js';
 import { validateMemoryWrite } from '../schema-validator.js';
 import { entryTitle } from '../structure/overview.js';
@@ -684,10 +687,9 @@ export async function writeWorkspaceDraftsOp(
     }
     const wsArchived = await archivedRefusal(storage, `${root}.`);
     if (wsArchived) return refuse(409, 'ARCHIVED', wsArchived);
-    for (const [i, p] of planned.entries()) {
-        const rowArchived = await archivedRefusal(storage, `${root}.`, { ownerGhii: caller.ownerGhii, key: p.key });
-        if (rowArchived) return refuse(409, 'ARCHIVED', `${batch ? `items[${i}]: ` : ''}${rowArchived}`);
-    }
+    const sealed = await archivedRecords(storage, planned.map(p => recordBaseOf(p.key)), caller.ownerGhii);
+    const sealedAt = planned.findIndex(p => sealed.has(recordBaseOf(p.key)));
+    if (sealedAt !== -1) return refuse(409, 'ARCHIVED', `${batch ? `items[${sealedAt}]: ` : ''}${RECORD_ARCHIVED}`);
     const overLimit = await checkWorkspaceWriteLimits(storage, config, caller.ownerGhii, planned, i => (batch ? `items[${i}]: ` : ''));
     if (overLimit) return refuse(413, 'LIMIT_EXCEEDED', overLimit);
     // A declaration the caller may not make, asked of the grant and the session, is refused before
@@ -833,6 +835,8 @@ export async function publishWorkspaceOp(
     if (!hasDraft) return refuse(404, 'NOT_FOUND', `No draft at ${base}.draft`);
     const archived = await archivedRefusal(storage, `${wsRoot(organismId, ws)}.`);
     if (archived) return refuse(409, 'ARCHIVED', archived);
+    // Asked before the review gate too: nobody is asked to approve a publish that is then refused.
+    if (await isRecordArchived(storage, base)) return refuse(409, 'ARCHIVED', RECORD_ARCHIVED);
     const gate = publishGateOf(await readOrganismConfig(storage, organismId));
     if (gate && args.onGate === 'ask') {
         // The approval POST /v1/organisms/:id/publish files (services/organism/publish-approval.ts),
@@ -851,6 +855,7 @@ export async function publishWorkspaceOp(
     if (gate) return refuse(409, 'GATE_ENABLED', 'Publishing requires human approval (the publish gate is on). Leave it as a draft for the owner to review and publish.');
     const result = await H.publishDraft(organismId, ws, namespace, id, caller.writerGaii, args.expectedVersion ?? null, args.expectDraft);
     if (!result.ok) {
+        if (result.code === 'ARCHIVED') return refuse(409, 'ARCHIVED', RECORD_ARCHIVED);
         if (result.code === 'DRAFT_CHANGED') return refuse(409, 'DRAFT_CHANGED', 'The draft changed while it was being published, so nothing was published. Read it again and publish that one.');
         // A space the manifest does not declare: publishDraft's own refusal, the shared 422
         // UNDECLARED_SPACE every publish door answers, made before anything was published.

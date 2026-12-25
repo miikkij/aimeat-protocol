@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-25 — publishDraft and publishDraftsBatch answer ARCHIVED for an archived record; the scan leaves
+ *     archived rows out, so it was published over as version 1 (security review portion 59, coherence C1).
  *   2026-12-24 — A person's publish of what an AI drafted is logged where a permission to use AI is
  *     written down (ai-permission/results.ts).
  *   2026-12-24 — publishDraft stores the version copy and .latest in one transaction, and prunes the older
@@ -174,6 +176,7 @@ import { authorizeRead, grantOwnerOf } from '../access-guard.js';
 import { ecoMayReadKey } from '../ecosystem/access.js';
 import { validateMemoryWrite, validateValueAgainstSchema, effectiveSchemaOf, explainStrictClose } from '../schema-validator.js';
 import { validateArchiveTarget } from './archive-op.js';
+import { archivedRecords, isRecordArchived, RECORD_ARCHIVED } from '../archive.js';
 import { grantWorkspaceRole, revokeWorkspaceRole as revokeWsRoleSvc, listWorkspaceMemberRoles, type WsRole, type WsGrantSource, type WsMemberRole } from '../workspace/roles.js';
 import { listVersionRefs, versionRefsByBase, maxVersionOf, pruneVersionsAfterPublish, effectiveMaxVersions, versionRefsToPrune } from '../workspace/versions.js';
 import { readPublishSpace, type UndeclaredSpaceRefusal } from '../workspace/write-items.js';
@@ -203,10 +206,11 @@ export type OrganismGate = ReturnType<typeof createOrganismGate>;
 
 /** What publishDraftsBatch decided for one id. `code` says why a record failed: NO_DRAFT (nothing to
  *  publish), INVALID (the locked schema or the space's write guard), EXISTS (createOnly), VERSION_CONFLICT
- *  (the expected version the caller named), DUPLICATE_ID (the id came twice in one batch). */
+ *  (the expected version the caller named), DUPLICATE_ID (the id came twice in one batch), ARCHIVED (the
+ *  record is archived, so read-only). */
 export interface BatchPublishItemResult {
   instance: string; ok: boolean; version?: number; skipped?: boolean;
-  code?: 'NO_DRAFT' | 'INVALID' | 'EXISTS' | 'VERSION_CONFLICT' | 'DUPLICATE_ID';
+  code?: 'NO_DRAFT' | 'INVALID' | 'EXISTS' | 'VERSION_CONFLICT' | 'DUPLICATE_ID' | 'ARCHIVED';
   violations?: unknown;
 }
 
@@ -354,7 +358,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     expectedVersion?: number | null,
     // The draft an approval was filed for (draftBinding): another draft is not published.
     expectDraft?: DraftBinding | null,
-  ): Promise<{ ok: true; version: number; skipped?: boolean } | { ok: false; code: 'NO_DRAFT' | 'INVALID' | 'DRAFT_CHANGED'; violations?: unknown } | { ok: false; code: 'UNDECLARED_SPACE'; refusal: UndeclaredSpaceRefusal }> => {
+  ): Promise<{ ok: true; version: number; skipped?: boolean } | { ok: false; code: 'NO_DRAFT' | 'INVALID' | 'DRAFT_CHANGED' | 'ARCHIVED'; violations?: unknown } | { ok: false; code: 'UNDECLARED_SPACE'; refusal: UndeclaredSpaceRefusal }> => {
     const wsRoot = ws ? `organism.${organismId}.w.${ws}` : `organism.${organismId}`;
     const base = `${wsRoot}.${namespace}.${instance}`;
     const ownerGhii = ownerGhiiOf(publisher);
@@ -366,6 +370,9 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // just to find maxN) — the version numbers come from the key names alone (listVersionRefs below).
     const { items } = await storage.listAllMemory({ prefix: `${base}.`, limit: 2000, excludeVersionRows: true });
     const draft = items.filter(r => r.key === `${base}.draft`).reduce<MemoryRecord | null>((best, r) => fresherRec(best, r), null);
+    // The scan above leaves archived rows out: without this an archived record looked like a new one, and
+    // the publish replaced its value and its `.version.1`. Before the draft: its draft is archived with it.
+    if (!items.some(r => r.key === `${base}.latest`) && await isRecordArchived(storage, base)) return { ok: false, code: 'ARCHIVED' };
     if (!draft) return { ok: false, code: 'NO_DRAFT' };
     if (expectDraft && !sameDraftBinding(draftBindingOfRecord(draft), expectDraft)) return { ok: false, code: 'DRAFT_CHANGED' };
 
@@ -567,6 +574,9 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
     // workspace's members once the batch has written (see the loop).
     const toScope: unknown[] = [];
     const results: BatchPublishItemResult[] = [];
+    // The archived records among the ids with no active published copy (see publishDraft); one read.
+    const published = new Set(allRows.filter(r => r.key.endsWith('.latest')).map(r => r.key));
+    const sealed = await archivedRecords(storage, instances.map(i => `${nsPrefix}${i}`).filter(b => !published.has(`${b}.latest`)));
     // An id given twice in one batch would write the same version key twice in one bulk write; the
     // first occurrence is decided, every later one is refused.
     const seen = new Set<string>();
@@ -584,6 +594,7 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
       const draft = direct
         ? { value: direct.value, ownerGaii: publisher, visibility: (direct.visibility ?? 'owner') as MemoryRecord['visibility'], tags: [] as string[], aiProvenanceId: direct.aiProvenanceId }
         : items.filter(r => r.key === `${base}.draft`).reduce<MemoryRecord | null>((best, r) => fresherRec(best, r), null);
+      if (sealed.has(base)) { results.push({ instance, ok: false, code: 'ARCHIVED', violations: [{ message: RECORD_ARCHIVED, path: '/' }] }); continue; }
       if (!draft) { results.push({ instance, ok: false, code: 'NO_DRAFT' }); continue; }
       // The statement about how the content was made travels with it, as publishDraft carries it.
       const provenanceId = draft.aiProvenanceId ?? undefined;

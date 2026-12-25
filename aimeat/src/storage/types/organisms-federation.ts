@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — PendingApprovalRecord moved to types/approvals.ts (pure extraction at the 800-line
+ *     limit); storage/interface.ts re-exports both modules.
  *   2026-12-24 — PushSubscriptionRecord.sessionId (migration 0185; security review, item 32.1).
  *   2026-12-24 — The tier `home` of a person's home computer.
  *   2026-12-22 — PushSubscriptionRecord.failureCount and registeredBy (migration 0171; security review
@@ -223,33 +225,6 @@ export interface JoinRequestRecord {
   reviewedAt?: string;
   /** Present on an access request (services/organism-join-requests/requests.ts requestAccess). */
   via?: JoinRequestVia;
-}
-
-/**
- * Phase 4 — Gate primitive. A durable human-approval checkpoint for a consequential action an
- * agent (or the flow) wants to take inside an organism workspace. Created when a gate's
- * condition fires (or an `alwaysGate` action is requested); resolved by an approver. Every
- * resolution writes a decision-log entry + audit. `arguments` holds the proposed change
- * (e.g. the data model, the email payload, the plan diff) so the approver can view/edit it.
- */
-export interface PendingApprovalRecord {
-  id: string;
-  organismId: string;
-  flowGateId?: string;        // gate id from manifest flow.gates[] (omitted for ad-hoc gates)
-  stageId?: string;           // the guarded flow stage id, if any
-  actor: string;              // GAII/identity that requested the action
-  action: string;             // e.g. 'flow:advance' | 'data-model-change' | 'deliverable:accept' | 'egress' | 'spend'
-  arguments?: Record<string, unknown>;  // the proposed change payload (viewed/edited by the approver)
-  risk: 'low' | 'medium' | 'high';
-  approverRole: 'owner' | 'admin' | 'member';
-  prompt?: string;            // human-facing question
-  status: 'pending' | 'approved' | 'rejected' | 'edited';
-  decidedBy?: string;         // owner name / GHII that resolved it
-  decidedAt?: string;
-  resolutionNote?: string;
-  deadline?: string;          // ISO; durable pause — on expiry the expiry job escalates it
-  createdAt: string;
-  updatedAt: string;
 }
 
 // Phase 3.1 — Push Subscriptions (PWA)

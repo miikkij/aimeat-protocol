@@ -15,6 +15,8 @@
  * @usage
  *   import { expireOverdueApprovals } from '../services/gate-expiry.js';
  * @version-history
+ *   2026-12-25 — An approval that somebody decides while the sweep runs keeps that decision: the expiry is
+ *     written only on one that still waits (security review portion 59, F-dda0ed8bcd).
  *   2026-10-15 — The sweep runs as the scheduled job core:gate-expiry. startGateExpiryJob(), a
  *     setInterval nothing ever started, is removed: a proposal expired only when somebody opened
  *     the list or the decision (feature-list audit #59).
@@ -30,22 +32,25 @@ export function isOverdue(a: PendingApprovalRecord, nowIso: string): boolean {
   return a.status === 'pending' && !!a.deadline && a.deadline < nowIso;
 }
 
-export async function expireApproval(storage: Storage, approvalId: string, nowIso: string): Promise<void> {
-  await storage.updatePendingApproval(approvalId, {
+/** Mark one overdue approval rejected. False when somebody decided it first: that decision stays. */
+export async function expireApproval(storage: Storage, approvalId: string, nowIso: string): Promise<boolean> {
+  const expired = await storage.updatePendingApproval(approvalId, {
     status: 'rejected',
     decidedBy: 'system',
     decidedAt: nowIso,
     resolutionNote: 'expired: deadline passed',
     updatedAt: nowIso,
-  });
+  }, { status: 'pending' });
+  return expired !== null;
 }
 
 /** Sweep every overdue pending approval to rejected. Returns how many were expired. */
 export async function expireOverdueApprovals(storage: Storage, nowIso: string): Promise<number> {
-  const overdue = await storage.listOverduePendingApprovals(nowIso);
-  for (const a of overdue) {
-    await expireApproval(storage, a.id, nowIso);
+  let expired = 0;
+  for (const a of await storage.listOverduePendingApprovals(nowIso)) {
+    if (!await expireApproval(storage, a.id, nowIso)) continue;
+    expired += 1;
     if (isMemberChangeAction(a.action)) await noticeRequester(storage, a, 'expired');
   }
-  return overdue.length;
+  return expired;
 }

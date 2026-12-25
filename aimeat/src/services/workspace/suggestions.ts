@@ -35,6 +35,9 @@
  * @usage
  *   const r = await decideSuggestion({ storage, config }, caller, { orgId, id, decision: 'approve' });
  * @version-history
+ *   2026-12-25 — A suggestion is decided once: the decision is taken before the change runs and given back
+ *     when the change is refused, and further steps join only the suggestion that was read (security
+ *     review portion 59, F-dda0ed8bcd).
  *   2026-12-13 — A suggestion carries its revision (1 when filed, one more each time the member's
  *     further changes join it), shown in its view and in the deciders' notice; an approval that names
  *     a revision other than the stored one is refused with 409 SUGGESTION_CHANGED and changes nothing.
@@ -54,6 +57,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { PendingApprovalRecord } from '../../storage/interface.js';
 import { createOrganismGate } from '../organism/gate.js';
+import { takeDecision } from '../organism/approval-decision.js';
 import { expireOverdueApprovals, expireApproval, isOverdue } from '../gate-expiry.js';
 import { checkOrganismNamespaceAccess } from '../organism/namespace-access.js';
 import { canReadWorkspace } from './access.js';
@@ -78,6 +82,8 @@ export type SuggestionKind = keyof typeof MEMBER_CHANGE_ACTIONS;
 export const SUGGESTION_TTL_DAYS = 30;
 /** How many space suggestions one member may have waiting in one workspace. */
 export const MAX_PENDING_SPACE_SUGGESTIONS = 20;
+/** How many times further steps read the waiting suggestion again before they become one of their own. */
+const JOIN_ATTEMPTS = 5;
 
 /** What a stored suggestion's `arguments` hold. */
 interface SuggestionArgs {
@@ -236,9 +242,13 @@ export async function suggestSectionOps(
     args: { orgId: string; ws: string; spaceName: string; ops: SectionOp[] },
 ): Promise<{ suggestion: SuggestionView; merged: boolean } | ChangeRefusal> {
     const { orgId, ws, spaceName, ops } = args;
-    const waiting = (await pendingOf(deps, orgId, ws, 'sections', caller.owner)).find(a => argsOf(a)?.space === spaceName);
     const now = nowOf(deps);
-    if (waiting) {
+    // The steps join the suggestion as it was read. When it changed in between, it is read again: a
+    // further change of the member's own keeps its steps, and one that somebody decided is not opened
+    // again, so these steps become a suggestion of their own.
+    for (let attempt = 0; attempt < JOIN_ATTEMPTS; attempt++) {
+        const waiting = (await pendingOf(deps, orgId, ws, 'sections', caller.owner)).find(a => argsOf(a)?.space === spaceName);
+        if (!waiting) break;
         const prev = argsOf(waiting)!;
         const all = [...(prev.ops ?? []), ...ops];
         if (all.length > MAX_SECTION_OPS) {
@@ -250,9 +260,10 @@ export async function suggestSectionOps(
             prompt: `${caller.owner} suggests changes to the sections of "${spaceName}" in workspace "${standing.wsName}": ${summarizeSectionOps(all)}.`,
             deadline: new Date(now.getTime() + SUGGESTION_TTL_DAYS * 86_400_000).toISOString(),
             updatedAt: now.toISOString(),
-        });
+        }, { status: 'pending', arguments: waiting.arguments });
+        if (!updated) continue;
         emitChange('organisms');
-        return { suggestion: suggestionView(updated ?? waiting, false), merged: true };
+        return { suggestion: suggestionView(updated, false), merged: true };
     }
     const stored: SuggestionArgs = { kind: 'sections', ws, ws_name: standing.wsName, label: spaceName, space: spaceName, ops };
     const prompt = `${caller.owner} suggests changes to the sections of "${spaceName}" in workspace "${standing.wsName}": ${summarizeSectionOps(ops)}.`;
@@ -345,11 +356,27 @@ export interface DecisionResult {
     sections?: Section[];
 }
 
+/** The answer to a decision on a suggestion that is decided, expired or gone already. */
+function decidedRefusal(a: PendingApprovalRecord | null): ChangeRefusal {
+    if (!a) return refusal(404, 'NOT_FOUND', 'No suggestion with that id in this organism. List them with aimeat_workspace_suggestions.');
+    return statusOf(a) === 'expired'
+        ? refusal(409, 'EXPIRED', 'This suggestion expired before anyone decided it, so nothing was changed. The member can suggest it again.')
+        : refusal(409, 'ALREADY_RESOLVED', `This suggestion was already ${statusOf(a)}, so there is nothing left to decide.`);
+}
+
+/** The answer to an approval of a revision the suggestion is no longer at. */
+function changedRefusal(stored: SuggestionArgs | null, seenRevision: number): ChangeRefusal {
+    const steps = stored?.ops?.length ?? 0;
+    return refusal(409, 'SUGGESTION_CHANGED', `The member changed this suggestion after you read it: it is at revision ${revisionOf(stored)}${stored?.kind === 'sections' ? ` and holds ${steps} step${steps === 1 ? '' : 's'}` : ''}, and you read revision ${seenRevision}. Nothing was changed. Read it again (aimeat_workspace_suggestions, action 'list') and decide what it holds now.`);
+}
+
 /**
- * Approve or decline one suggestion. Approving runs exactly the stored change on the workspace as it
- * is now and leaves the suggestion pending when that is refused, so it can be approved again once
- * the cause is fixed, or declined. Either outcome is written to the organism's decision log and told
- * to the member who suggested it.
+ * Approve or decline one suggestion. The decision is taken before the change runs
+ * (services/organism/approval-decision.ts), so of two people who decide at the same moment one
+ * decides and the other is told so, and nothing is written for a suggestion that was declined.
+ * Approving runs exactly the stored change on the workspace as it is now and leaves the suggestion
+ * pending when that is refused, so it can be approved again once the cause is fixed, or declined.
+ * Either outcome is written to the organism's decision log and told to the member who suggested it.
  */
 export async function decideSuggestion(
     deps: ChangeDeps, caller: ChangeCaller,
@@ -372,13 +399,9 @@ export async function decideSuggestion(
     if (!a || a.organismId !== orgId || !isMemberChangeAction(a.action)) {
         return refusal(404, 'NOT_FOUND', 'No suggestion with that id in this organism. List them with aimeat_workspace_suggestions.');
     }
-    if (a.status !== 'pending') {
-        return statusOf(a) === 'expired'
-            ? refusal(409, 'EXPIRED', 'This suggestion expired before anyone decided it, so nothing was changed. The member can suggest it again.')
-            : refusal(409, 'ALREADY_RESOLVED', `This suggestion was already ${statusOf(a)}, so there is nothing left to decide.`);
-    }
+    if (a.status !== 'pending') return decidedRefusal(a);
     if (isOverdue(a, nowIso)) {
-        await expireApproval(storage, a.id, nowIso);
+        if (!await expireApproval(storage, a.id, nowIso)) return decidedRefusal(await storage.getPendingApproval(a.id));
         await noticeRequester(storage, a, 'expired');
         return refusal(409, 'EXPIRED', 'This suggestion expired before anyone decided it, so nothing was changed. The member can suggest it again.');
     }
@@ -406,24 +429,22 @@ export async function decideSuggestion(
 
     const H = createOrganismGate(config, storage);
     if (decision === 'decline') {
-        const updated = await storage.updatePendingApproval(a.id, {
+        const declined = await takeDecision(storage, a, {
             status: 'rejected', decidedBy: caller.principal, decidedAt: nowIso,
             resolutionNote: note ? `declined: ${note}` : 'declined', updatedAt: nowIso,
         });
+        if (!declined.taken) return decidedRefusal(declined.now);
         await H.writeDecision(orgId, caller.principal, `declined a suggestion: ${a.prompt ?? a.action}`, [a.id]);
         await noticeRequester(storage, a, 'declined', note);
         emitChange('organisms');
-        return { suggestion: suggestionView(updated ?? a, false) };
+        return { suggestion: suggestionView(declined.done ? declined.approval : a, false) };
     }
 
     if (!stored) return refusal(409, 'INVALID_STATE', 'This suggestion cannot be read, so it cannot be applied. Decline it instead.');
     // The approver approves what they read (F-2d7eca441f): a member's further changes join a waiting
     // suggestion, and an approval of the revision the approver was shown, from the deciders' notice or
     // a list, applied every step added after it. A decision that names no revision is decided as before.
-    if (seenRevision !== undefined && seenRevision !== revisionOf(stored)) {
-        const steps = stored.ops?.length ?? 0;
-        return refusal(409, 'SUGGESTION_CHANGED', `The member changed this suggestion after you read it: it is at revision ${revisionOf(stored)}${stored.kind === 'sections' ? ` and holds ${steps} step${steps === 1 ? '' : 's'}` : ''}, and you read revision ${seenRevision}. Nothing was changed. Read it again (aimeat_workspace_suggestions, action 'list') and decide what it holds now.`);
-    }
+    if (seenRevision !== undefined && seenRevision !== revisionOf(stored)) return changedRefusal(stored, seenRevision);
     const standing = await workspaceStanding(deps, caller, orgId, ws);
     if (isRefusal(standing)) return standing;
     // The member must still be able to change the workspace: approving runs THEIR change, stamped
@@ -434,26 +455,36 @@ export async function decideSuggestion(
         return refusal(409, 'INVALID_STATE', 'The member who suggested this can no longer change this workspace, so it was not applied. Decline it instead.');
     }
     const approval = { approvedBy: caller.principal, suggestion: a.id };
-    let result: Omit<DecisionResult, 'suggestion'>;
+    // What runs once the decision is taken: the stored change, on the workspace as it is then.
+    let change: () => Promise<Omit<DecisionResult, 'suggestion'> | ChangeRefusal>;
     if (stored.kind === 'space') {
         const request = validateSpaceRequest(stored.spaces, stored.schemas);
         if ('error' in request) return refusal(409, 'INVALID_STATE', `This suggestion no longer describes a valid space: ${request.error} Decline it instead.`);
-        const applied = await applySpaces(deps, standing, { orgId, ws, request, stamp: { addedBy: a.actor, addedAt: nowIso, ...approval }, caller });
-        if (isRefusal(applied)) return applied;
-        result = applied;
+        change = () => applySpaces(deps, standing, { orgId, ws, request, stamp: { addedBy: a.actor, addedAt: nowIso, ...approval }, caller });
     } else {
         const doc = await resolveDocumentSpace(deps, orgId, ws, stored.space ?? '');
         if (isRefusal(doc)) return doc;
         const ops = validateSectionOps(stored.ops);
         if (!ops) return refusal(409, 'INVALID_STATE', 'The steps of this suggestion cannot be read, so it cannot be applied. Decline it instead.');
-        const merged = await writeSections(deps, { orgId, ws, spaceName: doc.name, next: cur => applySectionOps(cur, ops), registrar: standing.registrarGaii, stamp: { changedBy: a.actor, changedAt: nowIso, ...approval } });
-        if (isRefusal(merged)) return merged;
-        result = { sections: merged };
+        change = async () => {
+            const merged = await writeSections(deps, { orgId, ws, spaceName: doc.name, next: cur => applySectionOps(cur, ops), registrar: standing.registrarGaii, stamp: { changedBy: a.actor, changedAt: nowIso, ...approval } });
+            return isRefusal(merged) ? merged : { sections: merged };
+        };
     }
-    const updated = await storage.updatePendingApproval(a.id, {
+    // Taken only while the suggestion still holds the change read above: a step that joins it later
+    // would be marked approved without having run.
+    const taken = await takeDecision(storage, a, {
         status: 'approved', decidedBy: caller.principal, decidedAt: nowIso,
         resolutionNote: note ? `approved: ${note}` : 'approved', updatedAt: nowIso,
-    });
+    }, async () => {
+        const value = await change();
+        return { done: !isRefusal(value), value };
+    }, { sameRequest: true });
+    if (!taken.taken) {
+        return taken.now?.status === 'pending' ? changedRefusal(argsOf(taken.now), revisionOf(stored)) : decidedRefusal(taken.now);
+    }
+    const result = taken.value;
+    if (!taken.done || !result || isRefusal(result)) return result as ChangeRefusal;
     await H.writeDecision(orgId, caller.principal, `approved a suggestion: ${a.prompt ?? a.action}`, [a.id]);
     await noticeRequester(storage, a, 'approved');
     emitChange('organisms');
@@ -461,5 +492,5 @@ export async function decideSuggestion(
         void updateOrganismStructure(storage, config, orgId, { event: 'workspace updated', actor: caller.principal })
             .catch(err => { logger.warn('decideSuggestion: the timeline is best-effort', { error: String(err) }); });
     }
-    return { suggestion: suggestionView(updated ?? a, false), ...result };
+    return { suggestion: suggestionView(taken.approval, false), ...result };
 }

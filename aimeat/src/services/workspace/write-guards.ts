@@ -23,6 +23,8 @@
  *   const bad = await archivedRefusal(storage, `${root}.`);
  *   if (bad) return fail(bad);
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The single record's archive test is archivedRecords (services/archive.ts), which
+ *     reads every holder's copy (security review portion 59, coherence C1).
  *   v1.2.0 — 2026-12-01 — A draft write that fits raises the memory bands (80% and 95%), as /v1/memory does.
  *   v1.1.1 — 2026-08-11 — Pointer only: the owner-collapse write these guard is now
  *     services/workspace-write.ts, not a helper inside mcp/workspaces.ts.
@@ -43,24 +45,13 @@ import { checkMemoryQuotaAlarm } from '../quota-alarm.js';
  * surface. These tools checked nothing, so an archived workspace kept accepting drafts, publishes
  * and structure edits through an agent while the web door refused them with 409.
  *
- * `ownerGhii` and `recordKey` add the third level the HTTP door also checks: a SINGLE record the
- * owner archived, not only the workspace and the organism around it. isKeyArchived resolves the
- * organism column and the workspace registry marker; the row's own `archived` flag is a separate
- * fact, and services/memory/write.ts refuses on it. Without it, "this document is finished" held
- * for /v1/memory and not for a workspace draft written through a tool.
+ * It resolves the organism column and the workspace registry marker. A SINGLE record that is archived
+ * is a separate fact, on its rows: archivedRecords (services/archive.ts) answers it for a draft write
+ * and a publish.
  */
-export async function archivedRefusal(
-    storage: Storage,
-    key: string,
-    record?: { ownerGhii: string; key: string },
-): Promise<string | null> {
+export async function archivedRefusal(storage: Storage, key: string): Promise<string | null> {
     const guard = await isKeyArchived(storage, key);
-    if (guard.archived) return `This ${guard.level} is archived (read-only). Unarchive it before writing.`;
-    if (record) {
-        const row = await storage.getMemory(record.ownerGhii, record.key);
-        if (row?.archived) return 'This record is archived (read-only). Unarchive it before writing.';
-    }
-    return null;
+    return guard.archived ? `This ${guard.level} is archived (read-only). Unarchive it before writing.` : null;
 }
 
 /**

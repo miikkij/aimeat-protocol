@@ -15,10 +15,13 @@
  *   `archived` on its entry in the `organism.{id}.meta.workspaces` registry; a record-table/space and a
  *   single record have no separate marker — their archived state is the flag on their rows, counted via
  *   countArchivedByKeyPrefix. The write guard (isKeyArchived) enforces read-only.
- * @structure ARCHIVE ROOT format; archiveTarget/unarchiveTarget; archivedOwnersUnder; isKeyArchived; setRegistryWorkspaceArchived;
+ * @structure ARCHIVE ROOT format; archiveTarget/unarchiveTarget; archivedOwnersUnder; isKeyArchived; archivedRecords;
+ *   setRegistryWorkspaceArchived;
  *   archiveRoleOf (the creator-or-admin rule); archiveRecordsBatchOp (many records of one space)
  * @usage import { archiveTarget, unarchiveTarget, isKeyArchived } from '../services/archive.js';
  * @version-history
+ *   2026-12-25 — archivedRecords: which records are archived, whoever holds the copies, for every write of
+ *     a workspace record (security review portion 59, coherence C1).
  *   2026-12-13 — setRegistryWorkspaceArchived writes the registry on the version it read, and reads it
  *     again when another write came first, so a workspace registered meanwhile keeps its entry
  *     (coherence review 2026-12-13, C5).
@@ -216,6 +219,46 @@ export async function isKeyArchived(storage: Storage, key: string, ownerGaii?: s
     if (rec?.archived) return { archived: true, level: 'record', root: rec.archivedRoot };
   }
   return { archived: false };
+}
+
+/** What a write to an archived record is told, on every surface. */
+export const RECORD_ARCHIVED = 'This record is archived (read-only). Unarchive it before writing.';
+
+/** The record a stored copy belongs to: its key without `.draft`, `.latest` or `.version.N`. */
+export const recordBaseOf = (key: string): string => key.replace(/\.(?:draft|latest|version\.\d+)$/u, '');
+
+/** Records asked per read: three keys each, well inside the bind limit of both providers. */
+const RECORD_CHUNK = 1000;
+
+/**
+ * Which of these workspace records (base keys) are archived, whoever holds the copies. A record is
+ * archived when a copy of it is and none is published and active: isKeyArchived reads one holder's row
+ * of one key, so a publish by another member, or over a copy the reads leave out, saw nothing there and
+ * wrote over it. With `draftHolder`, an archived draft of that holder counts too, because a write there
+ * lands on that row.
+ */
+export async function archivedRecords(storage: Storage, bases: string[], draftHolder?: string): Promise<Set<string>> {
+  const out = new Set<string>();
+  const active = new Set<string>();
+  const sealed = new Set<string>();
+  const unique = [...new Set(bases)];
+  for (let i = 0; i < unique.length; i += RECORD_CHUNK) {
+    const rows = await storage.getMemoryByKeysAnyOwner(unique.slice(i, i + RECORD_CHUNK).flatMap(b => [b, `${b}.latest`, `${b}.draft`]));
+    for (const r of rows) {
+      const base = recordBaseOf(r.key);
+      const isDraft = r.key.endsWith('.draft');
+      if (r.archived) sealed.add(base);
+      else if (!isDraft) active.add(base);
+      if (r.archived && isDraft && r.ownerGaii === draftHolder) out.add(base);
+    }
+  }
+  for (const base of sealed) if (!active.has(base)) out.add(base);
+  return out;
+}
+
+/** archivedRecords for one record. */
+export async function isRecordArchived(storage: Storage, base: string): Promise<boolean> {
+  return (await archivedRecords(storage, [base])).has(base);
 }
 
 /** Who is asking to archive: the resolved principal and the bare account name it acts for. */

@@ -13,6 +13,7 @@
  *   - Storage interface: the full CRUD surface aggregated from the per-domain repositories
  *
  * @version-history
+ *   2026-12-25 — Re-exports types/approvals.ts (PendingApprovalRecord, moved out of organisms-federation.ts).
  *   2026-12-25 — ErasedAppRemainsRepository: what removed apps left in accounts erased earlier
  *     (security review, decisions of portions 53 and 54).
  *   2026-12-23 — FederationMoneyPage is exported beside OwnerUsagePage (security review portion 47).
@@ -88,6 +89,7 @@ export * from './types/commerce.js';
 export * from './types/apps.js';
 export * from './types/packages.js';
 export * from './types/organisms-federation.js';
+export * from './types/approvals.js';
 // The knowledge-package types, extracted from the module above on 2026-10-20 at the 800-line limit.
 // Re-exported here so every consumer keeps reading them from this one place.
 export * from './types/knowledge.js';
