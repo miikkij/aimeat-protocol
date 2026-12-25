@@ -5,7 +5,7 @@ description: AIMEAT frontend rules: the styling conventions to write to, and how
 
 # Verifying a finished frontend change
 
-**Do not write or run the `.spec.ts` Playwright suite** (`pnpm test:playwright:*`). It is unreliable. Drive a real browser through the **Playwright MCP server** (`.mcp.json`) instead.
+**Drive a real browser through the Playwright MCP server** (`.mcp.json`). That is how a finished change is verified. The browser paths in `aimeat/test/browser/` (`pnpm test:browser`) are for the main paths only and the nightly runs them: a new page adds no path there, and a green run does not verify your change. When your change moves a step of one of those paths, change that path in the same commit.
 
 **Trigger:** a completed change to `public/views/`, `public/components/`, `public/js/`, `public/css/`, `locales/`, or a `*.html` page, or a published single-file AIMEAT app (`aimeat_app_publish`). Mid-development is not the trigger; done is.
 

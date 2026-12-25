@@ -217,7 +217,7 @@ function main(): void {
             const name = m[2];
             if (PNPM_BUILTIN.has(name)) continue;
             commands++;
-            // A family written with a wildcard or a placeholder (`pnpm test:playwright:*`) names no one script.
+            // A family written with a wildcard or a placeholder (`pnpm test:e2e:guards:*`) names no one script.
             if (text.slice(m.index! + m[0].length, m.index! + m[0].length + 2).match(/^[:*<]/)) continue;
             // A sentence may say a command does NOT exist; that sentence is the fix, not the fault.
             const lineStart = text.lastIndexOf('\n', m.index!) + 1;

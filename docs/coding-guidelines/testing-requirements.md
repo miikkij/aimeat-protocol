@@ -71,6 +71,14 @@ pnpm test:e2e:purpose:postgres-kysely
 - **What the tier holds.** Suites written for it: `e2e-purpose-access-request` (a person an app refuses asks for access, and the owner approves from the notification or through the owner's AI over MCP), `e2e-purpose-shared-extensions` (another account calls an extension on the free, paced and money paths, and brings its own vault key; the author never sees it), `e2e-purpose-owner-reach` (the owner's agents read the owner's records and members package, a private package asks a word the refusal names, the owner's app reads and writes the owner's data), `e2e-purpose-visitors` (a visitor without registration reads public content; on a node of its own with anonymous mode on, the minted token writes its own `anonymous.*` record, runs a public action and opens the App Catalog's cortex popup), `e2e-purpose-update-keeps` (a published app that reads data packages keeps working after the update's once-only keep step, without its author republishing it) and `e2e-purpose-agent-work` (an agent's schedule, its task schedule for another agent, its workflow run, and a task the chat AI delegates to a task runner over MCP) and `e2e-purpose-reuse` (an agent finds material others offer and uses it on its own). Existing suites chosen because they prove a use end to end: `e2e-secrets-approvals`, `e2e-scheduled-ext-files`, `e2e-ext-visitor-actions`, `e2e-workflow-extension-step`, `e2e-app-scope-allowance`, `e2e-rest-scope-keep-working`. Added 2026-10-22 with the wave-3 federation fix: `e2e-federation-peer-consent` (on two real nodes, a person signed in on a peer lists their records at home and saves one home, a home user lists what the peer holds under their own identity, and a peer replicates its own people; secaudit 2026-10 wave 3, v70 and v71).
 - **A guard suite is never listed again here**, because CI runs both tiers and the runner refuses a suite in both. These guard suites also prove a designed use, and the purpose tier counts on them: `e2e-memory-namespaces` (the owner's agent reads its owner's and siblings' shared records, the app grant writes the owner's namespace), `e2e-app-grants` and `e2e-app-grants-tasks` (an app acts for its owner on the words it declared), `e2e-agent-tasks` and `e2e-mcp-agent-tasks` (a task reaches its agent and is completed), `e2e-workflows` and `e2e-workflows-human` (a workflow run and the owner's answer to it), `e2e-secrets` and `e2e-living-hooks` (the owner's vault serves the owner's extensions), `e2e-ext-hardening` and `e2e-exchange-projection` (a sold capability answers its buyer), `e2e-anonymous-identity-leaks` (what a visitor may and may not learn), `e2e-app-visitors` (who opened a published app).
 
+### Rule 1d: The browser paths take the main paths through the pages
+
+`pnpm test:browser` takes the paths of `aimeat/test/browser/` in Chromium, on a node it starts itself with an empty SQLite database: making an account, signing in and out, approving and refusing an agent, opening an app, buying with test money, a memory record, a shared place with an invitation, the operator page, the language, and the main pages without a console error. The nightly runs them in the job `browser-paths`.
+
+- **A path that failed, was skipped or did not run makes the run red.** There is no second try, and a red path leaves a screenshot and a trace in `test-results/browser/` (the job's artifact).
+- **They hold the main paths only.** A new page is verified by driving a browser (skill `aimeat-frontend-verify`) and adds no path. A change that moves a step of a path changes the path in the same commit.
+- **A path waits for a state, never for a time**, finds controls by their role and name, and gives every person a browser context of their own.
+
 ### Rule 2: New Features Must Have Tests
 
 Every new feature or significant change includes E2E tests: the happy path and at least one failure mode. Test the critical paths and the edge cases; quality over quantity.
@@ -155,6 +163,7 @@ Never claim a feature is "done" or "working" without running the relevant suites
 | Runner | Location | Pattern | When to Use |
 |--------|----------|---------|-------------|
 | E2E (standalone TSX) | `test/e2e-*.ts`, run by `test/run-e2e-ci.ts` | Its own `test()`/`assert()`, against the node the runner starts at `E2E_BASE` | API integration tests |
+| Browser paths (Playwright) | `test/browser/*.spec.ts`, run by `test/run-browser-paths.ts` | `test`/`expect` with `test/browser/kit.ts` | A main path a person takes through the pages; nightly (Rule 1d) |
 | Unit (Vitest) | `test/unit/*.test.ts` | `describe`/`it`/`expect` | Pure functions, isolated logic |
 | Type-check | `pnpm typecheck`, `pnpm typecheck:frontend`, `pnpm typecheck:sdk` | TypeScript compiler, one project each | After every code change |
 
@@ -267,6 +276,7 @@ Default is **scoped, not exhaustive**: run the minimum that gives confidence in 
 | After changing a CLI subcommand | The CLI's own integration test, if any. Server suites do not exercise CLI code. |
 | After changing the storage layer | The affected suites and storage conformance on both backends; `pnpm ready` runs no suite after them (Rule 1, "The order") |
 | Before claiming a feature is done | The affected suites, then `pnpm check:fast` once, then `pnpm ready` (Rule 1, "The order") |
+| After moving a step of a main path (sign-in, agent approval, purchase, shared place) | `pnpm test:browser <word>`, beside the browser drive (Rule 1d) |
 | The full E2E sweep | Not a routine step: the nightly runs it every night, and a release runs `pnpm nightly:preflight --dispatch` |
 
 ---

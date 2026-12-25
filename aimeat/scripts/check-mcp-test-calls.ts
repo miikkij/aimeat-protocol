@@ -84,7 +84,7 @@ const PLACEHOLDER = 'UNCALLED';
 
 interface ListFile { note: string; exempt: Record<string, string> }
 
-/** test/*.ts|mjs|js and test/helpers/**; never test/unit, test/playwright or fixtures. */
+/** test/*.ts|mjs|js and test/helpers/**; never test/unit, test/browser or fixtures. */
 export function e2eFiles(dir: string = TEST_DIR): string[] {
     const out: string[] = [];
     for (const name of readdirSync(dir)) {

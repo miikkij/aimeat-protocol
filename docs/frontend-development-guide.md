@@ -835,19 +835,22 @@ persists. "It rendered" is not a pass.
 runs them with the other read-only checks once the work is finished, and then `pnpm ready` tests
 what the change reaches (CLAUDE.md, "Git, sessions and coordination").
 
-### The Playwright spec suite
+### The browser paths
 
-`test/playwright/` holds a `.spec.ts` suite, one file per area: `views.spec.ts` (routes, security
-headers), `libs.spec.ts` (served libraries), the `profile-*.spec.ts` and `admin-*.spec.ts` files for
-single tabs, and a few for one feature each. **Do not write or run it:** `.claude/rules/frontend.md`
-rules it unreliable, and verification is the browser drive above.
+`aimeat/test/browser/` holds about ten paths a person takes on a node, each driven in Chromium to the
+step that delivers: making an account and signing in, signing out, approving and refusing an agent,
+opening an app, buying with test money, a memory record, a shared place with an invitation, the
+operator page, the language, and the main pages without a console error. The nightly job
+`browser-paths` runs them.
 
-For the record, the commands are `pnpm test:playwright` (the same as `test:playwright:sqlite`) and
-`pnpm test:playwright:postgres-kysely`. Each runs `test/run-playwright-ci.ts`, which reads
-`.env.test.sqlite` or `.env.test.postgres-kysely`, starts its own server on that file's
-`AIMEAT_PORT`, and then runs `npx playwright test`. `pnpm test:env:init` writes those files with a
-port of the worktree's own. `playwright.config.ts` still names `http://localhost:40251` as its
-`baseURL`.
+**A finished change is verified by the browser drive above, and a new page adds no path here.** The
+paths are for the main paths only. Change one when your change moves a step it takes.
+
+`pnpm test:browser` runs them. `test/run-browser-paths.ts` reads `.env.test.sqlite`, starts a node of its
+own on that file's `AIMEAT_PORT` with an empty database, and stops it at the end; `pnpm test:env:init`
+writes the file with a port of the worktree's own. `pnpm test:browser sign-in` runs the files whose name
+holds the word, and `pnpm test:browser --serve` starts the node alone, to look at the pages. A failed
+path leaves a screenshot and a trace in `test-results/browser/`.
 
 ---
 

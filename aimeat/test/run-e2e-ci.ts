@@ -3605,7 +3605,7 @@ const NOT_SUITES = new Map<string, string>([
     ['run-e2e-retry.ts', "the runner's --retry-red (a red suite run once more, alone): imported, never spawned"],
     ['run-e2e-plan.ts', "the runner's lane plan (which suites need a node, measured weights, port groups, shards): imported, never spawned"],
     ['run-e2e-production-lane.ts','the production-settings lane: the settings and the per-suite exceptions, imported by run-e2e-server.ts'],
-    ['run-playwright-ci.ts', 'the Playwright runner; that suite is not run here, frontend changes are verified by driving a real browser'],
+    ['run-browser-paths.ts', 'the runner of the browser paths (test/browser/); it starts a node of its own, and the nightly job browser-paths runs it (pnpm test:browser)'],
     ['manual-dm-helper.ts', 'manual helper for browser verification: it needs a person watching the Inbox tab, and it writes to whichever node DM_BASE names'],
     ['pg-kysely-memory.ts', 'storage-provider integration test: it drives a live Postgres over AIMEAT_TEST_PG_URL with no HTTP server, so it has nothing to say to BASE_URL'],
     ['e2e-email.ts', 'disabled; the reason and the date are on the commented-out entry in ALL_SUITES'],

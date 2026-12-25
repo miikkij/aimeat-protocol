@@ -33,4 +33,4 @@ Styling, in short: a new or changed Settings & Controls page or admin page calls
 
 ## Gates for this area
 
-- **Finished frontend changes are verified by driving a real browser** through the Playwright MCP server. The `.spec.ts` Playwright suite is unreliable: do not write or run it. → skill `aimeat-frontend-verify`
+- **Finished frontend changes are verified by driving a real browser** through the Playwright MCP server. The browser paths (`aimeat/test/browser/`, `pnpm test:browser`, nightly) cover the main paths only: a new page adds none, and a change that moves a step of one changes it in the same commit. → skill `aimeat-frontend-verify`

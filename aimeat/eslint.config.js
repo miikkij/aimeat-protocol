@@ -58,7 +58,6 @@ export default tseslint.config(
       // lifted; the override block at the bottom of this file says which rules apply there and
       // which are deliberately off.
       'test/docker/**',
-      'test/playwright/**',
       'test/fixtures/**',
       // src/static is not our source EXCEPT the SDK-libs migration sources (real, JSDoc-typed
       // ESM under src/static/sdk-libs/, which we DO lint — 800-line + header rules apply). Keep

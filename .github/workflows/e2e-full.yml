@@ -785,6 +785,58 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  # THE MAIN PATHS A PERSON TAKES, IN A BROWSER (2026-12-25). The E2E sweep calls the API and the
+  # accessibility sweep opens pages, so no run pressed a button: "Sign in" on the home page opened the
+  # front page in place of the sign-in dialog, and every suite was green. This job takes each path of
+  # aimeat/test/browser/ through the real pages to the step that delivers, on a node it starts itself
+  # with an empty SQLite database. The runner is red when a path failed, was skipped or none ran. The
+  # paths are for the main paths only; a new page does not add one.
+  browser-paths:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+          cache-dependency-path: aimeat/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: aimeat
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        working-directory: aimeat
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Provide test env file
+        working-directory: aimeat
+        run: cp .env.test.sqlite.example .env.test.sqlite
+
+      - name: Reserve the test ports
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=40000-40999
+
+      - name: Take every path
+        working-directory: aimeat
+        run: pnpm test:browser
+
+      - name: Publish the screenshots and traces of a red path
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: browser-paths
+          path: aimeat/test-results/browser/
+          if-no-files-found: ignore
+          retention-days: 30
+
   # THE ISSUE IS WRITTEN BY A JOB OF ITS OWN. The sweep installs and runs the whole dependency tree,
   # so it holds a token that can only read; this job holds the one that writes issues and runs
   # nothing but the gh CLI the runner carries. It reads each leg's result from this run (a sweep leg
@@ -796,7 +848,7 @@ jobs:
   # dispatched one on its ready/<session> branch) tests work that is not on main; its red is not
   # main's, so it opens and closes nothing.
   issue:
-    needs: [sweep, pack-smoke, cli-lane, stripe-testmode, upgrade-from-release, docker-image, a11y-sweep, a11y-production]
+    needs: [sweep, pack-smoke, cli-lane, stripe-testmode, upgrade-from-release, docker-image, a11y-sweep, a11y-production, browser-paths]
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -841,6 +893,10 @@ jobs:
             title: Nightly accessibility check of the public pages is red
             what: The accessibility sweep of the public pages of https://aimeat.io, signed out (aimeat/scripts/a11y-sweep.ts, WCAG 2.2 AA)
             advice: Open the a11y-production artifact of the run for the report. aimeat.io runs the last deploy, so a page fixed on main stays red here until the next one; compare the commit at https://aimeat.io/v1/build with the fix before you look for a new defect.
+          - job: browser-paths
+            title: Nightly browser paths are red
+            what: The main paths a person takes, driven through the pages in Chromium (aimeat/test/browser/)
+            advice: Open the browser-paths artifact of the run. Each red path has a screenshot and a trace (pnpm exec playwright show-trace trace.zip). `pnpm test:browser <word>` runs the files whose name holds the word.
     steps:
       - name: Read this leg's result
         id: sweep

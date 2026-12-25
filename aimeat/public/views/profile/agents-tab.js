@@ -19,7 +19,7 @@
  *   v4.30.2 -- 2026-11-28 -- The pasted connect prompt's copy reads common.copyForAi as well.
  *   v4.30.1 -- 2026-11-28 -- The agent instruction and the CrewAI prompt copy under common.copyForAi
  *     ("Copy the prompt for your AI"), the one name of a prompt copy. The connect prompt keeps
- *     common.copyPrompt, which test/playwright/profile-agents.spec.ts finds by name.
+ *     common.copyPrompt.
  *   v4.30.0 -- 2026-11-27 -- Usability round 3: section 02 (Add an agent, with 02.1-02.4) and 03 (Allow
  *     always) are closed FoldSection rows that state their state (how many proposals wait; how many
  *     permissions are on); the list stays open. The head no longer repeats the strip (the title count and
