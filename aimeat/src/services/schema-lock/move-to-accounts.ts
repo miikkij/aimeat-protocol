@@ -20,33 +20,46 @@
  *     there (services/csm/erased-lock-holders.ts); changing it afterwards moves it (place.ts);
  *   - a lock under an erasure pseudonym, whose account is gone. The operator removes it as before.
  *
+ *   A SHARED LOCK. Two accounts that installed the same package had one lock between them: the second
+ *   install found the same structure already locked and left it as it was, unrecorded
+ *   (package-component-collisions.ts isSameLock). When that lock moves to the first account, the second
+ *   one's active cortex gets the same lock on its own account's records, so its records stay checked and
+ *   the lock is still there to read (Jouni, 2026-12-25).
+ *
  *   WHEN. Once, recorded under `system@<nodeId>` (services/once-only-step.ts), before the node serves. The
  *   new row is written before the old one goes, and a row that changed between the read and the write is
  *   left as it is. A failed run leaves no record, so the next start tries again.
  * @structure ACCOUNT_LOCKS_KEY · moveLocksToAccountsOnce(storage, config)
  * @usage await moveLocksToAccountsOnce(storage, config);   // server-bootstrap/once-only-keep-steps.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — keepSharedLock(): another account's cortex that shared a moved lock gets its own.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import type { CortexExtensionRecord, SchemaRecord, Storage } from '../../storage/interface.js';
+import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { isOperatorAccount } from '../../utils/operator-account.js';
 import { lockHolderAccount } from '../csm/erased-lock-holders.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
+import { isSameLock, schemaOfPart } from '../packages/compose/package-component-collisions.js';
 import { lockAccountFor } from './account.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const ACCOUNT_LOCKS_KEY = 'migrations.schema-locks-to-accounts';
 
-/** @returns how many locks moved and how many stayed node-wide, or null on a node that ran the step before */
+/**
+ * @returns how many locks moved, how many stayed node-wide and how many cortexes of other accounts got a
+ *   lock of their own, or null on a node that ran the step before
+ */
 export async function moveLocksToAccountsOnce(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId'>,
-): Promise<{ moved: number; stayed: number } | null> {
+): Promise<{ moved: number; stayed: number; shared: number } | null> {
   const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, ACCOUNT_LOCKS_KEY);
   if (!claim) return null;
   try {
-    let moved = 0, stayed = 0;
+    let moved = 0, stayed = 0, shared = 0;
+    let cortexes: CortexExtensionRecord[] | null = null;
     for (const lock of await storage.listSchemas()) {
       const holder = lockHolderAccount(lock.lockedBy, config.nodeId);
       const account = holder ? lockAccountFor(lock.keyPattern, holder, false) : undefined;
@@ -55,16 +68,44 @@ export async function moveLocksToAccountsOnce(
       if (!account || !owner || isOperatorAccount(owner) || !older) { stayed++; continue; }
       const now = await storage.getSchema(lock.keyPattern, lock.applyTo);
       if (!now || now.lockedBy !== lock.lockedBy) { stayed++; continue; }
+      cortexes ??= await storage.listCortexExtensions({ status: 'active', lean: true });
+      shared += await keepSharedLock(storage, config.nodeId, now, account, cortexes);
       // A lock the account already holds on its own records is newer: it stays, and the old row goes.
       if (!(await storage.getSchema(lock.keyPattern, lock.applyTo, account))) await storage.setSchema({ ...now, account });
       await storage.deleteSchema(lock.keyPattern, lock.applyTo);
       moved++;
     }
-    if (moved) logger.info(`${moved} schema lock(s) that ordinary accounts set govern those accounts' own records now`);
-    await claim.finish({ at: new Date().toISOString(), moved, stayed });
-    return { moved, stayed };
+    if (moved) logger.info(`${moved} schema lock(s) that ordinary accounts set govern those accounts' own records now; ${shared} cortex(es) of other accounts that shared one hold their own`);
+    await claim.finish({ at: new Date().toISOString(), moved, stayed, shared });
+    return { moved, stayed, shared };
   } catch (err) {
     await claim.release();
     throw err;
   }
+}
+
+/**
+ * Give each other account whose active cortex carries the same structure on the same pattern a lock of its
+ * own, and record it on that cortex, as an install today does. Called before the lock leaves the node-wide
+ * rows, so a run that stopped halfway does the rest at the next start.
+ * @returns how many cortexes got one
+ */
+async function keepSharedLock(
+  storage: Storage, nodeId: string, lock: SchemaRecord, holder: string, cortexes: readonly CortexExtensionRecord[],
+): Promise<number> {
+  let kept = 0;
+  for (const ext of cortexes) {
+    const account = localAccountName(ext.installedBy);
+    if (account === holder || ext.activationArtifacts.schemaKeys.includes(lock.keyPattern)) continue;
+    const carries = (ext.components as unknown as Record<string, unknown>[]).some(c => c.type === 'schema' && c.key_pattern === lock.keyPattern
+      && (c.apply_to === 'exact' ? 'exact' : 'prefix') === lock.applyTo && isSameLock(lock, schemaOfPart(c)));
+    if (!carries || !(await storage.getOwner(account))) continue;
+    if (!(await storage.getSchema(lock.keyPattern, lock.applyTo, account))) {
+      await storage.setSchema({ ...lock, account, lockedBy: `${account}@${nodeId}` });
+    }
+    ext.activationArtifacts = { ...ext.activationArtifacts, schemaKeys: [...ext.activationArtifacts.schemaKeys, lock.keyPattern] };
+    await storage.updateCortexExtension(ext.name, { activationArtifacts: ext.activationArtifacts });
+    kept++;
+  }
+  return kept;
 }

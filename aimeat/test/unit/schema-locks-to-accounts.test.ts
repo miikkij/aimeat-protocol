@@ -17,6 +17,7 @@
  *   one of the account's own is still changed, and another account and the operator are not held by it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/schema-locks-to-accounts.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A second account whose cortex shared a moved lock gets the same lock of its own.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -130,6 +131,42 @@ describe.each([['sqlite'], ...(PG_URL ? [['postgres-kysely']] : [])])('locks ord
         for (const account of [alice, bob, late]) {
             for (const l of await storage.listAccountSchemas(account)) await storage.deleteSchema(l.keyPattern, l.applyTo, account);
         }
+    });
+
+    it('gives a second account whose active cortex shared a moved lock the same lock on its own records', async () => {
+        const storage = provs.find(p => p.name === provider)!.storage;
+        const node = `aimeat-accshared-${randomUUID().slice(0, 8)}`;
+        const s = Date.now() % 1_000_000;
+        const first = `alp${s}`, second = `alq${s}`, other = `alr${s}`, off = `alu${s}`;
+        for (const name of [first, second, other, off]) {
+            await storage.createOwner({ name, displayName: name, publicKey: 'pk', roles: ['owner'], createdAt: '2026-01-01T00:00:00.000Z' } as never);
+        }
+        const pattern = `shared${s}`;
+        // As two installs of one package stored it: the first install set the lock and recorded it, the
+        // second found the same structure and recorded none.
+        const cortex = (owner: string, schema: unknown, status: string, schemaKeys: string[]) => storage.createCortexExtension({
+            name: `cx-${owner}`, namespace: owner, shortName: `cx-${owner}`, apiVersion: 'v1', version: '1.0.0', description: 'd', author: owner, tags: [], labels: {},
+            status, visibility: 'private', installedAt: LOCK_AT, installedBy: owner, manifest: '',
+            components: [{ type: 'schema', name: 'shape', key_pattern: pattern, apply_to: 'prefix', schema }],
+            activationArtifacts: { schemaKeys, promptKeys: [], actionIds: [], boardIds: [], seedDataKeys: [], ontologyKeys: [], libFiles: [] },
+        } as never);
+        await cortex(first, SHAPE, 'active', [pattern]);
+        await cortex(second, SHAPE, 'active', []);
+        await cortex(other, { type: 'array' }, 'active', []);
+        await cortex(off, SHAPE, 'inactive', []);
+        await storage.setSchema(lock(pattern, `${first}@${node}`));
+
+        expect(await moveLocksToAccountsOnce(storage, { nodeId: node })).toMatchObject({ shared: 1 });
+
+        expect(await storage.getSchema(pattern, 'prefix')).toBeNull();
+        expect((await storage.findApplicableSchema(`${pattern}.k`, first))?.lockedBy).toBe(`${first}@${node}`);
+        expect(await storage.findApplicableSchema(`${pattern}.k`, second)).toMatchObject({ lockedBy: `${second}@${node}`, schemaJson: SHAPE, schemaMode: 'strict' });
+        // Recorded on the cortex, so its uninstall removes the lock with it.
+        expect((await storage.getCortexExtension(`cx-${second}`))!.activationArtifacts.schemaKeys).toEqual([pattern]);
+        for (const name of [other, off]) expect(await storage.findApplicableSchema(`${pattern}.k`, name), name).toBeNull();
+
+        for (const name of [first, second]) await storage.deleteSchema(pattern, 'prefix', name);
+        for (const name of [first, second, other, off]) await storage.deleteCortexExtension(`cx-${name}`);
     });
 
     it('refuses a new lock of an account that holds the most one account can, and no other caller', async () => {

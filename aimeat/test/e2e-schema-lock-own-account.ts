@@ -292,7 +292,9 @@ await test('only the operator names another account; the removal is in that acco
   assert(mcp.isError && !mcp.text.includes('"title"'), `bob's agent named alice: ${mcp.text.slice(0, 200)}`);
   assert((await lockAt(`${FAMILY}.x`, op.token)).has_schema === false, 'alice\'s lock does not hold the operator\'s own records');
   assert((await lockAt(`${FAMILY}.x`, op.token, `?account=${alice.name}`)).locked_by === alice.name, 'the operator reads alice\'s lock by naming her');
-  expectRefusal(await unlock(op.token, FAMILY), 404, 'NO_SCHEMA');
+  const unnamed = await unlock(op.token, FAMILY);
+  expectRefusal(unnamed, 404, 'NO_SCHEMA');
+  assert(/name that account/.test(unnamed.body.error.message), `the operator is told to name the account: ${show(unnamed)}`);
   const gone = await unlock(op.token, FAMILY, `?account=${alice.name}`);
   assert(gone.status === 200, `the operator removes alice's lock: ${show(gone)}`);
   assert((await write(alice.token, `${FAMILY}.five`, FITS_BOB)).status === 201, 'alice writes freely after it');

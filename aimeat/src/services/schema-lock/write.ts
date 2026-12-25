@@ -32,6 +32,7 @@
  *   const out = await writeSchemaLock({ storage, config }, caller, key, { schema, apply_to: 'prefix', schema_mode: 'open' });
  *   if (!out.ok) return refuse(out);
  * @version-history
+ *   v1.1.1 — 2026-12-25 — The operator's NO_SCHEMA answer says to name the account whose lock is meant.
  *   v1.1.0 — 2026-12-25 — An ordinary account's lock governs its own records and no other account reads
  *     or meets it (Core 6.6). The operator names an account to read or remove its lock. listSchemaLocks,
  *     moved from routes/schemas.ts, answers the node-wide locks and the caller's own.
@@ -249,7 +250,9 @@ export async function removeSchemaLock(
   const nodeWide = who.named ? async () => null : () => storage.getSchema(key, asked);
   const record: SchemaRecord | null = isOperator ? await nodeWide() ?? await own() : await own() ?? await nodeWide();
   if (!record) {
-    return refuse(404, 'NO_SCHEMA', `Nothing has a set structure under "${key}" yet. Create one first if you want to lock its shape.`);
+    // An operator removed any account's lock without naming the account until 2026-12-25.
+    const naming = isOperator && !who.named ? ' If one account set the lock on its own records, name that account in `account`.' : '';
+    return refuse(404, 'NO_SCHEMA', `Nothing has a set structure under "${key}" yet. Create one first if you want to lock its shape.${naming}`);
   }
 
   const hold = await lockHold(deps, caller, record.lockedBy, key, 'NOT_SCHEMA_OWNER');
