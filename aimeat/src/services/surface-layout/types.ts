@@ -25,6 +25,7 @@
  * @usage
  *   import type { SurfaceLayout, SurfaceId } from './types.js';
  * @version-history
+ *   v1.2.0 — 2026-12-25 — `replacedVersion` on what a write answers.
  *   v1.1.0 — 2026-11-14 — `contentsMenu` on the home's layout: the operator's choice whether the
  *     contents menu is drawn (absent = drawn).
  *   v1.0.0 — 2026-08-26 — Initial: the record, its binding, the block instance and what a read
@@ -117,4 +118,6 @@ export interface ResolvedLayout {
     /** One line per repair, in the operator's direction. Never shown to a visitor. */
     problems: string[];
     source: 'stored' | 'default';
+    /** On a write's answer: the kept version that holds the layout it replaced, or null when none was stored. */
+    replacedVersion?: number | null;
 }

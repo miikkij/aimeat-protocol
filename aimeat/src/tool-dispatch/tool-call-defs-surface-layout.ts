@@ -8,8 +8,7 @@
  * @structure surfaceLayoutCliTools[]
  * @usage import { surfaceLayoutCliTools } from './tool-call-defs-surface-layout.js';
  * @version-history
- *   v1.0.0 -- 2026-12-25 -- Initial: moved from tool-call-defs-core.ts (max-file-lines). aimeat_surface_layout_set
- *     answers replaced_version, which its description promises.
+ *   v1.0.0 -- 2026-12-25 -- Initial: moved from tool-call-defs-core.ts (max-file-lines).
  */
 import type { ConnectCliToolDefinition } from './tool-call-helpers.js';
 import { requiredString } from './tool-call-helpers.js';
@@ -53,7 +52,8 @@ export const surfaceLayoutCliTools: ConnectCliToolDefinition[] = [
         name: 'aimeat_surface_layout_set',
         handler: async ({ client }, input) => {
             const path = `/v1/site/layout/${encodeURIComponent(requiredString(input, 'surface'))}`;
-            const set = await client.put(path, {
+            // The route answers replaced_version, the number for putting the old layout back.
+            return client.put(path, {
                 v: 1,
                 blocks: input.blocks,
                 ...(typeof input.contents_menu === 'boolean' ? { contentsMenu: input.contents_menu } : {}),
@@ -61,12 +61,6 @@ export const surfaceLayoutCliTools: ConnectCliToolDefinition[] = [
                 ...(input.ai_provenance ? { ai_provenance: input.ai_provenance } : {}),
                 ...(input.ai_provenance_id ? { ai_provenance_id: input.ai_provenance_id } : {}),
             });
-            if (set.ok === false) return set;
-            // The write archived what was there, so the newest kept version is the one it replaced: the
-            // number the tool promises, for putting it back.
-            const kept = await client.get(`${path}/versions?limit=1`);
-            const replaced = (kept.data as { versions?: Array<{ version?: number }> } | undefined)?.versions?.[0]?.version ?? null;
-            return { ...set, data: { ...(set.data as object), replaced_version: replaced } };
         },
     },
 ];

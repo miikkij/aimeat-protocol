@@ -27,6 +27,8 @@
  *   const svc = new SurfaceLayoutService(config, storage);
  *   const { layout, degraded } = await svc.resolve('home');
  * @version-history
+ *   v1.5.0 — 2026-12-25 — A write answers `replacedVersion`, read from the write itself: a second read of the
+ *     history named another writer's version when two set the page at the same moment.
  *   v1.4.0 — 2026-11-14 — keepContentsMenu(): write() and the import keep the home's stored
  *     `contentsMenu` when a submission leaves it out.
  *   v1.3.0 — 2026-10-16 — readFreeformWithProvenance: each passage's provenance record id beside its
@@ -281,10 +283,10 @@ export class SurfaceLayoutService {
             await this.putMemory(freeformKey(ref), body, visibility, ['site', 'freeform'],
                 await this.provenanceIdFor(body, provenance, visibility));
         }
-        await this.putMemory(layoutKey(surface), JSON.stringify(layout), 'public', ['site', 'layout']);
+        const replacedVersion = await this.putMemory(layoutKey(surface), JSON.stringify(layout), 'public', ['site', 'layout']);
         await this.log('layout_set', `Set the ${surface} layout (${layout.blocks.length} blocks)`, changedBy);
         emitChange('site');
-        return { layout, degraded: false, problems: [], source: 'stored' };
+        return { layout, degraded: false, problems: [], source: 'stored', replacedVersion };
     }
 
     /** Store one free-form passage on its own, without rewriting the layout around it. */
@@ -401,16 +403,17 @@ export class SurfaceLayoutService {
         });
     }
 
+    /** Answers the version that was archived by this write, or null when nothing was stored under the key. */
     private async putMemory(
         key: string,
         value: string,
         visibility: 'public' | 'owner',
         tags: string[],
         aiProvenanceId?: string,
-    ): Promise<void> {
+    ): Promise<number | null> {
         const now = new Date().toISOString();
         const existing = await this.storage.getMemory(SITE_OWNER_GAII, key);
-        await this.storage.setMemory({
+        const stored = await this.storage.setMemory({
             key,
             ownerGaii: SITE_OWNER_GAII,
             value,
@@ -426,6 +429,8 @@ export class SurfaceLayoutService {
             // record forward would make this assert something about bytes that no longer exist.
             ...(aiProvenanceId ? { aiProvenanceId } : {}),
         });
+        // The storage counts the version from the row it overwrites, in the same step as it archives that row.
+        return existing ? stored.version - 1 : null;
     }
 
     private async log(action: SiteChangeLogEntry['action'], summary: string, changedBy: string): Promise<string> {

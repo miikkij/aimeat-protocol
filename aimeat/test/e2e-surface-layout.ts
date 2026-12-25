@@ -488,6 +488,26 @@ await test('POST restore — an earlier layout comes back', async () => {
     assert(JSON.stringify(ids) === JSON.stringify(['home.nameplate', 'home.feed']), `restored to ${ids}`);
 });
 
+await test('PUT answers the version it replaced: two writers at one moment each get their own, and restoring it brings that layout back', async () => {
+    const put = (blocks: unknown[]) => json('/v1/site/layout/home', op({ method: 'PUT', body: JSON.stringify({ v: 1, blocks }) }));
+    await put([{ id: 'home.nameplate', key: 'before' }]);
+    const [a, b] = await Promise.all([put([{ id: 'home.feed', key: 'writer-a' }]), put([{ id: 'home.trust', key: 'writer-b' }])]);
+    assert(a.status === 200 && b.status === 200, `both writes: ${a.status} ${b.status}`);
+    const got = [a.body.data.replaced_version, b.body.data.replaced_version] as number[];
+    assert(got.every(Number.isInteger) && got[0] !== got[1], `each writer has a number of its own: ${JSON.stringify(got)}`);
+    // The first of the two replaced the layout that stood before them.
+    const restore = await json('/v1/site/layout/home/restore', op({ method: 'POST', body: JSON.stringify({ version: Math.min(...got) }) }));
+    assert(restore.status === 200, `restore ${restore.status}: ${JSON.stringify(restore.body.error)}`);
+    assert(JSON.stringify(await homeBlockIds()) === JSON.stringify(['home.nameplate']), `restored to ${await homeBlockIds()}`);
+});
+
+await test('PUT answers null for the replaced version when the built-in layout was showing', async () => {
+    const del = await json('/v1/site/layout/home', op({ method: 'DELETE' }));
+    assert(del.status === 200, `delete ${del.status}`);
+    const first = await json('/v1/site/layout/home', op({ method: 'PUT', body: JSON.stringify(GOOD_HOME) }));
+    assert(first.status === 200 && first.body.data.replaced_version === null, `nothing stored was replaced: ${first.status} ${first.body.data?.replaced_version}`);
+});
+
 await test('POST restore of a version that does not exist → 404', async () => {
     const { status } = await json('/v1/site/layout/home/restore', op({ method: 'POST', body: JSON.stringify({ version: 99999 }) }));
     assert(status === 404, `expected 404, got ${status}`);

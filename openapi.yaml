@@ -75206,7 +75206,7 @@ paths:
               $ref: '#/components/schemas/SurfaceLayoutSubmission'
       responses:
         '200':
-          description: The stored layout
+          description: The stored layout, with the version it replaced
           content:
             application/json:
               schema:
@@ -75215,7 +75215,16 @@ paths:
                   - type: object
                     properties:
                       data:
-                        $ref: '#/components/schemas/ResolvedSurfaceLayout'
+                        allOf:
+                          - $ref: '#/components/schemas/ResolvedSurfaceLayout'
+                          - type: object
+                            required: [replaced_version]
+                            properties:
+                              replaced_version:
+                                type: [integer, 'null']
+                                description: |
+                                  The kept version that holds the layout this write replaced; restoring it
+                                  puts that layout back. Null when the built-in layout was showing.
         '400':
           description: The ai_provenance block does not parse (INVALID_INPUT)
         '403':

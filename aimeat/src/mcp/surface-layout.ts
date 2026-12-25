@@ -22,6 +22,8 @@
  * @structure registerSurfaceLayoutTools(mcp, storage, config, getAgentGaii, scopes, caller)
  * @usage registerSurfaceLayoutTools(mcp, storage, config, () => agentGaii, scopes, caller);
  * @version-history
+ *   2026-12-25 — replaced_version comes from the write, so another writer at the same moment does not change it, and
+ *     it is null when the built-in layout was showing.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
  *   2026-11-14 — aimeat_surface_layout_set takes `contents_menu` (the home's contents menu on or off).
@@ -144,10 +146,6 @@ export function registerSurfaceLayoutTools(
                 return out({ error: 'SURFACE_NOT_FOUND', message: `This node has no page called "${surface}".` }, true);
             }
             const target = surface as SurfaceId;
-            // Read the history BEFORE writing, so the answer can name the version this replaced.
-            // Afterwards the newest entry is the one just archived, and telling the person which
-            // number to go back to is the whole of the undo story.
-            const before = await svc.versions(target, 1);
             try {
                 const submission: LayoutSubmission = {
                     v: 1, blocks,
@@ -164,8 +162,7 @@ export function registerSurfaceLayoutTools(
                     declaredId: ai_provenance_id,
                     declared: toDeclaredProvenance(ai_provenance),
                 });
-                const after = await svc.versions(target, 1);
-                const replaced = after[0]?.version ?? before[0]?.version ?? null;
+                const replaced = result.replacedVersion ?? null;
                 return out({
                     surface,
                     blocks_stored: result.layout.blocks.length,

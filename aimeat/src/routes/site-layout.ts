@@ -26,6 +26,7 @@
  * @structure siteLayoutRouter(config, storage)
  * @usage Mounted from siteRouter() so it inherits the site family's LB guard.
  * @version-history
+ *   v1.4.0 — 2026-12-25 — PUT /v1/site/layout/:surface answers `replaced_version`.
  *   v1.3.0 — 2026-11-14 — The import keeps the home's stored `contentsMenu` when the paste leaves it
  *     out (SurfaceLayoutService.keepContentsMenu), as a save does.
  *   v1.2.0 — 2026-10-16 — The layout reads carry `freeform_provenance`: each passage's provenance block,
@@ -150,7 +151,7 @@ export function siteLayoutRouter(config: AimeatConfig, storage: Storage, require
         if (!surface) return;
         try {
             const result = await svc.write(surface, (req.body ?? {}) as LayoutSubmission, req.auth!.sub, 'admin', passageProvenance(req));
-            res.json(success(config.nodeId, layoutBody(result, {}), [
+            res.json(success(config.nodeId, { ...layoutBody(result, {}), replaced_version: result.replacedVersion ?? null }, [
                 { description: 'See it', method: 'GET', url: `/v1/site/layout/${surface}` },
             ]));
         } catch (err) { sendError(res, err); }

@@ -147,11 +147,10 @@ describe('aimeat_message_history on the CLI', () => {
 describe('aimeat_surface_layout_set on the CLI', () => {
     const set = { surface: 'home', blocks: [{ id: 'home.feed', key: 'home.feed' }] };
 
-    it('names the version the write replaced', async () => {
-        const { answer, sent } = await run('aimeat_surface_layout_set', set, s => (s.method === 'PUT'
-            ? { ok: true, data: { layout: { blocks: set.blocks }, source: 'stored' } }
-            : { ok: true, data: { versions: [{ version: 7 }] } }));
-        expect(sent.map(s => `${s.method} ${s.path}`)).toEqual(['PUT /v1/site/layout/home', 'GET /v1/site/layout/home/versions?limit=1']);
+    it('names the version the write replaced, as the write itself answers it', async () => {
+        const { answer, sent } = await run('aimeat_surface_layout_set', set, () => (
+            { ok: true, data: { layout: { blocks: set.blocks }, source: 'stored', replaced_version: 7 } }));
+        expect(sent.map(s => `${s.method} ${s.path}`)).toEqual(['PUT /v1/site/layout/home']);
         expect(answer.data).toMatchObject({ source: 'stored', replaced_version: 7 });
     });
 
