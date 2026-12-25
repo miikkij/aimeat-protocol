@@ -8,6 +8,7 @@
  *   a plain local run without DATABASE_URL checks SQLite only.
  * @usage cd aimeat && pnpm exec vitest run test/unit/refresh-recovery-race.test.ts
  * @version-history
+ *   2026-12-25 — With a grace of 0 both refreshes read the session before either renews it (readsTogether).
  *   2026-12-12 — Two tabs renewing the current token at once, also with a grace of 0.
  *   2026-12-12 — Two copies at once: at most one rotates; the other gets the grace answer, an access
  *     token and no new refresh token, as any holder of the previous token does inside its grace.
@@ -81,6 +82,28 @@ async function refresh(storage: Storage, rawToken: string, cfg: AimeatConfig = c
     return { status: out.ok ? 200 : out.status, code: out.ok ? 'ok' : out.code, rt };
 }
 
+/**
+ * The storage where the first two session reads wait for each other, so both refreshes have read the
+ * session before either renews it. Without it, a refresh that read after the other had finished was a
+ * recovery as designed (two rotations), and the test took it for a lost race on a busy machine.
+ */
+function readsTogether(storage: Storage): Storage {
+    let reads = 0;
+    let open: () => void = () => undefined;
+    const second = new Promise<void>((resolve) => { open = resolve; });
+    return new Proxy(storage, {
+        get(target, prop, recv) {
+            if (prop !== 'getSessionByRefreshHash') return Reflect.get(target, prop, recv);
+            return async (hash: string) => {
+                const session = await target.getSessionByRefreshHash(hash);
+                if (++reads === 2) open();
+                if (reads <= 2) await second;
+                return session;
+            };
+        },
+    });
+}
+
 /** A session signed in from UA and renewed once more than the grace ago: rt0 is previous, rt1 current. */
 async function rotatedSession(storage: Storage): Promise<{ rt0: string; rt1: string; sessionId: string }> {
     const rt0 = randomBytes(32).toString('hex');
@@ -148,7 +171,8 @@ describe('the same-browser recovery racing another refresh of the same session',
         if (!p) return;
         const noGrace = { ...config, refreshGraceMs: 0 } as AimeatConfig;
         const { rt1 } = await rotatedSession(p.storage);
-        const [a, b] = await Promise.all([refresh(p.storage, rt1, noGrace), refresh(p.storage, rt1, noGrace)]);
+        const both = readsTogether(p.storage);
+        const [a, b] = await Promise.all([refresh(both, rt1, noGrace), refresh(both, rt1, noGrace)]);
         // At most one rotation; a second rotation could only be a recovery that skipped the winner's token.
         expect({ a: a.code, b: b.code, rotations: [a.rt, b.rt].filter(Boolean).length })
             .toMatchObject({ rotations: 1 });
