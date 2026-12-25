@@ -18,7 +18,7 @@
  *   v1.0.0 — 2026-10-24 — Initial (secaudit2026oct22).
  */
 import { registerOwner } from './helpers/owner-login.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const sfx = Math.random().toString(36).slice(2, 7);
@@ -84,7 +84,8 @@ console.log('Refusal');
 
 await test('Another owner may not deactivate the first owner\'s private cortex: 404 as for a missing name, and the board stays', async () => {
     const off = await json(`/v1/cortex/${firstCortex}/deactivate`, { method: 'POST', headers: auth(second) });
-    assert(off.status === 404 && off.body.error?.code === 'NOT_FOUND', `expected 404 NOT_FOUND, got ${off.status} ${off.body.error?.code}`);
+    expectHiddenFromOther(off, 'the first owner\'s private cortex');
+    assert(off.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${off.body.error?.code}`);
     assert(await boardOf(first), 'the first owner\'s board stays');
 });
 

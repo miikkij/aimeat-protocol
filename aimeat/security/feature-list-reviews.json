@@ -151,7 +151,7 @@
       "digest": "sha256:2e647a2a3087d36d9ccf128b"
     },
     "8. Automation: schedules, workflows and extensions": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/services/hooks.ts",
         "aimeat/src/mcp/agent-schedules.ts",
@@ -169,7 +169,7 @@
         "aimeat/src/services/packages/sale/package-grant-keys.ts",
         "aimeat/src/services/packages/sale/package-grant-key-migration.ts"
       ],
-      "digest": "sha256:aeab562a5271a3930ccfc819"
+      "digest": "sha256:1658a29b49882e30d61e00fc"
     },
     "9. AI on the node": {
       "reviewedOn": "2026-12-24",
@@ -344,7 +344,7 @@
         "aimeat/src/services/data-intermediation",
         "aimeat/src/services/provenance-embed"
       ],
-      "digest": "sha256:785bd2f6a5423069945d45b9"
+      "digest": "sha256:b814a31ef19cf146f5a394da"
     },
     "18. Federation and your own node": {
       "reviewedOn": "2026-12-25",
@@ -1098,7 +1098,7 @@
       "aimeat/src/tool-catalog/definitions/extensions-cortex.ts": "c8181ca4197fb2a6",
       "aimeat/src/routes/schedules.ts": "f3fde3062489cb7e",
       "aimeat/src/routes/workflows.ts": "d53db0e64e9abab7",
-      "aimeat/src/routes/cortex.ts": "d2b93cb2d38b93ab",
+      "aimeat/src/routes/cortex.ts": "75ba3ac232ce4bc4",
       "aimeat/src/tool-catalog/definitions/install-sets.ts": "871411aeb42fe872",
       "aimeat/src/tool-catalog/definitions/packages.ts": "b4fdc5fc425ce562",
       "aimeat/src/routes/tracked-responses.ts": "ecb34d01d01b1f0e",
@@ -1349,7 +1349,7 @@
     "17. AI transparency and compliance": {
       "aimeat/src/data/compliance-domains.ts": "f922ea0f9f2d6fa1",
       "aimeat/src/services/compliance/domain-floor.ts": "c983d0d5d9584c30",
-      "aimeat/src/tool-catalog/definitions/compliance.ts": "18babdc21eb5423e",
+      "aimeat/src/tool-catalog/definitions/compliance.ts": "e96a1e6671cc5ac9",
       "aimeat/src/services/owner-export/export-sections.ts": "b2e06f08323d0361",
       "aimeat/src/services/mydata-receipt.ts": "5b49c16627f28f36",
       "aimeat/src/routes/ai-provenance.ts": "17ebf6ff0e8a0125",

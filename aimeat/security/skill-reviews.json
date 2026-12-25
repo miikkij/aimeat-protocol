@@ -455,7 +455,7 @@
       "digest": "sha256:4c41735e286441cee00507fc"
     },
     "node:add-a-crew-agent": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/tool-catalog/scopes.ts",
@@ -463,7 +463,7 @@
         "aimeat/src/routes/agents-v2/agent-proposals.ts",
         "aimeat/src/data/basic-agents.ts"
       ],
-      "digest": "sha256:308bc8350563d64bfd14e7f6"
+      "digest": "sha256:ba502e5163c2f97cb38c9227"
     },
     "node:set-up-content-pipeline": {
       "reviewedOn": "2026-12-25",
@@ -1005,7 +1005,7 @@
     },
     "node:add-a-crew-agent": {
       "aimeat/src/routes/agents/device-auth.ts": "afdf5537acba13d3",
-      "aimeat/src/tool-catalog/scopes.ts": "f499b8c05ac25a9e",
+      "aimeat/src/tool-catalog/scopes.ts": "a493b645463e13bb",
       "aimeat/src/tool-catalog/definitions/crew.ts": "73e3f27180c8eb0e",
       "aimeat/src/routes/agents-v2/agent-proposals.ts": "8e19c1f7046e6342",
       "aimeat/src/data/basic-agents.ts": "f324574fb3eba46f"

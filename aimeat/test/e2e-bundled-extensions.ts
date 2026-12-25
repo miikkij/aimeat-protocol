@@ -31,6 +31,7 @@
  */
 import { registerOwner, ownerToken, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { assert, BASE, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
@@ -211,7 +212,7 @@ await test('400 INVALID_INPUT: an action without its id, and an update to an unk
     }
     await refused(sellerName, `${MKT}/update-listing`, { listingId: secondListing, title: 'New', category: 'cars' }, 400, 'INVALID_INPUT');
     const after = await publicRecord(flea, `listing.${secondListing}`);
-    assert(before?.title === 'Lamp' && JSON.stringify(after) === JSON.stringify(before), `the listing is as it was: ${JSON.stringify(after)}`);
+    assert(before?.title === 'Lamp' && sameJson(after, before), `the listing is as it was: ${JSON.stringify(after)}`);
 });
 
 await test('403: another person\'s listing is not theirs to change, and a seller does not buy their own', async () => {
@@ -220,7 +221,7 @@ await test('403: another person\'s listing is not theirs to change, and a seller
     await refused(buyerName, `${MKT}/delist`, { listingId: secondListing }, 403, 'LISTING_NOT_YOURS');
     await refused(sellerName, `${MKT}/purchase`, { listingId: secondListing }, 403, 'OWN_LISTING_NOT_ALLOWED');
     const after = await publicRecord(flea, `listing.${secondListing}`);
-    assert(before?.status === 'active' && JSON.stringify(after) === JSON.stringify(before), `the listing is as it was: ${JSON.stringify(after)}`);
+    assert(before?.status === 'active' && sameJson(after, before), `the listing is as it was: ${JSON.stringify(after)}`);
 });
 
 await test('404: a listing or a purchase that does not exist', async () => {
@@ -240,7 +241,7 @@ await test('409 and 403 along a purchase: each refusal leaves the step to the on
     await refused(operatorName, `${MKT}/purchase`, { listingId: secondListing }, 409, 'STATE_CONFLICT');
     await refused(sellerName, `${MKT}/update-listing`, { listingId: secondListing, price: 99 }, 409, 'STATE_CONFLICT');
     const same = await publicRecord(flea, `listing.${secondListing}`);
-    assert(JSON.stringify(same) === JSON.stringify(reserved), `the reserved listing is as it was: ${JSON.stringify(same)}`);
+    assert(sameJson(same, reserved), `the reserved listing is as it was: ${JSON.stringify(same)}`);
 
     await refused(buyerName, `${MKT}/deliver`, { purchaseId: second }, 403, 'PURCHASE_NOT_YOURS');
     // Rating an agreed purchase: still not delivered, so the refused delivery above changed nothing.
@@ -351,7 +352,7 @@ await test('400 INVALID_INPUT: a wrong profile or answer changes neither the pro
     await refused(sellerName, `${POOL}/respond`, { matchId, action: 'maybe' }, 400, 'INVALID_INPUT');
     // The seller's suggestion shows the buyer's profile and its own status, so it reads both back.
     const after = await run(sellerName, `${POOL}/get-suggestions`);
-    assert(JSON.stringify(after) === JSON.stringify(before), `profile and suggestion are as they were: ${JSON.stringify(after)}`);
+    assert(sameJson(after, before), `profile and suggestion are as they were: ${JSON.stringify(after)}`);
 });
 
 await test('400 INSTANCE_REQUIRED: the address names no pool', async () => {
@@ -377,7 +378,7 @@ await test('404: a suggestion nobody made, and an update before there is a profi
     const before = await run(sellerName, `${POOL}/get-suggestions`);
     await refused(sellerName, `${POOL}/respond`, { matchId: 'nosuch', action: 'accept' }, 404, 'SUGGESTION_NOT_FOUND');
     const after = await run(sellerName, `${POOL}/get-suggestions`);
-    assert(JSON.stringify(after) === JSON.stringify(before), `the suggestions are as they were: ${JSON.stringify(after)}`);
+    assert(sameJson(after, before), `the suggestions are as they were: ${JSON.stringify(after)}`);
     const other = '/v1/ext/matching-behaviors/locked';
     await refused(sellerName, `${other}/update-profile`, { displayName: 'Seller', interests: ['chess'], matchable: true }, 404, 'PROFILE_NOT_FOUND');
     const round = await run(operatorName, `${other}/run-matching`);
