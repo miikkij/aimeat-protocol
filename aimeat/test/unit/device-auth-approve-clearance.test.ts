@@ -9,6 +9,7 @@
  *   (secaudit2026oct22, agent-approver-sibling-skips-clearance). Real SQLite storage, real approve step.
  * @usage cd aimeat && pnpm exec vitest run test/unit/device-auth-approve-clearance.test.ts
  * @version-history
+ *   2026-12-25 — The owner of the agents has an account; no case changed.
  *   2026-10-25 — Initial (secaudit2026oct22, agent-approver-sibling-skips-clearance).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterEach } from 'vitest';
@@ -19,6 +20,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { approveDeviceAuth } from '../../src/routes/agents/device-auth-approve.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const N = 'unit-node';
 const OWNER = 'alice';
@@ -43,6 +45,7 @@ describe('the clearance an auto-approved agent gets', () => {
   let storage: SqliteStorage;
   beforeEach(async () => {
     storage = new SqliteStorage(':memory:');
+    await standingAccount(storage, OWNER);
     await storage.createDeviceAuth(request('placeholder'));
   });
   afterEach(() => storage.close());

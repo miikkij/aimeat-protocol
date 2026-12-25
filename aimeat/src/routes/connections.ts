@@ -30,6 +30,8 @@
  *   GET    /v1/connections/delegations/:did/quota -- allowance left, BEFORE anything is refused
  * @usage app.use(connectionsRouter(config, storage));
  * @version-history
+ *   2026-12-25 — An own client and a delegation are stored only while the account that asked stands
+ *     (security review portion 58, C1).
  *   2026-12-25 — GET /v1/connections/providers says `connections_enabled`; POST /read/sendAs works from a send
  *     connection and answers the verified `addresses` and the `primary` one, as aimeat_mail_aliases does.
  *   2026-12-25 — A post that waits keeps its file's digest; the waiting posts are read and answered in
@@ -95,6 +97,7 @@ import { requireAuth, requireScope, requireAnyScope } from '../auth/middleware.j
 import { explainReadThrough } from './connections-read-through.js';
 import { ownerGhiiOf, resolveIdentity } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
+import { accountsNow } from '../services/account/late-write.js';
 import { buildOutboundProviders, listProviderMeta, findProvider } from '../services/connections/providers.js';
 import { requireEncryptionKey, sealCredential } from '../services/connections/credential.js';
 import { connectionHoldersOf, listUsableConnections, requireUsableConnection, readAsOwnerRefusal, CONNECTIONS_READ_AS_OWNER_SCOPE, toPublicConnection, toPublicClient } from '../services/connections/access.js';
@@ -281,6 +284,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
   router.put('/v1/connections/clients', requireAuth(), requireScope('connections:write'), async (req: Request, res: Response) => {
     if (!capabilityOn(res)) return;
     const principal = resolve(req);
+    const account = await accountsNow(storage, principal);
     const body = req.body as {
       provider?: unknown; client_id?: unknown; client_secret?: unknown; tenant?: unknown;
     };
@@ -319,7 +323,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
         'This server is not set up to keep secrets safely yet. Whoever runs it can switch that on.'));
     }
 
-    const stored = await storage.upsertPrincipalProviderClient({
+    const stored = await account.write(() => storage.upsertPrincipalProviderClient({
       id: randomUUID(),
       provider: provider.id,
       instance: null,
@@ -330,7 +334,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
       clientSecret: sealCredential({ shape: 'oauth2', accessToken: clientSecret }, key),
       tenant: tenant || null,
       registeredAt: new Date().toISOString(),
-    });
+    }));
 
     // EXISTING CONNECTIONS ARE NOT RETARGETED. Each one remembers the client that minted its token
     // and can only be refreshed by that one. Silently repointing them here would break every
@@ -602,6 +606,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
   // decided. This is deliberately not "let this app use my connection".
   router.post('/v1/connections/:id/delegations', requireAuth(), requireScope('connections:write'), async (req: Request, res: Response) => {
     if (!capabilityOn(res)) return;
+    const account = await accountsNow(storage, resolve(req));
     const id = req.params.id as string;
     const conn = await storage.getConnection(id);
     if (!conn || conn.principal !== resolve(req)) {
@@ -648,7 +653,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
     }
     const now = new Date().toISOString();
 
-    await storage.upsertDelegation({
+    await account.write(() => storage.upsertDelegation({
       id: randomUUID(),
       connectionId: id,
       appId,
@@ -659,7 +664,7 @@ export function connectionsRouter(config: AimeatConfig, storage: Storage): Route
       enabled: req.body?.enabled !== false,
       createdAt: now,
       updatedAt: now,
-    });
+    }));
     // Read back from THIS channel's rows, never by the pair alone.
     const stored = (await storage.listDelegations(id)).find(d => d.appId === appId && d.action === action);
     // Bound to one author's app when it is made (secaudit2026oct26 round 8c, services/connections/delegation-binding.ts).

@@ -28,6 +28,9 @@
  *   detachMcpServer
  * @usage const server = await requireUsableServer(storage, ownerGhii, idOrSlug);
  * @version-history
+ *   2026-12-25 — An owner's server is stored only while the owner's account stands (accountsNow), so one
+ *     attached during an account erasure is not left for the next holder of the name (security review
+ *     portion 58, C1).
  *   2026-12-24 — A server added to the node's own list and a change of who may use it are on the operator
  *     trail, with who did it (security review, item 50.5b).
  *   2026-12-05 — With mcp.remote_registry_only on, attachMcpServer and attachOrganismServer refuse
@@ -79,6 +82,7 @@ import { registryOnlyAttachRefusal } from './registry-only.js';
 import { mcpClientPool } from './pool.js';
 import { withPersonalSignIn } from './personal-sign-in.js';
 import { recordAccountEvent } from '../account/events.js';
+import { accountsNow } from '../account/late-write.js';
 import { operatorActor, recordOperatorNodeAct } from '../operator/access-audit.js';
 import { organismOwners } from '../organism/ownership.js';
 import { listWorkspaceMemberRoles } from '../workspace/roles.js';
@@ -213,6 +217,8 @@ export async function attachMcpServer(input: AttachInput): Promise<AttachResult>
     };
   }
 
+  const account = await accountsNow(storage, ownerGhii);
+
   const clash = await storage.findMcpServerBySlug(slug, 'owner', ownerGhii);
   if (clash) {
     return {
@@ -277,7 +283,7 @@ export async function attachMcpServer(input: AttachInput): Promise<AttachResult>
     updatedAt: now,
   };
 
-  await storage.createMcpServer(sealServerRowSecrets(row, config));
+  await account.write(() => storage.createMcpServer(sealServerRowSecrets(row, config)));
 
   // A server awaiting sign-in cannot answer a tool list yet, and probing it would report the
   // address as wrong when it is right. The round fills the cache when it completes.

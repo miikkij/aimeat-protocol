@@ -15,6 +15,9 @@
  *   - POST /v1/setup/settings: save the server settings to a new .env and restart the node
  *
  * @version-history
+ *   2026-12-25 -- The first account's app agent is stored with the node's default agent permissions, the
+ *     list every other account's app agent gets; it was stored with none given, which PostgreSQL kept as
+ *     every permission and SQLite as no list (security review portion 58, C5).
  *   2026-12-22 -- The first account waits until a removed agent of its app agent's name is cleared
  *     (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-23 -- POST /v1/setup/init writes the account through createAccountRows: of two requests at
@@ -429,6 +432,8 @@ export function setupRouter(config: AimeatConfig, storage: Storage, onSetupCompl
                 trustScore: 50,
                 // The balance is the person's; an agent row always holds 0 (services/morsel.ts).
                 morselBalance: 0,
+                // As routes/ghii/web-verify.ts gives the app agent of every other account.
+                defaultScopes: [...config.defaultAgentScopes],
                 createdAt: now,
                 lastSeen: now,
                 // Tagged `unlisted` when new agents are listed nowhere (visibility.agent_listed_default, plan V5.8).

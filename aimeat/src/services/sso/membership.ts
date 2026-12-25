@@ -13,12 +13,15 @@
  * @structure ensureSsoMembership(storage, conn, ownerName) — idempotent, best-effort for callers.
  * @usage await ensureSsoMembership(storage, conn, ghii.ownerName);
  * @version-history
+ *   v1.0.2 — 2026-12-25 — The row and the name on the list are one write, stored only while the person's
+ *     account stands (security review portion 58, C1).
  *   v1.0.1 — 2026-12-14 — The person's name goes onto the organism's member list as the list is now
  *     (storage addOrganismMemberName), so a member change made at the same moment is not lost.
  *   v1.0.0 — 2026-08-23 — Initial (BR-04 phases 2-3).
  */
 import { randomUUID } from 'node:crypto';
 import type { Storage, SsoConnectionRecord } from '../../storage/interface.js';
+import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 
@@ -28,28 +31,32 @@ import { logger } from '../../utils/logger.js';
  * status — a ban or a pending invitation is a decision this function must not overwrite.
  */
 export async function ensureSsoMembership(storage: Storage, conn: SsoConnectionRecord, ownerName: string): Promise<void> {
-  if (!conn.organismId) return;
+  const { organismId } = conn;
+  if (!organismId) return;
   try {
-    const organism = await storage.getOrganism(conn.organismId);
+    const accounts = await accountsNow(storage, null, [ownerName]);
+    const organism = await storage.getOrganism(organismId);
     if (!organism) {
       logger.warn('SSO connection points at a missing organism; membership skipped', { connection: conn.id, organism: conn.organismId });
       return;
     }
-    const existing = await storage.getMembership(conn.organismId, ownerName);
+    const existing = await storage.getMembership(organismId, ownerName);
     if (existing) return;
     const now = new Date().toISOString();
-    await storage.createMembership({
-      id: randomUUID(),
-      organismId: conn.organismId,
-      ghii: ownerName,
-      role: 'member',
-      status: 'active',
-      joinedAt: now,
-      invitedBy: `sso:${conn.id}`,
+    await accounts.write(async () => {
+      await storage.createMembership({
+        id: randomUUID(),
+        organismId,
+        ghii: ownerName,
+        role: 'member',
+        status: 'active',
+        joinedAt: now,
+        invitedBy: `sso:${conn.id}`,
+      });
+      // One name onto the list as it is now: written from the organism read above, a member who left
+      // or was removed meanwhile came back onto the list.
+      await storage.addOrganismMemberName(organismId, ownerName);
     });
-    // One name onto the list as it is now: written from the organism read above, a member who left
-    // or was removed meanwhile came back onto the list.
-    await storage.addOrganismMemberName(conn.organismId, ownerName);
     emitChange('organisms');
   } catch (err) {
     // Best-effort by contract: a broken organism must not refuse a valid sign-in or provision.

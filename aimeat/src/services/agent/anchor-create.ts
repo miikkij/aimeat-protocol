@@ -9,6 +9,8 @@
  * @structure createAnchor()
  * @usage const made = await createAnchor({ config, storage }, owner, { name, publicKeyX });
  * @version-history
+ *   2026-12-25 — The anchor is stored while its account stands (account/late-write.ts; security review
+ *     portion 58, F-041e263869).
  *   v1.0.0 — 2026-12-22 — Moved out of anchor.ts; an anchor waits until a removed agent of its name is
  *     cleared (security review portion 31, round 11).
  */
@@ -19,6 +21,7 @@ import { buildGAII } from '../../utils/gaii.js';
 import { agentListingTags } from '../content-defaults.js';
 import { serviceNameRefusal } from '../operator-services/service-key.js';
 import { removedNameRefusal } from '../agents/free-name.js';
+import { accountsNow } from '../account/late-write.js';
 import { ANCHOR_SCOPES, ANCHOR_TAG, DEFAULT_ANCHOR_NAME } from './anchor.js';
 
 const NAME_SHAPE = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -33,6 +36,7 @@ export async function createAnchor(
   deps: { config: AimeatConfig; storage: Storage }, owner: string, input: { name?: unknown; publicKeyX?: unknown },
 ): Promise<{ ok: true; agent: AgentRecord } | Fail> {
   const { config, storage } = deps;
+  const account = await accountsNow(storage, `${owner}@${config.nodeId}`);
   const name = typeof input.name === 'string' && input.name.trim() ? input.name.trim() : DEFAULT_ANCHOR_NAME;
   if (!NAME_SHAPE.test(name)) {
     return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'An anchor name is 3 to 40 characters, lowercase letters, digits and hyphens, starting with a letter.' };
@@ -72,6 +76,6 @@ export async function createAnchor(
     enrolledAt: now,
     registeredBy: owner,
   };
-  await storage.createAgent(agent);
+  await account.write(() => storage.createAgent(agent));
   return { ok: true, agent };
 }

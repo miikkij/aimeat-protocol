@@ -13,6 +13,7 @@
  *   approval alone still agrees, books and leaves an active slot.
  * @usage cd aimeat && pnpm exec vitest run test/unit/dataspace-agree-once.test.ts
  * @version-history
+ *   2026-12-25 — The seller has an account, as on a node. No assertion changed.
  *   v1.0.0 — 2026-11-08 — Initial (secaudit2026nov08 round 14,
  *     dataspace:agreement:materialise-before-cas-loser-revokes-slot).
  */
@@ -34,6 +35,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { putOffering, type Offering } from '../../src/services/exchange/market.js';
 import { readContractForCall } from '../../src/services/metered/entitlements.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { negotiationPid, newProcessHex, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
 import { createNegotiation, readNegotiation } from '../../src/services/dataspace/store.js';
@@ -89,6 +91,7 @@ const hexOf = (n: NegotiationRecord) => n.providerPid.slice(n.providerPid.lastIn
 beforeEach(async () => {
     const raw = new SqliteStorage(':memory:') as unknown as Storage;
     config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test' };
+    await standingAccount(raw, OWNER);
     const published = await publishPackage({ storage: raw, config }, GHII, {
         name: PKG, changes: 'First.', visibility: 'private', resources: [{ name: 'items', rows: [{ id: 1 }, { id: 2 }], schema: 'infer' }],
     } as Parameters<typeof publishPackage>[2], { gaii: GHII, kind: 'manual' });

@@ -22,6 +22,7 @@
  *     eco-capability schedules/pending advisories cleaned up; deposited data preserved)
  * @usage app.use(ecosystemAppsRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-25 — A hello is stored only while the account it names stands (security review portion 58, C1).
  *   2026-12-25 — GET /pending and the approval say what a removed app of the same name left
  *     (`earlier_data`), and the approval deletes it when the owner asks (services/ecosystem/earlier-data.ts).
  *     GET /:app/data reads it too (security review portion 54).
@@ -114,6 +115,7 @@ import { validateAppName, validateOwnerName, buildGEAI, generateUserCode } from 
 import { exceedsCeiling, ACCOUNT_SECURITY_SCOPE } from '../utils/scope-coverage.js';
 import { issueJWT, generateSessionId } from '../auth/jwt.js';
 import { validateEcoManifest } from '../models/ecosystem-manifest.js';
+import { accountsNow } from '../services/account/late-write.js';
 import { emitChange } from '../services/event-bus.js';
 import { pendingPrefix, pendingAdvisoryViews } from '../services/ecosystem/automation-advisories.js';
 import { registerEcosystemAdvisoryRoutes } from './ecosystem-apps-advisories.js';
@@ -187,6 +189,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
     }
     // A row is written only for an account that exists, as at device authorization. This tells nobody
     // more than GET /v1/owners/:name, which answers 404 for such a name to anyone.
+    const account = await accountsNow(storage, owner);
     if (!await storage.getOwner(owner)) {
       res.status(404).json(error(config.nodeId, 'NO_ACCOUNT',
         `There is no account called "${owner}" on this node. Name the person by their account name.`));
@@ -262,7 +265,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
     // Counted and written in one queue per account, so hellos sent together count one another.
     const waits = await serialByKey(`eco-hello ${owner}`, async () => {
       if (!own && !await helloMayWait(storage, { owner, sender: limitCallerKey(req), windowMs: ECO_AUTH_EXPIRY_MS })) return false;
-      await storage.createEcoAuth(row);
+      await account.write(() => storage.createEcoAuth(row));
       return true;
     });
     if (!waits) {
@@ -515,7 +518,8 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
         publicKey: appPublicKey,
         scopes: finalScopes,
         dataAreas: finalAreas,
-        boundRef: request.boundRef,
+        // Null, not left out: the approval states the whole binding, and PostgreSQL keeps a field that is left out.
+        boundRef: request.boundRef ?? null,
         status: 'active',
         // Re-pin the capability contract + the app's setup guide from the (re-)hello manifest, when present.
         capabilities: request.capabilities ?? existing.capabilities,

@@ -7,6 +7,8 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-25 — An agent's empty permission list is read as empty, and createAgent stores no list when it
+ *     is given none, both as on SQLite; updateGHII stores `semantic` (security review portion 58, C5).
  *   2026-12-23 — startAgentStoppedBy (security review portion 49).
  *   2026-12-22 — deleteAgent takes `madeAt` (security review portion 31, rounds 10 and 11).
  *   2026-12-23 — createOwner writes disabledAt, disabledBy and managedBy; createAgent writes
@@ -90,7 +92,8 @@ function toAgentRecord(r: Selectable<Agent>): AgentRecord {
   return {
     name: r.name, owner: r.owner, gaii: r.gaii, displayName: r.displayName ?? undefined, description: r.description ?? undefined,
     capabilities: r.capabilities ?? [], publicKey: r.publicKey, trustScore: r.trustScore, morselBalance: r.morselBalance,
-    defaultScopes: arr(r.defaultScopes), allowedOrigins: arr(r.allowedOrigins), federate: r.federate ?? false,
+    // Not through arr(): an empty list is an agent that holds nothing, and the readers show a missing one as `*`.
+    defaultScopes: r.defaultScopes ?? undefined, allowedOrigins: arr(r.allowedOrigins), federate: r.federate ?? false,
     technicalCapabilities: (r.technicalCapabilities ?? undefined) as AgentRecord['technicalCapabilities'],
     domainCapabilities: (r.domainCapabilities ?? undefined) as AgentRecord['domainCapabilities'],
     languages: (r.languages ?? undefined) as AgentRecord['languages'],
@@ -239,7 +242,7 @@ export const identityMethods = {
     const [row] = await this.db.insertInto('Agent').values({
       name: a.name, owner: a.owner, gaii: a.gaii, displayName: a.displayName ?? null, description: a.description ?? null,
       capabilities: a.capabilities ?? [], publicKey: a.publicKey, trustScore: a.trustScore, morselBalance: a.morselBalance,
-      allowedOrigins: a.allowedOrigins ?? [], defaultScopes: a.defaultScopes ?? ['*'], federate: a.federate ?? false,
+      allowedOrigins: a.allowedOrigins ?? [], defaultScopes: a.defaultScopes ?? null, federate: a.federate ?? false,
       technicalCapabilities: jsonb(a.technicalCapabilities ?? null), domainCapabilities: jsonb(a.domainCapabilities ?? null),
       activityStats: jsonb(a.activityStats ?? null), modulesLoaded: jsonb(a.modulesLoaded ?? null),
       agentLimitations: jsonb(a.agentLimitations ?? null), languages: jsonb(a.languages ?? null),
@@ -461,7 +464,6 @@ export const identityMethods = {
       // nothing left to set, the resulting error was swallowed into null, and the route answered a
       // clean 401 while the counter stayed at zero forever. Migration 0013 adds both columns (their
       // totp equivalents were always there). See also the empty-update guard below.
-      delete data.semantic;   // not a column
       // A key present with an UNDEFINED value is not a column to set, and Kysely throws on one. The
       // sqlite provider originally never noticed, because it spread the patch over the whole row and rewrote
       // every column, so `{ x: undefined }` reaches the database as NULL and reads as "cleared".
@@ -472,6 +474,7 @@ export const identityMethods = {
       if (data.createdAt) data.createdAt = new Date(data.createdAt as string);
       if (data.updatedAt) data.updatedAt = new Date(data.updatedAt as string);
       if ('externalIdentities' in data) data.externalIdentities = jsonb((data.externalIdentities ?? null) as Parameters<typeof jsonb>[0]);   // Json column
+      if ('semantic' in data) data.semantic = jsonb((data.semantic ?? null) as Parameters<typeof jsonb>[0]);
       // An UPDATE with no columns is invalid SQL, and "update nothing" is not a failure. Answer it
       // the way a successful no-op update would: with the current row.
       if (Object.keys(data).length === 0) return this.getGHII(ghii);

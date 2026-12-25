@@ -14,6 +14,8 @@
  *   ownerName, email, holder, locale?).
  * @usage const { verificationId, emailSent } = await startRegistrationEmailVerification(...);
  * @version-history
+ *   2026-12-25 — A registration code is stored only while the account it is for stands (security review
+ *     portion 58, C1).
  *   2026-12-24 — startRegistrationAddress also serves attach-email (`counted`), and the account keeps a
  *     held address unproven as it keeps a free one (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-22 — startRegistrationAddress(): one address gets a bounded number of codes an hour
@@ -31,6 +33,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import type { Storage, GHIIRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { EmailService } from '../email.js';
+import { accountsNow } from '../account/late-write.js';
 import { sendMail } from '../mail-gate.js';
 import { sendRegistrationAttemptNotice } from '../login-link.js';
 import { sixDigitCode } from '../../utils/one-time-code.js';
@@ -43,13 +46,13 @@ async function writeRegistrationCode(storage: Storage, ownerName: string, clean:
     const code = sixDigitCode();
     const verificationId = randomBytes(16).toString('hex');
     const now = new Date().toISOString();
-    await storage.createEmailVerification({
+    await (await accountsNow(storage, null, [ownerName])).write(() => storage.createEmailVerification({
         id: verificationId, ownerName,
         emailHash: createHash('sha256').update(clean).digest('hex'),
         code: createHash('sha256').update(code).digest('hex'),
         purpose: 'registration', status: 'pending', attempts: 0,
         expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(), createdAt: now, verifiedAt: null,
-    });
+    }));
     return { verificationId, code };
 }
 
@@ -120,13 +123,13 @@ export async function startRegistrationAddress(
     }
     const verificationId = randomBytes(16).toString('hex');
     const now = new Date().toISOString();
-    await storage.createEmailVerification({
+    await (await accountsNow(storage, null, [ownerName])).write(() => storage.createEmailVerification({
         id: verificationId, ownerName,
         emailHash: createHash('sha256').update(randomBytes(32)).digest('hex'),
         code: createHash('sha256').update(randomBytes(32)).digest('hex'),
         purpose: 'registration', status: 'pending', attempts: 0,
         expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(), createdAt: now, verifiedAt: null,
-    });
+    }));
     if (!emailService?.enabled) return { verificationId, emailSent: false };
     await evenAnswer(async () => { await sendRegistrationAttemptNotice(storage, config, holder, clean, emailService); }, 'registration attempt notice');
     return { verificationId, emailSent: true };

@@ -18,6 +18,8 @@
  * @structure attachCredential · mintSession
  * @usage import { attachCredential } from './attach.js';
  * @version-history
+ *   v1.1.2 — 2026-12-25 — Nothing is stored for an account erased while the provider answered (security
+ *     review portion 58, C1).
  *   v1.1.1 — 2026-12-25 — The provider's answer is read under a limit (security review portion 54).
  *   v1.1.0 — 2026-11-27 — A new or a renewed connection is announced on the owner's `connections` live
  *     domain (live.ts).
@@ -26,6 +28,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { safeFetch } from '../../utils/url-validator.js';
+import { accountsNow } from '../account/late-write.js';
 import { sealCredential } from './credential.js';
 import { findProvider } from './providers.js';
 import type { ConnectContext } from './oauth.js';
@@ -163,6 +166,7 @@ export async function attachCredential(
     }
   }
 
+  const account = await accountsNow(ctx.storage, input.principal);
   const minted = await mintSession(provider.id, input.fields, ctx.config.connectFakeBaseUrl);
   if ('error' in minted) return { ok: false, code: 'ATTACH_FAILED', reason: minted.error };
 
@@ -171,7 +175,7 @@ export async function attachCredential(
 
   const existing = await ctx.storage.findConnection(input.principal, provider.id, minted.externalId, null);
   if (existing) {
-    await ctx.storage.updateConnectionCredential(existing.id, credential, minted.expiresAt);
+    await account.write(() => ctx.storage.updateConnectionCredential(existing.id, credential, minted.expiresAt));
     announceConnectionChange(existing.principal);
     const refreshed = await ctx.storage.getConnection(existing.id);
     return { ok: true, connection: refreshed ?? existing, created: false };
@@ -197,7 +201,7 @@ export async function attachCredential(
     createdAt: now,
     updatedAt: now,
   };
-  await ctx.storage.createConnection(connection);
+  await account.write(() => ctx.storage.createConnection(connection));
   announceConnectionChange(connection.principal);
   return { ok: true, connection, created: true };
 }

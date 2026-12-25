@@ -12,6 +12,8 @@
  *   import { registerOAuthRoutes } from './oauth.js';
  *   registerOAuthRoutes(router, config, storage);
  * @version-history
+ *   2026-12-25 — The record of an approval is stored only while the account stands (security review
+ *     portion 58, C1).
  *   2026-12-25 — The agent signature path of authorize refuses an agent whose ML-DSA-65 key is pinned
  *     and one that moved with its person, through agentKeySignIn (services/agent/key-sign-in.ts), the
  *     rule all three agent key sign-ins share (security review portion 53, F-b486fc7b04).
@@ -122,6 +124,7 @@ import { keepRefreshRow, newGrantId, noteRotated, rotatedTokenPresented } from '
 import { hashToken } from '../services/owner/session.js';
 import { signatureTimestampFresh, spendSignature } from '../auth/signed-request.js';
 import { verify } from '../auth/keypair.js';
+import { accountsNow } from '../services/account/late-write.js';
 import { agentKeySignIn } from '../services/agent/key-sign-in.js';
 import { parseGAII, localAccountName } from '../utils/gaii.js';
 import { registerOAuthMetadataRoutes } from './oauth-metadata.js';
@@ -505,6 +508,7 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         }
 
         // Verify the agent belongs to this owner
+        const account = await accountsNow(storage, String(gaii));
         const agent = await storage.getAgent(gaii);
         if (!agent) {
             res.status(400).json({ error: 'invalid_request', error_description: 'Agent not found' });
@@ -566,13 +570,13 @@ export function registerOAuthRoutes(router: Router, config: AimeatConfig, storag
         // scopes, which are what the token minted from this code carries. It said 'aimeat:full'
         // whatever the agent held. The consent screen is shown on every authorization; no page skips
         // it on this record (feature-list audit 2).
-        await storage.createOAuthApproval({
+        await account.write(() => storage.createOAuthApproval({
             clientId: client_id,
             gaii,
             owner: localAccountName(gaii) || agent.owner,
             scope: (agent.defaultScopes ?? ['*']).join(' '),
             approvedAt: new Date().toISOString(),
-        });
+        }));
 
         // Build redirect URL with authorization code
         if (finalRedirect) {

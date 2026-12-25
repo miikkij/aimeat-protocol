@@ -6,6 +6,8 @@
  *   POST /v1/ghii/email/verify, /email/confirm, /password/reset-request, /password/reset,
  *   /password/change, /account/recover. Extracted from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — A reset code and an address code are stored only while the account stands (security review
+ *     portion 58, C1).
  *   2026-12-24 — A first password set from a session is noted with its time, so it does not confirm the
  *     erasure of the account in that same session (services/owner/erasure-confirmation.ts).
  *   2026-12-25 — /password/reset answers 403 SIGN_IN_AT_HOME, after the right code and before it is spent,
@@ -91,6 +93,7 @@ import type { EmailService } from '../../services/email.js';
 import { sendMail } from '../../services/mail-gate.js';
 import { requireAuth, requireOwnerPrincipal } from '../../auth/middleware.js';
 import { success, error } from '../../middleware/envelope.js';
+import { accountsNow } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { hashPassword } from '../../services/password.js';
@@ -183,6 +186,7 @@ async function mailResetCode(storage: Storage, config: AimeatConfig, emailServic
     const username = await resetAccountName(storage, config.nodeId, rawUsername);
 
     const ghii = username ? `${username}@${config.nodeId}` : null;
+    const account = await accountsNow(storage, ghii);
     const ghiiRecord = ghii ? await storage.getGHII(ghii) : null;
 
     // Only to the address that was proven: notificationEmail whose hash is the proven emailHash
@@ -229,7 +233,7 @@ async function mailResetCode(storage: Storage, config: AimeatConfig, emailServic
         await storage.updateEmailVerification(older.id, { status: 'expired' });
     }
 
-    await storage.createEmailVerification({
+    await account.write(() => storage.createEmailVerification({
         id: verId,
         ownerName: username,
         // The address the code goes to; the reset proves it when it was the invited one.
@@ -241,7 +245,7 @@ async function mailResetCode(storage: Storage, config: AimeatConfig, emailServic
         expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(), // 10 min
         createdAt: now,
         verifiedAt: null,
-    });
+    }));
 
     // The reset template, not the email-verification one: that mail said "verify your email
     // address" under the same subject as the sign-up code (email-template-reset.ts).
@@ -310,6 +314,7 @@ export function registerRecoveryRoutes(
     // because every one of them carries the human's account name in req.auth.owner.
     router.post('/v1/ghii/email/verify', requireAuth(), requireOwnerPrincipal(), rateLimit({ max: 3, windowMs: 10 * 60 * 1000 }), async (req, res) => {
         const ownerName = req.auth!.owner;
+        const account = await accountsNow(storage, `${ownerName}@${config.nodeId}`);
         const { email } = req.body ?? {};
 
         if (!email || typeof email !== 'string') {
@@ -336,7 +341,7 @@ export function registerRecoveryRoutes(
         const now = new Date().toISOString();
         const verId = randomBytes(16).toString('hex');
 
-        await storage.createEmailVerification({
+        await account.write(() => storage.createEmailVerification({
             id: verId,
             ownerName,
             emailHash,
@@ -347,7 +352,7 @@ export function registerRecoveryRoutes(
             expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(), // 10 min
             createdAt: now,
             verifiedAt: null,
-        });
+        }));
 
         // Store notificationEmail on GHII so we know what email to associate after confirmation.
         //

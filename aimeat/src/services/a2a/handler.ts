@@ -25,6 +25,8 @@
  * @structure AimeatA2ARequestHandler
  * @usage const handler = new AimeatA2ARequestHandler(storage, config, agent, caller, card, credentialHolds);
  * @version-history
+ *   2026-12-25 — The task a delivery target is for is stored only while the caller's account stands
+ *     (security review portion 58, C1).
  *   2026-12-16 — message/send and message/stream with a taskId read the task through readableTask
  *     (task:read and the classic task rule) before the turn is written, as GetTask does; they answered
  *     any task of the account (F-ddd27dc3a2). A task stream ends when the request's credential no longer
@@ -75,6 +77,7 @@ import {
 } from '../agent/v2-messaging-ops.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isOwnerInPerson, resolveIdentity } from '../../utils/gaii.js';
+import { accountsNow } from '../account/late-write.js';
 import { logger } from '../../utils/logger.js';
 
 /**
@@ -362,6 +365,7 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     // node will make an outbound call carrying a secret.
     this.requireScope('agent:write');
     if (!params.taskId) throw new JsonRpcRequestMalformedError({ message: 'A task id is required: this registers where to reach you about ONE task.' });
+    const account = await accountsNow(this.storage, resolveIdentity(this.caller, this.config.nodeId));
     await this.taskOr404(params.taskId);
 
     const out = await setPushTarget(this.storage, this.config, this.caller, {
@@ -378,7 +382,7 @@ export class AimeatA2ARequestHandler implements A2ARequestHandler {
     // that was just created, through the same store.
     const record = await this.storage.getAgentV2PushConfig(this.caller.owner, out.value.config.id);
     if (!record) throw new Error('The delivery target could not be read back after being written.');
-    await this.storage.upsertAgentV2PushConfig({ ...record, taskId: params.taskId });
+    await account.write(() => this.storage.upsertAgentV2PushConfig({ ...record, taskId: params.taskId }));
 
     const saved = await this.storage.getAgentV2PushConfig(this.caller.owner, record.id);
     return toA2APushConfig(saved ?? { ...record, taskId: params.taskId });

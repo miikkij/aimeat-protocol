@@ -12,11 +12,13 @@
  *   Anyone signed in may read a person's public keys: they are public by design.
  * @structure MAX_DEVICE_KEYS · registerDeviceKey · listOwnDeviceKeys · removeDeviceKey · deviceKeysOf
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A device key is stored only while the account stands (security review portion 58, C1).
  *   v1.0.0 — 2026-11-14 — Initial (wish-holvi-salaisuuksien-talletus-jako-ja-nouto-ihmisille-ja-agen).
  */
 import { createHash, createPublicKey } from 'node:crypto';
 import type { VaultDeviceKey } from '../../storage/types/secret-shares.js';
 import type { CallerContext } from '../caller-context.js';
+import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { refuse } from './rules.js';
@@ -32,6 +34,7 @@ const inPersonOnly = () => refuse(403, 'IN_PERSON_ONLY', 'Only the account holde
 
 export async function registerDeviceKey(deps: ShareDeps, caller: CallerContext, body: Record<string, unknown>): Promise<ShareResult<DeviceKeyView>> {
   if (!caller.isPerson) return inPersonOnly();
+  const account = await accountsNow(deps.storage, caller.ownerGhii);
   const jwk = (body.public_key && typeof body.public_key === 'object' ? body.public_key : null) as Record<string, unknown> | null;
   if (!jwk || jwk.kty !== 'EC' || jwk.crv !== 'P-256' || typeof jwk.x !== 'string' || typeof jwk.y !== 'string'
     || !B64URL.test(jwk.x) || !B64URL.test(jwk.y) || 'd' in jwk) {
@@ -52,7 +55,7 @@ export async function registerDeviceKey(deps: ShareDeps, caller: CallerContext, 
   }
   const label = typeof body.label === 'string' && body.label.trim() ? body.label.trim().slice(0, 80) : 'Browser';
   const rec: VaultDeviceKey = { ownerGhii: caller.ownerGhii, keyId, publicKey, label, createdAt: new Date().toISOString(), lastUsedAt: null };
-  await deps.storage.putVaultDeviceKey(rec);
+  await account.write(() => deps.storage.putVaultDeviceKey(rec));
   emitChange('secret-shares', caller.ownerGhii);
   return { ok: true, data: view(rec) };
 }

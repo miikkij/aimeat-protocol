@@ -19,6 +19,7 @@
  *   services/owner/secrets.js — the module is not there. Every assertion below is new behaviour.
  * @usage pnpm test -- owner-secrets
  * @version-history
+ *   2026-12-25 — The owner of the vault has an account; no case changed.
  *   v1.5.0 — 2026-10-24 — A refused first use of a shared-map value binds nothing, the vault secret in
  *     the same call included (secaudit2026oct22; Jouni, 2026-10-24).
  *   v1.4.0 — 2026-10-20 — The resolver asks who may make a first use and binds nothing on a refusal
@@ -41,6 +42,13 @@ import type { SecretRecord } from '../../src/storage/types/secrets.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { buildExtensionCtx } from '../../src/services/extension/ctx.js';
 import { loadConfig } from '../../src/config.js';
+import { standingAccount } from '../helpers/standing-account.js';
+
+async function storageOfAlice(): Promise<SqliteStorage> {
+    const storage = new SqliteStorage(':memory:');
+    await standingAccount(storage, 'alice');
+    return storage;
+}
 
 const KEY_HEX = '0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20';
 const key = getEncryptionKey({ encryptionKey: KEY_HEX, totpSecretEncryptionKey: null })!;
@@ -255,7 +263,7 @@ describe('the host binding — made only once the call is accepted', () => {
     });
 
     it('binds nothing when a later name in the same call refuses it', async () => {
-        const storage = new SqliteStorage(':memory:');
+        const storage = await storageOfAlice();
         expect((await putOwnerSecret(storage as never, cfg, owner, 'FIRST', 'first-value')).ok).toBe(true);
         const out = await resolve(storage, { 'X-First': '{{secret:FIRST}}', 'X-Missing': '{{secret:NOT_SET}}' }, 'https://api.example.com/x');
         expect(out).toMatchObject({ ok: false, reason: 'unknown', secretName: 'NOT_SET' });
@@ -266,7 +274,7 @@ describe('the host binding — made only once the call is accepted', () => {
     });
 
     it('ctx.fetch binds nothing to an address it refuses to reach', async () => {
-        const storage = new SqliteStorage(':memory:');
+        const storage = await storageOfAlice();
         expect((await putOwnerSecret(storage as never, cfg, owner, 'SECOND', 'second-value')).ok).toBe(true);
         const ctx = buildExtensionCtx({ capabilities: { network: true, ai: true, email: true, payments: true, declared: true },
             config: cfg, storage: storage as never, extMemoryOwner: 'ext:probe',
@@ -280,7 +288,7 @@ describe('the host binding — made only once the call is accepted', () => {
     // Ruling 6 (secaudit 2026-10, v59): the first host of an unbound vault secret is chosen only by a
     // principal that may create the secret. The resolver asks; a refusal binds nothing.
     it('a refused first use binds nothing and names the deciding principal', async () => {
-        const storage = new SqliteStorage(':memory:');
+        const storage = await storageOfAlice();
         expect((await putOwnerSecret(storage as never, cfg, owner, 'THIRD', 'third-value')).ok).toBe(true);
         const agent = `helper#alice@${cfg.nodeId}`;
         const out = await resolveSecretForHeaders({
@@ -293,7 +301,7 @@ describe('the host binding — made only once the call is accepted', () => {
     });
 
     it('a secret that already has a host is sent there without asking who decides', async () => {
-        const storage = new SqliteStorage(':memory:');
+        const storage = await storageOfAlice();
         expect((await putOwnerSecret(storage as never, cfg, owner, 'FOURTH', 'fourth-value', { host: 'api.example.com' })).ok).toBe(true);
         const out = await resolveSecretForHeaders({
             storage: storage as never, config: cfg, ownerGhii: owner, extConfig: {}, extName: 'probe',
@@ -324,7 +332,7 @@ describe('the host binding — made only once the call is accepted', () => {
         });
 
         it('an account registered under the installer\'s name after the approval does not inherit it', async () => {
-            const storage = new SqliteStorage(':memory:');
+            const storage = await storageOfAlice();
             expect((await putOwnerSecret(storage as never, cfg, owner, 'APPROVED', 'approved-value', { host: 'api.example.com' })).ok).toBe(true);
             await approve(storage, 'APPROVED', '2026-10-01T00:00:00.000Z');
             await bob(storage, '2026-10-20T00:00:00.000Z');
@@ -332,7 +340,7 @@ describe('the host binding — made only once the call is accepted', () => {
         });
 
         it('the account that installed it when the owner allowed it keeps the approval', async () => {
-            const storage = new SqliteStorage(':memory:');
+            const storage = await storageOfAlice();
             expect((await putOwnerSecret(storage as never, cfg, owner, 'APPROVED', 'approved-value', { host: 'api.example.com' })).ok).toBe(true);
             await bob(storage, '2026-09-01T00:00:00.000Z');
             await approve(storage, 'APPROVED', '2026-10-01T00:00:00.000Z');
@@ -345,7 +353,7 @@ describe('the host binding — made only once the call is accepted', () => {
     // secaudit 2026-10, v58 as amended 2026-10-21: a refused first use through another account's
     // extension carries that extension and its installer to the message, and binds nothing.
     it('a first use refused for another account\'s extension names it and binds nothing', async () => {
-        const storage = new SqliteStorage(':memory:');
+        const storage = await storageOfAlice();
         expect((await putOwnerSecret(storage as never, cfg, owner, 'SIXTH', 'sixth-value')).ok).toBe(true);
         const foreign = { extension: 'author-probe', installer: 'mallory' };
         const out = await resolveSecretForHeaders({
@@ -360,7 +368,7 @@ describe('the host binding — made only once the call is accepted', () => {
     // secaudit2026oct22 (Jouni, 2026-10-24): the shared map's first host serves every account, so a
     // refused shared first use binds nothing and sends nothing, the vault secret in the same call included.
     it('a refused first use of a shared value binds neither it nor a vault secret in the same call', async () => {
-        const storage = new SqliteStorage(':memory:');
+        const storage = await storageOfAlice();
         expect((await putOwnerSecret(storage as never, cfg, owner, 'SEVENTH', 'seventh-value')).ok).toBe(true);
         const shared = (sharedFirstUse?: () => Promise<{ allowed: boolean; by: string }>) => resolveSecretForHeaders({
             storage: storage as never, config: cfg, ownerGhii: owner, extConfig: { secrets: { OPS_KEY: 'ops-value' } }, extName: 'hooks',
@@ -380,7 +388,7 @@ describe('the host binding — made only once the call is accepted', () => {
 
     // A null owner reads no vault at all, so a held name refuses exactly as an unheld one.
     it('ownerGhii null reads no vault: a held name refuses exactly as an unheld one', async () => {
-        const storage = new SqliteStorage(':memory:');
+        const storage = await storageOfAlice();
         expect((await putOwnerSecret(storage as never, cfg, owner, 'FIFTH', 'fifth-value')).ok).toBe(true);
         const ask = (name: string) => resolveSecretForHeaders({
             storage: storage as never, config: cfg, ownerGhii: null, extConfig: {}, extName: 'probe',

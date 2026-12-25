@@ -6,6 +6,7 @@
  *   once while the request waits (services/workspace/access-request.ts description; commit f702c5afe).
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-access-request-concurrent.test.ts
  * @version-history
+ *   2026-12-25 — The person who asks has an account, as on a node. No assertion changed.
  *   2026-12-15 — Initial (change-prover run on f702c5afe).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -13,6 +14,7 @@ import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { requestWorkspaceAccess } from '../../src/services/workspace/access-request.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const N = 'test-node';
 const ALICE = `alice@${N}`;
@@ -27,6 +29,7 @@ describe('workspace access request, two at once', () => {
 
   beforeEach(async () => {
     storage = new SqliteStorage(':memory:');
+    await standingAccount(storage, 'bob');
     config = { ...loadConfig().config, nodeId: N, baseUrl: 'https://node.test' };
     await storage.createOrganism({
       id: ORG, name: 'Org', description: 'x', type: 'project', interests: [], creatorGhii: ALICE, createdBy: ALICE, owners: [ALICE],

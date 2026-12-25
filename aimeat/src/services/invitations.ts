@@ -20,6 +20,10 @@
  * @usage const membership = await createNameInvitation(storage, config, { organism, inviterGhii, inviteeRaw, role, workspaces });
  *   await revokeDepartedMemberAccess(storage, config, { organism, departing });
  * @version-history
+ *   2026-12-25 — A departing member's agents go off the agent list as it is stored at the write (security
+ *     review portion 58, coherence C3).
+ *   2026-12-25 — An invitation by name is stored only while the invited person's account stands (security
+ *     review portion 58, C1).
  *   2026-12-25 — acceptNameInvitationAs: the person's agent with organism:write accepts a named invitation
  *     for them, and the owner's feed names it (security review, item E2.7).
  *   2026-12-23 — revokeDepartedMemberAccess tells the managers of a workspace whose workflow the departing member
@@ -112,6 +116,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../storage/interface.js';
 import type { InvitationRecord, InvitationWorkspaceGrant } from '../storage/repositories/invitation.repository.js';
 import { notify } from './notify.js';
+import { accountsNow } from './account/late-write.js';
 import { emitChange } from './event-bus.js';
 import { organismLink } from './notifications/links.js';
 import { revokeWorkspaceRole } from './workspace/roles.js';
@@ -331,13 +336,9 @@ export async function revokeDepartedMemberAccess(
   const { organism, departing } = args;
 
   // Agents are listed by full GAII (`claude#alice@node`); the owner segment ties one to a person.
-  const detachedAgents = organism.agentGaiis.filter(g => localAccountName(g) === departing);
-  if (detachedAgents.length) {
-    await storage.updateOrganism(organism.id, {
-      agentGaiis: organism.agentGaiis.filter(g => !detachedAgents.includes(g)),
-      updatedAt: new Date().toISOString(),
-    });
-  }
+  // Off the list as it is stored now, never the list `organism` was read with: that dropped an agent
+  // another member had attached meanwhile, and left one the leaver had attached meanwhile.
+  const detachedAgents = (await storage.changeOrganismAgents(organism.id, { removeOfOwner: departing }))?.removed ?? [];
 
   // Which consent list to look in is decided by who CREATED each workspace, and the registry is what
   // says so — one registry record per creator, each listing the workspaces they made. revokeWorkspaceRole
@@ -445,6 +446,7 @@ export async function createNameInvitation(
 ): Promise<OrganismMembershipRecord> {
   const { invitee, existing } = await resolveInvitee(storage, config, input.organism.id, input.inviteeRaw);
   if (existing && existing.status === 'invited') throw new InvitationError(409, 'ALREADY_INVITED', 'That owner already has a pending invitation');
+  const accounts = await accountsNow(storage, null, [invitee]);
   const role = normalizeOrgRole(input.role);
   const grants = normalizeWorkspaceGrants(input.workspaces);
   await assertWorkspacesExist(storage, input.organism.id, grants);
@@ -455,11 +457,11 @@ export async function createNameInvitation(
   const membership = await inMemberListOrder(storage, config, input.organism.id, async () => {
     const { existing: row } = await resolveInvitee(storage, config, input.organism.id, invitee);
     if (row?.status === 'invited') throw new InvitationError(409, 'ALREADY_INVITED', 'That owner already has a pending invitation');
-    return storage.createMembership({
+    return accounts.write(() => storage.createMembership({
       id: uuidv4(), organismId: input.organism.id, ghii: invitee,
       role, status: 'invited', invitedBy: input.inviterGhii, joinedAt: new Date().toISOString(),
       invitedWorkspaces: grants.length ? grants : undefined,
-    });
+    }));
   });
   emitChange('organisms');
   // A person who has blocked the inviter gets no notice from them; the inviter's answer is the same,

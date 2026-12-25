@@ -7,6 +7,7 @@
  *   invite-time role + workspace grants, pending-invite edit/cancel), DIRECT member add, and agent
  *   attach/detach. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — A new admin is stored only while their account stands (security review portion 58, C1).
  *   2026-12-25 — POST /:id/invitations/accept: the person's agent with organism:write accepts for them
  *     (services/invitations.ts acceptNameInvitationAs; security review, item E2.7).
  *   2026-12-22 — PATCH /:id/invitations/:ghii makes the admin who edits the invitation's sender, and
@@ -86,6 +87,7 @@ import type { Storage } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { requireAuth, requireRole, optionalAuth } from '../../auth/middleware.js';
 import { isOwnerInPerson, localAccountName, resolveIdentity } from '../../utils/gaii.js';
+import { accountsNow } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
 import { canSeeMembers, rosterAgentsFor, rosterCallerFromAuth, writesPastAppRules, accountabilityRows } from '../../services/organism/privacy.js';
 import { handOverOwnership, addOrganismOwner, removeOrganismOwner, isOrganismOwner } from '../../services/organism/ownership.js';
@@ -224,6 +226,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
       return;
     }
 
+    const accounts = await accountsNow(storage, null, [String(target_ghii)]);
     const membership = await storage.getMembership(id, target_ghii);
     if (!membership || membership.status !== 'active') {
       res.status(404).json(error(config.nodeId, 'NOT_MEMBER', 'Target is not an active member'));
@@ -237,7 +240,7 @@ export function registerOrganismMembershipRoutes(router: Router, config: AimeatC
 
     // The admins list changes by one name in one statement: a whole list read before the call and
     // written after it put back a demotion made at the same moment (F-b0c9c9fdcd).
-    await storage.transaction(async () => {
+    await accounts.write(async () => {
       await storage.updateMembership(membership.id, { role: 'admin' });
       await storage.changeOrganismAdmins(id, { add: target_ghii });
     });

@@ -27,6 +27,8 @@
  * @structure startAuthorization · completeAuthorization · resolveClient · ownClientAdmits · fetchAccountIdentity
  * @usage import { startAuthorization, completeAuthorization } from './oauth.js';
  * @version-history
+ *   2026-12-25 — A round started by an account that is gone stores nothing, also when somebody else has the
+ *     name now (security review portion 58, C1).
  *   2026-12-25 — The callback accepts only the answer of the server the round was started with: at the
  *     address of that instance, and under its name when the answer carries `iss` (issuer.ts,
  *     F-c6cedd0004; security review portion 54).
@@ -66,6 +68,7 @@
 import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import { safeFetch } from '../../utils/url-validator.js';
 import { readJson } from '../../utils/read-capped.js';
+import { AccountGoneError, accountsNow, type AccountsNow } from '../account/late-write.js';
 
 /** A token answer or a profile read is a few kilobytes; a provider never needs this node to read
  *  more than this to sign a person in (secaudit 2026-10, C6). */
@@ -547,6 +550,7 @@ export async function completeAuthorization(
   }
   const verifier = openRoundSecret(nonce.nonce, ctx.key, verifierContext(input.state));
   if (verifier === null) return { ok: false, code: 'BAD_STATE', reason: 'the stored authorization is unreadable' };
+  const account = await accountsNow(ctx.storage, nonce.owner, [], { startedAt: nonce.createdAt });
 
   const provider = findProvider(ctx.providers, payload.provider);
   // The same test as the start: a round started with the principal's own app finishes with it,
@@ -647,7 +651,8 @@ export async function completeAuthorization(
     // error state, because a successful exchange IS the evidence that whatever was wrong is not.
     // The client that minted this token goes with it: a reconnect through the owner's own app is
     // refreshed by that app from now on, and that app cannot be deleted while this row needs it.
-    await ctx.storage.updateConnectionCredential(existing.id, credential, expiresAt, scopes, client.recordId);
+    const gone = await storeOrGone(account, () => ctx.storage.updateConnectionCredential(existing.id, credential, expiresAt, scopes, client.recordId));
+    if (gone) return gone;
     announceConnectionChange(existing.principal);
     const refreshed = await ctx.storage.getConnection(existing.id);
     return { ok: true, connection: refreshed ?? existing, returnUrl: nonce.redirectUri, created: false };
@@ -673,7 +678,19 @@ export async function completeAuthorization(
     createdAt: now,
     updatedAt: now,
   };
-  await ctx.storage.createConnection(connection);
+  const gone = await storeOrGone(account, () => ctx.storage.createConnection(connection));
+  if (gone) return gone;
   announceConnectionChange(connection.principal);
   return { ok: true, connection, returnUrl: nonce.redirectUri, created: true };
+}
+
+/** Store under the account the round was started for. A round whose account is gone is a refusal, which the callback page words. */
+async function storeOrGone(account: AccountsNow, store: () => Promise<unknown>): Promise<Extract<CompleteResult, { ok: false }> | null> {
+  try {
+    await account.write(store);
+    return null;
+  } catch (err) {
+    if (err instanceof AccountGoneError) return { ok: false, code: err.code, reason: err.message };
+    throw err;
+  }
 }

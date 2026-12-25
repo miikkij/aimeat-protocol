@@ -10,6 +10,7 @@
  *   cd aimeat && pnpm exec vitest run test/unit/prover-fp4-party-undo.test.ts
  *   cd aimeat && node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/prover-fp4-party-undo.test.ts
  * @version-history
+ *   2026-12-25 — The seller has an account, as on a node. No assertion changed.
  *   2026-12-23 — Initial.
  */
 import { AsyncResource } from 'node:async_hooks';
@@ -34,6 +35,7 @@ import { endPartyPurchasesByCharge } from '../../src/services/exchange/party-ref
 import { PER_MONTH_SECONDS } from '../../src/services/exchange/datapackage.js';
 import { isLiveShare, partySharesOf, shareMetaOf } from '../../src/services/parties/shares.js';
 import { partyReadVerdict } from '../../src/services/parties/read-gate.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 requirePostgresWhenAsked('prover-fp4-party-undo');
@@ -119,6 +121,7 @@ describe.each(['sqlite', ...(PG_URL ? ['postgres-kysely'] : [])])('on %s', (back
         name = `alice${randomUUID().slice(0, 6)}`;
         ghii = `${name}@${node}`;
         config = { ...loadConfig().config, nodeId: node, baseUrl: 'https://node.test' };
+        await standingAccount(a, name);
         for (const pkg of ['feed', 'news']) {
             const p = await publishPackage({ storage: a, config }, ghii, {
                 name: pkg, changes: 'First.', visibility: 'private', resources: [{ name: 'items', rows: [{ id: 1 }], schema: 'infer' }],

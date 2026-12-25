@@ -20,6 +20,8 @@
  *   - an operator erases another account as before, without that person's password.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-account-delete
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A permission given while the account is deleted opens nothing of the next holder
+ *     of the name (security review portion 58, C1).
  *   v1.0.0 — 2026-12-24 — Initial (wish-poista-tilini-painike-data-wallet-sivulle-ja-mcp-ty-kaluksi).
  */
 import { sql } from 'kysely';
@@ -176,6 +178,41 @@ async function armTwoStep(who: RegisteredOwner): Promise<{ secret: string; backu
     const d = (await preview(again.token, alice.name)).body.data;
     assert(d.goes.organism_memberships === 0 && d.goes.agents === 0 && d.organisms_handed_on.length === 0, `the new account: ${short(d.goes)}`);
     assert((await call('GET', '/v1/memory/delete.note', again.token)).status === 404, 'the old record');
+    const r = await erase(again.token, again.name, { password: again.password });
+    assert(r.status === 200, `cleanup: ${r.status} ${short(r.body?.error)}`);
+  });
+
+  await test('a permission given while the account is deleted opens nothing of the next holder of the name', async () => {
+    const erin = await registerOwner(BASE, `dele${stamp}`);
+    const key = 'diary.today';
+    const allow = (to: string) => call('POST', '/v1/consent', erin.token, { data_pattern: 'diary.*', recipient: to, purpose: 'reading together', scope: 'local' });
+    const read = (who: RegisteredOwner) => call('GET', `/v1/memory/${encodeURIComponent(erin.ghii)}/${key}`, who.token);
+    await note(erin, key);
+    expectRefusal(await read(carol), 404, 'NOT_FOUND');
+    // The designed use: bob reads the record with the permission erin gave.
+    const given = await allow(bob.ghii);
+    assert(given.status === 201, `consent: ${given.status} ${short(given.body?.error)}`);
+    const reads = await read(bob);
+    assert(reads.status === 200 && reads.body.data.value.text === 'mine', `bob reads it: ${reads.status} ${short(reads.body?.error)}`);
+    // Permissions sent beside the deletion: each is stored before it and goes with it, or is refused.
+    const erasing = erase(erin.token, erin.name, { password: erin.password });
+    const beside: Promise<any>[] = [];
+    for (let i = 0; i < 12; i++) {
+      beside.push(allow(i % 2 ? bob.ghii : carol.ghii));
+      await new Promise(r => setTimeout(r, 5));
+    }
+    const gone = await erasing;
+    assert(gone.status === 200, `erase: ${gone.status} ${short(gone.body?.error)}`);
+    for (const r of await Promise.all(beside)) {
+      const code = r.body?.error?.code;
+      assert(r.status === 201 || r.status === 401 || (r.status === 410 && code === 'ACCOUNT_GONE'), `a permission beside it: ${r.status} ${short(r.body?.error)}`);
+    }
+    const again = await registerOwner(BASE, erin.name);
+    await note(again, key);
+    expectRefusal(await read(bob), 404, 'NOT_FOUND');
+    expectRefusal(await read(carol), 404, 'NOT_FOUND');
+    const mine = await call('GET', '/v1/consent', again.token);
+    assert(mine.status === 200 && mine.body.data.consents.length === 0, `the new account gave none: ${short(mine.body.data)}`);
     const r = await erase(again.token, again.name, { password: again.password });
     assert(r.status === 200, `cleanup: ${r.status} ${short(r.body?.error)}`);
   });

@@ -16,6 +16,8 @@
  * @structure IdentityColumn · CASCADE_IDENTITY_COLUMNS · REMOVED_APP_COLUMNS · isAppIdentityOf(id, owner, nodeId)
  * @usage for (const c of REMOVED_APP_COLUMNS) select(c.pg, c.column);
  * @version-history
+ *   v1.1.1 — 2026-12-25 — The classification audit's reader comes from ERASED_ACCOUNT_RECORDS (security
+ *     review portion 58).
  *   v1.1.0 — 2026-12-25 — isAppIdentityOf, for the clean-up of accounts erased earlier (security review,
  *     decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-25 — Initial. The lookups read five tables, and what a removed app wrote on a board
@@ -93,7 +95,5 @@ export function isAppIdentityOf(id: string, owner: string, nodeId: string): bool
 /** Every column an account deletion looks for a removed app in. */
 export const REMOVED_APP_COLUMNS: readonly IdentityColumn[] = [
   ...CASCADE_IDENTITY_COLUMNS,
-  // As the reader of somebody else's classified content: that row stays, under the pseudonym.
-  { pg: 'ClassificationAudit', sqlite: 'classification_audit', column: 'reader' },
   ...ERASED_ACCOUNT_RECORDS.map(({ pg, sqlite, column }) => ({ pg, sqlite, column })),
 ];

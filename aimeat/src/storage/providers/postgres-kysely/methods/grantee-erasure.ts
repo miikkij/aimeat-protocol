@@ -28,12 +28,14 @@
  * @structure clearGrantsToIdentityDb(db, gaii) → GrantsToIdentityCleared
  * @usage import { clearGrantsToIdentityDb } from './grantee-erasure.js';
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The identity leaves an organism, a board and a sharing group in one statement
+ *     each: the list read earlier was written back, and a member added meanwhile was lost (security
+ *     review portion 58, F-bb41d1ed84).
  *   v1.0.0 — 2026-10-20 — Initial (secaudit 2026-10, agent-delete:gaii-keyed-grants-outlive-agent).
  */
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
-import { jsonb } from '../helpers.js';
-import type { GrantsToIdentityCleared, SharingGroupMember } from '../../../interface.js';
+import type { GrantsToIdentityCleared } from '../../../interface.js';
 
 /** A Kysely handle: the root connection or an open transaction. */
 type Db = Kysely<DB>;
@@ -56,35 +58,29 @@ export async function clearGrantsToIdentityDb(db: Db, gaii: string): Promise<Gra
   // Organisms that admit this agent. memberRoleOf reads `agentGaiis` as 'member' in its own right,
   // and in agentAccess 'listed' mode it is the admit list, so an entry left here is organism
   // membership for whoever next holds the name.
-  const organisms = await db.selectFrom('Organism').select(['id', 'agentGaiis'])
-    .where(sql<boolean>`${gaii} = ANY("agentGaiis")`).execute();
-  for (const o of organisms) {
-    await db.updateTable('Organism')
-      .set({ agentGaiis: (o.agentGaiis ?? []).filter(g => g !== gaii), updatedAt: now })
-      .where('id', '=', o.id).execute();
-  }
+  //
+  // This list and the two below are changed in one statement each, on the row as it is at the write:
+  // a member somebody added meanwhile stays.
+  const organisms = await db.updateTable('Organism')
+    .set({ agentGaiis: sql<string[]>`array_remove("agentGaiis", ${gaii})`, updatedAt: now })
+    .where(sql<boolean>`${gaii} = ANY("agentGaiis")`).executeTakeFirst();
 
   // Boards that admit this agent. `allowedGaiis` is the roster of a shared board, which may belong
   // to another owner entirely.
-  const boards = await db.selectFrom('Board').select(['boardId', 'allowedGaiis'])
-    .where(sql<boolean>`${gaii} = ANY("allowedGaiis")`).execute();
-  for (const b of boards) {
-    await db.updateTable('Board')
-      .set({ allowedGaiis: (b.allowedGaiis ?? []).filter(g => g !== gaii) })
-      .where('boardId', '=', b.boardId).execute();
-  }
+  const boards = await db.updateTable('Board')
+    .set({ allowedGaiis: sql<string[]>`array_remove("allowedGaiis", ${gaii})` })
+    .where(sql<boolean>`${gaii} = ANY("allowedGaiis")`).executeTakeFirst();
 
   // Sharing-group members. `members` is JSONB, so the containment operator finds the rows and the
   // member list is rewritten without this identity. A group owned by this identity is deleted by the
   // per-identity cascade instead; this clause is for the groups of OTHER owners.
-  const groups = await db.selectFrom('SharingGroup').select(['id', 'members'])
-    .where(sql<boolean>`"members" @> ${JSON.stringify([{ identifier: gaii }])}::jsonb`).execute();
-  for (const g of groups) {
-    const kept = ((g.members ?? []) as unknown as SharingGroupMember[]).filter(m => m.identifier !== gaii);
-    await db.updateTable('SharingGroup')
-      .set({ members: jsonb(kept) as never, updatedAt: now })
-      .where('id', '=', g.id).execute();
-  }
+  const groups = await db.updateTable('SharingGroup')
+    .set({
+      members: sql`COALESCE((SELECT jsonb_agg(e.m ORDER BY e.n) FROM jsonb_array_elements("members") WITH ORDINALITY AS e(m, n)
+        WHERE COALESCE(e.m->>'identifier', '') <> ${gaii}), '[]'::jsonb)` as never,
+      updatedAt: now,
+    })
+    .where(sql<boolean>`"members" @> ${JSON.stringify([{ identifier: gaii }])}::jsonb`).executeTakeFirst();
 
   // `registeredBy` on the agents this one registered. It is the fence on agent-initiated deletion
   // (routes/agents/management.ts), so a surviving entry hands the next holder of the name the right
@@ -97,9 +93,9 @@ export async function clearGrantsToIdentityDb(db: Db, gaii: string): Promise<Gra
 
   return {
     consents: Number(consents.numUpdatedRows ?? 0),
-    organisms: organisms.length,
-    boards: boards.length,
-    sharingGroups: groups.length,
+    organisms: Number(organisms.numUpdatedRows ?? 0),
+    boards: Number(boards.numUpdatedRows ?? 0),
+    sharingGroups: Number(groups.numUpdatedRows ?? 0),
     registrations: Number(registrations.numUpdatedRows ?? 0),
   };
 }

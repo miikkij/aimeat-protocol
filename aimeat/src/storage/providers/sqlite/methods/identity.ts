@@ -8,6 +8,10 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — deleteOwner: the classification audit's reader is pseudonymised by eraseAccountRecords, which
+ *     finds the agents removed earlier too (security review portion 58, F-f6a955a43e).
+ *   2026-12-25 — updateOwner and updateAgent read the row they write with no await between them, and keep
+ *     a field sent as undefined, as on PostgreSQL (security review portion 58, coherence C6).
  *   2026-12-25 — The schema locks on the account's own records go with it (account_schema_locks).
  *   2026-12-25 — updateGHII reads the row it writes with no await between them (security review portion 53).
  *   2026-12-23 — countOpenOwnersByManager: the open accounts per manager, one grouped query (security review portion 46).
@@ -76,6 +80,7 @@ import { clearGrantsToIdentity as clearGrantsToIdentityIn } from '../repos/grant
 import { clearDeletedAgentV2 } from '../repos/agent-v2-erasure.js';
 import { erasedPartyPseudonym, erasedAccountParty } from '../../../erased-party.js';
 import type { SqliteStorage } from '../index.js';
+import { namedFields } from '../patch-fields.js';
 import { logger } from '../../../../utils/logger.js';
 import { resolveGhiiIn } from '../repos/ghii-resolve.js';
 
@@ -203,9 +208,10 @@ export const identityMethods = {
   },
 
   async updateOwner(this: SqliteStorage, name: string, updates: Partial<OwnerRecord>): Promise<OwnerRecord | null> {
-    const existing = await this.getOwner(name);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM owners WHERE name = ?').get(name) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializeOwner(row), ...namedFields(updates) };
     this.db.prepare(
       `UPDATE owners SET displayName = ?, publicKey = ?, roles = ?, createdAt = ?,
          disabledAt = ?, disabledBy = ?, managedBy = ? WHERE name = ?`
@@ -239,12 +245,6 @@ export const identityMethods = {
       const actors = [...agentGaiis, ...ecoGeais, ...removed];
       const pseudonym = erasedPartyPseudonym();
       settleErasedPartyWork(this.db, name, ghiiRows.map(r => r.ghii), pseudonym, id => this.resolveGhii(id), {}, actors);
-      // The classification audit of OTHER people's content, where this person was the reader: the row
-      // is the content owner's record and stays, under the erasure's pseudonym (secaudit 2026-10,
-      // STO-1). One value per identity, so two of them cannot meet on the audit's unique address.
-      [...ghiiRows.map(r => r.ghii), ...actors].forEach((id, i) => {
-        this.db.prepare('UPDATE classification_audit SET reader = ? WHERE reader = ?').run(i ? `${pseudonym}.${i}` : pseudonym, id);
-      });
 
       // 1-2. Cascade delete all agent-related data for each agent
       for (const gaii of agentGaiis) {
@@ -428,9 +428,10 @@ export const identityMethods = {
   },
 
   async updateAgent(this: SqliteStorage, gaii: string, updates: Partial<AgentRecord>): Promise<AgentRecord | null> {
-    const existing = await this.getAgent(gaii);
-    if (!existing) return null;
-    const updated = { ...existing, ...updates };
+    // Read and written with no await between them: every column is written (see updateGHII).
+    const row = this.db.prepare('SELECT * FROM agents WHERE gaii = ?').get(gaii) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    const updated = { ...this.deserializeAgent(row), ...namedFields(updates) };
     this.db.prepare(`UPDATE agents SET ${AGENT_COLUMNS.map(c => `${c} = ?`).join(', ')} WHERE gaii = ?`)
       .run(...agentValues(updated), gaii);
     return updated;

@@ -36,6 +36,8 @@
  * @structure registerBasicAgentsRoutes(router, config, storage)
  * @usage registerBasicAgentsRoutes(router, config, storage);
  * @version-history
+ *   2026-12-25 — Each agent is stored while its account stands (services/account/late-write.ts; security
+ *     review portion 58, F-041e263869).
  *   2026-12-22 — A press that made no agents after all leaves no note of the defaults it gave, so the next
  *     press gives them again (place-agent-scopes.ts undoPlaceDefault; security review portion 31). A name
  *     whose removed agent is not all cleared is skipped, `removed_agent_not_cleared` (agents/free-name.ts).
@@ -83,6 +85,7 @@ import { applyPlaceDefault, undoPlaceDefault } from '../../services/place-agent-
 import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from '../agents/pat-approval-hooks.js';
 import { removedNameRefusal } from '../../services/agents/free-name.js';
+import { accountsNow } from '../../services/account/late-write.js';
 
 // The capability name and the wait live with the sequence that uses them
 // (services/agent/enrolment-offer.ts). Re-exported here because the migration route imported them
@@ -149,6 +152,7 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
   // ── POST — the button ──
   router.post('/v1/agents/v2/basic-agents', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
     const owner = req.auth!.owner;
+    const account = await accountsNow(storage, `${owner}@${config.nodeId}`);
 
     // The precondition, before any write. There is nobody to serve these agents, so say that and
     // create nothing.
@@ -216,7 +220,10 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
         skipped.push({ name: template.name, reason: 'removed_agent_not_cleared' });
         continue;
       }
-      await storage.createAgent({
+      // The owner's press approves the agent, so on a store place it gets the place's default now
+      // (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
+      const defaultScopes = await applyPlaceDefault(storage, config, gaii, template.scopes);
+      await account.write(() => storage.createAgent({
         name: template.name,
         owner,
         gaii,
@@ -227,9 +234,7 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
         // is the honest value for "nothing pinned", and every v2 door tests `identityVersion === 2`
         // together with a non-empty key before believing anything.
         publicKey: '',
-        // The owner's press approves the agent, so on a store place it gets the place's default now
-        // (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
-        defaultScopes: await applyPlaceDefault(storage, config, gaii, template.scopes),
+        defaultScopes,
         trustScore: 50,
         morselBalance: 0,
         createdAt: now,
@@ -245,7 +250,7 @@ export function registerBasicAgentsRoutes(router: Router, config: AimeatConfig, 
         // The creation ledger: a person pressed a button on their own account.
         registeredBy: owner,
         approvedByPat: viaPat,
-      });
+      }));
       fireHook(config, storage, 'post_agent_registration', { gaii, owner, via: 'basic_agents' });
       created.push(template.name);
       toEnrol.push(template.name);

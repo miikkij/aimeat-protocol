@@ -14,6 +14,7 @@
  *   The round runs against scripts/lib/fake-mail-server.ts on a socket, with the `fake-mail` provider
  *   turned off for the node's app the same way offeredByNodeApp turns off a Google one.
  * @version-history
+ *   2026-12-25 — The person signing in has an account; no case changed.
  *   v1.1.0 — 2026-11-30 — Unset or empty offers no Google service.
  *   v1.0.0 — 2026-11-30 — Initial.
  */
@@ -28,6 +29,7 @@ import { bindingHash } from '../../src/services/oauth/round-secrets.js';
 import { GOOGLE_CONNECT_SERVICES } from '../../src/config/load-connections.js';
 import { startFakeMailServer, type FakeMailServer } from '../../scripts/lib/fake-mail-server.js';
 import type { AimeatConfig } from '../../src/config.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
 
@@ -133,6 +135,7 @@ describe('a provider the node offers no app for, against a real authorization se
 
   it('a round on the person\'s own app finishes at the callback and stores the connection on that app', async () => {
     const { ctx, storage } = context();
+    await standingAccount(storage, 'alice');
     await storage.upsertPrincipalProviderClient({
       id: 'alice-fake', provider: 'fake-mail', instance: null, principal: ALICE,
       clientId: 'alice-own-app', clientSecret: sealCredential({ shape: 'oauth2', accessToken: 'alice-secret' }, KEY),

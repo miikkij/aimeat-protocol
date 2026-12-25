@@ -7,6 +7,7 @@
  *   price gives one block of reads, and a request that is refused PARTY_STOPPED still waits.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-fp-approve.test.ts
  * @version-history
+ *   2026-12-25 — The seller has an account, as on a node. No assertion changed.
  *   2026-12-23 — Initial.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -39,6 +40,7 @@ import { requestNegotiation } from '../../src/services/dataspace/negotiation.js'
 import { approveNegotiation } from '../../src/services/dataspace/owner.js';
 import { dataspacePartyName, ensureParticipantParty } from '../../src/services/dataspace/participant.js';
 import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE = 'unit-fpapprove-001';
 const OWNER = 'alice';
@@ -97,6 +99,7 @@ function processOf(real: Storage, stops: (name: string, args: unknown[]) => bool
 beforeEach(async () => {
     storage = new SqliteStorage(':memory:') as unknown as Storage;
     config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test', dataspaceEnabled: true, dataspaceAuth: 'dcp', dataspaceTrustedIssuers: '' };
+    await standingAccount(storage, OWNER);
     const published = await publishPackage(deps(), GHII, {
         name: PAID, changes: 'First.', visibility: 'private', resources: [{ name: 'items', rows: [{ id: 1 }], schema: 'infer' }],
     } as Parameters<typeof publishPackage>[2], { gaii: GHII, kind: 'manual' });

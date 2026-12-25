@@ -15,6 +15,8 @@
  * @structure ShareDeps · ShareResult · shareMaxBytes · createShare · verifyDepositToken · depositShare ·
  *   sweepExpired · listShares · getShare · revokeShare · shareCard · depositCard
  * @version-history
+ *   2026-12-25 — A share is stored only while the accounts of its maker and of the people it names stand
+ *     (security review portion 58, C1).
  *   2026-12-15 — An agent an organism does not admit (agentAccess 'listed') makes no share in its vault
  *     (403 AGENT_NOT_ADMITTED), and its list leaves that organism's shares out (access.ts; F-eb86ccc3b2).
  *   v1.1.0 — 2026-12-14 — The answer that made a share or a request says `notices_held` when the
@@ -26,6 +28,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { SecretShareMember, SecretShareRecord } from '../../storage/types/secret-shares.js';
 import type { CallerContext } from '../caller-context.js';
 import { encrypt, getEncryptionKey } from '../encryption.js';
+import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
 import {
   newDepositToken, newPickupCode, newShareId, normalizeCode, normalizeContent, normalizeTerms, refuse,
@@ -128,6 +131,8 @@ export async function createShare(deps: ShareDeps, caller: CallerContext, body: 
   const depositorsIn = kind === 'request' && Array.isArray(body.depositors) ? body.depositors.filter((d): d is string => typeof d === 'string') : [];
   if (depositorsIn.length > MAX_PEOPLE) return refuse(400, 'TOO_MANY_PEOPLE', `A request asks at most ${MAX_PEOPLE} people to fill it.`);
   const depositors = await resolvePeople(deps, depositorsIn); if (!depositors.ok) return depositors;
+  // Read before the content is checked at its service, which can take seconds.
+  const accounts = await accountsNow(deps.storage, maker, [...people.ghiis, ...depositors.ghiis]);
   if (terms.organismId) {
     const barred = await organismRefusal(deps.storage, caller, terms.organismId); if (barred) return barred;
     const m = await deps.storage.getMembership(terms.organismId, caller.owner);
@@ -189,7 +194,7 @@ export async function createShare(deps: ShareDeps, caller: CallerContext, body: 
     ...people.ghiis.map(g => ({ shareId: id, ghii: g, role: 'pickup' as const })),
     ...depositors.ghiis.map(g => ({ shareId: id, ghii: g, role: 'deposit' as const })),
   ];
-  await deps.storage.createSecretShare(share, members);
+  await accounts.write(() => deps.storage.createSecretShare(share, members));
   await record(deps.storage, id, kind === 'request' ? 'requested' : 'created', caller, { protection: share.protectionLevel, retention: share.retention });
   if (share.check) await record(deps.storage, id, 'checked', caller, { service: share.check.service, ok: String(share.check.ok) });
 

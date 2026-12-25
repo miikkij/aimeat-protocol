@@ -11,12 +11,14 @@
  * @structure JoinInput · JoinOutcome · blockedSentence · fullSentence · joinByInvitation(storage, config, input)
  * @usage const out = await joinByInvitation(storage, config, { organism, member, role, invitedBy, workspaces, by });
  * @version-history
+ *   2026-12-25 — The seat is stored only while the person's account stands (security review portion 58, C1).
  *   2026-12-24 — A direct add sets the workspace roles as decided; an accept never lowers one (item 37.6).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 37: F-eb0ff0ad33, coherence C2 and C3).
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord } from '../../storage/interface.js';
 import type { InvitationWorkspaceGrant } from '../../storage/repositories/invitation.repository.js';
+import { accountsNow } from '../account/late-write.js';
 import { inMemberListOrder } from '../organism/member-list-lock.js';
 import { applyWaitingTerms, seatMember, type SeatInput } from '../organism/seat-member.js';
 import { organismFullSentence, type MemberLimit } from '../organism/member-limit.js';
@@ -46,7 +48,8 @@ export const fullSentence = (place: string, full: MemberLimit): string =>
 
 export async function joinByInvitation(storage: Storage, config: AimeatConfig, input: JoinInput): Promise<JoinOutcome> {
   const { organism, member } = input;
-  const seat = await inMemberListOrder(storage, config, organism.id, () => storage.transaction(() => seatMember(storage, {
+  const accounts = await accountsNow(storage, null, [member]);
+  const seat = await inMemberListOrder(storage, config, organism.id, () => accounts.write(() => seatMember(storage, {
     organismId: organism.id, member, role: input.role, invitedBy: input.invitedBy, now: new Date().toISOString(),
     onlyInvited: input.onlyInvited, replacesInvitation: input.replacesInvitation,
   })));

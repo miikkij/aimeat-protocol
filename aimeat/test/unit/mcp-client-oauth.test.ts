@@ -15,6 +15,7 @@
  *   round that "works" against a server which never checks the verifier proves nothing about the
  *   half that never travels.
  * @version-history
+ *   2026-12-25 — The person who signs in for themselves has an account, as on a node. No assertion changed.
  *   2026-11-02 — A personal sign-in on a shared server lands on the person and never on the row, is
  *     refused when the server no longer admits them, and a refused renewal parks only their sign-in;
  *     a group's governor can sign the group's server in once.
@@ -43,6 +44,8 @@ import { openMcpCredential, sealMcpCredential, requireEncryptionKey } from '../.
 import { mcpClientPool } from '../../src/services/mcp-client/pool.js';
 import { bindingHash } from '../../src/services/oauth/round-secrets.js';
 import type { AimeatConfig } from '../../src/config.js';
+import { localAccountName } from '../../src/utils/gaii.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
 
@@ -446,6 +449,7 @@ describe('a personal sign-in on a shared server (auth per-user-oauth)', () => {
 
   async function signInAs(storage: SqliteStorage, row: McpServerRecord, person: string,
     roundAdmits?: (s: McpServerRecord, o: string, personal: boolean) => Promise<boolean>) {
+    await standingAccount(storage, localAccountName(person));
     const started = await startMcpOAuth({ storage, config, server: row, ownerGhii: person, bindBrowser, personal: true });
     if (!started.ok) throw new Error('start failed');
     seen.challenge = new URL(started.authorizeUrl).searchParams.get('code_challenge') ?? '';

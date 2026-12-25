@@ -44,6 +44,8 @@
  *   const r = await exchangeIdJag({ config, storage, namesResource }, { assertion, clientId, clientSecret, ip });
  *   res.status(r.ok ? 200 : r.status).json(r.ok ? r.body : { error: r.error, error_description: r.description });
  * @version-history
+ *   2026-12-25 — A new agent is stored while its account stands (account/late-write.ts; security review
+ *     portion 58, F-041e263869).
  *   2026-12-25 — An account whose home is another node gets no token (access_denied) and no agent, as at
  *     every other sign-in (services/owner/sign-in-refusal.ts; security review portion 53, C2).
  *   2026-12-22 — A new agent waits until a removed one of the name is cleared; the exchange is refused
@@ -85,6 +87,7 @@ import { groupCeiling } from './scopes.js';
 import { mcpAccessLive } from './trust.js';
 import { samlKey, scimExternalKey, scimUserKey } from '../identity-keys.js';
 import { removedNameRefusal } from '../../agents/free-name.js';
+import { accountsNow } from '../../account/late-write.js';
 
 /** The grant type an ID-JAG is redeemed with (RFC 7523). */
 export const JWT_BEARER_GRANT = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
@@ -193,6 +196,7 @@ async function managedAgent(
 ): Promise<AgentOutcome> {
   const { config, storage } = deps;
   const connectionId = trust.connection.id;
+  const account = await accountsNow(storage, `${ownerName}@${config.nodeId}`);
   for (let attempt = 0; attempt < NAME_TRIES; attempt++) {
     const name = agentNameFor(client.clientName, connectionId, attempt);
     if (!name || serviceNameRefusal(config, name)) continue;
@@ -214,7 +218,7 @@ async function managedAgent(
     // The agent holds no key of its own: its only credential is the token minted from an assertion.
     const keyPair = await generateKeyPair();
     try {
-      const agent = await storage.createAgent({
+      const agent = await account.write(() => storage.createAgent({
         name, owner: ownerName, gaii,
         displayName: client.clientName.slice(0, 120) || name,
         description: `Connected by the identity provider of ${trust.connection.name}`.slice(0, 500),
@@ -234,7 +238,7 @@ async function managedAgent(
         registeredBy: `sso:${connectionId}`,
         managedBy: connectionId,
         managedGroups: ceiling.groups,
-      });
+      }));
       return { agent, created: true };
     } catch (err) {
       // Two exchanges for one new agent: the other one made it. Read it and go on as for an existing agent.

@@ -8,6 +8,7 @@
  *   cd aimeat && pnpm exec vitest run test/unit/prover-fp5-many-buyers.test.ts
  *   cd aimeat && node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/prover-fp5-many-buyers.test.ts
  * @version-history
+ *   2026-12-25 — The seller has an account, as on a node. No assertion changed.
  *   2026-12-23 — Initial.
  */
 import { randomUUID } from 'node:crypto';
@@ -23,6 +24,7 @@ import { readContractForCall } from '../../src/services/metered/entitlements.js'
 import { findParty } from '../../src/services/parties/store.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import type { PartyContext } from '../../src/services/parties/verify.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 requirePostgresWhenAsked('prover-fp5-many-buyers');
@@ -65,6 +67,7 @@ describe.each(['sqlite', ...(PG_URL ? ['postgres-kysely'] : [])])('on %s', (back
         name = `alice${randomUUID().slice(0, 6)}`;
         ghii = `${name}@${node}`;
         config = { ...loadConfig().config, nodeId: node, baseUrl: 'https://node.test' };
+        await standingAccount(a, name);
         const p = await publishPackage({ storage: a, config }, ghii, {
             name: 'feed', changes: 'First.', visibility: 'private', resources: [{ name: 'items', rows: [{ id: 1 }], schema: 'infer' }],
         } as Parameters<typeof publishPackage>[2], { gaii: ghii, kind: 'manual' });

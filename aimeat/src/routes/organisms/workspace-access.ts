@@ -6,6 +6,8 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — A code key's membership is stored only while the account it made stands (security review
+ *     portion 58, C1).
  *   2026-12-25 — A grant to the workspace's creator is refused with details.reason workspace_creator, so a caller
  *     tells it from the other refusals.
  *   2026-12-25 — A code key for an address that is verified on another account is made as for any other
@@ -149,6 +151,7 @@ import { rateLimit } from '../../middleware/rate-limit.js';
 import { usageLimitOptions } from '../../config/usage-limits.js';
 import { resolveIdentity, isSameOwner, validateOwnerName, localAccountName } from '../../utils/gaii.js';
 import { authorizeRead } from '../../services/access-guard.js';
+import { accountsNow } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
 import { notify } from '../../services/notify.js';
 import { organismLink } from '../../services/notifications/links.js';
@@ -723,7 +726,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
         });
         nowIso = new Date().toISOString();
         // Join the organism: the membership row and the organism's lists together.
-        await storage.transaction(async () => {
+        await (await accountsNow(storage, null, [uname])).write(async () => {
           await storage.createMembership({ id: uuidv4(), organismId: id, ghii: uname, role: orgRole, status: 'active', invitedBy: inviter, joinedAt: nowIso });
           await storage.addOrganismMemberName(id, uname, { admin: orgRole === 'admin' });
         });

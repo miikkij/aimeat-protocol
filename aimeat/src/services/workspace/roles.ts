@@ -36,6 +36,8 @@
  *   import { grantWorkspaceRole } from './roles.js';
  *   await grantWorkspaceRole(storage, config, { creatorGhii, orgId, ws, grantee, role, source, grantedBy });
  * @version-history
+ *   2026-12-25 -- grantWorkspaceRole stores nothing for a holder or a member whose account was erased
+ *     meanwhile (security review portion 58, C1).
  *   2026-12-24 -- grantWorkspaceRole takes neverLower: an accepted invitation as viewer keeps the
  *     contributor role the person has (security review, item 37.6; Jouni, 2026-12-24).
  *   v1.2.2 -- 2026-12-13 -- wsRoleInForce: a role grant past its end date is no role. The role listing
@@ -64,6 +66,7 @@ import { randomUUID } from 'node:crypto';
 import type { Storage, ConsentRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountName, localAccountOf } from '../../utils/gaii.js';
+import { accountsNow } from '../account/late-write.js';
 import { findWorkspaceRegistration } from './meta-read.js';
 import { isAnOrganismNamespace } from '../organism/own-namespace.js';
 
@@ -211,6 +214,8 @@ export async function grantWorkspaceRole(
   const { orgId, ws, grantee, role, source, grantedBy } = args;
   const creatorGhii = await grantHolder(storage, orgId, ws, args.creatorGhii);
   const recipient = wsRecipient(config.nodeId, grantee);
+  // The holder can be an organism, which is no account, and a creator who left the node keeps a workspace.
+  const accounts = await accountsNow(storage, null, [creatorGhii, `${granteeOwner(grantee)}@${config.nodeId}`]);
   const pattern = wsPattern(orgId, ws);
   const now = new Date().toISOString();
   const prior = (await storage.listConsents(creatorGhii, { status: 'active' }))
@@ -218,12 +223,12 @@ export async function grantWorkspaceRole(
   const higher = args.neverLower && role === 'viewer' ? prior.filter(c => wsRoleOf(c) === 'contributor' && wsRoleInForce(c)) : [];
   if (higher.some(c => !c.expires)) return { recipient, role: 'contributor', owner: granteeOwner(grantee) };
   for (const g of prior) if (!higher.includes(g)) await storage.updateConsent(g.id, { status: 'revoked', revokedAt: now });
-  await storage.createConsent({
+  await accounts.write(() => storage.createConsent({
     id: randomUUID(), ownerGaii: creatorGhii, dataPattern: pattern, recipient,
     purpose: role === 'contributor' ? 'workspace-contributor' : 'workspace-viewer',
     scope: 'local', expires: null, status: 'active', grantedAt: now, revokedAt: null,
     metadata: { source, grantedBy, wsRole: role },
-  });
+  }));
   return { recipient, role: higher.length ? 'contributor' : role, owner: granteeOwner(grantee) };
 }
 

@@ -11,6 +11,7 @@
  *   - BoardRepository: interface for board CRUD + visibility/members, posts CRUD, reactions, and subscriptions
  *
  * @version-history
+ *   2026-12-25 — holdBoardsOfAccount follows holdAccountForErasure (security review portion 58, C2; words only).
  *   v1.3.1 — 2026-12-25 — updatePostExpiry reaches the replies (security review portion 59, F-8134503f71).
  *   v1.3.0 — 2026-12-22 — Security review portion 32: listReplies is paged and answers live rows,
  *     deletePost takes the replies along (deletePostThread names them), changeBoardMembers replaces
@@ -61,8 +62,8 @@ export interface BoardRepository {
   holdBoard(id: string): Promise<boolean>;
   /**
    * Hold every board the erasure of this account changes, and those of the identities in `also`, until
-   * the open transaction ends. The first call of that transaction, so an erasure that waits for another
-   * delete holds nothing that delete needs.
+   * the open transaction ends. Called before that transaction holds any row but the account's own, so an
+   * erasure that waits for another delete holds nothing that delete needs.
    */
   holdBoardsOfAccount(name: string, also?: readonly string[]): Promise<void>;
   createPost(post: BoardPostRecord): Promise<BoardPostRecord>;

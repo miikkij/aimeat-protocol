@@ -10,6 +10,7 @@
  *   organism read. On both backends.
  * @usage cd aimeat && pnpm exec vitest run test/unit/join-review-removal-window.test.ts
  * @version-history
+ *   2026-12-25 — The person who asks to join has an account; no case changed.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-14 — The removal runs through removeOrganismMember, as an admin's removal does, instead of
  *     direct storage writes; both changes now take the organism's member-list lock.
@@ -23,6 +24,7 @@ import type { Storage, OrganismRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { decideJoinRequest } from '../../src/services/organism-join-requests/requests.js';
 import { removeOrganismMember } from '../../src/services/organism/member-remove.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 requirePostgresWhenAsked('join-review-removal-window');
 
@@ -55,6 +57,7 @@ describe.each(names)('%s: join review beside a member removal', provider => {
       await s.createMembership({ id: `m${i}-${tag}`, organismId: org, ghii: m, role: i === 0 ? 'creator' : 'member', status: 'active', joinedAt: now() });
     }
     const id = randomUUID();
+    await standingAccount(s, bob);
     await s.createJoinRequest({ id, organismId: org, ghii: bob, status: 'pending', createdAt: now() });
 
     // The review's own read of the organism happens inside its lock (the second getOrganism of the

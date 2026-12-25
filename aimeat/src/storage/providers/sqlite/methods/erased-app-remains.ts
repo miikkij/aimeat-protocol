@@ -10,6 +10,8 @@
  * @structure erasedAppRemainsMethods { listRemovedAppIdentities · eraseRemovedAppsOfErasedAccount }
  * @usage Object.assign(SqliteStorage.prototype, erasedAppRemainsMethods);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The classification audit's reader goes with eraseRecordsOfIdentities, whose list
+ *     has it now (security review portion 58).
  *   v1.0.0 — 2026-12-25 — Initial (security review, decisions of portions 53 and 54).
  */
 import type Database from 'better-sqlite3';
@@ -59,8 +61,6 @@ export const erasedAppRemainsMethods = {
       const ids = removed.map((identity, i) => ({ identity, replacement: i ? `${pseudonym}.${i}` : pseudonym }));
       const party = leavingAppsParty(removed, pseudonym);
       settleLeavingPartyWork(this.db, party, (id, writtenAt) => payerWhenWritten(this.db, id, writtenAt));
-      const reader = this.db.prepare('UPDATE classification_audit SET reader = ? WHERE reader = ?');
-      for (const { identity, replacement } of ids) reader.run(replacement, identity);
       deleteEcosystemApps(this.db, owner, [], id => this.cascadeDeleteAgentData(id), { everyRecipe: true, removed });
       pseudonymiseLedgerParty(this.db, party);
       stopUsageRuns(this.db);

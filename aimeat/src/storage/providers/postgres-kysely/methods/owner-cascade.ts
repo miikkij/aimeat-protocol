@@ -36,6 +36,9 @@
  *   - deleteOwnerCascade(db, name) — agents + GHIIs through the cascade, then the owner-level tables
  * @usage Called by identityMethods.deleteOwner inside one db.transaction().
  * @version-history
+ *   2026-12-25 — The classification audit's reader is pseudonymised by eraseAccountRecordsDb with the other
+ *     columns that name the person, which finds the agents removed earlier too (security review portion 58,
+ *     F-f6a955a43e).
  *   2026-12-25 — The schema locks on the account's own records go with it (AccountSchemaLock).
  *   2026-12-25 — deleteOwnerCascade settles the ecosystem apps the person removed earlier as it does the
  *     connected ones, wherever they are named (security review portion 54, change-prover).
@@ -228,13 +231,6 @@ export async function deleteOwnerCascade(db: Db, name: string): Promise<boolean>
   await lockBoardsOfDb(db, [...ghiis.map(g => g.ghii), ...actors]);
   const pseudonym = erasedPartyPseudonym();
   await settleErasedPartyWorkDb(db, name, ghiis.map(g => g.ghii), pseudonym, actors);
-  // The classification audit of OTHER people's content, where this person was the reader: the row is
-  // the content owner's record and stays, under the erasure's pseudonym (secaudit 2026-10, STO-1).
-  // One value per identity, so two of them cannot meet on the audit's unique address.
-  const readers = [...ghiis.map(g => g.ghii), ...actors];
-  for (let i = 0; i < readers.length; i++) {
-    await db.updateTable('ClassificationAudit').set({ reader: i ? `${pseudonym}.${i}` : pseudonym }).where('reader', '=', readers[i]!).execute();
-  }
 
   // Per-identity data: agents first, then the ecosystem apps, then the person's own GHIIs.
   for (const a of agents) await cascadeDeleteIdentityData(db, a.gaii);

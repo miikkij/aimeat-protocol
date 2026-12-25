@@ -26,6 +26,7 @@
  *   { senderMark, openBook, requireBoth, logRow, statement }
  * @usage const account = await requireSenderAccount(storage, ownerGhii); … await ensureContact(storage, ownerGhii, card, account);
  * @version-history
+ *   v1.1.1 — 2026-12-25 — ACCOUNT_GONE comes from services/account/late-write.ts.
  *   v1.1.0 — 2026-12-24 — The log row and the provenance record are stored under a condition (logRow,
  *     statement), and takeBackSenderRows is gone: it deleted a contact by the name alone (security
  *     review, items 51.3, 51.4a and 51.4b).
@@ -36,12 +37,11 @@ import type { AiProvenanceRecordRow, Storage } from '../../storage/interface.js'
 import type { AccountHold } from '../../storage/account-hold.js';
 import type { OutboundMessageRecord } from '../../models/outbound-schemas.js';
 import { erasedPartyPseudonym } from '../../storage/erased-party.js';
-import { holdOn } from '../account/late-write.js';
+import { ACCOUNT_GONE, holdOn } from '../account/late-write.js';
 import { accountMark } from '../account/mark.js';
 import { OutboundError } from './outbound-error.js';
 
-/** The code of the refusal, for a caller that maps it to an error of its own. */
-export const ACCOUNT_GONE = 'ACCOUNT_GONE';
+export { ACCOUNT_GONE };
 
 export const accountGone = (): OutboundError => new OutboundError(ACCOUNT_GONE, 410,
   'The account this was started for no longer exists on this node, so nothing was saved for it.');

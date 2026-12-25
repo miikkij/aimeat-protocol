@@ -9,6 +9,7 @@
  *   failed waits for the owner again (note u004), a stopped participant gets no agreement
  *   (F-53fa9bb1ea), and two declines of one agreement take its reads back once (F-237e5b0213).
  * @version-history
+ *   2026-12-25 — The seller has an account, as on a node. No assertion changed.
  *   2026-12-23 — Initial (security review portion 48).
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
@@ -39,6 +40,7 @@ import { initPartyTokenKeys } from '../../src/services/parties/token.js';
 import { putOffering, type Offering } from '../../src/services/exchange/market.js';
 import { readContractForCall } from '../../src/services/metered/entitlements.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { changeParty } from '../../src/services/parties/store.js';
 import { PULL_FORMAT, agreementIdOf, datasetIdOf, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
@@ -101,6 +103,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     storage =new SqliteStorage(':memory:') as unknown as Storage;
+    await standingAccount(storage, OWNER);
     config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test', dataspaceEnabled: true, dataspaceAuth: 'dcp', dataspaceTrustedIssuers: '' };
     for (const [name, visibility] of [[PAID, 'private'], [FREE, 'public']] as const) {
         const published = await publishPackage(deps(), GHII, {

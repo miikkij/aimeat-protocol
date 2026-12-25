@@ -9,12 +9,14 @@
  *   record itself stays filed under the identity the caller resolved to.
  * @usage cd aimeat && pnpm exec vitest run test/unit/consent-account-event.test.ts
  * @version-history
+ *   2026-12-25 — The person who gives the consent has an account; no case changed.
  *   2026-10-15 — Initial (feature-list audit #44).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { grantConsent, revokeConsent } from '../../src/services/consent/write.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE = 'consent-event-node';
 const GHII = `alice@${NODE}`;
@@ -24,7 +26,7 @@ describe('consent account events go to the owner GHII (feature-list audit #44)',
     let storage: SqliteStorage;
     const config = { nodeId: NODE, baseUrl: 'http://localhost' } as AimeatConfig;
 
-    beforeEach(() => { storage = new SqliteStorage(':memory:'); });
+    beforeEach(async () => { storage = new SqliteStorage(':memory:'); await standingAccount(storage, 'alice'); });
 
     it('an agent caller (the REST resolution) files the consent under the agent and the events under the owner', async () => {
         const caller = { ownerGaii: AGENT, scopes: ['consent:manage'], roles: ['agent'] };

@@ -10,6 +10,7 @@
  *   cd aimeat && pnpm exec vitest run test/unit/dataspace-one-act.test.ts
  *   cd aimeat && node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/dataspace-one-act.test.ts
  * @version-history
+ *   2026-12-25 — The seller has an account, as on a node. No assertion changed.
  *   2026-12-23 — Initial (security review portion 48, change-prover round 1).
  */
 import { randomUUID } from 'node:crypto';
@@ -35,6 +36,7 @@ import { takeLock } from '../../src/services/ephemeral-claims.js';
 import { putOffering, type Offering } from '../../src/services/exchange/market.js';
 import { readContractForCall } from '../../src/services/metered/entitlements.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { datasetIdOf, negotiationPid, newProcessHex, offerIdOf, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
 import { changeNegotiation, createNegotiation, listNegotiations, readNegotiation } from '../../src/services/dataspace/store.js';
@@ -88,6 +90,7 @@ describe.each(['sqlite', ...(PG_URL ? ['postgres-kysely'] : [])])('on %s', (back
         ghii = `${name}@${node}`;
         ext = `datapkg:${name}/${PAID}`;
         config = { ...loadConfig().config, nodeId: node, baseUrl: 'https://node.test', dataspaceEnabled: true, dataspaceAuth: 'dcp', dataspaceTrustedIssuers: '' };
+        await standingAccount(a, name);
         const published = await publishPackage({ storage: a, config }, ghii, {
             name: PAID, changes: 'First.', visibility: 'private', resources: [{ name: 'items', rows: [{ id: 1 }], schema: 'infer' }],
         } as Parameters<typeof publishPackage>[2], { gaii: ghii, kind: 'manual' });

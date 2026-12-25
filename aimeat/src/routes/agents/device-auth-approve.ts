@@ -11,6 +11,8 @@
  * @structure scopesExceedNodeMax(config, scopes) · approveDeviceAuth(...)
  * @usage import { approveDeviceAuth, scopesExceedNodeMax } from './device-auth-approve.js';
  * @version-history
+ *   2026-12-25 — A new agent is stored while the account it was approved for stands (services/account/
+ *     late-write.ts; security review portion 58, F-041e263869).
  *   2026-12-22 — A new agent is made when what a removed agent of the name had is cleared; until then the
  *     approval answers 503 RETRY (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-16 — A re-approval of an agent an organisation's identity provider connected leaves out of
@@ -88,6 +90,7 @@ import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-s
 import { clipSignInText, DISPLAY_NAME_MAX, DESCRIPTION_MAX } from '../../services/agent/sign-in-text.js';
 import { agentApproved } from '../../services/agent/lifecycle-events.js';
 import { removedNameRefusal } from '../../services/agents/free-name.js';
+import { accountsNow } from '../../services/account/late-write.js';
 
 /** Validate requested scopes against the node maximum (shared by consent + auto-approve). */
 export function scopesExceedNodeMax(config: AimeatConfig, finalScopes: string[]): string[] {
@@ -153,6 +156,7 @@ export async function approveDeviceAuth(
     approvedByPat?: string | null;
   } = {},
 ): Promise<{ ok: true; gaii: string; existing: boolean; otherSessionsEnded: boolean } | { ok: false; status: number; code: string; message: string }> {
+  const account = await accountsNow(storage, `${request.ownerName}@${config.nodeId}`);
   // An agent an operator service made: its key is the service's (services/operator-services/service-key.ts).
   // Asked before anything runs, the registration hook included.
   if (!opts.operatorService) {
@@ -298,7 +302,8 @@ export async function approveDeviceAuth(
     const startClearance = await bound(newAgentClearance(config).clearance ?? null);
     grantedScopes = await placeDefault(finalScopes);
 
-    await storage.createAgent({
+    const made = grantedScopes;
+    await account.write(() => storage.createAgent({
       name: request.agentName,
       owner: request.ownerName,
       gaii,
@@ -307,7 +312,7 @@ export async function approveDeviceAuth(
       displayName: clipSignInText(request.displayName, DISPLAY_NAME_MAX) ?? request.agentName,
       description: clipSignInText(request.description, DESCRIPTION_MAX),
       capabilities: [],
-      defaultScopes: grantedScopes,
+      defaultScopes: made,
       publicKey: keyPair.publicKey,
       trustScore: 50,
       morselBalance: 0,
@@ -325,7 +330,7 @@ export async function approveDeviceAuth(
       // approver take the entry over would move the right to delete this agent with it.
       registeredBy: approvedBy,
       approvedByPat: opts.approvedByPat ?? null,
-    });
+    }));
 
     // Post-registration hook
     fireHook(config, storage, 'post_agent_registration', { gaii, owner: request.ownerName });

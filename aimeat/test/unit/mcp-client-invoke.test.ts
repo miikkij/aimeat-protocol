@@ -12,6 +12,7 @@
  *   The upstream server is built with the SDK's own server half, so the protocol on the wire is the
  *   protocol, and the test moves when the SDK does.
  * @version-history
+ *   2026-12-25 — The person who attaches a server has an account, as on a node. No assertion changed.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   v1.4.1 — 2026-10-18 — Every server listens on a port the system picks, and the unreachable case
  *     uses a port just closed; the fixed 40687 and 40693 to 40697 collided on CI (40693 and 40694 are
@@ -46,6 +47,7 @@ import { mcpClientPool } from '../../src/services/mcp-client/pool.js';
 import { attachMcpServer } from '../../src/services/mcp-client/registry.js';
 import { invokeCapability } from '../../src/services/capabilities/invoke.js';
 import type { CapabilityRecord } from '../../src/storage/interface.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 // Loopback egress is gated, and the whole point of this suite is a real socket. RFC1918 and
 // link-local stay blocked regardless of this flag, which is what the SSRF suite relies on.
@@ -456,6 +458,7 @@ describe('a tool list larger than this node keeps', () => {
 
   it('refuses the attach by that name, not as a server that did not answer', async () => {
     const storage = new SqliteStorage(':memory:');
+    await standingAccount(storage, 'alice');
     const r = await attachMcpServer({
       storage, config, ownerGhii: 'alice@node-a', createdBy: 'alice@node-a',
       slug: 'oversized', title: 'Oversized', transport: { kind: 'http', url: `http://127.0.0.1:${BIG_PORT}/mcp` },

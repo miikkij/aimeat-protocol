@@ -6,6 +6,8 @@
  *   POST /v1/ghii/verify-email, POST /v1/ghii/magic-link, GET /v1/ghii/magic-link/verify. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — A new app agent is stored while its account stands (services/account/late-write.ts;
+ *     security review portion 58, F-041e263869).
  *   2026-12-25 — The app agent's new key ends the sign-ins of the program that held the old one, through the
  *     shared cut (Jouni, 2026-12-25; security review, decisions of portions 53 and 54).
  *   2026-12-25 — The app agent's new key clears the old key's ML-DSA-65 pin, and its permissions are
@@ -159,6 +161,7 @@ import { evenAnswer } from '../../utils/even-answer.js';
 import { signInHomeOf } from '../../services/owner/session.js';
 import { refuseSignInAtHome } from '../../middleware/refusals.js';
 import { holdNameFree, removedNameRefusal } from '../../services/agents/free-name.js';
+import { accountsNow } from '../../services/account/late-write.js';
 
 /** The second-factor codes one sign-in link takes at GET /v1/ghii/magic-link/verify before it ends. */
 const LINK_CODE_TRIES = 5;
@@ -216,6 +219,7 @@ async function appAgentWithFreshKey(
     ownerName: string,
     now: string,
 ): Promise<{ agent: { gaii: string; defaultScopes?: string[] }; privateKey: string; publicKey: string }> {
+    const account = await accountsNow(storage, `${ownerName}@${config.nodeId}`);
     const keys = await generateKeyPair();
     const existing = (await storage.getAgentsByOwner(ownerName)).find(a => a.name === 'app');
     // The person's own proof approves the app agent, so on a store place it gets the place's default here,
@@ -242,7 +246,8 @@ async function appAgentWithFreshKey(
     const gaii = buildGAII('app', ownerName, config.nodeId);
     // Both callers asked before they spent the code or the link (appAgentHeld); an agent removed since is asked here.
     await holdNameFree({ storage, config }, gaii);
-    const agent = await storage.createAgent({
+    const defaultScopes = await applyPlaceDefault(storage, config, gaii, [...config.defaultAgentScopes]);
+    const agent = await account.write(() => storage.createAgent({
         name: 'app',
         owner: ownerName,
         gaii,
@@ -252,13 +257,13 @@ async function appAgentWithFreshKey(
         publicKey: keys.publicKey,
         trustScore: 50,
         morselBalance: 0,
-        defaultScopes: await applyPlaceDefault(storage, config, gaii, [...config.defaultAgentScopes]),
+        defaultScopes,
         createdAt: now,
         lastSeen: now,
         // Tagged `unlisted` when new agents are listed nowhere (visibility.agent_listed_default, plan V5.8).
         ...agentListingTags(config),
         ...newAgentClearance(config),
-    });
+    }));
     return { agent, privateKey: keys.privateKey, publicKey: keys.publicKey };
 }
 

@@ -7,6 +7,7 @@
  *   answer that says the agreement has ended is true, and the owner can always end it.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-fp-decline.test.ts
  * @version-history
+ *   2026-12-25 — The seller has an account, as on a node. No assertion changed.
  *   2026-12-23 — The process that stops is staged by calls that fail, not by calls that never answer, because the end
  *     is one storage transaction now. What each test expects is as it was.
  *   2026-12-23 — Initial.
@@ -48,6 +49,7 @@ import { requestTransfer } from '../../src/services/dataspace/transfer.js';
 import { approveNegotiation, declineNegotiation } from '../../src/services/dataspace/owner.js';
 import { writeOwnerSettings } from '../../src/services/dataspace/settings.js';
 import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE = 'unit-fpdecline-001';
 const OWNER = 'alice';
@@ -145,6 +147,7 @@ beforeAll(async () => {
 beforeEach(async () => {
     storage = new SqliteStorage(':memory:') as unknown as Storage;
     config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test', dataspaceEnabled: true, dataspaceAuth: 'dcp', dataspaceTrustedIssuers: '' };
+    await standingAccount(storage, OWNER);
     for (const [name, visibility] of [[PAID, 'private'], [FREE, 'public']] as const) {
         const published = await publishPackage(deps(), GHII, {
             name, changes: 'First.', visibility, resources: [{ name: 'items', rows: [{ id: 1 }], schema: 'infer' }],

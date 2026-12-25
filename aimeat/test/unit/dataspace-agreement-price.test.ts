@@ -12,6 +12,7 @@
  *   the owner's view and the contract say so.
  * @usage cd aimeat && pnpm exec vitest run test/unit/dataspace-agreement-price.test.ts
  * @version-history
+ *   2026-12-25 — The seller has an account, as on a node. No assertion changed.
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 36, coherence C1, C4 and remark 2).
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -35,6 +36,7 @@ import { putOffering, type Offering } from '../../src/services/exchange/market.j
 import { PER_MONTH_SECONDS } from '../../src/services/exchange/datapackage.js';
 import { readContractForCall } from '../../src/services/metered/entitlements.js';
 import { publishPackage } from '../../src/services/datapackage/store.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import { negotiationPid, newProcessHex, type NegotiationRecord } from '../../src/services/dataspace/contract.js';
 import { createNegotiation } from '../../src/services/dataspace/store.js';
@@ -86,6 +88,7 @@ async function viewOf(pid: string): Promise<Record<string, unknown>> {
 beforeEach(async () => {
     storage = new SqliteStorage(':memory:') as unknown as Storage;
     config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test' };
+    await standingAccount(storage, 'alice');
     const published = await publishPackage({ storage, config }, GHII, {
         name: 'feed', changes: 'First.', visibility: 'private', resources: [{ name: 'items', rows: [{ id: 1 }], schema: 'infer' }],
     } as Parameters<typeof publishPackage>[2], { gaii: GHII, kind: 'manual' });

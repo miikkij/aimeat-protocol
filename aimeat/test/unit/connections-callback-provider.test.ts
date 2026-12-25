@@ -9,6 +9,7 @@
  *   F-c6cedd0004).
  * @usage cd aimeat && pnpm exec vitest run test/unit/connections-callback-provider.test.ts
  * @version-history
+ *   2026-12-25 — The person signing in has an account; no case changed.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,6 +17,7 @@ import { BASE_URL, KEY, NODE, connectionNode, installUpstream, jsonAnswer, type 
 import { completeAuthorization, startAuthorization } from '../../src/services/connections/oauth.js';
 import { registerAtInstance } from '../../src/services/connections/instance.js';
 import { bindingHash } from '../../src/services/oauth/round-secrets.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 vi.mock('node:dns/promises', async () => (await import('../helpers/connection-fixture.js')).fakeDns);
 
@@ -24,8 +26,9 @@ const PLAIN = `${BASE_URL}/v1/connections/callback`;
 let node: ConnectionNode;
 let up: Upstream;
 
-beforeEach(() => {
+beforeEach(async () => {
   node = connectionNode();
+  await standingAccount(node.storage, 'alice');
   up = installUpstream((c) => {
     if (c.url.pathname === '/api/v1/apps') return jsonAnswer({ client_id: `app-at-${c.url.host}`, client_secret: 's' });
     if (c.url.pathname === '/oauth/token') return jsonAnswer({ access_token: 'at', scope: 'read write' });
@@ -114,6 +117,7 @@ describe('a round goes on working', () => {
 
   it('for a node whose operator set another callback path', async () => {
     node = connectionNode({ connectRedirectUri: 'https://node.example/oauth/back' });
+    await standingAccount(node.storage, 'alice');
     const good = await start('mastodon', 'good.example');
     expect(good.redirect.href).toBe('https://node.example/oauth/back');
     expect(await completeAuthorization(node.ctx, { state: good.state, code: 'c', binding: 'browser' })).toMatchObject({ ok: true });

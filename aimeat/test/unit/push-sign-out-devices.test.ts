@@ -9,6 +9,7 @@
  *   PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/push-sign-out-devices.test.ts
  * @version-history
+ *   2026-12-25 — The person who registers a device has an account; no case changed.
  *   v1.0.0 — 2026-12-24 — Initial (security review, item 32.1).
  */
 import { describe, expect, it } from 'vitest';
@@ -19,6 +20,7 @@ import { endPersonSessions, endPersonSessionsAfterPasswordChange } from '../../s
 import { endDevicesAtSignOut, endDevicesOfSessions, signedOutBearer } from '../../src/services/notifications/sign-out-devices.js';
 import { registerDevice } from '../../src/services/notifications/push-devices.js';
 import type { PushSubscriptionRecord } from '../../src/storage/interface.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 requirePostgresWhenAsked('push-sign-out-devices');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
@@ -41,6 +43,7 @@ function account(s: TestStorage) {
     },
     async device(name: string, more: Partial<PushSubscriptionRecord> = {}): Promise<string> {
       const endpoint = `https://push.test/${owner}/${name}`;
+      await standingAccount(s, owner);
       await registerDevice(s, {
         ownerName: owner, endpoint, keys: { p256dh: `key-${endpoint}`, auth: 'a' },
         createdAt: new Date().toISOString(), lastUsedAt: null, ...more,

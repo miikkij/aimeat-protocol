@@ -15,6 +15,8 @@
  *   or send as it did.
  * @structure ensureGenesisAgent · storePeerEntries · removeGenesisPeerRows · forgetEndedGenesisPeer · isGenesisCatalogueRow
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The system agent is stored with an empty permission list: nobody signs in as it
+ *     (security review portion 58, C5).
  *   v1.0.0 — 2026-12-23 — The storing half of the pull and of the ingest, in one place, with the shape
  *     check, the one-hop rule and the maximum; the removal of a peer's rows (security review portion 48).
  */
@@ -41,6 +43,7 @@ export async function ensureGenesisAgent(storage: Storage): Promise<void> {
       publicKey: '',
       displayName: 'Genesis Sync System',
       capabilities: ['genesis-sync'],
+      defaultScopes: [],
       createdAt: now,
       lastSeen: now,
       trustScore: 100,

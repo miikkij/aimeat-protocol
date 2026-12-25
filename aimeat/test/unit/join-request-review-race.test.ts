@@ -15,6 +15,7 @@
  *   SQLite; the approval that makes a member passed before and after.
  * @usage cd aimeat && pnpm exec vitest run test/unit/join-request-review-race.test.ts
  * @version-history
+ *   2026-12-25 — The person who asks to join has an account; no case changed.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-14 — Initial (security review m10, F-8af25e9954).
  */
@@ -25,6 +26,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, OrganismRecord } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { decideJoinRequest } from '../../src/services/organism-join-requests/requests.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 requirePostgresWhenAsked('join-request-review-race');
 
@@ -81,6 +83,7 @@ describe.each(names)('%s: join request review', provider => {
   }
   const request = async (s: Storage, org: string, ghii: string) => {
     const id = randomUUID();
+    await standingAccount(s, ghii);
     await s.createJoinRequest({ id, organismId: org, ghii, status: 'pending', createdAt: now() });
     return id;
   };

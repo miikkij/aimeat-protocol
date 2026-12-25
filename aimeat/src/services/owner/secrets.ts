@@ -41,6 +41,8 @@
  *   const r = await putOwnerSecret(storage, config, ownerGhii, name, value);
  *   if (!r.ok) res.status(r.status).json(error(config.nodeId, r.code, r.message));
  * @version-history
+ *   2026-12-25 — putOwnerSecret stores nothing when the account was erased meanwhile (security review
+ *     portion 58, C1).
  *   2026-12-25 — setOwnerSecretHost takes the caller: an agent of the owner holding secrets:manage changes
  *     and removes an address as the owner does; an app still gives only a first one (security review, item E2.1).
  *   2026-12-14 — putOwnerSecret takes `onlyIfAbsent`: the secret is written only when the vault does not
@@ -91,6 +93,7 @@ import { createHmac } from 'node:crypto';
 import { encrypt, decrypt, getEncryptionKey, keyRingOf } from '../encryption.js';
 import { logger } from '../../utils/logger.js';
 import { SECRETS_MANAGE_SCOPE } from '../../utils/scope-coverage.js';
+import { accountsNow } from '../account/late-write.js';
 import { ownerActRefusal } from '../agent/acts-for-owner.js';
 import { recordAgentAct } from '../agent/act-feed.js';
 import type { CallerContext } from '../caller-context.js';
@@ -217,6 +220,7 @@ export async function putOwnerSecret(
    */
   opts: { host?: unknown; by?: string; onlyIfAbsent?: boolean } = {},
 ): Promise<{ ok: true; data: SecretSummary } | SecretRefusal> {
+  const account = await accountsNow(storage, ownerGhii);
   if (typeof name !== 'string' || !SECRET_NAME_RE.test(name)) {
     return {
       ok: false, status: 400, code: 'INVALID_SECRET_NAME',
@@ -274,7 +278,7 @@ export async function putOwnerSecret(
   // A caller that may not replace a secret writes only a name the vault does not hold, in one step:
   // a check before an upsert let a secret stored in between be overwritten (secret-shares/pickup.ts).
   if (opts.onlyIfAbsent) {
-    if (!(await storage.createSecretIfAbsent(record))) {
+    if (!(await account.write(() => storage.createSecretIfAbsent(record)))) {
       return {
         ok: false, status: 409, code: 'VAULT_NAME_TAKEN',
         message: `The vault already holds a secret called ${name}. Give another name, or ask the owner to replace it: `
@@ -284,7 +288,7 @@ export async function putOwnerSecret(
     await endSecretQuestions(storage, ownerGhii, name);
     return { ok: true, data: toSummary(record) };
   }
-  const stored = await storage.setSecret(record);
+  const stored = await account.write(() => storage.setSecret(record));
   await endSecretQuestions(storage, ownerGhii, name);
   return { ok: true, data: toSummary(stored) };
 }

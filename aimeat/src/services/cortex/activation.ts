@@ -6,6 +6,7 @@
  *   schemas, ontologies, prompts, actions, boards, seed-data and lib registrations. Extracted
  *   from src/routes/cortex.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — A board is stored only while the activating account stands (security review portion 58, C1).
  *   2026-12-25 — A schema component locks the activating account's own records; an operator's activation
  *     locks node-wide, and so does its redeploy (`nodeWideLocks`). A deactivation removes the rows of
  *     either kind (Core 6.6; services/schema-lock/place.ts). An operator who activates another person's
@@ -62,6 +63,7 @@ import { randomBytes } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord, CortexActivationArtifacts } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+import { accountsNow } from '../account/late-write.js';
 import { idStemOf } from '../component/address.js';
 import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
 import { cortexOntologyToSkos } from './ontology-skos.js';
@@ -325,6 +327,8 @@ export async function activateExtension(
   locks: ActivationLocks = { nodeWide: isOperator },
 ): Promise<CortexActivationArtifacts> {
   const { gaii } = actor;
+  // The node activates its own cortexes under a name that is no account.
+  const account = await accountsNow(storage, null, [gaii]);
   const artifacts: CortexActivationArtifacts = {
     schemaKeys: [],
     promptKeys: [],
@@ -455,7 +459,7 @@ export async function activateExtension(
           // for the same account takes the last slot between that check and this write.
           const ceiling = await publicBoardCeiling({ storage, config }, { gaii, roles: isOperator ? ['operator'] : [] }, comp.visibility);
           if (ceiling) throw new Error(ceiling.message);
-          await storage.createBoard({
+          await account.write(() => storage.createBoard({
             id: boardId,
             name: comp.title,
             description: comp.description,
@@ -463,7 +467,7 @@ export async function activateExtension(
             ownerGaii: gaii,
             allowedGaiis: [],
             createdAt: now,
-          });
+          }));
 
           // Create seed posts if specified
           if (comp.seed_posts) {

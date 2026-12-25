@@ -33,6 +33,9 @@
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.12.0 — 2026-12-25 — ClassificationAudit.reader joins the list, so an agent removed before the account
+ *     is found and pseudonymised there too; each owner cascade had a statement of its own for the
+ *     identities that still had a record (security review portion 58, F-f6a955a43e).
  *   v1.11.0 — 2026-12-25 — ERASED_ACCOUNT_CLEARED: the kept text of a post on a channel the person
  *     disconnected before the erasure.
  *   v1.10.0 — 2026-12-25 — ERASED_ACCOUNT_CLEARED: the text of a waiting post (security review, decisions
@@ -139,6 +142,10 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   // A released bare extension or cortex name: only its holder reinstalls under it, so the next holder
   // of the account name must not inherit it (services/component/address.ts).
   { pg: 'ReleasedComponentName', sqlite: 'released_component_names', column: 'holder', action: 'pseudonymise' },
+  // The person, their agents and apps as the reader of somebody else's classified content: the row is the
+  // content owner's record and stays (secaudit 2026-10, STO-1). One value per identity, so two of them
+  // cannot meet on the audit's unique address.
+  { pg: 'ClassificationAudit', sqlite: 'classification_audit', column: 'reader', action: 'pseudonymise' },
 ];
 
 /**

@@ -16,6 +16,7 @@
  *     every record of the node; the place name of a sold node is read by the start-up record's key.
  * @usage cd aimeat && pnpm exec vitest run test/unit/set-install-scope.test.ts
  * @version-history
+ *   2026-12-25 — The people acted for have an account; no case changed.
  *   2026-12-21 — Initial (security review portion 29: C2, F-6fa0a9aa5c, F-cf0cff6d5f, F-0b16de0f29,
  *     F-72a99b4612, F-4dd7f187d2).
  */
@@ -33,6 +34,7 @@ import { createOrganismRecord } from '../../src/services/organism/lifecycle.js';
 import { provisionWorkspace } from '../../src/services/workspace/provision.js';
 import { setTeamEntry, readAllTeamEntries } from '../../src/services/workflow/team-registry.js';
 import { readWorkspaceManifest } from '../../src/services/workspace/meta.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 type TestStorage = Storage & { close(): void | Promise<void> };
 
@@ -102,6 +104,7 @@ async function placeWithSet(creator: string, maker: string, opts: { makerRole?: 
 
 beforeEach(async () => {
     storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as TestStorage;
+    for (const name of ['alice', 'bob', 'carol']) await standingAccount(storage, name);
     peers = new Map();
 });
 afterEach(async () => { vi.restoreAllMocks(); await storage.close(); });

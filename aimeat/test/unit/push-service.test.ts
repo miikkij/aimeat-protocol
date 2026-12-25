@@ -10,6 +10,7 @@
  *   - describes: disabled state · subscribe · unsubscribe · sendNotification · broadcastToOrganism
  * @usage cd aimeat && pnpm exec vitest run test/unit/push-service.test.ts
  * @version-history
+ *   2026-12-25 — The storage double answers the account, which a registration now reads. No assertion changed.
  *   v1.3.0 — 2026-12-22 — Delivery is observed through services/notifications/push-send.ts, the node's one web push
  *     sender (security review portion 32). No assertion changed.
  *   v1.2.0 — 2026-11-10 — What the push says: the recipient's language from `i18n`, the sender's name
@@ -69,7 +70,10 @@ function makeMockStorage() {
         listPushSubscriptions: vi.fn(async () => [...subscriptions.values()]),
         // Added with security review portion 32: the account is active, a refused device counts, and no
         // other account holds the endpoint.
-        getOwner: vi.fn(async (name: string) => ({ name })),
+        getOwner: vi.fn(async (name: string) => ({ name, createdAt: '2026-01-01T00:00:00.000Z' })),
+        // A device is stored only while its account stands (services/account/late-write.ts).
+        getGHII: vi.fn(async () => null),
+        withAccounts: vi.fn(async (_accounts: string[], work: () => Promise<unknown>) => work()),
         markPushSubscriptionFailed: vi.fn(async () => ({ failures: 1, since: new Date().toISOString() })),
         releasePushEndpoint: vi.fn(async () => 0),
         getOrganism: vi.fn(async (id: string) => organisms.get(id) ?? null),

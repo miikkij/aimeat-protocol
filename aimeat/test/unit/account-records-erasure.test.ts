@@ -14,6 +14,8 @@
  *   A plain local run without DATABASE_URL checks SQLite only, as storage-conformance.test.ts does.
  * @usage cd aimeat && pnpm exec vitest run test/unit/account-records-erasure.test.ts
  * @version-history
+ *   2026-12-25 — The rows it wrote into PostgreSQL are deleted when it ends. The rows of the other person
+ *     stayed, and a conversation with no list of participants failed the next file that reads them all.
  *   2026-12-25 — A cleared column of a JSON type is filled with a JSON string on PostgreSQL (a waiting
  *     post's text, PublishAttempt.post).
  *   2026-12-06 — The columns ERASED_ACCOUNT_CLEARED names are emptied on the person's row and kept on
@@ -48,7 +50,14 @@ beforeAll(async () => {
     if (PG_URL) provs.push({ name: 'postgres-kysely', storage: await createStorage({ provider: 'postgres-kysely', dbUrl: PG_URL }) });
 }, 60_000);
 
+/** Every row this file wrote into PostgreSQL, whose database other files read after it: table, key column, key. */
+const pgRows: Array<{ table: string; idCol: string; id: string }> = [];
+
 afterAll(async () => {
+    for (const { name, storage } of provs) {
+        if (name !== 'postgres-kysely') continue;
+        for (const { table, idCol, id } of pgRows) await pgPool(storage).query(`DELETE FROM "${table}" WHERE "${idCol}"::text = $1`, [id]);
+    }
     for (const { storage } of provs) await (storage as unknown as { close?: () => void | Promise<void> }).close?.();
     for (const suffix of ['', '-wal', '-shm']) {
         const p = SQLITE_PATH + suffix;
@@ -119,6 +128,7 @@ async function seedRow(provider: string, s: Storage, rule: ErasedAccountRecordRu
         `INSERT INTO "${rule.pg}" (${names.map(n => `"${n}"`).join(', ')}) VALUES (${names.map((_, i) => `$${i + 1}`).join(', ')})`,
         names.map(n => values[n]),
     );
+    pgRows.push({ table: rule.pg, idCol, id: String(values[idCol]) });
     return `${idCol}=${String(values[idCol])}`;
 }
 

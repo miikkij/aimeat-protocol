@@ -16,6 +16,7 @@
  *   import { isKeyShared } from '../services/group-shares.js';
  *   const hit = await isKeyShared(storage, record.ownerGaii, key, accessorGaii);
  * @version-history
+ *   2026-12-25 — A share is stored only while the account that makes it stands (security review portion 58, C1).
  *   2026-12-23 — An agent admitted on share:manage writes the owner's feed line (security review portion
  *     38, F-910faa33af).
  *   2026-12-14 — A reader who is not the share's owner (or one of the owner's agents) gets a share
@@ -34,6 +35,7 @@ import { consentMatchPattern } from '../storage/pattern-utils.js';
 import { parseGaiiLoose, ownerGhiiOf } from '../utils/gaii.js';
 import { RESERVED_OWNER_KEY_PREFIXES } from '../utils/reserved-keys.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
+import { accountsNow } from './account/late-write.js';
 import type { CallerContext } from './caller-context.js';
 import { seesOwnersGroups } from './sharing-groups/reach.js';
 import { noteStandingUse } from './ai-standing/use.js';
@@ -228,6 +230,7 @@ export async function createShare(
   const denied = gate(caller);
   if (denied) return denied;
 
+  const account = await accountsNow(deps.storage, caller.ownerGaii);
   const group = await deps.storage.getSharingGroup(input.groupId);
   // A group that is not the caller's is reported as missing rather than forbidden: whether a
   // stranger's group exists is not something an outsider gets to learn by asking.
@@ -262,7 +265,7 @@ export async function createShare(
     ...(input.note ? { note: input.note } : {}),
     ...(input.expiresAt ? { expiresAt: input.expiresAt } : {}),
   };
-  return { ok: true, value: await deps.storage.createGroupShare(record) };
+  return { ok: true, value: await account.write(() => deps.storage.createGroupShare(record)) };
 }
 
 /** Revoking is immediate: the next read finds no share and falls back to the record's own tier. */

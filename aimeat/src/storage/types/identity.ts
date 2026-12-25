@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Identity + principal record types (owners, agents, ecosystem apps, GHII, sessions, personal nodes, agent activity). Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — AgentRecord.platformVersion may be null, which clears it (security review portion 58).
+ *   2026-12-25 — EcosystemAppRecord.boundRef may be null, which clears it (security review portion 58).
  *   2026-12-16 — AgentIdentity.verifiedHost: the host a key-on-web check fetched the document from (stored
  *     in the identities JSON, no migration; decision-an-agent-identity-check-shows-the-host-it-was-checked-at).
  *   v1.18.0 — 2026-12-13 — AgentRecord.approvedByPat and EcosystemAppRecord.approvedByPat: the access
@@ -152,7 +154,8 @@ export interface AgentRecord {
   webhookFailCount?: number;
   // Platform identification (Phase B prep)
   platform?: string;
-  platformVersion?: string;
+  /** In an update, null clears it: another platform reported with no version. */
+  platformVersion?: string | null;
   platformDetectedBy?: 'auto' | 'self_report' | 'message_reply';
   /**
    * The primary LLM model driving this agent (e.g. 'claude-haiku-4.5', 'kimi-k2.6').
@@ -484,7 +487,7 @@ export interface EcosystemAppRecord {
   /** Owner-selected data-area allowlist captured at approval (stored only in chunk 1). */
   dataAreas?: EcoDataAreaGrant[];
   /** Opaque ecosystem-side account reference — the per-user correspondence marker. Never interpreted by AIMEAT. */
-  boundRef?: string;
+  boundRef?: string | null;
   /** Connection lifecycle state. */
   status: 'validating' | 'pending' | 'approved' | 'active' | 'revoked';
   /** Always 0 — balance lives on the owner GHII (schema parity with AgentRecord). */

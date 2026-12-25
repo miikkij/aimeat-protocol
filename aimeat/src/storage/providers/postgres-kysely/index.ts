@@ -14,6 +14,7 @@
  *   - interface PostgresKyselyStorage extends Storage, PgKyselyInternals (declaration merge)
  *   - Object.assign(prototype, memoryMethods, …future groups)
  * @version-history
+ *   2026-12-25 — accountHoldMethods bound (withAccounts, holdAccountForErasure; security review portion 58).
  *   2026-12-25 — _writeMemoryRow answers null when the row changed after the read (F-3002f45591).
  *   2026-12-25 — erasedAppRemainsMethods bound (security review, decisions of portions 53 and 54; no new table).
  *   2026-12-22 — agentProfileMethods bound (updateAgentProfileIf; no new table).
@@ -155,6 +156,7 @@ import { componentVersionMethods } from './methods/component-versions.js';
 import { passkeyMethods } from './methods/passkeys.js';
 import { secretMethods } from './methods/secrets.js';
 import { heldNameMethods } from './methods/held-names.js';
+import { accountHoldMethods } from './methods/account-hold.js';
 import { ephemeralClaimMethods } from './methods/ephemeral-claims.js';
 import { erasedAppRemainsMethods } from './methods/erased-app-remains.js';
 import { sealedColumnMethods } from './methods/sealed-columns.js';
@@ -336,6 +338,7 @@ Object.assign(
   passkeyMethods,
   secretMethods,
   heldNameMethods,
+  accountHoldMethods,
   ephemeralClaimMethods,
   erasedAppRemainsMethods,
   sealedColumnMethods,

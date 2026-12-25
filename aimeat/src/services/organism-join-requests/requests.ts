@@ -32,6 +32,8 @@
  *   const r = await requestAccess({ storage, config }, req.auth, { access, ownerName, via }, message);
  *   const d = await reviewJoinRequest({ storage, config }, organism, requestId, 'approved', { owner, principal });
  * @version-history
+ *   2026-12-25 — A request, and the seat an approval gives, are stored only while the requester's account
+ *     stands (security review portion 58, C1).
  *   2026-12-23 — The answer to a requester whose account is gone by then is not written: it waited for
  *     whoever registered the name next (security review portion 37).
  *   2026-12-22 — An approval seats the person with services/organism/seat-member.ts: a named invitation
@@ -63,6 +65,7 @@ import type {
   Storage, OrganismRecord, OrganismMembershipRecord, JoinRequestRecord, JoinRequestVia,
 } from '../../storage/interface.js';
 import type { InvitationRecord } from '../../storage/repositories/invitation.repository.js';
+import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
 import { inMemberListOrder } from '../organism/member-list-lock.js';
 import { memberLimitReached } from '../organism/member-limit.js';
@@ -200,6 +203,7 @@ export async function fileJoinRequest(
   if (message.length > JOIN_REQUEST_MESSAGE_MAX) {
     return refuse(400, 'INVALID_INPUT', `message is at most ${JOIN_REQUEST_MESSAGE_MAX} characters`);
   }
+  const account = await accountsNow(storage, requester);
   const standing = await standingOf(storage, organism.id, requester, Date.now());
   if (standing.pending) return refuse(409, 'ALREADY_PENDING', 'You already have a pending join request');
   if (standing.askAgainAt) {
@@ -207,7 +211,7 @@ export async function fileJoinRequest(
       `Your last request was declined. You can ask again after ${standing.askAgainAt.slice(0, 10)}.`, standing.askAgainAt);
   }
 
-  const joinRequest = await storage.createJoinRequest({
+  const joinRequest = await account.write(() => storage.createJoinRequest({
     id: uuidv4(),
     organismId: organism.id,
     ghii: requester,
@@ -215,7 +219,7 @@ export async function fileJoinRequest(
     status: 'pending',
     createdAt: new Date().toISOString(),
     ...(input.via ? { via: input.via } : {}),
-  });
+  }));
 
   // Tell the owners and admins, or the request waits until someone opens the list. Approve and Reject
   // call the review route as the approver; the first decision marks every approver's notice answered.
@@ -293,6 +297,8 @@ export async function reviewJoinRequest(
     const request = await storage.getJoinRequest(requestId);
     if (!request || request.organismId !== organism.id) return refuse(404, 'NOT_FOUND', 'Join request not found');
     if (request.status !== 'pending') return refuse(409, 'ALREADY_REVIEWED', 'This request has already been reviewed');
+    // An approval seats the requester, so their account must be here; a rejection seats nobody.
+    const accounts = await accountsNow(storage, decision === 'approved' ? accountGhii(request.ghii, config.nodeId) : null);
 
     const existing: OrganismMembershipRecord | null = await storage.getMembership(organism.id, request.ghii);
     if (decision === 'approved' && existing?.status === 'banned') {
@@ -311,7 +317,7 @@ export async function reviewJoinRequest(
     // invitation that waited is honoured with its role and workspaces, which this approval dropped
     // (security review portion 37, coherence C3).
     let waiting: OrganismMembershipRecord | null = null;
-    await storage.transaction(async () => {
+    await accounts.write(async () => {
       await storage.updateJoinRequest(requestId, { status: decision, reviewedBy: reviewer.owner, reviewedAt: now });
       if (decision !== 'approved' || existing?.status === 'active') return;
       const seat = await seatMember(storage, { organismId: organism.id, member: request.ghii, role: 'member', now });

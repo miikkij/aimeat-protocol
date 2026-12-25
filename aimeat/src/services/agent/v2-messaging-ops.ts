@@ -21,6 +21,8 @@
  *   setPushTarget() · listPushTargets() · pushTargetFor() · deletePushTarget()
  * @usage const out = await sendTurn(storage, config, req.auth!, req.body);
  * @version-history
+ *   2026-12-25 — A delivery target is stored only while the account it is for stands (security review
+ *     portion 58, C1).
  *   2026-12-23 — An agent that reads the account holder's own turns writes the owner's feed line
  *     (security review portion 38, F-910faa33af).
  *   2026-12-22 — setPushTarget refuses an address this node may not call (400 INVALID_PUSH_CONFIG with the
@@ -57,6 +59,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, AgentV2MessageRecord, AgentV2PushConfigRecord } from '../../storage/interface.js';
 import { resolveIdentity, localAccountName, isGEAI, isOwnerInPerson, isValidGAII, isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
+import { accountsNow } from '../account/late-write.js';
 import { credentialKind } from '../caller-facts.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { ownTurnsWhileStopped, ownTurnHeld, ownWaitsRefusal } from './own-work-reads.js';
@@ -311,6 +314,7 @@ export async function setPushTarget(
       message: 'A principal may register a delivery target for itself. For another principal it is the account holder’s to do, or another agent of the same owner’s that holds agent:write.',
     };
   }
+  const accounts = await accountsNow(storage, self, [target]);
   const recipient = await resolveRecipient(storage, config.nodeId, auth.owner, target);
   if (!recipient.ok) return recipient;
 
@@ -371,7 +375,7 @@ export async function setPushTarget(
     // A replace is a registration too: the replacer chose the address from now on.
     ...registrantOf(auth, self, now),
   };
-  await storage.upsertAgentV2PushConfig(record);
+  await accounts.write(() => storage.upsertAgentV2PushConfig(record));
   return { ok: true, value: { config: publicPushConfig(record), created: !existing } };
 }
 

@@ -16,6 +16,7 @@
  *   both forms, and so does the vault round trip. The other cases hold the edges.
  * @usage pnpm exec vitest run test/unit/encryption-key-fallback.test.ts
  * @version-history
+ *   2026-12-25 — The owner of the vault has an account; no case changed.
  *   v1.0.0 -- 2026-11-02 -- Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -23,6 +24,7 @@ import { encrypt, decrypt, encryptBound, decryptBound, getEncryptionKey } from '
 import { putOwnerSecret, resolveSecretForHeaders } from '../../src/services/owner/secrets.js';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig } from '../../src/config.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const TOTP_HEX = '0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20';
 const DATA_HEX = 'a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0';
@@ -64,6 +66,7 @@ describe('a secret stored under the TOTP key, after the data key is added', () =
         const base = loadConfig().config;
         const owner = `alice@${base.nodeId}`;
         const storage = new SqliteStorage(':memory:');
+        await standingAccount(storage, 'alice');
         const cfgBefore = { ...base, ...before };
         const cfgAfter = { ...base, ...after };
         expect((await putOwnerSecret(storage as never, cfgBefore, owner, 'API_KEY', 'v-before')).ok).toBe(true);

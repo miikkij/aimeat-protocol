@@ -7,6 +7,8 @@
  *   an in-memory storage double: the function needs no server.
  * @usage pnpm exec vitest run test/unit/cortex-lifecycle.test.ts
  * @version-history
+ *   2026-12-25 — The activation double answers the account and the agent, which an activation now reads
+ *     when it starts. No assertion changed.
  *   2026-12-21 — The install double answers getMemory and createMemoryIfAbsent, which the ceiling's name
  *     reservation writes (install/quotas.ts; F-5b86eef8f8). No assertion changed.
  *   2026-12-20 — The uninstall doubles answer an empty dependency listing: deleteCortex now asks the
@@ -153,6 +155,10 @@ describe('activateCortex and deactivateCortex: a cortex action is keyed on the r
             deleteAction: async (id: string, providerGaii: string) => { deleted.push({ id, providerGaii }); return true; },
             deleteMemory: async (owner: string, key: string) => { memoryDeleted.push({ owner, key }); return true; },
             getGHIIByOwner: async (name: string) => (name === 'alice' ? { ghii: 'alice@test-node', ownerName: 'alice' } : null),
+            // The account and the agent as they are when the activation starts (services/account/mark.ts).
+            getGHII: async (ghii: string) => (ghii === 'alice@test-node' ? { ghii, ownerName: 'alice', createdAt: '2026-01-01T00:00:00.000Z' } : null),
+            getOwner: async (name: string) => (name === 'alice' ? { name, roles: ['owner'], createdAt: '2026-01-01T00:00:00.000Z' } : null),
+            getAgent: async (gaii: string) => (gaii === 'bot#alice@test-node' ? { gaii, owner: 'alice', createdAt: '2026-01-01T00:00:00.000Z' } : null),
             getAgentsByOwner: async (name: string) => (name === 'alice' ? [{ gaii: 'bot#alice@test-node', owner: 'alice' }] : []),
             getEcosystemAppsByOwner: async (name: string) => (name === 'alice' ? [{ geai: 'eco:drum#alice@test-node', owner: 'alice' }] : []),
         } as unknown as Storage;

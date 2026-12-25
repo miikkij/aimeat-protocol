@@ -31,6 +31,7 @@
  *   if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
  *
  * @version-history
+ *   2026-12-25 — A new owner is stored only while their account stands (security review portion 58, C1).
  *   2026-12-24 — organismOwners and isOrganismOwner moved to owners.ts, re-exported here.
  *   2026-12-23 — repairOrganismOwnership writes the operator trail for each owner the organism had, so
  *     REST and MCP both record who gave somebody else rights over it (security review portion 45,
@@ -59,6 +60,7 @@ import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import { notify } from '../notify.js';
 import { organismLink } from '../notifications/links.js';
 import { placeKeepsDemotedMeta } from '../workspace/place-held.js';
+import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
 import { isOrganismOwner, organismOwners } from './owners.js';
 import { operatorActor, recordOperatorAction } from '../operator/access-audit.js';
@@ -110,6 +112,7 @@ export async function addOrganismOwner(
   if (owners.includes(name)) {
     return { ok: false, status: 400, code: 'ALREADY_OWNER', message: `${name} already owns this organism` };
   }
+  const accounts = await accountsNow(storage, null, [name]);
   if (!(await storage.getOwner(name))) {
     return { ok: false, status: 404, code: 'NOT_FOUND', message: `No owner named "${name}" on this node` };
   }
@@ -127,9 +130,11 @@ export async function addOrganismOwner(
 
   let membershipCreated = false;
   const now = new Date().toISOString();
-  const after = await storage.transaction(async () => {
-    if (membership) {
-      await storage.updateMembership(membership.id, { role: 'creator', status: 'active' });
+  const found = membership;
+  const after = await accounts.write(async () => {
+    // The row found above, not `membership`: a run after a lost deadlock starts from nothing.
+    if (found) {
+      await storage.updateMembership(found.id, { role: 'creator', status: 'active' });
     } else {
       membership = await storage.createMembership({
         id: uuidv4(), organismId: organism.id, ghii: name,

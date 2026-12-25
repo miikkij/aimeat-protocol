@@ -10,6 +10,7 @@
  *   cd aimeat && pnpm exec vitest run test/unit/prover-fp3-party-first-purchases.test.ts
  *   cd aimeat && node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/prover-fp3-party-first-purchases.test.ts
  * @version-history
+ *   2026-12-25 — The seller has an account, as on a node. No assertion changed.
  *   2026-12-23 — Initial.
  */
 import { AsyncResource } from 'node:async_hooks';
@@ -28,6 +29,7 @@ import { findParty } from '../../src/services/parties/store.js';
 import { partyRefOf } from '../../src/services/parties/contract.js';
 import type { PartyContext } from '../../src/services/parties/verify.js';
 import { completePartyPurchase, openPartyPurchase, readPartyPurchase } from '../../src/services/exchange/party-buy.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 requirePostgresWhenAsked('prover-fp3-party-first-purchases');
@@ -102,6 +104,7 @@ describe.each(['sqlite', ...(PG_URL ? ['postgres-kysely'] : [])])('on %s', (back
         name = `alice${randomUUID().slice(0, 6)}`;
         ghii = `${name}@${node}`;
         config = { ...loadConfig().config, nodeId: node, baseUrl: 'https://node.test' };
+        await standingAccount(a, name);
         for (const pkg of ['feed', 'news']) {
             const p = await publishPackage({ storage: a, config }, ghii, {
                 name: pkg, changes: 'First.', visibility: 'private', resources: [{ name: 'items', rows: [{ id: 1 }], schema: 'infer' }],

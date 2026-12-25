@@ -13,6 +13,8 @@
  *   - Storage interface: the full CRUD surface aggregated from the per-domain repositories
  *
  * @version-history
+ *   2026-12-25 — AccountHoldRepository: a write that holds its accounts against their erasure
+ *     (./account-hold.ts; security review portion 58).
  *   2026-12-25 — Re-exports types/approvals.ts (PendingApprovalRecord, moved out of organisms-federation.ts).
  *   2026-12-25 — ErasedAppRemainsRepository: what removed apps left in accounts erased earlier
  *     (security review, decisions of portions 53 and 54).
@@ -122,6 +124,7 @@ export * from './types/value.js';
 
 // ── Domain Repository Interfaces ────────────────────────────────────
 import type { BusWire } from './bus-wire.js';
+import type { AccountHoldRepository } from './account-hold.js';
 import type { OwnerRepository } from './repositories/owner.repository.js';
 import type { AgentRepository } from './repositories/agent.repository.js';
 import type { EcosystemAppRepository } from './repositories/ecosystem-app.repository.js';
@@ -217,7 +220,7 @@ import type { QuoteRepository } from './repositories/quote.repository.js';
 import type { WorkflowRunRepository } from './repositories/workflow-run.repository.js';
 
 export interface Storage extends
-  OwnerRepository, AgentRepository, MemoryRepository, MemoryTallyRepository, MemoryShapeRepository, MemoryHolderRepository, ValueRepository,
+  OwnerRepository, AccountHoldRepository, AgentRepository, MemoryRepository, MemoryTallyRepository, MemoryShapeRepository, MemoryHolderRepository, ValueRepository,
   ActionRepository, WorkRepository, WalletRepository,
   BoardRepository, OtkRepository, DisputeRepository,
   FileRepository, IdentityRepository,

@@ -7,6 +7,7 @@
  * @structure describe('organism lifecycle') — create, update, join, leave.
  * @usage cd aimeat && pnpm exec vitest run test/unit/organism-lifecycle.test.ts
  * @version-history
+ *   2026-12-25 — The people acted for have an account; no case changed.
  *   2026-10-18 — A listed organism's board is at `organism:<id>` (plan doc-mvcn6c7e4e5q, V3.5).
  *   2026-10-15 — Join and leave record their account events under the full identity (feature-list audit #44).
  *   v1.1.0 — 2026-08-29 — The type is free text: the create case asserts the word is kept (trimmed,
@@ -19,6 +20,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import {
     createOrganismRecord, updateOrganismRecord, joinOrganism, leaveOrganism,
 } from '../../src/services/organism/lifecycle.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE = 'test-node';
 const CREATOR = 'creatorowner';
@@ -29,6 +31,7 @@ function makeConfig(): AimeatConfig {
 }
 
 async function seedOwner(storage: SqliteStorage, ownerName: string): Promise<void> {
+    await standingAccount(storage, ownerName);
     await storage.createGHII({
         username: ownerName,
         nodeId: NODE,

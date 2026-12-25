@@ -46,6 +46,8 @@
  *   const out = await createBoard({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-25 -- A board, and a name added to its reader list, are stored only while those accounts stand
+ *     (security review portion 58, C1).
  *   2026-12-24 -- deleteBoardById asks managesBoard: any agent of the board's owner holding social:write
  *     deletes it (security review, item 32.6; Jouni, 2026-12-24).
  *   2026-12-22 -- Security review portion 32: the keeper is keeper.ts keepsBoard and an operator's delete
@@ -99,6 +101,7 @@ import { isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
 import { INPUT_LIMITS } from '../../models/input-limits.js';
 import { dropPersonRiskPrefix } from '../content/risk-keys.js';
 import { logger } from '../../utils/logger.js';
+import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
 import { parseAudience, audienceAllows, formatAudience } from '../audience.js';
 import { keepsBoard, managesBoard, operatorActsOnBoard, type BoardSessionAuth } from './keeper.js';
@@ -439,10 +442,11 @@ export async function createBoard(
     }
     const readers = readerNames(input.allowedGaiis, 'allowed_gaiis');
     if (!readers.ok) return readers;
+    const accounts = await accountsNow(storage, caller.gaii, readers.names);
     const ceiling = await publicBoardCeiling(deps, caller, visibility) ?? await boardCountRefusal(deps, caller, 1);
     if (ceiling) return ceiling;
 
-    const board = await storage.createBoard({
+    const board = await accounts.write(() => storage.createBoard({
         id: `board-${randomBytes(8).toString('hex')}`,
         name,
         description: input.description,
@@ -452,7 +456,7 @@ export async function createBoard(
         federate: input.federate === true && !organismBoard,
         createdAt: new Date().toISOString(),
         ...(rules.rules ? { rules: rules.rules } : {}),
-    });
+    }));
     // Counted again with this board in it: requests side by side all passed the count above.
     const over = await publicBoardCeiling(deps, caller, visibility, 0) ?? await boardCountRefusal(deps, caller, 0);
     if (over) {
@@ -628,8 +632,9 @@ export async function setBoardMembers(
     if (!remove.ok) return remove;
 
     // The store adds and removes on the list as it is at the write, so a removal made at the same
-    // moment as an add stays a removal (F-1236f8fbfc).
-    const updated = await storage.changeBoardMembers(board.id, { add: add.names, remove: remove.names, max: BOARD_LIMITS.membersMax });
+    // moment as an add stays a removal (F-1236f8fbfc). A name added is held against its account's erasure.
+    const accounts = await accountsNow(storage, null, add.names);
+    const updated = await accounts.write(() => storage.changeBoardMembers(board.id, { add: add.names, remove: remove.names, max: BOARD_LIMITS.membersMax }));
     if (updated === 'full') {
         return {
             ok: false, status: 409, code: 'MEMBER_LIMIT',

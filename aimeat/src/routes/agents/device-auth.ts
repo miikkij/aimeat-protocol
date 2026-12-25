@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description RFC 8628 device authorization flow routes (authorize, token poll, consent info, verify submit). Extracted from agents.ts to satisfy max-file-lines. The approve step the authorize and verify routes share lives in device-auth-approve.ts, extracted for the same reason.
  * @version-history
+ *   2026-12-25 — A request is stored only while the account it names stands (security review portion 58, C1).
  *   2026-12-24 — A request the node dispatches for a caller counts to that caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — POST /v1/agents/verify asks whose request it is right after finding it: another account
  *     gets 403 ACCESS_DENIED and learns no status, and an expired request of someone else stays as it was
@@ -173,6 +174,7 @@ import { isOwnerPrincipal } from '../../auth/account-security.js';
 import { withCurrentScopes } from '../../auth/effective-scopes.js';
 import { rateLimit, limitCallerKey } from '../../middleware/rate-limit.js';
 import { rateBuckets } from '../../services/rate-buckets.js';
+import { accountsNow } from '../../services/account/late-write.js';
 import { emitChange } from '../../services/event-bus.js';
 import { resolveOwnerByVerifiedEmail } from '../../services/contacts.js';
 import { DEVICE_AUTH_EXPIRY_MS, DEVICE_AUTH_EXPIRY_SECONDS } from './constants.js';
@@ -297,6 +299,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', nameError));
       return;
     }
+    const account = await accountsNow(storage, null, [ownerName]);
 
     // What the agent is ASKING FOR. Undefined when it named nothing, which the approval fallback
     // below reads as "no request", not as "an empty request".
@@ -433,7 +436,7 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
       : undefined;
     if (returnProof) await markReturnProven(storage, `${ownerName}@${config.nodeId}`, userCode, targetGaii);
 
-    await storage.createDeviceAuth(authRequest);
+    await account.write(() => storage.createDeviceAuth(authRequest));
 
     // ── Same-owner auto-approval (Agent-Bundled Apps friction-killer) ──
     // A request authenticated as the owner it registers FOR — the owner session, or one of

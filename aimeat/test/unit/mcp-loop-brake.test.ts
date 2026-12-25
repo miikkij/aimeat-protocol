@@ -11,6 +11,7 @@
  *   check is for the person at the form: their own node's address is refused before anything is
  *   stored, and any other spelling of it is caught by the first look and leaves no row behind.
  * @version-history
+ *   2026-12-25 — The person who attaches a server has an account, as on a node. No assertion changed.
  *   2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   v1.0.0 — 2026-09-17 — Initial.
@@ -36,6 +37,7 @@ import {
 import { callRemoteTool, statusForRemoteRefusal } from '../../src/services/mcp-client/invoke.js';
 import { mcpClientPool } from '../../src/services/mcp-client/pool.js';
 import { mcpServersRouter } from '../../src/routes/mcp-servers.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
@@ -263,6 +265,7 @@ describe('attaching this node to itself', () => {
   }
 
   async function attach(storage: SqliteStorage, body: unknown) {
+    await standingAccount(storage, 'alice');
     const app = appFor(storage);
     const server = app.listen(0, '127.0.0.1');
     await new Promise<void>((r) => server.once('listening', () => r()));

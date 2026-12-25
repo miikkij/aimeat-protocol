@@ -10,6 +10,7 @@
  *   - GET    /v1/owner/agent-defaults         -- Get owner-level defaults
  *   - PUT    /v1/owner/agent-defaults         -- Upsert owner defaults
  * @version-history
+ *   2026-12-25 — The owner's defaults are stored only while the account stands (security review portion 58, C1).
  *   2026-12-25 — PUT and DELETE are open to the owner's other agents holding agent:write, never to the agent
  *     itself; the writes are services/agent/directives-write.ts (security review, item E1.2).
  *   2026-12-23 — The owner layer ends with the learned rules the owner approved (services/learned-rules/).
@@ -66,6 +67,7 @@ import { learnedRuleDirectives } from '../services/learned-rules/index-line.js';
 import { agentFromPath, pathAgentGaii } from './agents/agent-path.js';
 import { readWorkplace } from '../services/agent/ties.js';
 import { readAgentPolicy } from '../services/organism/agent-policy.js';
+import { accountsNow } from '../services/account/late-write.js';
 import { emitChange } from '../services/event-bus.js';
 import { directivesView, resetAgentDirectives, writeAgentDirectives } from '../services/agent/directives-write.js';
 import { OwnerAgentDefaultsSchema } from '../models/agent-directives-schemas.js';
@@ -274,6 +276,7 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
   /* ── PUT /v1/owner/agent-defaults -- Upsert owner defaults ── */
   router.put('/v1/owner/agent-defaults', requireAuth(), requireRole('owner'), async (req, res) => {
     const ownerGhii = `${req.auth!.owner}@${config.nodeId}`;
+    const account = await accountsNow(storage, ownerGhii);
 
     // Validate body
     const parsed = OwnerAgentDefaultsSchema.safeParse(req.body);
@@ -287,7 +290,7 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
     const now = new Date().toISOString();
 
     // Convert snake_case to camelCase for storage
-    const record = await storage.upsertOwnerAgentDefaults({
+    const record = await account.write(() => storage.upsertOwnerAgentDefaults({
       ownerGaii: ownerGhii,
       rules: body.rules,
       defaultTokenBudget: body.default_token_budget,
@@ -298,7 +301,7 @@ export function agentDirectivesRouter(config: AimeatConfig, storage: Storage, we
         csmId: ma.csm_id,
       })),
       updatedAt: now,
-    });
+    }));
 
     emitChange('agent-directives');
 

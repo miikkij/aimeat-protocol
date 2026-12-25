@@ -11585,6 +11585,16 @@ components:
                   ok:
                     const: false
 
+    AccountGone:
+      description: >-
+        ACCOUNT_GONE: the account this was for was erased while the request ran, so nothing was stored:
+        the caller's own account, or that of a person the request names. A person who has the same name
+        later gets nothing from it.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AimeatEnvelope'
+
     AgentNameHeld:
       description: >-
         RETRY: an agent of this name was removed, and the node could not yet clear everything that agent
@@ -12393,6 +12403,7 @@ paths:
           description: "NO_ACCOUNT: no account on this node has the name in `owner`. Nothing is stored."
         '429':
           description: "RATE_LIMITED: too many requests wait for this owner. Ten may wait; from ten on, a sender with at most three requests for this owner in the last half hour still gets in, up to a hundred in all. A request signed in as the owner or their agent, and one with a valid `proof`, are not counted against this limit."
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/ecosystem-apps/token:
     post:
       operationId: ecosystemAppToken
@@ -16236,6 +16247,7 @@ paths:
             `COMPUTER_SCOPE_MISSING` (409) — the computer was reached, but the agent it holds may not
             add agents: it does not hold `agent:write`. `details.holder` names that agent; give it the
             permission and press again. The agents exist and are unconnected.
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/agents/v2/basic-agents/request:
     post:
@@ -16673,6 +16685,7 @@ paths:
         '409': { description: 'Already settled, the name has been taken since, a connector the account does not have (UNKNOWN_CONNECTOR), or SCOPES_CHANGED: the proposal asks for a word `seen_scopes` does not cover. Nothing was created.' }
         '502': { description: "The definition could not be seeded, so nothing was created" }
         '503': { $ref: '#/components/responses/AgentNameHeld' }
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/agents/v2/connectors:
     get:
@@ -17130,6 +17143,7 @@ paths:
         '403': { description: 'Not the account holder in person, or OPERATOR_SERVICE_KEY: the name is an operator service entry''s id.' }
         '409': { description: 'NAME_TAKEN: an agent or an anchor of that name already exists on this account.' }
         '503': { $ref: '#/components/responses/AgentNameHeld' }
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/agents/v2/enrol:
     post:
       x-aimeat-scope: { word: 'agent:write', enforcedIn: '4.0.0', orScope: 'agent:enrol' }
@@ -17728,6 +17742,7 @@ paths:
           description: Registering for another principal without being the account holder, or that principal belongs to another account
         '409':
           description: The `id` sent is not one already registered on this account
+        '410': { $ref: '#/components/responses/AccountGone' }
     get:
       operationId: listAgentV2PushConfigs
       summary: What delivery targets are registered
@@ -19810,6 +19825,7 @@ paths:
           description: '`owner` email maps to more than one account (AMBIGUOUS — invariant violation)'
         '429':
           description: Too many pending requests for this owner
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/agents/device-token:
     post:
@@ -20176,7 +20192,8 @@ paths:
         '409':
           description: Request already processed
         '410':
-          description: Request expired
+          description: >-
+            Request expired, or ACCOUNT_GONE when the account it was for was erased while it was approved; no agent is made.
         '503':
           $ref: '#/components/responses/AgentNameHeld'
 
@@ -20481,6 +20498,7 @@ paths:
           description: "OPERATOR_SERVICE_KEY: the name is an operator service entry's id, its service's while the entry exists"
         '503':
           $ref: '#/components/responses/AgentNameHeld'
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/agents/{gaii}:
     get:
@@ -21327,6 +21345,7 @@ paths:
           description: Agent name already taken on this node
         '503':
           $ref: '#/components/responses/AgentNameHeld'
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/agents/{gaii}/rekey:
     post:
@@ -37019,7 +37038,7 @@ paths:
         '403': { description: 'ACCOUNT_DISABLED: the provider''s account is deactivated. With `test.money` nothing is collected and the purchase stays open, so it completes after the operator reactivates the account inside its hour; a card page already paid is refunded, and the message says whether the refund went through.' }
         '404': { description: 'No such purchase, NOT_FOUND or NOT_SOLD_TO_PARTIES (the offering is no longer for sale; a card payment made for it was refunded, and the message says whether it was), or PURCHASE_ENDED (the webhook completed the purchase and the seller then removed its party or share; the message names the purchase id to give the seller)' }
         '409': { description: 'ALREADY_COMPLETED, or PURCHASE_BUSY (another call is completing the purchase now; send the same request again, at the latest ten minutes after it began)' }
-        '410': { description: 'PURCHASE_EXPIRED (the hour passed and no payment was made for the purchase)' }
+        '410': { description: 'PURCHASE_EXPIRED (the hour passed and no payment was made for the purchase), or ACCOUNT_GONE (the provider''s account was deleted while the payment was made; nothing was delivered, and the message says whether the payment was returned)' }
         '422': { description: 'HANDLER_MISMATCH or UNKNOWN_PAYMENT_HANDLER' }
         '429': { description: 'TOO_MANY_TRIES: one purchase takes 30 tries an hour, and one network address 300 over every purchase. The purchase stays as it is; Retry-After says when to try again' }
         '503': { description: 'TRY_AGAIN (the webhook completed the purchase and its answer could not be made just now; nothing was delivered, send the same request again)' }
@@ -43139,6 +43158,7 @@ paths:
           $ref: '#/components/responses/AimeatSuccess'
         '202':
           $ref: '#/components/responses/PublishRequested'
+        '410': { $ref: '#/components/responses/AccountGone' }
 
     get:
       operationId: listBoards
@@ -43516,6 +43536,7 @@ paths:
           description: Not the board owner, the operator or the owner's agent holding social:members
         '404':
           description: Board not found
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/boards/{boardId}:
     delete:
@@ -43700,12 +43721,14 @@ paths:
           in: query
           schema:
             type: string
-          description: Comma-separated categories
+          description: Only the actions of this one category, matched exactly.
         - $ref: '#/components/parameters/Pagination'
         - $ref: '#/components/parameters/PerPage'
       responses:
         '200':
           $ref: '#/components/responses/AimeatSuccess'
+        '400':
+          $ref: '#/components/responses/RepeatedParameter'
 
   /v1/catalogue/agents:
     get:
@@ -58208,6 +58231,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { description: "ACCOUNT_GONE: the seller's account was deleted while the payment was made. Nothing was sold, and the message says whether the payment was returned" }
   /v1/apps/{owner}/{filename}/products:
     get:
       operationId: appProductsRead
@@ -58494,6 +58518,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { description: "ACCOUNT_GONE: the seller's account was deleted while the payment was made. Nothing was sold, and the message says whether the payment was returned" }
   /v1/apps/{owner}/{filename}/purchases/{id}/use:
     post:
       operationId: appPurchaseUse
@@ -62803,6 +62828,7 @@ paths:
                         properties:
                           code:
                             example: VALIDATION_ERROR
+        '410': { $ref: '#/components/responses/AccountGone' }
 
     get:
       operationId: listConsent
@@ -63824,6 +63850,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '503': { description: "SECRET_STORE_UNAVAILABLE — this node has no encryption key, and nothing was written" }
+        '410': { $ref: '#/components/responses/AccountGone' }
     delete:
       operationId: secretDelete
       summary: Remove one secret
@@ -64046,6 +64073,7 @@ paths:
         '409': { description: 'NO_DEVICE_KEY: a named recipient of an `e2e` share has no registered browser' }
         '413': { description: 'SECRET_TOO_LARGE: over the node''s limit (secrets.share_max_bytes, 1 MB by default)' }
         '503': { description: 'SECRET_STORE_UNAVAILABLE: this node has no encryption key, and nothing was written' }
+        '410': { $ref: '#/components/responses/AccountGone' }
     get:
       operationId: secretShareList
       summary: What I made, what waits for me, what I am asked to fill, and my organisms' vaults
@@ -64371,6 +64399,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: IN_PERSON_ONLY }
         '409': { description: TOO_MANY_DEVICE_KEYS }
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/vault/device-keys/{keyId}:
     delete:
@@ -67594,6 +67623,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '410': { $ref: '#/components/responses/AccountGone' }
 
     get:
       operationId: listOrganisms
@@ -68063,6 +68093,7 @@ paths:
                         properties:
                           code:
                             example: MEMBERSHIP_EXISTS
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/organisms/{id}/leave:
     post:
@@ -69844,6 +69875,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/organisms/{id}/workspace-access/grant:
     post:
@@ -69883,6 +69915,7 @@ paths:
         '400': { description: 'INVALID_INPUT. A missing or wrong field, or the grantee created the workspace (details.reason workspace_creator) and has full access already.' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/organisms/{id}/workspace-access/revoke:
     post:
@@ -72076,6 +72109,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   # ============================================================
   # Phase 2.4: Appeals
@@ -72779,6 +72813,7 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '410': { $ref: '#/components/responses/AccountGone' }
 
     delete:
       operationId: pushUnsubscribe
@@ -78539,6 +78574,7 @@ paths:
           $ref: '#/components/responses/AimeatSuccess'
         '404':
           $ref: '#/components/responses/NotFound'
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/organisms/{id}/admins/{ghii}:
     delete:
@@ -78653,6 +78689,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/teams/setup:
     post:
@@ -79958,6 +79995,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '429': { $ref: '#/components/responses/RateLimited' }
+        '410': { $ref: '#/components/responses/AccountGone' }
     get:
       x-aimeat-scope: { word: 'organism:read', enforcedIn: '4.0.0' }
       operationId: listOrganismInvitations
@@ -80499,6 +80537,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/organisms/{id}/agents/{gaii}:
     delete:
@@ -87440,6 +87479,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           description: PAYMENT_MISMATCH, PRICE_CHANGED, PURCHASE_EXPIRED
+        '410': { description: "ACCOUNT_GONE, as the selling node answered: the seller's account was deleted while the payment was made. Nothing was sold, and the message says whether the payment was returned" }
         '502':
           description: FULFILLMENT_FAILED (the payment was refunded, or the seller was told to refund it)
   /v1/package-catalogue/auto-renew:
@@ -87627,6 +87667,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '410': { description: "ACCOUNT_GONE: the seller's account was deleted while the payment was made. Nothing was sold, and the message says whether the payment was returned" }
         '502':
           description: FULFILLMENT_FAILED
   /v1/package-sales/seller-profile:
@@ -98554,6 +98595,7 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   # ============================================================
   # Sharing Groups
@@ -99701,6 +99743,7 @@ paths:
           description: The server could not be reached, or it refused the credential.
         '503':
           description: This node has no encryption key, so it cannot hold a credential.
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/mcp-servers/calls:
     get:
       x-aimeat-scope: { word: 'mcp:read', orScope: 'mcp:use' }
@@ -100243,6 +100286,7 @@ paths:
           description: The server could not be asked how to sign in.
         '503':
           description: This node has no encryption key, so it cannot hold the resulting token.
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/mcp-servers/{id}/sign-in:
     delete:
       operationId: signOutOfMcpServer
@@ -100300,6 +100344,7 @@ paths:
           description: NOT_THIS_BROWSER. The round was not started or confirmed in this browser; nothing was saved.
         '502':
           description: The remote server refused the sign-in.
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/mcp-servers/{id}/tools:
     get:
       operationId: listMcpServerTools
@@ -100583,6 +100628,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           description: No such provider.
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/connections/publish:
     post:
       operationId: publishToConnection
@@ -100889,6 +100935,7 @@ paths:
           description: No such provider.
         '503':
           description: This node has no encryption key and will not store a secret in the clear.
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/connections/clients/{provider}:
     delete:
       operationId: deleteOwnProviderClient
@@ -102228,6 +102275,7 @@ paths:
           description: No such connection.
         '409':
           description: DELEGATION_IN_USE - another channel already gives this app_id the same action; choose a different app_id.
+        '410': { $ref: '#/components/responses/AccountGone' }
     get:
       operationId: listConnectionDelegations
       summary: What has been delegated over a channel
@@ -102378,6 +102426,7 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '410': { $ref: '#/components/responses/AccountGone' }
     get:
       operationId: listSharingGroups
       summary: List sharing groups
@@ -102567,6 +102616,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '410': { $ref: '#/components/responses/AccountGone' }
 
   /v1/groups/{id}/members/{identifier}:
     patch:
@@ -107271,6 +107321,7 @@ paths:
           $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/FeatureDisabled'
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/personal/status:
     get:
       operationId: getPersonalNodeStatus
@@ -107567,6 +107618,7 @@ paths:
           $ref: '#/components/responses/RateLimited'
         '503':
           $ref: '#/components/responses/FeatureDisabled'
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/personal/push/subscribe/{id}:
     delete:
       operationId: deletePersonalPushSubscription
@@ -111207,6 +111259,7 @@ paths:
           $ref: '#/components/responses/NotFound'
         '429':
           $ref: '#/components/responses/RateLimited'
+        '410': { $ref: '#/components/responses/AccountGone' }
   /v1/ghii/key-credentials:
     post:
       operationId: takeGhiiKeyCredentials
@@ -120099,6 +120152,7 @@ paths:
                         type: object
                         properties:
                           code: { example: QUOTA_EXCEEDED }
+        '410': { $ref: '#/components/responses/AccountGone' }
     get:
       operationId: listGroupShares
       summary: What one sharing group can reach

@@ -7,12 +7,14 @@
  *   many consents while the Data Wallet showed only the active ones (security review M3, decision 3).
  * @usage cd aimeat && pnpm exec vitest run test/unit/consent-quota-active.test.ts
  * @version-history
+ *   2026-12-25 — The person who gives the consents has an account; no case changed.
  *   2026-12-13 — Initial (security review M3, decision 3).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { CONSENT_QUOTA, grantConsent, revokeConsent } from '../../src/services/consent/write.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE = 'consent-quota-node';
 const GHII = `alice@${NODE}`;
@@ -23,7 +25,7 @@ describe('the consent ceiling counts the consents in force', () => {
     const caller = { ownerGaii: GHII, scopes: [], roles: ['owner'] };
     const ask = (i: number) => ({ recipient: `bob@${NODE}`, dataPattern: `notes.${i}`, purpose: 'test', scope: 'local' as const });
 
-    beforeEach(() => { storage = new SqliteStorage(':memory:'); });
+    beforeEach(async () => { storage = new SqliteStorage(':memory:'); await standingAccount(storage, 'alice'); });
 
     it('a person who granted and withdrew the ceiling\'s number of consents can grant a new one', async () => {
         for (let i = 0; i < CONSENT_QUOTA; i++) {

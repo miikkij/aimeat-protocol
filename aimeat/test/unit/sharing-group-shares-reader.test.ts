@@ -20,6 +20,7 @@
  *   shares, MCP), the muted member, the owner's agent without consent:groups and the race were red.
  * @usage cd aimeat && pnpm exec vitest run test/unit/sharing-group-shares-reader.test.ts
  * @version-history
+ *   2026-12-25 — The people of the group have an account; no case changed.
  *   2026-12-14 — C7 kept by the developer's decision: the case holds today's use instead of stating
  *     the alternative.
  *   2026-12-14 — Initial (security review m10, F-598250ef6e, F-bf2f13f229, C7, C8).
@@ -37,6 +38,7 @@ import { sharingGroupsRouter } from '../../src/routes/sharing-groups.js';
 import { registerSharingGroupTools } from '../../src/mcp/sharing-groups.js';
 import { agentSessionCaller } from '../../src/services/caller-context.js';
 import { addSharingGroupMember, removeSharingGroupMember } from '../../src/services/sharing-group-members.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 requirePostgresWhenAsked('sharing-group-shares-reader');
 
@@ -96,6 +98,7 @@ describe.each(names)('%s', (provider) => {
 
   beforeAll(async () => {
     storage = providers.get(provider)!;
+    for (const name of [alice, bob, dave]) await standingAccount(storage, name);
     ({ url, server } = serve(storage, auths));
     groupId = randomUUID();
     const now = new Date().toISOString();

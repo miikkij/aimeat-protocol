@@ -7,6 +7,7 @@
  *   the agreement the other one made keeps its share and its block of reads.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-fp3-claim-taken-over.test.ts
  * @version-history
+ *   2026-12-25 — The seller has an account, as on a node. No assertion changed.
  *   2026-12-23 — Initial.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
@@ -36,6 +37,7 @@ import { requestNegotiation } from '../../src/services/dataspace/negotiation.js'
 import { approveNegotiation } from '../../src/services/dataspace/owner.js';
 import { dataspacePartyName } from '../../src/services/dataspace/participant.js';
 import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE = 'unit-fp3claim-001';
 const OWNER = 'alice';
@@ -92,6 +94,7 @@ function crossing(when: 'before' | 'after', act: () => Promise<void>): { on: Sto
 beforeEach(async () => {
     storage = new SqliteStorage(':memory:') as unknown as Storage;
     config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'https://node.test', dataspaceEnabled: true, dataspaceAuth: 'dcp', dataspaceTrustedIssuers: '' };
+    await standingAccount(storage, OWNER);
     const published = await publishPackage({ storage, config }, GHII, {
         name: PAID, changes: 'First.', visibility: 'private', resources: [{ name: 'items', rows: [{ id: 1 }], schema: 'infer' }],
     } as Parameters<typeof publishPackage>[2], { gaii: GHII, kind: 'manual' });

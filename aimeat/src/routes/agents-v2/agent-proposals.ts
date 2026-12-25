@@ -23,6 +23,8 @@
  * @structure nextStep() · registerAgentProposalRoutes()
  * @usage registerAgentProposalRoutes(router, config, storage);
  * @version-history
+ *   2026-12-25 — An approved agent is stored while its account stands (services/account/late-write.ts;
+ *     security review portion 58, F-041e263869).
  *   2026-12-22 — An approval of a removed agent's proposal records nobody as the one who registered the new
  *     agent, and an approval that is taken back leaves no note of the defaults it gave; an approval waits
  *     until a removed agent of the name is cleared (services/agents/free-name.ts; security review portion 31).
@@ -120,6 +122,7 @@ import { startCallerOf } from '../agent-tasks/helpers.js';
 import { agentApproved } from '../../services/agent/lifecycle-events.js';
 import { approvingPat, patStillLive, PAT_GONE } from '../../services/owner/pat-approvals.js';
 import { removedNameRefusal } from '../../services/agents/free-name.js';
+import { accountsNow } from '../../services/account/late-write.js';
 
 const VALID_MODES = ['autonomous', 'interactive', 'task-runner', 'coordinator', 'workstation'];
 const VALID_RUN_MODES = ['resident', 'spawn'];
@@ -225,6 +228,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
   router.post('/v1/agents/v2/agent-proposals/:id/approve', requireAuth(), requireOwnerPrincipal(), async (req, res) => {
     const owner = req.auth!.owner;
     const id = req.params.id as string;
+    const account = await accountsNow(storage, `${owner}@${config.nodeId}`);
 
     const proposal = await readProposal({ config, storage }, owner, id);
     if (!proposal) {
@@ -357,7 +361,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
     // never runs (measured 2026-10-02 on a hosted place).
     const runMode = proposalRunModeFor(owner, proposal.run_mode, target?.id);
     const runModeCorrected = runMode.corrected ?? proposal.run_mode_corrected ?? null;
-    await storage.createAgent({
+    await account.write(() => storage.createAgent({
       name: proposal.name,
       owner,
       gaii,
@@ -384,7 +388,7 @@ export function registerAgentProposalRoutes(router: Router, config: AimeatConfig
       // when the proposer was removed since, as removing an agent leaves the ones it registered.
       registeredBy: proposal.proposer_removed ? null : proposal.proposed_by,
       approvedByPat: viaPat,
-    });
+    }));
     // The token revoked while the agent was written: the agent holds nothing yet, so it is taken back
     // as a failed seed takes it back, and the proposal stays open for the person to approve.
     if (viaPat && !await patStillLive(storage, viaPat)) {

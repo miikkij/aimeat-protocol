@@ -13,6 +13,8 @@
  *   - notifications: GET/PATCH preferences with channel/cooldown/quiet-hours/type validation
  *
  * @version-history
+ *   2026-12-25 — An anchor and its push registration are stored only while the owner's account stands: 410
+ *     ACCOUNT_GONE otherwise (security review portion 58, C1).
  *   2026-12-22 — The notification settings answer through notificationSettingsView: `email_confirmed` and
  *     `email_note` say whether the mail notice goes to the stored address and, when not, what to do
  *     (security review portion 37, F-d9df1b509d).
@@ -43,6 +45,7 @@ import { defaultPreferences, isAllowedPushEndpoint, notificationSettingsView } f
 import { MailboxService } from '../services/mailbox.js';
 import { requireAuth, requireRole, requireOperator, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
+import { AccountGoneError, accountsNow } from '../services/account/late-write.js';
 import { emitChange } from '../services/event-bus.js';
 import { AnchorRequestSchema, VisibilityUpdateSchema, validateBody } from '../models/schemas.js';
 import { logger } from '../utils/logger.js';
@@ -112,6 +115,7 @@ export function personalRouter(
         return;
       }
 
+      const account = await accountsNow(storage, ownerFromAuth);
       // The slot checks and the insert run one anchor at a time in this process, and are checked again
       // after the insert, so anchors sent together cannot all pass one count (secaudit2026oct26).
       const record = await oneAnchorAtATime(async () => {
@@ -149,7 +153,7 @@ export function personalRouter(
         }
 
         const now = new Date().toISOString();
-        const created = await storage.createPersonalNode({
+        const created = await account.write(() => storage.createPersonalNode({
           nodeId: node_id,
           ownerName: owner_name,
           anchorNodeId: config.nodeId,
@@ -162,7 +166,7 @@ export function personalRouter(
           visibility: visibility ?? 'private',
           createdAt: now,
           updatedAt: now,
-        });
+        }));
 
         // Another process of this node may have inserted at the same moment. The anchors are put in
         // one order (oldest first, then by id) every process agrees on, and the one past a limit is
@@ -206,6 +210,7 @@ export function personalRouter(
       ]));
       emitChange('personal');
     } catch (err) {
+      if (err instanceof AccountGoneError) throw err;
       logger.error('Failed to anchor personal node', errorFields(err));
       res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', 'Failed to register personal node'));
     }
@@ -431,6 +436,8 @@ export function personalRouter(
         return;
       }
 
+      const ownerName = req.auth!.owner;
+      const account = await accountsNow(storage, ownerName);
       // Verify node exists
       const node = await storage.getPersonalNode(personalNodeId);
       if (!node) {
@@ -439,7 +446,6 @@ export function personalRouter(
       }
 
       // Verify ownership (or operator)
-      const ownerName = req.auth!.owner;
       if (node.ownerName !== ownerName && !(await operatorActsOn(req, node.ownerName, 'push-subscribe', personalNodeId))) {
         res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Can only manage push subscriptions for your own personal nodes'));
         return;
@@ -459,7 +465,7 @@ export function personalRouter(
       }
 
       const now = new Date().toISOString();
-      const subscription = await storage.createPersonalPushSubscription({
+      const subscription = await account.write(() => storage.createPersonalPushSubscription({
         id: uuidv4(),
         personalNodeId,
         ownerName,
@@ -468,7 +474,7 @@ export function personalRouter(
         failureCount: 0,
         createdAt: now,
         lastUsedAt: null,
-      });
+      }));
 
       logger.info('Push subscription created', { subId: subscription.id, nodeId: personalNodeId });
 
@@ -491,6 +497,7 @@ export function personalRouter(
       ]));
       emitChange('personal');
     } catch (err) {
+      if (err instanceof AccountGoneError) throw err;
       logger.error('Failed to create push subscription', errorFields(err));
       res.status(500).json(error(config.nodeId, 'INTERNAL_ERROR', 'Failed to create push subscription'));
     }

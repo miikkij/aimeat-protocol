@@ -17,6 +17,7 @@
  * @structure connectionMethods — connections · delegations · publish attempts
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.7.1 — 2026-12-25 — deleteConnection joins an open transaction (security review portion 58).
  *   v1.7.0 — 2026-12-25 — An attempt keeps the caption of an own publish (migration 0187).
  *   v1.6.0 — 2026-12-25 — The post of a waiting attempt (0186), endWaitingAttempt, channelOwner (security
  *     review, decisions of portions 53 and 54).
@@ -267,9 +268,10 @@ export const connectionMethods = {
 
   async deleteConnection(this: PostgresKyselyStorage, id: string): Promise<void> {
     // Delegations first, as in deleteConnectionsByPrincipal below: they have no foreign key.
-    await this.db.transaction().execute(async (trx) => {
-      await trx.deleteFrom('ConnectionDelegation').where('connectionId', '=', id).execute();
-      await trx.deleteFrom('Connection').where('id', '=', id).execute();
+    // this.transaction joins one that is open; this.db.transaction() is refused inside one.
+    await this.transaction(async () => {
+      await this.db.deleteFrom('ConnectionDelegation').where('connectionId', '=', id).execute();
+      await this.db.deleteFrom('Connection').where('id', '=', id).execute();
     });
   },
 

@@ -11,6 +11,7 @@
  *   caller holding only the read word can call a tool, and whether a tool saying no is told apart
  *   from the proxy failing. Each of those has a named test below.
  * @version-history
+ *   2026-12-25 — Whoever the test signs in has an account, as on a node. No assertion changed.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   v1.1.2 — 2026-10-20 — The server that will not answer is at a port the system handed out and the
  *     test closed again, not the fixed 40690, which another file's listen(0) can hold on CI
@@ -35,6 +36,7 @@ import { mcpClientPool } from '../../src/services/mcp-client/pool.js';
 import type { McpServerRecord } from '../../src/models/mcp-server-schemas.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 process.env.AIMEAT_ALLOW_PRIVATE_EGRESS = 'true';
 
@@ -65,7 +67,8 @@ function appFor(storage: Storage, caller: () => Caller) {
     (req as unknown as { auth: unknown }).auth = {
       sub: c.sub, owner: c.owner, node: NODE_ID, roles: c.roles, scopes: c.scopes, exp: 0,
     };
-    next();
+    // A person who is signed in has an account.
+    standingAccount(storage, c.owner).then(() => next(), next);
   });
   app.use(mcpServersRouter(config, storage));
   return app;

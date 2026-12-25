@@ -8,6 +8,7 @@
  *   consent to everyone never opens a packages/ record (services/consent.ts consentToEveryoneKeptOut).
  * @usage cd aimeat && pnpm exec vitest run test/unit/everyone-consent-cap.test.ts
  * @version-history
+ *   2026-12-25 — The person who gives the consent has an account; no case changed.
  *   2026-12-14 — Kept as the regression test of the fix; a consent to every node (domain:*) is held
  *     to the cap as a consent to everyone is.
  *   2026-12-14 — Initial (change-prover).
@@ -19,6 +20,7 @@ import { grantConsent } from '../../src/services/consent/write.js';
 import { checkConsentForRead } from '../../src/services/consent.js';
 import { DEFAULT_LABELS, DEFAULT_LABEL_CAPS } from '../../src/services/classification/defaults.js';
 import { NODE_POLICY_KEY } from '../../src/services/classification/policy.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const N = 'prover-node';
 const ALICE = `alice@${N}`;
@@ -47,7 +49,7 @@ describe('a consent to everyone and the label cap (04c00f294)', () => {
     const off = { nodeId: N, baseUrl: 'http://localhost', classificationMode: 'off' } as unknown as AimeatConfig;
     const federate = (id: string) => ({ recipient: '*', dataPattern: `packages/${id}/*`, purpose: 'knowledge_sharing', scope: 'federation' as const });
 
-    beforeEach(async () => { storage = new SqliteStorage(':memory:'); await capsOnNode(storage); });
+    beforeEach(async () => { storage = new SqliteStorage(':memory:'); await standingAccount(storage, 'alice'); await capsOnNode(storage); });
     afterEach(() => { storage.close(); });
 
     it('the Federation switch on a listed package with one private entry is granted, as before', async () => {

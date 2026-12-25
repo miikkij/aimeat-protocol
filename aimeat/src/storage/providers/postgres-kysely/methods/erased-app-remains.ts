@@ -10,6 +10,8 @@
  * @structure erasedAppRemainsMethods { listRemovedAppIdentities · eraseRemovedAppsOfErasedAccount }
  * @usage Object.assign(PostgresKyselyStorage.prototype, erasedAppRemainsMethods);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The classification audit's reader goes with eraseRecordsOfIdentitiesDb, whose list
+ *     has it now (security review portion 58).
  *   v1.0.0 — 2026-12-25 — Initial (security review, decisions of portions 53 and 54).
  */
 import { sql, type Kysely } from 'kysely';
@@ -81,9 +83,6 @@ export const erasedAppRemainsMethods = {
         const ids = removed.map((identity, i) => ({ identity, replacement: i ? `${pseudonym}.${i}` : pseudonym }));
         const party = leavingAppsParty(removed, pseudonym);
         await settleLeavingPartyWorkDb(db, party, { onlyToAccountsThen: true });
-        for (const { identity, replacement } of ids) {
-          await db.updateTable('ClassificationAudit').set({ reader: replacement }).where('reader', '=', identity).execute();
-        }
         await deleteEcosystemAppsDb(db, owner, [], { everyRecipe: true, removed });
         await pseudonymiseLedgerPartyDb(db, party);
         await stopUsageRunsDb(db);

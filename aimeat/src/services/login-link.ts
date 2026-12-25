@@ -33,6 +33,8 @@
  *   sendLoginLink() · sendWelcomeLink() · sendRegistrationAttemptNotice() · checkLoginLink() ·
  *   redeemLoginLink()
  * @version-history
+ *   2026-12-25 — A sign-in link is stored only while the account it was asked for stands (security review
+ *     portion 58, C1).
  *   2026-12-25 — checkLoginLink answers the account a good link signs in to (security review portion 55).
  *   2026-12-15 — redeemLoginLink's SIGN_IN_AT_HOME carries the home node, so the JSON link endpoint
  *     names the server to sign in on.
@@ -80,6 +82,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage, GHIIRecord } from '../storage/interface.js';
 import type { Locale } from '../i18n.js';
 import type { EmailService } from './email.js';
+import { accountsNow } from './account/late-write.js';
 import { nodeContext } from './node/context.js';
 import { sendMail } from './mail-gate.js';
 import { appendMailLog } from './notifications/settings.js';
@@ -180,7 +183,8 @@ export async function issueLoginLink(
     // The row is keyed by the token's SHA-256, never by the token: a reader of the table or of a
     // backup would otherwise hold a live sign-in for everyone with a link outstanding (secrets
     // audit 2026-10-09, auth S3). The token itself is only in the mail.
-    await storage.createEmailVerification({
+    const account = await accountsNow(storage, ghii.ghii);
+    await account.write(() => storage.createEmailVerification({
         id: tokenHashOf(token),
         ownerName: ghii.ownerName,
         emailHash: emailHashOf(email),
@@ -191,7 +195,7 @@ export async function issueLoginLink(
         expiresAt: new Date(Date.now() + ttlMs).toISOString(),
         createdAt: now,
         verifiedAt: null,
-    });
+    }));
     const back = redirect ? `&redirect=${encodeURIComponent(redirect)}` : '';
     return `${config.baseUrl}/v1/ghii/magic-link/open?token=${token}${back}`;
 }

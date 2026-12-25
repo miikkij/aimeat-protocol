@@ -9,6 +9,8 @@
  * @structure restoreBackup(storage, body, actor?) · RestoreActor · RestoreOutcome
  * @usage const outcome = await restoreBackup(storage, req.body, actor);
  * @version-history
+ *   2026-12-25 — Comment only: which backups leave an agent's empty permission list out (security review
+ *     portion 58, C5).
  *   2026-12-22 — An agent whose name a removal still clears is a failure line that says to try again
  *     (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-23 — Security review portion 45. The operator's agent restores every owner and agent row
@@ -193,8 +195,8 @@ export async function restoreBackup(storage: Storage, body: unknown, actor?: Res
 
   for (const a of (b.agents ?? []) as Array<{ gaii?: string; clearance?: string | null; defaultScopes?: string[] }>) {
     const gaii = String(a?.gaii ?? '');
-    // A backup leaves an empty list out on PostgreSQL, whose createAgent reads a missing one as `*`:
-    // an agent that held nothing would come back holding everything.
+    // A backup made on PostgreSQL before 2026-12-25 left an empty list out, and the readers show a missing
+    // one as `*`: an agent that held nothing is stored with the empty list it had.
     const wanted = Array.isArray(a?.defaultScopes) ? a.defaultScopes.map(String) : [];
     const dropped = held ? uncoveredScopes(held, wanted) : [];
     const row = {

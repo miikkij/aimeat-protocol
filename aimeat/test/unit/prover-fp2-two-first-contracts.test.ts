@@ -9,6 +9,7 @@
  *   cd aimeat && pnpm exec vitest run test/unit/prover-fp2-two-first-contracts.test.ts
  *   cd aimeat && node --env-file=.env.test.postgres-kysely node_modules/vitest/vitest.mjs run test/unit/prover-fp2-two-first-contracts.test.ts
  * @version-history
+ *   2026-12-25 — The seller has an account, as on a node. No assertion changed.
  *   2026-12-23 — Initial.
  */
 import { randomUUID } from 'node:crypto';
@@ -39,6 +40,7 @@ import { requestNegotiation } from '../../src/services/dataspace/negotiation.js'
 import { approveNegotiation, declineNegotiation } from '../../src/services/dataspace/owner.js';
 import { dataspacePartyName } from '../../src/services/dataspace/participant.js';
 import { PER_READ_BLOCK } from '../../src/services/dataspace/policy.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 
 requirePostgresWhenAsked('prover-fp2-two-first-contracts');
@@ -78,6 +80,7 @@ describe.each(['sqlite', ...(PG_URL ? ['postgres-kysely'] : [])])('on %s', (back
         bob = { id: 'did:web:bob.example', method: 'dcp' };
         config = { ...loadConfig().config, nodeId: node, baseUrl: 'https://node.test', dataspaceEnabled: true, dataspaceAuth: 'dcp', dataspaceTrustedIssuers: '' };
         const ghii = `${name}@${node}`;
+        await standingAccount(a, name);
         const published = await publishPackage({ storage: a, config }, ghii, {
             name: PAID, changes: 'First.', visibility: 'private', resources: [{ name: 'items', rows: [{ id: 1 }], schema: 'infer' }],
         } as Parameters<typeof publishPackage>[2], { gaii: ghii, kind: 'manual' });

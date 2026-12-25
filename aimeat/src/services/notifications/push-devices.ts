@@ -16,10 +16,13 @@
  * @usage
  *   const all = await receivingDevices(storage, ownerName);
  * @version-history
+ *   2026-12-25 -- A device is stored only while its account stands, and one registered before the account
+ *     that has the name now receives nothing and is removed (security review portion 58, C1).
  *   v1.0.0 -- 2026-12-22 -- Initial (security review portion 32, F-63b2dd0aa4, F-37dd88f612, F-4b7742f766
  *     and the push to a deactivated account's devices).
  */
 import type { Storage, PushSubscriptionRecord } from '../../storage/interface.js';
+import { accountsNow } from '../account/late-write.js';
 import { logger } from '../../utils/logger.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { madeAfter, recordIssuedAt } from '../../auth/credential-age.js';
@@ -49,13 +52,27 @@ export function pushSubscriptionProblem(endpoint: unknown, keys: unknown): strin
   return null;
 }
 
+/** Whether a device was registered before the account that has the name now was made (auth/credential-age.ts). */
+async function ofEarlierAccount(storage: Storage, ownerName: string): Promise<(s: PushSubscriptionRecord) => boolean> {
+  const made = (await storage.getOwner(ownerName))?.createdAt;
+  return s => madeAfter(made, recordIssuedAt(s.createdAt));
+}
+
 /**
  * Store one registration. The browser that made it belongs to this account from now on, so another
  * account's row for the same registration goes. Past MAX_PUSH_DEVICES the device that is missed least
  * goes: first one that never accepted a notice, oldest first, then the one that accepted one longest ago.
  */
 export async function registerDevice(storage: Storage, record: PushSubscriptionRecord): Promise<PushSubscriptionRecord> {
-  const stored = await storage.createPushSubscription(record);
+  const account = await accountsNow(storage, record.ownerName);
+  const earlier = await ofEarlierAccount(storage, record.ownerName);
+  const stored = await account.write(async () => {
+    // A row an earlier holder of the name left keeps its first time when the same browser registers
+    // again, and would then be taken for theirs.
+    const left = (await storage.listPushSubscriptionsByOwner(record.ownerName)).find(s => s.endpoint === record.endpoint);
+    if (left && earlier(left)) await storage.deletePushSubscription(left.ownerName, left.endpoint);
+    return storage.createPushSubscription(record);
+  });
   const taken = await storage.releasePushEndpoint(record.endpoint, record.keys.p256dh, record.ownerName);
   if (taken > 0) logger.info('Push device moved to the account that registered it now', { ownerName: record.ownerName, taken });
   const beside = (await storage.listPushSubscriptionsByOwner(record.ownerName))
@@ -120,9 +137,15 @@ export async function receivingDevices(storage: Storage, ownerName: string): Pro
     return [];
   }
   const standing = new Map<string, Standing | null>();
+  const earlier = await ofEarlierAccount(storage, ownerName);
   const out: PushSubscriptionRecord[] = [];
   for (const s of all) {
-    if (!s.registeredBy) { out.push(s); continue; }
+    if (!s.registeredBy) {
+      if (!earlier(s)) { out.push(s); continue; }
+      await storage.deletePushSubscription(ownerName, s.endpoint);
+      logger.info('Push device removed: it was registered for an earlier account of this name', { ownerName });
+      continue;
+    }
     if (!standing.has(s.registeredBy)) standing.set(s.registeredBy, await registrantStanding(storage, s.registeredBy));
     const now = standing.get(s.registeredBy) ?? null;
     if (now && !madeAfter(now.since, registeredWith(s))) {

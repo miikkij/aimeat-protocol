@@ -36,6 +36,8 @@
  *   const outcome = await setAgentMode({ storage, config }, req.auth!.owner, name, req.body?.mode);
  *   if (!outcome.ok) return renderRefusal(outcome.code, outcome.message);
  * @version-history
+ *   2026-12-25 — A platform reported with no version clears the version of another platform, on both backends
+ *     (security review portion 58, coherence remark 4).
  *   2026-12-24 — AgentWriteRefusal carries AGENT_STOPPED (security review, item 50.5c).
  *   2026-12-23 — A new scope list is noted in the owner's "Allow always" record as this agent's own
  *     (services/ai-standing/settings.ts; security review portion 38).
@@ -878,9 +880,12 @@ export async function recordSelfReportedPlatform(
     const modeIsUnchosen = !current?.mode || current.mode === 'interactive';
     const modeSetTo = inferred && inferred !== current?.mode && modeIsUnchosen ? inferred : undefined;
 
+    // A report with no version keeps the stored one for the same platform and clears it for another,
+    // whose version it would otherwise be read as.
+    const unversioned = platform === current?.platform ? undefined : null;
     await storage.updateAgent(agentGaii, {
         platform,
-        platformVersion: typeof body.platform_version === 'string' ? body.platform_version : undefined,
+        platformVersion: typeof body.platform_version === 'string' ? body.platform_version : unversioned,
         platformDetectedBy: 'self_report',
         ...(model ? { model, modelDetectedBy: 'self_report' as const } : {}),
         ...(modeSetTo ? { mode: modeSetTo } : {}),

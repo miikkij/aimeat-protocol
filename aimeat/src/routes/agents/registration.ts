@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent registration routes (owner-authed create, pending list, consent HTML page). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — POST /v1/agents stores the agent while its account stands (services/account/
+ *     late-write.ts; security review portion 58, F-041e263869).
  *   2026-12-22 — POST /v1/agents waits until a removed agent of the name is cleared
  *     (services/agents/free-name.ts; security review portion 31, round 11).
  *   2026-12-13 — POST /v1/agents by a session on a personal access token records that token on the agent,
@@ -79,6 +81,7 @@ import { signInRiskItems } from '../../services/agent/sign-in-text.js';
 import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 import { removedNameRefusal } from '../../services/agents/free-name.js';
+import { accountsNow } from '../../services/account/late-write.js';
 
 export function registerRegistrationRoutes(
   router: Router, config: AimeatConfig, storage: Storage, dirnameAgents: string,
@@ -89,6 +92,7 @@ export function registerRegistrationRoutes(
 
     // mode is validated by AgentRegistrationSchema's enum ahead of this handler (validateBody), so
     // the refusal that used to sit here could not fire.
+    const account = await accountsNow(storage, `${req.auth!.owner}@${config.nodeId}`);
 
     // Extension hook: pre_agent_registration
     const hookResult = await executeHooks(config, storage, 'pre_agent_registration', { name, owner, display_name });
@@ -159,7 +163,7 @@ export function registerRegistrationRoutes(
     // token mints copy the record (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
     const grantedScopes = await applyPlaceDefault(storage, config, gaii, requestedScopes);
 
-    const agent = await storage.createAgent({
+    const agent = await account.write(() => storage.createAgent({
       name,
       owner,
       gaii,
@@ -180,7 +184,7 @@ export function registerRegistrationRoutes(
       // for it themselves. Same field the device-authorization path writes; see AgentRecord.
       registeredBy: req.auth!.owner,
       approvedByPat: viaPat,
-    });
+    }));
     // The token revoked while the agent was written: this request ends what it gave.
     if (viaPat && !await patStillLive(storage, viaPat)) {
       await endAgentApproval(storage, agent.gaii, patApprovalHooks);

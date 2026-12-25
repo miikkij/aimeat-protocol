@@ -18,6 +18,7 @@
  *   - a holder change still ends every target of the agent, and the old credential's target for the sibling.
  * @usage cd aimeat && pnpm exec vitest run test/unit/push-target-registrant.test.ts
  * @version-history
+ *   2026-12-25 — The owner of the agents has an account; no case changed.
  *   2026-12-16 — Initial (security review portion 19).
  */
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -28,6 +29,7 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { setPushTarget, listPushTargets, type Principal } from '../../src/services/agent/v2-messaging-ops.js';
 import { endAgentCredentials } from '../../src/services/agent/credential-cut.js';
+import { standingAccount } from '../helpers/standing-account.js';
 
 const NODE_ID = 'aimeat-push-registrant-test';
 const OWNER = 'alice';
@@ -69,6 +71,7 @@ async function labelsFor(principal: string): Promise<string[]> {
 beforeAll(async () => {
     setThisNodeId(null);
     storage = new SqliteStorage(':memory:') as unknown as Storage;
+    await standingAccount(storage, OWNER);
     await makeAgent('rotor');
     await makeAgent('sib');
     await makeAgent('mover');

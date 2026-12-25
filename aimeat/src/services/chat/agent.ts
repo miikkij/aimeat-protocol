@@ -22,6 +22,8 @@
  *   const agent = await ensureChatAgent(storage, config, ownerName);
  *   const { token } = await mintChatAgentToken(storage, config, agent);
  * @version-history
+ *   2026-12-25 — A new chat agent is stored while its account stands (account/late-write.ts; security
+ *     review portion 58, F-041e263869).
  *   2026-12-22 — A new chat agent waits until a removed one is cleared: ensureChatAgent throws
  *     NameNotReadyError until then (services/agents/free-name.ts; security review portion 31, round 11).
  *   v1.4.0 — 2026-10-31 — mintChatAgentToken takes `use`: the session's MCP token names the MCP
@@ -58,6 +60,7 @@ import { logger } from '../../utils/logger.js';
 import { agentListingTags } from '../content-defaults.js';
 import { newAgentClearance } from '../agent/clearance.js';
 import { holdNameFree } from '../agents/free-name.js';
+import { accountsNow } from '../account/late-write.js';
 
 /** The agent's name component. One place, because it appears in a GAII, a UI and a log line. */
 export const CHAT_AGENT_NAME = 'chat';
@@ -120,6 +123,7 @@ export async function ensureChatAgent(
         const scopes = await repairChatScopes(storage, config, existing);
         return { gaii, ownerName, scopes, created: false };
     }
+    const account = await accountsNow(storage, `${ownerName}@${config.nodeId}`);
     await holdNameFree({ storage, config }, gaii);
 
     const scopes = capScopes(config, scopesForProfile(CHAT_AGENT_MODE));
@@ -147,7 +151,7 @@ export async function ensureChatAgent(
         ...agentListingTags(config),
         ...newAgentClearance(config),
     } as AgentRecord;
-    await storage.createAgent(record);
+    await account.write(() => storage.createAgent(record));
     emitChange('agents', `${ownerName}@${config.nodeId}`);
     logger.info(`[chat] created ${gaii} with ${scopes.length} scope(s)`);
 

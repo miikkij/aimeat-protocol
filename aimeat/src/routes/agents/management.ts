@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent lifecycle management routes (export, import, rekey, port, scopes, read-through, federate, delete, CORS). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — An imported agent is stored while its account stands (services/account/late-write.ts;
+ *     security review portion 58, F-041e263869).
  *   2026-12-24 — A comment only: agent:permissions-add may be handed on (security review, item 50.5e).
  *   2026-12-23 — A change of one agent's scopes is noted in the owner's "Allow always" record
  *     (services/ai-standing/settings.ts changeAgentScopesByHand; security review portion 38).
@@ -166,6 +168,7 @@ import { approvingPat, patStillLive, endAgentApproval, PAT_GONE } from '../../se
 import { patApprovalHooks } from './pat-approval-hooks.js';
 import { isAnchor, anchorPermissionsMessage } from '../../services/agent/anchor.js';
 import { removedNameRefusal } from '../../services/agents/free-name.js';
+import { accountsNow } from '../../services/account/late-write.js';
 
 /** Why the read-through doors are the owner's in person: letting an agent read mail is consent. */
 /** The highest trust score an imported agent starts with: 50, a new agent's start (decision of 2026-12-16). */
@@ -254,6 +257,7 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
   // POST /v1/agents/import — Import agent from another node (owner auth)
   router.post('/v1/agents/import', requireAuth(), requireRole('owner'), async (req, res) => {
     const { agent: agentData, memory: memoryData, actions: actionData } = req.body ?? {};
+    const account = await accountsNow(storage, `${req.auth!.owner}@${config.nodeId}`);
 
     if (!agentData?.name || !agentData?.owner) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'agent.name and agent.owner are required'));
@@ -319,7 +323,15 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
     const carriedTrust = typeof agentData.trust_score === 'number' && Number.isFinite(agentData.trust_score) ? agentData.trust_score : 50;
     const importedTrust = Math.min(Math.max(carriedTrust, 0), IMPORTED_TRUST_CAP);
 
-    const agent = await storage.createAgent({
+    // The scope list Postgres gave an imported agent, written out so SQLite gives the same: the
+    // Postgres store fills ['*'] for a missing list and SQLite left it empty, so an imported agent
+    // held every scope on one backend and none on the other (Jouni, 2026-10-15: Postgres is the
+    // reference). Set here rather than as a storage default, because elsewhere an empty list is
+    // the recorded state "no list", which the scope migrations treat on its own. On a store place the
+    // place's default is added at this approval; `*` covers every word of it, so it only marks the agent
+    // as having had it (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
+    const defaultScopes = await applyPlaceDefault(storage, config, newGaii, ['*']);
+    const agent = await account.write(() => storage.createAgent({
       name: agentData.name,
       owner: agentData.owner,
       gaii: newGaii,
@@ -332,18 +344,11 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
       // `unlisted` too when new agents are listed nowhere (visibility.agent_listed_default, plan V5.8).
       ...agentListingTags(config, Array.isArray(agentData.tags) ? agentData.tags : []),
       ...newAgentClearance(config),
-      // The scope list Postgres gave an imported agent, written out so SQLite gives the same: the
-      // Postgres store fills ['*'] for a missing list and SQLite left it empty, so an imported agent
-      // held every scope on one backend and none on the other (Jouni, 2026-10-15: Postgres is the
-      // reference). Set here rather than as a storage default, because elsewhere an empty list is
-      // the recorded state "no list", which the scope migrations treat on its own. On a store place the
-      // place's default is added at this approval; `*` covers every word of it, so it only marks the agent
-      // as having had it (services/place-agent-scopes.ts; decision 8b of 2026-11-05).
-      defaultScopes: await applyPlaceDefault(storage, config, newGaii, ['*']),
+      defaultScopes,
       createdAt: now,
       lastSeen: now,
       approvedByPat: viaPat,
-    });
+    }));
     // The token revoked while the agent was written: this request ends what it gave, before it
     // imports anything into it.
     if (viaPat && !await patStillLive(storage, viaPat)) {

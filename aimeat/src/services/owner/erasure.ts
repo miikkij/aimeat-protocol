@@ -30,6 +30,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-25 — The account's row is held before the first step (holdAccountForErasure), so a write that
+ *     gives a right or stores a credential lands before the erasure reads or is refused after it
+ *     (security review portion 58, C1 and C2).
  *   2026-12-25 — The providers of the connected accounts are asked to end the node's access, after the commit,
  *     and `accessLeft` names those that did not (connections/end-at-provider.ts). The step connections is
  *     eraseConnectedAccounts in ./erasure-connections.ts (security review, decisions of portions 53 and 54).
@@ -463,7 +466,14 @@ export async function eraseOwner(
     deletionLog.length = 0;
     failed.length = 0;
     if (opts.keepAnOperator) await keepAnotherOperator(storage, name);
-    // 0. Every board a step below changes, held in one order before anything else is written: a removed
+    // 0. The account itself, before the first step reads a row of it: a write that gives a right or
+    // stores a credential for the account (account/late-write.ts) is stored before this line and found
+    // below, or waits for the commit and is refused. deleteOwner takes the same row again, which is too
+    // late for the tables the steps clear.
+    await storage.holdAccountForErasure(name);
+    // An agent made since the list above was read belongs to the account too, and no new one can be now.
+    for (const a of await storage.getAgentsByOwner(name)) if (!agents.some(x => x.gaii === a.gaii)) agents.push({ gaii: a.gaii });
+    // Every board a step below changes, held in one order before anything else is written: a removed
     // agent or another erasure that shares a board waits, or is waited for, and neither ends with an error.
     await storage.holdBoardsOfAccount(name, [ghii, `ghii:${ghii}`, ...agents.map(a => a.gaii)]);
 

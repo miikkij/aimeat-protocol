@@ -30,6 +30,8 @@
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-25 — A consent is stored only while its giver's and its recipient's accounts are the ones they
+ *     were when it was asked for (security review portion 58, C1): 410 ACCOUNT_GONE otherwise.
  *   2026-12-25 — The notices of a grant and a withdrawal open the Data Wallet; the link named no page.
  *   2026-12-23 — `deps.after`: a grant made inside a storage transaction leaves its audit row, event and
  *     refresh for after the commit (security review portion 48).
@@ -103,6 +105,7 @@ import { auditDataAccess, recipientMeansEveryone } from '../consent.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { recordAccountEvent } from '../account/events.js';
+import { accountsNow } from '../account/late-write.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { isSameOwner, localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import {
@@ -374,6 +377,16 @@ async function wildcardPublishRefusal(
     return { ok: false, status: 403, code: 'PUBLISH_REQUESTED', message: body.next_step, publishRequest: body };
 }
 
+/**
+ * The identity a consent's recipient names: a person or an agent, whose account's erasure takes the
+ * consent away. None for everyone, an organism, a party, a node or a domain.
+ */
+function recipientAccount(recipient: unknown): string[] {
+    if (typeof recipient !== 'string') return [];
+    const identity = recipient.startsWith('ghii:') ? recipient.slice('ghii:'.length) : recipient;
+    return /^[^*:\s]+@[^@]+$/.test(identity) ? [identity] : [];
+}
+
 /** Grant one consent. The order is REST's order, which is the one with the audit entry in it. */
 export async function grantConsent(
     deps: ConsentWriteDeps,
@@ -386,6 +399,7 @@ export async function grantConsent(
 
     const denied = gate(caller);
     if (denied) return denied;
+    const accounts = await accountsNow(storage, caller.ownerGaii, recipientAccount(asked.recipient));
 
     if (!input.dataPattern || !input.recipient || !input.purpose) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: 'data_pattern, recipient, and purpose are required' };
@@ -485,7 +499,7 @@ export async function grantConsent(
         ...(await givenAsMemberStamp(storage, fileUnder, input.recipient)),
     };
     const metadata = input.metadata || Object.keys(stamped).length ? stamped : undefined;
-    const consent = await storage.createConsent({
+    const consent = await accounts.write(() => storage.createConsent({
         id: randomUUID(),
         ownerGaii: fileUnder,
         dataPattern: input.dataPattern,
@@ -497,7 +511,7 @@ export async function grantConsent(
         grantedAt: now,
         revokedAt: null,
         ...(metadata ? { metadata } : {}),
-    });
+    }));
 
     const follow = (): Promise<void> => consentGranted(deps, caller.ownerGaii, consent);
     if (deps.after) deps.after(follow); else await follow();
@@ -553,16 +567,18 @@ export async function ensureConsentGranted(
     actorGaii: string,
     want: { ownerGaii: string; dataPattern: string; recipient: string; purpose: string },
 ): Promise<{ consent: ConsentRecord; created: boolean }> {
+    // An organism can hold the workspace the consent is about, and it is no account.
+    const accounts = await accountsNow(deps.storage, isAnOrganismNamespace(want.ownerGaii) ? null : want.ownerGaii, recipientAccount(want.recipient));
     const existing = (await deps.storage.listConsents(want.ownerGaii, { status: 'active' }))
         .find(c => c.dataPattern === want.dataPattern && c.recipient === want.recipient);
     if (existing) return { consent: existing, created: false };
     const stamp = await givenAsMemberStamp(deps.storage, want.ownerGaii, want.recipient);
-    const consent = await deps.storage.createConsent({
+    const consent = await accounts.write(() => deps.storage.createConsent({
         id: randomUUID(), ownerGaii: want.ownerGaii, dataPattern: want.dataPattern, recipient: want.recipient,
         purpose: want.purpose, scope: 'local', expires: null, status: 'active',
         grantedAt: new Date().toISOString(), revokedAt: null,
         ...(Object.keys(stamp).length ? { metadata: stamp } : {}),
-    });
+    }));
     await consentGranted(deps, actorGaii, consent);
     return { consent, created: true };
 }
