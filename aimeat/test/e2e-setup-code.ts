@@ -358,9 +358,10 @@ try {
             body: JSON.stringify({ name: synced, password: `Other-${PASSWORD}`, setupCode: ncode }),
         });
         expectRefusal(r, 409, 'NAME_TAKEN');
+        const old = await json(nnode, '/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: synced, password: PASSWORD }) });
+        assert(old.status === 200, `the refused registration changed the password of ${synced}: ${old.status} ${short(old.body)}`);
     });
 
-    // With the password it had: the refused registration above took over nothing.
     await test('the synced owner signs in without the code and stays a plain owner', async () => {
         const r = await json(nnode, '/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: synced, password: PASSWORD }) });
         assert(r.status === 200, `sign-in ${r.status} ${short(r.body)}`);

@@ -65,7 +65,7 @@
       "rows": {
         "refusal-no-read :: POST /v1/admin/owners/{name}/enable": 1,
         "write-no-readback :: POST /v1/admin/restore": 1,
-        "write-no-readback :: POST /v1/admin/seed-examples": 3
+        "write-no-readback :: POST /v1/admin/seed-examples": 1
       }
     },
     "e2e-admin-features": {
@@ -84,7 +84,6 @@
     "e2e-admin-prompts-page": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/admin/prompts/{id}/reset, POST /v1/admin/prompts/reset-group/{group}.",
       "rows": {
-        "refusal-no-read :: POST /v1/admin/prompts/{id}/reset": 1,
         "refusal-no-read :: POST /v1/admin/prompts/reset-group/{group}": 1
       }
     },
@@ -894,8 +893,7 @@
     "e2e-disputes": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/work/{tc}/counter-dispute, POST /v1/work/{tc}/reject-partial.",
       "rows": {
-        "write-no-readback :: POST /v1/work/{tc}/counter-dispute": 1,
-        "write-no-readback :: POST /v1/work/{tc}/reject-partial": 1
+        "write-no-readback :: POST /v1/work/{tc}/counter-dispute": 1
       }
     },
     "e2e-ecosystem-app-foundation": {
@@ -1651,21 +1649,11 @@
     "e2e-nextgen-route-refusals": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: DELETE /v1/companies/{id}/einvoice-account, DELETE /v1/companies/{id}/signatories/{sid}, DELETE /v1/companies/{id}/signatories/proposal, DELETE /v1/finance/reminders/{invoiceId}, DELETE /v1/set-installs/{setId}, DELETE /v1/teams/ai-tools/invitations/{program}, PATCH /v1/companies/{id}/signatories/{sid}, POST /v1/agent-stop, POST /v1/agent-stop/start, POST /v1/ai-onboarding, POST /v1/companies/{id}/ai-act/remind, POST /v1/companies/{id}/signatories/confirm, POST /v1/companies/{id}/signatories/proposal, POST /v1/companies/{id}/statement, POST /v1/finance/invoices/{id}/mail, POST /v1/handover/topics/{topic}/decide, POST /v1/mandates, POST /v1/mandates/{id}/present, POST /v1/mandates/{id}/sign, POST /v1/mandates/{id}/withdraw, POST /v1/mandates/proposals, POST /v1/set-installs/{setId}/clear-examples, POST /v1/teams/{id}/ai-tools, PUT /v1/finance/reminders/{invoiceId}.",
       "rows": {
-        "refusal-no-read :: DELETE /v1/companies/{id}/einvoice-account": 1,
-        "refusal-no-read :: DELETE /v1/companies/{id}/signatories/{sid}": 1,
-        "refusal-no-read :: DELETE /v1/companies/{id}/signatories/proposal": 1,
-        "refusal-no-read :: DELETE /v1/finance/reminders/{invoiceId}": 1,
         "refusal-no-read :: DELETE /v1/set-installs/{setId}": 1,
         "refusal-no-read :: DELETE /v1/teams/ai-tools/invitations/{program}": 1,
-        "refusal-no-read :: PATCH /v1/companies/{id}/signatories/{sid}": 1,
         "refusal-no-read :: POST /v1/agent-stop": 1,
         "refusal-no-read :: POST /v1/agent-stop/start": 1,
         "refusal-no-read :: POST /v1/ai-onboarding": 1,
-        "refusal-no-read :: POST /v1/companies/{id}/ai-act/remind": 1,
-        "refusal-no-read :: POST /v1/companies/{id}/signatories/confirm": 1,
-        "refusal-no-read :: POST /v1/companies/{id}/signatories/proposal": 1,
-        "refusal-no-read :: POST /v1/companies/{id}/statement": 1,
-        "refusal-no-read :: POST /v1/finance/invoices/{id}/mail": 1,
         "refusal-no-read :: POST /v1/handover/topics/{topic}/decide": 1,
         "refusal-no-read :: POST /v1/mandates": 1,
         "refusal-no-read :: POST /v1/mandates/{id}/present": 1,
@@ -1673,8 +1661,7 @@
         "refusal-no-read :: POST /v1/mandates/{id}/withdraw": 1,
         "refusal-no-read :: POST /v1/mandates/proposals": 1,
         "refusal-no-read :: POST /v1/set-installs/{setId}/clear-examples": 1,
-        "refusal-no-read :: POST /v1/teams/{id}/ai-tools": 1,
-        "refusal-no-read :: PUT /v1/finance/reminders/{invoiceId}": 1
+        "refusal-no-read :: POST /v1/teams/{id}/ai-tools": 1
       }
     },
     "e2e-notebook-plan": {
@@ -1686,7 +1673,7 @@
     "e2e-notifications": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/notifications (3); R-right: POST /v1/notifications.",
       "rows": {
-        "refusal-no-read :: POST /v1/notifications": 4
+        "refusal-no-read :: POST /v1/notifications": 1
       }
     },
     "e2e-oidc-link-domains": {
@@ -1945,8 +1932,7 @@
       "rows": {
         "refusal-no-read :: DELETE /v1/push/subscribe": 1,
         "refusal-no-read :: POST /v1/push/subscribe": 1,
-        "write-no-readback :: POST /v1/push/subscribe": 1,
-        "write-no-readback :: POST /v1/work/request": 1
+        "write-no-readback :: POST /v1/push/subscribe": 1
       }
     },
     "e2e-projects": {
@@ -2210,7 +2196,7 @@
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-sign-in: DELETE /v1/admin/owners/{name}/totp (2), POST /v1/ghii/login (6); W-removal: DELETE /v1/owners/{name}.",
       "rows": {
         "refusal-no-read :: DELETE /v1/admin/owners/{name}/totp": 2,
-        "refusal-no-read :: POST /v1/ghii/login": 6,
+        "refusal-no-read :: POST /v1/ghii/login": 4,
         "write-no-readback :: DELETE /v1/owners/{name}": 1
       }
     },

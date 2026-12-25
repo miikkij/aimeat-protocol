@@ -32,7 +32,7 @@
  */
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
-import { registerOwner, ownerToken, ownerSignIn, tokenRoles, grantOperator, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { registerOwner, ownerToken, grantOperator, OWNER_PASSWORD } from './helpers/owner-login.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';

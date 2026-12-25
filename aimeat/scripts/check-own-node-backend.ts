@@ -20,6 +20,7 @@
  * @usage
  *   cd aimeat && pnpm check:own-node-backend
  * @version-history
+ *   2026-12-25 — The browser paths are listed; e2e-connect-cli left the list.
  *   2026-10-16 — Initial (QA audit P1-02, W11).
  */
 import { readdirSync, readFileSync } from 'node:fs';
@@ -35,7 +36,7 @@ export const SQLITE_NODE = /'--db',\s*'sqlite'|AIMEAT_STORAGE['"]?\s*[:=]\s*['"]
  */
 export const ALLOWED: Record<string, string> = {
     'test/helpers/node-entry.ts': 'Not a node: the usage line in the header names the SQLite flags as an example.',
-    'test/e2e-connect-cli.ts': 'Not a node: `aimeat config import --db sqlite --db-path <file>` is the CLI command under test, writing a SQLite file the suite then reads; the flag is the subject.',
+    'test/run-browser-paths.ts': 'The node of the browser paths (pnpm test:browser), which test the pages: what a browser shows does not depend on the backend, and every route under them runs on both in the E2E suites.',
 };
 
 export interface OwnNodeFinding { file: string; line: number; text: string }

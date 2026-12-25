@@ -474,6 +474,9 @@ await test('16. agent-A (agent session, not owner session) gets 403 on PATCH /v1
         body: JSON.stringify({ add: [agentCGaii] }),
     });
     assert(status === 403 && body.error?.code === 'SCOPE_DENIED', `expected 403 SCOPE_DENIED for an agent without social:members on PATCH members, got ${status} ${JSON.stringify(body.error)}`);
+    const listed = await json('/v1/boards', { headers: { Authorization: `Bearer ${agentAToken}` } });
+    const board = listed.body.data.boards.find((b: any) => b.id === sharedBoardId);
+    assert(board && !(board.allowed_gaiis ?? []).includes(agentCGaii), `the refused change added agent-C: ${JSON.stringify(board?.allowed_gaiis)}`);
 });
 
 await test('17. owner1 (operator) can PATCH members on a board owned by agent-C (different owner)', async () => {

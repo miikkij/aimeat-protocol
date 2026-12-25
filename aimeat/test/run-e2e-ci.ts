@@ -3711,8 +3711,18 @@ function purposeSuites(): string[] {
 }
 
 // ── Parse CLI args ──
+/** Every argument the runner reads; one that ends in = carries a value. */
+const FLAGS = ['--all', '--guards', '--purpose', '--test=', '--tests-file=', '--workers=', '--shard=', '--results-out=', '--production-settings', '--preboot', '--stop-on-lost-lane', '--retry-red'];
+
 function parseArgs(): string[] {
     const args = process.argv.slice(2);
+    // An argument nobody reads left no suite chosen, which means all of them: `--tests=a,b` started the
+    // whole sweep (2026-12-25).
+    const unknown = args.filter(a => a !== '--' && !FLAGS.some(f => f.endsWith('=') ? a.startsWith(f) : a === f));
+    if (unknown.length > 0) {
+        console.error(`Unknown argument: ${unknown.join(' ')}\nThe runner reads: ${FLAGS.join(' ')}`);
+        process.exit(1);
+    }
     if (args.includes('--guards')) return guardSuites();
     if (args.includes('--purpose')) return purposeSuites();
     const tests: string[] = [];
@@ -3727,6 +3737,10 @@ function parseArgs(): string[] {
             // A line starting with # is a comment (test/version-aware-suites.txt explains itself).
             names.push(...readFileSync(arg.slice('--tests-file='.length), 'utf-8').split(/\r?\n/).map(s => s.trim()).filter(s => s && !s.startsWith('#')));
         }
+    }
+    if (names.length === 0 && args.some(a => a.startsWith('--tests-file='))) {
+        console.error('The file of --tests-file= names no suite.');
+        process.exit(1);
     }
     // --all is default behavior (run everything)
     for (const name of names) {

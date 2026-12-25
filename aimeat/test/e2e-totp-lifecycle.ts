@@ -394,7 +394,6 @@ async function main() {
     });
 
     await test('turning it on signs nobody out, and the answer offers to sign out everywhere, which then does', async () => {
-        if (!armed) return;
         const name = `totpout${stamp}`;
         const here = await registerOwner(name);
         const second = await ownerSignIn(BASE, name, PASSWORD);
