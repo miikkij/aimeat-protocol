@@ -113,6 +113,7 @@ export function modelReport(before: string | null, after: string): ModelReport |
         if (c.change === 'space' || c.change === 'rows' && (c.from === 'null' || c.to === 'null')) {
             problems.push(`${c.what} is kept in another place now (${c.change}: ${c.from} → ${c.to}). The records stored until now stay where they were and the app no longer reads them: move them, or keep the old place.`);
         }
+        if (c.change === 'in') problems.push(`${c.what} is read from another part of the record now (${c.from} → ${c.to}). The values stored until now stay where they were and the app no longer shows them: move them, or keep the old place.`);
         if (c.change === 'removed' && c.what.includes('.')) {
             problems.push(`${c.what} was removed. Stored records keep the old value and nothing shows it; if it has a new name, say so in the new field: "was": "${c.what.split('.')[1]}".`);
         }

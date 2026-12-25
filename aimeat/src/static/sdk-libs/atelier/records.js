@@ -43,6 +43,7 @@
  * @fork records Do not fork it for a layout or a look: set `layout`, `look` or a token. For content it does not have, fill the `extra` slot.
  * @use records list · view · act · status
  * @version-history
+ *   v0.83.0 — 2026-12-25 — A heading of a table over a view orders it by that field; `scroll` for a table with many columns.
  *   v0.82.0 — 2026-12-25 — The first 100 records of a collection are drawn, and a button shows the next ones (`page`). In a
  *     table that is short of room (`rowActions` names those that stay on the row) the buttons give way first, and an amount, a day and a choice are never broken.
  *   v0.81.0 — 2026-12-25 — `onPick: 'select'` chooses the record in the view the page's components share, and the
@@ -60,7 +61,7 @@ import { tr, actionFault } from './records-i18n.js';
 import { isCollection, boundFields, boundActions, standIn, follow, pick, chosenId, markChosen, byMachine } from './model-bind.js';
 import { openRecord } from './detail.js';
 import { editRecord } from './model-form.js';
-import { addButton, mainAt } from './fact-parts.js';
+import { addButton, mainAt, sortHead } from './fact-parts.js';
 import { bulkBar } from './records-pick.js';
 import { tb } from './model-i18n.js';
 import { moreButton, pageSize, partOf } from './model-more.js';
@@ -78,7 +79,7 @@ const TABLE_WIDE = 960;
 /** How many records of a collection are drawn at first. */
 const PAGE = 100;
 /** The types whose words are one piece: a table never breaks them. */
-const WHOLE = ['money', 'number', 'date', 'datetime', 'choice', 'yesno'];
+const WHOLE = ['money', 'number', 'date', 'datetime', 'choice', 'yesno', 'phone'];
 
 /**
  * One thing a person can do to a record.
@@ -129,7 +130,7 @@ function oneOf(v, allowed, what) {
  *   mark?: 'due'|'date'|'state'|'none'|false|{ from?: string, show?: (rec: any) => any }|((rec: any) => any),
  *   actions?: any[]|((rec: any) => any[]),
  *   onPick?: 'open'|'edit'|'select'|((rec: any) => void), origin?: boolean,
- *   layout?: 'rows'|'cards'|'timeline'|'table',
+ *   layout?: 'rows'|'cards'|'timeline'|'table', scroll?: boolean,
  *   feel?: 'now'|'ask',
  *   look?: string,
  *   variant?: 'dense'|'plain',
@@ -144,6 +145,8 @@ function oneOf(v, allowed, what) {
  *   further collections your own places read (`with: [model.loan]`), so a change there draws this again.
  *   `bulk` gives each row a box and names the actions for all the chosen (true: the model's steps and
  *   deleting). `related` is what the opened record lists under itself (detail.js).
+ *   `scroll` lets a table wider than its box scroll sideways, for one with many columns, in place of
+ *   being drawn as rows.
  *   `id` is the field that identifies a record ('id'); `data` names the kind of record for
  *   uses(). A field is a name, a dotted path, `{ from, label, show }` or a function of the record;
  *   `fields.picture` also takes `load(value, rec)`, a URL or a promise of one, for a picture that
@@ -258,8 +261,10 @@ export function records(spec) {
   let tight = 0;
   /** The arrangement last drawn. A table that does not fit is drawn again at once, and nobody saw where its rows were. */
   let drawn = '';
+  /** The heading just pressed, which takes the focus back when the table is drawn in its new order. */
+  let pressed = '';
   const crowded = function () {
-    return root.getAttribute('data-ak-layout') === 'table' && tight < 2 && well.clientWidth > 0 && well.scrollWidth > well.clientWidth + 1;
+    return root.getAttribute('data-ak-layout') === 'table' && !conf.scroll && tight < 2 && well.clientWidth > 0 && well.scrollWidth > well.clientWidth + 1;
   };
 
   /** The layout on screen: the one asked for, or rows where a table does not fit. */
@@ -465,21 +470,21 @@ export function records(spec) {
     const f = conf.fields;
     const least = tight > 1 ? 'minmax(7ch, 1fr)' : 'minmax(min-content, 1fr)';
     const wide = function (/** @type {any} */ field) { return field && WHOLE.indexOf(field.type) >= 0 ? 'max-content' : least; };
-    const cols = /** @type {[string, string|null, any][]} */ ([
+    const cols = /** @type {[string, string|null, any, any?][]} */ ([
       ['max-content', tb('choose'), !!bulk],
       ['max-content', '', f.picture != null],
       ['max-content', tr('col.mark'), conf.mark !== false && conf.mark !== 'none'],
-      [tight > 1 ? 'minmax(9ch, 1.6fr)' : 'minmax(min-content, 1.6fr)', labelOf(f.title) || tr('col.title'), true],
-      [least, labelOf(f.person) || tr('col.person'), f.person != null],
-      ['max-content', labelOf(f.when) || labelOf(f.end) || tr('col.when'), f.when || f.start || f.end],
+      [tight > 1 ? 'minmax(9ch, 1.6fr)' : 'minmax(min-content, 1.6fr)', labelOf(f.title) || tr('col.title'), true, f.title],
+      [least, labelOf(f.person) || tr('col.person'), f.person != null, f.person],
+      ['max-content', labelOf(f.when) || labelOf(f.end) || tr('col.when'), f.when || f.start || f.end, f.when || f.end],
     ]);
-    (f.more || []).forEach(function (field) { cols.push([wide(field), labelOf(field) || '', true]); });
-    cols.push(['max-content', labelOf(f.state) || tr('col.state'), f.state != null || hasPart(conf, 'state')]);
+    (f.more || []).forEach(function (field) { cols.push([wide(field), labelOf(field) || '', true, field]); });
+    cols.push(['max-content', labelOf(f.state) || tr('col.state'), f.state != null || hasPart(conf, 'state'), f.state]);
     cols.push([tight ? 'fit-content(22%)' : 'fit-content(40%)', tr('col.acts'), acts()]);
     const used = cols.filter(function (c) { return !!c[2]; });
     root.style.setProperty('--ak-records-cols', used.map(function (c) { return c[0]; }).join(' '));
     return el('div', { class: 'ak-records__head', role: 'row' }, used.map(function (c) {
-      return el('span', { role: 'columnheader' }, c[1]);
+      return sortHead(col, c[3], c[1] || '', function (name) { pressed = name; });
     }));
   }
 
@@ -511,6 +516,7 @@ export function records(spec) {
 
     root.setAttribute('data-ak-layout', layout);
     root.toggleAttribute('data-ak-tight', tight > 1);
+    root.toggleAttribute('data-ak-scroll', !!conf.scroll);
     if (conf.look) root.setAttribute('data-ak-look', conf.look); else root.removeAttribute('data-ak-look');
 
     if (emptyCard) { emptyCard.destroy(); emptyCard = null; }
@@ -519,7 +525,10 @@ export function records(spec) {
     Array.from(well.children).forEach(function (c) { if (c !== list) well.removeChild(c); });
     if (list.parentNode !== well) well.appendChild(list);
     if (layout === 'table' && recs.length) {
-      well.insertBefore(headNode(), list);
+      const head = well.insertBefore(headNode(), list);
+      const again = pressed ? /** @type {HTMLElement|null} */ (head.querySelector('[data-ak-sort="' + pressed + '"]')) : null;
+      pressed = '';
+      if (again) again.focus();
       well.setAttribute('role', 'table');
       list.setAttribute('role', 'rowgroup');
       if (conf.label) well.setAttribute('aria-label', conf.label);

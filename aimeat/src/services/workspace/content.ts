@@ -23,6 +23,9 @@
  * @version-history
  *   2026-12-25 — A read in a private organism the caller has no relation to answers as in a missing one
  *     (organism/known-to.ts; consumer accounts phase 1, row 7).
+ *   2026-12-25 — `spaces`: only the records of the named spaces are loaded, each in a window of its own, with the
+ *     workspace's meta records. A page that shows two kinds read every value of the workspace, and past 5000 rows
+ *     a space whose keys sort later was cut from the answer.
  *   2026-12-23 — The descriptor leaves out a readme held from an AI for its content risk marks (security
  *     review portion 41): an overview gave its first line.
  *   2026-12-17 — A read the decision allows is signalled to the usage watch as which place was read
@@ -82,6 +85,11 @@ export interface WorkspaceContentArgs {
    * few records of a large workspace.
    */
   valuesOnDemand?: boolean;
+  /**
+   * Load the records of these spaces alone (a named workspace only), each by its name or its namespace, with the
+   * workspace's meta records, on which the read is decided as before. A name the manifest does not declare adds nothing.
+   */
+  spaces?: string[];
 }
 
 /** The most rows one read loads. Past it, `truncated` says so. */
@@ -147,11 +155,28 @@ export async function loadWorkspaceContent(
   const list = (opts: ListOpts): Promise<{ items: MemoryRecord[]; total: number }> => lazy
     ? storage.listAllMemoryMeta(opts).then(r => ({ items: r.items.map(metaAsRecord), total: r.total }))
     : storage.listAllMemory(opts);
+  /** The workspace's meta records and those of the named spaces, as one window. */
+  async function spaceWindows(names: string[]): Promise<{ items: MemoryRecord[]; total: number }> {
+    const own = await list({ prefix: `${root}meta.`, limit: WORKSPACE_READ_ROWS, excludeVersionRows: true });
+    const picked = await workspaceMetaReader(storage, organism!.id, config.nodeId).pick(ws!, 'meta.manifest', own.items);
+    const man = picked && lazy ? (await hydrateRows(storage, [picked]))[0] : picked;
+    const types = ((man?.value as { objectTypes?: unknown } | undefined)?.objectTypes ?? []) as Array<{ name?: unknown; namespace?: unknown }>;
+    const wanted = new Set((Array.isArray(types) ? types : [])
+      .filter(t => names.includes(t?.name as string) || names.includes(t?.namespace as string))
+      .map(t => t.namespace).filter((n): n is string => typeof n === 'string' && !!n));
+    const read = await Promise.all([args.archived ? scan(`${root}meta.`) : own, ...[...wanted].map(n => scan(`${root}${n}.`))]);
+    // One space's namespace may begin with another's, so a row can be in two windows.
+    const rows = new Map(read.flatMap(r => r.items).map(r => [`${r.ownerGaii}\n${r.key}`, r]));
+    const items = [...rows.values()].sort(byKeyThenOwner);
+    return { items, total: read.some(r => r.total > r.items.length) ? items.length + 1 : items.length };
+  }
   // Archived-only asks storage for the archived rows alone, so the window of WORKSPACE_READ_ROWS
   // holds archived rows only. It read active and archived rows in one window and kept the archived
   // ones after it, so past 5000 active rows an archived record whose key sorts later was left out of
   // the archive read and the overview's archived count (archivedRecordCount).
-  const window = await list({ prefix: root, limit: WORKSPACE_READ_ROWS, excludeVersionRows: true, ...(args.archived ? { archived: args.archived } : {}) });
+  const scan = (prefix: string): Promise<{ items: MemoryRecord[]; total: number }> =>
+    list({ prefix, limit: WORKSPACE_READ_ROWS, excludeVersionRows: true, ...(args.archived ? { archived: args.archived } : {}) });
+  const window = ws && args.spaces ? await spaceWindows(args.spaces) : await scan(root);
   // Archived-only keeps the active manifest and readme so the workspace shell renders, read by their
   // own keys (an archived copy is in the window). EXACT keys, not a `meta.` prefix: an objectType
   // namespace can itself start with `meta.`.

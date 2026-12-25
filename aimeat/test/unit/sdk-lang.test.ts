@@ -7,6 +7,7 @@
  *   fallback. With a list a source counts only when it names a listed language; without one any
  *   source counts. Each case removes the source above it to show the next one answers.
  * @version-history
+ *   v1.4.0 — 2026-12-25 — heldLang reads the sources once for the work of one moment.
  *   v1.3.0 — 2026-12-24 — writeLang changes a ?lang= in the address to the pick.
  *   v1.2.0 — 2026-11-12 — The language of a page the node picked comes first, and writeLang sets
  *     the pick mark the server's front page reads.
@@ -15,7 +16,7 @@
  *   v1.0.0 — 2026-10-05 — Initial (secaudit 2026-10, M7).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { LANG_KEY, LANG_CHOSEN_KEY, readLang, pageLang, readLocales, servedPageLang, storedLang, writeLang } from '../../src/static/sdk-libs/_core/lang.js';
+import { LANG_KEY, LANG_CHOSEN_KEY, readLang, pageLang, heldLang, readLocales, servedPageLang, storedLang, writeLang } from '../../src/static/sdk-libs/_core/lang.js';
 import { pickedLocale } from '../../src/i18n.js';
 
 const g = globalThis as any;
@@ -225,6 +226,21 @@ describe('a page the node picked by language (meta aimeat-page-lang)', () => {
     page({ stored: 'fi', served: 'english' });
     expect(servedPageLang()).toBeNull();
     expect(readLang(['en', 'fi'])).toBe('fi');
+  });
+});
+
+describe('the language asked for every record', () => {
+  it('is read once for the running work, and again after it', async () => {
+    const { store } = page({ stored: 'fi' });
+    let reads = 0;
+    const get = g.localStorage.getItem;
+    g.localStorage.getItem = (k: string) => { reads++; return get(k); };
+    for (let i = 0; i < 1000; i++) expect(heldLang()).toBe('fi');
+    expect(reads).toBe(1);
+    store.set('aimeat-lang', 'es');
+    await Promise.resolve();
+    expect(heldLang()).toBe('es');
+    await Promise.resolve();
   });
 });
 

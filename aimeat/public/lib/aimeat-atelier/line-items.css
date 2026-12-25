@@ -1,0 +1,97 @@
+/*
+ * @file aimeat-atelier/line-items.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The rows inside one record (atelier/line-items.js): a table with a field in each cell, the
+ *   sums and the further fields under it, and the bar that saves.
+ *
+ *   A narrow box is a CONTAINER query, as in records.css: under 700px of the part's own width each row is a
+ *   block and every field has its label at it. A wider table that does not fit scrolls inside its own box.
+ * @structure the part · table · cells · lines and buttons · under the rows · bar · narrow · variants
+ * @usage  Imported by ../aimeat-atelier.css; never link this part directly.
+ * @version-history
+ *   v0.83.0 — 2026-12-25 — Initial.
+ */
+
+.ak-lineitems { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ak-lineitems-gap, var(--ak-gap)); min-width: 0; width: 100%; }
+.ak-lineitems:focus { outline: none; }
+.ak-lineitems__reason, .ak-lineitems__empty, .ak-lineitems__said, .ak-lineitems__unsaved { margin: 0; }
+.ak-lineitems__reason { padding: 8px 12px; border-inline-start: 4px solid var(--ak-line); border-radius: var(--ak-radius-sm); background: var(--ak-surface-2); }
+.ak-lineitems__empty, .ak-lineitems__said { color: var(--ak-ink-dim); }
+.ak-lineitems__said:empty { display: none; }
+.ak-lineitems__changed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 0; padding: 8px 12px; border-inline-start: 4px solid var(--ak-warn); border-radius: var(--ak-radius-sm); background: var(--ak-surface-2); }
+.ak-lineitems__changed > span { flex: 1 1 14rem; min-width: 0; }
+
+/* ── The table ────────────────────────────────────────────────────────────────────────────── */
+.ak-lineitems__scroll { min-width: 0; overflow-x: auto; border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius); background: var(--ak-surface); }
+.ak-lineitems__scroll:focus-visible { outline: 2px solid var(--ak-focus); outline-offset: 2px; }
+.ak-lineitems__table { width: 100%; border-collapse: collapse; font-size: var(--ak-text-body); }
+.ak-lineitems__table th { padding: 8px 6px; text-align: start; font-size: var(--ak-text-fine); font-weight: 650; color: var(--ak-ink-dim); vertical-align: bottom; }
+.ak-lineitems__table td { position: relative; padding: 6px; vertical-align: top; border-top: var(--ak-line-w) solid var(--ak-line); }
+.ak-lineitems__table tbody .ak-lineitems__no { padding-block: 6px; border-top: var(--ak-line-w) solid var(--ak-line); line-height: var(--ak-touch); vertical-align: top; font-variant-numeric: tabular-nums; }
+.ak-lineitems__table .ak-lineitems__no { width: 2.2rem; padding-inline: 12px 4px; }
+/* The least width a column reads well at; what does not fit after that scrolls. */
+.ak-lineitems__table thead [data-ak-w='short'] { min-width: 6.5rem; }
+.ak-lineitems__table thead [data-ak-w='date'] { min-width: 10rem; }
+.ak-lineitems__table thead [data-ak-w='medium'] { min-width: 10rem; width: 30%; }
+.ak-lineitems__table thead [data-ak-w='long'] { min-width: 14rem; width: 50%; }
+.ak-lineitems__table thead [data-ak-w='full'] { min-width: 14rem; width: 100%; }
+
+/* ── Cells ────────────────────────────────────────────────────────────────────────────────── */
+.ak-lineitems__table thead .ak-lineitems__cell--num { text-align: end; }
+.ak-lineitems__cell--num .ak-input { text-align: end; }
+.ak-lineitems__cell .ak-input { padding-inline: 8px; }
+.ak-lineitems__cell .ak-check { display: block; margin-block: calc((var(--ak-touch) - 20px) / 2); }
+.ak-lineitems__cell--num .ak-lineitems__value { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ak-lineitems__value { display: block; min-height: var(--ak-touch); padding: calc((var(--ak-touch) - 1.5em) / 2) 2px; line-height: 1.5; overflow-wrap: break-word; white-space: pre-line; }
+.ak-lineitems[data-ak-readonly] .ak-lineitems__value { min-height: 0; padding-block: 4px; }
+.ak-lineitems[data-ak-readonly] tbody .ak-lineitems__no { line-height: 1.5; padding-block: 10px; }
+.ak-lineitems__cell .ak-form__error { margin-top: 4px; }
+/* The headings name the fields on a wide screen; a screen reader still gets the label of each field. */
+.ak-lineitems__name { display: none; }
+.ak-lineitems__label { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.ak-lineitems__acts { white-space: nowrap; text-align: end; }
+.ak-lineitems__act { min-width: var(--ak-touch-min); padding: 0 8px; }
+
+/* ── Under the rows ───────────────────────────────────────────────────────────────────────── */
+.ak-lineitems__adder { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; }
+.ak-lineitems__products { flex: 0 1 22rem; min-width: 0; }
+.ak-lineitems__under { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--ak-lineitems-gap, var(--ak-gap)) calc(var(--ak-gap) * 2); }
+.ak-lineitems__under:not(:has(> :not([hidden]))) { display: none; }
+.ak-lineitems__extra { flex: 1 1 16rem; min-width: 0; max-width: 32rem; }
+.ak-lineitems__facts, .ak-lineitems__totals { display: grid; gap: 6px; margin: 0; }
+.ak-lineitems__facts dt { font-size: var(--ak-text-fine); color: var(--ak-ink-dim); }
+.ak-lineitems__facts dd { margin: 0; overflow-wrap: anywhere; }
+.ak-lineitems__totals { flex: 0 1 20rem; min-width: min(100%, 14rem); margin-inline-start: auto; }
+.ak-lineitems__total { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 16px; }
+.ak-lineitems__total dt { min-width: 0; }
+.ak-lineitems__total dd { margin: 0; margin-inline-start: auto; font-variant-numeric: tabular-nums; }
+.ak-lineitems__total[data-ak-strong] { padding-top: 6px; border-top: var(--ak-line-w) solid var(--ak-line); font-weight: 700; }
+
+/* ── The bar ──────────────────────────────────────────────────────────────────────────────── */
+.ak-lineitems__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding: 8px 12px; border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius); background: var(--ak-surface-2); }
+.ak-lineitems__unsaved { flex: 1 1 12rem; min-width: 0; font-weight: 650; }
+
+/* ── Narrow: each row is a block ──────────────────────────────────────────────────────────── */
+@container (max-width: 699.98px) {
+  .ak-lineitems__scroll { overflow-x: visible; border: 0; border-radius: 0; background: none; }
+  .ak-lineitems__table, .ak-lineitems__table tbody { display: block; }
+  .ak-lineitems__table thead { display: none; }
+  .ak-lineitems__table tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ak-lineitems-gap, var(--ak-gap)); }
+  .ak-lineitems__row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: 8px 12px; padding: 12px; border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius); background: var(--ak-surface); }
+  .ak-lineitems__table td, .ak-lineitems__table tbody .ak-lineitems__no, .ak-lineitems[data-ak-readonly] tbody .ak-lineitems__no { display: block; width: auto; min-width: 0; padding: 0; border: 0; line-height: 1.5; }
+  .ak-lineitems__table tbody .ak-lineitems__no, .ak-lineitems__acts, .ak-lineitems__cell:is([data-ak-w='medium'], [data-ak-w='long'], [data-ak-w='full']) { grid-column: 1 / -1; }
+  .ak-lineitems__label { position: static; width: auto; height: auto; margin: 0 0 4px; overflow: visible; clip-path: none; white-space: normal; display: block; }
+  .ak-lineitems__name { display: block; }
+  .ak-lineitems__cell--num :is(.ak-input, .ak-lineitems__value), .ak-lineitems__cell--num .ak-lineitems__value { text-align: start; }
+  .ak-lineitems__value { min-height: 0; padding: 4px 0; }
+  .ak-lineitems__act { min-width: var(--ak-touch); }
+  .ak-lineitems__products { flex: 1 1 100%; }
+  .ak-lineitems__totals { flex: 1 1 100%; }
+  .ak-lineitems__bar > .ak-btn { flex: 1 1 auto; }
+}
+
+.ak-lineitems[data-ak-variant='dense'] { --ak-lineitems-gap: 8px; }
+.ak-lineitems[data-ak-variant='dense'] .ak-lineitems__table td { padding-block: 2px; }
+.ak-lineitems[data-ak-variant='plain'] .ak-lineitems__scroll { border-inline: 0; border-radius: 0; background: none; }

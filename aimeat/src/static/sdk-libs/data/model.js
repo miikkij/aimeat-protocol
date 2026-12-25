@@ -30,6 +30,9 @@
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.4.0 — 2026-12-25 — extend(): fields and choices the app's own settings add while it runs. The app's `save` is
+ *     told what changed and which step it takes, and a refusal may name the fields it still needs. A later extend() adds
+ *     to the earlier ones; extend({}) takes them all back.
  *   v1.3.0 — 2026-12-25 — A team kind may be kept in a row table (`rows`) or in a space of another name (`space`),
  *     may hold the documents of a workspace (`documents`), and may be saved by the app's own server code (`stores: { deal: { save } }`).
  *     A collection works without a page too: the node runs an app's tools through it (model-node.js).
@@ -44,10 +47,10 @@
  */
 import { id as newId } from '../_core/id.js';
 import { onAccountChange } from '../_core/account-change.js';
-import { readModelBlock, words, fieldsOf, toView, toStored, patchBetween, applyPatch, plainText, problemOf, orderOf, dayNow, datedValues, withDefaults, say } from './model-fields.js';
+import { readModelBlock, words, fieldsOf, toView, toStored, patchBetween, applyPatch, madeAgain, plainText, problemOf, orderOf, dayNow, datedValues, withDefaults, say } from './model-fields.js';
 import { ruleContext, nameOnly, inOwnWords } from './model-rules.js';
 import { pictureCare } from './model-pictures.js';
-import { conditionsOf, whereOf, signOf, movesOf } from './model-asks.js';
+import { conditionsOf, whereOf, signOf, movesOf, takenMove } from './model-asks.js';
 import { tallyOf, amountOf } from './model-tally.js';
 import { viewOf } from './model-view.js';
 import { putOrigin, isProposal, originText, check, propose, proposalsOf, changesOf, accept, unaccept, forgetTaken } from './model-origin.js';
@@ -55,7 +58,7 @@ import { troubleOf, saveError } from './model-trouble.js';
 import { StoreWaits, myName, mineStore, publicStore, teamPlace, teamStore, appStore, savedByApp } from './model-stores.js';
 import { rowStore, rowSpace } from './model-rows.js';
 import { appRef } from '../_core/app-ref.js';
-import { pageLang } from '../_core/lang.js';
+import { heldLang } from '../_core/lang.js';
 
 /** How soon a live event may cause the next read of the same collection. */
 const LIVE_MS = 1500;
@@ -73,6 +76,10 @@ export class Collection {
     this.model = model;
     this.name = name;
     this.raw = raw;
+    /** The kind as the page declares it; `raw` also has what extend() added. */
+    this.block = raw;
+    /** What extend() has added. @type {{ fields: Record<string, any>, options: Record<string, any>, moves: Record<string, any> }} */
+    this.added = { fields: {}, options: {}, moves: {} };
     this.store = store;
     /** What the last read came to: idle, loading, ready, failed, signedOut or unset (no workspace chosen). */
     this.state = 'idle';
@@ -88,6 +95,9 @@ export class Collection {
     this.stored = new Map();
     /** @type {Set<(c: Collection) => void>} */
     this.listeners = new Set();
+    /** How many `together()` runs are on, and whether something changed in them. */
+    this.held = 0;
+    this.untold = false;
     /** @type {Set<() => void>} collections whose refs point here */
     this.pointers = new Set();
     /** @type {((rec: any, by: any) => any)|null} */
@@ -116,10 +126,40 @@ export class Collection {
 
   /** The fields by name, in the page's language. */
   get fields() {
-    const lang = pageLang();
+    const lang = heldLang();
     // Read for every record drawn or counted, so it is made once per language.
     if (!this.known || this.known.lang !== lang || this.known.raw !== this.raw.fields) this.known = { lang: lang, raw: this.raw.fields, fields: fieldsOf(this.raw.fields) };
     return this.known.fields;
+  }
+
+  /**
+   * What the app's own settings add to this kind while it runs: `fields` (as in the block; `in` names the
+   * object of the record that holds them), and the `options` and `moves` of a choice whose block says
+   * `"options": "app"`. A later call adds: it replaces the options or the moves of the choices it names and
+   * leaves the others, and `fields` names all the fields the app adds. `extend({})` takes everything back.
+   * @param {{ fields?: Record<string, any>, options?: Record<string, any>, moves?: Record<string, any[]> }} more
+   */
+  extend(more) {
+    const base = this.block;
+    const all = Object.keys(more).length ? {
+      fields: more.fields || this.added.fields,
+      options: Object.assign({}, this.added.options, more.options),
+      moves: Object.assign({}, this.added.moves, more.moves),
+    } : { fields: {}, options: {}, moves: {} };
+    /** @type {Record<string, any>} */
+    const fields = Object.assign({}, base.fields);
+    Object.keys(all.fields).forEach(function (n) { if (!base.fields[n]) fields[n] = Object.assign({ open: true }, all.fields[n]); });
+    /** @type {['options', 'moves']} */ (['options', 'moves']).forEach((part) => {
+      Object.keys(all[part]).forEach((n) => {
+        if (fields[n]) fields[n] = Object.assign({}, fields[n], { [part]: all[part][n], open: true });
+        else if ((more[part] || {})[n]) throw new Error('extend(): ' + this.name + ' has no field "' + n + '".');
+      });
+    });
+    this.added = all;
+    if (JSON.stringify(fields) === JSON.stringify(this.raw.fields)) return this;
+    this.raw = Object.assign({}, base, { fields: fields });
+    this.tell();
+    return this;
   }
 
   /** The field that names a record. */
@@ -338,12 +378,24 @@ export class Collection {
 
   /** Say to everything that follows this collection that it changed. */
   tell() {
+    if (this.held) { this.untold = true; return; }
     const all = Array.from(this.listeners);
     all.forEach((fn) => {
       try { fn(this); } catch (e) { console.error('[aimeat-data] a listener of "' + this.name + '" threw:', e); }
     });
     // A record that points here shows this record's name, so what shows it draws again too.
     this.pointers.forEach(function (fn) { fn(); });
+  }
+
+  /**
+   * Many saves shown as one change: what shows the kind draws once, when the work is over, also when it fails.
+   * @template T @param {() => Promise<T>} work @returns {Promise<T>}
+   */
+  async together(work) {
+    this.held++;
+    try { return await work(); } finally {
+      if (!--this.held && this.untold) { this.untold = false; this.tell(); }
+    }
   }
 
   /**
@@ -362,7 +414,8 @@ export class Collection {
     if (!change.patch) return change.next;
     const old = this.stored.get(id);
     const whole = applyPatch(old || {}, change.patch);
-    const answer = await this.byServer(this.store.save(id, change.patch, whole, !old));
+    const about = { patch: change.patch, before: old || null, move: takenMove(this, old ? toView(old, this.fields) : null, change.next) };
+    const answer = await this.byServer(this.store.save(id, change.patch, whole, !old, about));
     // Server code that does not say what it stored may have changed more than was sent, so all is read again.
     if (this.byApp && !(answer && typeof answer === 'object' && answer.id)) {
       await this.model.reload();
@@ -400,7 +453,8 @@ export class Collection {
   /** @private The record after the change and the patch that makes it, or a refusal. @param {string} id @param {any} rec @param {any[]} rows @param {any} [by] */
   change(id, rec, rows, by) {
     const old = rows.find(function (r) { return String(r.id) === id; }) || null;
-    const next = Object.assign(old ? toView(old, this.fields) : {}, old ? this.dated(rec) : this.fresh(this.dated(rec)), { id: id });
+    const was = old ? toView(old, this.fields) : null;
+    const next = madeAgain(this.fields, Object.assign({}, was, old ? this.dated(rec) : this.fresh(this.dated(rec)), { id: id }), was);
     const kept = toStored(next, this.fields);
     if (this.raw.writers) {
       putOrigin(kept, old, rows, by);
@@ -412,7 +466,9 @@ export class Collection {
     if (wrong) throw Object.assign(new Error(wrong.message), { code: 'INVALID_RECORD', field: wrong.field });
     // Against the record as stored, so a renamed field is written under its new name and the old one goes.
     const patch = patchBetween(old || {}, kept);
-    return { next: next, patch: Object.keys(patch).length ? patch : null };
+    if (!Object.keys(patch).length) return { next: next, patch: null };
+    const more = this.store.complete && this.store.complete(applyPatch(old || { id: id }, patch), old, patch);
+    return { next: next, patch: more ? Object.assign(patch, more) : patch };
   }
 
   /** @private @param {string} id @param {any} rec @param {any} [by] */
@@ -568,12 +624,14 @@ export class Collection {
 
 /**
  * @typedef {object} ModelOptions  what the app gives for the kinds its own server code keeps
- * @property {Record<string, any>} [stores]  kind → { list, save(rec, isNew), remove(rec), live }
+ * @property {Record<string, any>} [stores]  kind → { list, save(rec, isNew, { patch, before, move }), remove(rec), live };
+ *   a team kind the app keeps a copy of on the device gives `list` too, and calls load() when the copy changed;
+ *   for a team kind the library saves, `complete(rec, before, patch)` → the fields that go with every change, such as who changed it
  * @property {() => Promise<Record<string, any[]>>} [load]  one call that answers every such kind: { loan: [...], item: [...] }
- * @property {(kind: string, rec: any, isNew: boolean) => any} [save]
+ * @property {(kind: string, rec: any, isNew: boolean, about?: import('./model-stores.js').SaveAbout) => any} [save]
  * @property {(kind: string, rec: any) => any} [remove]
  * @property {Record<string, any>} [refusals]  the server's refusal code → the sentence the person reads,
- *   or `{ field, message }`, which the form shows at that field; also a function of the error
+ *   or `{ field, message, ask }`, which the form shows at that field, or asks the fields `ask` names; also a function of the error
  * @property {Record<string, any>} [pictures]  the storage options a picture is saved with, such as `{ visibility: 'members' }`; the person's own unless said
  * @property {string|string[]} [live]  the live domains that say the records changed, such as "ext:lent-items"
  */
@@ -672,7 +730,7 @@ export function appModel(data, opts) {
   names.forEach(function (name) {
     const raw = block.kinds[name];
     /** @type {any} */
-    const own = { get list() { return (given.stores || {})[name]?.list; }, get save() { return (given.stores || {})[name]?.save; },
+    const own = { get list() { return (given.stores || {})[name]?.list; }, get save() { return (given.stores || {})[name]?.save; }, get complete() { return (given.stores || {})[name]?.complete; },
       get remove() { return (given.stores || {})[name]?.remove; }, get live() { return (given.stores || {})[name]?.live; } };
     const store = raw.store === 'mine' ? mineStore(data, block.app, name)
       : raw.store === 'public' ? publicStore(data, block.app, name)

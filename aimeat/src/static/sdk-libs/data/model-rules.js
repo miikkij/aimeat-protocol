@@ -16,6 +16,7 @@
  *     return taken && { field: 'start', message: 'Already promised for these days.' };
  *   });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A refusal may name the fields it lacks (`ask`), and the kit asks them.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { words } from './model-fields.js';
@@ -70,8 +71,9 @@ export function ruleContext(rec, before, others) {
 
 /**
  * The app's own words for a refusal of its server code. The server says a code (`DAYS_TAKEN`), as the
- * error's `code` or inside its message; `refusals` names the field and the sentence for it.
- * @param {any} e @param {Record<string, any>} [refusals]  code → a sentence, `{ field, message }` or a function of the error that answers either; a sentence may be one per language
+ * error's `code` or inside its message; `refusals` names the field and the sentence for it. With `ask`, the
+ * names of the fields the server still needs, the kit asks them and stores the change with the answers.
+ * @param {any} e @param {Record<string, any>} [refusals]  code → a sentence, `{ field, message, ask }` or a function of the error that answers either; a sentence may be one per language
  * @returns {any} the refusal in the shape a form and a row show, or `e` itself when the app has no words for it
  */
 export function inOwnWords(e, refusals) {
@@ -81,7 +83,7 @@ export function inOwnWords(e, refusals) {
   if (!code) return e;
   const said = typeof refusals[code] === 'function' ? refusals[code](e) : refusals[code];
   const own = said && typeof said === 'object' && 'message' in said ? said : { message: said };
-  return Object.assign(new Error(words(own.message)), { code: 'INVALID_RECORD', field: own.field, refusal: code });
+  return Object.assign(new Error(words(own.message)), { code: 'INVALID_RECORD', field: own.field, refusal: code }, own.ask ? { ask: /** @type {string[]} */ ([]).concat(own.ask) } : {});
 }
 
 /** Two names a person would call the same. @param {any} v @returns {string} */

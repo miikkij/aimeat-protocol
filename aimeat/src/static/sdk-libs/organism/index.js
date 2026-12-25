@@ -13,6 +13,8 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-organism.js"></script>
  *   const ws = await AIMEAT.organism.read(orgId, wsId); ws.spaces[0].items[0].value
  * @version-history
+ *   v1.8.0 — 2026-12-25 — read(orgId, wsId, { spaces }): only the records of the named spaces, for a page that
+ *     shows a few kinds of a large workspace.
  *   v1.7.1 — 2026-12-25 — Security review portion 56: a workspace record whose id is a name of the
  *     language's own ("__proto__", "constructor") is a record like any other and reaches no other object
  *     of the page; list() asks for a visitor of another node by the full identity.
@@ -339,8 +341,10 @@ var organism = {
 
   // Read one workspace, normalized: { manifest, readme, readmeText, spaces, raw }.
   // spaces[].items[]: { id, hasRealId, draft, latest, value, title, updatedAt, status }.
-  async read(orgId, wsId) {
-    var q = wsId ? ('?ws=' + encodeURIComponent(wsId)) : '';
+  // opts.spaces: names or namespaces; the answer then holds those spaces' records alone.
+  async read(orgId, wsId, opts) {
+    var only = opts && opts.spaces && opts.spaces.length ? '&space=' + encodeURIComponent(opts.spaces.join(',')) : '';
+    var q = wsId ? ('?ws=' + encodeURIComponent(wsId) + only) : '';
     var res = await authFetch('/v1/organisms/' + encodeURIComponent(orgId) + '/workspace' + q);
     if (res.ok === false) throw fail(res, 'Failed to read workspace');
     var d = res.data !== undefined ? res.data : res;

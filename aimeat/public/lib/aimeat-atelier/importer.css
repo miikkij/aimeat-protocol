@@ -1,0 +1,84 @@
+/*
+ * @file aimeat-atelier/importer.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Records in from a file (atelier/importer.js): the steps, the line per field, the settings,
+ *   the counts and the lists of rows.
+ *
+ *   A narrow box is a CONTAINER query, as in records.css: a line per field stands under each other where
+ *   the box is narrow, whatever the window is. A table scrolls inside its own box.
+ * @structure box · choose · fields · settings · counts · lists · buttons · variants · narrow
+ * @version-history
+ *   v0.83.0 — 2026-12-25 — Initial.
+ */
+
+.ak-import {
+  --ak-import-gap: var(--ak-gap);
+  container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ak-import-gap); min-width: 0; width: 100%; box-sizing: border-box;
+  padding: var(--ak-pad); color: var(--ak-ink); background: var(--ak-surface);
+  border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius);
+}
+.ak-import__step { margin: 0; font-family: var(--ak-font-display); font-size: var(--ak-text-title); line-height: 1.3; overflow-wrap: anywhere; }
+.ak-import__step:focus { outline: none; }
+.ak-import__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ak-import-gap); min-width: 0; }
+.ak-import__said { margin: 0; color: var(--ak-err-text); font-weight: 600; overflow-wrap: anywhere; }
+.ak-import__said[hidden], .ak-import__live:empty, .ak-import__acts[hidden] { display: none; }
+.ak-import__live, .ak-import__found { margin: 0; font-size: var(--ak-text-fine); color: var(--ak-ink-dim); overflow-wrap: anywhere; }
+
+/* ── Choose ───────────────────────────────────────────────────────────────────────────────── */
+.ak-import .ak-dropzone { position: relative; min-width: 0; }
+.ak-import .ak-dropzone > * { max-width: 100%; overflow-wrap: anywhere; }
+.ak-import__paste { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; justify-items: start; min-width: 0; }
+
+/* ── A line per field ─────────────────────────────────────────────────────────────────────── */
+.ak-import__fields { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.ak-import__field {
+  display: grid; grid-template-columns: minmax(8rem, 1fr) minmax(9rem, 1.2fr) minmax(10rem, 2fr); gap: 6px 16px; align-items: center;
+  padding: 8px 0; min-width: 0; border-top: var(--ak-line-w) solid var(--ak-line);
+}
+.ak-import__name { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
+.ak-import__must { font-weight: 400; color: var(--ak-ink-dim); }
+.ak-import__as { font-size: var(--ak-text-fine); color: var(--ak-ink-dim); }
+.ak-import__about { display: grid; gap: 2px; min-width: 0; font-size: var(--ak-text-fine); }
+.ak-import__about:empty { display: none; }
+.ak-import__example { color: var(--ak-ink-dim); overflow-wrap: anywhere; }
+.ak-import__warning { color: var(--ak-warn-text); font-weight: 600; overflow-wrap: anywhere; }
+
+/* ── Settings ─────────────────────────────────────────────────────────────────────────────── */
+.ak-import__settings { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 0; padding: var(--ak-pad); min-width: 0; border: 0; border-radius: var(--ak-radius-sm); background: var(--ak-surface-2); }
+.ak-import__settings > legend { float: left; width: 100%; padding: 0; }
+.ak-import__setting { display: grid; gap: 4px; flex: 1 1 14rem; min-width: 0; max-width: 24rem; }
+
+/* ── Counts and lists ─────────────────────────────────────────────────────────────────────── */
+.ak-import__counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 8px; margin: 0; }
+.ak-import__count { display: flex; flex-direction: column-reverse; padding: 10px 12px; min-width: 0; border-radius: var(--ak-radius-sm); background: var(--ak-surface-2); }
+.ak-import__count dt { font-size: var(--ak-text-fine); color: var(--ak-ink-dim); overflow-wrap: anywhere; }
+.ak-import__count dd { margin: 0; font-size: var(--ak-text-title); font-weight: 650; font-variant-numeric: tabular-nums; }
+.ak-import__part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; }
+.ak-import__title { margin: 0; font-size: var(--ak-text-body); font-weight: 650; }
+.ak-import__names { margin: 0; padding-inline-start: 1.2rem; overflow-wrap: anywhere; }
+.ak-import .ak-table { max-height: 26rem; overflow-y: auto; }
+/* A reason is a sentence, so it wraps; the kit's table else keeps each cell on one line. */
+.ak-import .ak-table[data-ak-wraps] .ak-table__table { min-width: 0; }
+.ak-import .ak-table[data-ak-wraps] :is(th, td):first-child { width: 1%; white-space: nowrap; }
+.ak-import__note { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.ak-import__note[data-ak-warns] { padding-inline-start: 12px; border-inline-start: 4px solid var(--ak-warn); }
+
+.ak-import__acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ak-import .ak-btn { min-height: var(--ak-touch); }
+
+/* ── Variants ─────────────────────────────────────────────────────────────────────────────── */
+.ak-import[data-ak-variant='dense'] { --ak-import-gap: 8px; padding: 12px; }
+.ak-import[data-ak-variant='dense'] .ak-import__field { padding: 4px 0; }
+.ak-import[data-ak-variant='plain'] { padding: 0; border: 0; border-radius: 0; background: none; }
+
+/* ── Narrow ───────────────────────────────────────────────────────────────────────────────── */
+@container (max-width: 760px) {
+  .ak-import__field { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .ak-import__about { grid-column: 1 / -1; }
+}
+@container (max-width: 440px) {
+  .ak-import__field { grid-template-columns: minmax(0, 1fr); }
+  .ak-import__counts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ak-import__acts > .ak-btn { flex: 1 1 100%; }
+}

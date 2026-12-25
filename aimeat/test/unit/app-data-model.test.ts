@@ -98,6 +98,8 @@ describe('a kind kept in a row table of a workspace', () => {
         expect(error(team({ rows: { at: 'who' } }))).toContain('rows.at');
         expect(error(team({ rows: { days: 0 } }))).toContain('rows.days');
         expect(error(team({ rows: { index: ['who'] } }))).toContain('"index"');
+        expect(modelOf(team({ rows: { gone: 'deleted_at' } })).kinds.loan!.rows).toEqual({ gone: 'deleted_at' });
+        expect(error(team({ rows: { gone: 'who' } }))).toContain('rows.gone');
         expect(modelOf(team({ fields: { ...loan.fields, price: { type: 'money', label: 'Price', minor: true } } })).kinds.loan!.fields.price).toMatchObject({ type: 'money', minor: true });
         expect(error(team({ fields: { ...loan.fields, price: { type: 'number', label: 'Price', minor: true } } }))).toContain('price.minor');
     });
@@ -325,6 +327,10 @@ AIMEAT.atelier.chart({ from: loan, by: 'when' });`;
         const use = modelUse(page({ ...block(), kinds: { loan: kind(), cost: other } }, code), both);
         const of = (name: string) => use.components.filter((c) => c.component === name).map((c) => c.kind);
         expect([of('filters'), of('kanban'), of('records'), of('statRow')]).toEqual([['loan'], ['loan'], ['cost'], ['loan', 'cost']]);
+        // A page drawn for whichever kind it is given names none, though another function has a variable of the same name.
+        const any = modelUse(page({ ...block(), kinds: { loan: kind(), cost: other } }, `${code}
+function page(name) { const seen = views[name] || (views[name] = model[name].view()); AIMEAT.atelier.kanban({ from: seen, by: 'nothing' }); }`), both);
+        expect(any.components.filter((c) => c.component === 'kanban').map((c) => c.kind)).toEqual(['loan']);
         const chained = modelUse(page(block(), 'const { loan } = window.model = AIMEAT.data.model(); AIMEAT.atelier.records({ from: loan });'), modelOf(block()));
         expect(chained.components.map((c) => [c.component, c.kind])).toEqual([['records', 'loan']]);
         const report = modelReport(null, page({ ...block(), kinds: { loan: kind(), cost: other } }, code))!;

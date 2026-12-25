@@ -21,6 +21,7 @@
  * @usage
  *   const fields = boundFields(loans, { title: 'thing', end: 'due' });
  * @version-history
+ *   v0.83.0 — 2026-12-25 — A step that the app's server code refuses for a missing field opens a form for it and is then taken.
  *   v0.82.0 — 2026-12-25 — An action's `when` is a function, a condition's name or `{ field: value }`, as everywhere else; a
  *     place knows the type of its field.
  *   v0.81.0 — 2026-12-25 — 'accept', 'edit' and 'reject' for what is proposed and 'check' for what an AI wrote; the
@@ -200,6 +201,24 @@ function earlier(/** @type {any} */ rec, /** @type {Record<string, any>} */ set)
   return out;
 }
 
+/**
+ * Store what a step changes. When the app's server code refuses and names the fields it still needs (`ask`),
+ * they are asked in a form with its sentence above them, and the step is stored with the answers.
+ * @param {any} col @param {any} rec @param {any} values @param {string} label @param {(rec: any, opts: any) => void} ask @param {(names: string[]) => void} also
+ */
+function saveStep(col, rec, values, label, ask, also) {
+  return Promise.resolve(col.save(Object.assign({}, values, { id: rec.id }))).catch(function (e) {
+    const more = ((e && e.ask) || []).filter(function (/** @type {string} */ n) { return col.fields[n]; });
+    if (!more.length) throw e;
+    return new Promise(function (resolve) {
+      ask(rec, {
+        title: label, text: e.message, submitLabel: label, fields: more, sets: Object.assign({}, rec, values), onClosed: resolve,
+        onSubmit: function (/** @type {any} */ next) { also(more); return col.save(Object.assign({}, values, next, { id: rec.id })); },
+      });
+    });
+  });
+}
+
 /** The app's own step on a record; for a kind the server keeps, its refusal comes back in the app's words. @param {any} col @param {() => any} step */
 function ownStep(col, step) { return typeof col.run === 'function' ? col.run(step) : step(); }
 
@@ -350,9 +369,17 @@ export function boundActions(col, actions, openers) {
     if (a.set && typeof a.set === 'object') Object.keys(a.set).forEach(function (n) { known(col, n, 'the action ' + a.id); });
     const change = function (/** @type {any} */ rec) { return typeof a.set === 'function' ? a.set(rec) : a.set; };
     if (a.fields) return askingAction(col, a, mine, change, openers.edit);
+    /** @type {Map<string, string[]>} the fields the server asked beside the step, for its Undo */
+    const extra = new Map();
     return Object.assign({
-      run: function (/** @type {any} */ rec) { return col.save(Object.assign({}, change(rec), { id: rec.id })); },
-      undo: function (/** @type {any} */ rec) { return col.save(earlier(rec, change(rec))); },
+      run: function (/** @type {any} */ rec) {
+        return saveStep(col, rec, change(rec), typeof a.label === 'function' ? String(a.label(rec)) : String(a.label || ''), openers.edit, function (names) { extra.set(String(rec.id), names); });
+      },
+      undo: function (/** @type {any} */ rec) {
+        const held = Object.assign({}, change(rec));
+        (extra.get(String(rec.id)) || []).forEach(function (n) { held[n] = null; });
+        return col.save(earlier(rec, held));
+      },
     }, a, { when: mine });
   });
 }

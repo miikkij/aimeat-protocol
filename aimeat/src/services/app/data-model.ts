@@ -28,6 +28,8 @@
  *   const out = parseAppModel(html);
  *   if (out && 'error' in out) refuse(out.error);
  * @version-history
+ *   v1.6.0 — 2026-12-25 — `"options": "app"` of a choice: the app gives the values while it runs, from its own
+ *     settings. `in` of a field: the object of the record that holds it. `of` of a text: the fields it is put together from.
  *   v1.5.0 — 2026-12-25 — `rows` of a team kind (its records are the rows of a workspace row table) and
  *     `space` (the name of a space the workspace already has). `documents`: its records are the workspace's
  *     documents, with the field type `markdown`. `minor` of a money field: its records hold cents and a currency.
@@ -67,8 +69,13 @@ export interface ModelField {
     required?: boolean;
     /** Set by the app's own code: shown, never asked in a form. */
     readonly?: boolean;
-    /** The values of a `choice`, in order. */
+    /** The values of a `choice`, in order; absent when the app gives them while it runs (`"options": "app"`). */
     options?: string[];
+    /** The object of the record that holds the field, such as "custom". */
+    in?: string;
+    /** The fields a text is put together from, and the one shown when they are all empty. */
+    of?: string[];
+    or?: string;
     /** The kind a `ref` points at. */
     to?: string;
     /** The currency of a `money` field, ISO 4217; the browser takes EUR when it is left out. */
@@ -126,6 +133,8 @@ export interface ModelRows {
     at?: string;
     /** Only the records of this many last days are read. */
     days?: number;
+    /** The field another app of the same table fills in a deleted row, instead of emptying the row. */
+    gone?: string;
 }
 
 export interface ModelKind {
@@ -206,9 +215,9 @@ function fieldOf(at: string, raw: unknown, kinds: Set<string>): ModelField | str
     if (raw.required === true) out.required = true;
     if (raw.readonly === true) out.readonly = true;
     if (raw.type === 'choice') {
-        const options = optionsOf(raw.options);
-        if (!options) return `${at}.options lists the choices: { "out": "Lent", "back": "Returned" }`;
-        out.options = options;
+        const options = raw.options === 'app' ? undefined : optionsOf(raw.options);
+        if (options === null) return `${at}.options lists the choices: { "out": "Lent", "back": "Returned" }, or is "app" when the app gives them with model.<kind>.extend()`;
+        if (options) out.options = options;
     }
     if (raw.type === 'ref') {
         if (typeof raw.to !== 'string' || !kinds.has(raw.to)) return `${at}.to names the kind it points at, one of ${[...kinds].join(', ')}`;
@@ -221,6 +230,10 @@ function fieldOf(at: string, raw: unknown, kinds: Set<string>): ModelField | str
     if (raw.minor !== undefined) {
         if (raw.type !== 'money' || raw.minor !== true) return `${at}.minor is true on a money field whose records hold { "minor": 2400000, "currency": "EUR" }, and is left out otherwise`;
         out.minor = true;
+    }
+    if (raw.in !== undefined) {
+        if (typeof raw.in !== 'string' || !NAME_RE.test(raw.in) || RESERVED_FIELDS.has(raw.in)) return `${at}.in is the name of the object that holds the field in the record, such as "custom"`;
+        out.in = raw.in;
     }
     if (raw.was !== undefined) {
         if (typeof raw.was !== 'string' || !NAME_RE.test(raw.was)) return `${at}.was is the field's earlier name`;
@@ -237,7 +250,7 @@ function fieldOf(at: string, raw: unknown, kinds: Set<string>): ModelField | str
 /** What is wrong with the value a new record starts with, or null. */
 function defaultProblem(field: ModelField, value: unknown): string | null {
     switch (field.type) {
-        case 'choice': return typeof value === 'string' && field.options!.includes(value) ? null : `is one of ${field.options!.join(', ')}`;
+        case 'choice': return typeof value === 'string' && (field.options?.includes(value) ?? true) ? null : `is one of ${(field.options ?? []).join(', ') || 'the values the app gives'}`;
         case 'yesno': return typeof value === 'boolean' ? null : 'is true or false';
         case 'number': case 'money': return typeof value === 'number' && Number.isFinite(value) ? null : 'is a number';
         case 'date': return typeof value === 'string' && /^(today|\d{4}-\d{2}-\d{2})$/.test(value) ? null : 'is "today" or a day such as "2026-12-31"';
@@ -316,16 +329,18 @@ function conditionsOf(at: string, raw: unknown, fields: Record<string, ModelFiel
 /** The steps of a choice, checked; or the problem as a text. */
 function movesOf(at: string, raw: unknown, field: ModelField, fields: Record<string, ModelField>, conditions: Record<string, ModelCondition>): ModelMove[] | string {
     if (field.type !== 'choice' || !Array.isArray(raw) || !raw.length || raw.length > MAX_MOVES) return `${at}.moves lists the steps of a choice: [{ "label": "Return", "from": "out", "to": "back" }]`;
-    const options = field.options ?? [];
+    const options = field.options;
+    const stray = (v: unknown): boolean => typeof v !== 'string' || !v || (!!options && !options.includes(v));
+    const known = options?.join(', ') ?? 'the values the app gives';
     const out: ModelMove[] = [];
     for (const [i, m] of raw.entries()) {
         const here = `${at}.moves[${i}]`;
         if (!isObject(m)) return `${here} is an object with label and to`;
         const label = textOf(m.label);
         if (!label) return `${here}.label is the word on its button`;
-        if (typeof m.to !== 'string' || !options.includes(m.to)) return `${here}.to is one of ${options.join(', ')}`;
+        if (typeof m.to !== 'string' || stray(m.to)) return `${here}.to is one of ${known}`;
         const from = m.from === undefined ? undefined : Array.isArray(m.from) ? m.from : [m.from];
-        if (from && (!from.length || from.some((v) => !options.includes(v as string)))) return `${here}.from is one of ${options.join(', ')}, or a list of them`;
+        if (from && (!from.length || from.some(stray))) return `${here}.from is one of ${known}, or a list of them`;
         const ask = m.ask === undefined ? undefined : Array.isArray(m.ask) ? m.ask.map((a) => (isObject(a) ? a.name : a)) : [null];
         const lost = ask?.find((a) => typeof a !== 'string' || !Object.hasOwn(fields, a));
         if (lost !== undefined) return `${here}.ask lists fields of the kind${typeof lost === 'string' ? `, and "${lost}" is not one` : ''}`;
@@ -348,9 +363,10 @@ function movesOf(at: string, raw: unknown, field: ModelField, fields: Record<str
 /** The row table of a kind, checked against its fields; or the problem as a text. */
 function rowsOf(at: string, raw: unknown, fields: Record<string, ModelField>): ModelRows | string {
     if (raw === true) return {};
-    const wrong = isObject(raw) ? Object.keys(raw).find((k) => k !== 'by' && k !== 'at' && k !== 'days') : '';
+    const wrong = isObject(raw) ? Object.keys(raw).find((k) => !['by', 'at', 'days', 'gone'].includes(k)) : '';
     if (!isObject(raw) || wrong !== undefined) return `${at}.rows is true, or { "by": ["state"], "at": "day", "days": 90 }${wrong ? `, and "${wrong}" is not one of them` : ''}`;
-    const { by, at: when, days } = raw;
+    const { by, at: when, days, gone } = raw;
+    if (gone !== undefined && (typeof gone !== 'string' || !NAME_RE.test(gone) || Object.hasOwn(fields, gone))) return `${at}.rows.gone names the field that is filled in a deleted row, and the kind does not declare it`;
     if (by !== undefined) {
         if (!Array.isArray(by) || !by.length || by.length > MAX_ROW_INDEXES || by.some((f) => typeof f !== 'string' || !Object.hasOwn(fields, f))) return `${at}.rows.by lists at most ${MAX_ROW_INDEXES} fields of the kind`;
     }
@@ -359,7 +375,7 @@ function rowsOf(at: string, raw: unknown, fields: Record<string, ModelField>): M
         if (type !== 'date' && type !== 'datetime') return `${at}.rows.at names the date or datetime field that says when a record happened`;
     }
     if (days !== undefined && (typeof days !== 'number' || !Number.isInteger(days) || days < 1 || days > MAX_ROW_DAYS)) return `${at}.rows.days is how many last days are read, from 1 to ${MAX_ROW_DAYS}`;
-    return { ...(by ? { by: by as string[] } : {}), ...(when ? { at: when as string } : {}), ...(days ? { days: days as number } : {}) };
+    return { ...(by ? { by: by as string[] } : {}), ...(when ? { at: when as string } : {}), ...(days ? { days: days as number } : {}), ...(gone ? { gone: gone as string } : {}) };
 }
 
 /** Where in the workspace a kind's records are, checked; or the problem as a text. */
@@ -413,6 +429,14 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | str
         const problem = whenProblem(`${at}.fields.${f}`, f, when, fields);
         if (problem) return problem;
         fields[f]!.when = when as Record<string, ModelWhen>;
+    }
+    for (const f of names) {
+        const { of: parts, or } = raw.fields[f] as Json;
+        if (parts === undefined && or === undefined) continue;
+        const other = (v: unknown): v is string => typeof v === 'string' && v !== f && !!fields[v];
+        if (fields[f]!.type !== 'text' || !Array.isArray(parts) || !parts.length || !parts.every(other)) return `${at}.fields.${f}.of lists the other fields a text is put together from, such as ["first", "last"]`;
+        if (or !== undefined && !other(or)) return `${at}.fields.${f}.or names the field that is shown when those are empty`;
+        Object.assign(fields[f]!, { of: parts, readonly: true }, or ? { or } : {});
     }
     for (const [f, d] of Object.entries(fields)) if (d.was && fields[d.was]) return `${at}.fields.${f}.was names "${d.was}", which is still a field`;
     const conditions = raw.conditions === undefined ? undefined : conditionsOf(at, raw.conditions, fields);
@@ -492,7 +516,7 @@ export function modelBlock(html: string): Record<string, unknown> | null {
 export interface ModelChange {
     /** `loan.due`, `loan.?late` for a named condition, or `loan` for a whole kind. */
     what: string;
-    change: 'added' | 'removed' | 'renamed' | 'type' | 'required' | 'options' | 'when' | 'moves' | 'condition' | 'label' | 'store' | 'space' | 'rows' | 'writers' | 'tools';
+    change: 'added' | 'removed' | 'renamed' | 'type' | 'required' | 'options' | 'when' | 'moves' | 'condition' | 'label' | 'store' | 'space' | 'rows' | 'in' | 'writers' | 'tools';
     /** The old and the new value where the change has one. */
     from?: string;
     to?: string;
@@ -502,6 +526,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 function diffField(what: string, a: ModelField, b: ModelField, out: ModelChange[]): void {
     if (a.type !== b.type || a.to !== b.to) out.push({ what, change: 'type', from: a.to ? `${a.type} ${a.to}` : a.type, to: b.to ? `${b.type} ${b.to}` : b.type });
+    if (a.in !== b.in) out.push({ what, change: 'in', from: a.in ?? 'the record', to: b.in ?? 'the record' });
     if (!!a.required !== !!b.required) out.push({ what, change: 'required', from: String(!!a.required), to: String(!!b.required) });
     if (!same(a.options, b.options) && a.type === b.type) out.push({ what, change: 'options', from: (a.options ?? []).join(', '), to: (b.options ?? []).join(', ') });
     if (!same(a.when, b.when)) out.push({ what, change: 'when', from: JSON.stringify(a.when ?? null), to: JSON.stringify(b.when ?? null) });

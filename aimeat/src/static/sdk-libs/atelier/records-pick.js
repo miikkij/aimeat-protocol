@@ -64,14 +64,15 @@ export function bulkBar(col, opts) {
     /** @type {any[]} */
     const went = [];
     let why = '';
-    for (const rec of recs) {
+    const each = async function () { for (const rec of recs) {
       try {
         const step = values && a.own.run ? a.own.run(rec, values) : a.bound.run(rec);
         if (await step === false) continue;
         if (values && !a.own.run) await col.save(Object.assign({}, values, { id: rec.id }));
         went.push(rec);
       } catch (e) { why = why || col.text(rec, col.title) + ': ' + actionFault('records', a.bound.id, e); }
-    }
+    } };
+    await (col.together ? col.together(each) : each());
     went.forEach(function (r) { picked.delete(String(r.id)); });
     paint();
     opts.changed();

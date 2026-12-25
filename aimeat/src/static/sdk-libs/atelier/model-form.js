@@ -26,6 +26,8 @@
  * @usage
  *   boundForm({ target, from: loans, fields: ['thing', 'who', 'due'], values: { state: 'out' }, onSaved: close });
  * @version-history
+ *   v0.83.0 — 2026-12-25 — A refusal that names the fields it needs (`ask`) adds them to the form. A choice offers only the
+ *     options whose `when` holds with what the form holds. A stored choice that is no longer offered stays as it is.
  *   v0.82.0 — 2026-12-25 — A field's `default`, and a choice among many records is found by typing.
  *   v0.79.0 — 2026-12-25 — `when` of a field, in the model or in `fields`.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
@@ -160,7 +162,9 @@ function fieldFor(col, asked, rec) {
   if (def.type === 'number' && def.unit) out.label = def.label + ' (' + def.unit + ')';
   if (def.type === 'list' && !out.hint) out.hint = tb('listHint');
   if (def.type === 'choice' || def.type === 'ref') {
-    const options = def.type === 'ref' ? refOptions(col, def, value, extra.where) : def.options.slice();
+    const options = def.type === 'ref' ? refOptions(col, def, value, extra.where) : def.options.filter(function (/** @type {any} */ o) { return !o.when || o.value === value || holds(o.when, rec); });
+    // A value the choices no longer hold is offered as it reads, so a save of another field does not empty it.
+    if (def.type === 'choice' && value !== '' && !options.some(function (/** @type {any} */ o) { return String(o.value) === String(value); })) options.push({ value: value, label: col.text(rec, def.name) || String(value) });
     // A choice nobody has made says so, instead of the first option standing as if it were chosen.
     if (!def.required || value === '') options.unshift({ value: '', label: tb('none') });
     out.options = options;
@@ -199,9 +203,9 @@ export function boundForm(spec) {
   /** What the app gives a new record, with "today" written out so its control shows the day. */
   const given = function () { return col.dated ? col.dated(spec.values || {}) : spec.values || {}; };
   const held = function () { return (id && col.get(id)) || spec.rec || (col.fresh ? col.fresh(given()) : given()); };
-  const asked = spec.fields || col.formFields || Object.keys(col.fields).filter(function (n) { return !col.fields[n].readonly; });
-  const fieldsNow = function () {
-    const rec = held();
+  let asked = spec.fields || col.formFields || Object.keys(col.fields).filter(function (n) { return !col.fields[n].readonly; });
+  const fieldsNow = function (/** @type {any} */ typed) {
+    const rec = Object.assign({}, held(), typed);
     return asked.map(function (/** @type {any} */ f) {
       const one = fieldFor(col, f, rec);
       if (one) one.when = whenOf(col, asked, typeof f === 'string' ? { name: f } : f, rec, spec.sets);
@@ -242,13 +246,38 @@ export function boundForm(spec) {
         Object.keys(next).forEach(function (n) { if (same(next[n], was[n])) delete next[n]; });
       }
       if (id) next.id = id;
-      const saved = spec.onSubmit ? await spec.onSubmit(next, held()) : await col.save(next);
+      /** @type {any} */
+      let saved;
+      try { saved = spec.onSubmit ? await spec.onSubmit(next, held()) : await col.save(next); } catch (e) {
+        // The server needs more than the form asked: the fields it names are added and what is filled in stays.
+        const names = asked.map(function (/** @type {any} */ f) { return f.name || f; });
+        const more = (/** @type {any} */ (e).ask || []).filter(function (/** @type {string} */ n) { return col.fields[n] && names.indexOf(n) < 0; });
+        if (more.length) { asked = asked.concat(more); redraw(fieldsNow()); }
+        throw e;
+      }
       if (saved === false) return;
       opened = drawnFrom();
       if (!id) { fields = fieldsNow(); handle.set({ fields: fields }); }
       if (spec.onSaved) spec.onSaved(saved || next);
     },
   }));
+
+  /** Draw the fields again; what the person has filled in stays. @param {any[]} next */
+  function redraw(next) {
+    const typed = handle.values({ hidden: true });
+    fields = next;
+    handle.set({ fields: next });
+    handle.setValues(typed);
+  }
+  const choices = function (/** @type {any[]} */ list) { return JSON.stringify(list.map(function (f) { return f.options; })); };
+  // A choice whose options follow another field, such as the stages of the pipeline chosen above it.
+  if (asked.some(function (/** @type {any} */ f) { const d = defOf(col, f); return d && (d.options || []).some(function (/** @type {any} */ o) { return o.when; }); })) {
+    handle.el.addEventListener('change', function () {
+      const typed = handle.values({ hidden: true });
+      const next = fieldsNow(typed);
+      if (choices(next) !== choices(fields)) redraw(next);
+    });
+  }
 
   // A ref's choices are another collection's records: when they arrive or change, the list is drawn
   // again and what the person has filled in stays.
@@ -259,11 +288,7 @@ export function boundForm(spec) {
     return other.on(function () {
       handle.refresh();
       const next = fieldsNow();
-      if (JSON.stringify(next.map(function (f) { return f.options; })) === JSON.stringify(fields.map(function (f) { return f.options; }))) return;
-      const typed = handle.values({ hidden: true });
-      fields = next;
-      handle.set({ fields: next });
-      handle.setValues(typed);
+      if (choices(next) !== choices(fields)) redraw(next);
     });
   });
   return Object.assign({}, handle, { destroy: function () { offs.forEach(function (off) { off(); }); handle.destroy(); } });

@@ -56,6 +56,19 @@ describe('a kind kept in a row table', () => {
         expect(reads[0]!.rows).toBeLessThan(100);
     });
 
+    it('writes the id into a new row where the other rows hold it, or where the app puts it', async () => {
+        const first = device();
+        await first.list();
+        await first.save('d1', { name: 'Boat' }, {}, true);
+        expect(table.get('d1')!.body).toEqual({ name: 'Boat' });
+        await first.save('d2', { id: 'd2', name: 'Tent' }, {}, true);
+        expect(table.get('d2')!.body).toEqual({ id: 'd2', name: 'Tent' });
+        await first.save('d3', { name: 'Sail' }, {}, true);
+        expect(table.get('d3')!.body).toEqual({ id: 'd3', name: 'Sail' });
+        await first.save('d2', { name: 'Big tent' }, {}, false);
+        expect(table.get('d2')!.body).toEqual({ id: 'd2', name: 'Big tent' });
+    });
+
     it('keeps both changes when two people change different fields of one record', async () => {
         seed('d1', { name: 'Boat', state: 'open', price: 10 });
         const [a, b] = [device(), device()];
@@ -132,6 +145,31 @@ describe('a kind kept in a row table', () => {
         await a.save('d2', { price: 2 }, {}, false);
         expect(table.get('d1')!.body).toEqual({ id: 'd1', name: 'Boat', price: 1 });
         expect(table.get('d2')!.body).toEqual({ name: 'Tent', price: 2 });
+    });
+
+    it('marks a deleted row as the other app of the table does, and takes it back', async () => {
+        seed('d1', { name: 'Boat', gone_at: null, note: 'kept' });
+        seed('d2', { name: 'Tent', gone_at: '2026-01-01T00:00:00Z' });
+        const a = device({ gone: 'gone_at' });
+        expect((await a.list()).map((r: any) => r.id)).toEqual(['d1']);
+        await a.remove('d1');
+        expect(table.get('d1')!.body).toMatchObject({ name: 'Boat', note: 'kept', gone_at: expect.any(String) });
+        expect(await a.list()).toEqual([]);
+        await a.save('d1', { name: 'Boat', note: 'kept' }, {}, true);
+        expect(table.get('d1')!.body.gone_at ?? null).toBeNull();
+        expect((await a.list()).map((r: any) => r.id)).toEqual(['d1']);
+    });
+
+    it('says that a row is not deleted when the table refuses an emptied row, and keeps the record', async () => {
+        seed('d1', { name: 'Boat' });
+        const a = device();
+        await a.list();
+        const append = rows.append;
+        rows.append = async () => { throw Object.assign(new Error('"name" is required'), { code: 'SCHEMA_VALIDATION_FAILED' }); };
+        try {
+            await expect(a.remove('d1')).rejects.toMatchObject({ code: 'NOT_DELETED', message: expect.not.stringContaining('required') });
+        } finally { rows.append = append; }
+        expect(await a.list()).toEqual([{ id: 'd1', name: 'Boat' }]);
     });
 
     it('declares the table in the workspace open to the app', () => {

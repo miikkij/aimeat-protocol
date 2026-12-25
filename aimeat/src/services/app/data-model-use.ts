@@ -19,6 +19,8 @@
  * @usage const use = modelUse(html, model);
  *        use.components[0]; // { component: 'records', line: 812, kind: 'loan', places: { title: ['thing'] } }
  * @version-history
+ *   v1.3.1 — 2026-12-25 — A constant this reading cannot follow is not counted to a kind another variable
+ *     of the same name stands for.
  *   v1.3.0 — 2026-12-25 — `origin` and `bulk` are switches of a component and name no field.
  *     A list of sources counts the ones that are a bare name (`from: [model.spot, model.trip]`).
  *   v1.2.0 — 2026-12-25 — The places of the components that count, group, filter and draw (`by`, `sum`,
@@ -184,8 +186,8 @@ function aliasesOf(bare: string, model: AppModel): (expr: string, at: number) =>
         get(name: string, at: number): string | null {
             const all = given.get(name);
             if (!all) return null;
-            const near = all.filter((x) => x.at <= at && (ends.get(x.at) ?? bare.length) >= at);
-            return (near.at(-1) ?? all.at(-1)!).kind;
+            const near = all.filter((x) => x.at <= at && (ends.get(x.at) ?? bare.length) >= at).sort((a, b) => a.at - b.at);
+            return (near.at(-1) ?? all.at(-1)!).kind || null;
         },
     };
     // Every place a value is given to a name, with the end of its block.
@@ -217,6 +219,12 @@ function aliasesOf(bare: string, model: AppModel): (expr: string, at: number) =>
         // `model.loan` itself is the collection; `model.loan.items()`, `find(model.loan, id)` and the like are not.
         if (/[&|?+]/.test(m[2]!) || (m[2]!.includes('(') && !m[2]!.includes('.data.model('))) continue;
         if (kind && /\.[\w$]{1,60}\s{0,8}$/.test(m[2]!) && m[2]!.trimEnd().endsWith(`.${kind}`)) names.set(m[1]!, kind, m.index);
+    }
+    // A constant made of something this reading cannot follow is a variable of its own: its uses are not
+    // counted to another kind whose variable has the same name elsewhere on the page.
+    for (const m of bare.matchAll(/(?<![\w$.])(?:const\s{1,8}|,\s{0,8})([\w$]{1,60})\s{0,8}=(?!=)\s{0,8}[\w$]{1,60}(?:\.[\w$]{1,60}){0,3}\[/g)) {
+        const at = m.index + m[0].indexOf(m[1]!);
+        if (!(given.get(m[1]!) ?? []).some((x) => x.at === at)) names.set(m[1]!, '', at);
     }
     // So does what filters({ from: model.loan, … }) answers, whose `.view` the other components take.
     for (const m of bare.matchAll(/(?<![\w$.])([\w$]{1,60})\s{0,8}=\s{0,8}[\w$.]{0,60}\.filters\(\s{0,40}\{/g)) {

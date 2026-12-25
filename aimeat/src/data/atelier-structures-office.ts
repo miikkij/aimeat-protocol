@@ -14,6 +14,7 @@
  * @usage
  *   import { OFFICE_STRUCTURES } from './atelier-structures-office.js';
  * @version-history
+ *   v1.0.2 — 2026-12-25 — The button under a form field keeps its text off the border.
  *   v1.0.1 — 2026-12-25 — A binder tab grows and slides together, so it never passes the column.
  *   v1.0.0 — 2026-11-04 — Initial: binder, highlighter, command-room, annual-report, company-bar.
  */
@@ -124,6 +125,7 @@ ${sel} .ak-input:not(.ak-input--range) { border: 2px solid var(--ak-ink); backgr
 ${sel} .ak-btn--primary { background: var(--ak-ink); color: var(--ak-bg); border-color: var(--ak-ink); box-shadow: none; }
 ${sel} .ak-btn--primary:hover, ${sel} .ak-btn--primary:active { filter: none; background: color-mix(in oklab, var(--ak-ink) 86%, var(--ak-bg)); }
 ${sel} .ak-btn:not(.ak-btn--primary):not(.ak-btn--danger) { border: 2px solid var(--ak-ink); background: transparent; color: var(--ak-ink); }
+${sel} .ak-form__action { padding-inline: 14px; }
 ${sel} .ak-list { gap: 0; }
 ${sel} .ak-list__row {
   background: transparent;
@@ -197,6 +199,7 @@ ${sel} .ak-input:not(.ak-input--range) { background: transparent; border: 2px so
 ${sel} .ak-btn--primary { background: var(--ak-ink); color: var(--ak-bg); border-color: var(--ak-ink); box-shadow: none; font-weight: 800; }
 ${sel} .ak-btn--primary:hover, ${sel} .ak-btn--primary:active { filter: none; background: var(--ak-mark); color: var(--ak-mark-ink); }
 ${sel} .ak-btn:not(.ak-btn--primary):not(.ak-btn--danger) { border: 2px solid var(--ak-ink); background: transparent; color: var(--ak-ink); font-weight: 800; }
+${sel} .ak-form__action { padding-inline: 14px; }
 ${sel} .ak-dialog { background: var(--ak-bg); border: 3px solid var(--ak-ink); }
 ${sel} .ak-list { gap: 0; }
 ${sel} .ak-list__row {
@@ -366,6 +369,7 @@ ${sel} .ak-input:not(.ak-input--range) { background: var(--ak-surface); border: 
 ${sel} .ak-btn { box-shadow: none; }
 ${sel} .ak-btn--primary { background: var(--ak-accent); color: var(--ak-accent-ink); border-color: var(--ak-accent); }
 ${sel} .ak-btn:not(.ak-btn--primary):not(.ak-btn--danger) { background: transparent; border: var(--ak-line-w) solid var(--ak-ink); color: var(--ak-ink); }
+${sel} .ak-form__action { padding-inline: 14px; }
 ${sel} .ak-list { gap: 0; }
 ${sel} .ak-list__row {
   background: transparent;

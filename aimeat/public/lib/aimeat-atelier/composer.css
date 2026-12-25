@@ -1,0 +1,77 @@
+/*
+ * @file aimeat-atelier/composer.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description Writing a message to records (atelier/composer.js): the fields, the buttons that add a value
+ *   of the recipient, the links, the preview for each recipient and the row of actions.
+ *
+ *   A narrow box is a CONTAINER query, as in records.css: the preview stands beside the text when the part
+ *   itself is wide enough, and under it otherwise.
+ * @structure the two columns · writing · merge fields · links · preview · actions · variants
+ * @usage  Imported by ../aimeat-atelier.css; never link this part directly.
+ * @version-history
+ *   v0.83.0 — 2026-12-25 — Initial.
+ */
+
+/* The part is the container, and its boxes are laid out by the query below. */
+.ak-composer { container-type: inline-size; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--ak-composer-gap, var(--ak-gap)) calc(var(--ak-composer-gap, var(--ak-gap)) * 2); min-width: 0; width: 100%; }
+.ak-composer > * { flex: 1 1 100%; min-width: 0; }
+
+/* ── Writing ──────────────────────────────────────────────────────────────────────────────── */
+.ak-composer__write { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ak-composer-gap, var(--ak-gap)); }
+.ak-composer__write > :empty { display: none; }
+.ak-composer [data-ak-field='body'] textarea { min-height: var(--ak-composer-body, 14rem); line-height: 1.5; }
+.ak-composer__draft { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin: 0; padding: 4px 12px; border-inline-start: 4px solid var(--ak-accent); border-radius: var(--ak-radius-sm); background: var(--ak-surface-2); }
+.ak-composer__draft > span { flex: 1 1 12rem; min-width: 0; }
+
+/* ── The values of the recipient ──────────────────────────────────────────────────────────── */
+.ak-composer__merge { display: grid; gap: 6px; }
+.ak-composer__fields { display: flex; flex-wrap: wrap; gap: 8px; }
+.ak-composer__fields > .ak-btn { max-width: 100%; overflow-wrap: anywhere; }
+
+/* ── Links ────────────────────────────────────────────────────────────────────────────────── */
+.ak-composer__links { display: grid; gap: 8px; justify-items: start; }
+.ak-composer__linkstitle { margin: 0; }
+.ak-composer__linklist { display: grid; gap: 12px; width: 100%; max-width: 48rem; }
+.ak-composer__linklist:empty { display: none; }
+.ak-composer__link { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: end; }
+.ak-composer__link > .ak-form__field:nth-child(2) { grid-column: 1; }
+.ak-composer__linkoff { grid-column: 2; min-width: var(--ak-touch); padding: 0; }
+.ak-composer__linkerror { grid-column: 1 / -1; }
+.ak-composer__link.ak-form__field--invalid [data-ak-part='link-label'] { border-color: var(--ak-line); }
+@container (min-width: 34rem) {
+  .ak-composer__link { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto; }
+  .ak-composer__link > .ak-form__field:nth-child(2) { grid-column: 2; }
+  .ak-composer__linkoff { grid-column: 3; }
+}
+
+/* ── What a recipient gets ────────────────────────────────────────────────────────────────── */
+.ak-composer__preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ak-composer-gap, var(--ak-gap)); padding: var(--ak-pad); border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius); background: var(--ak-surface); }
+.ak-composer__title { margin: 0; font-family: var(--ak-font-display); font-size: var(--ak-text-title); }
+.ak-composer__summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.ak-composer__line { margin: 0; flex: 1 1 12rem; min-width: 0; font-weight: 650; }
+.ak-composer__line[data-ak-tone='ok'] { color: var(--ak-ok-text); }
+.ak-composer__line[data-ak-tone='warn'] { color: var(--ak-warn-text); }
+.ak-composer__lacking { flex-basis: 100%; min-width: 0; }
+.ak-composer__lacking > summary { min-height: var(--ak-touch); display: list-item; line-height: var(--ak-touch); cursor: pointer; color: var(--ak-accent-text); }
+.ak-composer__lacking > summary:focus-visible { outline: 2px solid var(--ak-focus); outline-offset: 2px; }
+.ak-composer__lacking > .ak-composer__list { max-height: 16rem; overflow-y: auto; }
+.ak-composer__list { margin: 0; padding-inline-start: 1.2em; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.ak-composer__who:empty, .ak-composer__shown:empty { display: none; }
+.ak-composer__shown { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.ak-composer__missing { margin: 0; color: var(--ak-warn-text); font-size: var(--ak-text-fine); font-weight: 650; overflow-wrap: anywhere; }
+.ak-composer__subject { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+/* The line breaks a person wrote are the message's own. */
+.ak-composer__text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+
+/* ── The buttons ──────────────────────────────────────────────────────────────────────────── */
+.ak-composer__foot { display: grid; gap: 8px; }
+.ak-composer__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ak-composer__actions > .ak-btn { max-width: 100%; }
+.ak-composer__said { margin: 0; color: var(--ak-ink-dim); }
+.ak-composer__said:empty { display: none; }
+
+@container (min-width: 56rem) {
+  .ak-composer[data-ak-previews]:not([data-ak-variant='stacked']) > :is(.ak-composer__write, .ak-composer__preview) { flex: 1 1 0; }
+}
+.ak-composer[data-ak-variant='plain'] .ak-composer__preview { padding: 0; border: 0; border-radius: 0; background: none; }

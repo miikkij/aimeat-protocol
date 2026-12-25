@@ -13,6 +13,7 @@
  * @structure toolsFromModel(filename, block, model) · LIST_DEFAULT · LIST_MAX · PROPOSE_MAX
  * @usage const tools = toolsFromModel('deals.html', modelBlock(html)!, parsed.model);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A choice whose values the app gives while it runs takes any text.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import type { AppTool } from '../../models/app-tool-schemas.js';
@@ -63,8 +64,8 @@ function fieldSchema(field: ModelField, raw: Json, kinds: Record<string, ModelKi
       break;
     case 'yesno': schema = { type: 'boolean' }; break;
     case 'choice':
-      schema = { type: 'string', enum: field.options ?? [] };
-      said.push(`${optionWords(field, raw)}.`);
+      schema = field.options ? { type: 'string', enum: field.options } : { type: 'string', maxLength: 200 };
+      said.push(field.options ? `${optionWords(field, raw)}.` : 'One of the values the app\'s own settings hold; read a record to see them.');
       break;
     case 'list': schema = { type: 'array', items: { type: 'string', maxLength: 500 }, maxItems: 200 }; break;
     case 'date':

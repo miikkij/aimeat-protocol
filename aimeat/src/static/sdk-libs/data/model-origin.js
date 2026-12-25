@@ -26,7 +26,7 @@
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { id as newId } from '../_core/id.js';
-import { pageLang } from '../_core/lang.js';
+import { heldLang } from '../_core/lang.js';
 import { calendar } from '../_core/format.js';
 import { parseAmount } from '../commerce/amount.js';
 import { toView, patchBetween, say } from './model-fields.js';
@@ -42,7 +42,7 @@ const WORDS = {
   fi: { author: 'Tekijä', source: 'Lähde', checked: 'Tarkistanut', changed: 'Muuttanut', ai: 'tekoäly', agent: 'agentti', me: 'sinä' },
   es: { author: 'Autor', source: 'Fuente', checked: 'Verificado por', changed: 'Modificado por', ai: 'IA', agent: 'agente', me: 'tú' },
 };
-const word = (/** @type {string} */ k) => (/** @type {any} */ (WORDS)[pageLang()] || WORDS.en)[k];
+const word = (/** @type {string} */ k) => (/** @type {any} */ (WORDS)[heldLang()] || WORDS.en)[k];
 const now = () => new Date().toISOString();
 
 /** Whether a record is only proposed. @param {any} rec @returns {boolean} */

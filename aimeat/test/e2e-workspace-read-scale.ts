@@ -32,6 +32,8 @@
  *   Runs against a live server (E2E_BASE, default http://localhost:40251).
  *   cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=workspace-read-scale
  * @version-history
+ *   v1.1.0 — 2026-12-25 — ?space= reads the named spaces alone, and whole when the workspace holds more
+ *     rows than one read loads (5000): the unnamed read cuts the space whose keys sort last.
  *   2026-12-25 — The other owner meets the private organism as a missing one, 404 (consumer accounts phase 1, row 7).
  *   v1.0.1 — 2026-10-16 — The backend skip prints "1 skipped", so the runner shows a skip and not a
  *     green suite with no test (QA audit P1-04).
@@ -56,6 +58,10 @@ const APPS = Number(process.env.SCALE_APPS ?? 2000);
 const READ_BUDGET_MS = Number(process.env.SCALE_READ_BUDGET_MS ?? 1000);
 const WS = 'wsscale';
 const NS = 'shared.claims';
+/** visitnote's namespace begins with visit's, and both sort after the claims. */
+const SPACES: Record<string, string> = { claim: NS, visit: 'shared.visits', visitnote: 'shared.visits.notes' };
+/** With the claims more than the 5000 rows one read loads. */
+const EXTRA = 4300;
 
 console.log('\n=== AIMEAT Workspace Read at Production Size E2E Test ===\n');
 
@@ -92,7 +98,7 @@ await test('Setup: owner, organism and a workspace with one record space', async
     await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key: `organism.${orgId}.meta.workspaces`, value: { workspaces: [{ id: WS, name: 'Claims', createdAt: ts, createdBy: name }] }, visibility: 'private' }) });
     const manifest = {
         manifestVersion: '1.0', id: orgId, name: 'Claims', kind: 'project', status: 'active',
-        objectTypes: [{ name: 'claim', schemaRef: 'schema:claim@1', namespace: NS, backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', versioned: false }],
+        objectTypes: ['claim', 'visit', 'visitnote'].map((n) => ({ name: n, schemaRef: `schema:${n}@1`, namespace: SPACES[n], backing: 'memory', writeRole: 'member', cardinality: 'many', mode: 'records', versioned: false })),
     };
     const mr = await json('/v1/memory', { method: 'POST', headers: auth, body: JSON.stringify({ key: `organism.${orgId}.w.${WS}.meta.manifest`, value: manifest, visibility: 'private' }) });
     assert(mr.status === 201, `manifest ${mr.status}`);
@@ -174,7 +180,43 @@ await test('Refused: another owner who is not a member reads nothing of the work
     expectHiddenFromOther(r, 'a non-member\'s read');
 });
 
+await test('?space= answers the named spaces alone, whole also past the 5000 rows of one read', async () => {
+    const auth = { Authorization: `Bearer ${token}` };
+    const now = new Date().toISOString();
+    const put = (key: string, value: Record<string, unknown>) => storage.setMemory({
+        key: `organism.${orgId}.w.${WS}.${key}`, ownerGaii: ghii, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now, value,
+    });
+    for (let i = 0; i < EXTRA; i++) await put(`${NS}.x${i}.latest`, { id: `x${i}`, title: 'More' });
+    await put('shared.visits.v1.latest', { id: 'v1', title: 'Published visit' });
+    await put('shared.visits.v2.draft', { id: 'v2', title: 'Draft visit' });
+    await put('shared.visits.notes.n1.latest', { id: 'n1', title: 'A note' });
+    const read = async (q: string) => {
+        const r = await json(`/v1/organisms/${orgId}/workspace?ws=${WS}${q}`, { headers: auth });
+        assert(r.status === 200, `read ${q}: ${r.status}`);
+        return r.body.data as { objects: Record<string, Array<{ id: string; _version?: number }>>; drafts: Record<string, Array<{ id: string }>>; manifest: { objectTypes: unknown[] }; truncated?: boolean };
+    };
+    const whole = await read('');
+    assert(whole.truncated === true && (whole.objects.visit ?? []).length === 0, 'the unnamed read is cut before the last space, and says so');
+    const byName = await read('&space=visit,visitnote');
+    assert(JSON.stringify(Object.keys(byName.objects).sort()) === '["visit","visitnote"]', `only the named spaces: ${Object.keys(byName.objects)}`);
+    assert(byName.objects.visit!.map((r) => r.id).join() === 'v1' && byName.objects.visit![0]!._version === 1, 'the published visit, with its version');
+    assert(byName.drafts.visit!.map((r) => r.id).join() === 'v2', 'the draft of the space');
+    assert(byName.objects.visitnote!.map((r) => r.id).join() === 'n1', 'the space whose namespace begins with the other');
+    assert(byName.manifest.objectTypes.length === 3 && !byName.truncated, 'the manifest is whole and nothing was cut');
+    const byNamespace = await read('&space=shared.visits');
+    assert(JSON.stringify(Object.keys(byNamespace.objects)) === '["visit"]' && byNamespace.objects.visit!.length === 1, 'a namespace names one space, not the longer one');
+    const unknown = await read('&space=nothing,meta.share');
+    assert(Object.keys(unknown.objects).length === 0 && Object.keys(unknown.drafts).length === 0, 'an undeclared name adds nothing');
+    const other = `scalep${Date.now() % 1_000_000}`;
+    assert((await json('/v1/ghii', { method: 'POST', body: JSON.stringify({ username: other, display_name: 'Other', password: 'Scale12345' }) })).status === 201, 'ghii');
+    const tok = await ownerSignIn(BASE, other, 'Scale12345');
+    const refused = await json(`/v1/organisms/${orgId}/workspace?ws=${WS}&space=visit`, { headers: { Authorization: `Bearer ${tok.body.data.token}` } });
+    expectHiddenFromOther(refused, 'a non-member\'s read of one space');
+});
+
 await test('Cleanup: the seeded apps and records are removed', async () => {
+    for (let i = 0; i < EXTRA; i++) await storage.deleteMemory(ghii, `organism.${orgId}.w.${WS}.${NS}.x${i}.latest`);
+    for (const k of ['shared.visits.v1.latest', 'shared.visits.v2.draft', 'shared.visits.notes.n1.latest']) await storage.deleteMemory(ghii, `organism.${orgId}.w.${WS}.${k}`);
     for (const f of appFiles) await storage.deleteApp(ghii, f);
     for (let i = 0; i < RECORDS; i++) await storage.deleteMemory(ghii, `organism.${orgId}.w.${WS}.${NS}.c${i}.latest`);
     // Provenance records are append-only by design and have no delete; the runner empties the

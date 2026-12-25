@@ -33,6 +33,9 @@
  * @fork listDetail Do not fork the container: mark your detail's own heading .ak-listdetail__title and the picked row's words travel into it. Its `variant` and `parts` are the list's, handed to the master pane.
  * @use listDetail list · open
  * @version-history
+ *   v0.83.0 — 2026-12-25 — listDetail: beside a list longer than the window the detail stays in view. A record
+ *     picked far down the list opened at the top of the page, out of sight. select(id, { beside: true }) is the
+ *     app's own first choice, made only where the detail stands beside the list.
  *   v0.81.0 — 2026-12-25 — listDetail: `onSelect(id)`, and select(id, { still: true }) leaves the page where it is.
  *   v0.80.0 — 2026-12-25 — A row whose badge changed only its tone is drawn again.
  *   v0.77.0 — 2026-12-21 — listDetail.set({ items }) keeps the open detail pane also when its item did
@@ -305,7 +308,7 @@ function itemShape(item, detailKey) {
  *   in the pane (`keepDetail: 'typed'`, the default); 'always' keeps it on every set, false draws
  *   it every time.
  * @returns {{ el: HTMLElement, set: (patch: { items: ListItem[] }) => void,
- *   select: (id: string|null, opts?: { still?: boolean }) => void, destroy: () => void }}
+ *   select: (id: string|null, opts?: { still?: boolean, beside?: boolean }) => void, destroy: () => void }}
  */
 export function listDetail(spec) {
   let selected = null;
@@ -336,6 +339,18 @@ export function listDetail(spec) {
   ]);
   applyVariant(root, spec, LIST_VARIANTS);
   if (spec.target) resolve(spec.target).appendChild(root);
+
+  /** Beside a list longer than the window the detail keeps its place while the list moves, and scrolls on its own. */
+  function fit() {
+    const box = /** @type {HTMLElement} */ (master.el.parentNode);
+    let pane = /** @type {HTMLElement|null} */ (root.parentElement);
+    while (pane && !(pane.scrollHeight > pane.clientHeight && /auto|scroll/.test(getComputedStyle(pane).overflowY))) pane = pane.parentElement;
+    const room = pane ? pane.clientHeight : window.innerHeight || 0;
+    const long = room > 0 && box.offsetHeight > room;
+    root.toggleAttribute('data-ak-long', long);
+    if (long) root.style.setProperty('--ak-listdetail-room', room + 'px');
+  }
+  window.addEventListener('resize', fit);
 
   let detailEmptyCard = null;
 
@@ -398,8 +413,14 @@ export function listDetail(spec) {
       || detail);
   }
 
-  /** @param {string|null} id @param {{ still?: boolean }} [opts]  `still` leaves the page where it is */
+  /**
+   * @param {string|null} id
+   * @param {{ still?: boolean, beside?: boolean }} [opts]  `still` leaves the page where it is; `beside` is the
+   *   app's own first choice: made only where the detail stands beside the list, because on a phone it would
+   *   take the place of the list nobody has seen yet
+   */
   function select(id, opts) {
+    if (id != null && opts && opts.beside && getComputedStyle(detail).display === 'none') return;
     selected = id;
     if (spec.onSelect) spec.onSelect(id);
     const mark = function () {
@@ -409,6 +430,8 @@ export function listDetail(spec) {
         if (on) row.setAttribute('aria-current', 'true');
         else row.removeAttribute('aria-current');
       }
+      if (id != null) fit();
+      detail.scrollTop = 0;
       renderDetail();
     };
     // THE TITLE TRAVELS. The picked row's own words wear the shared name in the old state, the
@@ -475,6 +498,7 @@ export function listDetail(spec) {
     select: select,
     destroy() {
       release();
+      window.removeEventListener('resize', fit);
       if (detailEmptyCard) detailEmptyCard.destroy();
       master.destroy();
       if (root.parentNode) root.parentNode.removeChild(root);

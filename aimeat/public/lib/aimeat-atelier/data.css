@@ -13,6 +13,8 @@
  *   ak-input/ak-input--range/ak-check/ak-toggle · ak-table · ak-search
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.83.0 — 2026-12-25 — On a narrow window the hint of a checkbox or a switch stands under its label:
+ *     beside it the two shared one line, and the label broke into four.
  *   v0.78.0 — 2026-12-24 — .ak-search is as wide as its field: the clear button stood at the far edge of
  *     a wide window, away from the field that stops at 48rem.
  *   v0.72.0 — 2026-11-22 — .ak-input stops at 48rem (max-inline-size): a field the page stretched
@@ -50,6 +52,10 @@
 .ak-form { display: flex; flex-direction: column; gap: var(--ak-gap); min-width: 0; }
 .ak-form__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .ak-form__field--inline { flex-direction: row; align-items: center; gap: 10px; }
+@media (max-width: 640px) {
+  .ak-form__field--inline:has(> .ak-form__hint) { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
+  .ak-form__field--inline > :is(.ak-form__hint, .ak-form__error) { grid-column: 2; }
+}
 .ak-form__label { font-size: var(--ak-text-fine); font-weight: 650; color: var(--ak-ink); }
 .ak-form__req { color: var(--ak-accent-text); margin-left: 2px; }
 .ak-form__hint { margin: 0; font-size: var(--ak-text-fine); color: var(--ak-ink-dim); }

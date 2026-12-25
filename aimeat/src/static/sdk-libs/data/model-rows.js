@@ -12,13 +12,18 @@
  *     a read       takes the whole table once, page by page, and after that only what changed since. The
  *                  number of rows says when one is gone, which no change tells, and then all is read again.
  *     a deletion   leaves an empty row that says when: an app may never delete a row of a group. What the
- *                  record held is gone from it, and a deletion taken back writes the record again.
+ *                  record held is gone from it, and a deletion taken back writes the record again. A table
+ *                  whose other app marks a deleted row and keeps it names that field (`gone`), and then this
+ *                  app marks its deletions the same way. A table whose rows have required fields and which names
+ *                  no such field has no form for a deletion: nothing is written, and the person is told so.
  * @structure rowStore(rows, place, space, opts): Store
  * @usage const store = rowStore(AIMEAT.rows, place, 'crm.rows.contact', { at: 'day', days: 90 });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — `gone`: the field with which a shared table marks a deleted row. A deletion the
+ *     table's schema refuses says so (NOT_DELETED).
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-tietomalli-lukee-ty-tilan-rivitaulut-dokument).
  */
-import { applyPatch } from './model-fields.js';
+import { applyPatch, say } from './model-fields.js';
 
 /** @typedef {import('./model-stores.js').Store} Store */
 
@@ -43,8 +48,8 @@ function instant(v) {
  * @param {any} rows  AIMEAT.rows
  * @param {ReturnType<typeof import('./model-stores.js').teamPlace>} place
  * @param {string} space  the table's name or namespace in the workspace
- * @param {{ at?: string, days?: number }} opts  `at`: the date field that says when a record happened;
- *   `days`: only the rows of this many last days are read
+ * @param {{ at?: string, days?: number, gone?: string }} opts  `at`: the date field that says when a record happened;
+ *   `days`: only the rows of this many last days are read; `gone`: the field that is filled in a deleted row
  * @returns {Store}
  */
 export function rowStore(rows, place, space, opts) {
@@ -64,7 +69,7 @@ export function rowStore(rows, place, space, opts) {
 
   /** @param {any} r  a row as the node answers it */
   const take = function (r) {
-    known.set(r.rowId, { rec: Object.assign({}, r.body, { id: r.rowId }), gone: isGone(r.body), hasId: !!r.body && 'id' in r.body, version: r.updatedAt, at: r.occurredAt });
+    known.set(r.rowId, { rec: Object.assign({}, r.body, { id: r.rowId }), gone: isGone(r.body) || !!(opts.gone && r.body && r.body[opts.gone]), hasId: !!r.body && 'id' in r.body, version: r.updatedAt, at: r.occurredAt });
     if (r.updatedAt > newest) newest = r.updatedAt;
   };
 
@@ -111,7 +116,7 @@ export function rowStore(rows, place, space, opts) {
     const at = (!gone && opts.at && instant(rec[opts.at])) || (old && old.at) || new Date().toISOString();
     const done = await rows.append(w.orgId, w.wsId, space, body, { rowId: id, occurredAt: at, expectedUpdatedAt: old ? old.version : null });
     const version = (done.updated_at || {})[id] || '';
-    known.set(id, { rec: rec, gone: gone, hasId: !!old && old.hasId, version: version, at: at });
+    known.set(id, { rec: rec, gone: gone, hasId: 'id' in body || (!!old && old.hasId), version: version, at: at });
     if (version > newest) newest = version;
   };
 
@@ -138,8 +143,9 @@ export function rowStore(rows, place, space, opts) {
       const old = known.get(id);
       const rec = applyPatch(old && !old.gone ? old.rec : { id: id }, patch);
       const body = Object.assign({}, rec);
-      // The row has the id already; it is written into the body only where the table's rows hold it.
-      if (!old || !old.hasId) delete body.id;
+      // The row has the id already; it is written into the body only where the table's rows hold it, or the app
+      // puts it there with `complete`.
+      if (!(old ? old.hasId : 'id' in patch || Array.from(known.values()).some(function (k) { return k.hasId; }))) delete body.id;
       await put(w, id, rec, body, false);
       return before;
     });
@@ -156,7 +162,15 @@ export function rowStore(rows, place, space, opts) {
       await onNewest(async function (w) {
         const old = known.get(id);
         if (!old || old.gone) return;
-        await put(w, id, { id: id }, { [GONE]: new Date().toISOString() }, true);
+        const now = new Date().toISOString();
+        const marked = Object.assign({}, old.rec, opts.gone ? { [opts.gone]: now } : null);
+        if (!old.hasId) delete marked.id;
+        try {
+          await put(w, id, opts.gone ? old.rec : { id: id }, opts.gone ? marked : { [GONE]: now }, true);
+        } catch (e) {
+          if (/** @type {any} */ (e).code !== 'SCHEMA_VALIDATION_FAILED') throw e;
+          throw Object.assign(new Error(say('keeps'), { cause: e }), { code: 'NOT_DELETED' });
+        }
       });
     },
     domains: place.domains,

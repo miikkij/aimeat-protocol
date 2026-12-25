@@ -16,6 +16,7 @@
  * @usage
  *   AIMEAT.atelier.detail({ target: '#loan', from: loans, id, actions: ['edit', 'remove'] });
  * @version-history
+ *   v0.83.0 — 2026-12-25 — `related` takes a part of the app's own (`draw`) and a match of its own.
  *   v0.81.0 — 2026-12-25 — Without `id`, the record chosen in the view; who wrote the record and who checked it.
  *   v0.80.0 — 2026-12-25 — `related`: the records that point at this one, under it.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
@@ -43,7 +44,10 @@ export function listsWith(fn) { drawList = fn; }
  *   is. `origin: false` leaves out who wrote the record. `fields` names what is shown and in which order;
  *   left out, every field with a value is. `actions` are records()'s own. `title: false` leaves the
  *   name out, for a place that already says it. `related` lists records of another kind that point at
- *   this one: `{ from: model.loan, by: 'item', title }` with anything records() takes.
+ *   this one: `{ from: model.loan, by: 'item', title }` with anything records() takes; `match(other, record)`
+ *   says it when no one field does. `{ title, draw(host, record), when(record) }` among them is a part of the
+ *   app's own, drawn once for each record; it may answer a handle with
+ *   update(record), called when the record changes, and destroy().
  * @returns {{ el: HTMLElement, set: (patch: Record<string, any>) => void, destroy: () => void }}
  */
 export function detail(spec) {
@@ -67,19 +71,36 @@ export function detail(spec) {
   /** @type {any[]} */
   let lists = [];
   let listed = '';
+  /** @type {any[]} */
+  let drawnOf = [];
   function drawRelated() {
     const at = aimed(conf);
     const id = drawList && conf.related && at && col.get(at) ? at : '';
-    if (id === listed) return;
+    const rec = id ? col.get(id) : null;
+    const shown = !id ? [] : conf.related.filter(function (/** @type {any} */ r) { return !r.when || r.when(rec); });
+    const same = id === listed && shown.length === drawnOf.length && shown.every(function (/** @type {any} */ r, /** @type {number} */ i) { return r === drawnOf[i]; });
+    // The same parts stay as they are, with what the person is writing in them; one that wants to is told.
+    if (same) { lists.forEach(function (l) { if (l.update) l.update(rec); }); return; }
     listed = id;
+    drawnOf = shown;
     lists.forEach(function (l) { l.destroy(); });
-    lists = !id ? [] : conf.related.map(function (/** @type {any} */ r) {
+    lists = shown.map(function (/** @type {any} */ r) {
       const box = partEl('section', 'ak-detail__related', 'related');
-      box.appendChild(el('h4', { class: 'ak-detail__relatedname' }, r.title || r.from.label));
+      if (r.title !== false) box.appendChild(el('h4', { class: 'ak-detail__relatedname' }, r.title || r.from.label));
       root.appendChild(box);
+      if (r.draw) {
+        const host = el('div', { class: 'ak-detail__part' });
+        box.appendChild(host);
+        const own = r.draw(host, rec);
+        return {
+          update: function (/** @type {any} */ now) { if (own && own.update) own.update(now); },
+          destroy: function () { if (own && own.destroy) own.destroy(); box.remove(); },
+        };
+      }
       const drawn = /** @type {any} */ (drawList)(Object.assign({ variant: 'dense', onPick: 'open' }, r, {
-        target: box, where: [{ [r.by]: String(id) }].concat(r.where == null ? [] : r.where),
-        add: r.add ? Object.assign({}, r.add === true ? {} : typeof r.add === 'string' ? { label: r.add } : r.add, { values: Object.assign({ [r.by]: id }, r.add.values) }) : undefined,
+        target: box, where: [r.match ? function (/** @type {any} */ x) { return r.match(x, col.get(id) || rec); } : { [r.by]: String(id) }].concat(r.where == null ? [] : r.where),
+        with: r.match ? [col].concat(r.with || []) : r.with,
+        add: r.add ? Object.assign({}, r.add === true ? {} : typeof r.add === 'string' ? { label: r.add } : r.add, { values: Object.assign(r.by ? { [r.by]: id } : {}, r.add.values) }) : undefined,
       }));
       return { destroy: function () { drawn.destroy(); box.remove(); } };
     });

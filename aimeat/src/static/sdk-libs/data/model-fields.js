@@ -14,13 +14,15 @@
  *   const fields = fieldsOf(block.kinds.loan.fields);
  *   plainText(fields.due, '2026-12-24');   // "24.12.2026"
  * @version-history
+ *   v1.4.0 — 2026-12-25 — `of` of a text field: it is put together from other fields, such as a name from its two parts,
+ *     and `or` names the field to show when they are all empty.
  *   v1.3.0 — 2026-12-25 — `minor` of a money field: the record keeps `{ minor: 2400000, currency: 'EUR' }`, and
  *     everything that reads the model gets the plain number.
  *   v1.2.0 — 2026-12-25 — The sentence for a change to another person's public record (security review portion 56).
  *   v1.1.0 — 2026-12-25 — `when` of a field: while it does not hold, the field is not checked.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
-import { pageLang } from '../_core/lang.js';
+import { heldLang } from '../_core/lang.js';
 import { calendar, dateTime, money, num } from '../_core/format.js';
 import { holds } from '../_core/condition.js';
 
@@ -33,10 +35,14 @@ import { holds } from '../_core/condition.js';
  * @property {string} label
  * @property {boolean} required
  * @property {boolean} readonly  set by the app's code: shown, never asked
- * @property {{ value: string, label: string, tone?: string, off?: boolean }[]} [options]  a choice's values; `tone` is the
- *   colour its badge takes, `off` an end outside the ordinary order, such as "Cancelled"
+ * @property {{ value: string, label: string, tone?: string, off?: boolean, when?: any }[]} [options]  a choice's values; `tone` is the
+ *   colour its badge takes, `off` an end outside the ordinary order, such as "Cancelled", and `when` the values of other fields it is offered with
+ * @property {boolean} [open]  the app gives the choices while it runs, so a stored value outside them is kept
+ * @property {string} [in]  the object of the record that holds the field
  * @property {string} [to]  the kind a ref points at
  * @property {string} [was]  the field's earlier name
+ * @property {string[]} [of]  the fields a text is put together from; a value the record holds itself goes before them
+ * @property {string} [or]  the field shown when those are all empty
  * @property {string} [currency]  a money field's ISO 4217 code
  * @property {boolean} [minor]  the record keeps the money as `{ minor, currency }`, `minor` in cents
  * @property {Record<string, any>} [when]  the field applies only while other fields hold these values (_core/condition.js)
@@ -48,13 +54,13 @@ import { holds } from '../_core/condition.js';
  */
 
 const WORDS = {
-  en: { yes: 'Yes', no: 'No', required: 'Fill in this field.', choice: 'Choose one of the options.', number: 'Write a number.', date: 'Give a date.', unset: 'Not given', other: 'Other', gone: 'This record was deleted elsewhere, so the change was not saved.', moved: 'This record was changed elsewhere meanwhile, so nothing was saved. Look at it as it is now and try again.', inUse: 'Other records still use this, so it cannot be deleted.', notYours: 'Only the person who added this can change it.', offline: 'No connection. The change was not saved. Try again.' },
-  fi: { yes: 'Kyllä', no: 'Ei', required: 'Täytä tämä kenttä.', choice: 'Valitse jokin vaihtoehdoista.', number: 'Kirjoita luku.', date: 'Anna päivämäärä.', unset: 'Ei annettu', other: 'Muut', gone: 'Tämä tieto on poistettu muualla, joten muutosta ei tallennettu.', moved: 'Tätä tietoa muutettiin sillä välin muualla, joten mitään ei tallennettu. Katso tieto uudelleen ja yritä sitten.', inUse: 'Muut tiedot käyttävät tätä vielä, joten sitä ei voi poistaa.', notYours: 'Vain se, joka lisäsi tämän, voi muuttaa sitä.', offline: 'Ei yhteyttä. Muutosta ei tallennettu. Yritä uudelleen.' },
-  es: { yes: 'Sí', no: 'No', required: 'Completa este campo.', choice: 'Elige una de las opciones.', number: 'Escribe un número.', date: 'Indica una fecha.', unset: 'Sin dato', other: 'Otros', gone: 'Este registro se eliminó en otro lugar, así que el cambio no se guardó.', moved: 'Este registro se modificó en otro lugar mientras tanto, así que no se guardó nada. Míralo como está ahora e inténtalo de nuevo.', inUse: 'Otros registros todavía usan este, así que no se puede eliminar.', notYours: 'Solo puede cambiarlo quien lo añadió.', offline: 'Sin conexión. El cambio no se guardó. Inténtalo de nuevo.' },
+  en: { yes: 'Yes', no: 'No', required: 'Fill in this field.', choice: 'Choose one of the options.', number: 'Write a number.', date: 'Give a date.', unset: 'Not given', other: 'Other', gone: 'This record was deleted elsewhere, so the change was not saved.', keeps: 'Records of this kind are not deleted here.', moved: 'This record was changed elsewhere meanwhile, so nothing was saved. Look at it as it is now and try again.', inUse: 'Other records still use this, so it cannot be deleted.', notYours: 'Only the person who added this can change it.', offline: 'No connection. The change was not saved. Try again.' },
+  fi: { yes: 'Kyllä', no: 'Ei', required: 'Täytä tämä kenttä.', choice: 'Valitse jokin vaihtoehdoista.', number: 'Kirjoita luku.', date: 'Anna päivämäärä.', unset: 'Ei annettu', other: 'Muut', gone: 'Tämä tieto on poistettu muualla, joten muutosta ei tallennettu.', keeps: 'Näitä tietoja ei voi poistaa täällä.', moved: 'Tätä tietoa muutettiin sillä välin muualla, joten mitään ei tallennettu. Katso tieto uudelleen ja yritä sitten.', inUse: 'Muut tiedot käyttävät tätä vielä, joten sitä ei voi poistaa.', notYours: 'Vain se, joka lisäsi tämän, voi muuttaa sitä.', offline: 'Ei yhteyttä. Muutosta ei tallennettu. Yritä uudelleen.' },
+  es: { yes: 'Sí', no: 'No', required: 'Completa este campo.', choice: 'Elige una de las opciones.', number: 'Escribe un número.', date: 'Indica una fecha.', unset: 'Sin dato', other: 'Otros', gone: 'Este registro se eliminó en otro lugar, así que el cambio no se guardó.', keeps: 'Los registros de este tipo no se eliminan aquí.', moved: 'Este registro se modificó en otro lugar mientras tanto, así que no se guardó nada. Míralo como está ahora e inténtalo de nuevo.', inUse: 'Otros registros todavía usan este, así que no se puede eliminar.', notYours: 'Solo puede cambiarlo quien lo añadió.', offline: 'Sin conexión. El cambio no se guardó. Inténtalo de nuevo.' },
 };
 
-/** @param {'yes'|'no'|'required'|'choice'|'number'|'date'|'unset'|'other'|'gone'|'moved'|'inUse'|'notYours'|'offline'} key @returns {string} */
-export const say = (key) => (/** @type {any} */ (WORDS)[pageLang()] || WORDS.en)[key];
+/** @param {'yes'|'no'|'required'|'choice'|'number'|'date'|'unset'|'other'|'gone'|'keeps'|'moved'|'inUse'|'notYours'|'offline'} key @returns {string} */
+export const say = (key) => (/** @type {any} */ (WORDS)[heldLang()] || WORDS.en)[key];
 
 const isObject = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
 const blank = (/** @type {any} */ v) => v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
@@ -73,7 +79,7 @@ export function readModelBlock() {
 /** One text, or the page language's of several, then English, then the first. @param {any} text @returns {string} */
 export function words(text) {
   if (!isObject(text)) return text == null ? '' : String(text);
-  return text[pageLang()] || text.en || String(Object.values(text)[0] || '');
+  return text[heldLang()] || text.en || String(Object.values(text)[0] || '');
 }
 
 /** @param {string} name @param {any} f @returns {ModelField} */
@@ -81,19 +87,22 @@ function fieldOf(name, f) {
   /** @type {ModelField} */
   const out = { name: name, type: f.type, label: words(f.label), required: f.required === true, readonly: f.readonly === true };
   if (f.type === 'choice') {
-    out.options = Array.isArray(f.options)
+    if (f.options === 'app' || f.open) out.open = true;
+    out.options = f.options === 'app' ? [] : Array.isArray(f.options)
       ? f.options.map(function (/** @type {string} */ v) { return { value: v, label: v }; })
       : Object.keys(f.options || {}).map(function (v) {
         // A value is its label, or `{ label, tone, off }`; a label is one text or one per language.
         const o = f.options[v];
         return isObject(o) && o.label !== undefined
-          ? Object.assign({ value: v, label: words(o.label) }, o.tone ? { tone: o.tone } : {}, o.off ? { off: true } : {}) : { value: v, label: words(o) };
+          ? Object.assign({ value: v, label: words(o.label) }, o.tone ? { tone: o.tone } : {}, o.off ? { off: true } : {}, o.when ? { when: o.when } : {}) : { value: v, label: words(o) };
       });
   }
   if (f.type === 'money') out.currency = f.currency || 'EUR';
   if (f.minor === true) out.minor = true;
   if (f.to) out.to = f.to;
   if (f.was) out.was = f.was;
+  if (f.in) out.in = f.in;
+  if (f.of) { out.of = f.of; out.readonly = true; if (f.or) out.or = f.or; }
   if (f.when) out.when = f.when;
   if (f.hint) out.hint = words(f.hint);
   if (f.unit) out.unit = words(f.unit);
@@ -158,6 +167,21 @@ function unitsOf(currency) {
 /** An amount as a record keeps it for another program: `{ minor, currency }`. @param {any} v */
 const isMinor = (v) => isObject(v) && Number.isFinite(v.minor);
 
+/** A text put together from other fields of the record. @param {ModelField} f @param {any} rec @returns {string} */
+const madeOf = (f, rec) => /** @type {string[]} */ (f.of).map(function (n) { return String(rec[n] == null ? '' : rec[n]).trim(); }).filter(Boolean).join(' ') || (f.or ? String(rec[f.or] == null ? '' : rec[f.or]) : '');
+
+/**
+ * The texts put together from other fields, again after a change. One the record holds in words of its own stays.
+ * @param {Record<string, ModelField>} fields @param {any} rec @param {any} before  the record before the change, or null
+ */
+export function madeAgain(fields, rec, before) {
+  Object.keys(fields).forEach(function (name) {
+    const f = fields[name];
+    if (f.of && (blank(rec[name]) || (before && rec[name] === before[name] && madeOf(f, before) === before[name]))) rec[name] = madeOf(f, rec);
+  });
+  return rec;
+}
+
 /**
  * A record as it is stored, from one the model reads: an amount goes back to its smallest units.
  * @param {any} view @param {Record<string, ModelField>} fields
@@ -166,7 +190,17 @@ export function toStored(view, fields) {
   const out = Object.assign({}, view);
   Object.keys(fields).forEach(function (name) {
     const f = fields[name];
+    // A text made of the other fields is made again at every read, so the record keeps only one that differs.
+    if (f.of && (blank(out[name]) || out[name] === madeOf(f, out))) delete out[name];
     if (f.minor && typeof out[name] === 'number') out[name] = { minor: Math.round(out[name] * unitsOf(/** @type {string} */ (f.currency))), currency: f.currency };
+  });
+  Object.keys(fields).forEach(function (name) {
+    const at = fields[name].in;
+    if (!at || !(name in out)) return;
+    const box = Object.assign({}, isObject(out[at]) ? out[at] : {});
+    if (blank(out[name])) delete box[name]; else box[name] = out[name];
+    delete out[name];
+    if (Object.keys(box).length || isObject(out[at])) out[at] = box;
   });
   return out;
 }
@@ -185,11 +219,15 @@ export function toView(/** @type {any} */ raw, /** @type {Record<string, ModelFi
     delete out[was];
   });
   Object.keys(fields).forEach(function (name) {
+    const at = fields[name].in;
+    if (at && out[name] === undefined && isObject(out[at]) && out[at][name] !== undefined) out[name] = out[at][name];
+  });
+  Object.keys(fields).forEach(function (name) {
     const f = fields[name];
     const v = out[name];
     if (f.type === 'money' && isMinor(v) && (v.currency || f.currency) === f.currency) out[name] = v.minor / unitsOf(/** @type {string} */ (f.currency));
   });
-  return out;
+  return madeAgain(fields, out, null);
 }
 
 /**
@@ -253,7 +291,7 @@ export function problemOf(/** @type {Record<string, ModelField>} */ fields, /** 
     /** @type {'required'|'choice'|'number'|'date'|null} */
     let wrong = null;
     if (blank(v)) wrong = f.required ? 'required' : null;
-    else if (f.type === 'choice' && !(f.options || []).some(function (o) { return o.value === v; })) wrong = 'choice';
+    else if (f.type === 'choice' && !f.open && !(f.options || []).some(function (o) { return o.value === v; })) wrong = 'choice';
     else if ((f.type === 'number' || f.type === 'money') && !(typeof v === 'number' && Number.isFinite(v)) && !(f.type === 'money' && isMinor(v))) wrong = 'number';
     else if ((f.type === 'date' || f.type === 'datetime') && Number.isNaN(new Date(v).getTime())) wrong = 'date';
     if (wrong) return { field: name, label: f.label, message: say(wrong) };
@@ -277,7 +315,7 @@ export function orderOf(items, fields, sort, nameOf) {
   const named = nameOf && type === 'ref';
   // A day and a moment are written so that their text is already in order.
   const plain = type === 'date' || type === 'datetime';
-  const words = new Intl.Collator(pageLang() || undefined, { numeric: true });
+  const words = new Intl.Collator(heldLang() || undefined, { numeric: true });
   // Each record is read once: a sort compares every one of thousands more than ten times.
   return items.map(function (rec) { return { rec: rec, v: named ? nameOf(rec, name) : rec[name] }; }).sort(function (a, b) {
     const x = a.v;

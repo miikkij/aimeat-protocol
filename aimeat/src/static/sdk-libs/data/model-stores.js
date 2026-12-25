@@ -15,6 +15,10 @@
  * @structure mineStore · publicStore · teamStore · appStore: each { list, save, remove, domains } · savedByApp
  * @usage const store = mineStore(data, 'lent-items', 'loan'); await store.list();
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The app's own `save` is also told what changed, what was there before and which step it takes.
+ *     `complete`: the fields the app puts on a record at each save, which the library itself still stores.
+ *     `list` of a team kind: an app that keeps a copy on the device reads the records from there.
+ *     The workspace is read by the spaces the loading kinds keep, never whole.
  *   v1.2.0 — 2026-12-25 — savedByApp: a team kind that people read in the workspace and the app's server code saves.
  *     Read without a page, `data.me` says whose records they are.
  *   v1.1.0 — 2026-12-25 — Security review portion 56: in a public kind a record keeps its maker (a
@@ -29,7 +33,7 @@ import { accountNow } from '../_core/account-change.js';
 /**
  * @typedef {object} Store
  * @property {() => Promise<any[]>} list  every record, each with its id
- * @property {(id: string, patch: Record<string, any>, whole: any, isNew: boolean) => Promise<any>} save
+ * @property {(id: string, patch: Record<string, any>, whole: any, isNew: boolean, about?: SaveAbout) => Promise<any>} save
  *   `patch` is what changed, `whole` the record after it; answers the stored record when the store
  *   made changes of its own, else nothing
  * @property {(id: string, make: (rows: any[]) => Record<string, any>|null, fresh: boolean) => Promise<any[]>} [guarded]
@@ -43,7 +47,18 @@ import { accountNow } from '../_core/account-change.js';
  * @property {() => string[]} domains  the live domains that say a record changed; [] until known
  * @property {() => Record<string, any>} [files]  the storage options a picture of this kind is saved with
  * @property {() => boolean} [byApp]  whether the app's own server code saves this kind
+ * @property {(whole: any, before: any, patch: Record<string, any>) => Record<string, any>|null|undefined} [complete]
+ *   the fields the app adds to a change, such as who changed the record last; null empties one
  * @property {(rec: any) => boolean} [owns]  whether the signed-in person may change the record
+ */
+
+/**
+ * What the app's own `save(rec, isNew, about)` is told beside the record, so it can call the server action
+ * that fits the change.
+ * @typedef {object} SaveAbout
+ * @property {Record<string, any>} patch  the fields that changed, as stored; null for one that was emptied
+ * @property {any} before  the record as it was stored, with what the server put on it; null for a new one
+ * @property {{ id: string|null, field: string, from: any, to: any }|null} move  the step of a choice with `moves`
  */
 
 /** A store with nowhere to keep records yet: a state of the collection, not a failure. */
@@ -227,39 +242,57 @@ export function teamPlace(organism, app) {
   /** @type {{ orgId: string, wsId: string }|null} */
   let at = null;
   /** @type {Promise<any>|null} */
-  let reading = null;
+  let asking = null;
+  /** The read that has not left yet, with the spaces asked so far. @type {{ spaces: Set<string>, answer: Promise<any> }|null} */
+  let next = null;
   /** One more at each choice, also the one a change of the account makes: an answer asked before it is not used. */
   let turn = 0;
   return {
     /** @param {{ orgId: string, wsId: string }|null} choice */
-    choose(choice) { at = choice; reading = null; turn++; },
+    choose(choice) { at = choice; asking = null; next = null; turn++; },
     /** @returns {Promise<{ orgId: string, wsId: string }>} */
     async where() {
       if (!at) {
         const asked = turn;
-        const found = await organism.recall(app, { verify: true });
+        // Many kinds ask at the first load; the choice is looked up once for all of them.
+        if (!asking) {
+          const mine = organism.recall(app, { verify: true });
+          asking = mine;
+          const over = function () { if (asking === mine) asking = null; };
+          mine.then(over, over);
+        }
+        const found = await asking;
         if (asked !== turn) return this.where();
-        at = found;
+        if (!at) at = found;
       }
       if (!at) throw new StoreWaits('unset', 'No workspace has been chosen for the app yet.');
       return at;
     },
-    /** What the workspace holds, and which one it is. @returns {Promise<{ place: { orgId: string, wsId: string }, answer: any }>} */
-    async read() {
-      const place = await this.where();
+    /**
+     * What the workspace holds in a space, and which workspace it is.
+     * @param {string} space  the space's name or namespace
+     * @returns {Promise<{ place: { orgId: string, wsId: string }, answer: any }>}
+     */
+    async read(space) {
       const asked = turn;
-      if (!reading) {
-        const mine = organism.read(place.orgId, place.wsId);
-        reading = mine;
-        // The answer is shared by the calls made at the same time, never kept for a later load.
-        const over = function () { if (reading === mine) reading = null; };
-        mine.then(over, over);
+      const place = await this.where();
+      if (asked !== turn) return this.read(space);
+      if (!next) {
+        const spaces = /** @type {Set<string>} */ (new Set());
+        // The kinds that load together ask one read, of their own spaces alone; a later load asks again.
+        /** @type {{ spaces: Set<string>, answer: Promise<any> }} */
+        const mine = { spaces: spaces, answer: Promise.resolve().then(function () {
+          if (next === mine) next = null;
+          return organism.read(place.orgId, place.wsId, { spaces: Array.from(spaces) });
+        }) };
+        next = mine;
       }
+      next.spaces.add(space);
       try {
-        const answer = await reading;
+        const answer = await next.answer;
         if (asked === turn) return { place: place, answer: answer };
       } catch (e) { if (asked === turn) throw e; }
-      return this.read();
+      return this.read(space);
     },
     domains() { return at ? ['workspace:' + at.orgId + '/' + at.wsId] : []; },
     files() { return at ? { visibility: 'workspace', workspaceRef: at.orgId + '/' + at.wsId } : { visibility: 'owner' }; },
@@ -275,7 +308,7 @@ export function teamStore(organism, place, kind) {
   let namespace = kind;
 
   const read = async function () {
-    const { place: w, answer } = await place.read();
+    const { place: w, answer } = await place.read(kind);
     const space = (answer.spaces || []).find(function (/** @type {any} */ s) { return s.namespace === kind || s.name === kind; });
     namespace = (space && space.namespace) || kind;
     known = new Map((space ? space.items : []).map(function (/** @type {any} */ i) {
@@ -346,32 +379,37 @@ export function teamStore(organism, place, kind) {
 /**
  * A team kind whose rules the app's server code holds: people read it in the workspace, and a save goes
  * through what the app gave for the kind, `stores: { deal: { save, remove } }`. The app gives that after the
- * model is made, so it is asked at each call.
- * @param {Store} store @param {{ save?: (rec: any, isNew: boolean) => any, remove?: (rec: any) => any, live?: string|string[] }} own
+ * model is made, so it is asked at each call. With `complete` instead of `save` the workspace store saves the
+ * record, on its version, and the app only adds the fields that go with every change of it. An app that keeps a
+ * copy of the kind on the device gives `list` as well: the records are then read from that copy, and the app says
+ * when it changed (`load()`), so the workspace is not read a second time.
+ * @param {Store} store @param {{ list?: () => any, save?: (rec: any, isNew: boolean, about?: SaveAbout) => any, complete?: Store['complete'],
+ *   remove?: (rec: any) => any, live?: string|string[] }} own
  * @param {string} kind @returns {Store}
  */
 export function savedByApp(store, own, kind) {
   return {
-    list: store.list,
+    list: async function () { return own.list ? (await own.list()) || [] : store.list(); },
     files: store.files,
     byApp: function () { return !!own.save; },
+    complete: function (whole, before, patch) { return own.complete && !own.save ? own.complete(whole, before, patch) : null; },
     get guarded() { return own.save ? undefined : store.guarded; },
     get whole() { return !own.save && !!store.whole; },
-    async save(id, patch, whole, isNew) { return own.save ? own.save(whole, isNew) : store.save(id, patch, whole, isNew); },
+    async save(id, patch, whole, isNew, about) { return own.save ? own.save(whole, isNew, about) : store.save(id, patch, whole, isNew); },
     async remove(id, rec) {
       if (own.remove) return own.remove(rec);
       if (own.save) throw new Error('"' + kind + '" is saved by the app\'s own server code, and the app gave no `remove` for it.');
       return store.remove(id, rec);
     },
-    domains: function () { return store.domains().concat(own.live || []); },
+    domains: function () { return (own.list ? [] : store.domains()).concat(own.live || []); },
   };
 }
 
 /**
  * The app's own server code. `calls` is what the app gave for this kind, over what it gave for all.
  * @param {{ load?: () => Promise<Record<string, any[]>>, live?: string|string[], pictures?: Record<string, any>,
- *   save?: (kind: string, rec: any, isNew: boolean) => any, remove?: (kind: string, rec: any) => any }} all
- * @param {{ list?: () => any, save?: (rec: any, isNew: boolean) => any, remove?: (rec: any) => any, live?: string|string[] }} own
+ *   save?: (kind: string, rec: any, isNew: boolean, about?: SaveAbout) => any, remove?: (kind: string, rec: any) => any }} all
+ * @param {{ list?: () => any, save?: (rec: any, isNew: boolean, about?: SaveAbout) => any, remove?: (rec: any) => any, live?: string|string[] }} own
  * @param {string} kind @returns {Store}
  */
 export function appStore(all, own, kind) {
@@ -384,9 +422,9 @@ export function appStore(all, own, kind) {
       if (!all.load) throw missing('list');
       return ((await all.load()) || {})[kind] || [];
     },
-    async save(id, patch, whole, isNew) {
-      if (own.save) return own.save(whole, isNew);
-      if (all.save) return all.save(kind, whole, isNew);
+    async save(id, patch, whole, isNew, about) {
+      if (own.save) return own.save(whole, isNew, about);
+      if (all.save) return all.save(kind, whole, isNew, about);
       throw missing('save');
     },
     async remove(id, rec) {

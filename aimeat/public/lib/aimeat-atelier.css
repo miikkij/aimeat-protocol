@@ -56,6 +56,8 @@
  *   wearLook reads the page's look for a dialog, a menu or a toast. Inside an app frame the
  *   frame's own data-ak-look wins.
  * @version-history
+ *   v0.83.0 — 2026-12-25 — importer.css, composer.css, line-items.css and condition-editor.css join the imports, with
+ *     their tokens in the contract, and detail.css has the dictation button.
  *   v0.82.0 — 2026-12-25 — records.css, workbench.css and model-parts.css: the button under a long list, the field
  *     whose choice is found by typing, and the filters behind one button in a narrow place.
  *   v0.80.0 — 2026-12-25 — model-parts.css joins the imports, with three tokens in the contract: the
@@ -444,6 +446,10 @@
 @import url('./aimeat-atelier/records.css');
 @import url('./aimeat-atelier/detail.css');
 @import url('./aimeat-atelier/model-parts.css');
+@import url('./aimeat-atelier/importer.css');
+@import url('./aimeat-atelier/composer.css');
+@import url('./aimeat-atelier/line-items.css');
+@import url('./aimeat-atelier/condition-editor.css');
 @import url('./aimeat-atelier/commercial.css');
 @import url('./aimeat-atelier/members.css');
 @import url('./aimeat-atelier/workspace.css');
@@ -708,6 +714,11 @@
   --ak-chart-max:         46rem;
   --ak-meter-size:         10px;                /* the bar of a value against its limit     */
   --ak-filters-gap:        10px;                /* between the menus of the filters         */
+  --ak-cond-gap:           8px;                 /* between the rows of a condition          */
+  --ak-import-gap:         14px;                /* between the parts of an import           */
+  --ak-composer-gap:       var(--ak-gap);       /* between writing and the preview          */
+  --ak-composer-body:      14rem;               /* least height of the message              */
+  --ak-lineitems-gap:      var(--ak-gap);       /* between the rows, the sums and the bar   */
   --ak-checklist-gap:      0px;                 /* between two lines of a checklist         */
   --ak-days-width:         26rem;               /* the widest a choice of days is            */
   --ak-days-size:          2.75rem;             /* the height of a day to press              */

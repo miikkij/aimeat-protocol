@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 
 type Call = { path: string; method: string; body: any };
+let asked: string[][] = [];
 let calls: Call[];
 /** The team's records, as the node keeps them: each with its version, and a publish that names another is refused. */
 let team: Record<string, any>;
@@ -58,7 +59,7 @@ async function device(kinds: unknown): Promise<any> {
             auth: { getSession: () => session, getLang: () => 'en' },
             organism: {
                 recall: async () => ({ orgId: 'o', wsId: 'w' }),
-                read: async () => ({ spaces: [{ namespace: 'loan', items: Object.entries(team).map(([id, v]) => ({ id, latest: { ...structuredClone(v), _version: teamVersions[id] ?? 1, _updatedAt: 'x' } })) }] }),
+                read: async (_o: string, _w: string, o: { spaces: string[] }) => { asked.push(o.spaces); return ({ spaces: [{ namespace: 'loan', items: Object.entries(team).map(([id, v]) => ({ id, latest: { ...structuredClone(v), _version: teamVersions[id] ?? 1, _updatedAt: 'x' } })) }] }); },
                 deleteRecords: async (_o: string, _w: string, _n: string, ids: string[]) => { for (const id of ids) delete team[id]; return { deleted: ids.map((id) => ({ id })) }; },
                 publishRecords: async (_o: string, _w: string, _n: string, recs: any[], expected?: Record<string, number>) => { calls.push({ path: 'publishRecords', method: 'POST', body: { recs, expected } }); return { results: recs.map((r) => {
                     const at = r.id in team ? teamVersions[r.id] ?? 1 : 0;
@@ -85,6 +86,15 @@ beforeEach(() => { calls = []; team = {}; teamVersions = {}; items = {}; visibil
 afterEach(() => { vi.useRealTimers(); });
 
 describe('records of the data model', () => {
+    it('team: kinds that load together ask one read, of their own spaces alone', async () => {
+        const all = Object.fromEntries(['loan', 'visit', 'note'].map((n) => [n, { ...kind('team').loan, ...(n === 'visit' ? { space: 'lent.visits' } : {}) }]));
+        const m = await device(all);
+        asked = [];
+        await Promise.all([m.loan.load(), m.visit.load()]);
+        await m.note.load();
+        expect(asked).toEqual([['loan', 'lent.visits'], ['note']]);
+    });
+
     it('team: a save of one field keeps the field another device stored', async () => {
         team = { a: { thing: 'Drill', state: 'out', note: '' } };
         const one = await device(kind('team'));

@@ -68285,6 +68285,15 @@ paths:
           required: false
           schema: { type: string, enum: [only] }
           description: '`only` reads ONLY archived content (the explicit archive view).'
+        - name: space
+          in: query
+          required: false
+          schema: { type: string }
+          description: >
+            One or more spaces of the named workspace, by name or namespace, separated by commas. The
+            answer then has the manifest and the records and drafts of these spaces alone, each read in
+            a window of its own; `todos` is empty, and `schemas`, `row_spaces` and `opened` are left out.
+            A name the manifest does not declare adds nothing. Ignored without `ws`.
       responses:
         '200':
           description: The aggregated workspace

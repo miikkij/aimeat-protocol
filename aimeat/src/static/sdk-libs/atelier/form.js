@@ -54,6 +54,7 @@
  * @fork form Copy .ak-form* and .ak-input* out of data.css and build the fields yourself; you keep the tokens, and you give up the label/hint/error wiring, the announced refusal with focus on the first problem, the submit guard and the range's reading.
  * @use form edit
  * @version-history
+ *   v0.83.0 — 2026-12-25 — A field's `dictate`: a button that writes what the person says (dictation.js).
  *   v0.82.0 — 2026-12-25 — The type `pick`: one choice among many, found by typing (pick-control.js). A refused
  *     form brings the whole first problem into view, its words included.
  *   v0.79.0 — 2026-12-25 — A field's `when`: shown, checked and handed over only while other fields hold
@@ -96,6 +97,7 @@ import { schemaFromFields } from './form-check.js';
 import { personControl, pictureControl } from './form-controls.js';
 import { daysControl } from './days-control.js';
 import { pickControl } from './pick-control.js';
+import { dictateInto } from './dictation.js';
 
 /**
  * @typedef {object} FormField
@@ -118,6 +120,8 @@ import { pickControl } from './pick-control.js';
  * @property {string} [hint]
  * @property {any} [value]
  * @property {Array<{ value: string, label: string }>} [options]
+ * @property {boolean} [dictate]  a text or textarea field: a button that writes what the person says, when the
+ *   page loads aimeat-speech and the browser can listen (dictation.js)
  * @property {number} [min]
  * @property {number} [max]
  * @property {number} [step]
@@ -239,7 +243,7 @@ function modelControl(field, id, describedBy) {
  * }}
  */
 export function form(spec) {
-  /** @type {Map<string, { field: FormField, input: HTMLElement, error: HTMLElement, wrap: HTMLElement, readout: HTMLElement|null, motion?: { sync: () => void }, ensure?: (value: string) => void, own?: import('./form-controls.js').Control }>} */
+  /** @type {Map<string, { field: FormField, input: HTMLElement, error: HTMLElement, wrap: HTMLElement, readout: HTMLElement|null, motion?: { sync: () => void }, ensure?: (value: string) => void, own?: import('./form-controls.js').Control, dictation?: ReturnType<typeof dictateInto> }>} */
   const controls = new Map();
   const root = el('form', { class: 'ak-root ak-form', 'data-ak-part': 'root', novalidate: true });
   if (spec.target) resolve(spec.target).appendChild(root);
@@ -520,6 +524,7 @@ export function form(spec) {
       : own ? own.body : input;
 
     const inline = type === 'checkbox' || type === 'toggle';
+    const dictation = field.dictate && (type === 'textarea' || type === 'text') ? dictateInto(/** @type {HTMLTextAreaElement} */ (input)) : null;
     // THE WIDTH IS THE CONTENT'S: a four-digit number in a field as wide as the page reads as a
     // form nobody designed. The class caps the control, never the label or the hint.
     const width = ['short', 'date', 'medium', 'long', 'full'].indexOf(field.width || '') >= 0 ? field.width : null;
@@ -527,8 +532,8 @@ export function form(spec) {
       class: 'ak-form__field' + (inline ? ' ak-form__field--inline' : '') + (type === 'range' ? ' ak-form__field--range' : '')
         + (width ? ' ak-form__field--w-' + width : ''),
       'data-ak-part': 'field', 'data-ak-field': field.name,
-    }, inline ? [input, label, hint, error] : [label, body, field.action ? actionButton(field) : null, hint, error]);
-    controls.set(field.name, { field: field, input: input, error: error, wrap: wrap, readout: readout });
+    }, inline ? [input, label, hint, error] : [label, body, field.action ? actionButton(field) : null, dictation ? dictation.el : null, hint, error]);
+    controls.set(field.name, { field: field, input: input, error: error, wrap: wrap, readout: readout, dictation: dictation });
 
     // THE CONTINUOUS PATH, beside the submit one. Every control reports as it is touched and
     // again when the hand lets go, so a live document and a save-when-done form are the same
@@ -608,12 +613,17 @@ export function form(spec) {
     submitBtn,
   ]) : null;
 
+  function stopDictation() {
+    for (const c of controls.values()) if (c.dictation) c.dictation.stop();
+  }
+
   /** @param {FormField[]} fields */
   function render(fields) {
     drawn = fields;
     hidden = new Set();
     checker = compile(schemaFromFields(fields, spec.schema));
     touched.clear();
+    stopDictation();
     controls.clear();
     clear(root);
     for (const field of fields) root.appendChild(buildControl(field));
@@ -631,6 +641,7 @@ export function form(spec) {
     ev.preventDefault();
     if (!spec.onSubmit) return;
     if (showProblems() !== null) return;
+    stopDictation();
     // A picture that is still going up is part of what the form hands over, so the submit waits for it.
     const settled = Array.from(controls.values()).map(function (c) { return c.own && c.own.settled ? c.own.settled() : null; });
     whileBusy(submitBtn, Promise.all(settled).then(function () { return spec.onSubmit(values()); }))
@@ -716,7 +727,7 @@ export function form(spec) {
       if (patch && (patch.fields || patch.schema !== undefined)) render(patch.fields || drawn);
       refreshGates();
     },
-    destroy() { if (root.parentNode) root.parentNode.removeChild(root); },
+    destroy() { stopDictation(); if (root.parentNode) root.parentNode.removeChild(root); },
   };
   return handle;
 }

@@ -24,6 +24,7 @@
  *           { id: 'in', label: 'Income', kind: 'bar', values: [1200, 1400] },
  *           { id: 'cash', label: 'Cash', kind: 'line', values: [300, 900] } ] } });
  * @version-history
+ *   v0.83.0 — 2026-12-25 — Names wider than their column go on two or three lines, or are cut with an ellipsis.
  *   v0.82.0 — 2026-12-25 — `format(value)` writes the figures and `tick(value)` those of the axis, which makes room for them.
  *   v0.80.0 — 2026-12-25 — `data.room`: the room a horizontal chart keeps at the left for its names.
  *   v0.70.0 — 2026-11-21 — A horizontal chart is as wide as a vertical one and takes 36 units of
@@ -43,7 +44,7 @@
 import { el, clear, resolve, reducedMotion } from './dom.js';
 import { t } from './i18n.js';
 import { emptyState } from './state.js';
-import { svg, SERIES_VARS, tickStep, fmtTick, smoothPath, defsFor } from './chart-core.js';
+import { svg, SERIES_VARS, tickStep, fmtTick, inLines, LETTER, smoothPath, defsFor } from './chart-core.js';
 import { renderDonut, renderCalendar, renderScatter, renderFunnel, renderTreemap, renderFlow, renderRadar } from './chart-shapes.js';
 import { drawWhenSeen, hoverRig } from './chart-motion.js';
 
@@ -140,6 +141,9 @@ export function chart(spec) {
       ? { top: 14, right: 20, bottom: 16, left: data.room || 86 }
       : Object.assign({}, PAD, { left: Math.max(PAD.left, Math.ceil(Math.max(ctx.tick(max).length, ctx.tick(min).length) * 6.4) + 12) });
     const width = W;
+    // A name keeps to its own column: beside its neighbours it would be written over them.
+    const names = labels.map((l) => (horizontal || data.time ? [String(l)] : inLines(String(l), Math.max(3, Math.floor((width - pad.left - pad.right) / labels.length / LETTER)))));
+    pad.bottom += (Math.max(...names.map((n) => n.length)) - 1) * 12;
     const height = horizontal ? Math.max(H_ROWS_MIN, pad.top + pad.bottom + labels.length * H_ROW) : H;
     const innerAlong = (horizontal ? height - pad.top - pad.bottom : width - pad.left - pad.right);
     const innerCross = (horizontal ? width - pad.left - pad.right : height - pad.top - pad.bottom);
@@ -171,7 +175,8 @@ export function chart(spec) {
       const tx = horizontal
         ? svg('text', { x: pad.left - 10, y: along(i) + slot / 2 + 4, class: 'ak-chart__tick', 'text-anchor': 'end' })
         : svg('text', { x: along(i) + slot / 2, y: height - pad.bottom + 18, class: 'ak-chart__tick', 'text-anchor': 'middle' });
-      tx.textContent = String(label);
+      if (names[i].length === 1) tx.textContent = names[i][0];
+      else names[i].forEach((line, n) => { const part = svg('tspan', { x: along(i) + slot / 2, dy: n ? 12 : 0 }); part.textContent = line; tx.appendChild(part); });
       node.appendChild(tx);
     });
 

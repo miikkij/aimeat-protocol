@@ -37,6 +37,8 @@
 
 /* ── A field's own button, such as "Add: Thing" under the choice of a thing ───────────────── */
 .ak-form__action { justify-self: start; align-self: flex-start; padding-inline: 0; }
+.ak-dictation { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; }
+.ak-dictation--on .ak-form__action { color: var(--ak-err-text); }
 
 /* ── The form's picture field: the picture, and the buttons that change it ─────────────────── */
 .ak-form__picture { display: grid; gap: 8px; justify-items: start; }

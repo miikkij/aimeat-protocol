@@ -10,9 +10,10 @@
  *
  *   `where` takes a condition's name, "!name" for the records it does not hold for, an object of fields
  *   and values as `when` of a field does, a function, or a list of these, which must all hold.
- * @structure conditionsOf(col) · whereOf(col, where) · signOf(col, rec, names) · movesOf(col, rec)
+ * @structure conditionsOf(col) · whereOf(col, where) · signOf(col, rec, names) · movesOf(col, rec) · takenMove(col, before, after)
  * @usage col.items({ where: 'late' }); col.sign(rec, ['late', 'state']); col.moves(rec);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — takenMove: which step a change takes, for the app's server code that saves the kind.
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  */
 import { holds } from '../_core/condition.js';
@@ -103,6 +104,19 @@ export function signOf(col, rec, names) {
     return { id: name, text: text, tone: (o && o.tone) || plain };
   }
   return null;
+}
+
+/**
+ * The step a change takes: the first field with `moves` that holds another value after it. `id` is null
+ * when no declared step leads there, and the whole is null for a new record and for a change that moves nothing.
+ * @param {any} col @param {any} before @param {any} after @returns {{ id: string|null, field: string, from: any, to: any }|null}
+ */
+export function takenMove(col, before, after) {
+  if (!before) return null;
+  const field = Object.keys(col.raw.fields).find(function (f) { return col.raw.fields[f].moves && (before[f] ?? null) !== (after[f] ?? null); });
+  if (!field) return null;
+  const step = movesOf(col, before).find(function (m) { return m.field === field && m.to === after[field]; });
+  return { id: step ? step.id : null, field: field, from: before[field] ?? null, to: after[field] ?? null };
 }
 
 /** The steps of a kind, or with a record those it can take now. @param {any} col @param {any} [rec] @returns {Move[]} */

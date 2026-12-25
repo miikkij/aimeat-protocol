@@ -1,0 +1,76 @@
+/*
+ * @file aimeat-atelier/condition-editor.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The conditions a person builds (condition-editor.js) and the menu button of the filters
+ *   they keep (saved-filters.js).
+ *
+ *   A narrow box is a CONTAINER query, as in model-parts.css: the editor stands in a dialog, a side panel
+ *   or a page, and adapts to that and not to the window.
+ * @structure editor · rows, narrow first · choices · dense and plain · the saved filters' button
+ * @version-history
+ *   v0.83.0 — 2026-12-25 — Initial.
+ */
+
+/* ── The editor ───────────────────────────────────────────────────────────────────────────── */
+.ak-cond { container-type: inline-size; display: grid; gap: var(--ak-cond-gap, 8px); min-width: 0; width: 100%; justify-items: start; }
+.ak-cond > [hidden] { display: none; }
+.ak-cond__label { margin: 0; font-size: var(--ak-text-fine); font-weight: 650; color: var(--ak-ink); }
+.ak-cond__rows { display: grid; gap: var(--ak-cond-gap, 8px); width: 100%; min-width: 0; }
+.ak-cond__rows:empty { display: none; }
+
+/* ── A row: on a phone each control has a line of its own, the removal beside the field ───── */
+.ak-cond__row {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; min-width: 0;
+  grid-template-areas: 'join join' 'field remove' 'op op' 'value value' 'problem problem';
+  padding-bottom: var(--ak-cond-gap, 8px); border-bottom: var(--ak-line-w) solid var(--ak-line);
+}
+.ak-cond__join { grid-area: join; min-width: 0; font-size: var(--ak-text-fine); color: var(--ak-ink-dim); }
+.ak-cond__join:empty { display: none; }
+.ak-cond__join > .ak-cond__control { width: auto; min-width: 5.5rem; }
+.ak-cond__row > [data-ak-part='field'] { grid-area: field; }
+.ak-cond__row > [data-ak-part='op'] { grid-area: op; }
+.ak-cond__value { grid-area: value; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
+.ak-cond__remove { grid-area: remove; min-width: var(--ak-touch); min-height: var(--ak-touch); }
+.ak-cond__problem { grid-area: problem; }
+.ak-cond__problem[hidden] { display: none; }
+.ak-cond__control { box-sizing: border-box; width: 100%; min-width: 0; }
+.ak-cond__control[aria-invalid='true'] { border-color: var(--ak-err); }
+.ak-cond__value > .ak-cond__control { flex: 1 1 9rem; }
+.ak-cond__unit { flex: none; color: var(--ak-ink-dim); }
+
+@container (min-width: 28rem) {
+  .ak-cond__row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: 'join join join' 'field op remove' 'value value value' 'problem problem problem'; }
+}
+@container (min-width: 44rem) {
+  .ak-cond__row {
+    grid-template-columns: 5.5rem minmax(0, 1.2fr) minmax(0, 1.1fr) minmax(0, 1.7fr) auto; align-items: start;
+    grid-template-areas: 'join field op value remove' '. problem problem problem problem';
+    padding-bottom: 0; border-bottom: 0;
+  }
+  .ak-cond__join, .ak-cond__join:empty { display: flex; align-items: center; min-height: var(--ak-touch); }
+  .ak-cond__join > .ak-cond__control { width: 100%; }
+  .ak-cond__unit { line-height: var(--ak-touch); }
+}
+
+/* ── The choices of one condition ─────────────────────────────────────────────────────────── */
+.ak-cond__choices { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; min-height: var(--ak-touch); }
+.ak-cond__choice { max-width: 100%; overflow-wrap: anywhere; text-align: start; }
+.ak-cond__choices > :is(.ak-cond__control, .ak-pick) { flex: 1 1 12rem; }
+@media (max-width: 760px), (pointer: coarse) {
+  .ak-cond__choice { min-height: var(--ak-touch); }
+}
+
+.ak-cond[data-ak-variant='dense'] { --ak-cond-gap: 4px; }
+.ak-cond[data-ak-variant='plain'] .ak-cond__row { padding-bottom: 0; border-bottom: 0; }
+
+/* ── The filters a person keeps ───────────────────────────────────────────────────────────── */
+.ak-saved { display: grid; gap: 4px; justify-items: start; min-width: 0; max-width: 100%; }
+.ak-saved__button { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; min-height: var(--ak-touch); }
+.ak-saved__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ak-saved__mark { flex: none; width: 7px; height: 7px; border: solid currentcolor; border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+.ak-saved[data-ak-on] .ak-saved__button { border-color: var(--ak-accent); color: var(--ak-accent-text); }
+.ak-saved__note { margin: 0; font-size: var(--ak-text-fine); color: var(--ak-ink-dim); overflow-wrap: anywhere; }
+.ak-saved__note[hidden] { display: none; }
+.ak-saved__editor { min-width: 0; }
+.ak-saved__field { box-sizing: border-box; width: 100%; max-width: 32rem; }

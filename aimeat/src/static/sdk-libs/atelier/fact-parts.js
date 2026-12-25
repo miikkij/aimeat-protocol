@@ -6,6 +6,7 @@
  * @structure factLine(label, own, spec, args, opts) · factNode(col, rec, name, spec) · mainAt(actions, rec) · actButton(a, rec, opts) · addButton(col, add, opts)
  * @usage list.appendChild(factNode(col, rec, 'due', spec));
  * @version-history
+ *   v0.83.0 — 2026-12-25 — sortHead(): a heading of a table that orders the records.
  *   v0.82.0 — 2026-12-25 — mainAt(): a step that goes back is never the main button.
  *   v0.81.0 — 2026-12-25 — A `markdown` field is drawn as formatted text (load aimeat-markdown.js).
  *   v0.80.0 — 2026-12-25 — Moved out of detail.js, unchanged (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
@@ -94,4 +95,22 @@ export function addButton(col, add, opts) {
       }));
     } },
   }, own.label || tb('add'));
+}
+
+/**
+ * A heading of a table. Over a view it is a button that orders the records by its field, and the second
+ * press turns the order round; anywhere else, and for a place that shows several fields, it is text.
+ * @param {any} col @param {any} field @param {string} text @param {(name: string) => void} onPress
+ * @returns {HTMLElement}
+ */
+export function sortHead(col, field, text, onPress) {
+  const from = field && field.from, name = typeof field === 'string' ? field : Array.isArray(from) ? (from.length === 1 ? from[0] : '') : from;
+  const cell = el('span', { role: 'columnheader' });
+  if (!col || typeof col.order !== 'function' || typeof name !== 'string' || !col.fields[name]) { cell.textContent = text; return cell; }
+  const now = col.sorted === name ? 'ascending' : col.sorted === '-' + name ? 'descending' : 'none';
+  cell.setAttribute('aria-sort', now);
+  cell.append(el('button', { type: 'button', class: 'ak-records__sort', 'data-ak-sort': name, 'data-ak-noguard': true,
+    on: { click: function () { onPress(name); col.order(now === 'ascending' ? '-' + name : name); } } },
+  [text, el('span', { class: 'ak-records__arrow', 'aria-hidden': 'true' }, now === 'ascending' ? ' ↑' : now === 'descending' ? ' ↓' : '')]));
+  return cell;
 }

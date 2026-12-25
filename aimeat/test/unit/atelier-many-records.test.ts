@@ -6,6 +6,7 @@
  *   stay drawn, one choice among many found by typing, what a new record starts with, and the short forms
  *   an action's `when` takes.
  * @version-history
+ *   v1.2.0 — 2026-12-25 — Headings that order a table, and filters a view keeps from one page to the next.
  *   v1.1.0 — 2026-12-25 — A component that names a field the model does not have; long chart figures and colours.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
@@ -204,6 +205,45 @@ describe('a component whose code does not fit the model', () => {
     expect(h.children).toEqual([]);
     expect(quiet).toHaveBeenCalled();
     quiet.mockRestore();
+  });
+});
+
+describe('a view the person has worked with', () => {
+  it('is ordered from a heading of the table, and the second press turns it round', async () => {
+    deals = [7, 2, 9, 4].map((value, i) => ({ id: 'v' + i, name: 'V' + i, value, stage: 'new' }));
+    const m = await model();
+    const seen = m.deal.view(), h = host();
+    const r = kit.records({ target: h, from: seen, layout: 'table', page: false, fields: { title: 'name', more: ['value', 'stage'] } });
+    await settle();
+    const head = (name: string) => byAttr(h, 'data-ak-sort', name)[0];
+    const values = () => seen.items().map((d: any) => d.value);
+    head('value').dispatchEvent({ type: 'click' });
+    await settle();
+    expect(values()).toEqual([...values()].sort((a, b) => a - b));
+    expect(byAttr(h, 'aria-sort', 'ascending').length).toBe(1);
+    head('value').dispatchEvent({ type: 'click' });
+    await settle();
+    expect(values()).toEqual([...values()].sort((a, b) => b - a));
+    expect(byAttr(h, 'aria-sort', 'descending').length).toBe(1);
+    r.destroy();
+    const plain = kit.records({ target: h, from: m.deal, layout: 'table', page: false, fields: { title: 'name', more: ['value'] } });
+    await settle();
+    expect(byAttr(h, 'data-ak-sort').length).toBe(0);
+    plain.destroy();
+  });
+  it('starts with the filter the app names and keeps what was chosen when its page is drawn again', async () => {
+    const { filters } = await import('../../src/static/sdk-libs/atelier/filters.js' as string);
+    deals = [{ id: 'a', name: 'A', state: 'open' }, { id: 'b', name: 'B', state: 'lost' }, { id: 'c', name: 'C', state: 'open' }];
+    const m = await model();
+    const seen = m.deal.view(), spec = { from: seen, fields: ['state'], start: { state: 'open' } };
+    const first = filters({ target: host(), ...spec });
+    expect(seen.items().map((d: any) => d.id)).toEqual(['a', 'c']);
+    first.clear();
+    expect(seen.items()).toHaveLength(3);
+    first.destroy();
+    const again = filters({ target: host(), ...spec });
+    expect(seen.items()).toHaveLength(3);
+    again.destroy();
   });
 });
 

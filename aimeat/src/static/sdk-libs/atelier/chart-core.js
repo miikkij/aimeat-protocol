@@ -4,9 +4,10 @@
  *   math, number formatting, smooth-curve building and the one-per-svg gradient defs. Both
  *   chart.js (the block + axes) and chart-shapes.js (donut, calendar, scatter) draw from
  *   here, so every shape shares one visual language.
- * @structure svg() · uid counter · SERIES_VARS · tickStep/fmtTick · smoothPath() · defsFor()
+ * @structure svg() · uid counter · SERIES_VARS · tickStep/fmtTick · smoothPath() · defsFor() · inLines()
  * @usage  import { svg, SERIES_VARS, tickStep, fmtTick, smoothPath, defsFor } from './chart-core.js';
  * @version-history
+ *   v0.83.0 — 2026-12-25 — inLines(): a name on the axis in lines that keep to its column.
  *   v0.82.0 — 2026-12-25 — Eight series colours: the fifth had the colour of the first.
  *   v0.35.0 — 2026-08-29 — Extracted as the family grew to the approved target level (the
  *     Näyteikkuna canvas board is the acceptance bar).
@@ -97,4 +98,21 @@ export function defsFor(node, seriesCount) {
   }
   node.appendChild(defs);
   return { sheen: `url(#${sheenId})`, fade: (i) => `url(#ak-fade-${stamp}-${i % SERIES_VARS.length})` };
+}
+
+/** The width of one letter of a name on the axis, in the drawing's own units. */
+export const LETTER = 6.6;
+
+/** A name in lines of at most `most` letters, three at the most; what does not fit ends in an ellipsis. @param {string} name @param {number} most @returns {string[]} */
+export function inLines(name, most) {
+  if (name.length <= most) return [name];
+  const cut = (/** @type {string} */ s) => (s.length > most ? s.slice(0, Math.max(1, most - 1)) + '…' : s);
+  /** @type {string[]} */
+  const lines = [];
+  name.split(' ').forEach(function (word) {
+    const last = lines[lines.length - 1];
+    if (last !== undefined && (last + ' ' + word).length <= most) lines[lines.length - 1] = last + ' ' + word;
+    else if (word !== '·' || last === undefined) lines.push(word);
+  });
+  return (lines.length > 3 ? lines.slice(0, 2).concat(lines.slice(2).join(' ')) : lines).map(function (line) { return cut(line.replace(/ ·$/, '')); });
 }

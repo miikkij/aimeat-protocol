@@ -57,6 +57,10 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.83.0 — 2026-12-25 — WHAT A WHOLE WORKING APP STILL WROTE BY HAND. importer and exportRecords (records in from
+ *     a file, and out), composer (a message with merge fields, templates and a preview), lineItems (the rows of a
+ *     quote or an invoice with their sums), conditionEditor and savedFilters (a filter a person builds and keeps),
+ *     and dictateInto with the form field option `dictate`.
  *   v0.81.0 — 2026-12-25 — ONE CHOICE, ONE ORIGIN, ONE SET OF STATES. onPick: 'select' marks one record in every
  *     component of a view, and detail, facts, actionBar and steps without an id show it. A record an AI or an
  *     agent wrote says so. New: proposals, what an AI proposes for a person to accept. Every component with
@@ -513,6 +517,13 @@ import {
   form, calendar, plan, schedule, kanban, steps, statRow, chart, statusBand, callout, queue, notices, map, graph, listDetail,
 } from './bound.js';
 import { filters } from './filters.js';
+import { savedFilters } from './saved-filters.js';
+import { conditionEditor } from './condition-editor.js';
+import { importer } from './importer.js';
+import { exportRecords } from './export-records.js';
+import { composer } from './composer.js';
+import { lineItems } from './line-items.js';
+import { dictateInto } from './dictation.js';
 import { badge, meter, facts, actionBar } from './record-parts.js';
 import { checklist } from './model-steps.js';
 import { proposals } from './model-proposals.js';
@@ -586,7 +597,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.82.0',
+  version: '0.83.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's
@@ -753,6 +764,9 @@ const atelier = {
   form, calendar, plan, table, searchBar,
   // ── The small parts of one record, and what narrows a collection for every part that shows it ──
   badge, meter, facts, actionBar, checklist, filters, proposals,
+  // ── A filter a person builds and keeps, records in from a file and out, a message with merge fields,
+  //    rows with their sums, and speech into a text field ──
+  savedFilters, conditionEditor, importer, exportRecords, composer, lineItems, dictateInto,
 
   // ── Designed states ──
   emptyState, skeleton,

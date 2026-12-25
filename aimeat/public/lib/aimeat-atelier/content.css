@@ -12,6 +12,7 @@
  * @structure ak-list · ak-listdetail · ak-grid + ak-card · ak-mediacard · ak-timeline
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v1.6.0 — 2026-12-25 — The detail beside a list longer than the window stays in view (`data-ak-long`).
  *   v1.5.0 — 2026-12-25 — Colours for the fifth to the eighth series of a chart. The total in a donut gets smaller type when it is long, and stays in the ring.
  *   v1.4.0 — 2026-12-25 — A dialog's body leaves room for the focus outline of a field as wide as itself.
  *   v1.3.0 — 2026-12-25 — The back button of a list with a detail stands on the line of its title.
@@ -127,6 +128,13 @@ ul.ak-list, ol.ak-list { list-style: none; margin: 0; padding: 0; }
   background-image: var(--ak-surface-image);
 }
 .ak-listdetail__back { display: none; }
+/* Beside a list longer than the window: the detail stays while the list moves, and scrolls on its own. */
+@container (min-width: 640.01px) {
+  .ak-listdetail[data-ak-long] > .ak-listdetail__detail {
+    position: sticky; top: var(--ak-gap); align-self: start; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    max-height: calc(var(--ak-listdetail-room, 100vh) - var(--ak-gap) * 2);
+  }
+}
 @container (max-width: 640px) {
   /* The element that declares the container never matches its own container query, so the
      column rule below is inert and the two tracks stay; the open detail then sat in the 5fr

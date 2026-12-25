@@ -10,7 +10,7 @@
  *   Only what it lists is narrowed. Reading one record, saving, deleting and the rules are the kind's
  *   own, so a record the filter hides can still be opened by its address and still stops a double booking.
  * @structure viewOf(base) → the collection's own members, with items narrowed, and narrow(name, where) ·
- *   order(sort) · filtered · every() · without(name) · clear() · onClear(fn) · select(rec) · selected
+ *   order(sort) · sorted · filtered · every() · without(name) · clear() · onClear(fn) · select(rec) · selected
  * @usage
  *   const seen = model.loan.view();
  *   AIMEAT.atelier.records({ from: seen });
@@ -74,6 +74,8 @@ export function viewOf(base) {
     },
     /** The order the person chose, over the components' own; null gives it back to them. @param {any} next */
     order(next) { sort = next || null; tell(); return view; },
+    /** The order the person chose, or null. */
+    get sorted() { return sort; },
     /** Take every filter away. */
     clear() {
       held.clear();

@@ -1585,6 +1585,7 @@
 [data-ak-look='mappi'] .ak-btn--primary { background: var(--ak-ink); color: var(--ak-bg); border-color: var(--ak-ink); box-shadow: none; }
 [data-ak-look='mappi'] .ak-btn--primary:hover, [data-ak-look='mappi'] .ak-btn--primary:active { filter: none; background: color-mix(in oklab, var(--ak-ink) 86%, var(--ak-bg)); }
 [data-ak-look='mappi'] .ak-btn:not(.ak-btn--primary):not(.ak-btn--danger) { border: 2px solid var(--ak-ink); background: transparent; color: var(--ak-ink); }
+[data-ak-look='mappi'] .ak-form__action { padding-inline: 14px; }
 [data-ak-look='mappi'] .ak-list { gap: 0; }
 [data-ak-look='mappi'] .ak-list__row {
   background: transparent;
@@ -1712,6 +1713,7 @@
 [data-ak-look='korostus'] .ak-btn--primary { background: var(--ak-ink); color: var(--ak-bg); border-color: var(--ak-ink); box-shadow: none; font-weight: 800; }
 [data-ak-look='korostus'] .ak-btn--primary:hover, [data-ak-look='korostus'] .ak-btn--primary:active { filter: none; background: var(--ak-mark); color: var(--ak-mark-ink); }
 [data-ak-look='korostus'] .ak-btn:not(.ak-btn--primary):not(.ak-btn--danger) { border: 2px solid var(--ak-ink); background: transparent; color: var(--ak-ink); font-weight: 800; }
+[data-ak-look='korostus'] .ak-form__action { padding-inline: 14px; }
 [data-ak-look='korostus'] .ak-dialog { background: var(--ak-bg); border: 3px solid var(--ak-ink); }
 [data-ak-look='korostus'] .ak-list { gap: 0; }
 [data-ak-look='korostus'] .ak-list__row {
@@ -1982,6 +1984,7 @@
 [data-ak-look='vuosikertomus'] .ak-btn { box-shadow: none; }
 [data-ak-look='vuosikertomus'] .ak-btn--primary { background: var(--ak-accent); color: var(--ak-accent-ink); border-color: var(--ak-accent); }
 [data-ak-look='vuosikertomus'] .ak-btn:not(.ak-btn--primary):not(.ak-btn--danger) { background: transparent; border: var(--ak-line-w) solid var(--ak-ink); color: var(--ak-ink); }
+[data-ak-look='vuosikertomus'] .ak-form__action { padding-inline: 14px; }
 [data-ak-look='vuosikertomus'] .ak-list { gap: 0; }
 [data-ak-look='vuosikertomus'] .ak-list__row {
   background: transparent;

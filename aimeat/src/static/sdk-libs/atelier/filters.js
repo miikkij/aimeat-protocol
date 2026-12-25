@@ -17,6 +17,8 @@
  *   AIMEAT.atelier.filters({ target: '#find', from: seen, fields: ['state', 'category'], conditions: ['late'] });
  *   AIMEAT.atelier.records({ target: '#loans', from: seen });
  * @version-history
+ *   v0.83.0 — 2026-12-25 — A view keeps its filters, words and order when its page is drawn again; `start` is what
+ *     is chosen at first.
  *   v0.82.0 — 2026-12-25 — In a narrow place two or more filters are behind one button that says how many are in use;
  *     an order offered both ways says which way each is.
  *   v0.81.0 — 2026-12-25 — Says when the records are not new.
@@ -40,6 +42,9 @@ const SEARCHED = ['text', 'longtext', 'markdown', 'choice', 'ref', 'person', 'li
 /** The kinds of field a filter can offer the values of. */
 const OFFERED = ['choice', 'ref', 'yesno', 'person', 'list', 'text', 'date', 'datetime'];
 
+/** What was chosen over a view, for the next time a page draws its filters. @type {WeakMap<object, { picked: Record<string, string[]>, words: string }>} */
+const KEPT = new WeakMap();
+
 /** The key a field gives a record in the groups of tally(). @param {any} def @param {any} v @returns {string[]} */
 function keysOf(def, v) {
   if (v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length)) return [NOTHING];
@@ -54,11 +59,12 @@ function keysOf(def, v) {
  *   target?: string|Element, from: any, search?: boolean|string[], placeholder?: string,
  *   fields?: (string|{ field: string, label?: string, as?: 'chips'|'menu', multi?: boolean })[],
  *   conditions?: string[], sort?: (string|{ by: string, label: string })[], with?: any[],
- *   onChange?: (view: any) => void, variant?: 'dense'|'plain', look?: string,
+ *   start?: Record<string, string|string[]>, onChange?: (view: any) => void, variant?: 'dense'|'plain', look?: string,
  * }} spec  `from` is a view of a collection (`model.loan.view()`), or a collection, and then the view this
  *   makes is `.view` of the answer. `search` names the fields searched; left out, all that read as text
  *   are, and false leaves the box out. `fields` are the filters, `conditions` the named conditions of the
- *   kind, and `sort` the orders offered ('due', '-due')
+ *   kind, and `sort` the orders offered ('due', '-due'). `start` is what is chosen when the view is new
+ *   (`{ state: 'open' }`); a view that is used again keeps what the person chose.
  * @returns {{ el: HTMLElement, view: any, set: (patch: Record<string, any>) => void, clear: () => void, destroy: () => void }}
  */
 export function filters(spec) {
@@ -82,6 +88,7 @@ export function filters(spec) {
   /** @type {Map<string, HTMLSelectElement>} */
   const selects = new Map();
 
+  const keep = function (/** @type {Record<string, any>} */ patch) { KEPT.set(view, Object.assign({ picked: picked, words: '' }, KEPT.get(view), patch)); };
   const asked = function () {
     return (conf.fields || []).map(function (/** @type {any} */ f) { return typeof f === 'string' ? { field: f } : f; }).filter(function (/** @type {any} */ f) {
       const def = view.fields[f.field];
@@ -92,6 +99,7 @@ export function filters(spec) {
   };
 
   function search(/** @type {string} */ text) {
+    keep({ words: text });
     const words = text.toLowerCase().split(/\s+/).filter(Boolean);
     const names = Array.isArray(conf.search) ? conf.search : Object.keys(view.fields).filter(function (n) { return SEARCHED.indexOf(view.fields[n].type) >= 0; });
     view.narrow('search', !words.length ? null : function (/** @type {any} */ rec) {
@@ -119,6 +127,7 @@ export function filters(spec) {
     const names = Object.keys(Object.assign({}, picked, next));
     const before = picked;
     picked = next;
+    keep({ picked: next });
     names.filter(function (n) { return String(before[n] || '') !== String(next[n] || ''); }).forEach(function (n) {
       const keys = next[n];
       if (!keys || !keys.length) { view.narrow('field-' + n, null); return; }
@@ -168,7 +177,7 @@ export function filters(spec) {
   function paint() {
     if (conf.search !== false && !box) {
       const word = conf.placeholder || tb('search');
-      box = searchBar({ target: find, placeholder: word, label: word, onChange: search });
+      box = searchBar({ target: find, placeholder: word, label: word, value: (KEPT.get(view) || { words: '' }).words, onChange: search });
     }
     const groups = asked().map(groupOf);
     if (conf.conditions && conf.conditions.length) {
@@ -187,6 +196,8 @@ export function filters(spec) {
       });
     });
     if (conf.sort && conf.sort.length) {
+      // The order may have been chosen elsewhere, such as from a heading of the table.
+      if (typeof view.sorted === 'string') sort = view.sorted;
       const orders = conf.sort.map(function (/** @type {any} */ o) {
         const by = typeof o === 'string' ? o : o.by;
         const def = view.fields[by.replace(/^-/, '')];
@@ -196,7 +207,7 @@ export function filters(spec) {
         const way = both ? (def.type.indexOf('date') === 0 ? ['newest', 'oldest'] : ['largest', 'smallest'])[by.charAt(0) === '-' ? 0 : 1] : '';
         return { id: by, label: (typeof o === 'string' ? '' : o.label) || (way ? tb(way, { what: plain }) : plain) };
       });
-      drawn.push(menu('sort by', tb('sortBy'), orders, sort || orders[0].id, null, function (v) { sort = v; view.order(v); if (conf.onChange) conf.onChange(view); }));
+      drawn.push(menu('sort by', tb('sortBy'), orders, orders.some(function (/** @type {any} */ o) { return o.id === sort; }) ? sort : '', null, function (v) { sort = v; view.order(v); if (conf.onChange) conf.onChange(view); }));
     }
     selects.forEach(function (s, id) { if (drawn.indexOf(id) < 0) { const l = s.closest('label'); if (l) l.remove(); selects.delete(id); } });
     menus.hidden = !drawn.length;
@@ -209,8 +220,12 @@ export function filters(spec) {
     else chosen.set({ data: { facets: shown }, selected: picked });
   }
 
-  const offClear = view.onClear(function () { picked = {}; if (box) box.set({ value: '' }); });
-  if (conf.sort && conf.sort.length) { sort = typeof conf.sort[0] === 'string' ? conf.sort[0] : conf.sort[0].by; view.order(sort); }
+  const offClear = view.onClear(function () { picked = {}; keep({ picked: {}, words: '' }); if (box) box.set({ value: '' }); });
+  const was = KEPT.get(view);
+  if (was) picked = was.picked;
+  else if (conf.start) pick(Object.fromEntries(Object.entries(conf.start).map(function (p) { return [p[0], [].concat(/** @type {any} */ (p[1]))]; })));
+  if (typeof view.sorted === 'string') sort = view.sorted;
+  else if (conf.sort && conf.sort.length) { sort = typeof conf.sort[0] === 'string' ? conf.sort[0] : conf.sort[0].by; view.order(sort); }
   const off = follow(view, paint, conf.with, root);
   paint();
   return {

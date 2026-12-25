@@ -279,7 +279,7 @@ describe('records the app\'s own server code keeps', () => {
         expect(load).toHaveBeenCalledTimes(1);
         expect(m.thing.get('t1').name).toBe('Tent');
         expect((await m.loan.save({ id: 'l1', state: 'out' })).thing).toBe('TENT');
-        expect(save).toHaveBeenCalledWith('loan', { id: 'l1', thing: 'Tent', state: 'out' }, false);
+        expect(save).toHaveBeenCalledWith('loan', { id: 'l1', thing: 'Tent', state: 'out' }, false, { patch: { state: 'out' }, before: { id: 'l1', thing: 'Tent' }, move: null });
         await expect(m.loan.remove('l1')).rejects.toThrow(/gave no `remove`/);
         expect(calls).toEqual([]);
     });

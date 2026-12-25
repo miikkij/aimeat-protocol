@@ -6,6 +6,8 @@
  *   OKF overviews, structure graphs, dangling-refs scan, structure timeline, content search, and the
  *   comments/threads endpoints. Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — GET /:id/workspace?space=a,b answers the records of those spaces alone, with the manifest: a
+ *     page that shows two kinds no longer reads every value of the workspace at each change.
  *   2026-12-25 — commentPrefix is imported from services/organism/comment-thread.ts, where it moved; no change in behaviour.
  *   2026-12-23 — GET /:id/workspace gives the readme's content risk marks to an AI reader
  *     (`readme_content_risk`) and no readme that is held from it, and never a `_contentRisk` that a writer
@@ -173,6 +175,8 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     // Archived content is excluded by default (the AI working set); ?includeArchived=true surfaces it
     // — the explicit "look in archive" escape hatch. ?archived=only reads ONLY archived content.
     const archived = req.query.archived === 'only' ? 'only' : (req.query.includeArchived === 'true' ? 'include' : undefined);
+    // ?space=a,b (names or namespaces): only these spaces' records, and none of the workspace's other parts.
+    const only = ws && typeof req.query.space === 'string' ? req.query.space.split(',').map(s => s.trim()).filter(Boolean) : undefined;
 
     // A workspace is SHARED: authorization is at the workspace level, not per record. If the caller can
     // read the manifest (they created it, are a same-owner agent, hold a viewer/contributor grant, or
@@ -182,7 +186,7 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     const contentReader = readerFor({ storage, config }, req.auth);
     const got = await loadWorkspaceContent({ storage, config }, contentReader, {
       sub: req.auth!.sub, ownerName: req.auth!.owner, accessorGaii: resolveIdentity(req.auth!, config.nodeId),
-    }, { organismId: id, ws, archived });
+    }, { organismId: id, ws, archived, ...(only ? { spaces: only } : {}) });
     if (!got.ok) {
       res.status(got.status).json(error(config.nodeId, got.code, got.message));
       return;
@@ -250,6 +254,7 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
       const name = typeof ot.name === 'string' ? ot.name : undefined;
       const namespace = typeof ot.namespace === 'string' ? ot.namespace : undefined;
       if (!name || !namespace || !isMemoryBackedSpace(ot)) continue;
+      if (only && !only.includes(name) && !only.includes(namespace)) continue;
       const nsPrefix = `${nsRoot}${namespace}.`;
       const instances = new Map<string, Slot>();
       for (const r of readable) {
@@ -334,7 +339,7 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     // todos — tasks linked to this organism by the memoryPrefix convention (no native
     // organismId on tasks). Best-effort: empty if none match.
     let todos: unknown[] = [];
-    try {
+    if (!only) try {
       const { tasks } = await storage.listAgentTasksByOwner(resolveIdentity(req.auth!, config.nodeId), { perPage: 200 });
       todos = tasks
         .filter(t => (t.resources?.memoryPrefixes ?? []).some(p => p.startsWith(`organism.${id}`)))
@@ -349,15 +354,15 @@ export function registerOrganismWorkspaceReadRoutes(router: Router, config: Aime
     // holding a group's accumulated rows must not be subject to. One aggregate per row space
     // instead; the rows are read through /workspace/rows/:space.
     // Only inside a named workspace: a row space belongs to one, never to the organism at large.
-    const rowSpaces = ws ? await workspaceRowIndex({ storage, config }, id, ws, objectTypes) : {};
+    const rowSpaces = ws && !only ? await workspaceRowIndex({ storage, config }, id, ws, objectTypes) : {};
 
     // The JSON Schemas locked on this workspace's record spaces, keyed by namespace. Locks live in
     // the schema store rather than in the manifest, so without this a caller could replace a schema
     // it had no way of reading first. Empty when the caller cannot read the workspace.
-    const schemas = canReadWorkspace ? await readWorkspaceSchemas(storage, id, ws) : {};
+    const schemas = canReadWorkspace && !only ? await readWorkspaceSchemas(storage, id, ws) : {};
     // The day each page was last opened (services/workspace/opened.ts): the page view marks one
     // nobody opened or changed for six months and offers to archive it.
-    const opened = ws && canReadWorkspace ? await readOpened(storage, config, id, ws) : {};
+    const opened = ws && canReadWorkspace && !only ? await readOpened(storage, config, id, ws) : {};
 
     res.json(success(config.nodeId, {
       ...(asked.warning ? { content_risk_warning: asked.warning } : {}),

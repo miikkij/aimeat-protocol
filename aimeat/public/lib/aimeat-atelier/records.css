@@ -13,6 +13,7 @@
  *   A narrow box is a CONTAINER query: the component adapts to where it stands, not to the window.
  * @structure the root and its parts · the actions · rows · cards · timeline · table · narrow
  * @version-history
+ *   v0.83.0 — 2026-12-25 — Headings that order the table; `data-ak-scroll`, a table that scrolls sideways.
  *   v0.82.0 — 2026-12-25 — In rows the facts of a record follow each other on a line instead of one line each; a
  *     table's buttons keep their full width.
  *   v0.80.0 — 2026-12-25 — A table keeps its words whole; `data-ak-tight` is the wide one whose words do not fit.
@@ -165,6 +166,10 @@
 .ak-records[data-ak-layout='table'] .ak-records__head,
 .ak-records[data-ak-layout='table'] .ak-records__row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; gap: 0; }
 .ak-records[data-ak-layout='table'] .ak-records__row { border: 0; border-top: var(--ak-line-w) solid var(--ak-line); border-radius: 0; padding: 0; background: none; }
+.ak-records__sort { border: 0; padding: 0; min-height: 28px; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.ak-records__sort:hover { color: var(--ak-ink); text-decoration: underline; }
+/* A table with many columns, whose app said it may scroll: the names stay while the rest moves. */
+.ak-records[data-ak-scroll][data-ak-layout='table'] .ak-records__well { overflow-x: auto; }
 .ak-records__head { background: var(--ak-surface-2); color: var(--ak-ink-dim); font-size: var(--ak-text-fine); font-weight: 650; }
 .ak-records__head > span, .ak-records[data-ak-layout='table'] .ak-records__row > * { padding: calc(var(--ak-records-pad-y) * 0.7) 12px; min-width: 0; }
 .ak-records[data-ak-layout='table'] .ak-records__row > .ak-records__picture:empty,

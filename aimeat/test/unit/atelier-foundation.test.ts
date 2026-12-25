@@ -96,6 +96,37 @@ describe('the chosen record', () => {
   });
 });
 
+describe('the parts of an opened record', () => {
+  it('draws the app\'s own part once, tells it of a change, and drops it with the record', async () => {
+    const m = await model();
+    const at = host();
+    const log: string[] = [];
+    const d = detail.detail({ target: at, from: m.spot, id: 'a', related: [
+      { title: 'Weather', draw: (h: any, r: any) => { log.push('draw ' + r.id); h.textContent = 'Sunny'; return { update: (now: any) => log.push('update ' + now.name), destroy: () => log.push('gone') }; } },
+      { title: 'Reopen', when: (r: any) => r.state === 'shut', draw: (h: any) => { h.textContent = 'Shut now'; } },
+      { title: 'Same start', from: m.trip, match: (t: any, r: any) => t.name[0] === r.name[0] },
+    ] });
+    await settle();
+    expect(words(at)).toMatch(/Weather[\s\S]*Sunny/);
+    expect(words(at)).not.toContain('Shut now');
+    expect(words(at)).not.toContain('Morning');
+    log.length = 0;
+    await m.spot.save({ id: 'a', name: 'Mill' });
+    await settle();
+    expect(log.filter((x) => x.startsWith('draw'))).toEqual([]);
+    expect(log).toContain('update Mill');
+    expect(words(at)).toContain('Morning');
+    await m.spot.save({ id: 'a', state: 'shut' });
+    await settle();
+    expect(words(at)).toContain('Shut now');
+    log.length = 0;
+    d.set({ id: 'b' });
+    await settle();
+    expect(log.slice(0, 2)).toEqual(['gone', 'draw b']);
+    expect(words(at)).not.toContain('Shut now');
+  });
+});
+
 describe('what an agent proposes', () => {
   it('is in no list, is shown as before and after, and leaves the page when it is accepted', async () => {
     const m = await model();

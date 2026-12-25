@@ -594,6 +594,7 @@
   touch-action: manipulation;
   transition: filter var(--ak-motion) var(--ak-ease), box-shadow var(--ak-motion) var(--ak-ease);
 }
+a.ak-btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .ak-btn:hover { filter: brightness(1.04); }
 .ak-btn:active { filter: brightness(0.97); }
 .ak-btn--primary {

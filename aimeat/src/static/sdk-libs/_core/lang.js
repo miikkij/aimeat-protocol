@@ -29,11 +29,13 @@
  *   (src/i18n.ts pickedLocale), because 'aimeat-lang' alone can be a detected language. The
  *   'aimeat-lang-change' event stays with the caller: each library announces a change its own way.
  * @structure LANG_KEY · LANG_CHOSEN_KEY · readLocales(opts) · storedLang() · servedPageLang() ·
- *   declaredDefaultLang() · readLang(locales) · pageLang() · writeLang(lang) · addressLang(lang)
+ *   declaredDefaultLang() · readLang(locales) · pageLang() · heldLang() · writeLang(lang) · addressLang(lang)
  * @usage import { readLang, pageLang, writeLang } from '../_core/lang.js';
  *   readLang(['en', 'fi', 'es']);   // a library that ships three languages
  *   pageLang();                     // the page's declared languages, or any language
  * @version-history
+ *   v1.5.0 — 2026-12-25 — heldLang(): pageLang() resolved once for the work of one moment, for code that
+ *     asks it for every record.
  *   v1.4.0 — 2026-12-24 — writeLang changes a `?lang=` in the address to the pick (addressLang), so a
  *     reload keeps the language the person chose.
  *   v1.3.0 — 2026-11-21 — `<meta name="aimeat-default-lang" content="fi">`: the app's own default
@@ -163,6 +165,24 @@ export function readLang(locales) {
 export function pageLang() {
   const list = readLocales();
   return /** @type {string} */ (readLang(list.length ? list : null));
+}
+
+/** @type {string|null} */
+let held = null;
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('aimeat-lang-change', function () { held = null; }, true);
+
+/**
+ * pageLang(), resolved once and kept until the running work is over. Each pageLang() reads the
+ * document, the address and the storage, and code that asks for the language of every field of every
+ * record asks it hundreds of thousands of times for one search over a thousand records.
+ * @returns {string}
+ */
+export function heldLang() {
+  if (held === null) {
+    held = pageLang();
+    queueMicrotask(function () { held = null; });
+  }
+  return held;
 }
 
 /**
