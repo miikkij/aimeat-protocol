@@ -6,6 +6,8 @@
  *   check-update diff, instance details, and instance removal (optional component cleanup).
  *   Extracted from src/routes/instances.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.12.0 — 2026-12-25 — POST /v1/instances/check-updates says `no_source` on a node that exchanges no packages;
+ *     it answered checked: 0 alone.
  *   v1.11.0 — 2026-12-05 — GET /v1/instances carries `sets`: the caller's set installs with what each
  *     made and how it stands (services/install/set-view.ts).
  *   v1.10.0 — 2026-12-05 — DELETE /v1/instances/:id runs services/packages/install/package-remove.ts, which
@@ -48,7 +50,7 @@ import { resolveGhii } from '../../utils/ghii-resolver.js';
 import { logger } from '../../utils/logger.js';
 import { planInstanceUpdate } from '../../services/packages/install/package-update-plan.js';
 import { forkPackageInstance, setPackageInstance } from '../../services/packages/install/package-managed.js';
-import { refreshInstalledPackages } from '../../services/packages/peer/package-upstream-refresh.js';
+import { refreshInstalledPackages, hasPackageSource, NO_PACKAGE_SOURCE } from '../../services/packages/peer/package-upstream-refresh.js';
 import type { PeerInfo } from '../../services/federation.js';
 import { listInstancesFor } from '../../services/packages/compose/package-read.js';
 import { approvalOf, INSTALL_CODE_SCOPE } from '../../services/packages/install/package-approvals.js';
@@ -214,6 +216,12 @@ export function registerManageRoutes(
   // now: a newer version is pulled, an install with auto-update on is updated, the rest are reported
   // (services/packages/peer/package-upstream-refresh.ts). The daily core job runs the same for every owner.
   router.post('/v1/instances/check-updates', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {
+    // Nothing to check is an answer here, because the page goes on to compare with the versions this node
+    // has; it says why, so nobody reads 0 as "everything is current".
+    if (!(await hasPackageSource(storage, config))) {
+      res.json(success(config.nodeId, { checked: 0, outcomes: [], no_source: true, note: NO_PACKAGE_SOURCE }));
+      return;
+    }
     const outcomes = await refreshInstalledPackages({ storage, config, peers }, { owner: req.auth!.owner }, { notify: false });
     res.json(success(config.nodeId, { checked: outcomes.length, outcomes }));
   });

@@ -39,6 +39,7 @@
  *   DELETE /v1/mcp-servers/:id              -- detach, and forget the credential
  * @usage app.use(mcpServersRouter(config, storage));
  * @version-history
+ *   2026-12-25 — DELETE /:id/grants/:grantee says that the narrowing is missing; it answered that the server is.
  *   2026-12-24 — POST /node takes a server from an operator's agent also while the node takes only its own
  *     list (security review, item 50.5b; Jouni, 2026-12-24).
  *   2026-12-16 — PUT /v1/mcp-servers/:id/grants writes the grant for that server's id, and DELETE removes
@@ -557,7 +558,9 @@ export function mcpServersRouter(config: AimeatConfig, storage: Storage): Router
 
       const grantee = String(await refBinding(appRefCtxFor(storage, config.nodeId, req.auth?.owner), req.params.grantee as string));
       const removed = await removeMcpGrant(storage, ownerOf(req), server, grantee);
-      if (!removed) return notFound(res);
+      if (!removed) {
+        return res.status(404).json(error(config.nodeId, 'NOT_FOUND', `There is no narrowing for "${req.params.grantee as string}" on "${req.params.id as string}".`));
+      }
       emitChange('mcp-servers', ownerOf(req));
       // Worth saying: removing a grant does not remove access, it removes the NARROWING. The scope
       // is what decides again, and somebody expecting the opposite would be badly surprised.

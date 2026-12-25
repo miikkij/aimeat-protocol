@@ -6,6 +6,8 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — A grant to the workspace's creator is refused with details.reason workspace_creator, so a caller
+ *     tells it from the other refusals.
  *   2026-12-25 — A code key for an address that is verified on another account is made as for any other
  *     address, in place of 409 EMAIL_TAKEN, which told the minter that the address has an account. The
  *     address stays the other account's (security review, item E3; Jouni, 2026-12-25).
@@ -466,7 +468,7 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     const createdBy = await requireWsManager(req, res, id, ws);
     if (!createdBy) return;
     const granteeOwnerName = localAccountName(grantee);
-    if (granteeOwnerName === createdBy) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'The creator already has full access to their workspace')); return; }
+    if (granteeOwnerName === createdBy) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'The creator already has full access to their workspace', undefined, { reason: 'workspace_creator' })); return; }
     await setWorkspaceRole(`${createdBy}@${config.nodeId}`, id, ws as string, grantee, role, 'grant', req.auth!.owner as string);
     await notify(storage, `${granteeOwnerName}@${config.nodeId}`, {
       type: 'workspace_access_granted', title: `You were added to "${ws}" as ${role}`, link: organismLink(id, ws as string),

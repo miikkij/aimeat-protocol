@@ -28,6 +28,8 @@
  *   - GET  /v1/datapackages/:owner/:name/rows/:resource   a paginated row window, or ?format=csv the whole resource
  * @usage app.use(dataPackagesRouter(config, storage))
  * @version-history
+ *   2026-12-25 — The rows read takes format=url: the permanent address, the Table Schema and the recipes
+ *     in place of rows (services/datapackage/export-answer.ts), as aimeat_datapackage_export answers.
  *   2026-12-23 — The rows read searches: from, to, filter and orderby beside select, offset and limit
  *     (services/datapackage/search.ts); an unknown option, and an unknown column in select, is 400. POST
  *     takes `content` (what the rows are and their time column).
@@ -105,6 +107,7 @@ import type { PublishInput, TableSchema } from '../services/datapackage/contract
 import { publishPackage, openPackage, readAllRows, listPackages, listVersions, parseRef } from '../services/datapackage/store.js';
 import { readRows, SEARCH_OPTIONS, unknownSearchOptions } from '../services/datapackage/search.js';
 import { toCsv } from '../services/datapackage/table.js';
+import { resourceAddressAnswer } from '../services/datapackage/export-answer.js';
 import { packageReaderFor } from './package-reader.js';
 import { setPackageExchange } from '../services/exchange/datapackage.js';
 import { validateBody } from '../models/schemas.js';
@@ -504,18 +507,37 @@ export function dataPackagesRouter(config: AimeatConfig, storage: Storage): Rout
         // `?format=csv` answers the whole resource as CSV: a stable address for a spreadsheet that
         // follows the newest version (or the version a share pins). Only it takes an outside party's
         // key in the address (`?key=`), and only for a share that allows it (plan D2.1 (c)).
+        // `?format=url` answers the permanent address, the schema and the recipes, and no rows: what
+        // aimeat_datapackage_export answers by default (services/datapackage/export-answer.ts).
         const csv = req.query.format === 'csv';
+        const address = req.query.format === 'url';
         const unknown = unknownSearchOptions(Object.keys(req.query), ['format', 'version', 'key']);
         if (unknown) { res.status(400).json(error(config.nodeId, 'INVALID_INPUT', unknown)); return; }
-        const asked = csv && SEARCH_OPTIONS.filter(o => req.query[o] !== undefined);
+        const asked = (csv || address) && SEARCH_OPTIONS.filter(o => req.query[o] !== undefined);
         if (asked && asked.length) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
-                `format=csv answers the whole table, so it takes no ${asked.join(', ')}. Search without format=csv, or filter the CSV after reading it.`));
+                address
+                    ? `format=url gives the address of the whole table, so it takes no ${asked.join(', ')}. Search without format=url.`
+                    : `format=csv answers the whole table, so it takes no ${asked.join(', ')}. Search without format=csv, or filter the CSV after reading it.`));
             return;
         }
         const who = await readerOf(req, res, `rows/${req.params.resource as string}${csv ? '.csv' : ''}`, { urlKey: csv });
         if (!who) return;
         const ref = who.ref;
+        if (address) {
+            const opened = await openPackage(store, ref, config.nodeId, who.reader);
+            const resource = opened?.descriptor.resources.find(r => r.name === req.params.resource);
+            if (!opened || !resource) {
+                if (!opened && !who.party && await refusedForScope(req, res, ref)) return;
+                res.status(404).json(error(config.nodeId, 'NOT_FOUND', opened ? `Package ${ref} has no resource "${req.params.resource as string}"` : `No such data package: ${ref}`,
+                    undefined, opened ? { available: opened.descriptor.resources.map(r => r.name) } : undefined));
+                return;
+            }
+            // No rows are sent, so a contract is not charged here: its CSV address charges at GET /v1/pub.
+            who.served();
+            res.json(success(config.nodeId, resourceAddressAnswer(config, ref, opened, resource)));
+            return;
+        }
         if (csv) {
             const all = await readAllRows(store, ref, config.nodeId, req.params.resource as string, who.reader);
             if (!all) {

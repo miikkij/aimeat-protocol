@@ -18,6 +18,7 @@
  *   who could make it would sell the author's packages in the node's name.
  * @structure registerPackageSaleRoutes(router, config, storage, peers)
  * @version-history
+ *   2026-12-25 — GET /v1/packages/:groupId/offer answers all_terms, as the PUT and aimeat_package_offer do.
  *   2026-12-22 — DELETE /v1/federation/package-sales/:groupId/orders/:order: a seller node ends a refunded
  *     claim-code sale.
  *   2026-12-17 — GET /v1/packages/:groupId/offer answers the author by the offer and the package's author
@@ -107,7 +108,7 @@ export function registerPackageSaleRoutes(
             res.status(404).json(error(config.nodeId, 'NO_OFFER', 'This package has no offer. Ask its author to set the terms it is sold on.'));
             return;
         }
-        res.json(success(config.nodeId, publicOffer(offer)));
+        res.json(success(config.nodeId, { ...publicOffer(offer), all_terms: offer.terms }));
     });
 
     router.put('/v1/packages/:groupId/offer', requireAuth(), requireLocalSession(), requireScope('packages:write'), async (req, res) => {

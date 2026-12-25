@@ -12,6 +12,7 @@
  *   - Route groups: GHII users, notification templates, directory, push, genesis peering
  *
  * @version-history
+ *   2026-12-25 — PUT /v1/admin/ghii/:ghii/cors takes a bare owner name too, as aimeat_admin_cors_set promises on every surface.
  *   2026-12-24 — DELETE /v1/admin/ghii/:ghii refuses while the account exists (409 ACCOUNT_EXISTS), because the
  *     row holds the account's sign-in. GET /v1/admin/ghii/:ghii/profile and POST …/profile/clear: the operator
  *     reads and clears the name, text and picture (services/owner/operator-profile.ts; security review, item 45.1).
@@ -208,12 +209,12 @@ export function adminFeaturesRouter(
         res.json(success(config.nodeId, { ghii: r.ghii, cleared: r.cleared, person_told: r.told }));
     }));
 
-    // PUT /v1/admin/ghii/:ghii/cors — Operator sets/clears CORS for any GHII user. The check, the
-    // write and the change event live in services/cors-overview.ts, which aimeat_admin_cors_set
-    // calls too; the door here refuses a missing person before anything is checked, as it always has.
+    // PUT /v1/admin/ghii/:ghii/cors — Operator sets/clears CORS for any GHII user, by address or bare
+    // owner name. The check, the write and the change event live in services/cors-overview.ts, which
+    // aimeat_admin_cors_set calls too; a missing person is refused here before anything is checked.
     router.put('/v1/admin/ghii/:ghii/cors', ...auth, handle(async (req, res) => {
         const ghii = param(req.params.ghii);
-        const record = await storage.getGHII(ghii);
+        const record = ghii.includes('@') ? await storage.getGHII(ghii) : await storage.getGHIIByOwner(ghii);
         if (!record) {
             res.status(404).json(error(config.nodeId, 'NOT_FOUND', `GHII not found: ${ghii}`));
             return;

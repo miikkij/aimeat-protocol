@@ -32,6 +32,8 @@
  *   import { registerCoreDataPackageTools } from './core-datapackage.js';
  *   registerCoreDataPackageTools(mcp, storage, config, getAgentGaii, caller);
  * @version-history
+ *   2026-12-25 — aimeat_datapackage_export's address answer moved to services/datapackage/export-answer.ts,
+ *     which the REST rows read answers too, so the CLI gives the same address and recipes.
  *   2026-12-24 — Registers aimeat_reuse (mcp/reuse.ts; content reuse).
  *   2026-12-23 — aimeat_datapackage_export searches (from, to, filter, orderby) and its url answer says
  *     what the rows are and which days they cover; aimeat_datapackage_publish takes `content`.
@@ -99,15 +101,15 @@ import { emitChange } from '../services/event-bus.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { publishPackage, openPackage, parseRef } from '../services/datapackage/store.js';
 import { readRows } from '../services/datapackage/search.js';
-import { contentView } from '../services/datapackage/content.js';
+import { NOT_PUBLIC_ADDRESS_NOTE, resourceAddressAnswer, resourceCsvUrl } from '../services/datapackage/export-answer.js';
 import { lacksPackageReadScope, ownerAuthOf, DATAPACKAGE_READ_SCOPE, type DatapackageReader } from '../services/datapackage/audience.js';
 import { withdrawPackage, withdrawalOfRef, withdrawnMessage, DATAPACKAGE_WITHDRAW_SCOPE } from '../services/datapackage/withdraw.js';
 import { contractReadOfRef } from '../services/datapackage/contract-read.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
+import type { TableSchema } from '../services/datapackage/contract.js';
 import { setPackageExchange, EXCHANGE_WRITE_SCOPE } from '../services/exchange/datapackage.js';
 import { exchangeOutcome, reconcileAfterPackageWrite } from '../services/exchange/projection.js';
 import { toCsv } from '../services/datapackage/table.js';
-import type { TableSchema } from '../services/datapackage/contract.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
 import { toolError } from './tool-error.js';
@@ -122,28 +124,6 @@ import { registerDataspaceTool } from './dataspace.js';
 /** What one tool call may carry as rows. Same number as the sandbox bridge, for one reason a person
  *  can remember: "8 MB is what crosses in one call, wherever you are standing". */
 const MAX_ROWS_BYTES = 8 * 1024 * 1024;
-
-/** What an agent is told about the addresses of a package that is not public: GET /v1/pub answers them
- *  only to a reader the package's audience admits, so a program with no credential gets 404. */
-const NOT_PUBLIC_ADDRESS_NOTE = 'The address is permanent and answers byte ranges, but this package is not public: '
-    + 'it answers only a reader the package\'s audience or an EXCHANGE contract on it admits, with that reader\'s own credential '
-    + '(Authorization: Bearer), and a program with no credential gets 404. To hand the rows to such a program, '
-    + 'read them with format csv or json, or publish the package public.';
-
-/**
- * The Table Schema as a pandas `dtype` map. Only the columns pandas would get WRONG on its own are
- * named — a string field whose values look numeric — because a dtype map that restates what the
- * sniffer already gets right is noise in a recipe somebody has to read.
- *
- * `str` for every string field is deliberate and blunt: pandas cannot tell '001000' from 1000 after
- * the fact, so the safe answer is to stop it guessing on that column at all. Dates stay out — pandas
- * wants them in `parse_dates`, not `dtype`, and a wrong hint there is worse than none.
- */
-function pandasDtypes(schema: TableSchema): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const f of schema.fields) if (f.type === 'string') out[f.name] = 'str';
-    return out;
-}
 
 const jsonContent = (value: unknown) => ({
     content: [{ type: 'text' as const, text: JSON.stringify(value) }],
@@ -325,53 +305,14 @@ export function registerCoreDataPackageTools(
                     available: opened.descriptor.resources.map(r => r.name),
                 });
             }
-            const csvUrl = opened.descriptorUrl.replace(/datapackage\.json$/, '') + res.path.split('/').map(encodeURIComponent).join('/');
+            const csvUrl = resourceCsvUrl(opened, res);
 
             const searched = [['from', from], ['to', to], ['filter', filter], ['orderby', orderby]].filter(([, v]) => v).map(([k]) => k);
             if (format === 'url' && searched.length) {
                 return toolError('INVALID_INPUT', `format "url" gives the address of the whole table, so it takes no ${searched.join(', ')}. Use format "json" or "csv" to search.`);
             }
-            if (format === 'url') {
-                // The OData feed is what a spreadsheet program opens: the CSV keeps every value as it was
-                // published, so a cell that starts with =, +, - or @ may run as a formula in a spreadsheet
-                // (services/datapackage/table.ts cell(); decision 3 of 2026-12-14). A pinned read pins the feed.
-                const pinned = /@(sha256:[a-f0-9]{64})$/.exec(readRef)?.[1];
-                const odataUrl = `${config.baseUrl.replace(/\/+$/, '')}/v1/odata/${encodeURIComponent(localAccountName(parsed?.ownerGhii ?? ''))}/${encodeURIComponent(parsed?.name ?? '')}`
-                    + (pinned ? `?version=${encodeURIComponent(pinned)}` : '');
-                return jsonContent({
-                    format: 'url',
-                    url: csvUrl,
-                    descriptor_url: opened.descriptorUrl,
-                    odata_url: odataUrl,
-                    content_hash: opened.descriptor.aimeat.contentHash,
-                    rows: res.rowCount,
-                    bytes: res.bytes,
-                    // The Table Schema IS the answer to "what columns does this have". An agent
-                    // delivering this into another program reads it here rather than sampling rows.
-                    schema: res.schema,
-                    // What the rows are, and the days they cover when the publisher named a time column.
-                    ...(opened.descriptor.aimeat.content ? { content: contentView(opened.descriptor.aimeat.content) } : {}),
-                    ...(res.period ? { period: res.period } : {}),
-                    recipes: {
-                        duckdb: `SELECT * FROM read_csv('${csvUrl}');`,
-                        // MEASURED, not assumed: a bare pandas.read_csv() re-sniffs the types and
-                        // read the article number '001000' back as the integer 1000, losing the
-                        // padding and the join key, while DuckDB kept the same bytes as VARCHAR.
-                        // The Table Schema is the authority — pass it, and the readers agree.
-                        pandas: `pandas.read_csv('${csvUrl}', dtype=${JSON.stringify(pandasDtypes(res.schema))})`,
-                        pandas_note: 'Pass dtype. Without it pandas re-sniffs and turns a zero-padded identifier into a number.',
-                        frictionless: `frictionless.Package('${opened.descriptorUrl}')`,
-                        spreadsheet: `A spreadsheet program opens the OData feed, not the CSV: in Excel or Power BI, Get Data › OData feed › ${odataUrl}. `
-                            + 'The CSV keeps every value as it was published, so a spreadsheet that opens it may run a cell that starts with =, +, - or @ as a formula.',
-                    },
-                    // GET /v1/pub serves a package's files on the package's audience: only a public
-                    // package's address works with no credential (services/datapackage/audience.ts).
-                    open_to_anyone: opened.openToAnyone,
-                    note: opened.openToAnyone
-                        ? 'Permanent, no authentication, answers byte ranges. Pass this address on rather than the rows.'
-                        : NOT_PUBLIC_ADDRESS_NOTE,
-                });
-            }
+            // The answer GET .../rows/{resource}?format=url gives too (services/datapackage/export-answer.ts).
+            if (format === 'url') return jsonContent(resourceAddressAnswer(config, readRef, opened, res));
 
             const page = await readRows(store, readRef, config.nodeId, resource, {
                 offset: offset ?? 0, limit: limit ?? 500, ...(select?.length ? { select } : {}),

@@ -124,7 +124,7 @@ import { descriptionFor } from '../tool-catalog/shape.js';
 import { installOrRequest, updateOrRequest, requestedBody } from '../services/packages/install/package-install-requests.js';
 import { listPackagesFor, getPackageFor, listInstancesFor } from '../services/packages/compose/package-read.js';
 import { forkPackageInstance, setPackageInstance } from '../services/packages/install/package-managed.js';
-import { refreshInstalledPackages } from '../services/packages/peer/package-upstream-refresh.js';
+import { refreshInstalledPackages, hasPackageSource, NO_PACKAGE_SOURCE } from '../services/packages/peer/package-upstream-refresh.js';
 import { listEntitlements, grantEntitlement, revokeEntitlement } from '../services/packages/sale/package-entitlements.js';
 import { rebindNodeGrants } from '../services/packages/sale/package-grant-keys.js';
 import {
@@ -135,12 +135,11 @@ import { packageConfigNeeds } from '../services/packages/compose/package-config-
 import { packageSheet } from '../services/packages/compose/package-sheet.js';
 import { catalogOf } from '../services/packages/catalogue/package-catalog.js';
 import { listSellers, addSeller, removeSeller } from '../services/packages/sale/package-sellers.js';
-import { installSetRepositories } from '../services/install/set-trust.js';
 import { toolError } from './tool-error.js';
 import { setPackageVersionStatus } from '../services/packages/compose/package-create.js';
 import { composeWithPublishGate, composeSetWithPublishGate } from '../services/packages/compose/package-publish-ask.js';
 import { pullPackage, listRepositoryPackages } from '../services/packages/peer/package-pull.js';
-import { catalogueFor, catalogueLine, defaultRepository } from '../services/packages/catalogue/default-repository.js';
+import { catalogueFor, catalogueLine } from '../services/packages/catalogue/default-repository.js';
 import { buyFromCatalogue, finishCatalogueBuy, autoRenewFromCatalogue } from '../services/packages/catalogue/catalogue-buy.js';
 import type { PeerInfo } from '../services/federation.js';
 import { nodeContext } from '../services/node/context.js';
@@ -646,8 +645,8 @@ export function registerPackageTools(
         annotations: annotationsFor('aimeat_package_check_updates') }, async () => {
             // With federation off, the default repository and the repository an install set named are
             // still sources (install-set-trust.ts), the same test the daily package-upstream-check makes.
-            if (!config.packageFederationEnabled && !defaultRepository(config) && (await installSetRepositories(storage)).size === 0) {
-                return { ...toolError('PACKAGE_FEDERATION_DISABLED', 'This node does not exchange packages with other nodes, so there is no source to check.') };
+            if (!(await hasPackageSource(storage, config))) {
+                return { ...toolError('PACKAGE_FEDERATION_DISABLED', NO_PACKAGE_SOURCE) };
             }
             const outcomes = await refreshInstalledPackages({ storage, config, peers }, { owner: ownerOf() }, { notify: false });
             return { content: [{ type: 'text' as const, text: JSON.stringify({ checked: outcomes.length, outcomes }) }] };

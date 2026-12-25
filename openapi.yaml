@@ -39460,7 +39460,7 @@ paths:
         package that names none answers 400), `filter` is a condition, `orderby` an order. The search
         is the one the OData feed runs. An option this route does not know, a column the table does not
         have and a value that does not fit its column answer 400 INVALID_INPUT and no rows.
-        `format=csv` answers the whole table, so it takes none of them.
+        `format=csv` answers the whole table and `format=url` its address, so they take none of them.
         A non-public package answers 404 to a caller its visibility does not admit.
         The package's visibility is the one its publish recorded, never what a file under `datapkg/`
         written through the storage routes says. The rows pass the classification reader that
@@ -39483,8 +39483,8 @@ paths:
         - name: format
           in: query
           required: false
-          schema: { type: string, enum: [csv] }
-          description: 'csv answers the whole resource as text/csv: a stable address that follows the newest version (or the version a share pins), for a program that reads CSV (DuckDB, pandas). The bytes are the values as published, so a spreadsheet program that opens the CSV may run a cell that starts with =, +, - or @ as a formula: a spreadsheet program (Excel, Power BI) opens the OData feed instead, GET /v1/odata/{owner}/{name}.'
+          schema: { type: string, enum: [csv, url] }
+          description: 'url answers no rows but where they are: url (the permanent CSV address), descriptor_url, odata_url, content_hash, rows, bytes, schema, recipes, open_to_anyone and note; it takes no search option and is not charged against a contract. csv answers the whole resource as text/csv: a stable address that follows the newest version (or the version a share pins), for a program that reads CSV (DuckDB, pandas). The bytes are the values as published, so a spreadsheet program that opens the CSV may run a cell that starts with =, +, - or @ as a formula: a spreadsheet program (Excel, Power BI) opens the OData feed instead, GET /v1/odata/{owner}/{name}.'
         - name: key
           in: query
           required: false
@@ -39492,7 +39492,7 @@ paths:
           description: 'With format=csv only: an outside party''s key in the address, for a client that cannot send headers (Google Sheets). Accepted only when the share allows it (allow_url_key); otherwise 403 URL_KEY_NOT_ALLOWED.'
       responses:
         '200':
-          description: rows, total (the rows that pass the search), and the Table Schema of what was returned; with format=csv the whole resource as text/csv
+          description: rows, total (the rows that pass the search), and the Table Schema of what was returned; with format=csv the whole resource as text/csv; with format=url the address answer
         '400':
           description: INVALID_INPUT. An unknown search option, column or condition, or a period on a table with no time column
         '401':
@@ -51244,7 +51244,7 @@ paths:
           required: true
           schema:
             type: string
-          description: Full GHII identifier (e.g. alice@node-id)
+          description: Full GHII identifier (e.g. alice@node-id), or the bare owner name (alice)
       requestBody:
         required: true
         content:
@@ -69831,7 +69831,7 @@ paths:
                 role: { type: string, enum: [viewer, contributor], description: viewer = read; contributor = read+write }
       responses:
         '200': { description: 'Granted: { ws, grantee, role, organism_member, invitation, invitation_refusal? }' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+        '400': { description: 'INVALID_INPUT. A missing or wrong field, or the grantee created the workspace (details.reason workspace_creator) and has full access already.' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
 
@@ -85481,7 +85481,7 @@ paths:
         - { name: groupId, in: path, required: true, schema: { type: string } }
       responses:
         '200':
-          description: '`data` is `{ group_id, author, state, terms, earlier_terms, updated_at }`: `terms` are the current ones, `earlier_terms` the ids of the ones before.'
+          description: '`data` is `{ group_id, author, state, terms, earlier_terms, updated_at, all_terms }`: `terms` are the current ones, `earlier_terms` the ids of the ones before, `all_terms` every set of terms in full.'
           content:
             application/json:
               schema:
@@ -87971,7 +87971,8 @@ paths:
         '200':
           description: >-
             `data` is `{ checked, outcomes: [{ instance_id, owner, package, pulled, version, latest,
-            result: updated|needs_owner|notified|current|updates_ended|error, detail? }] }`.
+            result: updated|needs_owner|notified|current|updates_ended|error, detail? }] }`. On a node that
+            exchanges no packages it is `{ checked: 0, outcomes: [], no_source: true, note }`.
           content:
             application/json:
               schema:

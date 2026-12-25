@@ -21,10 +21,11 @@
  *   WHO RUNS IT. The daily core job `package-upstream-check` for every owner, and
  *   POST /v1/instances/check-updates (aimeat_package_check_updates) for the caller's own installs, which
  *   does the same without the notification: the person asking is already looking at the answer.
- * @structure RefreshOutcome · refreshInstalledPackages(deps, filter, opts)
+ * @structure RefreshOutcome · hasPackageSource(storage, config) · refreshInstalledPackages(deps, filter, opts)
  * @usage
  *   const outcomes = await refreshInstalledPackages({ storage, config, peers }, { owner }, { notify: false });
  * @version-history
+ *   2026-12-25 — hasPackageSource: whether this node has a source to check, asked by the route and the MCP tool.
  *   2026-12-21 — The check reads every install the filter names, a page at a time
  *     (package-withdrawals.ts installedPages), not the first 1000 of the node (security review
  *     portion 29, F-1f2fccef5f).
@@ -65,8 +66,18 @@ import { stripTrailingSlashes } from '../../../utils/url-validator.js';
 import { firstNoticeFor } from '../compose/package-notices.js';
 import { actOnWithdrawn, installedPages } from '../compose/package-withdrawals.js';
 import { nodeContext } from '../../node/context.js';
-import { distributionOf } from '../catalogue/default-repository.js';
+import { defaultRepository, distributionOf } from '../catalogue/default-repository.js';
+import { installSetRepositories } from '../../install/set-trust.js';
 
+
+/** What a caller is told on a node that has nowhere to get a newer version from. */
+export const NO_PACKAGE_SOURCE = 'This node does not exchange packages with other nodes, so there is no source to check.';
+
+/** Whether an install here can have a source: package federation, the default repository, or the
+ *  repository an install set named, which stay sources with federation off (install/set-trust.ts). */
+export async function hasPackageSource(storage: Storage, config: AimeatConfig): Promise<boolean> {
+  return config.packageFederationEnabled || !!defaultRepository(config) || (await installSetRepositories(storage)).size > 0;
+}
 
 /** What the owner reads when the update service has ended. */
 export const UPDATES_ENDED_SENTENCE = 'The update service for this package has ended. The app keeps working as it is. Renew the update service to get new versions.';
