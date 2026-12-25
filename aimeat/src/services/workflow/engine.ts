@@ -195,6 +195,7 @@
  *     waitsForTasks); a branch of an ended run is saved and starts nothing.
  *   2026-12-25 — The watchdog and the start after a restart also take the runs that ended while branches of them go on
  *     (lifecycle.ts readWatchedRuns): such a branch ends by its child run or its time limit, and a cancel ends it.
+ *     An entry a stop left wrong is corrected in both (relist).
  */
 import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
@@ -219,7 +220,7 @@ import { readRun } from './run-store.js';
 import { persistRun } from './engine-persist.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { eventVars, coalesces } from './workflow-event.js';
-import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, readWatchedRuns, dropEndedRun, isInFlight } from './lifecycle.js';
+import { readEventTriggers, readEcosystemEventTriggers, readActiveRuns, readWatchedRuns, reconcileActiveRun, dropEndedRun, isInFlight } from './lifecycle.js';
 import {
   fireMemoryWrite, fireOfferOrdered, fireEcosystemEvent, fireWorkspaceRows, holdForLater, startOrphans, startWaitingIfFree, type TriggerDeps,
 } from './engine-triggers.js';
@@ -265,7 +266,7 @@ export { HUMAN_TIMEOUT_MIN_DEFAULT } from './engine-human.js';
 // they are this module's published surface: routes import the timeout, tests the decision helpers.
 import { failDownstream } from './engine-readiness.js';
 import type { RerunReset } from './engine-rerun.js';
-import { rerunRunStep, cancelOneRun, forgetAskedAccount, saveAlone, type RunOpsDeps, type RerunDenied } from './engine-ops.js';
+import { rerunRunStep, cancelRunTree, cancelRunsOf, cancelChildRun, forgetAskedAccount, saveAlone, type RunOpsDeps, type RerunDenied } from './engine-ops.js';
 import { startChild, settleChildren, cancelChildren } from './engine-child.js';
 import { treeAnswered, type RootRef } from './tree-ledger.js';
 import { admitPaid } from './call-bound.js';
@@ -329,7 +330,7 @@ export class WorkflowEngine {
   }
 
   /** What a saved run asks of the engine (engine-child.ts afterPersist): tell a parent, cancel a child. */
-  private readonly childHooks = { onChildEnded: (p: WorkflowRunParent) => this.onChildEnded(p), cancelRun: (o: string, w: string, r: string) => this.cancelRun(o, w, r) };
+  private readonly childHooks = { onChildEnded: (p: WorkflowRunParent) => this.onChildEnded(p), cancelRun: (o: string, w: string, r: string) => cancelChildRun(this.opsDeps(), { holderGhii: o, workflowId: w, runId: r }) };
 
   /** What the loops need (engine-loops.ts): `flush` writes the run's log and event lines so far, before a loop changes the run. */
   private loopDeps(ownerGhii: string, run: WorkflowRun): LoopDeps {
@@ -618,9 +619,19 @@ export class WorkflowEngine {
     await sweepExpiredLogs(this.storage); // at most hourly: kept run logs whose time is up (run-retention.ts)
   }
 
-  private async sweepOne(e: { ownerGhii: string; workflowId: string; runId: string }): Promise<void> {
+  /** A stop between the save of a run and the change of the list leaves the entry as it was: a run that ended, listed as in flight, held back every new start. */
+  private async relist(e: { ownerGhii: string; workflowId: string; runId: string; over?: true }, run: WorkflowRun): Promise<void> {
+    if (!!e.over === branchesGoOn(run)) return;
+    await this.withLock(e.runId, async () => {
+      const now = await readRun(this.storage, e.ownerGhii, e.workflowId, e.runId);
+      if (now) await reconcileActiveRun(this.storage, this.config.nodeId, e.ownerGhii, now);
+    });
+    await startWaitingIfFree(this.triggerDeps(), e.ownerGhii, e.workflowId);
+  }
+
+  private async sweepOne(e: { ownerGhii: string; workflowId: string; runId: string; over?: true }): Promise<void> {
     const run = await readRun(this.storage, e.ownerGhii, e.workflowId, e.runId);
-    if (run && (isInFlight(run) || branchesGoOn(run))) return this.sweepRun(e.ownerGhii, run);
+    if (run && (isInFlight(run) || branchesGoOn(run))) { await this.relist(e, run); return this.sweepRun(e.ownerGhii, run); }
     // Over or deleted: its entry goes, and an event that waited for it is started.
     const gone = await this.withLock(e.runId, () => dropEndedRun(this.storage, this.config.nodeId, e));
     if (!gone) return;
@@ -681,9 +692,9 @@ export class WorkflowEngine {
     return rerunRunStep(this.opsDeps(), ownerGhii, workflowId, runId, stepId, caller, by);
   }
 
-  /** Cancel an in-flight run (engine-ops.ts cancelOneRun); its open sub-workflow runs are cancelled with it (persist). */
+  /** Cancel a run and the sub-workflow runs that go on below it, also when the run itself has ended (engine-ops.ts cancelRunTree). */
   async cancelRun(ownerGhii: string, workflowId: string, runId: string): Promise<boolean> {
-    return cancelOneRun(this.opsDeps(), ownerGhii, workflowId, runId);
+    return cancelRunTree(this.opsDeps(), ownerGhii, workflowId, runId);
   }
 
   /** Take an erased account's name out of the questions an open run waits on (engine-ops.ts forgetAskedAccount). */
@@ -692,12 +703,12 @@ export class WorkflowEngine {
   }
 
   private opsDeps(): RunOpsDeps {
-    return { storage: this.storage, config: this.config, withLock: (id, fn) => this.withLock(id, fn), persist: (o, r) => this.persist(o, r), tick: (o, r) => this.tick(o, r), readActiveRuns };
+    return { storage: this.storage, config: this.config, withLock: (id, fn) => this.withLock(id, fn), persist: (o, r) => this.persist(o, r), tick: (o, r) => this.tick(o, r), readActiveRuns, readWatchedRuns };
   }
 
-  /** Cancel every live run of one workflow of this holder, and what goes on of its ended ones, and so the runs they started (store.ts deleteWorkflow with its runs). */
+  /** Cancel what goes on of one workflow of this holder and below any run of it (engine-ops.ts cancelRunsOf; store.ts deleteWorkflow with its runs). */
   async cancelOpenRuns(ownerGhii: string, workflowId: string): Promise<void> {
-    for (const e of await readWatchedRuns(this.storage, this.config.nodeId)) if (e.ownerGhii === ownerGhii && e.workflowId === workflowId) await this.cancelRun(ownerGhii, workflowId, e.runId);
+    await cancelRunsOf(this.opsDeps(), ownerGhii, workflowId);
   }
 
   /** A child run of a sub-workflow step ended (engine-child.ts afterPersist): its parent settles it and goes on. */
@@ -730,7 +741,7 @@ export class WorkflowEngine {
   async resumeInflight(): Promise<void> {
     return resumeRuns({
       storage: this.storage, nodeId: this.config.nodeId, readActiveRuns: readWatchedRuns, withLock: (id, fn) => this.withLock(id, fn),
-      persist: async (o, r) => { await this.persist(o, r); }, onTaskTerminal: (t, s) => this.onTaskTerminal(t, s),
+      persist: async (o, r) => { await this.persist(o, r); }, onTaskTerminal: (t, s) => this.onTaskTerminal(t, s), relist: (e, r) => this.relist(e, r),
       // The open calls ended with the stopped process only when no other process runs: another one's are live.
       othersAlive: () => otherProcessAlive(this.storage, this.config),
       settleChildren: (o, w, id) => this.withLock(id, () => this.settleRunChildren(o, w, id)),

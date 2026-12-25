@@ -9,6 +9,7 @@
  * @usage await resumeRuns({ storage, nodeId, readActiveRuns, withLock, persist, onTaskTerminal });
  * @version-history
  *   v1.5.0 -- 2026-12-25 -- A task that ended while the node was down also ends a branch that went on after its step was green.
+ *     The entry of a run that ended just before the stop is corrected (ResumeDeps.relist).
  *   v1.4.0 -- 2026-12-09 -- A run with a sub-workflow step settles a child that ended while the node was down (L5);
  *     a run whose calls ended with the process gives their holds in its tree's spend record back (tree-ledger.ts).
  *   v1.3.0 -- 2026-12-08 -- A fan-out step's ended tasks are each handed to onTaskTerminal, one branch each (L4).
@@ -28,6 +29,9 @@ import { treeRelease } from './tree-ledger.js';
 import { waitsForTasks } from './engine-fanout.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
 
+/** An entry of the active-run index (lifecycle.ts ActiveRun). */
+interface ListedRun { ownerGhii: string; workflowId: string; runId: string; over?: true }
+
 /**
  * What the re-sync needs of the engine: its storage, the active-run index, its run lock, its save and
  * its task-terminal advance. The index reader is handed over rather than imported, as in
@@ -36,7 +40,9 @@ import type { WorkflowRun } from '../../models/workflow-schemas.js';
 export interface ResumeDeps {
   storage: Storage;
   nodeId: string;
-  readActiveRuns: (storage: Storage, nodeId: string) => Promise<Array<{ ownerGhii: string; workflowId: string; runId: string }>>;
+  readActiveRuns: (storage: Storage, nodeId: string) => Promise<ListedRun[]>;
+  /** Correct the entry of a run that a stop left listed as in flight, or as ended, when it is the other (engine.ts relist). */
+  relist?: (e: ListedRun, run: WorkflowRun) => Promise<void>;
   withLock: (runId: string, fn: () => Promise<void>) => Promise<void>;
   persist: (ownerGhii: string, run: WorkflowRun) => Promise<void>;
   onTaskTerminal: (task: AgentTaskRecord, outcome: 'done' | 'failed' | 'declined') => Promise<void>;
@@ -63,6 +69,7 @@ export async function resumeRuns(deps: ResumeDeps): Promise<void> {
       });
       const run = await readRun(deps.storage, a.ownerGhii, a.workflowId, a.runId);
       if (!run) continue;
+      await deps.relist?.(a, run);
       if (run.defSnapshot.steps.some(s => s.action?.kind === 'workflow')) await deps.settleChildren?.(a.ownerGhii, a.workflowId, a.runId);
       for (const [, rs] of Object.entries(run.steps)) {
         if (!waitsForTasks(rs)) continue;

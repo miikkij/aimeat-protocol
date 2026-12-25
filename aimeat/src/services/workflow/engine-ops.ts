@@ -8,10 +8,13 @@
  *   open sub-workflow runs through the engine's save (engine-child.ts afterPersist).
  *   saveAlone holds the rule of one live run per workflow at the save, for a rerun here and for startRun.
  *   forgetAskedAccount takes an erased account out of the waiting questions of one open run.
- * @structure RerunDenied · RunOpsDeps · saveAlone · rerunRunStep · cancelOneRun · forgetAskedAccount
+ * @structure RerunDenied · RunOpsDeps · saveAlone · rerunRunStep · cancelOneRun · cancelChildRun · cancelBelow ·
+ *   cancelRunTree · cancelRunsOf · forgetAskedAccount
  * @usage return rerunRunStep(this.opsDeps(), ownerGhii, workflowId, runId, stepId, caller, by);
  * @version-history
  *   v1.3.0 -- 2026-12-25 -- cancelOneRun also ends the branches that go on after their run has ended (`rest: continue`).
+ *     A cancel by hand and a delete with the runs end what goes on at any level below, also under a run that has ended
+ *     (cancelRunTree, cancelRunsOf); a cancel the engine makes itself goes down the same way (cancelChildRun).
  *   v1.2.0 -- 2026-12-23 -- forgetAskedAccount (security review portion 39, change prover round 1).
  *   v1.1.0 -- 2026-12-23 -- saveAlone: the overlap check and the save are one step per workflow (F-6642d506d3); whoever
  *     reruns a workspace workflow's step is the run's starter from there on (F-cca9ed39f3; security review portion 39);
@@ -25,8 +28,9 @@ import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { localAccountName } from '../../utils/gaii.js';
 import type { WorkflowRun } from '../../models/workflow-schemas.js';
+import { SUBFLOW_MAX_DEPTH } from '../../models/workflow-subflow.js';
 import { readRun } from './run-store.js';
-import { closeOpenSteps, LIVE_RUN_STATES, branchesGoOn } from './join-rule.js';
+import { closeOpenSteps, LIVE_RUN_STATES, branchesGoOn, cameToItsEnd } from './join-rule.js';
 import { missingStepScopes, stepScopeRefusal, type WorkflowCaller } from './step-authority.js';
 import { runPrincipalAtStart } from './dispatch-authority.js';
 import { aiCallerForStart } from './ai-caller.js';
@@ -47,7 +51,12 @@ export interface RunOpsDeps {
   tick: (ownerGhii: string, run: WorkflowRun) => Promise<void>;
   /** lifecycle.ts readActiveRuns, handed over as in engine-resume.ts: lifecycle.ts reaches the scheduler, which reaches the engine. */
   readActiveRuns: (storage: Storage, nodeId: string) => Promise<Array<{ ownerGhii: string; workflowId: string; runId: string }>>;
+  /** lifecycle.ts readWatchedRuns, handed over for the same reason: the runs in flight, and the ended ones whose branches go on. */
+  readWatchedRuns: (storage: Storage, nodeId: string) => Promise<Array<{ ownerGhii: string; workflowId: string; runId: string }>>;
 }
+
+/** What names one run. */
+interface RunRef { holderGhii: string; workflowId: string; runId: string }
 
 /**
  * Save a run of a workflow that allows one live run at a time, as one step with the check that no other is live.
@@ -118,6 +127,57 @@ export async function cancelOneRun(d: RunOpsDeps, ownerGhii: string, workflowId:
     logger.info(`workflow ${workflowId} run ${runId} ${over ? 'had ended; its branches that went on were cancelled' : 'cancelled'} by owner`);
     return true;
   });
+}
+
+/**
+ * Cancel a child run nothing waits for, and what goes on below it. A live child names its own children at its save
+ * (engine-child.ts orphanChildren); one that has ended does not, so its ended children are asked here, level by level.
+ */
+export async function cancelChildRun(d: RunOpsDeps, ref: RunRef): Promise<boolean> {
+  let any = await cancelOneRun(d, ref.holderGhii, ref.workflowId, ref.runId);
+  const run = await readRun(d.storage, ref.holderGhii, ref.workflowId, ref.runId);
+  if (!run || !cameToItsEnd(run.status)) return any;
+  for (const child of Object.values(run.steps ?? {}).flatMap(rs => [rs.child, ...(rs.branches ?? []).map(b => b.child)])) {
+    if (child?.runId && cameToItsEnd(child.status)) any = await cancelChildRun(d, child) || any;
+  }
+  return any;
+}
+
+/** True when a run above this one (its parent, that one's parent, the root) is one `match` names. */
+async function isBelow(storage: Storage, run: WorkflowRun, match: (above: RunRef) => boolean): Promise<boolean> {
+  if (run.parent && match(run.parent.root)) return true;
+  for (let up = run.parent, level = 0; up && level <= SUBFLOW_MAX_DEPTH; level++) {
+    if (match(up)) return true;
+    up = (await readRun(storage, up.holderGhii, up.workflowId, up.runId))?.parent;
+  }
+  return false;
+}
+
+/**
+ * Cancel every run the watchdog follows that has a run `match` names above it. Read from the list and up, not from
+ * the parent and down: a parent that has ended may no longer name the child of an earlier round or attempt.
+ */
+async function cancelBelow(d: RunOpsDeps, match: (above: RunRef) => boolean): Promise<boolean> {
+  let any = false;
+  for (const e of await d.readWatchedRuns(d.storage, d.config.nodeId)) {
+    const run = await readRun(d.storage, e.ownerGhii, e.workflowId, e.runId);
+    if (run?.parent && await isBelow(d.storage, run, match)) any = await cancelOneRun(d, e.ownerGhii, e.workflowId, e.runId) || any;
+  }
+  return any;
+}
+
+/** Cancel one run by hand, and what goes on below it, also when the run itself has ended. Returns false when nothing went on. */
+export async function cancelRunTree(d: RunOpsDeps, ownerGhii: string, workflowId: string, runId: string): Promise<boolean> {
+  const cancelled = await cancelOneRun(d, ownerGhii, workflowId, runId);
+  const run = await readRun(d.storage, ownerGhii, workflowId, runId);
+  if (!run?.defSnapshot.steps.some(s => s.action?.kind === 'workflow')) return cancelled;
+  return await cancelBelow(d, above => above.runId === runId && above.holderGhii === ownerGhii) || cancelled;
+}
+
+/** Cancel every run of one workflow of this holder that goes on, and what goes on below any run of it, also an ended one. */
+export async function cancelRunsOf(d: RunOpsDeps, ownerGhii: string, workflowId: string): Promise<void> {
+  for (const e of await d.readWatchedRuns(d.storage, d.config.nodeId)) if (e.ownerGhii === ownerGhii && e.workflowId === workflowId) await cancelOneRun(d, ownerGhii, workflowId, e.runId);
+  await cancelBelow(d, above => above.holderGhii === ownerGhii && above.workflowId === workflowId);
 }
 
 /**

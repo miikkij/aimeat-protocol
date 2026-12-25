@@ -90488,7 +90488,8 @@ paths:
       description: >
         Asks workflow:write and a session of this node, as saving one does: a visitor
         from another node is refused 403 FORBIDDEN. With `with_runs=true` a run in flight is
-        cancelled first, which cancels the sub-workflow runs it started, and then the runs are deleted.
+        cancelled first, with every sub-workflow run that goes on below a run of this workflow, also an
+        ended one, and then the runs are deleted.
       tags: [Workflows]
       security:
         - BearerAuth: []
@@ -91058,7 +91059,8 @@ paths:
         `cancelled`, and it leaves the active-run roster so the watchdog stops touching it. Already-
         dispatched agent tasks are left as-is (if one later finishes it no-ops, no resurrection).
         A run that has ended while branches of a fan-out step go on (`rest: continue`) keeps its status:
-        those branches are skipped and their child runs cancelled.
+        those branches are skipped and their child runs cancelled. What goes on below the run, in the
+        sub-workflow runs it started and in those they started, is cancelled too, also when the run has ended.
         Requires `workflow:write` (owners bypass). 409 if the run is unknown, or already finished with
         nothing going on.
       tags: [Workflows]

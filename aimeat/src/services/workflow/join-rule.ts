@@ -11,7 +11,7 @@
  *   and engine-loops.ts. Also the one list of the states a step is open or failed in, the states a run is live in, and
  *   the one function that skips what is still open when a run ends (closeOpenSteps), which every writer of an end by
  *   cancel, cap, refusal, full log or answer calls.
- * @structure OPEN_STEP_STATES · FAILED_STEP_STATES · LIVE_RUN_STATES · RUN_OVER_STATES · branchesGoOn · closeStep · closeOpenSteps · endedWell ·
+ * @structure OPEN_STEP_STATES · FAILED_STEP_STATES · LIVE_RUN_STATES · RUN_OVER_STATES · cameToItsEnd · branchesGoOn · closeStep · closeOpenSteps · endedWell ·
  *   predecessorJoin · joinTally · joinMet · joinUnreachable
  * @usage if (predecessorJoin(step)) return joinMet(joinTally(step, run.steps));
  * @version-history
@@ -34,6 +34,8 @@ export const FAILED_STEP_STATES = new Set<WorkflowRunStep['state']>(['input-red'
 export const LIVE_RUN_STATES = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
 /** A run that came to its end by itself. A branch its join let go on (`rest: continue`) still goes on then; a run that was stopped closed its branches. */
 export const RUN_OVER_STATES = new Set<WorkflowRun['status']>(['done', 'partial']);
+/** The same, asked of the status a step's `child` holds. */
+export const cameToItsEnd = (status: string | undefined): boolean => RUN_OVER_STATES.has(status as WorkflowRun['status']);
 
 /** Has the run ended while a branch of a green fan-out step still goes on (`rest: continue`)? The watchdog then still has work on it. */
 export function branchesGoOn(run: Pick<WorkflowRun, 'status' | 'steps'>): boolean {

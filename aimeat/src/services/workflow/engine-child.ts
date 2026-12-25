@@ -59,7 +59,7 @@ import type { StartRunOpts, StartRunResult } from './engine-types.js';
 import type { StepDeps } from './engine-steps.js';
 import { onStepFail } from './engine-steps.js';
 import { branchAnswered, waitsForTasks, type FanDeps } from './engine-fanout.js';
-import { branchesGoOn, RUN_OVER_STATES } from './join-rule.js';
+import { branchesGoOn, cameToItsEnd, RUN_OVER_STATES } from './join-rule.js';
 import { evalSignal, keyFailure } from './engine-observe.js';
 import { judgeHeld, tellStoppedAtCap } from './cost-guards.js';
 import { template } from './engine-util.js';
@@ -302,7 +302,7 @@ const LIVE = new Set<WorkflowRun['status']>(['running', 'waiting-step']);
  * The open child runs nothing waits for any more, marked `cancelled` before the run is saved: every one of a run that
  * was stopped, and else the child of a step or a branch that is no longer dispatched (a join with `rest: cancel`, a
  * rerun's reset). A branch that goes on after its step is green (`rest: continue`) keeps its child, also when the run is
- * done or partial. A cancelled run names its children that are done as well: one may have branches that go on.
+ * done or partial. A cancelled run names its children that are done or partial as well: one may have branches that go on.
  * engine.ts persist calls it before the save and hands the list to afterPersist, which cancels them, each with its own
  * descendants (security review of L5, open point).
  */
@@ -314,7 +314,7 @@ export function orphanChildren(run: WorkflowRun): WorkflowChildRef[] {
   const now = new Date().toISOString();
   const drop = (ref: WorkflowChildRef | undefined, waited: boolean): void => {
     if (!ref?.runId) return;
-    if (ref.status === 'done' && run.status === 'cancelled') { out.push({ ...ref }); return; }
+    if (run.status === 'cancelled' && cameToItsEnd(ref.status)) { out.push({ ...ref }); return; }
     if (ref.status || waited) return;
     ref.status = 'cancelled'; ref.endedAt = now; out.push({ ...ref });
   };
