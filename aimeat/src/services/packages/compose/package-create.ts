@@ -29,6 +29,10 @@
  *   2026-12-25 — A package version is stored only while its author's account stands, 410 ACCOUNT_GONE
  *     (services/account/late-write.ts); `accounts` on the caller is that account as it was read before a
  *     wait (security review portion 60).
+ *   2026-12-25 — nextPackageVersion gives a version that sorts after every one of the package, with the
+ *     rule the seeder has (package-version.ts). The tenth version of one minute, and one published after
+ *     the clock went back, sorted before an older one, and installs took the older (security review
+ *     portion 61b, D6).
  *   2026-12-21 — Create and a new version hold the count and size ceilings before the content checks: a
  *     real write over one is refused before any component is linted or probed, and a dry run lists the
  *     ceiling without them (F-08c2ce89b0). updatePackageGroup writes every version of the group, a page
@@ -89,6 +93,7 @@ import { saleVisibilityRefusal } from '../sale/package-account-entitlement.js';
 import { parseCatalog, catalogOf, withCatalog } from '../catalogue/package-catalog.js';
 import { validatePackageComponents, packageInvalidRefusal } from './package-validate.js';
 import { knowsPackage } from './package-read.js';
+import { generateVersion, nextSeedVersion } from './package-version.js';
 
 /**
  * The manifest record a write stores: `base` with the catalogue the caller sent (`raw`), or, when
@@ -257,23 +262,14 @@ export function wellFormed(raw: RawComponentInput[]): RawComponentInput[] {
         .map(c => (c.content === undefined || typeof c.content === 'string' ? c : { ...c, content: '' }));
 }
 
-/** Generate a date-based version string: v{YYYY}-{MM}-{DD}-{HHmm}. */
-function generateVersion(): string {
-    const now = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `v${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
-}
-
 /**
- * The next version string for a group, with a `-2`, `-3` suffix when this minute already has one.
- * Two versions published inside the same minute would otherwise collide on the storage layer's
- * UNIQUE(packageGroupId, version).
+ * The next version string for a group: this minute, with a `-002`, `-003` counter when the group already
+ * has a version of this minute or of a later one (package-version.ts). It sorts after every version the
+ * group has, because the highest one is the version an install takes.
  */
 export async function nextPackageVersion(storage: Storage, groupId: string): Promise<string> {
-    const version = generateVersion();
     const existing = await storage.listVersions(groupId, 100, 0);
-    const sameMinute = existing.versions.filter(v => v.version.startsWith(version));
-    return sameMinute.length > 0 ? `${version}-${sameMinute.length + 1}` : version;
+    return nextSeedVersion(generateVersion(), existing.versions.map(v => v.version));
 }
 
 /**

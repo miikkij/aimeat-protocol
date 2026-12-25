@@ -8,6 +8,8 @@
  * @structure boardMethods
  * @usage Object.assign(SqliteStorage.prototype, boardMethods) in ../index.ts
  * @version-history
+ *   v1.1.2 — 2026-12-25 — createBoardSubscription replaces the identity's subscription on the board, as the
+ *     PostgreSQL twin does (security review portion 61b, F-7cc6533253).
  *   v1.1.1 — 2026-12-25 — updatePostExpiry moves the replies too, and createReply takes the end time of the
  *     post it answers as it is stored (security review portion 59, F-8134503f71 and F-8c20e2bf9f).
  *   v1.1.0 — 2026-12-22 — The board changes of security review portion 32, as postgres-kysely/methods/boards.ts
@@ -352,8 +354,10 @@ export const boardMethods = {
 
   async createBoardSubscription(this: SqliteStorage, sub: BoardSubscriptionRecord): Promise<BoardSubscriptionRecord> {
     this.db.prepare(
-      `INSERT OR REPLACE INTO board_subscriptions (id, boardId, gaii, callbackUrl, filters, createdAt, appGrantId, failureCount)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO board_subscriptions (id, boardId, gaii, callbackUrl, filters, createdAt, appGrantId, failureCount)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(boardId, gaii) DO UPDATE SET id = excluded.id, callbackUrl = excluded.callbackUrl, filters = excluded.filters,
+         createdAt = excluded.createdAt, appGrantId = excluded.appGrantId, failureCount = excluded.failureCount`
     ).run(
       sub.id, sub.boardId, sub.gaii,
       sub.callbackUrl ?? null,

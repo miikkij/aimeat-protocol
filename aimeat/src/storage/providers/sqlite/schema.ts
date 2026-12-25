@@ -12,6 +12,9 @@
  *   block 1), or upgrades crash with "no such column" before the ALTER runs.
  * @usage initializeSchema(db) from sqlite/index.ts constructor.
  * @version-history
+ *   2026-12-25 — One subscription of an identity on a board and one membership of a person in an organism,
+ *     and the page files of migration 0103 made the owner's once instead of at every start
+ *     (repos/start-repairs.ts; security review portion 61b, F-7cc6533253 and F-c2a7edaf2e).
  *   2026-12-25 — The first value of direct_messages.ownerReadAt is set only in the start that adds the
  *     column, and the provider_clients rebuild moved to schema-rebuilds.ts, in one transaction (security
  *     review portion 59, F-2b1fda1034 and F-2cc8d274ab).
@@ -140,6 +143,7 @@ import { splitPushSubscriptionsPerDevice, relaxPushLastUsedAt, relaxInvitationsO
 import { moveActionsAndWorkToFullIdentity } from './schema-identity-backfill.js';
 import { renameErasedRequestersInTasks } from './repos/work-texts.js';
 import { nameErasedInGallery } from './repos/gallery-names.js';
+import { makePageFilesPrivateOnce, oneRowEach } from './repos/start-repairs.js';
 import { settleOncePerTrackingCode, settleOutOncePerTrackingCode } from './schema-settlement-once.js';
 import { bindKnowledgeReviewsToSubject } from './schema-knowledge-reviews.js';
 import { backfillMemorySearchValues, fillMemorySearchIndexes } from './schema-memory-search.js';
@@ -579,11 +583,7 @@ export function initializeSchema(db: Database.Database): void {
   safeAddColumn('apps', 'community', 'INTEGER NOT NULL DEFAULT 0');
   // Who may open the app: NULL anyone, 'signed-in' or 'organism:<id>'. Mirrors Postgres 0104.
   safeAddColumn('apps', 'access', 'TEXT');
-  // A portfolio or company page is served by its own origin from storage, never by its file
-  // address, so the file itself is the owner's. It was written public, and a page taken off the web
-  // stayed readable at /v1/pub. Mirrors Postgres 0103.
-  db.exec(`UPDATE storage_files SET visibility = 'owner' WHERE visibility = 'public'
-           AND (key = 'portfolio/index.html' OR (key LIKE 'company/%' AND key LIKE '%/index.html'))`);
+  makePageFilesPrivateOnce(db); // the portfolio and company page files (Postgres 0103)
 
   // Provisioned-code invitations — a second invitation type whose account is created at MINT time
   // and whose emailed code IS the account password. `type` discriminates it from the existing
@@ -904,6 +904,7 @@ export function initializeSchema(db: Database.Database): void {
   // Tasks made from the work of requesters erased before the erasure reached them (Postgres 0183).
   renameErasedRequestersInTasks(db);
   nameErasedInGallery(db); // names left in the template gallery by earlier erasures (Postgres 0193)
+  oneRowEach(db); // the unique keys Postgres 0001 has on board subscriptions and organism memberships
   settleOncePerTrackingCode(db);
   // One debit row per outbound settlement (Postgres 0166).
   settleOutOncePerTrackingCode(db);

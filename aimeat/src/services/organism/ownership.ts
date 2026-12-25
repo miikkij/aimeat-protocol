@@ -31,6 +31,8 @@
  *   if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message)); return; }
  *
  * @version-history
+ *   2026-12-25 — addOrganismOwner reads and writes the membership row in the organism's member-list lock,
+ *     so a repair beside a sign-in or a block decides on the row as it is (security review portion 61b, D2).
  *   2026-12-25 — A new owner is stored only while their account stands (security review portion 58, C1).
  *   2026-12-24 — organismOwners and isOrganismOwner moved to owners.ts, re-exported here.
  *   2026-12-23 — repairOrganismOwnership writes the operator trail for each owner the organism had, so
@@ -63,6 +65,7 @@ import { placeKeepsDemotedMeta } from '../workspace/place-held.js';
 import { accountsNow } from '../account/late-write.js';
 import { emitChange } from '../event-bus.js';
 import { isOrganismOwner, organismOwners } from './owners.js';
+import { inMemberListOrder } from './member-list-lock.js';
 import { operatorActor, recordOperatorAction } from '../operator/access-audit.js';
 import { logger } from '../../utils/logger.js';
 
@@ -117,37 +120,39 @@ export async function addOrganismOwner(
     return { ok: false, status: 404, code: 'NOT_FOUND', message: `No owner named "${name}" on this node` };
   }
 
-  let membership = await storage.getMembership(organism.id, name);
-  if (membership?.status === 'banned') {
-    return {
-      ok: false, status: 400, code: 'MEMBER_BANNED',
-      message: `${name} is blocked in this organism. Lift the block before making them an owner.`,
-    };
-  }
-  if ((!membership || membership.status !== 'active') && !opts.seatNonMember) {
-    return { ok: false, status: 404, code: 'NOT_MEMBER', message: 'Target must be an active member of this organism' };
-  }
-
-  let membershipCreated = false;
-  const now = new Date().toISOString();
-  const found = membership;
-  const after = await accounts.write(async () => {
-    // The row found above, not `membership`: a run after a lost deadlock starts from nothing.
-    if (found) {
-      await storage.updateMembership(found.id, { role: 'creator', status: 'active' });
-    } else {
-      membership = await storage.createMembership({
-        id: uuidv4(), organismId: organism.id, ghii: name,
-        role: 'creator', status: 'active', joinedAt: now,
-      });
-      membershipCreated = true;
+  // The row is read and written in the member-list lock. Read before it, a sign-in or a second repair at
+  // the same moment made two rows on SQLite and a server error on PostgreSQL, and a block that landed
+  // meanwhile was lifted.
+  const seated = await inMemberListOrder(storage, config, organism.id, async (): Promise<Extract<OwnershipOutcome, { ok: false }> | { ok: true; after: OrganismRecord; membershipCreated: boolean }> => {
+    const membership = await storage.getMembership(organism.id, name);
+    if (membership?.status === 'banned') {
+      return {
+        ok: false, status: 400, code: 'MEMBER_BANNED',
+        message: `${name} is blocked in this organism. Lift the block before making them an owner.`,
+      };
     }
-    // One name onto the owner and member lists and off the admins list, as they are when the change
-    // runs (organism.repository.ts addOrganismOwnerName): written whole from the organism the caller
-    // read, an owner added or a member changed meanwhile was lost or put back.
-    return storage.addOrganismOwnerName(organism.id, name);
+    if ((!membership || membership.status !== 'active') && !opts.seatNonMember) {
+      return { ok: false, status: 404, code: 'NOT_MEMBER', message: 'Target must be an active member of this organism' };
+    }
+    const after = await accounts.write(async () => {
+      if (membership) {
+        await storage.updateMembership(membership.id, { role: 'creator', status: 'active' });
+      } else {
+        await storage.createMembership({
+          id: uuidv4(), organismId: organism.id, ghii: name,
+          role: 'creator', status: 'active', joinedAt: new Date().toISOString(),
+        });
+      }
+      // One name onto the owner and member lists and off the admins list, as they are when the change
+      // runs (organism.repository.ts addOrganismOwnerName): written whole from the organism the caller
+      // read, an owner added or a member changed meanwhile was lost or put back.
+      return storage.addOrganismOwnerName(organism.id, name);
+    });
+    if (!after) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
+    return { ok: true, after, membershipCreated: !membership };
   });
-  if (!after) return { ok: false, status: 404, code: 'NOT_FOUND', message: 'Organism not found' };
+  if (!seated.ok) return seated;
+  const { after, membershipCreated } = seated;
   const next = organismOwners(after);
   const before = next.filter(o => o !== name);
 

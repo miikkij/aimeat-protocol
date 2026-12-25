@@ -32,6 +32,9 @@
  *   const r = await requestAccess({ storage, config }, req.auth, { access, ownerName, via }, message);
  *   const d = await reviewJoinRequest({ storage, config }, organism, requestId, 'approved', { owner, principal });
  * @version-history
+ *   2026-12-25 — fileJoinRequest looks for the open request and files the new one in the member-list lock:
+ *     two at once left two open requests, and a decline of one left the other open (security review portion
+ *     61b, D3).
  *   2026-12-25 — A request, and the seat an approval gives, are stored only while the requester's account
  *     stands (security review portion 58, C1).
  *   2026-12-23 — The answer to a requester whose account is gone by then is not written: it waited for
@@ -204,22 +207,29 @@ export async function fileJoinRequest(
     return refuse(400, 'INVALID_INPUT', `message is at most ${JOIN_REQUEST_MESSAGE_MAX} characters`);
   }
   const account = await accountsNow(storage, requester);
-  const standing = await standingOf(storage, organism.id, requester, Date.now());
-  if (standing.pending) return refuse(409, 'ALREADY_PENDING', 'You already have a pending join request');
-  if (standing.askAgainAt) {
-    return refuse(409, 'ASKED_RECENTLY',
-      `Your last request was declined. You can ask again after ${standing.askAgainAt.slice(0, 10)}.`, standing.askAgainAt);
-  }
-
-  const joinRequest = await account.write(() => storage.createJoinRequest({
-    id: uuidv4(),
-    organismId: organism.id,
-    ghii: requester,
-    message: message || undefined,
-    status: 'pending',
-    createdAt: new Date().toISOString(),
-    ...(input.via ? { via: input.via } : {}),
-  }));
+  // One open request per person: looked for and filed in the lock the review of a request takes too.
+  const filed = await inMemberListOrder(storage, config, organism.id, async (): Promise<JoinRequestRefusal | { ok: true; joinRequest: JoinRequestRecord }> => {
+    const standing = await standingOf(storage, organism.id, requester, Date.now());
+    if (standing.pending) return refuse(409, 'ALREADY_PENDING', 'You already have a pending join request');
+    if (standing.askAgainAt) {
+      return refuse(409, 'ASKED_RECENTLY',
+        `Your last request was declined. You can ask again after ${standing.askAgainAt.slice(0, 10)}.`, standing.askAgainAt);
+    }
+    return {
+      ok: true,
+      joinRequest: await account.write(() => storage.createJoinRequest({
+        id: uuidv4(),
+        organismId: organism.id,
+        ghii: requester,
+        message: message || undefined,
+        status: 'pending',
+        createdAt: new Date().toISOString(),
+        ...(input.via ? { via: input.via } : {}),
+      })),
+    };
+  });
+  if (!filed.ok) return filed;
+  const { joinRequest } = filed;
 
   // Tell the owners and admins, or the request waits until someone opens the list. Approve and Reject
   // call the review route as the approver; the first decision marks every approver's notice answered.

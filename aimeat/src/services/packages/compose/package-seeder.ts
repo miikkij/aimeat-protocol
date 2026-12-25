@@ -50,6 +50,8 @@
  *   seedExamplePackages(storage, `system@${config.nodeId}`)  // fire-and-forget at boot
  *   const r = await syncExamplePackages(storage, `system@${config.nodeId}`);  // the admin door
  * @version-history
+ *   v2.1.1 — 2026-12-25 — nextSeedVersion moved to package-version.ts, unchanged, and is exported from here
+ *     as before.
  *   v2.1.0 — 2026-12-04 — `seed: false` (AIMEAT_SEED_EXAMPLE_PACKAGES=false): publish none, withdraw the
  *     published ones.
  *   v2.0.0 — 2026-09-15 — Follows the bundled content: a changed package gets a new version on the
@@ -60,6 +62,9 @@ import type { Storage, PackageRecord } from '../../../storage/interface.js';
 import { getExamplePackages, buildRecords } from '../../../data/example-packages.js';
 import { stableStringify } from '../../../utils/stable-json.js';
 import { logger } from '../../../utils/logger.js';
+import { nextSeedVersion } from './package-version.js';
+
+export { nextSeedVersion };
 
 /** The author every bundled package is published under. */
 const SYSTEM_AUTHOR = 'system';
@@ -86,20 +91,6 @@ export function packageFingerprint(pkg: FingerprintSource): string {
       meta: c.meta && Object.keys(c.meta).length > 0 ? c.meta : null,
     })),
   });
-}
-
-/**
- * A version that sorts after every version in `taken`. The candidate is used as it is when it
- * already does; otherwise a counter goes on the greatest taken version (`v2026-09-15-1010-002`).
- * The counter is zero-padded so that `-010` still sorts after `-009` as a string.
- */
-export function nextSeedVersion(candidate: string, taken: string[]): string {
-  const greatest = [...taken].sort().at(-1);
-  if (greatest === undefined || candidate > greatest) return candidate;
-  const m = /^(v\d{4}-\d{2}-\d{2}-\d{4})-(\d{3})$/.exec(greatest);
-  const base = m ? m[1] : greatest;
-  const counter = m ? Number(m[2]) + 1 : 2;
-  return `${base}-${String(counter).padStart(3, '0')}`;
 }
 
 export interface PackageSyncResult {

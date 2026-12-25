@@ -33,6 +33,8 @@
  *   const filed = await fileInstallRequest({ storage, config }, ownerGhii, draft);
  *   await settleInstallRequest({ storage, config }, ownerGhii, request, 'declined', { by: decider });
  * @version-history
+ *   2026-12-25 — The turn to the asking agent takes the node's config: the secrets of its delivery targets
+ *     are stored sealed (services/agent/outbound-secrets.ts; security review portion 61b, F-7edfe092d0).
  *   2026-12-21 — Only the approval that holds the claim settles through it; a decline, outdated or
  *     expired settle carries no token and is refused while another process approves (change proof,
  *     portion 28).
@@ -471,7 +473,7 @@ export async function settleInstallRequest(
                     { kind: 'data', data: { request_id: request.id, act: request.act, state, group_id: request.package.group_id, version: request.package.version, ...(settled.outcome ?? {}) } },
                 ],
                 metadata: { kind: 'package-install-request' },
-            });
+            }, ctx.config);
         } catch (err) {
             logger.warn('Package install request: the requester could not be told; the record says it', { owner: ownerGhii, id: request.id, error: String(err) });
         }

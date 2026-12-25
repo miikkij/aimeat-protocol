@@ -26,6 +26,7 @@
  *   normalizeEntraPatchBody() (the string-boolean shim, unit-tested in scim-entra-compat).
  * @usage declareScimResources(); // once, from routes/scim.ts
  * @version-history
+ *   2026-12-25 — ensureSsoMembership takes the config (security review portion 61b, D2).
  *   2026-12-15 — `active: true` lifts only a closing this connection made: an account the operator or the
  *     person's home node switched off stays off, and the answer says `active: false` (F-7d38c4ccf6).
  *     The adoption domain test is emailInConnectionDomains (coherence R4), and the key names come from
@@ -209,7 +210,7 @@ async function createUser(ctx: ScimContext, data: Record<string, unknown>): Prom
       await ctx.storage.updateOwner(owner.name, { managedBy: ctx.conn.id });
       await writeIdentityKeys(ctx, byEmail, userName, externalId, { [adoptedMarkerKey(ctx.conn.id)]: new Date().toISOString() });
       if (typeof data.active === 'boolean') await applyActive(ctx, { ...owner, managedBy: ctx.conn.id }, data.active);
-      await ensureSsoMembership(ctx.storage, ctx.conn, owner.name);
+      await ensureSsoMembership(ctx.storage, ctx.conn, owner.name, ctx.config);
       const adoptedOwner = await ctx.storage.getOwner(owner.name);
       return toScimUser(ctx.conn, adoptedOwner!, await ctx.storage.getGHIIByOwner(owner.name));
     }
@@ -232,7 +233,7 @@ async function createUser(ctx: ScimContext, data: Record<string, unknown>): Prom
   });
   await ctx.storage.updateOwner(username, { managedBy: ctx.conn.id });
   if (data.active === false) await applyActive(ctx, (await ctx.storage.getOwner(username))!, false);
-  await ensureSsoMembership(ctx.storage, ctx.conn, username);
+  await ensureSsoMembership(ctx.storage, ctx.conn, username, ctx.config);
   return toScimUser(ctx.conn, (await ctx.storage.getOwner(username))!, ghii);
 }
 

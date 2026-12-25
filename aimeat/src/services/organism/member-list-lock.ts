@@ -19,11 +19,13 @@
  *
  *   Taken by: the join request review (services/organism-join-requests/requests.ts), the member removal
  *   (member-remove.ts), and every write of an invitation: its creation, change, answer and withdrawal
- *   (services/invitations.ts, services/invitation/email.ts and join.ts), an open join (lifecycle.ts) and
- *   the account a code key makes (routes/organisms/workspace-access.ts).
+ *   (services/invitations.ts, services/invitation/email.ts and join.ts), an open join (lifecycle.ts),
+ *   the account a code key makes (routes/organisms/workspace-access.ts), a new join request (requests.ts),
+ *   a new owner (ownership.ts) and the membership a single sign-on makes (services/sso/membership.ts).
  * @structure inMemberListOrder
  * @usage const out = await inMemberListOrder(storage, config, organismId, async () => { ... });
  * @version-history
+ *   v1.2.2 -- 2026-12-25 -- Taken by a new join request, a new owner and a single sign-on (portion 61b).
  *   v1.2.1 -- 2026-12-23 -- Taken by an open join and a code key too (security review portion 37).
  *   v1.2.0 -- 2026-12-22 -- Taken by the invitations too (security review portion 37).
  *   v1.1.0 -- 2026-12-14 -- The owner, member and admin lists change by name in storage; the lock now

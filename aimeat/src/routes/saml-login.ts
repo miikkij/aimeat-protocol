@@ -20,6 +20,7 @@
  *   POST /v1/ghii/login/saml/:id/acs, POST /v1/ghii/login/saml/:id/finalize.
  * @usage app.use(samlLoginRouter(config, storage));
  * @version-history
+ *   2026-12-25 — ensureSsoMembership takes the config (security review portion 61b, D2).
  *   2026-12-15 — One assertion signs in once (services/saml-sp.ts keeps the spent ids in storage), and
  *     the instance is passed the storage for that (F-17c87c5ca8). The ACS and finalize answer
  *     SIGN_IN_AT_HOME for an account whose home is another node, and a deactivated account is refused
@@ -276,7 +277,7 @@ export function samlLoginRouter(config: AimeatConfig, storage: Storage): Router 
 
         // A code key's first sign-in shows its new sign-in details first (secaudit2026nov08 round 14).
         const screen = await establishForGhii(storage, config, req, res, result.ghii, postLoginPath);
-        await ensureSsoMembership(storage, conn, result.ghii.ownerName);
+        await ensureSsoMembership(storage, conn, result.ghii.ownerName, config);
         // The organisation's sign-in opened an adopted account past its two-step code: the person
         // is told (services/sso/adoption-notice.ts; secaudit2026oct26).
         if (result.adoptedNow && twoStepArmed(result.ghii)) void tellSignedInPastCode(storage, result.ghii, conn);
@@ -312,7 +313,7 @@ export function samlLoginRouter(config: AimeatConfig, storage: Storage): Router 
         const result = await finalizeExternalSignup(storage, config, req, res, {
           providerId: samlKey(conn.id),
           via: 'oauth',
-          onLogin: async (ghii) => { await ensureSsoMembership(storage, conn, ghii.ownerName); },
+          onLogin: async (ghii) => { await ensureSsoMembership(storage, conn, ghii.ownerName, config); },
         });
         if (!result.ok) {
           res.status(result.status).json(error(config.nodeId, result.code, result.message));

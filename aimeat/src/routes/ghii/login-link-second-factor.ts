@@ -32,6 +32,7 @@
  *   ghii, back, link?) · registerLoginLinkSecondFactorRoute(router, config, storage)
  * @usage registerLoginLinkSecondFactorRoute(router, config, storage);
  * @version-history
+ *   2026-12-25 — ensureSsoMembership takes the config (security review portion 61b, D2).
  *   2026-12-25 — A code is counted against the ticket in one conditional write before it is compared, the
  *     ticket is never written again, and it ends when the account's credentials change: codes sent at the
  *     same moment each counted as the first (security review portion 53, C4).
@@ -246,7 +247,7 @@ export function registerLoginLinkSecondFactorRoute(router: Router, config: Aimea
             screen = await establishForGhii(storage, config, req, res, account, payload.back ?? null);
             if (payload.link?.sso) {
                 const conn = await storage.getSsoConnection(payload.link.sso);
-                if (conn) await ensureSsoMembership(storage, conn, account.ownerName);
+                if (conn) await ensureSsoMembership(storage, conn, account.ownerName, config);
             }
         } catch (err) {
             const refused = signInRefusalOf(err);

@@ -22,6 +22,7 @@
  *   Runs SQLite always and PostgreSQL when DATABASE_URL is set.
  * @usage cd aimeat && pnpm exec vitest run test/unit/organism-member-list-writers.test.ts
  * @version-history
+ *   2026-12-25 — ensureSsoMembership is called with the config it takes now; no assertion changed.
  *   2026-12-24 — The erasure's read of the organism is found in its new file, erasure-organisms.ts.
  *   2026-12-16 — Types follow the current code (check:test-types back to its baseline).
  *   2026-12-14 — Initial: one storage method adds or removes one member, and every writer uses it.
@@ -107,7 +108,7 @@ describe.each(names)('%s: two member list writers at the same moment', provider 
   it('a leave from a read taken before a single sign-on join keeps the new member', async () => {
     const { s, org, carol, dave, tag } = await setup(provider);
     const read = (await s.getOrganism(org))!;
-    await ensureSsoMembership(s, { id: `sso-${tag}`, organismId: org } as SsoConnectionRecord, dave);
+    await ensureSsoMembership(s, { id: `sso-${tag}`, organismId: org } as SsoConnectionRecord, dave, config);
     const out = await leaveOrganism({ storage: s, config }, read, carol);
     expect(out.ok).toBe(true);
     const members = await membersOf(s, org);
@@ -137,7 +138,7 @@ describe.each(names)('%s: two member list writers at the same moment', provider 
         return typeof v === 'function' ? v.bind(target) : v;
       },
     }) as Storage;
-    await ensureSsoMembership(racing, { id: `sso-${tag}`, organismId: org } as SsoConnectionRecord, dave);
+    await ensureSsoMembership(racing, { id: `sso-${tag}`, organismId: org } as SsoConnectionRecord, dave, config);
     expect(left).toBe(true);
     const members = await membersOf(s, org);
     expect(members).toContain(dave);
