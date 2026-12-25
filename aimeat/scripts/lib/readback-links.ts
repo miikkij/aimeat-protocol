@@ -43,7 +43,8 @@
  * @structure Names (declarations, canonical names) · refsOf · linkReader
  * @usage const proofOf = linkReader({ sf, calls, asserts, … }); proofOf(call, 'success')
  * @version-history
- *   v1.0.1 — 2026-12-25 — A read at an imported BASE is a read: suites take it from the harness.
+ *   v1.0.2 — 2026-12-25 — A helper's name is escaped whole for the regular expression (code scanning).
+ *   v1.0.1 —2026-12-25 — A read at an imported BASE is a read: suites take it from the harness.
  *   v1.0.0 — 2026-12-25 — Initial: the reader of check:test-readbacks sees a proof further away than the next test.
  */
 import { createRequire } from 'node:module';
@@ -567,7 +568,7 @@ export function linkReader(input: LinkInput): (c: LinkCall, cls: 'success' | 're
         const text = sf.text.slice(g.pos, g.end);
         const out: Array<{ body: TS.Node; w: Group }> = [];
         for (const [name, body] of helpers) {
-            if (!new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$')}\\s*\\(`).test(text)) continue;
+            if (!new RegExp(`(?<![\\w$.])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`).test(text)) continue;
             for (const w of groups) if (w.tools.includes(key) && w.pos >= body.getStart(sf) && w.end <= body.getEnd()) out.push({ body, w });
         }
         return out;
