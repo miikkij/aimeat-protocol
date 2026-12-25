@@ -14,6 +14,8 @@
  * @structure default export SecretAllow() — signed out: sign in; gone; ready: the question; done
  * @usage routed at /v1/secret-allow by spa.html (and a spaRoute in routes/portal.ts)
  * @version-history
+ *   v1.4.1 — 2026-12-25 — The page opens the live stream itself: without it no live event reached it
+ *     (security review portion 54).
  *   v1.4.0 — 2026-12-24 — The answer names the installer the page shows (security review portion 53).
  *   v1.3.0 — 2026-10-25 — The question is read again on the live `secrets` and `notifications` events,
  *     and an Allow that finds it answered elsewhere shows it as it stands, never a failure (the developer's review).
@@ -29,14 +31,14 @@ import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { api } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
-import { showLoginModal } from '/js/services/auth.js';
+import { showLoginModal, getSession } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
 import { AskPage } from '/components/AskPage.js';
 import { Action, Loud } from '/components/Action.js';
 import { Box } from '/components/Box.js';
 import { Label } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
-import { onLiveUpdate } from '/lib/live-updates.js';
+import { relayLiveUpdates, onLiveUpdate } from '/lib/live-updates.js';
 
 const html = htm.bind(h);
 
@@ -58,6 +60,8 @@ export default function SecretAllow() {
     .then((res) => ({ status: 'ready', data: res?.data || null }))
     .catch((err) => { swallowed('secret-allow: load', err); return { status: 'gone', data: null }; }), [path, extension, host]);
 
+  // This page is a route of its own, so it opens the live stream itself (the profile shell does it for its tabs).
+  useEffect(() => (session ? relayLiveUpdates(() => getSession()?.jwt) : undefined), [session]);
   useEffect(() => {
     if (!session) { setView({ status: 'signin', data: null }); return undefined; }
     if (!secret || !extension || !host) { setView({ status: 'gone', data: null }); return undefined; }

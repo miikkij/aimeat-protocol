@@ -13,6 +13,8 @@
  * @structure default export AgentAllow() — signed out: sign in; gone; ready: the question; done
  * @usage routed at /v1/allow?agent=<name>&need=<words> by spa.html (and a spaRoute in routes/portal.ts)
  * @version-history
+ *   v1.4.1 — 2026-12-25 — The page opens the live stream itself: without it no live event reached it
+ *     (security review portion 54).
  *   v1.4.0 — 2026-12-13 — /v1/allow?act_node=<node> asks the other question: may the home server act for
  *     the person on another server (./agent-allow-node.js, federation phase 3).
  *   v1.3.0 — 2026-12-13 — Saving under the person's name (memory:write-as-owner) and saying how a text
@@ -30,7 +32,7 @@ import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { api } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
-import { showLoginModal } from '/js/services/auth.js';
+import { showLoginModal, getSession } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
 import { scopeSentence, asYouLines } from '/js/consent-vocab.js';
 import { AskPage } from '/components/AskPage.js';
@@ -39,7 +41,7 @@ import { Box } from '/components/Box.js';
 import { Mark } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
 import { leadProps } from '/components/AgentAvatar.js';
-import { onLiveUpdate } from '/lib/live-updates.js';
+import { relayLiveUpdates, onLiveUpdate } from '/lib/live-updates.js';
 import { date as fmtDate, time as fmtTime } from '/js/format.js';
 import ActNodeAllow from './agent-allow-node.js';
 
@@ -68,6 +70,8 @@ function AgentAllowQuestion() {
   const read = useCallback((alive = () => true) => api(`/v1/agents/${encodeURIComponent(agentName)}/allow?need=${encodeURIComponent(need)}`, { retries: 0 })
     .then((res) => { if (alive()) setView((v) => (v.status === 'allowed' || v.status === 'declined' ? v : { status: 'ready', data: res?.data || null })); })
     .catch((err) => { swallowed('agent-allow: load', err); if (alive()) setView({ status: 'gone', data: null }); }), [agentName, need]);
+  // This page is a route of its own, so it opens the live stream itself (the profile shell does it for its tabs).
+  useEffect(() => (session ? relayLiveUpdates(() => getSession()?.jwt) : undefined), [session]);
   useEffect(() => {
     if (!session) { setView({ status: 'signin', data: null }); return undefined; }
     if (!agentName || !need) { setView({ status: 'gone', data: null }); return undefined; }

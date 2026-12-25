@@ -69,7 +69,7 @@ export function EcoPendingAccess({ request, ticks, onTick, wordTicks, onWordTick
   const label = request.key_changed ? 'profile.ecosystem.keyChanged'
     : unproven ? 'profile.ecosystem.reconnectUnproven' : 'profile.ecosystem.reconnect';
   return html`
-    <${Stack} gap="small">
+    <${Stack} gap="small" above="small">
       ${request.reconnect && html`
         <span>
           <${Mark} kind="status" tone=${request.key_changed || unproven ? 'danger' : 'attention'}>

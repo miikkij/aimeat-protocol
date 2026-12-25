@@ -22,6 +22,8 @@
  *   cd aimeat && pnpm check:runtime-read-targets            # report
  *   cd aimeat && pnpm check:runtime-read-targets --strict   # the CI gate
  * @version-history
+ *   v1.7.0 — 2026-12-25 — Two more members, the account erasure's search for removed ecosystem apps (SQLite
+ *     and Postgres), whose tables come from the fixed REMOVED_APP_COLUMNS list, never input.
  *   v1.6.0 — 2026-12-24 — Three more members, the full backup and its restore (Postgres): a sequence's
  *     position, the row count of a table just written, and the migration ledger; no name is a request's.
  *   v1.5.0 — 2026-12-23 — One more member, the money calls of federated use (SQLite), whose table is the
@@ -91,6 +93,16 @@ const ALLOWED: Record<string, string> = {
         'The Postgres twin of the erasure\'s receiver-principal search: the table comes from the fixed '
         + 'RECEIVER_PRINCIPAL_COLUMNS list through sql.table() and the column through sql.ref(), never '
         + 'input; deleted rows are included as in SQLite. Written 2026-11-08 (secaudit2026nov08b round 15).',
+    'src/storage/providers/sqlite/repos/eco-app-erasure.ts:lookup':
+        'Account erasure finds the ecosystem apps the person removed earlier by where they are still named. '
+        + 'The tables and columns come only from the fixed REMOVED_APP_COLUMNS list in '
+        + 'storage/removed-app-columns.ts, never from input, and the pattern is escaped and bound. No '
+        + 'deletedAt filter on purpose: an erasure takes deleted rows too. Only the identity is read, and '
+        + 'it is not shown. Written 2026-12-25 (security review portion 54).',
+    'src/storage/providers/postgres-kysely/methods/identity-erasure.ts:lookups':
+        'The Postgres twin of the erasure\'s search for removed ecosystem apps: the tables come from the '
+        + 'fixed REMOVED_APP_COLUMNS list through sql.table() and the columns through sql.ref(), never '
+        + 'input; deleted rows are included as in SQLite. Written 2026-12-25 (security review portion 54).',
     'src/storage/providers/sqlite/repos/usage.ts:ownerUsageRows':
         'An account\'s data export reads every usage call and AI usage event the erasure deletes, hot '
         + 'and archived, one (ts, id) page at a time. The table comes only from the fixed '

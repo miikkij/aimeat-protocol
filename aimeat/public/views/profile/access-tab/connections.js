@@ -15,6 +15,8 @@
  * @structure ConnectionsSection — GET /v1/connections + /providers + /clients, connect via a
  *   pop-up, revoke · OwnApp — one service's own-app credentials.
  * @version-history
+ *   v1.14.0 — 2026-12-25 — An account an outside app connected is named as the app's, no longer as an
+ *     agent's (security review portion 54).
  *   v1.13.0 — 2026-12-05 — The calendars (Google and Microsoft, reading and adding events as separate
  *     permissions, and what was written) are the block calendars.js above the other accounts, which
  *     get a heading of their own; the four calendar providers leave the lists below. `isOperator`
@@ -100,6 +102,9 @@ const NAMES_AN_ACCOUNT = new Set(['facebook']);
  * and a brand name needs none.
  */
 const providerLabel = (id, fallback) => tOr(`profile.access.cxProvider.${String(id ?? '').replace(/-/g, '_')}`, fallback ?? id ?? '');
+
+/** An account an outside (ecosystem) app connected: its identity starts with `eco:`, an agent's never does. */
+const isOutsideApp = (conn) => String(conn?.principal ?? '').startsWith('eco:');
 
 /**
  * @param {{ showToast: Function, inRow?: boolean, isOperator?: boolean }} props `inRow`: the section stands
@@ -316,9 +321,11 @@ export function ConnectionsSection({ showToast, inRow, isOperator }) {
     });
   }, [confirm, load, showToast]);
 
-  /** Take an account away from one of the owner's agents: DELETE /v1/connections/agents/:id. */
+  /** Take an account away from one of the owner's agents or outside apps: DELETE /v1/connections/agents/:id. */
   const revokeAgent = useCallback((conn) => {
-    const message = (t('profile.access.cxAgentConfirm') || 'Disconnect {account} from the agent {agent}? The agent can no longer use it.')
+    const message = (isOutsideApp(conn)
+      ? t('profile.access.cxAppConfirm') || 'Disconnect {account} from the outside app {agent}? The app can no longer use it.'
+      : t('profile.access.cxAgentConfirm') || 'Disconnect {account} from the agent {agent}? The agent can no longer use it.')
       .replace('{account}', conn.accountLabel).replace('{agent}', conn.agent);
     confirm(message, async () => {
       try {
@@ -399,7 +406,7 @@ export function ConnectionsSection({ showToast, inRow, isOperator }) {
     <${List} cols="name-state" keepCols empty=${t('profile.access.cxAgentsEmpty') || 'Your agents have not connected any accounts.'}>
       ${agentConnections.map(c => html`
         <${Row} key=${c.id} hover>
-          <${Name} meta=${(t('profile.access.cxAgentMeta') || '{provider} · agent {agent}').replace('{provider}', providerLabel(c.provider, providers.find(p => p.id === c.provider)?.label)).replace('{agent}', c.agent ?? '')}>${c.accountLabel}<//>
+          <${Name} meta=${(isOutsideApp(c) ? t('profile.access.cxAppMeta') || '{provider} · outside app {agent}' : t('profile.access.cxAgentMeta') || '{provider} · agent {agent}').replace('{provider}', providerLabel(c.provider, providers.find(p => p.id === c.provider)?.label)).replace('{agent}', c.agent ?? '')}>${c.accountLabel}<//>
           <${Doors}>
             <${Action} small row tone="danger" onClick=${() => revokeAgent(c)}>${t('profile.access.cxDisconnect') || 'Disconnect'}<//>
           <//>

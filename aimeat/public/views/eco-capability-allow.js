@@ -15,6 +15,8 @@
  * @structure default export EcoCapabilityAllow() — signed out: sign in; gone; ready: the question; done
  * @usage routed at /v1/eco-capability-allow by spa.html (and a spaRoute in routes/portal.ts)
  * @version-history
+ *   v1.3.1 — 2026-12-25 — The page opens the live stream itself: without it no live event reached it. A
+ *     question that changes while the page is open is said in words (security review portion 54).
  *   v1.3.0 — 2026-12-25 — Both answers name the action and the account on the screen. When the question
  *     changed meanwhile, the page shows the new one and says so (security review portion 54).
  *   v1.2.0 — 2026-10-25 — The question is read again on the live `ecosystem-apps` and `notifications`
@@ -31,16 +33,19 @@ import htm from 'htm';
 import { t } from '/js/i18n.js';
 import { api } from '/js/api.js';
 import { swallowed } from '/js/swallowed.js';
-import { showLoginModal } from '/js/services/auth.js';
+import { showLoginModal, getSession } from '/js/services/auth.js';
 import { useSession } from '/js/use-session.js';
 import { AskPage } from '/components/AskPage.js';
 import { Action, Loud } from '/components/Action.js';
 import { Box } from '/components/Box.js';
 import { Label } from '/components/Mark.js';
 import { Note } from '/components/Note.js';
-import { onLiveUpdate } from '/lib/live-updates.js';
+import { relayLiveUpdates, onLiveUpdate } from '/lib/live-updates.js';
 
 const html = htm.bind(h);
+
+/** Two readings of the page ask the same thing: the same action, for the same account. */
+const sameQuestion = (a, b) => a?.action === b?.action && a?.registrant === b?.registrant;
 
 export default function EcoCapabilityAllow() {
   const q = new URLSearchParams(window.location.search);
@@ -56,15 +61,23 @@ export default function EcoCapabilityAllow() {
     .then((res) => ({ status: 'ready', data: res?.data || null }))
     .catch((err) => { swallowed('eco-capability-allow: load', err); return { status: 'gone', data: null }; }), [path, capability]);
 
+  // This page is a route of its own, so it opens the live stream itself (the profile shell does it for its tabs).
+  useEffect(() => (session ? relayLiveUpdates(() => getSession()?.jwt) : undefined), [session]);
   useEffect(() => {
     if (!session) { setView({ status: 'signin', data: null }); return undefined; }
     if (!app || !capability) { setView({ status: 'gone', data: null }); return undefined; }
     let live = true;
-    load().then((v) => { if (live) setView(v); });
+    let shown = null;
+    load().then((v) => { if (live) { shown = v; setView(v); } });
     // An answer given elsewhere (the bell, another tab) arrives as a live event: the question is read
-    // again, so the page never offers buttons for a question already answered.
+    // again, so the page never offers buttons for a question already answered. Another question in its
+    // place is said out loud, because the person may be about to answer the one they read.
     const off = onLiveUpdate(['ecosystem-apps', 'notifications'], () => load().then((v) => {
-      if (live) setView((cur) => (cur.status === 'allowed' || cur.status === 'declined' ? cur : v));
+      if (!live) return;
+      const other = shown?.status === 'ready' && v.status === 'ready' && !sameQuestion(shown.data, v.data);
+      shown = v;
+      setView((cur) => (cur.status === 'allowed' || cur.status === 'declined' ? cur : v));
+      if (other) setFailed(t('ecoCapabilityAllow.changedLive'));
     }));
     return () => { live = false; off(); };
   }, [app, capability, session, load]);

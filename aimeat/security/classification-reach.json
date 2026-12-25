@@ -2619,9 +2619,9 @@
     },
     "src/services/ecosystem/events.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 2
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The subscription index and inbound log, read to append. 2026-11-01 (secaudit2026oct31w2 round 12): the one read left is the owner's own subscription list under the node's system identity; the writes go through record-cas."
+      "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The subscription index and inbound log, read to append. 2026-11-01 (secaudit2026oct31w2 round 12): the one read left is the owner's own subscription list under the node's system identity; the writes go through record-cas. 2026-12-25: the second read is the same list at the account's deletion, for its version, so an empty list is deleted; nothing of it is shown."
     },
     "src/services/ecosystem/owner-apps.ts": {
       "reads": {

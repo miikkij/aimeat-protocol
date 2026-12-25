@@ -100,6 +100,8 @@
  *          <//>`)}
  *        <//>`
  * @version-history
+ *   v1.20.3 — 2026-12-25 — A press in a dialog inside an opened row's panel no longer closes the row when
+ *     the dialog goes away with the press (Row onClick; security review portion 54).
  *   v1.20.2 — 2026-12-13 — Row gives each child its column name and the first one the anchor by
  *     position (CellContext). They were handed out by a counter in the order the cells drew, and
  *     cells draw again by depth after a resize or a language switch, so the stacked federation
@@ -488,8 +490,10 @@ export function Row({ open, onToggle, selected, faded, members, fine, rail, colo
     draggable && grip && 'list-row--grip', dragging && 'is-dragging', pick && pickOff && 'list-row--pick-off',
     quietDoors && 'list-row--quiet-doors');
   // A row that opens AND is picked (G3, memory's key list): its pick box and what stands below it
-  // are their own controls, so a press on them does not open the row.
-  const onClick = toggles ? (e) => { if (e.target.closest?.('.listing-open, .list-below, .list-pick')) return; onToggle(e); } : undefined;
+  // are their own controls, so a press on them does not open the row. The press's own path is read, not
+  // the page as it is now: a button that takes its dialog away has left the page before this runs, and
+  // `closest` then finds nothing above it and the whole row closed.
+  const onClick = toggles ? (e) => { if (e.composedPath().some((n) => n.matches?.('.listing-open, .list-below, .list-pick'))) return; onToggle(e); } : undefined;
   const names = useContext(ListContext);
   const ctx = { toggles, open: !!open, draggable: !!draggable, grip: draggable ? grip : null };
   const drag = draggable ? { onDragStart, onDragOver, onDragLeave, onDrop, onDragEnd } : {};

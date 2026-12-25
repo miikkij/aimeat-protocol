@@ -168,7 +168,6 @@ export async function eraseSubscriptionsOf(storage: Storage, nodeId: string, own
   if (madeUpTo) {
     const line = Date.parse(madeUpTo);
     const later = (s: EcosystemSubscription) => Date.parse(s.createdAt) > line;
-    if (!await storage.getMemory(system, key)) return false;
     let taken = 0;
     const left = await updateOwnerSubscriptions(storage, nodeId, owner, cur => {
       const next = cur.filter(later);
