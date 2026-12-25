@@ -101,7 +101,3 @@ describe.skipIf(!HAVE_KEY)('the Stripe card handler in Stripe test mode', () => 
       .rejects.toMatchObject({ code: 'PSP_ERROR' });
   }, 60_000);
 });
-
-describe.runIf(!HAVE_KEY)('the Stripe test-mode run without a key', () => {
-  it.skip('is skipped: STRIPE_TEST_SECRET_KEY is not set', () => { /* reported as skipped, never as passed */ });
-});
