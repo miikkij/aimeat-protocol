@@ -836,10 +836,7 @@ await test('GET /v1/libs/aimeat-exchange.js — serves the market client (listin
     assert(!/\b(1000000|1e6)\b/.test(text), 'must not restate the money micro-unit constant (use AIMEAT.commerce.MONEY_UNIT)');
 });
 
-/**
- * Strip comments so a claim about the CODE is not satisfied (or broken) by prose describing it. A
- * comment mark inside a text ('image/*') starts none: read as one, it took the code after it away.
- */
+/** Strip comments, so prose does not decide a claim about the CODE. A mark inside a text ('image/*') starts no comment. */
 function withoutComments(src: string): string {
     return src.replace(/(?<![\w'"`*])\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 }
