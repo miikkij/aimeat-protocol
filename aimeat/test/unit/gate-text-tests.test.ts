@@ -6,6 +6,7 @@
  *   which `vitest --changed` cannot see (docs/pitfalls.md §108 until 2026-11-21). A fixture tree holds
  *   tests that name a file by a relative URL, by an aimeat-relative path, by a folder and by a tail.
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A path at the end of a sentence.
  *   v1.0.0 — 2026-11-21 — Initial.
  */
 import { afterAll, describe, expect, it } from 'vitest';
@@ -28,6 +29,7 @@ put('aimeat/test/unit/plain.test.ts', "readFileSync(join(AIMEAT, 'src/data/publi
 put('aimeat/test/unit/tail.test.ts', '// holds the spec to sdk-libs/living/describe-data.js');
 put('aimeat/test/unit/spec.test.ts', "readFileSync(new URL('../../../openapi.yaml', import.meta.url));");
 put('aimeat/test/unit/unrelated.test.ts', "import { x } from '../../src/services/x.js'; // index.ts");
+put('aimeat/test/unit/comment.test.ts', '// The route is in src/routes/orders.ts.');
 put('aimeat/src/services/__tests__/inner.test.ts', "readFileSync('src/services/board-ttl.ts');");
 
 describe('the gate runs the unit tests that read a changed file', () => {
@@ -42,6 +44,9 @@ describe('the gate runs the unit tests that read a changed file', () => {
         expect(testsNamingChanged(aimeat, ['aimeat/src/static/sdk-libs/living/describe-data.js'])).toEqual(['test/unit/tail.test.ts']);
         expect(testsNamingChanged(aimeat, ['openapi.yaml'])).toEqual(['test/unit/spec.test.ts']);
         expect(testsNamingChanged(aimeat, ['aimeat/src/services/board-ttl.ts'])).toEqual(['src/services/__tests__/inner.test.ts']);
+    });
+    it('selects a test whose comment ends with the file and a full stop', () => {
+        expect(testsNamingChanged(aimeat, ['aimeat/src/routes/orders.ts'])).toEqual(['test/unit/comment.test.ts']);
     });
     it('selects nothing for a file no test names, for a bare file name, or for a top folder alone', () => {
         expect(testsNamingChanged(aimeat, ['aimeat/src/routes/memory.ts'])).toEqual([]);

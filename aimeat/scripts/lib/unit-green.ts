@@ -33,11 +33,17 @@
  *
  *   WHAT IT DOES NOT SEE. A module replaced through a computed path, the clock and the environment. CI
  *   runs every unit file after each push, whatever this answered.
+ *   A RECORD ALSO POINTS AT TESTS. usesOnRecord() reads the newest record of every test file, whatever its
+ *   age, for the changed files it read as data and the changed functions it ran: what
+ *   scripts/lib/unit-choice.ts chooses a run from. It proves nothing green, so a record is kept
+ *   POINT_DAYS days for it, and proves for KEEP_DAYS.
  * @structure kindOf() · unitsOf() · changeBetween() · stateOf() · environmentKey() · cleanTree() ·
- *   greenStore() · GreenRecord · RawRecord · saveGreen() · pruneGreen() · selectUnproven()
+ *   greenStore() · GreenRecord · RawRecord · saveGreen() · pruneGreen() · selectUnproven() ·
+ *   UseOnRecord · usesOnRecord()
  * @usage
  *   const { run, proven } = selectUnproven({ aimeat, files, kind: 'unit' });
  * @version-history
+ *   v1.2.0 — 2026-12-25 — usesOnRecord: the tests that read a changed file or ran a changed function.
  *   v1.1.0 — 2026-12-23 — A locale file counts by the translations a test looked up, and a file a test only
  *     looked for by whether it is there. One changed key had run 1,252 files.
  *   v1.0.0 — 2026-12-23 — Initial (wish-pnpm-ready-fewer-test-nodes-at-once-and-after-a-red-only-wha).
@@ -45,8 +51,10 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gunzip, gunzipSync, gzipSync } from 'node:zlib';
 import ts from 'typescript';
 import { wordsState } from './unit-words.js';
 
@@ -54,6 +62,7 @@ import { wordsState } from './unit-words.js';
 const FORMAT = 2;
 const KEEP = 3;
 const KEEP_DAYS = 14;
+const POINT_DAYS = 60;
 const DAY_MS = 24 * 60 * 60_000;
 
 /** `unit`: the run had no PostgreSQL. `pg`: it asked for one, so a file's PostgreSQL half ran too. */
@@ -203,6 +212,8 @@ export function greenStore(aimeat: string): string {
 export interface GreenRecord {
     env: string;
     at: number;
+    /** How long its tests took; absent in a record from before 2026-12-25. */
+    seconds?: number;
     /** The clean tree it ran on, or null. */
     tree: string | null;
     /** It started a process or a thread, whose code this record cannot name. */
@@ -244,7 +255,7 @@ const fresh = (r: GreenRecord): boolean => Date.now() - r.at < KEEP_DAYS * DAY_M
  * `started` when the run began: a file written after that may not be what the test read, so its test
  * gets no record.
  */
-export function saveGreen(o: { aimeat: string; store?: string; kind: UnitKind; raw: RawRecord[]; green: Set<string>; started: number; tree: string | null }): number {
+export function saveGreen(o: { aimeat: string; store?: string; kind: UnitKind; raw: RawRecord[]; green: Set<string>; seconds?: Map<string, number>; started: number; tree: string | null }): number {
     const root = path.dirname(path.resolve(o.aimeat));
     const store = o.store ?? greenStore(o.aimeat);
     const env = environmentKey(o.aimeat);
@@ -270,7 +281,7 @@ export function saveGreen(o: { aimeat: string; store?: string; kind: UnitKind; r
     for (const raw of o.raw) {
         const test = raw.test.replace(/^aimeat\//, '');
         if (!o.green.has(test)) continue;
-        const record: GreenRecord = { env, at: Date.now(), tree: o.tree, wide: raw.wide, ran: {}, read: {}, words: {} };
+        const record: GreenRecord = { env, at: Date.now(), seconds: o.seconds?.get(test), tree: o.tree, wide: raw.wide, ran: {}, read: {}, words: {} };
         let whole = true;
         for (const [file, names] of Object.entries(raw.ran)) { const s = state(file); if (s === null || s === '-') { whole = false; break; } record.ran[file] = [s, ...names]; }
         for (const file of raw.read) { const s = state(file); if (s === null) { whole = false; break; } record.read[file] = s; }
@@ -299,14 +310,14 @@ function keepUncommitted(root: string, files: Set<string>): void {
     execFileSync('git', ['hash-object', '-w', '--no-filters', '--stdin-paths'], { cwd: root, input: `${mine.join('\n')}\n`, stdio: ['pipe', 'ignore', 'ignore'] });
 }
 
-/** Remove the records no run has renewed for KEEP_DAYS days. */
+/** Remove the records no run has renewed for POINT_DAYS days. */
 export function pruneGreen(aimeat: string, store = greenStore(aimeat)): void {
     for (const kind of ['unit', 'pg'] as const) {
         const dir = path.join(store, kind);
         if (!existsSync(dir)) continue;
         for (const f of readdirSync(dir)) {
             const file = path.join(dir, f);
-            try { if (Date.now() - statSync(file).mtimeMs > KEEP_DAYS * DAY_MS) rmSync(file, { force: true }); } catch { /* another session removed it */ }
+            try { if (Date.now() - statSync(file).mtimeMs > POINT_DAYS * DAY_MS) rmSync(file, { force: true }); } catch { /* another session removed it */ }
         }
     }
 }
@@ -361,4 +372,55 @@ export function selectUnproven(o: { aimeat: string; store?: string; files: strin
     const proven: string[] = [];
     for (const f of o.files) (readRecords(store, o.kind, f).some(r => proves(r, f)) ? proven : run).push(f);
     return { run, proven };
+}
+
+// ─── What a test used, as a pointer ─────────────────────────────────────────
+
+/** What the newest green run of a test file used of a change. */
+export interface UseOnRecord {
+    /** The changed files it read as data, and the folders it listed whose names changed (with a slash at the end). */
+    read: string[];
+    /** The changed functions it ran, `<file>#<name>`, and `<file>#` for changed code outside every function. */
+    ran: string[];
+    /** How many source files it loaded. */
+    loaded: number;
+    /** How long its tests took; undefined when the record does not say. */
+    seconds?: number;
+}
+
+const gunzipped = promisify(gunzip);
+
+/**
+ * For each of `tests` (paths from the package folder) with a record: what it used of the change. A test
+ * without a record is not in the answer. `files`: the changed files, from the repository root. `folders`:
+ * those that gained or lost a file, with a slash at the end. `changes`: what changed in each source file.
+ */
+export async function usesOnRecord(o: { aimeat: string; store?: string; tests: string[]; files: string[]; folders: string[]; changes: Map<string, Change> }): Promise<Map<string, UseOnRecord>> {
+    const store = o.store ?? greenStore(o.aimeat);
+    const files = new Set(o.files);
+    const folders = new Set(o.folders);
+    const out = new Map<string, UseOnRecord>();
+    const queue = [...o.tests];
+    const work = async (): Promise<void> => {
+        for (let test = queue.pop(); test; test = queue.pop()) {
+            let newest: GreenRecord;
+            try {
+                const text = (await gunzipped(await readFile(recordFile(store, 'unit', test)))).toString('utf8');
+                // Newest first, and the older ones are most of the text: only the first is parsed.
+                const end = text.indexOf(',{"env":');
+                newest = (JSON.parse(end < 0 ? text : `${text.slice(0, end)}]`) as GreenRecord[])[0]!;
+            } catch { continue; } // none yet, or a cut write
+            const read = [...new Set(Object.keys(newest.read).map(p => p.replace(/\?$/, '')).filter(p => files.has(p) || folders.has(p)))];
+            const ran: string[] = [];
+            for (const [file, c] of o.changes) {
+                const names = newest.ran[file]?.slice(1);
+                if (!names) continue;
+                if (c.outside) ran.push(`${file}#`);
+                for (const n of names) if (c.names.has(n)) ran.push(`${file}#${n}`);
+            }
+            out.set(test, { read, ran, loaded: Object.keys(newest.ran).length, seconds: newest.seconds });
+        }
+    };
+    await Promise.all(Array.from({ length: 8 }, work));
+    return out;
 }

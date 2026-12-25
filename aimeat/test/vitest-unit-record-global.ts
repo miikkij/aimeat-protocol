@@ -13,6 +13,7 @@
  * @structure default setup(project)
  * @usage vitest.config.ts: test.globalSetup
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The record holds the file's seconds, so a choice of tests can leave out a slow one.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -35,13 +36,16 @@ export default function setup(project: TestProject): (() => void) | undefined {
         try {
             if (vitest.state.getUnhandledErrors().length > 0) return;
             const green = new Set<string>();
+            const seconds = new Map<string, number>();
             for (const m of vitest.state.getTestModules()) {
                 if (m.state() !== 'passed' || /\.only\b/.test(readFileSync(m.moduleId, 'utf8'))) continue;
-                green.add(m.relativeModuleId.replace(/\\/g, '/'));
+                const file = m.relativeModuleId.replace(/\\/g, '/');
+                green.add(file);
+                seconds.set(file, Math.round(m.diagnostic().duration / 1000));
             }
             if (green.size === 0) return;
             const raw = readdirSync(dir).map(f => JSON.parse(readFileSync(join(dir, f), 'utf8')) as RawRecord);
-            saveGreen({ aimeat, kind, raw, green, started, tree: cleanTree(aimeat) });
+            saveGreen({ aimeat, kind, raw, green, seconds, started, tree: cleanTree(aimeat) });
         } catch (e) {
             // The tests are judged already: a record that could not be stored costs a run later, no more.
             console.error(`[unit-record] this run is not recorded: ${e instanceof Error ? e.message : String(e)}`);

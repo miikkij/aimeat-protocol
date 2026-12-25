@@ -21,6 +21,7 @@
  * @structure unitTestFiles(aimeatDir) · namedPaths(testFile, text, aimeatDir) · testsNamingChanged(aimeatDir, changed)
  * @usage import { testsNamingChanged } from './lib/gate-text-tests.js';
  * @version-history
+ *   v1.0.1 — 2026-12-25 — A path that ends a sentence is found without its full stop.
  *   v1.0.0 — 2026-11-21 — Initial; retires docs/pitfalls.md §108.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
@@ -58,7 +59,7 @@ export function namedPaths(testFile: string, text: string, aimeatDir: string): {
     const exact = new Set<string>();
     const tails = new Set<string>();
     for (const m of text.matchAll(PATH_LIKE)) {
-        const raw = m[0];
+        const raw = m[0].replace(/\.+$/, ''); // the full stop of a comment
         if (raw.startsWith('./') || raw.startsWith('../')) {
             const abs = resolve(dirname(testFile), raw);
             exact.add(relative(repo, abs).split('\\').join('/') + (raw.endsWith('/') ? '/' : ''));

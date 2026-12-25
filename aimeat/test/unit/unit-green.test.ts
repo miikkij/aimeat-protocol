@@ -6,17 +6,19 @@
  *   it ran or read has changed since it was green. The names the parser gives to functions are held to
  *   the names V8 reports, because a name the two spell differently would hide a change.
  * @version-history
+ *   v1.1.0 — 2026-12-25 — What a record says a test used of a change (usesOnRecord), and how long it is kept.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { Session } from 'node:inspector';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { changeBetween, kindOf, pruneGreen, saveGreen, selectUnproven, unitsOf, type RawRecord } from '../../scripts/lib/unit-green.js';
+import { changeBetween, kindOf, pruneGreen, saveGreen, selectUnproven, unitsOf, usesOnRecord, type RawRecord } from '../../scripts/lib/unit-green.js';
 
 const FORMS = `
     export function declared() { return 1; }
@@ -115,8 +117,8 @@ describe('which unit files run', () => {
         test: `aimeat/${T}`, wide: false, read: ['aimeat/data/words.json'], words: {},
         ran: { [`aimeat/${T}`]: [], 'aimeat/src/a.ts': ['used'] }, ...over,
     });
-    const save = (r = raw(), o: { green?: string[]; tree?: string | null; started?: number } = {}): number =>
-        saveGreen({ aimeat, store, kind: 'unit', raw: [r], green: new Set(o.green ?? [T]), started: o.started ?? Date.now() - 1000, tree: o.tree ?? null });
+    const save = (r = raw(), o: { green?: string[]; seconds?: number; tree?: string | null; started?: number } = {}): number =>
+        saveGreen({ aimeat, store, kind: 'unit', raw: [r], green: new Set(o.green ?? [T]), seconds: new Map(o.seconds === undefined ? [] : [[T, o.seconds]]), started: o.started ?? Date.now() - 1000, tree: o.tree ?? null });
     const proven = (kind: 'unit' | 'pg' = 'unit'): boolean => selectUnproven({ aimeat, store, files: [T], kind }).proven.length === 1;
 
     beforeEach(() => {
@@ -218,15 +220,35 @@ describe('which unit files run', () => {
         put('aimeat/src/a.ts', SOURCE);
         expect(proven()).toBe(true);
     });
-    it('forgets a record no run has renewed for two weeks', () => {
+    it('again after two weeks, when the record only says what the test used, and forgets it after two months', async () => {
         save();
         pruneGreen(aimeat, store);
         expect(proven()).toBe(true);
-        const [record] = readdirSync(join(store, 'unit'));
-        const old = new Date(Date.now() - 15 * 24 * 60 * 60_000);
-        utimesSync(join(store, 'unit', record!), old, old);
+        const file = join(store, 'unit', readdirSync(join(store, 'unit'))[0]!);
+        /** The record as one of `days` ago. */
+        const age = (days: number): void => {
+            const at = Date.now() - days * 24 * 60 * 60_000;
+            const records = JSON.parse(gunzipSync(readFileSync(file)).toString('utf8')) as { at: number }[];
+            writeFileSync(file, gzipSync(JSON.stringify(records.map(r => ({ ...r, at })))));
+            utimesSync(file, new Date(at), new Date(at));
+        };
+        age(15);
+        pruneGreen(aimeat, store);
+        expect(proven()).toBe(false);
+        expect((await usesOnRecord({ aimeat, store, tests: [T], files: ['aimeat/data/words.json'], folders: [], changes: new Map() })).get(T)?.read).toEqual(['aimeat/data/words.json']);
+        age(61);
         pruneGreen(aimeat, store);
         expect(readdirSync(join(store, 'unit'))).toEqual([]);
+    });
+    it('are told from what the newest record says a test read and ran of the change', async () => {
+        save(raw({ ran: { [`aimeat/${T}`]: [], 'aimeat/src/a.ts': ['unused'] } }));
+        put('aimeat/src/a.ts', `${SOURCE}// later\n`);
+        save(raw({ read: ['aimeat/data/words.json', 'aimeat/data/', 'aimeat/data/new.json?'] }), { seconds: 7 });
+        const uses = (o: { files?: string[]; folders?: string[]; change?: { outside: boolean; names: Set<string> } }): ReturnType<typeof usesOnRecord> =>
+            usesOnRecord({ aimeat, store, tests: [T, 'test/unit/none.test.ts'], files: o.files ?? [], folders: o.folders ?? [], changes: new Map(o.change ? [['aimeat/src/a.ts', o.change]] : []) });
+        expect([...(await uses({ files: ['aimeat/data/new.json', 'aimeat/data/other.json'], folders: ['aimeat/data/'] }))]).toEqual([[T, { read: ['aimeat/data/', 'aimeat/data/new.json'], ran: [], loaded: 2, seconds: 7 }]]);
+        expect((await uses({ change: { outside: false, names: new Set(['used', 'unused']) } })).get(T)?.ran).toEqual(['aimeat/src/a.ts#used']);
+        expect((await uses({ change: { outside: true, names: new Set() } })).get(T)?.ran).toEqual(['aimeat/src/a.ts#']);
     });
     it('stores nothing for a red file, nor for one whose source was written during the run', () => {
         expect(save(raw(), { green: [] })).toBe(0);

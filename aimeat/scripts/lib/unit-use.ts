@@ -16,10 +16,12 @@
  *   the one that imports the least: a test of one module before one that starts a server. The order never
  *   depends on a draw, so a run after a red picks the same files, and unit-green.ts leaves out those that
  *   were green.
- * @structure UNIT_CAP · importsIn() · importGraph() · changedFiles() · testsReaching() · closestUnitFiles()
+ * @structure UNIT_CAP · importsIn() · importGraph() · changedInRepository() · changedFiles() · testsReaching() · closestUnitFiles()
  * @usage
  *   const { run, left } = closestUnitFiles({ aimeat, files, changed: changedFiles(aimeat, 'origin/main') });
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The graph holds public/ and its imports from the site root; changedInRepository
+ *     gives the change with the files outside the package.
  *   v1.2.0 — 2026-12-25 — Ten others at most, not fifty.
  *   v1.1.0 — 2026-12-25 — testsReaching: which test files one session's changes reach in a batch of several.
  *   v1.0.0 — 2026-12-24 — Initial.
@@ -35,26 +37,29 @@ const SOURCE = /\.(?:ts|mts|js|mjs)$/;
 const TEST = /\.test\.ts$/;
 
 const git = (cwd: string, ...args: string[]): string[] =>
-    execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean);
+    execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] }).split('\n').filter(Boolean);
 
-/** The relative modules a source file imports at run time. A type import loads nothing. */
+/**
+ * The modules of the repository a source file imports at run time: relative ones, and the browser's from the
+ * site root (`/views/x.js`), which vitest.config.ts maps to public/. A type import loads nothing.
+ */
 export function importsIn(source: string): string[] {
     const out: string[] = [];
-    for (const m of source.matchAll(/(?:^|[\s;])(?:import|export)\s+(?!type\s)(?:[\w*{][^'"`;]*?\sfrom\s+|[{*][^'"`;]*?from\s*)?['"](\.{1,2}\/[^'"]+)['"]/g)) out.push(m[1]!);
-    for (const m of source.matchAll(/\bimport\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/g)) out.push(m[1]!);
+    for (const m of source.matchAll(/(?:^|[\s;])(?:import|export)\s+(?!type\s)(?:[\w*{][^'"`;]*?\sfrom\s+|[{*][^'"`;]*?from\s*)?['"]((?:\.{1,2}|\/(?:views|js|components|lib))\/[^'"]+)['"]/g)) out.push(m[1]!);
+    for (const m of source.matchAll(/\bimport\(\s*['"]((?:\.{1,2}|\/(?:views|js|components|lib))\/[^'"]+)['"]\s*\)/g)) out.push(m[1]!);
     return out;
 }
 
 /** Every source file of the package → the files it imports, as paths from the package folder. */
 export function importGraph(aimeat: string): Map<string, string[]> {
-    const files = new Set(git(aimeat, 'ls-files', '--cached', '--others', '--exclude-standard', 'src', 'test', 'scripts').filter(f => SOURCE.test(f)));
+    const files = new Set(git(aimeat, 'ls-files', '--cached', '--others', '--exclude-standard', 'src', 'test', 'scripts', 'public').filter(f => SOURCE.test(f)));
     const graph = new Map<string, string[]>();
     for (const file of files) {
         let source: string;
         try { source = readFileSync(path.join(aimeat, file), 'utf8'); } catch { continue; } // deleted and not committed yet
         const to = new Set<string>();
         for (const spec of importsIn(source)) {
-            const at = path.posix.join(path.posix.dirname(file), spec);
+            const at = spec.startsWith('/') ? `public${spec}` : path.posix.join(path.posix.dirname(file), spec);
             const found = [at, at.replace(/\.js$/, '.ts'), at.replace(/\.mjs$/, '.mts'), `${at}.ts`, `${at}/index.ts`].find(f => files.has(f));
             if (found) to.add(found);
         }
@@ -63,10 +68,22 @@ export function importGraph(aimeat: string): Map<string, string[]> {
     return graph;
 }
 
-/** The files that differ from where this branch left `ref`, uncommitted ones included, from the package folder. */
+/**
+ * The files that differ from where this branch left `ref`, uncommitted ones included, from the repository
+ * root. A renamed file counts under both names. `cwd` is any folder of the repository.
+ */
+export function changedInRepository(cwd: string, ref: string): string[] {
+    const root = git(cwd, 'rev-parse', '--show-toplevel')[0]!;
+    const base = git(root, 'merge-base', ref, 'HEAD')[0]!;
+    // -z: a name with a letter outside ASCII comes as it is, not quoted.
+    const names = (...args: string[]): string[] => git(root, ...args).flatMap(l => l.split('\0')).filter(Boolean);
+    return [...new Set([...names('diff', '--name-only', '--no-renames', '-z', base), ...names('ls-files', '--others', '--exclude-standard', '-z')])].sort();
+}
+
+/** The same files from the package folder, without those outside it. */
 export function changedFiles(aimeat: string, ref: string): string[] {
-    const base = git(aimeat, 'merge-base', ref, 'HEAD')[0]!;
-    return [...new Set([...git(aimeat, 'diff', '--name-only', '--relative', base), ...git(aimeat, 'ls-files', '--others', '--exclude-standard')])];
+    const prefix = `${path.basename(path.resolve(aimeat))}/`;
+    return changedInRepository(aimeat, ref).filter(f => f.startsWith(prefix)).map(f => f.slice(prefix.length));
 }
 
 /** The distance of every file from `from`, along `edges`. */

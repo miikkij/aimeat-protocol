@@ -3,13 +3,18 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Which of the reached unit files pnpm ready runs before the push (scripts/lib/unit-use.ts):
- *   the change's own, what the last run was red for, and at most fifty others, the closest ones.
+ *   the change's own, what the last run was red for, and at most UNIT_CAP others, the closest ones.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ready-unit-use.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The browser's imports from the site root are in the graph.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { UNIT_CAP, closestUnitFiles, importsIn } from '../../scripts/lib/unit-use.js';
+import { UNIT_CAP, closestUnitFiles, importGraph, importsIn, testsReaching } from '../../scripts/lib/unit-use.js';
 
 const unit = (name: string): string => `test/unit/${name}.test.ts`;
 const graph = (edges: Record<string, string[]>): Map<string, string[]> => new Map(Object.entries(edges));
@@ -31,6 +36,23 @@ describe('the imports of a source file', () => {
 
     it('are not types and packages', () => {
         expect(importsIn("import type { A } from './a.js';\nexport type { B } from './b.js';\nimport { readFileSync } from 'node:fs';\n")).toEqual([]);
+    });
+});
+
+describe('the import graph', () => {
+    it('follows a test into the browser code, relative and from the site root', () => {
+        const aimeat = mkdtempSync(join(tmpdir(), 'aimeat-import-graph-'));
+        try {
+            const put = (path: string, text: string): void => { mkdirSync(dirname(join(aimeat, path)), { recursive: true }); writeFileSync(join(aimeat, path), text); };
+            put(unit('page'), `${'import'} { page } from '../../public/views/page.js';`);
+            put('public/views/page.js', `${'import'} { api } from '/js/api.js';\n${'import'} { html } from '/no-module';`);
+            put('public/js/api.js', '');
+            put(unit('other'), '');
+            execFileSync('git', ['init', '-q'], { cwd: aimeat });
+            const g = importGraph(aimeat);
+            expect(g.get('public/views/page.js')).toEqual(['public/js/api.js']);
+            expect([...testsReaching(g, ['public/js/api.js'])]).toEqual([unit('page')]);
+        } finally { rmSync(aimeat, { recursive: true, force: true }); }
     });
 });
 
