@@ -25546,6 +25546,8 @@
       "operatorAdminGrantedOne": "{name} sai oikeuden ylläpitää tätä asennusta, koska sillä oli täysi pääsy. Voit poistaa oikeuden agentin asetuksista.",
       "operatorAdminGrantedMany": "{names} saivat oikeuden ylläpitää tätä asennusta, koska niillä oli täysi pääsy. Voit poistaa oikeuden kunkin agentin asetuksista.",
       "scopeWordsKeptOne": "{name} toimii AIMEATin päivityksen jälkeen kuten ennenkin: se sai oikeudet, joita päivitys nyt vaatii ({words}). Voit poistaa ne agentin asetuksista.",
+      "scopeWordsKeptTokenOne": "Käyttöavain {name} toimii AIMEATin päivityksen jälkeen kuten ennenkin: se sai oikeudet, joita päivitys nyt vaatii ({words}). Voit perua käyttöavaimen Pääsy ja turvallisuus -sivulla.",
+      "scopeWordsKeptTokenMany": "Käyttöavaimet {names} toimivat AIMEATin päivityksen jälkeen kuten ennenkin: ne saivat oikeudet, joita päivitys nyt vaatii ({words}). Voit perua käyttöavaimen Pääsy ja turvallisuus -sivulla.",
       "agentPermissionsAdded": "{by} antoi agentille {name} uusia oikeuksia: {words}. Voit poistaa ne agentin {name} sivulla.",
       "agentAct": {
         "identityRemoved": "{by} poisti agentin {name} tunnuksen toisessa järjestelmässä: {what}.",

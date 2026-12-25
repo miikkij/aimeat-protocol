@@ -13,6 +13,7 @@
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
  *   2026-12-25 -- Add e2e-schema-lock-own-account.ts: a structure lock holds the account that set it and no other.
+ *   2026-12-25 -- Add e2e-ext-caller-scopes-keep.ts: the callers of an extension from before the update keep its use.
  *   2026-12-25 -- Add e2e-ext-caller-scopes.ts: an extension reads files and publishes packages with its caller's permissions.
  *   2026-12-25 -- Add e2e-agent-acts-alone-work.ts: an agent does the owner's acts on the account's work alone (security review, items E1.1 to E1.7).
  *   2026-12-25 -- A green suite is recorded with the change it ran on, so pnpm ready does not run it again.
@@ -3113,6 +3114,9 @@ const ALL_SUITES = [
     // Self-spawns its own node twice on one database, port 28987 (E2E_TASK_KEEP_PORT): an app grant
     // made before the update keeps a task's title and reason in the event record (secaudit 2026-10, v89).
     'test/e2e-account-events-task-keep.ts',
+    // Self-spawns its own node twice on one database, port 28995 (E2E_EXT_CALLER_KEEP_PORT): the apps,
+    // agents, ecosystem apps and access tokens that called an extension before the update keep its use.
+    'test/e2e-ext-caller-scopes-keep.ts',
     // Self-spawns its own node with AIMEAT_MCP_ENFORCE_SCOPES=false, port 28991 (E2E_MCP_WARN_ONLY_PORT):
     // warn-only keeps the words no wildcard carries on the node MCP surface (secaudit2026oct22).
     'test/e2e-mcp-warn-only-scopes.ts',

@@ -36,6 +36,8 @@
  *   const words = await appAllowanceWords(storage, 'alice/notes.html');
  *   const asked = withAllowance(requested, words);
  * @version-history
+ *   2026-12-25 — keepWorkingAppsOnce takes `find`: needs a step reads outside the app's own text, here the
+ *     scripts of the extensions it calls (services/extension/caller-scope-keep.ts).
  *   2026-12-23 — keepWorkingAppsOnce writes the live grants before the allowance and once more after it:
  *     a start that stopped between the two left the signed-in people without the words, because the next
  *     start skipped the app (change prover, security review portion 33).
@@ -72,7 +74,7 @@ import { buildTargetFor } from './dev-grant.js';
 import { changeScopeList } from '../scope/list-swap.js';
 import { recordAppAudit } from './audit.js';
 import { resolveCortexLib } from '../component/versions.js';
-import { cortexLibRefs, undeclaredScopeNeeds } from './scope-needs.js';
+import { cortexLibRefs, undeclaredScopeNeeds, type ScopeNeed } from './scope-needs.js';
 import { heldOwnerAdded } from './grant-scopes.js';
 import { parseAppScopes } from '../protected-resource.js';
 import { emitChange } from '../event-bus.js';
@@ -105,6 +107,11 @@ export interface KeepWorkingAppsOptions {
   reason?: string;
   /** Only a word some call found by one of these rules needs (ScopeNeed.rule), not the same word for another call. */
   rules?: readonly string[];
+  /**
+   * Needs the app's own text does not show, read by the step itself from the app and the cortex libs it
+   * loads (services/extension/caller-scope-keep.ts reads the scripts of the extensions the app calls).
+   */
+  find?: (app: { ownerName: string; filename: string }, sources: ReadonlyArray<{ source: string; text: string }>) => Promise<ScopeNeed[]>;
 }
 
 /**
@@ -146,7 +153,10 @@ export async function keepWorkingAppsOnce(
         const text = await libText(ref.name, ref.file);
         if (text !== null) libs.push({ source: ref.path, text });
       }
-      const needs = undeclaredScopeNeeds(html, libs);
+      const found = opts.find ? await opts.find(app, [{ source: 'app', text: html }, ...libs]) : [];
+      // A step that only finds needs itself has nothing to give an app it found none for.
+      if (opts.find && !found.length) continue;
+      const needs = undeclaredScopeNeeds(html, libs, { found });
       const ruled = (n: { rule?: string }) => !opts.rules || (n.rule !== undefined && opts.rules.includes(n.rule));
       const missing = needs.missing.filter(w =>
         (!opts.only || opts.only.includes(w)) && !had?.words.includes(w) && !had?.removed.includes(w)

@@ -15,6 +15,7 @@
  * @usage
  *   import type { AccountEventInput } from '../storage/interface.js';
  * @version-history
+ *   v1.16.1 — 2026-12-25 — scope_words_kept has data.what `token` on a line about access tokens.
  *   v1.16.0 — 2026-12-25 — agent_acted_for_you: one of your agents did something in your place
  *     (security review, items E1.1 to E1.7).
  *   v1.15.0 — 2026-12-24 — service_read_entries: an operator service's agent read the person's entries
@@ -187,7 +188,8 @@ export type AccountEventKind =
   | 'operator_admin_granted'
   // `scope_words_kept` is written once per node, by the first start as 4.0.x, for each owner whose
   // agents or ecosystem apps got the permission words 4.0.0 started to check. `data.names` lists them,
-  // `data.count` how many, `data.words` the words, so the owner can narrow any of them.
+  // `data.count` how many, `data.words` the words, so the owner can narrow any of them. `data.what` is
+  // `token` on a line about access tokens (services/extension/caller-scope-keep.ts).
   | 'scope_words_kept'
   // `app_scope_words_kept` is the same start's line for the owner's published apps whose code calls
   // a route their aimeat-scopes declaration does not name (services/app/scope-allowance.ts).

@@ -24611,6 +24611,8 @@
       "operatorAdminGrantedOne": "{name} got the permission to administer this installation because it had full access. You can take it away in the agent's settings.",
       "operatorAdminGrantedMany": "{names} got the permission to administer this installation because they had full access. You can take it away in each agent's settings.",
       "scopeWordsKeptOne": "{name} keeps working as before after the AIMEAT update: it got the permissions the update now asks for ({words}). You can take them away in the agent's settings.",
+      "scopeWordsKeptTokenOne": "The token {name} keeps working as before after the AIMEAT update: it got the permissions the update now asks for ({words}). You can revoke it on the Access and security page.",
+      "scopeWordsKeptTokenMany": "The tokens {names} keep working as before after the AIMEAT update: they got the permissions the update now asks for ({words}). You can revoke a token on the Access and security page.",
       "agentPermissionsAdded": "{by} gave {name} new permissions: {words}. You can take them away on {name}'s page.",
       "agentAct": {
         "identityRemoved": "{by} removed {name}'s identity in another system: {what}.",

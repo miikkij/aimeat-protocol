@@ -8,12 +8,14 @@
  * @structure patMethods
  * @usage Object.assign(SqliteStorage.prototype, patMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — setPatScopesIf: the scope list of a live token written only if it still equals the list read.
  *   2026-12-13 — parentId is stored and read; listPats takes includeRevoked (security review M3).
  *   2026-10-25 — getPatById, revoked rows included (secaudit2026oct22, exchanged-pat-jwt-outlives-revoke).
  *   v1.0.0 — 2026-10-05 — mapPatRow, createPat, getPatByHash, listPats, revokePat, touchPat moved here from
  *     extensions-notify.ts so the file mirrors postgres-kysely/methods/pat.ts (secaudit 2026-10, M8).
  */
 import type { SqliteStorage } from '../index.js';
+import { sameScopeList } from '../../../scope-list.js';
 
 export const patMethods = {
 
@@ -76,6 +78,16 @@ export const patMethods = {
       'UPDATE personal_access_tokens SET revoked = 1 WHERE id = ? AND owner = ? AND revoked = 0'
     ).run(id, owner);
     return result.changes > 0;
+  },
+
+  async setPatScopesIf(this: SqliteStorage, id: string, expected: readonly string[], next: string[]): Promise<boolean> {
+    // Read, test and write in one immediate transaction with no await between them.
+    return this.db.transaction(() => {
+      const row = this.db.prepare('SELECT scopes FROM personal_access_tokens WHERE id = ? AND revoked = 0').get(id) as { scopes: string | null } | undefined;
+      if (!row || !sameScopeList(row.scopes ? JSON.parse(row.scopes) as string[] : null, expected)) return false;
+      this.db.prepare('UPDATE personal_access_tokens SET scopes = ? WHERE id = ?').run(JSON.stringify(next), id);
+      return true;
+    }).immediate();
   },
 
   async touchPat(this: SqliteStorage, id: string, usedAtIso: string): Promise<void> {

@@ -18,6 +18,7 @@
  *   const next = await changeScopeList(storage, { kind: 'agent', id: agent.gaii }, agent.defaultScopes,
  *     held => { const missing = wordsFor(held); return missing.length ? [...held, ...missing] : null; });
  * @version-history
+ *   2026-12-25 — A personal access token's list (setPatScopesIf), for services/extension/caller-scope-keep.ts.
  *   2026-12-24 — changeAppGrant: a sign-in, a refresh and the owner's narrowing decide again when the
  *     grant changed under them (security review portion 53, F-008447ee23).
  *   2026-11-04 — No unconditional update for a storage without the conditional scope writes: all
@@ -28,13 +29,17 @@ import type { AppGrantRecord, Storage } from '../../storage/interface.js';
 import type { AppGrantScopeWrite } from '../../storage/repositories/app-grant.repository.js';
 import { CAS_ATTEMPTS, casPause } from '../record-cas.js';
 
-/** Whose list: an agent by GAII, an ecosystem app by GEAI, an app grant by grant id. */
-export interface ScopeListTarget { kind: 'agent' | 'ecosystem-app' | 'app-grant'; id: string }
+/** Whose list: an agent by GAII, an ecosystem app by GEAI, an app grant by grant id, a personal access token by its id. */
+export interface ScopeListTarget { kind: 'agent' | 'ecosystem-app' | 'app-grant' | 'access-token'; id: string }
 
 /** The principal's stored list, read again after a conflict; undefined when it is gone or has no list. */
 async function readList(storage: Storage, t: ScopeListTarget): Promise<readonly string[] | undefined> {
   if (t.kind === 'agent') return (await storage.getAgent(t.id))?.defaultScopes;
   if (t.kind === 'ecosystem-app') return (await storage.getEcosystemApp(t.id))?.scopes;
+  if (t.kind === 'access-token') {
+    const pat = await storage.getPatById(t.id);
+    return pat && !pat.revoked ? pat.scopes : undefined;
+  }
   const grant = await storage.getAppGrant(t.id);
   return grant && !grant.revoked ? grant.scopes : undefined;
 }
@@ -43,6 +48,7 @@ async function readList(storage: Storage, t: ScopeListTarget): Promise<readonly 
 async function swap(storage: Storage, t: ScopeListTarget, held: readonly string[], next: string[]): Promise<boolean> {
   if (t.kind === 'agent') return storage.setAgentScopesIf(t.id, held, next);
   if (t.kind === 'ecosystem-app') return storage.setEcosystemAppScopesIf(t.id, held, next);
+  if (t.kind === 'access-token') return storage.setPatScopesIf(t.id, held, next);
   return storage.setAppGrantScopesIf(t.id, held, next);
 }
 

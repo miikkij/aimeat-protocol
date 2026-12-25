@@ -5,6 +5,7 @@
  * @description Personal Access Token domain for the Postgres+Kysely backend (PersonalAccessToken table).
  *   The raw token is never stored — only its SHA-256 hash. Translated 1:1 from the Prisma provider.
  * @version-history
+ *   2026-12-25 — setPatScopesIf: one UPDATE of a live token, conditional on the scope list that was read.
  *   2026-12-13 — parentId is stored and read (migration 0162); listPats takes includeRevoked (security review M3).
  *   2026-10-25 — getPatById, revoked rows included (secaudit2026oct22, exchanged-pat-jwt-outlives-revoke).
  *   v1.1.0 -- 2026-09-06 -- Review item 5.2: listPats filters revoked tokens and orders newest
@@ -15,6 +16,7 @@ import type { Selectable } from 'kysely';
 import type { PatRecord } from '../../../repositories/pat.repository.js';
 import type { PersonalAccessToken } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
+import { scopeListIs } from '../helpers.js';
 
 const isoN = (d: Date | string | null | undefined): string | null => (d == null ? null : (d instanceof Date ? d.toISOString() : new Date(d).toISOString()));
 
@@ -60,6 +62,11 @@ export const patMethods = {
     if (!existing) return false;
     await this.db.updateTable('PersonalAccessToken').set({ revoked: true }).where('id', '=', id).execute();
     return true;
+  },
+  async setPatScopesIf(this: PostgresKyselyStorage, id: string, expected: readonly string[], next: string[]): Promise<boolean> {
+    const r = await this.db.updateTable('PersonalAccessToken').set({ scopes: next })
+      .where('id', '=', id).where('revoked', '=', false).where(scopeListIs('scopes', expected)).executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
   },
   async touchPat(this: PostgresKyselyStorage, id: string, usedAtIso: string): Promise<void> {
     await this.db.updateTable('PersonalAccessToken').set({ lastUsedAt: new Date(usedAtIso) }).where('id', '=', id).execute();

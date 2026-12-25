@@ -74,8 +74,8 @@
         "fi": "Sovelluksen käyttämä laajennus saa vain sen, minkä sallit sovellukselle."
       },
       "impact": {
-        "en": "You do not need to do anything. An app that reads or publishes files through an extension asks for the permission if it does not have it.",
-        "fi": "Sinun ei tarvitse tehdä mitään. Jos sovellus lukee tai julkaisee tiedostoja laajennuksen kautta, sen tekijä lisää luvan sovelluksen pyyntöön ja sinä hyväksyt sen."
+        "en": "You do not need to do anything. The apps and agents that already used such an extension keep working. A new app asks you for the permission.",
+        "fi": "Sinun ei tarvitse tehdä mitään. Sovellukset ja agentit, jotka jo käyttivät tällaista laajennusta, toimivat kuten ennenkin. Uusi sovellus pyytää luvan sinulta."
       }
     },
     {

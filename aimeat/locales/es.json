@@ -25546,6 +25546,8 @@
       "operatorAdminGrantedOne": "{name} recibió el permiso para administrar esta instalación porque tenía acceso total. Puedes quitárselo en la configuración del agente.",
       "operatorAdminGrantedMany": "{names} recibieron el permiso para administrar esta instalación porque tenían acceso total. Puedes quitárselo en la configuración de cada agente.",
       "scopeWordsKeptOne": "{name} sigue funcionando como antes tras la actualización de AIMEAT: recibió los permisos que la actualización ahora pide ({words}). Puedes quitárselos en la configuración del agente.",
+      "scopeWordsKeptTokenOne": "El token {name} sigue funcionando como antes tras la actualización de AIMEAT: recibió los permisos que la actualización ahora pide ({words}). Puedes revocarlo en la página Acceso y seguridad.",
+      "scopeWordsKeptTokenMany": "Los tokens {names} siguen funcionando como antes tras la actualización de AIMEAT: recibieron los permisos que la actualización ahora pide ({words}). Puedes revocar un token en la página Acceso y seguridad.",
       "agentPermissionsAdded": "{by} dio nuevos permisos a {name}: {words}. Puedes quitárselos en la página de {name}.",
       "agentAct": {
         "identityRemoved": "{by} eliminó un identificador de {name} en otro sistema: {what}.",

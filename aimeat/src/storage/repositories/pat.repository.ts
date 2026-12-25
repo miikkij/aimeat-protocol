@@ -10,6 +10,8 @@
  * @structure PatRecord shape; PatRepository interface (create/get-by-hash/list/revoke/touch).
  * @usage Implemented by each storage provider (SQLite, MongoDB) and composed into the Storage interface.
  * @version-history
+ * 2026-12-25 - setPatScopesIf: the scope list written on the list that was read, for the once-only step
+ *   that keeps the callers of extensions working (services/extension/caller-scope-keep.ts).
  * 2026-12-13 - parentId: the token whose session made this one, so a revoke reaches the tokens it
  *   made; listPats takes includeRevoked (security review M3).
  * 2026-10-25 - getPatById: a JWT exchanged from a PAT names the PAT's id, and the credential check
@@ -48,6 +50,9 @@ export interface PatRepository {
   listPats(owner: string, opts?: { includeRevoked?: boolean }): Promise<PatRecord[]>;
   /** Revoke a token by id, scoped to its owner. Returns true if a token was revoked. */
   revokePat(id: string, owner: string): Promise<boolean>;
+  /** Write a live token's scopes when its list is still `expected` (storage/scope-list.ts); true when
+   *  written. The next exchange of the token carries them (services/scope/list-swap.ts). */
+  setPatScopesIf(id: string, expected: readonly string[], next: string[]): Promise<boolean>;
   /** Update lastUsedAt on successful exchange. */
   touchPat(id: string, usedAtIso: string): Promise<void>;
 }

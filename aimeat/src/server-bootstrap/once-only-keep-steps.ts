@@ -21,6 +21,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-25 -- keepExtensionCallersOnce, last in the scope chain: the callers of an extension that reads
+ *     files or publishes data packages keep doing it (services/extension/caller-scope-keep.ts).
  *   2026-12-25 -- moveLocksToAccountsOnce, after moveCsmLockHoldersOnce: a schema lock an ordinary account
  *     set governs that account's own records (services/schema-lock/move-to-accounts.ts).
  *   2026-12-25 -- clearAppsOfErasedAccountsOnce, in the background once the node listens: what removed
@@ -191,6 +193,7 @@ import { keepAiDataForAppsOnce } from '../services/app/ai-data-keep-migration.js
 import { keepAiRecordsForAppsOnce } from '../services/app/ai-record-keep-migration.js';
 import { keepProvenanceForAppsOnce } from '../services/app/provenance-keep-migration.js';
 import { keepWorkflowRecordsForAppsOnce } from '../services/app/workflow-keep-migration.js';
+import { keepExtensionCallersOnce } from '../services/extension/caller-scope-keep.js';
 import { keepExtensionFirstUseOnce } from '../services/extension/first-use-keep.js';
 import { keepExtensionPublishOnce } from '../services/extension/publish-keep.js';
 import { keepUnattendedActsForOnce } from '../services/extension/acts-for-keep.js';
@@ -355,6 +358,9 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
     .then(() => keepProvenanceForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
     // memory:read and memory:delete for the published apps whose workflows read or delete records (services/app/workflow-keep-migration.ts).
     .then(() => keepWorkflowRecordsForAppsOnce(storage, config, { existedBefore: scopeStepsBegan }))
+    // storage:read, storage:write and memory:write for the apps, agents, ecosystem apps and access tokens
+    // whose use goes through an extension that now asks them of its caller (services/extension/caller-scope-keep.ts).
+    .then(() => keepExtensionCallersOnce(storage, config, { existedBefore: scopeStepsBegan }))
     .catch(err => logger.error('Failed to give the scopes of the REST scope gates to existing principals; the next boot tries again', { error: String(err) }));
   // The agents and ecosystem apps that called app tools over HTTP before that route asked exchange:write
   // keep calling them (services/app/tool-invoke-keep.ts). After the chain, which it reads and does not

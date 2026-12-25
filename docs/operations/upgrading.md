@@ -140,6 +140,30 @@ way. Agents and ecosystem apps on such a node do not get it by themselves; give 
 settings when it reads workspace files. The fix in the app itself is to name `storage:read` in
 `aimeat-scopes`.
 
+**A called extension keeps to its caller's permissions.** Since 2026-12-25 an extension gives an app, an
+agent, an ecosystem app or an access token no more than the direct routes do: `ctx.files.read` of a
+file that is not public and `ctx.datapackage.open` and `rows` of a private package ask `storage:read`,
+and `ctx.datapackage.publish` and `fail` ask `storage:write` and `memory:write`
+(`aimeat/src/services/extension/caller-scope-ask.ts`). On its first start with this rule the node gives
+those words once to what used such an extension before it
+(`aimeat/src/services/extension/caller-scope-keep.ts`):
+
+- a published app whose code, or a cortex library it loads, calls the extension by its name, or that
+  the usage records show calling it;
+- an agent, an ecosystem app or an access token that the usage records show calling it. The records
+  name the extension of a REST call since 2026-11-01. For a call over MCP, and for one made before
+  the records began, the node takes the extensions of the caller's own account.
+
+It works like the steps above: one feed line per owner, one incident for the operator, a word its owner
+removed is not given back, and nothing made later gets a word. An app whose code puts the extension's
+name together at run time, and that nobody used before the update, is not found: its author names the
+words in `aimeat-scopes`.
+
+**A schema lock of an ordinary account governs that account's own records.** On the same start each such
+lock moves to the account that set it (`aimeat/src/services/schema-lock/move-to-accounts.ts`). A second
+account whose installed cortex shared the lock gets the same lock on its own records. An operator who
+removes or reads one account's lock names the account (`?account=`), and one account holds at most 500.
+
 **An app published after the start keeps nothing.** Its publish answer includes a warning in
 `app_hints` (pitfall `undeclared-scope-words`) for each word its code needs and its `aimeat-scopes`
 does not name, with the line that needs it. Until the author adds the word, a signed-in visitor of that

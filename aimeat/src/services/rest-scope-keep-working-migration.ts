@@ -68,6 +68,9 @@
  *   migrateRestScopeKeepWorkingOnce(storage, config, { existedBefore: before });
  * @version-history
  *   2026-12-25 — The step no longer asks which release runs; its own record alone decides whether it runs.
+ *   2026-12-25 — tellOwners is exported and takes the step's record and whether the principals are access
+ *     tokens, and keptAccounts() is the one list of accounts both steps walk
+ *     (services/extension/caller-scope-keep.ts).
  *   2026-11-06 — workflow:write is passedBy memory:write: PATCH /v1/schedules/:id, its one gate, admits
  *     either word since 4f911dee3, so a principal holding memory:write already passes it.
  *   2026-10-27 — secaudit2026oct26: each half's cutoff is never later than the time its rule first
@@ -350,6 +353,11 @@ function withKeptWords(kind: 'agent' | 'ecosystem') {
   };
 }
 
+/** The accounts whose principals a keep step looks at: every one but anonymous mode's shared account. */
+export async function keptAccounts(storage: Storage): Promise<string[]> {
+  return (await storage.listOwners()).map(o => o.name).filter(name => !isSharedAnonymous(name));
+}
+
 /**
  * The agents and ecosystem apps half: each missing word onto each principal that existed before. Each
  * list is written on the list that was read (services/scope/list-swap.ts), so a word another step or
@@ -363,9 +371,8 @@ async function keepPrincipals(storage: Storage, cutoff: number, result: KeepWork
     if (changed) result.agents.push({ id: agent.gaii, owner: agent.owner, name: agent.name, words: added(changed) });
   }
 
-  for (const owner of await storage.listOwners()) {
-    if (isSharedAnonymous(owner.name)) continue;
-    for (const app of await storage.getEcosystemAppsByOwner(owner.name)) {
+  for (const owner of await keptAccounts(storage)) {
+    for (const app of await storage.getEcosystemAppsByOwner(owner)) {
       if (app.status !== 'approved' && app.status !== 'active') continue;
       if (!existed(app.createdAt, cutoff)) continue;
       const changed = await changeScopeList(storage, { kind: 'ecosystem-app', id: app.geai }, app.scopes, withKeptWords('ecosystem'));
@@ -396,9 +403,13 @@ export async function tellAppOwners(
   }
 }
 
-/** One feed line per owner: the agents and apps that got words, and the words. */
-async function tellOwners(
+/**
+ * One feed line per owner: the agents and apps that got words, and the words. `subject` is the step's
+ * record; `tokens` when `changed` holds personal access tokens, whose line links to the Access page.
+ */
+export async function tellOwners(
   storage: Storage, config: Pick<AimeatConfig, 'nodeId' | 'accountEventWindow'>, changed: KeptPrincipal[],
+  opts: { subject?: string; tokens?: boolean } = {},
 ): Promise<void> {
   const byOwner = new Map<string, KeptPrincipal[]>();
   for (const p of changed) byOwner.set(p.owner, [...(byOwner.get(p.owner) ?? []), p]);
@@ -407,9 +418,12 @@ async function tellOwners(
     await recordAccountEvent(storage, {
       ownerGhii: owner.includes('@') ? owner : `${owner}@${config.nodeId}`,
       kind: 'scope_words_kept',
-      subject: REST_SCOPE_KEEP_WORKING_KEY,
-      link: '/v1/profile?tab=agents',
-      data: { names: principals.map(p => p.name).join(', '), count: String(principals.length), words: words.join(', ') },
+      subject: opts.subject ?? REST_SCOPE_KEEP_WORKING_KEY,
+      link: opts.tokens ? '/v1/profile?tab=access' : '/v1/profile?tab=agents',
+      data: {
+        names: principals.map(p => p.name).join(', '), count: String(principals.length), words: words.join(', '),
+        ...(opts.tokens ? { what: 'token' } : {}),
+      },
     }, config);
   }
 }

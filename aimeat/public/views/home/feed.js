@@ -11,6 +11,7 @@
  * @structure HomeFeed({ items }) · FeedRow({ item }) · line · shownLine · shownAmount · isBookkeeping · when
  * @usage import { HomeFeed } from './feed.js';
  * @version-history
+ *   2026-12-25: scope_words_kept says it of the person's own tokens for agents too (data.what 'token').
  *   2026-12-25: agent_acted_for_you, filed under access: what one of your agents did in your place, one
  *     sentence for each act (AGENT_ACTS; security review, items E1.1 to E1.7, and the acts on secrets,
  *     outside apps, purchase limits, balancing tests and invitations, items E2.1 to E2.7; the posts that
@@ -305,6 +306,14 @@ export function line(item) {
         ? tr('home.feed.operatorAdminGrantedOne', '{name} got the permission to administer this installation because it had full access. You can take it away in the agent\'s settings.').replace('{name}', d.names || '')
         : tr('home.feed.operatorAdminGrantedMany', '{names} got the permission to administer this installation because they had full access. You can take it away in each agent\'s settings.').replace('{names}', d.names || '');
     case 'scope_words_kept':
+      // Tokens the person made for agents are revoked, not narrowed, and on another page.
+      if (d.what === 'token') {
+        return d.count === '1'
+          ? tr('home.feed.scopeWordsKeptTokenOne', 'The token {name} keeps working as before after the AIMEAT update: it got the permissions the update now asks for ({words}). You can revoke it on the Access and security page.')
+            .replace('{name}', d.names || '').replace('{words}', d.words || '')
+          : tr('home.feed.scopeWordsKeptTokenMany', 'The tokens {names} keep working as before after the AIMEAT update: they got the permissions the update now asks for ({words}). You can revoke a token on the Access and security page.')
+            .replace('{names}', d.names || '').replace('{words}', d.words || '');
+      }
       return d.count === '1'
         ? tr('home.feed.scopeWordsKeptOne', '{name} keeps working as before after the AIMEAT update: it got the permissions the update now asks for ({words}). You can take them away in the agent\'s settings.')
           .replace('{name}', d.names || '').replace('{words}', d.words || '')

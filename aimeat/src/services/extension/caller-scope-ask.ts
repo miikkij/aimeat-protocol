@@ -21,10 +21,16 @@
  *
  *   The owner in person holds every word. An unattended run does not come here: it calls only its
  *   owner's own extension, with the reach services/extension/system-run.ts gives it.
+ *
+ *   WHAT CALLED AN EXTENSION BEFORE THIS RULE keeps working: caller-scope-keep.ts gives the words once, at
+ *   the first start with the rule, to the apps, agents, ecosystem apps and access tokens that used one
+ *   whose scripts ask them. What is made after that start names the words itself. A new word asked here
+ *   needs such a step too.
  * @structure callsOwnCode(extensionOwner, caller, callingApp) ·
  *   callerScopeAsks(baseUrl, ext, action, caller, callingApp) → { read?, publish? }
  * @usage const asks = callerScopeAsks(config.baseUrl, ext, action.id, caller, callingApp);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The header names the step that keeps the callers from before the rule.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { scopeIsCovered } from '../../utils/scope-coverage.js';

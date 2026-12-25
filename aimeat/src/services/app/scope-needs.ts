@@ -31,6 +31,8 @@
  *   const libs = await loadLibs(cortexLibRefs(html));
  *   const { missing } = undeclaredScopeNeeds(html, libs);
  * @version-history
+ *   2026-12-25 — undeclaredScopeNeeds takes `found`, needs a caller read outside the app's text, with the rules
+ *     'extension-caller' and 'extension-package-read' (services/extension/caller-scope-keep.ts).
  *   2026-12-24 — An AI job, a decision run or a schedule that names a memory record needs memory:read
  *     (aiDataNeeds, rule 'ai-use-record'; security review portion 33, F-a2e515a103).
  *   2026-12-23 — A saved workflow that reads a list or a loop condition from a record needs memory:read, and
@@ -110,6 +112,14 @@ interface Rule { word: string; alternatives?: string[]; re: RegExp; rule?: strin
 export const DATAPACKAGE_READ_RULE = 'datapackage-read';
 /** The rule name of a call that lists every package of the person, which no word for one package opens. */
 export const DATAPACKAGE_LIST_RULE = 'datapackage-list';
+/**
+ * A call of an extension whose scripts read files or publish packages with the caller's permissions
+ * (services/extension/caller-scope-ask.ts). The scripts are not in the app's code, so the once-only step
+ * finds these needs itself (services/extension/caller-scope-keep.ts) and passes them as `found`.
+ */
+export const EXTENSION_CALLER_RULE = 'extension-caller';
+/** The same call where the scripts only open data packages: a word for one package meets it, as DATAPACKAGE_READ_RULE. */
+export const EXTENSION_PACKAGE_READ_RULE = 'extension-package-read';
 
 /** Calls whose word does not depend on the HTTP method. */
 const RULES: Rule[] = [
@@ -440,20 +450,22 @@ export function cortexLibRefs(html: string): Array<{ name: string; file: string;
 
 /**
  * What an app's code needs and its sign-in does not ask for. `asks` is its declaration or the
- * default set; a need counts as met when that covers the word or one of its alternatives.
+ * default set; a need counts as met when that covers the word or one of its alternatives. `found`
+ * holds needs the caller read from elsewhere (the scripts of an extension the app calls,
+ * services/extension/caller-scope-keep.ts); they are judged as the ones read here.
  */
 export function undeclaredScopeNeeds(
-  html: string, libs: ReadonlyArray<{ source: string; text: string }> = [], opts: { publish?: boolean } = {},
+  html: string, libs: ReadonlyArray<{ source: string; text: string }> = [], opts: { publish?: boolean; found?: readonly ScopeNeed[] } = {},
 ): { asks: string[]; declared: boolean; signsIn: boolean; needs: ScopeNeed[]; missing: string[]; evidence: ScopeNeed[] } {
   const { scopes: asks, declared } = appScopesOf(html);
   // An app that loads no AIMEAT library and calls no AIMEAT method never signs in, so it holds no
   // grant for a word to go on: its calls go out without a token whatever it declares.
   const signsIn = /\bAIMEAT\.|\/v1\/libs\/|aimeat-(?:boot|auth)\b/.test(html);
   if (!signsIn) return { asks, declared, signsIn, needs: [], missing: [], evidence: [] };
-  const needs = scanScopeNeeds([{ source: 'app', text: html }, ...libs], opts);
+  const needs = [...scanScopeNeeds([{ source: 'app', text: html }, ...libs], opts), ...(opts.found ?? [])];
   const asksOnePackage = asks.some(a => packageOfReadScope(a) !== null);
   const unmet = needs.filter(n => !scopeIsCovered(asks, n.word) && !(n.alternatives ?? []).some(a => scopeIsCovered(asks, a))
-    && !(asksOnePackage && n.rule === DATAPACKAGE_READ_RULE));
+    && !(asksOnePackage && (n.rule === DATAPACKAGE_READ_RULE || n.rule === EXTENSION_PACKAGE_READ_RULE)));
   const missing = new Set<string>();
   const evidence: ScopeNeed[] = [];
   for (const n of unmet) {
