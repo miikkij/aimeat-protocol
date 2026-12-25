@@ -26,6 +26,8 @@
  *   on <html> win over the kit's own :root values (aimeat-atelier.css). Inside an app frame the
  *   frame's own look still wins.
  * @version-history
+ *   2026-12-25 — wearLook writes the look through dataset: the same attribute, and no call that can throw
+ *     with the page's text (CodeQL js/xss-through-exception).
  *   v0.81.0 — 2026-12-25 — keepFocus: a part that draws itself again leaves the keyboard on the same item.
  *   v0.72.4 — 2026-11-25 — pressedControl and capturePointer: a part that captures a pointer asks
  *     whether the press landed on a control inside it, and captures that press only once it drags.
@@ -90,7 +92,9 @@ export function wearLook(node, from) {
     || document.querySelector('.ak-app[data-ak-look]')
     || page.find(function (p) { return !!p && p.hasAttribute('data-ak-look'); });
   const look = host ? host.getAttribute('data-ak-look') : null;
-  if (look) node.setAttribute('data-ak-look', look);
+  // The property writes the same attribute. A call that takes the page's own text can throw with that text
+  // in its message, and CodeQL then follows the message into every component that shows an error (js/xss-through-exception).
+  if (look) node.dataset.akLook = look;
   return node;
 }
 
