@@ -22,6 +22,8 @@
  * @usage
  *   const rec = await readWorkspaceMetaRecord(storage, orgId, wsId, 'meta.manifest', config.nodeId);
  * @version-history
+ *   2026-12-25 — A registry entry declares archivedBy, which an account erasure replaces (place-held.ts;
+ *     security review portion 59).
  *   v1.4.0 — 2026-12-11 — In a workspace the organism holds, a current organism creator's or admin's
  *     own copy of a meta record counts beside the organism's, the newest of them: a manager could not
  *     replace a meta record the organism took over, such as a departed creator's directive
@@ -63,7 +65,7 @@ export function isRowBackedSpace(ot: { backing?: unknown }): boolean {
 export type WorkspaceManifest = { objectTypes?: Array<Record<string, unknown>> } & Record<string, unknown>;
 
 /** One entry in the organism's workspace registry (`organism.{id}.meta.workspaces`). */
-export interface WorkspaceRegistryEntry { id: string; name?: string; createdBy?: string; createdAt?: string; archived?: boolean }
+export interface WorkspaceRegistryEntry { id: string; name?: string; createdBy?: string; createdAt?: string; archived?: boolean; archivedBy?: string }
 
 /** Where a workspace is registered, and who the registry names as its creator. */
 export interface WorkspaceRegistration {

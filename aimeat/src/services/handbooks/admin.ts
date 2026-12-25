@@ -6,6 +6,7 @@
  *   list mirrors MCP_SURFACES.admin. Operator/owner governance — the operator tools are offered only
  *   to an operator's agent holding the operator:admin permission, and ask again at call time.
  * @version-history
+ *   2026-12-25 -- The incident of account names in other people's older records (security review portion 59).
  *   2026-12-25 -- A change of an approved incoming webhook waits for the operator (security review, decisions
  *     of portions 53 and 54).
  *   2026-12-24 -- Account lifecycle: reading and clearing what a person's profile shows (security review, item 45.1).
@@ -707,7 +708,12 @@ which no other account holds, still works, and no memory route writes or restore
 usernames an account erasure keeps reserved because one of its clean-up steps failed, so rows may still be
 stored under the name (type \`erasure_name_reserved\`, one entry per name, the entry id is the username:
 "retry" runs the erasure of what is left again and frees the name when every step succeeds, "keep" leaves it
-reserved; while reserved, registering the name answers that it is taken). Read them with
+reserved; while reserved, registering the name answers that it is taken), and the account names that
+stand in other people's records written before the account was registered, because an account erased before
+2026-12-25 stayed in help questions, marks on messages, classification labels and approvals (type
+\`erased_account_names\`, the entry id is \`names/<account>\`: "pseudonymise" settles the rows older than the account
+as an erasure does, "keep" leaves them; the rows whose account no longer exists were settled at start without a
+question). Read them with
 \`aimeat_admin_security_overview\`, tell the operator what each one is, and decide each with
 \`aimeat_admin_incident_resolve\` (\`name\`: the entry id, \`resolution\`: its action or "keep") only as
 the operator says. The incident is resolved with the last entry.

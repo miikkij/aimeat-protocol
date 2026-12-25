@@ -7,9 +7,12 @@
  *   the start steps themselves, and the operator's decision on one name, each in one transaction. The
  *   SQL is in repos/held-names.ts, which the boot half of the move shares.
  * @structure heldNameMethods — getHeldNamesRecord · saveHeldNamesRecord · settleInstallsOfDeletedAccounts ·
- *   settleCredentialsOfDeletedAccounts · resolveHeldAccountName
+ *   settleCredentialsOfDeletedAccounts · settleNamesLeftInOthers · settleNamesOlderThanHolder ·
+ *   resolveHeldAccountName
  * @usage Object.assign(SqliteStorage.prototype, heldNameMethods) in providers/sqlite/index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-25 — settleNamesLeftInOthers and settleNamesOlderThanHolder; the SQL is in
+ *     repos/names-left-in-others.ts (security review portion 59).
  *   v1.2.0 — 2026-09-26 — settleCredentialsOfDeletedAccounts; a decision takes `credentials`.
  *   v1.1.0 — 2026-09-26 — settleInstallsOfDeletedAccounts; the record methods take the key; a decision
  *     takes `nodeId`, `rows` and `installs`, and deletes an app's identity data through the provider's
@@ -21,6 +24,8 @@ import type { HeldNamesRecord, HeldNameOutcome, HeldNameResolution } from '../..
 import {
   readHeldNamesRecord, writeHeldNamesRecord, resolveHeldNameIn, settleInstallsIn, settleCredentialsIn,
 } from '../repos/held-names.js';
+import type { LeftNamesInput, LeftNamesPage } from '../../../names-left.js';
+import { settleNamesLeftIn, settleNamesOlderThanHolderIn } from '../repos/names-left-in-others.js';
 
 /**
  * What these methods use of the provider: its connection and its per-identity cascade. Named here
@@ -46,6 +51,14 @@ export const heldNameMethods = {
 
   async settleCredentialsOfDeletedAccounts(this: ProviderHandle): Promise<HeldNamesRecord | null> {
     return this.db.transaction(() => settleCredentialsIn(this.db))();
+  },
+
+  async settleNamesLeftInOthers(this: ProviderHandle, input: LeftNamesInput): Promise<LeftNamesPage> {
+    return this.db.transaction(() => settleNamesLeftIn(this.db, input))();
+  },
+
+  async settleNamesOlderThanHolder(this: ProviderHandle, input: { name: string; nodeId: string; pseudonym: string }): Promise<number> {
+    return this.db.transaction(() => settleNamesOlderThanHolderIn(this.db, input))();
   },
 
   async resolveHeldAccountName(this: ProviderHandle, input: {

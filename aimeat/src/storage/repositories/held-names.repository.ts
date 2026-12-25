@@ -15,7 +15,10 @@
  *   - settleCredentialsOfDeletedAccounts() — the start step for app grants, access tokens and sessions
  *   - resolveHeldAccountName(input) — move the name's rows to its holder, or settle them as a
  *     previous holder's
+ *   - settleNamesLeftInOthers(input) / settleNamesOlderThanHolder(input) — the names older erasures left
+ *     in other people's records: one page of the start step, and the decision on one name
  * @version-history
+ *   v1.3.0 — 2026-12-25 — settleNamesLeftInOthers and settleNamesOlderThanHolder (security review portion 59).
  *   v1.2.0 — 2026-09-26 — settleCredentialsOfDeletedAccounts and its own record
  *     (HELD_CREDENTIALS_RECORD_KEY); a decision covers the app grants and personal access tokens older
  *     than the account that holds the name (`credentials`).
@@ -25,6 +28,7 @@
  *   v1.0.0 — 2026-09-26 — Initial.
  */
 import type { HeldNamesRecord, HeldNameResolution, HeldNameOutcome } from '../types/held-names.js';
+import type { LeftNamesInput, LeftNamesPage } from '../names-left.js';
 
 /** The system setting both providers keep the move's record under. */
 export const HELD_NAMES_RECORD_KEY = 'migration:0086:held';
@@ -86,6 +90,27 @@ export interface HeldAccountNameRepository {
    * the node's start.
    */
   settleCredentialsOfDeletedAccounts(): Promise<HeldNamesRecord | null>;
+
+  /**
+   * One page of one part of the names that account erasures before 2026-12-25 left in other people's
+   * records (names-left.ts says what counts as evidence), in one transaction that reads who holds the
+   * names after it has the rows. A name no account of this node holds goes as an erasure takes it: a
+   * contact loses its link, a help question its helper and a help route its referral; a mark goes; a
+   * label and a decided approval take `pseudonymOf(name)`, and an approval that waits goes. A contact
+   * last written before the account that holds the name was made loses its link too. Any other row older
+   * than that account stays and is counted in `older`. Applies no authorization: the caller is the
+   * node's start (services/owner/names-left-once.ts).
+   */
+  settleNamesLeftInOthers(input: LeftNamesInput): Promise<LeftNamesPage>;
+
+  /**
+   * The operator's decision that the rows counted in `older` under `name` were a previous holder's: they
+   * are settled as above, up to when the account that holds the name now was made, in one transaction.
+   * Everything under the name when nobody holds it any more; nothing while an unfinished erasure keeps it
+   * reserved. Returns the rows changed. Applies no authorization: the caller is the decision on the
+   * incident (services/incident-decisions.ts).
+   */
+  settleNamesOlderThanHolder(input: { name: string; nodeId: string; pseudonym: string }): Promise<number>;
 
   /**
    * Settle what stays under the bare account name `name`, in one transaction.

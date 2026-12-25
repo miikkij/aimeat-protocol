@@ -42,6 +42,10 @@
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   2026-12-25 — scrubPlaceWriter: who archived a workspace, in every registry record, takes the pseudonym too
+ *     (security review portion 59, C3).
+ *   2026-12-25 — The list of fields that name an account moved to storage/erased-names.ts, which the erasure of
+ *     names in other people's records reads too (security review portion 59, C3).
  *   2026-12-24 — countRowsThatStay: how many of an account's rows an erasure leaves with the places,
  *     decided by the rule of the move itself (rowsThatMove), for the preview of an erasure.
  *   2026-12-23 — A name that takes the pseudonym does not end a release of the record's content risk marks
@@ -72,7 +76,8 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord, ConsentRecord } from '../../storage/interface.js';
 import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
-import { erasedPartyPseudonym } from '../../storage/erased-party.js';
+import { erasedPartyPseudonym, isPartyIdentity } from '../../storage/erased-party.js';
+import { ACCOUNT_NAME_FIELDS } from '../../storage/erased-names.js';
 import { logger } from '../../utils/logger.js';
 import { readOrganismMetaCopy } from '../organism/record-helpers.js';
 import { readTeamRecordWithVersion } from '../team/record.js';
@@ -171,12 +176,6 @@ function fresher(a: { version: number; updatedAt: string }, b: { version: number
   return a.version !== b.version ? a.version > b.version : String(a.updatedAt) > String(b.updatedAt);
 }
 
-/** The object keys whose string value names an account by its bare name. */
-const NAME_FIELDS: ReadonlySet<string> = new Set([
-  'author', 'authorName', 'createdBy', 'updatedBy', 'writtenBy', 'publishedBy', 'approvedBy', 'decidedBy',
-  'reviewedBy', 'resolvedBy', 'grantedBy', 'by', 'actor', '_actor', 'owner', 'ownerName', 'from', 'requester', 'assignee',
-]);
-
 /**
  * A value with the erased person's identities replaced by the pseudonym: a string that IS one of the
  * full identities anywhere in the value, and the bare account name where a field for a name holds
@@ -193,7 +192,7 @@ export function scrubIdentities(value: unknown, who: Departing, pseudonym: strin
     if (typeof v === 'string') return full.has(v) || (nameField && v === who.name) ? pseudonym : (v.includes('/v1/pub/') ? text(v) : v);
     if (Array.isArray(v)) return v.map(x => walk(x, nameField));
     if (v && typeof v === 'object') {
-      return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, walk(x, NAME_FIELDS.has(k))]));
+      return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, walk(x, ACCOUNT_NAME_FIELDS.has(k))]));
     }
     return v;
   };
@@ -482,9 +481,31 @@ export async function placeKeepsRemovedAgentContent(deps: Deps, agentGaii: strin
 }
 
 /**
+ * The registry entries that say this account, or an agent it has or had, archived a workspace
+ * (services/archive.ts) take the pseudonym there; the workspace stays archived. Every registry record is
+ * read, not only those of the account's organisms: another member's record, and the record of an
+ * organism the account left. After the move, so an entry the organism took over is among them. Returns
+ * how many records changed.
+ */
+async function scrubRegistryArchivers(storage: Storage, who: Departing, pseudonym: string): Promise<number> {
+  const rows = await storage.listAllMemoryByKeyShape('organism.', '.meta.workspaces', { valueContains: who.ghii, includeArchived: true });
+  let changed = 0;
+  for (const row of rows) {
+    let named = false;
+    await updateRecord(storage, row.ownerGaii, row.key, registryOf, (cur) => {
+      const theirs = (w: WorkspaceRegistryEntry): boolean => typeof w.archivedBy === 'string' && isPartyIdentity(w.archivedBy, who.name, [who.ghii]);
+      named = cur.workspaces.some(theirs);
+      return named ? { workspaces: cur.workspaces.map(w => (theirs(w) ? { ...w, archivedBy: pseudonym } : w)) } : UNCHANGED;
+    }, registryWrite);
+    if (named) changed++;
+  }
+  return changed;
+}
+
+/**
  * At an erasure: the rows organisms hold already that name this account as their writer (moved when
  * the account left an organism earlier) take the pseudonym, in the tag and in the value's identity
- * fields. Returns how many rows changed.
+ * fields, and so do the registry entries it archived. Returns how many rows changed.
  */
 export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: string): Promise<number> {
   const { storage } = deps;
@@ -493,7 +514,7 @@ export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: st
   // the erasure's transaction.
   // Read in pages in (holder, key) order; a page shorter than the limit is the last.
   const tags = who.identities.map(writtenByTag);
-  let changed = 0;
+  let changed = await scrubRegistryArchivers(storage, who, pseudonym);
   const renamed: NodeWrite[] = [];
   let after: { ownerGaii: string; key: string } | undefined;
   for (;;) {

@@ -13,6 +13,8 @@
  * @version-history
  *   2026-12-25 — The node context gets the extension runner (extensionRun) first, for an extension that
  *     serves as an AI provider; the import it replaces closed an import cycle.
+ *   2026-12-25 — settleNamesLeftOnce: the names older account erasures left in other people's records
+ *     (security review portion 59).
  *   2026-12-25 — removeOrphanDelegations: a delegation whose channel was disconnected goes at the start
  *     (security review portion 54).
  *   2026-12-24 — startHomeLinks: a person's own computer joins this node, or this node joins one.
@@ -247,6 +249,7 @@ import { sealPlaintextConfigSecrets } from '../services/config/at-rest-rows.js';
 import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { returnFiles, waitingFiles } from '../services/node-backup/files.js';
 import { queueAfterListen } from './after-listen.js';
+import { settleNamesLeftOnce } from '../services/owner/names-left-once.js';
 import { syncMemberships } from '../services/federation/network/member.js';
 import { heldReceiver } from '../services/federation/network/relay-receive.js';
 import { sweepOwnNodes } from '../services/federation/network/own-nodes.js';
@@ -505,6 +508,9 @@ export async function initializeServices(
   // apps and published apps keep the scope words they used before each word was asked
   // (server-bootstrap/once-only-keep-steps.ts).
   await runOnceOnlyKeepSteps(storage, config);
+  // The names that account erasures before 2026-12-25 left in other people's contacts, marks, labels,
+  // approvals and help questions (services/owner/names-left-once.ts). In pages, after the node listens.
+  queueAfterListen('names of erased accounts', () => settleNamesLeftOnce(storage, config));
 
   // Encrypt the payment secrets of every seller record written before they were stored sealed.
   // Until this runs, a plain Stripe key is readable through the generic memory doors

@@ -13,6 +13,9 @@
  * @structure IncidentCaseResult · decideIncidentCase()
  * @usage const r = await decideIncidentCase(config, storage, { incidentId, name, resolution, by });
  * @version-history
+ *   2026-12-25 -- And of the incident of names in other people's records older than the account that has
+ *     the name: 'pseudonymise' settles them as an erasure does (services/owner/names-left-once.ts;
+ *     security review portion 59).
  *   2026-12-23 -- A decision is written to the operator trail with who made it, for the route, the MCP tool
  *     and its CLI twin alike (security review portion 45, F-7faba6bc5c).
  *   2026-12-22 -- And of the incident of group members whose name was an earlier account's: 'delete'
@@ -64,6 +67,7 @@ import { LOST_WORKSPACES_INCIDENT_TYPE, rebuildLostWorkspace } from './workspace
 import { RUN_MOVE_INCIDENT_TYPE, deleteLeftRunRecord } from './workflow/run-table-move.js';
 import { ERASURE_NAME_INCIDENT_TYPE } from './owner/erasure-pending.js';
 import { retryReservedName } from './owner/erasure-retry.js';
+import { NAMES_LEFT_INCIDENT_TYPE, settleOlderNameEntry } from './owner/names-left-once.js';
 import { recordOperatorNodeAct } from './operator/access-audit.js';
 import { ownerGhiiOf } from '../utils/gaii.js';
 
@@ -101,6 +105,7 @@ async function decideByType(config: AimeatConfig, storage: Storage, input: CaseD
     : type === STRAY_AGENT_FACES_INCIDENT_TYPE ? deleteStrayAgentFaceCopies
     : type === LOST_WORKSPACES_INCIDENT_TYPE ? rebuildLostWorkspace
     : type === RUN_MOVE_INCIDENT_TYPE ? deleteLeftRunRecord
+    : type === NAMES_LEFT_INCIDENT_TYPE ? settleOlderNameEntry
     : type === ERASURE_NAME_INCIDENT_TYPE ? retryReservedName : null;
   if (actor) return decideIncidentEntry(config, storage, input, actor);
   // A workspace space members wrote before its writeRole held: 'enforce' applies it, 'keep' sets the

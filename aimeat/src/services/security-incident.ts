@@ -25,6 +25,7 @@
  *   QUARANTINE_PREFIX
  * @usage import { recordSecurityIncident } from '../services/security-incident.js';
  * @version-history
+ *   2026-12-25 -- 'pseudonymise' is offered for names in other people's records too (security review portion 59).
  *   2026-12-23 -- findSecurityIncident asks only for the node id, for services/peer/incidents.ts.
  *   2026-12-23 -- An incident whose account was erased while its file was being stored keeps neither the
  *     file nor the name (change-prover, security review portion 45).
@@ -207,7 +208,8 @@ export interface IncidentEntry {
   params?: Record<string, string | number>;
   /** The action offered besides 'keep'. 'app_only' serves a subdomain address only at its app address;
    *  'uncount' leaves a platform-fee record out of the dashboard's money fees (commerce/platform-fee-writers.ts);
-   *  'pseudonymise' gives a schema lock the erasure pseudonym, so no account holds it (services/csm/erased-lock-holders.ts);
+   *  'pseudonymise' gives a schema lock the erasure pseudonym, so no account holds it (services/csm/erased-lock-holders.ts),
+   *  and takes an earlier account's name out of other people's records (services/owner/names-left-once.ts);
    *  'enforce' applies a workspace space's writeRole to the members who wrote it (services/workspace/write-role-hold.ts);
    *  'retry' runs the erasure of a name an erasure keeps reserved again (services/owner/erasure-retry.ts). */
   action: 'clear' | 'delete' | 'app_only' | 'uncount' | 'pseudonymise' | 'enforce' | 'rebuild' | 'retry';

@@ -11,9 +11,12 @@
  *   functions (work-ledger-erasure.ts, identity-erasure.ts), so a deletion, a start step and a decision
  *   cannot drift.
  * @structure heldNameMethods — getHeldNamesRecord · saveHeldNamesRecord · settleInstallsOfDeletedAccounts ·
- *   settleCredentialsOfDeletedAccounts · resolveHeldAccountName
+ *   settleCredentialsOfDeletedAccounts · settleNamesLeftInOthers · settleNamesOlderThanHolder ·
+ *   resolveHeldAccountName
  * @usage Object.assign(PostgresKyselyStorage.prototype, heldNameMethods) in providers/postgres-kysely/index.ts
  * @version-history
+ *   v1.3.0 — 2026-12-25 — settleNamesLeftInOthers and settleNamesOlderThanHolder; the SQL is in
+ *     names-left-in-others.ts (security review portion 59).
  *   2026-10-25 — namingBefore, a zoneless wall-clock time from the record, is read as UTC
  *     (utils/recorded-time.ts; secaudit2026oct22, the DST fold hour).
  *   v1.2.0 — 2026-09-26 — settleCredentialsOfDeletedAccounts, the start step for the app grants,
@@ -38,6 +41,8 @@ import { validateOwnerName } from '../../../../utils/gaii.js';
 import { parseRecordedTime } from '../../../../utils/recorded-time.js';
 import { settleLeavingPartyWorkDb, pseudonymiseLedgerPartyDb } from './work-ledger-erasure.js';
 import { deleteEcosystemAppsDb, deleteInstalledCortexesDb, deleteAccountCredentialsDb } from './identity-erasure.js';
+import type { LeftNamesInput, LeftNamesPage } from '../../../names-left.js';
+import { settleNamesLeftDb, settleNamesOlderThanHolderDb } from './names-left-in-others.js';
 
 /**
  * What these methods use of the provider: its handle and its transaction. Named here rather than
@@ -45,7 +50,7 @@ import { deleteEcosystemAppsDb, deleteInstalledCortexesDb, deleteAccountCredenti
  */
 interface ProviderHandle {
   readonly db: Kysely<DB>;
-  transaction<T>(fn: () => Promise<T>): Promise<T>;
+  transaction<T>(fn: () => Promise<T>, opts?: { againOnDeadlock?: boolean }): Promise<T>;
 }
 
 type Db = Kysely<DB>;
@@ -151,6 +156,14 @@ export const heldNameMethods = {
       await db.insertInto('SystemSetting').values({ key: HELD_INSTALLS_RECORD_KEY, value: JSON.stringify(record) }).execute();
       return record;
     });
+  },
+
+  async settleNamesLeftInOthers(this: ProviderHandle, input: LeftNamesInput): Promise<LeftNamesPage> {
+    return this.transaction(() => settleNamesLeftDb(this.db, input), { againOnDeadlock: true });
+  },
+
+  async settleNamesOlderThanHolder(this: ProviderHandle, input: { name: string; nodeId: string; pseudonym: string }): Promise<number> {
+    return this.transaction(() => settleNamesOlderThanHolderDb(this.db, input), { againOnDeadlock: true });
   },
 
   async settleCredentialsOfDeletedAccounts(this: ProviderHandle): Promise<HeldNamesRecord | null> {

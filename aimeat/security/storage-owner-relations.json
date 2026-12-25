@@ -96,7 +96,7 @@
     },
     "HelpParticipant.ownerGhii": {
       "role": "ownership",
-      "current": "eraseOwner calls deleteHelpDataByOwner (step help_questions): the person's participant row goes, with their questions, the routes of those questions and the routes that sent questions to them.",
+      "current": "eraseOwner calls deleteHelpDataByOwner (step help_questions): the person's participant row goes, with their questions, the routes of those questions and the routes that sent questions to them. A route on another person's open question that waited for them stays under a pseudonym and is sent on by the hourly round.",
       "reason": "A participant row holds one person's choices (topics, status, what their AI may do); it cannot pass to a new registrant of the same name.",
       "evidence": [
         "src/services/owner/erasure.ts",
@@ -194,7 +194,7 @@
     },
     "HelpQuestion.ownerGhii": {
       "role": "ownership",
-      "current": "eraseOwner calls deleteHelpDataByOwner (step help_questions): every question the person asked goes with its routes.",
+      "current": "eraseOwner calls deleteHelpDataByOwner (step help_questions): every question the person asked goes with its routes. Another person's question stays and stops naming them: answeredBy and HelpRoute.referredTo become NULL, and a kept answer stays without a name.",
       "reason": "A question is the asker's own text; it cannot pass to a new registrant of the same name.",
       "evidence": [
         "src/services/owner/erasure.ts",

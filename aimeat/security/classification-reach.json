@@ -1328,10 +1328,10 @@
     },
     "src/services/app/member-erasure.ts": {
       "reads": {
-        "listAllMemory": 1,
-        "listAllDeletedMemory": 1
+        "listAllMemoryPages": 1,
+        "deletedMemoryPages": 1
       },
-      "why": "Reviewed 2026-10-01, the node's own read: account erasure lists the system namespaces of app membership (members, requests, visits, carry plans, blanket development rights), and the bin of the same namespaces, to delete the erased account's rows. Nothing it reads is shown to anyone."
+      "why": "Reviewed 2026-10-01, the node's own read: account erasure lists the system namespaces of app membership (members, requests, visits, carry plans, blanket development rights), and the bin of the same namespaces, to delete the erased account's rows. Nothing it reads is shown to anyone. 2026-12-25 (security review portion 59): the same two reads, page by page from the last row read."
     },
     "src/services/app/member-invites.ts": {
       "reads": {
@@ -1347,7 +1347,7 @@
     },
     "src/services/app/members.ts": {
       "reads": {
-        "listAllMemory": 1,
+        "listAllMemoryPages": 1,
         "getMemory": 4
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App membership and seen-visit records in system namespaces. 2026-12-17 (security review portion 24): three more reads of the same member rows and carry plan, each for the version a conditional write or delete needs; nothing read is shown to the caller."
@@ -1377,7 +1377,7 @@
     "src/services/app/record-keys.ts": {
       "reads": {
         "getMemory": 5,
-        "listAllMemory": 1
+        "listAllMemoryPages": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: App membership, plan, request and roadmap system records."
     },
@@ -1925,7 +1925,7 @@
     },
     "src/services/content/risk-bin.ts": {
       "reads": {
-        "listAllDeletedMemory": 2,
+        "deletedMemoryPages": 1,
         "listMemoryMeta": 1
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: the holder and key of the records the bin sweep is about to remove, and the names of the workspaces' meta.contentrisk records held by system@<node>, to settle the risk marks of deleted records. No value is used, and nothing is answered to anyone."
@@ -1980,7 +1980,7 @@
     "src/services/content/risk-holder.ts": {
       "reads": {
         "getMemoryByKeysAnyOwner": 1,
-        "listAllDeletedMemory": 1,
+        "deletedMemoryPages": 1,
         "getMemory": 1
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: the records at one workspace key, stored and in the deleted-memory bin, hashed to tell which holders' records a marks entry with no holder is about (bindOld) and whether a record that got another holder still has the words its entry was decided on (carryRiskEntries), the holders of the records stored at the keys of a delete (binGoneRiskEntries), and the workspace's meta.contentrisk record held by system@<node>, which holds no words. The answers decide only under which id an entry is kept and whether it stays; no value or word is answered."
@@ -1994,7 +1994,7 @@
     "src/services/content/risk-keys.ts": {
       "reads": {
         "getMemory": 4,
-        "listAllDeletedMemory": 1
+        "deletedMemoryPages": 1
       },
       "why": "Written 2026-11-21 (content risk marks), the node's own read: whether a person's contentclass.risk or a workspace's meta.contentrisk record exists before an entry of it is changed or removed. The entries hold no words of any content. 2026-12-23 (security review portion 41): isInMemoryBin asks whether one key is in the deleted-memory bin and answers yes or no; no value of the record is used."
     },
@@ -2611,9 +2611,9 @@
       "reads": {
         "getMemory": 3,
         "listAllMemoryByKeyShape": 1,
-        "listAllDeletedMemory": 1
+        "deletedMemoryPages": 1
       },
-      "why": "Reviewed 2026-12-23, the node's own read, moved from records.ts: signing requests and their index records under the reserved owner sys:docsign, which no principal writes. Who may read a request is decided in records.ts (its parties, its creator, a person whose agent is a party). The two list reads find the requests of one account for its erasure and for its own export: rows of sys:docsign only, chosen by the exact owner part of the identities in them."
+      "why": "Reviewed 2026-12-23, the node's own read, moved from records.ts: signing requests and their index records under the reserved owner sys:docsign, which no principal writes. Who may read a request is decided in records.ts (its parties, its creator, a person whose agent is a party). The two list reads find the requests of one account for its erasure and for its own export: rows of sys:docsign only, chosen by the exact owner part of the identities in them. 2026-12-25 (security review portion 59): the bin is read page by page from the last row read."
     },
     "src/services/ecosystem/automation-advisories.ts": {
       "reads": {
@@ -2663,7 +2663,7 @@
     },
     "src/services/entitlement/erasure.ts": {
       "reads": {
-        "listAllMemory": 1
+        "listAllMemoryPages": 1
       },
       "why": "Reviewed 2026-10-01, the node's own read: account erasure lists the system namespaces of exchange contracts and grants (metered-entitlement, metered-grant) to revoke the records the erased account is a party to. Nothing it reads is shown to anyone."
     },
@@ -3292,9 +3292,9 @@
       "reads": {
         "getMemory": 1,
         "listMemory": 1,
-        "listAllDeletedMemory": 1
+        "deletedMemoryPages": 1
       },
-      "why": "Written 2026-12-23 (security review portion 45), the node's own read: at a person's erasure the incidents in the bin and the start steps' own records, all under the node's security and system owners, are read to take the person's name out of them. No value is read for a caller and nothing is shown."
+      "why": "Written 2026-12-23 (security review portion 45), the node's own read: at a person's erasure the incidents in the bin and the start steps' own records, all under the node's security and system owners, are read to take the person's name out of them. No value is read for a caller and nothing is shown. 2026-12-25 (security review portion 59): the bin is read page by page from the last row read."
     },
     "src/services/indexnow-log.ts": {
       "reads": {
@@ -4959,7 +4959,7 @@
     },
     "src/services/workspace/document-purge.ts": {
       "reads": {
-        "listAllDeletedMemory": 2,
+        "deletedMemoryPages": 2,
         "getMemoryByKeysAnyOwner": 1
       },
       "why": "Written 2026-12-16 (bin sweep), the node's own read: the sweep lists the binned workspace document copies it is about to purge and checks whether any copy of each document is left, under anyone, before it removes the document's comment thread. Keys and existence only; no content goes to a caller."
@@ -5019,10 +5019,11 @@
       "reads": {
         "listMemoryMeta": 2,
         "listAllMemory": 1,
+        "listAllMemoryByKeyShape": 1,
         "getMemory": 3,
         "listMemoryHistory": 1
       },
-      "why": "Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's rows in organisms' key spaces and their earlier versions, moved to the organism and, at an erasure, rewritten with the pseudonym. Since 2026-12-11 also at a lowered role (placeKeepsDemotedMeta): the account's own organism-level meta rows, listed by key only to move the ones that count. Nothing is shown or sent."
+      "why": "Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's rows in organisms' key spaces and their earlier versions, moved to the organism and, at an erasure, rewritten with the pseudonym. Since 2026-12-11 also at a lowered role (placeKeepsDemotedMeta): the account's own organism-level meta rows, listed by key only to move the ones that count. Since 2026-12-25 (security review portion 59) an erasure also reads the workspace registries that name the person, to replace who archived a workspace. Nothing is shown or sent."
     },
     "src/services/workspace/provision.ts": {
       "reads": {
