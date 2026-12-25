@@ -1783,6 +1783,12 @@
       },
       "why": "Written 2026-12-23, the node's own read: the list of addresses that get the compliance report by email (compliance.report_mail, a record of the node's system identity), read to send the report and to show the list to the operator. It holds addresses and send times, no content of a person, and no key or token is shown to anybody."
     },
+    "src/services/compliance/stored-reports.ts": {
+      "reads": {
+        "getMemory": 3
+      },
+      "why": "Written 2026-12-25 (review item 52.3), the node's own read: the stored compliance reports of the node's system identity, read to delete one past its retention time or to replace the name of an erased account with its pseudonym, and the count of erasures beside them. Nothing is shown to anybody."
+    },
     "src/services/compliance/report-reads.ts": {
       "reads": {
         "getMemory": 1,

@@ -15,6 +15,8 @@
  *   import { dataAccessDefaults } from './data-access.js';
  *   const config = { ...dataAccessDefaults(), ... };
  * @version-history
+ *   2026-12-25 — complianceReportRetentionDays (AIMEAT_COMPLIANCE_REPORT_RETENTION_DAYS, 1826, five years;
+ *     security review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-23 — regulatedAiModes is read by textList: comma-separated, or a JSON array (security review
  *     portion 50, C1).
  *   v1.10.0 — 2026-11-21 — regulatedAiModes (AIMEAT_COMPLIANCE_REGULATED_AI_MODES, `domain=mode`
@@ -114,6 +116,9 @@ export function dataAccessDefaults() {
     // What an outside AI model gets of a regulated domain's content, per domain (services/compliance/regulated-ai.ts).
     // Empty, the default: every domain is notify, which sends as before and writes a mark.
     regulatedAiModes: parseRegulatedAiModes(process.env.AIMEAT_COMPLIANCE_REGULATED_AI_MODES),
+    // Days a stored compliance report is kept, from its own date (services/compliance/stored-reports.ts):
+    // five years by default, 0 = no end.
+    complianceReportRetentionDays: parseReportRetentionDays(process.env.AIMEAT_COMPLIANCE_REPORT_RETENTION_DAYS),
     // Whether this node or its owners do anti-money-laundering obliged work (EU 2024/1624), and who
     // (services/aml/). report, the code default, refuses nothing and lists what it finds.
     amlMode: parseAmlMode(process.env.AIMEAT_AML_MODE),
@@ -179,6 +184,23 @@ export const BALANCING_TEST_MODES: readonly BalancingTestMode[] = ['required', '
 /** An unknown value is `optional`, the default. */
 export function parseBalancingTestMode(v: unknown): BalancingTestMode {
   return BALANCING_TEST_MODES.find(m => m === v) ?? 'optional';
+}
+
+/** Days a stored compliance report is kept when nothing else is set: five years. */
+export const REPORT_RETENTION_DEFAULT = 1826;
+
+/**
+ * Whether `v` is a retention time of the stored compliance reports: 0, no end, or 31 to 36500 whole days.
+ * Under a month is refused, because the newest monthly report is what tells the schedule which month to
+ * write next, and it stays stored until the next one is there.
+ */
+export const isReportRetentionDays = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && (v === 0 || (v >= 31 && v <= 36_500));
+
+/** The setting's value. One that is no retention time is the default, so a typing error deletes nothing sooner. */
+export function parseReportRetentionDays(raw: string | undefined): number {
+  const v = raw?.trim() ? Number(raw) : REPORT_RETENTION_DEFAULT;
+  return isReportRetentionDays(v) ? v : REPORT_RETENTION_DEFAULT;
 }
 
 /**

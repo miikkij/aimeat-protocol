@@ -13,6 +13,8 @@
  *     - the contact e-mail of a sent version may be corrected after a notice that reached nobody.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agreements-steps.test.ts
  * @version-history
+ *   2026-12-25 — The agreement with nothing in force is sent before it ends (security review, item 52.2);
+ *     the contact e-mail is corrected at any time, not only after an undelivered notice (item 52.5).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 52: F-c400e5f3db, F-709e0d9a1a,
  *     F-b19b13a63e, F-375cfdc746, F-d54dd6f725, F-145db9f461, F-c0ad584a9a, F-38c65dc645, coherence C8; the last two after the change proof).
  */
@@ -302,6 +304,9 @@ describe('the party of the version in force, while a draft names another', () =>
 
   it('an agreement with nothing in force tells the party it names now', async () => {
     const id = await n.make({ counterparty: n.counterparty({ name: 'Carol Oy', account: undefined, contactEmail: 'carol@example.test' }) });
+    // Sent and not signed; one that was never sent is told to nobody (item 52.2, agreements-counterparty.test.ts).
+    expect((await n.op('POST', `${A}/${id}/send`)).status).toBe(200);
+    n.mails.length = 0;
     expect((await n.op('POST', `${A}/${id}/end`, { choice: 'delete' })).status).toBe(200);
     expect(n.mails.map(m => m.to)).toEqual(['carol@example.test']);
   });
@@ -355,13 +360,48 @@ describe('the contact e-mail after a notice that reached nobody', () => {
     }
   });
 
-  it('nothing else changes with it, and with every notice delivered the version does not change', async () => {
+  it('is corrected with every notice delivered, on REST and the MCP tool, and the history says so (item 52.5)', async () => {
+    const id = await inForceAtTypo();
+    const text = (await n.op('GET', `${A}/${id}/document?format=text`)).text;
+    const r = await n.op('PATCH', `${A}/${id}`, right());
+    expect([r.status, r.body.data.counterparty.contactEmail]).toEqual([200, 'right@example.test']);
+    expect((await n.op('GET', `${A}/${id}/document?format=text`)).text).toBe(text);
+    const tool = await n.tool('aimeat_compliance_agreement', { action: 'update', id, input: { counterparty: { name: 'Alice Oy', contactEmail: 'third@example.test' } } });
+    expect(tool.isError).toBe(false);
+    const a = await n.stored(id);
+    expect(a.history.filter(h => h.event === 'contact-corrected').map(h => h.detail)).toEqual([
+      expect.stringContaining('right@example.test in place of typo@example.test'), expect.stringContaining('third@example.test in place of right@example.test'),
+    ]);
+    // The other fields of the party stay, though the tool named only two.
+    expect(a.counterparty).toMatchObject({ signerName: 'Alice Example', contactEmail: 'third@example.test' });
+    n.mails.length = 0;
+    expect((await n.op('POST', `${A}/${id}/end`, {})).status).toBe(200);
+    expect(n.mails.map(m => m.to)).toEqual(['third@example.test']);
+    // An ended agreement takes no change.
+    const late = await n.op('PATCH', `${A}/${id}`, right());
+    expect([late.status, late.body.error?.code]).toEqual([409, 'ENDED']);
+    expect((await n.stored(id)).counterparty.contactEmail).toBe('third@example.test');
+  });
+
+  it('is corrected on a draft without writing its annexes again (item 52.5)', async () => {
+    const id = await n.make({ counterparty: typo() });
+    const mine = { area: 'physical', text: 'The servers stand in a locked room.', source: 'human' };
+    expect((await n.op('PATCH', `${A}/${id}`, { annexes: { III: { measures: [mine] } } })).status).toBe(200);
+    expect((await n.op('PATCH', `${A}/${id}`, right())).status).toBe(200);
+    const v = (await n.stored(id)).versions[0]!;
+    expect(v.annexes.III.measures).toContainEqual(mine);
+    expect(v.annexes.I.controller).toMatchObject({ name: 'Alice Oy', contactEmail: 'right@example.test' });
+    n.mails.length = 0;
+    expect((await n.op('POST', `${A}/${id}/send`)).status).toBe(200);
+    expect(n.mails.map(m => m.to)).toEqual(['right@example.test']);
+  });
+
+  it('nothing else changes with it', async () => {
     const id = await inForceAtTypo();
     const refused = async (body: unknown) => {
       const r = await n.op('PATCH', `${A}/${id}`, body);
       expect([r.status, r.body.error?.code]).toEqual([409, 'NOT_A_DRAFT']);
     };
-    await refused(right());
     n.mailWorks.value = false;
     await breach(id);
     await refused({ counterparty: { ...right().counterparty, name: 'Carol Oy' } });

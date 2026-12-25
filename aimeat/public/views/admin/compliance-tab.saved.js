@@ -24,9 +24,13 @@
  * @structure
  *   - readableId(id) — `2026-08-23-1930` as `2026-08-23 19:30`
  *   - OpenedReport — one kept report's facts, in place
+ *   - Retention — how long reports are kept, and what goes next
  *   - SavedReports (default) — the rows
  * @usage imported by compliance-tab.js, rendered beside the paste
  * @version-history
+ *   v3.1.0 — 2026-12-25 — The section says how long a report is kept, which reports the next nightly
+ *     cleaning deletes and when each one goes, with a link to the setting (security review, item 52.3;
+ *     Jouni, 2026-12-24).
  *   v3.0.0 — 2026-09-27 — Library components only: the section is Section, a kept report a Reading
  *     with its kind as a dim tag and its two doors at the end, the opened one a Stack of a mono
  *     line and its facts. The file writes no class.
@@ -48,7 +52,7 @@ import { classCounts } from './compliance-tab.gaps.js';
 import { classWord } from './compliance-tab.register.js';
 import { Section } from '/components/Section.js';
 import { Readings } from '/components/Readings.js';
-import { Action } from '/components/Action.js';
+import { Action, Actions } from '/components/Action.js';
 import { Note } from '/components/Note.js';
 import { Mark } from '/components/Mark.js';
 import { Stack } from '/components/Layout.js';
@@ -78,8 +82,28 @@ function OpenedReport({ report }) {
     <//>`;
 }
 
+/** The Config page, searched on the setting. */
+const SETTING_PAGE = '/v1/admin?tab=config&q=compliance.report_retention_days';
+
+/** How long reports are kept, how many the next cleaning deletes, and the setting. Each row has its own date. */
+function Retention({ retention }) {
+  if (!retention) return null;
+  const { days, due } = retention;
+  return html`
+    <${Note} kind="hint">
+      ${days ? C('savedKept', { days: num(days) }) : C('savedKeptAlways')}
+    <//>
+    ${due ? html`<${Note} kind="state" tone="attention">${C('savedDue', { n: num(due) })}<//>` : null}
+    <${Actions} apart><${Action} small href=${SETTING_PAGE}>${C('savedChangeTime')}<//><//>`;
+}
+
+/** When one report goes: the date, or the next night when its time is past. */
+const goes = (r) => (!r.deleted_after ? '' : Date.parse(r.deleted_after) <= Date.now()
+  ? C('savedDeletedNext') : C('savedDeletedAfter', { date: r.deleted_after.slice(0, 10) }));
+
 export default function SavedReports({ refresh, keeping, onKeep, onError }) {
   const [reports, setReports] = useState(null);
+  const [retention, setRetention] = useState(null);
   const [openId, setOpenId] = useState(null);
   const [opened, setOpened] = useState(null);
 
@@ -87,6 +111,7 @@ export default function SavedReports({ refresh, keeping, onKeep, onError }) {
     try {
       const r = await apiGet('/v1/admin/compliance/reports');
       setReports(r?.data?.reports || []);
+      setRetention(r?.data?.retention || null);
     } catch (e) {
       // The list failing must not take the page down with it: everything above this section is a
       // live report the operator still needs to read.
@@ -130,12 +155,13 @@ export default function SavedReports({ refresh, keeping, onKeep, onError }) {
     <${Section} id="adm-cmp-06" num="06" title=${C('savedTitle')}
       doors=${html`<${Action} small soft disabled=${keeping} onClick=${onKeep}>${keeping ? C('savedSaving') : C('savedNow')}<//>`}>
       <${Note} kind="lead">${C('savedNote')}<//>
+      <${Retention} retention=${retention} />
       ${reports === null ? html`<${Spinner} text=${C('loading')} />` : null}
       ${reports?.length === 0 ? html`<${Note} kind="quiet">${C('savedEmpty')}<//>` : null}
       <${Readings} rows=${list.map((r, i) => ({
         key: r.id,
         name: html`${readableId(r.id)} <${Mark} tone="dim">${t(r.kind === 'monthly' ? 'admin.compliance.savedKindMonthly' : 'admin.compliance.savedKindManual')}<//>`,
-        why: r.generated_at ? C('printGenerated', { at: String(r.generated_at).replace('T', ' ').slice(0, 16) }) : '',
+        why: [r.generated_at ? C('printGenerated', { at: String(r.generated_at).replace('T', ' ').slice(0, 16) }) : '', goes(r)].filter(Boolean).join(' · '),
         children: openId === r.id ? (opened ? html`<${OpenedReport} report=${opened} />` : html`<${Spinner} text=${C('loading')} />`) : null,
         end: html`
           <${Action} small soft onClick=${() => open(r.id)}>${openId === r.id ? C('close') : C('edit')}<//>

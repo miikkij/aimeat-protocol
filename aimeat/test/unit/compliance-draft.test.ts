@@ -15,6 +15,8 @@
  *   failure the whole feature exists to prevent.
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-draft.test.ts
  * @version-history
+ *   2026-12-25 — One reviewed item of two leaves the review question open with a note; it was a yes
+ *     (security review, item 52.1, an approved change of behaviour).
  *   2026-12-17 — A drafted entry passes the register's own schema: an agent capability longer than a
  *     register line made the entry impossible to take in. It asserted the hole closed in draft.ts v1.5.1.
  *   2026-12-12 — The stub answers listCapabilities (the AI functions the draft reads) with none.
@@ -216,7 +218,9 @@ describe('the draft answers only what it can point at', () => {
         { principal: 'a#alice@test-node', humanInvolvement: 'editorial-control' },
       ],
     }), CONFIG);
-    expect(draft.usecases[0].answers?.['q-human-reviews-before-publish']).toBe(true);
+    // One of two is no answer: the question is open and its note has both numbers (item 52.1). It was a yes.
+    expect(draft.usecases[0].answers?.['q-human-reviews-before-publish']).toBeUndefined();
+    expect(draft.usecases[0].answerNotes?.['q-human-reviews-before-publish']).toContain('1 of the 2');
   });
 
   it('answers nothing when the principal has no record at all', async () => {

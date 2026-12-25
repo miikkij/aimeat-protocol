@@ -17,6 +17,7 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   v1.17.0 — 2026-12-24 — createAiProvenance takes an account hold (account-hold.ts; security review, item 51.4a).
  *   v1.16.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
  *     limit per account of portion 51, with `{ items, total }` of portion 38.
  *   v1.15.0 — 2026-12-24 — pseudonymiseAiProvenance, for records stored beside an account erasure. No
@@ -83,6 +84,8 @@ import type { AiProvenance as AiProvenanceDoc } from '../../../../models/ai-prov
 import type { AiProvenancePick, WorkspaceProvenanceLink } from '../../../repositories/ai-provenance.repository.js';
 import { pseudonymiseProvenanceOwnerDb } from './owner-cascade.js';
 import type { AiProvenance as AiProvenanceRow, Json } from '../db-types.js';
+import type { AccountHold } from '../../../account-hold.js';
+import { writeHeld } from './account-hold.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
 import { likePrefix, likeShape } from '../../../key-prefix.js';
@@ -173,8 +176,8 @@ const HASH_RANK = sql`${OBSERVED} AS "obs",
 const HASH_ORDER = sql`r."firstAt", r."ownerGhii" COLLATE "C", r."createdAt" DESC, r."id" COLLATE "C" DESC`;
 
 export const aiProvenanceMethods = {
-  async createAiProvenance(this: PostgresKyselyStorage, row: AiProvenanceRecordRow): Promise<void> {
-    await this.db.insertInto('AiProvenance').values({
+  async createAiProvenance(this: PostgresKyselyStorage, statement: AiProvenanceRecordRow, hold?: AccountHold<AiProvenanceRecordRow>): Promise<void> {
+    await writeHeld(this, statement, hold, row => this.db.insertInto('AiProvenance').values({
       id: row.id,
       ownerGhii: row.ownerGhii,
       principal: row.principal,
@@ -184,7 +187,7 @@ export const aiProvenanceMethods = {
       // jsonb() yields a `<json>::jsonb` SQL fragment; kysely-codegen types the column as the
       // VALUE it reads back, so the fragment needs one narrowing cast on the way in.
       record: jsonb(row.record) as unknown as Json,
-    }).execute();
+    }).execute());
   },
 
   async pseudonymiseAiProvenance(

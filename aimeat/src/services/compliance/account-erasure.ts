@@ -17,10 +17,13 @@
  *   people's apps stay too, with the pseudonym where they name the person or their agents as who changed,
  *   answered, prepared, asked for, approved or confirmed something. A confirmation by somebody who has
  *   gone counts as it does when they leave the organism: the place reads as unconfirmed (domain-floor.ts).
- *   The account name in a data subject request stays, as the proof that the erasure was done.
+ *   The account name in a data subject request stays, as the proof that the erasure was done. The stored
+ *   reports stay with their figures, and name the pseudonym wherever they named the person
+ *   (stored-reports.ts).
  * @structure eraseAccountFromCompliance()
  * @usage const line = await eraseAccountFromCompliance(storage, nodeId, { name, ghii }, pseudonym);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The stored reports too (security review, item 52.3; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 52, F-52535c6294, F-ff371686bb, F-ffec79c2ee);
  *     the names in the other compliance documents (after the change proof).
  */
@@ -34,6 +37,7 @@ import { forgetMakerAsksOf } from './ask-makers.js';
 import { removeAppDocsOfOwner, scopeOfKey } from './docs.js';
 import { COMPLIANCE_DOC_KINDS } from './docs-schemas.js';
 import { systemGhiiFor, USECASES_KEY, type ComplianceUseCase } from './register.js';
+import { forgetInStoredReports } from './stored-reports.js';
 
 type Register = { usecases: ComplianceUseCase[] };
 const registerOf = (v: unknown): Register => {
@@ -123,6 +127,7 @@ export async function eraseAccountFromCompliance(
     ['compliance_docs', await removeAppDocsOfOwner(storage, nodeId, person.name)],
     ['compliance_usecases', await forgetInUseCases(storage, nodeId, person, pseudonym)],
     ['compliance_names', await forgetInDocs(storage, nodeId, person, pseudonym)],
+    ['compliance_reports', await forgetInStoredReports(storage, nodeId, person, pseudonym)],
     ['compliance_reminders', await forgetMakerAsksOf(storage, nodeId, person.name) + await forgetOnboardingRemindersOf(storage, nodeId, person.name)],
   ];
   return parts.filter(([, n]) => n > 0).map(([what, n]) => `${what}:${n}`).join(',') || null;

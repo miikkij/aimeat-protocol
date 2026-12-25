@@ -17,6 +17,8 @@
  *   organismsThere · accountEndedThere · forgetLinkedAccount · notConnectedRefusal
  * @usage const out = await startAccountLink(deps, caller.ownerGhii);
  * @version-history
+ *   2026-12-24 — forgetLinkedAccount leaves the connection of the next holder of the name (security review,
+ *     item 51.4b).
  *   v1.0.0 — 2026-12-24 — Initial (a home account connected to the person's account on the internet).
  */
 import { sign } from '../../auth/keypair.js';
@@ -188,11 +190,14 @@ export function accountEndedThere(deps: StoreDeps, ownerGhii: string, node: stri
   });
 }
 
-/** The account is erased here: the permission ends there, and nothing of it stays here. */
+/**
+ * The account is erased here: the permission ends there, and nothing of it stays here. A connection of
+ * the account that holds the name now is not the erased one's, and stays.
+ */
 export function forgetLinkedAccount(deps: StoreDeps, ownerGhii: string): Promise<void> {
   return inTurn(deps, async () => {
     const a = await readAccountLink(deps);
-    if (a?.ghii !== ownerGhii) return;
+    if (a?.ghii !== ownerGhii || await sameAccount(deps.storage, ownerGhii, a.created_at)) return;
     await forgetAccountLink(deps);
     if (a.state === 'ended') return;
     const told = await ask(deps, a, { ask: 'end', ghii: a.ghii, created_at: a.created_at });

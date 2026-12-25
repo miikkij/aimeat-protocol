@@ -21,6 +21,7 @@
  *   newest() · finalizeNotices() · statusOf() · summaryOf()
  * @usage const w = await updateAgreement(storage, nodeId, id, cur => ({ ...cur, ... })); if (w?.changed) …
  * @version-history
+ *   2026-12-25 — asSent(): the agreement as the other party last got it (security review, item 52.2).
  *   2026-12-24 — Security review portion 52: updateAgreement refuses a step on an agreement that has
  *     ended and answers whether this call wrote it (F-c400e5f3db, F-709e0d9a1a, F-c0ad584a9a); every
  *     read answers the version in force after an objection period (coherence C8); a notice that reached
@@ -197,7 +198,17 @@ export function sameParty(x: AgreementParty, y: AgreementParty): boolean {
  */
 export function asInForce(a: Agreement): Agreement {
   const v = inForce(a);
-  if (!v) return a;
+  return v ? asOf(a, v) : a;
+}
+
+/** The agreement as the other party last got it: the version in force, else the newest one sent; null when none was. */
+export function asSent(a: Agreement): Agreement | null {
+  const v = inForce(a) ?? a.versions.filter(x => x.status !== 'draft').at(-1);
+  return v ? asOf(a, v) : null;
+}
+
+/** The agreement with version `v` as its newest, and that version's own fields. */
+function asOf(a: Agreement, v: AgreementVersion): Agreement {
   const t = termsOf(a, v);
   return {
     ...a, language: t.language, product: t.product, subject: t.subject, counterpartyNamedAt: t.counterpartyNamedAt,

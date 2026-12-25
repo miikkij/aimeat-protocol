@@ -19,6 +19,8 @@
  *     - the MCP tool: an agent with the words lists and reads the text, one without them is refused.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-compliance-agreements
  * @version-history
+ *   2026-12-25 — The counterparty reads what was sent to it, over REST and MCP; a draft is 404 to it
+ *     (security review, item 52.2). The contact address of a sent agreement is corrected (item 52.5).
  *   2026-10-27 — The next holder of an erased counterparty name reads nothing and the operator keeps
  *     the agreement; a draft's new counterparty account is checked as on create (secaudit2026oct26).
  *   v1.0.0 — 2026-10-24 — Initial (plan doc-mvmr4i2wdk0p).
@@ -56,7 +58,7 @@ console.log('\n=== Data processing agreements (plan doc-mvmr4i2wdk0p) ===\n');
 
 let op!: RegisteredOwner, cust!: RegisteredOwner, other!: RegisteredOwner;
 let id = '', paperId = '';
-let opMcp!: McpSession, bareMcp!: McpSession;
+let opMcp!: McpSession, bareMcp!: McpSession, custMcp!: McpSession;
 
 const counterparty = () => ({
     name: `Asiakas ${stamp} Oy`, type: 'company', businessId: '1234567-8', address: 'Katu 1, 00100 Helsinki', country: 'Finland',
@@ -73,6 +75,8 @@ await test('Setup: the operator, a customer with an account, and another owner',
     opMcp = await openSession(BASE, agent.token, 'agreements');
     const bare = await makeAgent(BASE, op, ['*'], `dpab${stamp % 100000}`);
     bareMcp = await openSession(BASE, bare.token, 'agreements, no words');
+    const theirs = await makeAgent(BASE, cust, ['compliance:read'], `dpac${stamp % 100000}`);
+    custMcp = await openSession(BASE, theirs.token, 'agreements, the counterparty');
 });
 
 await test('A dry run shows the generated agreement and stores nothing', async () => {
@@ -93,10 +97,11 @@ await test('The operator makes an agreement; the counterparty reads its own; ano
     assert(r.status === 200 && r.body.data.stored === true, `create: ${r.status} ${JSON.stringify(r.body?.error)}`);
     id = r.body.data.id;
     assert(r.body.data.status === 'draft', `status draft: ${r.body.data.status}`);
+    // A draft is the operator's own until it is sent (security review, item 52.2).
     const mine = await call('GET', `${A}/mine`, cust.token);
-    assert(mine.status === 200 && mine.body.data.items.some((i: Body) => i.id === id), `the counterparty lists it: ${JSON.stringify(mine.body)}`);
+    assert(mine.status === 200 && !mine.body.data.items.some((i: Body) => i.id === id), `a draft is not in the counterparty's list: ${JSON.stringify(mine.body)}`);
     const seen = await call('GET', `${A}/${id}`, cust.token);
-    assert(seen.status === 200 && seen.body.data.viewer === 'counterparty', `the counterparty reads it: ${seen.status}`);
+    assert(seen.status === 404, `the counterparty reads no draft: ${seen.status}`);
     const stranger = await call('GET', `${A}/${id}`, other.token);
     assert(stranger.status === 404, `another owner: ${stranger.status}`);
     const strangerList = await call('GET', A, other.token);
@@ -137,6 +142,18 @@ await test('Sending fixes the version, makes a signing request and tells the cou
     assert(r.body.data.told.counterpartyBell === true, `the counterparty's bell: ${JSON.stringify(r.body.data.told)}`);
     const n = await call('GET', '/v1/notifications', cust.token);
     assert((n.body.data.notifications as Body[]).some(x => x.type === 'agreement_sent'), 'the counterparty has the notice');
+    const mine = await call('GET', `${A}/mine`, cust.token);
+    assert(mine.status === 200 && mine.body.data.items.some((i: Body) => i.id === id), `the counterparty lists it: ${JSON.stringify(mine.body)}`);
+    const seen = await call('GET', `${A}/${id}`, cust.token);
+    assert(seen.status === 200 && seen.body.data.viewer === 'counterparty' && seen.body.data.versions[0].status === 'sent', `the counterparty reads it: ${seen.status}`);
+    // The operator's own reference, its files and its history of the draft stay with the operator, over REST and MCP.
+    const asked = await callTool(custMcp, 'aimeat_compliance_agreement', { action: 'get', id });
+    assert(!asked.isError && asked.data.versions[0].textHash === v.textHash, `the counterparty's own AI reads it: ${asked.text.slice(0, 200)}`);
+    for (const text of [JSON.stringify(seen.body.data), JSON.stringify(mine.body.data), asked.text]) {
+        assert(!text.includes(`order-${stamp}`) && !text.includes('pdfKey') && !text.includes('"created"'), `only what was sent: ${text.slice(0, 400)}`);
+    }
+    const opSees = await call('GET', `${A}/${id}`, op.token);
+    assert(opSees.body.data.externalRef === `order-${stamp}` && opSees.body.data.versions[0].pdfKey === v.pdfKey, 'the operator reads its own fields');
     const late = await call('PATCH', `${A}/${id}`, op.token, { subject: 'changed' });
     assert(late.status === 409 && late.body.error.code === 'NOT_A_DRAFT', `a sent version does not change: ${late.status}`);
     const pdf = await call('GET', `${A}/${id}/document`, cust.token);
@@ -277,7 +294,8 @@ await test('Erasure: the next holder of an erased counterparty name reads nothin
     const r = await call('POST', A, op.token, { counterparty: { ...counterparty(), name: `Poistuva ${stamp} Oy`, account: gone.ghii }, product: 'place', language: 'fi' });
     assert(r.status === 200, `create: ${r.status} ${JSON.stringify(r.body?.error)}`);
     const goneId = r.body.data.id as string;
-    // Usage: the counterparty reads its own before the erasure.
+    // Usage: the counterparty reads its own before the erasure, once it is sent.
+    assert((await call('POST', `${A}/${goneId}/send`, op.token)).status === 200, 'send');
     const before = await call('GET', `${A}/${goneId}`, gone.token);
     assert(before.status === 200 && before.body.data.viewer === 'counterparty', `the counterparty reads it: ${before.status}`);
     const del = await call('DELETE', `/v1/owners/${gone.name}`, gone.token);
@@ -300,8 +318,36 @@ await test('A draft\'s counterparty account is checked on a change as on a new a
     assert(nobody.status === 404 && nobody.body.error.code === 'NOT_FOUND', `an unregistered account is refused as on create: ${nobody.status}`);
     const named = await call('PATCH', `${A}/${r.body.data.id}`, op.token, { counterparty: { name: `Luonnos ${stamp} Oy`, account: other.ghii } });
     assert(named.status === 200, `a registered account is taken: ${named.status} ${JSON.stringify(named.body?.error)}`);
+    assert((await call('GET', `${A}/${r.body.data.id}`, other.token)).status === 404, 'the named account reads no draft (item 52.2)');
+    assert((await call('POST', `${A}/${r.body.data.id}/send`, op.token)).status === 200, 'send');
     const reads = await call('GET', `${A}/${r.body.data.id}`, other.token);
     assert(reads.status === 200 && reads.body.data.viewer === 'counterparty', `the named account reads it: ${reads.status}`);
+});
+
+await test('The contact address of a sent agreement is corrected over REST and MCP; the text sent stays, and only the operator corrects it (item 52.5)', async () => {
+    const party = { name: `Osoite ${stamp} Oy`, contactEmail: `vaara${stamp}@example.invalid`, account: other.ghii };
+    const made = await call('POST', A, op.token, { counterparty: party, product: 'custom', language: 'en' });
+    assert(made.status === 200, `create: ${made.status} ${JSON.stringify(made.body?.error)}`);
+    const own = `${A}/${made.body.data.id as string}`;
+    assert((await call('POST', `${own}/send`, op.token)).status === 200, 'send');
+    const address = async () => (await call('GET', own, op.token)).body.data as Body;
+    const textOf = async () => (await call('GET', `${own}/document?format=text`, op.token)).raw.toString();
+    const text = await textOf();
+
+    const theirs = await call('PATCH', own, other.token, { counterparty: { ...party, contactEmail: `muu${stamp}@example.invalid` } });
+    assert(theirs.status === 403, `the counterparty corrects nothing: ${theirs.status}`);
+    assert((await address()).counterparty.contactEmail === party.contactEmail, 'the address is what it was');
+
+    const rest = await call('PATCH', own, op.token, { counterparty: { name: party.name, contactEmail: `oikea${stamp}@example.invalid` } });
+    assert(rest.status === 200, `REST: ${rest.status} ${JSON.stringify(rest.body?.error)}`);
+    const after = await address();
+    assert(after.counterparty.contactEmail === `oikea${stamp}@example.invalid` && after.counterparty.account === other.ghii, `the address changed, the account stayed: ${JSON.stringify(after.counterparty)}`);
+    assert(after.versions[0].status === 'sent' && await textOf() === text, 'the version sent is unchanged');
+    assert(after.history.at(-1).event === 'contact-corrected' && after.history.at(-1).detail.includes(party.contactEmail), `the history names both addresses: ${JSON.stringify(after.history.at(-1))}`);
+
+    const mcp = await callTool(opMcp, 'aimeat_compliance_agreement', { action: 'update', id: made.body.data.id, input: { counterparty: { name: party.name, contactEmail: `kolmas${stamp}@example.invalid` } } });
+    assert(!mcp.isError, `MCP: ${mcp.text}`);
+    assert((await address()).counterparty.contactEmail === `kolmas${stamp}@example.invalid`, 'the tool writes the same field');
 });
 
 await test('A signed copy: the operator\'s yes is bound to the copy it saw, and the evidence keeps the checked bytes (secaudit2026oct26)', async () => {

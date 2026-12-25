@@ -14,6 +14,8 @@
  *   first contact from the node that answers this node's support, and a relayed message has none.
  * @structure receiveFederatedMessage() · FederatedWireMessage · IntakeAnswer
  * @version-history
+ *   2026-12-24 — Nothing is stored for a recipient erased meanwhile, and the sending node is told there is no
+ *     such recipient (security review, item 51.4a).
  *   2026-12-23 — A reply of the support server lands in the ticket also while this node still lists that
  *     server as down (security review portion 46).
  *   2026-12-23 — A malformed interactive payload, broadcast id, reply id or time from another node is left
@@ -46,6 +48,8 @@ import { notify } from '../notify.js';
 import { parseGaiiLoose, isSameOwner, localAccountName } from '../../utils/gaii.js';
 import { blockedSenderAccount } from '../contact/same-account.js';
 import { settleFirstContact } from '../contact/acceptance.js';
+import { whileAccountStands } from '../account/late-write.js';
+import { accountMark } from '../account/mark.js';
 import { messagePreviewWithAttachments, conversationIdFor, deliveryTargetFor } from '../../utils/messaging.js';
 import { isAliasAddress, receiveRemoteSupportMessage } from './alias.js';
 import { listOperatorGhiis } from '../operators.js';
@@ -177,10 +181,12 @@ export async function receiveFederatedMessage(
     if (moved) {
         return { status: 410, body: error(config.nodeId, 'RECIPIENT_MOVED', `${recipientGhii} moved to ${moved.to}.`, undefined, { moved_to: moved.to, forward: moved.forward }) };
     }
+    // The account the message is delivered to, read before it is looked up: an erasure meanwhile leaves
+    // nothing under the name (services/account/late-write.ts).
+    const mailboxMark = await accountMark(storage, deliveryGhii);
+    const noRecipient = () => ({ status: 404, body: error(config.nodeId, 'RECIPIENT_NOT_FOUND', `No such recipient: ${deliveryGhii}`) });
     const ownerRec = await storage.getOwner(localAccountName(deliveryGhii));
-    if (!ownerRec) {
-        return { status: 404, body: error(config.nodeId, 'RECIPIENT_NOT_FOUND', `No such recipient: ${deliveryGhii}`) };
-    }
+    if (!ownerRec) return noRecipient();
 
     // First-contact gate is the OWNER's (they decide who may reach them and their agents).
     // A block on the sender's person holds back their agents and apps too; the sender is on the
@@ -230,7 +236,9 @@ export async function receiveFederatedMessage(
     };
     const state = await settleFirstContact({ storage, config }, {
         mailboxGhii: deliveryGhii, senderGhii: String(message.senderGhii), messageId: message.id, callerAccepts: answersThisSide,
+        marks: { mailbox: mailboxMark, sender: await accountMark(storage, String(message.senderGhii)) },
     });
+    if (state === null) return noRecipient();
     // Blocked since the check above: the same answer as there.
     if (state === 'blocked') {
         return { status: 403, body: error(config.nodeId, 'BLOCKED', 'Recipient is not accepting messages from this sender') };
@@ -264,7 +272,7 @@ export async function receiveFederatedMessage(
             })
             : conversationIdFor(message.senderGhii, recipientGhii);
         const attachments = normalizeInboundAttachments(message.attachments, message.senderGhii, sourceNode);
-        await storage.createDirectMessage({
+        const stored = await storage.createDirectMessage({
             id: message.id,
             ownerGhii: deliveryGhii,
             conversationId,
@@ -284,7 +292,8 @@ export async function receiveFederatedMessage(
             ...sentBy,
             createdAt: message.createdAt ?? now,
             deliveredAt: now,
-        });
+        }, whileAccountStands(storage, deliveryGhii, mailboxMark));
+        if (!stored) return noRecipient();
         // A message from another node is content from outside: its risk marks are written beside it.
         contentRiskAfterWrite({ storage, config }, { kind: 'dm', owner: deliveryGhii, id: message.id },
             { point: 'intake', text: contentRiskMessageText(message.subject, message.body) });

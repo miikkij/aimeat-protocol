@@ -19,6 +19,8 @@
  *   const gaps = await scopeGaps({ storage, config }, { kind: 'organism', organismId });
  *   const all = await nodeWideScopeGaps({ storage, config });
  * @version-history
+ *   v1.9.0 — 2026-12-25 — processor-without-dpa comes back when the agreement with the processor ended or
+ *     expired and no newer one is in force (processor-agreement.ts; security review, item 52.4).
  *   v1.8.0 — 2026-12-24 — Security review portion 52: a request with no stored due date is overdue one
  *     month after it came in (coherence C1); the processor gaps read what decides them themselves, so
  *     the node scope and the node-wide list agree (C5); lia-register-changed (F-df6df630bc); two apps
@@ -73,6 +75,8 @@ import {
   appRegisterDraft, derivedProcessors, frameworkVerdicts, inEea, processorsView,
 } from './derived.js';
 import { UNCLASSIFIED } from './register.js';
+import { listAgreements } from './agreements.js';
+import { processorAgreement } from './processor-agreement.js';
 import { appAiSignals } from './app-signals.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { heldRows, personalMarkOf } from '../data-map/map-read.js';
@@ -460,8 +464,9 @@ async function hipaaAppliesTo({ storage, config }: Deps): Promise<boolean> {
 export async function nodeOnlyGaps(deps: Deps, opts: { domainsInUse?: Set<string> } = {}): Promise<ScopeGap[]> {
   const { storage, config } = deps;
   const out: ScopeGap[] = [];
-  const [stored, tias, hipaaApplies, domainsInUse] = await Promise.all([
+  const [stored, agreements, tias, hipaaApplies, domainsInUse] = await Promise.all([
     readDoc(storage, config.nodeId, 'processors', { kind: 'node' }),
+    listAgreements(storage, config.nodeId),
     readDoc(storage, config.nodeId, 'tias', { kind: 'node' }),
     hipaaAppliesTo(deps),
     opts.domainsInUse ?? listDocs(storage, config.nodeId, 'registers').then(domainsOf),
@@ -470,7 +475,17 @@ export async function nodeOnlyGaps(deps: Deps, opts: { domainsInUse?: Set<string
   out.push(...processorTransferGaps(processors, tias.items, country => inEea(country) === false));
   for (const p of processors) {
     const ev = { scope: 'node', processor: p.id, name: p.name };
-    if (!p.dpaSignedAt) out.push({ kind: 'processor-without-dpa', detail: `No data processing agreement is recorded with ${p.name} (GDPR art. 28).`, evidence: ev });
+    const dpa = processorAgreement(p, agreements);
+    if (!dpa.covered) {
+      const l = dpa.lapsed;
+      out.push({
+        kind: 'processor-without-dpa',
+        detail: l
+          ? `The data processing agreement with ${p.name} has ${l.how}${l.at ? ` (${l.at.slice(0, 10)})` : ''}, and no newer one is in force (GDPR art. 28).`
+          : `No data processing agreement is recorded with ${p.name} (GDPR art. 28).`,
+        evidence: { ...ev, ...(l ? { agreement: l.id, agreementState: l.how, ...(l.at ? { endedAt: l.at } : {}) } : {}) },
+      });
+    }
     const eea = inEea(p.country);
     if (eea === null) out.push({ kind: 'processor-country-unknown', detail: `Nobody has written where ${p.name} processes the data, so nothing says whether it leaves the EU.`, evidence: ev });
     else if (!eea && (!p.transferBasis || p.transferBasis === 'none')) {

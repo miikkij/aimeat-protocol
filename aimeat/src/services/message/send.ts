@@ -11,6 +11,10 @@
  * @structure sendDirectMessage(ctx, input) → { ok, message } | { ok:false, code }
  * @usage import { sendDirectMessage } from './send.js';
  * @version-history
+ *   2026-12-25 -- The sender's acceptance of the recipient is stored only while both accounts stand, so the
+ *     next holder of an erased name is not accepted (security review, item 51.4a).
+ *   2026-12-24 -- The copies and the contacts are stored only for the accounts the send started between: a
+ *     sender or a recipient erased meanwhile leaves nothing under the name (security review, item 51.4a).
  *   2026-12-22 -- A block made while the message is on its way holds: neither contact write goes over it,
  *     and the send answers BLOCKED (security review portion 37, F-244f9e874c).
  *   2026-12-22 -- The first-contact reasons moved to contact/acceptance.ts, which a message from another
@@ -96,6 +100,8 @@ import type { Storage, DirectMessageRecord, DirectMessageAttachment, Interactive
 import type { MessageAttachmentInput } from '../../models/message-schemas.js';
 import { blockedSenderAccount } from '../contact/same-account.js';
 import { settleFirstContact } from '../contact/acceptance.js';
+import { whileAccountsStand, whileAccountStands } from '../account/late-write.js';
+import { accountMark } from '../account/mark.js';
 import { parseGaiiLoose } from '../../utils/gaii.js';
 import { conversationIdFor, messagePreviewWithAttachments, deliveryTargetFor } from '../../utils/messaging.js';
 import { notify } from '../notify.js';
@@ -113,6 +119,8 @@ import { forwardToHome, homeOfMemberAccount } from '../federation/member-account
 
 export interface SendMessageInput {
   senderGhii: string;
+  /** The sender's account as the caller read it before its own work (services/account/mark.ts). Omitted, it is read here. */
+  senderAccount?: string | null;
   recipientGhii: string;
   body: string;
   replyToId?: string;
@@ -304,6 +312,10 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
   const { senderGhii, recipientGhii, body, replyToId, subject, interactive, broadcastId, respondable, kind, aiProvenanceId } = input;
   // Which agent sent this in the sender's name: on every copy written below, and in the payload.
   const sentBy = input.sentByAgent ? { sentByAgent: input.sentByAgent, sentByAgentName: input.sentByAgentName } : {};
+  // Whose send this is. Every row stored under the sender's name below asks for this account in its own
+  // write, so an erasure meanwhile leaves nothing for the next holder of the name (account/late-write.ts).
+  const senderMark = input.senderAccount !== undefined ? input.senderAccount : await accountMark(storage, senderGhii);
+  const forSender = <T>() => whileAccountStands<T>(storage, senderGhii, senderMark);
 
   // An address no node can answer to (a web or mail host where the node id goes) is refused before it
   // takes a turn of the send limit; it used to be queued for a node called e.g. `aimeat.io`.
@@ -315,7 +327,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
   if (parseGaiiLoose(deliveryTargetFor(recipientGhii)).node === config.nodeId) {
     const moved = await movedAddress(storage, recipientGhii);
     if (moved && !moved.forward) return { ok: false, code: 'RECIPIENT_NOT_FOUND', reason: `${recipientGhii} moved to ${moved.to}. Write to that address.` };
-    if (moved) return sendDirectMessage(ctx, { ...input, recipientGhii: moved.to, conversationId: undefined });
+    if (moved) return sendDirectMessage(ctx, { ...input, senderAccount: senderMark, recipientGhii: moved.to, conversationId: undefined });
   }
 
   // The account's send limit, before anything is read or written. Every door reaches delivery
@@ -328,6 +340,16 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
   const deliveryGhii = deliveryTargetFor(recipientGhii);
   const recipientNode = parseGaiiLoose(deliveryGhii).node;
   const isLocal = recipientNode === config.nodeId;
+  // Sending to your OWN agent/eco: delivery resolves to you (the owner). The owner's mailbox already
+  // holds the sender (outbound) copy, so the inbound copy is owned by the AGENT to avoid a primary-key
+  // clash (id+ownerGhii) — the agent reads it (recipientGhii match) and you see your sent copy. No
+  // first-contact gate or self-notification for your own agent.
+  const ownAgent = deliveryGhii === senderGhii;
+  const inboundOwner = ownAgent ? recipientGhii : deliveryGhii;
+  // The account the message is delivered to, read before the recipient is looked up.
+  const mailboxMark = isLocal ? await accountMark(storage, inboundOwner) : null;
+  // The recipient itself, which is an agent or an app of that account when the message names one.
+  const recipientMark = inboundOwner === recipientGhii && isLocal ? mailboxMark : await accountMark(storage, recipientGhii);
 
   // Refuse before you write, and before you promise. A message whose file cannot be found is worse
   // than a refused one: the text goes out, the recipient sees a name they cannot open, and the
@@ -371,7 +393,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
         body, attachments, interactive, broadcastId, respondable, kind, status: 'undeliverable', direction: 'outbound',
         replyToId, origin: 'local', originNodeId: config.nodeId, aiProvenanceId, ...sentBy,
         error: 'blocked', createdAt: now,
-      });
+      }, forSender());
       return { ok: false, code: 'BLOCKED' };
     }
 
@@ -389,7 +411,7 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
         origin: 'local', originNodeId: config.nodeId, aiProvenanceId, ...sentBy,
         createdAt: now, deliveredAt: now,
       };
-      await storage.createDirectMessage(note);
+      if (!await storage.createDirectMessage(note, forSender())) return { ok: false, code: 'RECIPIENT_NOT_FOUND', reason: missingIdentityReason(recipientGhii) };
       await logDelivery(ctx, { messageId: id, origin: 'local', targetNodeId: config.nodeId, status: 'delivered', latencyMs: 0 });
       emitMailboxChange([senderGhii]);
       return { ok: true, message: note };
@@ -405,15 +427,18 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
     origin: 'local', originNodeId: config.nodeId, aiProvenanceId, ...sentBy,
     createdAt: now, deliveredAt: isLocal ? now : undefined,
   };
-  await storage.createDirectMessage(senderCopy);
+  await storage.createDirectMessage(senderCopy, forSender());
 
   // Sending implies the sender accepts this contact on their OWN side, so the recipient's replies flow
-  // back freely (no spurious request gate on the initiator). Never overrides a block.
+  // back freely (no spurious request gate on the initiator). Never overrides a block. A recipient erased
+  // meanwhile is not accepted: the acceptance would be the next holder's of the name.
   const leaveContacts = !!input.skipContactGate && !!input.leaveContacts;
   if (!leaveContacts) {
     const senderContact = await storage.getContact(senderGhii, recipientGhii);
     if (senderContact?.state !== 'blocked') {
-      await storage.settleContactState(senderGhii, recipientGhii, 'accepted');
+      await storage.settleContactState(senderGhii, recipientGhii, 'accepted', undefined, undefined, whileAccountsStand(storage, [
+        { identity: senderGhii, mark: senderMark }, { identity: recipientGhii, mark: recipientMark },
+      ]));
     }
   }
 
@@ -424,12 +449,12 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
   let awaitingApproval = false;
 
   if (isLocal) {
-    // Sending to your OWN agent/eco: delivery resolves to you (the owner). The owner's mailbox already
-    // holds the sender (outbound) copy, so the inbound copy is owned by the AGENT to avoid a primary-key
-    // clash (id+ownerGhii) — the agent reads it (recipientGhii match) and you see your sent copy. No
-    // first-contact gate or self-notification for your own agent.
-    const ownAgent = deliveryGhii === senderGhii;
-    const inboundOwner = ownAgent ? recipientGhii : deliveryGhii;
+    // The recipient's account erased since it was looked up: nothing is stored for the name, and the
+    // sender's copy says it did not arrive.
+    const recipientGone = async (): Promise<SendMessageResult> => {
+      await storage.updateMessageDeliveryStatus(id, 'undeliverable', { error: 'recipient_not_found' });
+      return { ok: false, code: 'RECIPIENT_NOT_FOUND', reason: missingIdentityReason(recipientGhii) };
+    };
 
     let isRequest = false;
     if (!ownAgent) {
@@ -442,7 +467,9 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
       const unknown = leaveContacts && !(await storage.getContact(deliveryGhii, senderGhii));
       const state = unknown ? 'accepted' : await settleFirstContact(ctx, {
         mailboxGhii: deliveryGhii, senderGhii, messageId: id, callerAccepts: () => !!input.skipContactGate,
+        marks: { mailbox: mailboxMark, sender: senderMark },
       });
+      if (state === null) return recipientGone();
       // Blocked since the check above: the answer is the one a block has always had.
       if (state === 'blocked') {
         await storage.updateMessageDeliveryStatus(id, 'undeliverable', { error: 'blocked' });
@@ -454,12 +481,13 @@ export async function sendDirectMessage(ctx: DeliveryCtx, input: SendMessageInpu
 
     // Recipient's inbound copy. recipientGhii names the agent/eco the thread is with; ownerGhii is the
     // mailbox it lands in (the owner, or the agent itself for your own agent — see above).
-    await storage.createDirectMessage({
+    const arrived = await storage.createDirectMessage({
       id, ownerGhii: inboundOwner, conversationId, subject, senderGhii, recipientGhii,
       body, attachments, interactive, broadcastId, respondable, kind, status: 'delivered', direction: 'inbound',
       replyToId, origin: 'local', originNodeId: config.nodeId, aiProvenanceId, ...sentBy,
       createdAt: now, deliveredAt: now,
-    });
+    }, whileAccountStands(storage, inboundOwner, mailboxMark));
+    if (!arrived) return recipientGone();
     // A shared write into another person's inbox: its content risk marks are written beside it, off
     // this call (content/risk-intake.ts; a message to one's own agent is not a shared write).
     contentRiskAfterWrite({ storage, config }, { kind: 'dm', owner: inboundOwner, id },

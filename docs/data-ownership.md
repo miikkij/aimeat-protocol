@@ -172,7 +172,8 @@ What stays, under a pseudonym (`erased:<hash>`), because it is someone else's re
 and disputes with their logs, the outputs a new delivery replaced included (the other party's evidence), other people's ledger lines and receipts, AI provenance
 records, and write counts inside other people's records. The task this node made from a work request the
 person sent takes the pseudonym in its description too, open or finished; what somebody wrote in it stays.
-The username becomes free. Finished work with a
+The send log of a company of somebody else keeps the mails the person sent in its name, with the pseudonym
+in place of the sender. The username becomes free. Finished work with a
 person or agent of another node is on that node too: this node asks it, with a signed request that does not
 name the person, to use the pseudonym there as well, for seven days or until it confirms
 (`aimeat/src/services/federation/work/forget-party.ts`).
@@ -220,6 +221,7 @@ after the backup was taken. A restore brings that back.
 | `AIMEAT_WS_ROWS_MAX_PER_WORKSPACE`, `AIMEAT_WS_ROWS_QUOTA_MB`, `AIMEAT_WS_ROWS_MAX_ROW_KB` | workspace row limits |
 | `AIMEAT_CONSENT_ENABLED`, `AIMEAT_CONSENT_AUDIT_RETENTION_DAYS` | consent enforcement, and how long its audit is kept |
 | `AIMEAT_EXECUTION_LOG_RETENTION_DAYS`, `AIMEAT_DECIDE_RETENTION_DAYS` | how long execution logs and decision records are kept |
+| `AIMEAT_COMPLIANCE_REPORT_RETENTION_DAYS` | how long a stored compliance report is kept; an erased account's name in it is replaced with a pseudonym at once |
 | `AIMEAT_AGENT_PORTING_FEE` | the pacing cost of moving an agent to another node |
 
 Values and defaults: [configuration reference](b-config.md) and `aimeat/.env.example`.

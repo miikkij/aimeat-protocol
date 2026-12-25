@@ -23,6 +23,7 @@
  *   2026-12-24 -- e2e-purpose-reuse.ts joins the list (not the guard tier) and PURPOSE_SUITES: an agent finds material others offer and uses it on its own.
  *   2026-12-24 -- Add e2e-reuse-nodes.ts: content reuse between two real nodes, from the person's leave to the maker's count.
  *   2026-12-24 -- e2e-reuse.ts joins the list (not the guard tier): content reuse, one newsletter from a search to its source list.
+ *   2026-12-25 -- Add e2e-compliance-report-retention.ts: how long a stored compliance report is kept, and an erased account in one (security review, item 52.3).
  *   2026-12-24 -- Add e2e-app-data-model.ts: the data map made from an app's data model, and what a changed field reaches.
  *   2026-12-24 -- Add e2e-compliance-integrity.ts: the compliance records keep what somebody stored, on REST, MCP and the CLI (security review portion 52).
  *   2026-12-23 -- Add e2e-docsign-requests.ts (signing requests of several accounts, their limit and account deletion) and e2e-classified-copies.ts (a copy keeps its label; the hash lookup), on REST and MCP (security review portion 51).
@@ -3170,6 +3171,8 @@ const ALL_SUITES = [
     // The compliance records keep what somebody stored: the version of a whole write, who sent an answer,
     // what the node logged or a person confirmed, on REST, the node MCP and the CLI handler.
     'test/e2e-compliance-integrity.ts',
+    // How long a stored compliance report is kept, who changes the time, and an erased account's name in one.
+    'test/e2e-compliance-report-retention.ts',
     // The operator's agent deletes another account's app over MCP and the CLI handler.
     'test/e2e-operator-app-delete-mcp.ts',
     'test/e2e-mcp-admin-tools.ts',

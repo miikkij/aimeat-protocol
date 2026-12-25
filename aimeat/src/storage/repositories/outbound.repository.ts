@@ -8,6 +8,8 @@
  *   the send-log counter counts in SQL because it is a GATE.
  * @usage Storage interface composes this; providers implement in methods/outbound.ts.
  * @version-history
+ *   2026-12-24 — The three creates take an account hold: nothing is stored for an account erased meanwhile
+ *     (../account-hold.ts; security review, items 51.4a and 51.4b).
  *   2026-12-24 — setOutboundOptOut lifts the recipient's own opt-out for the recipient (security review, item 37.1).
  *   2026-12-24 — deleteOutboundMessage and deleteOutboundRecordsOf, for rows written beside an account
  *     erasure. No migration (security review portion 51, change-prover).
@@ -23,10 +25,13 @@ import type {
   OutboundContactRecord, OutboundContactQuery, OutboundContactCard, OptOutBy,
   OutboundMessageRecord, OutboundLogQuery,
 } from '../../models/outbound-schemas.js';
+import type { AccountHold } from '../account-hold.js';
 
 export interface OutboundRepository {
+  // A create that takes `hold` stores what the hold settles on, in the same transaction, and answers
+  // false when it settled on nothing (../account-hold.ts). Without one the row is stored as it is.
   // ── Contacts ──────────────────────────────────────────────────────────────
-  createOutboundContact(row: OutboundContactRecord): Promise<void>;
+  createOutboundContact(row: OutboundContactRecord, hold?: AccountHold<OutboundContactRecord>): Promise<boolean>;
   getOutboundContact(id: string): Promise<OutboundContactRecord | undefined>;
   /** Dedupe lookup by the natural key (one entry per owner per address). */
   findOutboundContactByEmail(ownerGhii: string, email: string): Promise<OutboundContactRecord | undefined>;
@@ -73,10 +78,11 @@ export interface OutboundRepository {
    */
   removeOutboundContact(id: string, emailHash: string, at: string): Promise<void>;
   /** Put a card on the row an earlier removal kept for this owner and address, if there is one. */
-  reviveOutboundContact(row: OutboundContactRecord): Promise<OutboundContactRecord | undefined>;
+  reviveOutboundContact(row: OutboundContactRecord, hold?: AccountHold<OutboundContactRecord>): Promise<OutboundContactRecord | undefined>;
 
   // ── Send log (append-only) ────────────────────────────────────────────────
-  createOutboundMessage(row: OutboundMessageRecord): Promise<void>;
+  /** The row as it was stored, or null when `hold` settled on nothing. */
+  createOutboundMessage(row: OutboundMessageRecord, hold?: AccountHold<OutboundMessageRecord>): Promise<OutboundMessageRecord | null>;
   listOutboundMessages(query: OutboundLogQuery): Promise<OutboundMessageRecord[]>;
   countOutboundMessages(query: OutboundLogQuery): Promise<number>;
   /**

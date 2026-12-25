@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Indexing, personal-node, site, consent, push, email, TOTP, marketplace, EUDIW, social-login config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — AIMEAT_COMPLIANCE_REPORT_RETENTION_DAYS in the consent section (security review, item 52.3).
  *   2026-12-24 — AIMEAT_FTN_PROVIDER_LEVELS and AIMEAT_FTN_TEST_PROVIDER in the EUDIW section (Jouni, 2026-12-24).
  *   2026-12-23 — AIMEAT_KYC_LIST_MAX_AGE_DAYS in the consent section (security review portion 44).
  *   v1.9.0 — 2026-12-23 — A secret entry gives only its unset words and its partial form; formatConfig
@@ -118,6 +119,12 @@ export function featureSections(config: AimeatConfig): ConfigSection[] {
           description: 'Data intermediation service (EU 2022/868): report | none | node | owners',
           value: config.dataIntermediation,
           defaultVal: 'report',
+        },
+        {
+          envVar: 'AIMEAT_COMPLIANCE_REPORT_RETENTION_DAYS',
+          description: 'Days a stored compliance report is kept (0 = no end, or 31-36500)',
+          value: String(config.complianceReportRetentionDays),
+          defaultVal: '1826',
         },
         {
           envVar: 'AIMEAT_AML_MODE',

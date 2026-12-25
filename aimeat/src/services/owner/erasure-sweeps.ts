@@ -9,9 +9,11 @@
  *   a GHII the next holder of the name receives. Moved out of services/owner/erasure.ts, which calls it
  *   right after the commit, when that file passed the 800-line limit (code-files.md); the move changed
  *   nothing. The history of the sweeps before the move is in that file.
- * @structure ErasedAccount · SweepOutcome · sweepAfterCommit(storage, account, outcome, config?)
+ * @structure ErasedAccount · SweepOutcome · lineAfterCommit(storage, name) · sweepAfterCommit(storage, account, outcome, config?)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices }, { failed, deletionLog }, config);
  * @version-history
+ *   2026-12-24 — lineAfterCommit is exported, for the erasure's late steps outside the sweeps (security
+ *     review, item 51.4b).
  *   2026-12-24 — The service namespace of an account on a node whose id is a single word is swept too.
  *   2026-12-25 — The stored files written beside the cascade (security review portion 53, change-prover).
  *   2026-12-24 — The contacts, the send log and the AI provenance written beside the cascade (security
@@ -87,6 +89,24 @@ async function sweepFiles(storage: Storage, owner: string, line: string): Promis
 }
 
 /**
+ * The line of a step that runs after the erasure's commit: it takes what was written up to this time and
+ * nothing later. While someone holds the name, the line is the time their account was made: everything
+ * after it is theirs, a replaced record included. While nobody holds it, the line is the moment of the
+ * read: a write of the erased account that was in flight across the commit and landed before the step
+ * goes, and a holder who registers after the read writes after the line. The commit's time is no line: a
+ * request signed in before the commit can stamp its write after it (change-prover run on this sweep).
+ * Read it just before the step. Null when the holder was not read: the step then takes nothing, since it
+ * cannot tell the next holder's rows from the erased person's.
+ */
+export async function lineAfterCommit(storage: Storage, name: string): Promise<string | null> {
+  const at = new Date().toISOString();
+  const holder = await storage.getOwner(name)
+    .catch(err => { logger.warn('owner-erasure: the name\'s holder was not read; no sweep after the commit', { name, error: String(err) }); return 'unknown' as const; });
+  if (holder === 'unknown') return null;
+  return !holder || isErasureReservation(holder) ? at : holder.createdAt;
+}
+
+/**
  * Run every sweep. A sweep that fails is named in `failed` and never throws; the caller reserves the
  * name. Without `config` the sweep of the signing requests, which removes stored files, does not run.
  */
@@ -94,20 +114,9 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   const { nodeId, name, ghii, agents, heldNotices } = account;
   const { failed, deletionLog } = outcome;
   // Each sweep below deletes only the rows last written up to a line it reads just before it runs, so a
-  // person who registers the freed name meanwhile keeps what they write. While someone holds the name,
-  // the line is the time their account was made: everything after it is theirs, a replaced record
-  // included. While nobody holds it, the line is the moment of the read: a write of the erased account
-  // that was in flight across the commit and landed before the sweep goes, and a holder who registers
-  // after the read writes after the line. The commit's time is no line: a request signed in before the
-  // commit can stamp its write after it (change-prover run on this sweep). A failed read sweeps nothing,
-  // since it cannot tell the next holder's rows from the erased person's, and counts as a failed sweep.
-  const sweepLine = async (): Promise<string | null> => {
-    const at = new Date().toISOString();
-    const holder = await storage.getOwner(name)
-      .catch(err => { logger.warn('owner-erasure: the name\'s holder was not read; no sweep after the commit', { name, error: String(err) }); return 'unknown' as const; });
-    if (holder === 'unknown') return null;
-    return !holder || isErasureReservation(holder) ? at : holder.createdAt;
-  };
+  // person who registers the freed name meanwhile keeps what they write. A line that could not be read
+  // counts as a failed sweep.
+  const sweepLine = (): Promise<string | null> => lineAfterCommit(storage, name);
 
   //    The visit and behaviour counters of ANOTHER process on the same database: its holds are its own,
   //    so a merge there can write the person's month or app record after the cascade deleted the rows
@@ -227,9 +236,9 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   const sent = sentLine ? await endInvitationsSentBy(storage, nodeId, name, sentLine)
     .catch(err => { failed.push('sent_invitations_after_commit'); logger.warn('owner-erasure: the sent invitations were not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
   if (sent) deletionLog.push(`sent_invitations_after_commit:${sent}`);
-  //    The outbound mail's address book and send log the same way: a contact saved, or a mail on its way,
-  //    beside the cascade. One stored after this sweep asks for the account again after the write and
-  //    takes the row back (services/outbound/sender-account.ts).
+  //    The outbound mail's address book and send log the same way. A contact saved, or a mail on its way,
+  //    beside the cascade waits for the commit and then finds the account gone (account/late-write.ts);
+  //    this takes a row that was written without that condition.
   const outboundLine = await sweepLine();
   if (!outboundLine) failed.push('outbound_after_commit');
   const outbound = outboundLine ? await storage.deleteOutboundRecordsOf(ghii, outboundLine)

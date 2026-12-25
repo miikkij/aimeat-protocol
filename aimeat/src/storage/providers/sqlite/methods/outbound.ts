@@ -8,6 +8,8 @@
  * @structure outboundMethods — contacts · send log
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-24 — The three creates take an account hold (account-hold.ts). Mirrors the Postgres provider
+ *     (security review, items 51.4a and 51.4b).
  *   2026-12-24 — The recipient lifts their own opt-out, and both their acts are stamped (security review, item 37.1).
  *   2026-12-24 — deleteOutboundMessage and deleteOutboundRecordsOf, for rows written beside an account
  *     erasure. Mirrors the Postgres provider (security review portion 51, change-prover).
@@ -25,6 +27,8 @@ import type {
   OutboundContactRecord, OutboundContactQuery, OutboundContactLink, OutboundContactCard, OptOutBy,
   OutboundMessageRecord, OutboundLogQuery, OutboundChannel, OutboundKind, OutboundStatus,
 } from '../../../../models/outbound-schemas.js';
+import type { AccountHold } from '../../../account-hold.js';
+import { writeHeld } from './account-hold.js';
 import type { SqliteStorage } from '../index.js';
 
 type Row = Record<string, unknown>;
@@ -99,8 +103,8 @@ function logWhere(query: OutboundLogQuery): { sql: string; params: unknown[] } {
 }
 
 export const outboundMethods: OutboundRepository & ThisType<SqliteStorage> = {
-  async createOutboundContact(this: SqliteStorage, row: OutboundContactRecord): Promise<void> {
-    this.db.prepare(`
+  async createOutboundContact(this: SqliteStorage, contact: OutboundContactRecord, hold?: AccountHold<OutboundContactRecord>): Promise<boolean> {
+    return await writeHeld(this, contact, hold, row => this.db.prepare(`
       INSERT INTO outbound_contacts (
         id, ownerGhii, name, email, emailHash, ghii, tags, links, relation,
         optedOut, optOutAt, optOutBy, optOutToken,
@@ -111,7 +115,7 @@ export const outboundMethods: OutboundRepository & ThisType<SqliteStorage> = {
       JSON.stringify(row.tags), JSON.stringify(row.links), row.relation,
       row.optedOut ? 1 : 0, row.optOutAt, row.optOutBy, row.optOutToken, row.bounceCount,
       row.suppressedAt, row.notes, row.createdAt, row.updatedAt,
-    );
+    )) !== null;
   },
 
   async getOutboundContact(this: SqliteStorage, id: string): Promise<OutboundContactRecord | undefined> {
@@ -225,22 +229,25 @@ export const outboundMethods: OutboundRepository & ThisType<SqliteStorage> = {
       relation = NULL, notes = NULL, removedAt = ?, updatedAt = ? WHERE id = ?`).run(emailHash, emailHash, at, at, id);
   },
 
-  async reviveOutboundContact(this: SqliteStorage, row: OutboundContactRecord): Promise<OutboundContactRecord | undefined> {
-    const r = this.db.prepare(`UPDATE outbound_contacts SET name = ?, email = ?, ghii = ?, tags = ?, links = ?, relation = ?, notes = ?,
+  async reviveOutboundContact(this: SqliteStorage, contact: OutboundContactRecord, hold?: AccountHold<OutboundContactRecord>): Promise<OutboundContactRecord | undefined> {
+    const r = await writeHeld(this, contact, hold, row => this.db.prepare(`UPDATE outbound_contacts SET name = ?, email = ?, ghii = ?, tags = ?, links = ?, relation = ?, notes = ?,
       removedAt = NULL, createdAt = ?, updatedAt = ? WHERE ownerGhii = ? AND emailHash = ? AND removedAt IS NOT NULL RETURNING *`)
       .get(row.name, row.email, row.ghii, JSON.stringify(row.tags), JSON.stringify(row.links), row.relation, row.notes,
-        row.createdAt, row.updatedAt, row.ownerGhii, row.emailHash) as Row | undefined;
+        row.createdAt, row.updatedAt, row.ownerGhii, row.emailHash) as Row | undefined);
     return r ? toContact(r) : undefined;
   },
 
-  async createOutboundMessage(this: SqliteStorage, row: OutboundMessageRecord): Promise<void> {
-    this.db.prepare(`
-      INSERT INTO outbound_messages (id, ownerGhii, organismId, companyId, sentBy, contactId, channel, kind, subject, templateId, status, error, invoiceId, createdAt)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-    `).run(
-      row.id, row.ownerGhii, row.organismId ?? null, row.companyId ?? null, row.sentBy ?? null, row.contactId, row.channel, row.kind, row.subject,
-      row.templateId, row.status, row.error, row.invoiceId, row.createdAt,
-    );
+  async createOutboundMessage(this: SqliteStorage, message: OutboundMessageRecord, hold?: AccountHold<OutboundMessageRecord>): Promise<OutboundMessageRecord | null> {
+    return writeHeld(this, message, hold, row => {
+      this.db.prepare(`
+        INSERT INTO outbound_messages (id, ownerGhii, organismId, companyId, sentBy, contactId, channel, kind, subject, templateId, status, error, invoiceId, createdAt)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      `).run(
+        row.id, row.ownerGhii, row.organismId ?? null, row.companyId ?? null, row.sentBy ?? null, row.contactId, row.channel, row.kind, row.subject,
+        row.templateId, row.status, row.error, row.invoiceId, row.createdAt,
+      );
+      return row;
+    });
   },
 
   async listOutboundMessages(this: SqliteStorage, query: OutboundLogQuery): Promise<OutboundMessageRecord[]> {

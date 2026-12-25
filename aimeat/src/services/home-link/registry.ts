@@ -10,6 +10,8 @@
  * @structure HomeLinks · registerHomeLinks(nodeId, links) · homeLinksOf(nodeId) · closeHomeComputersOf(owner)
  * @usage homeLinksOf(config.nodeId)?.closeForNode(peerId, 'removed');
  * @version-history
+ *   2026-12-24 — forgetAccount takes a line, so the next holder of the name keeps theirs (security review,
+ *     item 51.4b).
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
 import type { CLOSE } from './contract.js';
@@ -19,8 +21,11 @@ export interface HomeLinks {
   closeForNode(peerId: string, why: keyof typeof CLOSE): void;
   /** Close the connections of the home computers of account `owner`. */
   closeForOwner(owner: string): void;
-  /** Account `ownerGhii` is erased: its home computers go, with their peers, and its connection to an account elsewhere. */
-  forgetAccount(ownerGhii: string): Promise<void>;
+  /**
+   * Account `ownerGhii` is erased: its home computers go, with their peers, and its connection to an account
+   * elsewhere. A computer allowed after `upTo` and a connection of the account that holds the name now stay.
+   */
+  forgetAccount(ownerGhii: string, upTo: string): Promise<void>;
   /** `peerId` is removed here: when it is the AIMEAT this computer joined, leave it. True when it was. */
   leaveJoined(peerId: string): Promise<boolean>;
 }

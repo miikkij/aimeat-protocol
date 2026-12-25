@@ -5,6 +5,8 @@
  * @description Federation messaging + memory-replication routes — signed peer replicate, human↔human
  *   direct message, operator broadcast, delivery/read receipt, and attachment download grant. Extracted from federation-sync.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-24 — A broadcast stores nothing for an account erased since the list of accounts was read
+ *     (security review, item 51.4a).
  *   2026-12-24 — A replica lives 168 hours from its arrival, and the same record sent again starts that time
  *     over and leaves no conflict copy (services/federation/replica-life.ts; Jouni, 2026-12-24).
  *   2026-12-23 — A replicate meets a size, a pace and a number of records per node, and leaves one conflict
@@ -141,6 +143,8 @@ import { notify } from '../../services/notify.js';
 import { parseGaiiLoose, localAccountName, localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
 import { blockedSenderAccount } from '../../services/contact/same-account.js';
 import { settleFirstContact } from '../../services/contact/acceptance.js';
+import { whileAccountStands } from '../../services/account/late-write.js';
+import { accountMark } from '../../services/account/mark.js';
 import { emitMailboxChange } from '../../services/message/mailbox-change.js';
 import { readPeerOperators } from '../../services/federation/book.js';
 import { messagePreview, conversationIdFor } from '../../utils/messaging.js';
@@ -464,18 +468,24 @@ export function registerMessagingRoutes(router: Router, config: AimeatConfig, st
                 // Operator announcement: auto-accept a NEW contact so it lands in the inbox, not requests.
                 // Another sender of the peer meets the rule an ordinary first message follows, which also
                 // accepts a request that waits when its recipient has accepted the sender since.
-                const state = await settleFirstContact({ storage, config }, { mailboxGhii: g.ghii, senderGhii, messageId: id, callerAccepts: () => fromPeerOperator });
+                // An account erased since the list was read gets nothing: the profile listed is the account.
+                const mailbox = g.createdAt;
+                const state = await settleFirstContact({ storage, config }, {
+                    mailboxGhii: g.ghii, senderGhii, messageId: id, callerAccepts: () => fromPeerOperator,
+                    marks: { mailbox, sender: await accountMark(storage, senderGhii) },
+                });
                 // Blocked since the check above: no copy, as for a block that was there before.
-                if (state === 'blocked') continue;
+                if (state === 'blocked' || state === null) continue;
                 const isRequest = state === 'pending';
-                await storage.createDirectMessage({
+                const stored = await storage.createDirectMessage({
                     id, ownerGhii: g.ghii, conversationId, senderGhii, recipientGhii: g.ghii,
                     subject: peerSubject,
                     body: broadcast.body ?? '', interactive: fields.interactive,
                     broadcastId: fields.broadcastId, respondable: fields.respondable,
                     status: 'delivered', direction: 'inbound', origin: 'federation', originNodeId: source_node,
                     createdAt: fields.createdAt, deliveredAt: now,
-                });
+                }, whileAccountStands(storage, g.ghii, mailbox));
+                if (!stored) continue;
                 // Content from outside, as an ordinary message from a peer: its risk marks are written beside it.
                 contentRiskAfterWrite({ storage, config }, { kind: 'dm', owner: g.ghii, id },
                     { point: 'intake', text: contentRiskMessageText(peerSubject, broadcast.body) });

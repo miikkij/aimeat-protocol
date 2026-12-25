@@ -20,8 +20,10 @@
  * @structure AcceptedReason · acceptedAlready(deps, mailboxGhii, senderGhii) · settleFirstContact(deps, input)
  * @usage
  *   const why = await acceptedAlready({ storage, config }, deliveryGhii, senderGhii);   // null: no
- *   const state = await settleFirstContact({ storage, config }, { mailboxGhii, senderGhii, messageId });
+ *   const state = await settleFirstContact({ storage, config }, { mailboxGhii, senderGhii, messageId, marks });   // null: the mailbox is gone
  * @version-history
+ *   2026-12-24 — settleFirstContact takes the marks of both accounts: nothing is stored for a mailbox
+ *     erased meanwhile, and a sender erased meanwhile is not accepted (security review, item 51.4a).
  *   2026-12-22 — A block made while a first contact is settled is not written over (settleContactState;
  *     security review portion 37, F-244f9e874c).
  *   v1.0.0 — 2026-12-22 — Moved out of message/send.ts (security review portion 32, C4).
@@ -29,6 +31,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { ContactConsentRecord, Storage } from '../../storage/interface.js';
 import { isSameOwner } from '../../utils/gaii.js';
+import { holdOn } from '../account/late-write.js';
+import { accountMark } from '../account/mark.js';
 import { areColleagues } from '../colleagues.js';
 import { acceptedSameAccount } from './same-account.js';
 import { shareClosedOrganism } from './shared-organism.js';
@@ -54,20 +58,34 @@ export async function acceptedAlready(deps: Deps, mailboxGhii: string, senderGhi
  * accepted when a reason above has become true since. A block and an accepted contact stay as they are,
  * also when they were made after this function read the contact: the write asks the stored row, and the
  * state it answers is the one the caller acts on.
+ *
+ * `marks` names the two accounts the message was sent between (services/account/mark.ts), read when the
+ * send started (without them, at the start of this call). An account can be erased since: nothing is
+ * stored for a mailbox that is gone (null), and a sender who is gone is not accepted, because the
+ * acceptance would be the next holder's of the name.
  */
 export async function settleFirstContact(deps: Deps, input: {
   mailboxGhii: string;
   senderGhii: string;
   messageId: string;
+  marks?: { mailbox: string | null; sender: string | null };
   callerAccepts?: () => boolean | Promise<boolean>;
-}): Promise<ContactConsentRecord['state']> {
+}): Promise<ContactConsentRecord['state'] | null> {
   const { mailboxGhii, senderGhii, messageId } = input;
-  const contact = await deps.storage.getContact(mailboxGhii, senderGhii);
+  const { storage } = deps;
+  const marks = input.marks ?? { mailbox: await accountMark(storage, mailboxGhii), sender: await accountMark(storage, senderGhii) };
+  const contact = await storage.getContact(mailboxGhii, senderGhii);
   if (contact && contact.state !== 'pending') return contact.state;
+  const stands = holdOn<'accepted' | 'pending'>([mailboxGhii, senderGhii], async state => {
+    if (await accountMark(storage, mailboxGhii) !== marks.mailbox) return null;
+    return state === 'accepted' && await accountMark(storage, senderGhii) !== marks.sender ? 'pending' : state;
+  });
+  const settle = async (state: 'accepted' | 'pending', firstMessageId?: string) =>
+    (await storage.settleContactState(mailboxGhii, senderGhii, state, firstMessageId, undefined, stands))?.state ?? null;
   if (contact) {
     if (!(await acceptedAlready(deps, mailboxGhii, senderGhii))) return contact.state;
-    return (await deps.storage.settleContactState(mailboxGhii, senderGhii, 'accepted')).state;
+    return settle('accepted');
   }
   const accepted = !!(await input.callerAccepts?.()) || !!(await acceptedAlready(deps, mailboxGhii, senderGhii));
-  return (await deps.storage.settleContactState(mailboxGhii, senderGhii, accepted ? 'accepted' : 'pending', messageId)).state;
+  return settle(accepted ? 'accepted' : 'pending', messageId);
 }

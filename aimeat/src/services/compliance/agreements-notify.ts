@@ -28,6 +28,9 @@
  * @structure AgreementEvent · Told · reached() · howReached() · tellAgreement()
  * @usage const told = await tellAgreement(deps, agreement, 'sent', { pdf });
  * @version-history
+ *   2026-12-25 — The end and the deletion of an agreement that was never sent are not told to the
+ *     counterparty, and with nothing in force they name the last version sent, not a draft (security
+ *     review, item 52.2).
  *   2026-12-24 — Security review portion 52: reached() is the one answer to whether a step reached the
  *     counterparty, and the operator is told when a change or breach notice did not (F-b19b13a63e,
  *     F-375cfdc746); a change notice names the security measures it changes (F-e387024963); "attached" is
@@ -56,7 +59,7 @@ import { provenOwnerAddress } from '../owner/mail-address.js';
 import { sendMail, type MailIntent, type MailMessage } from '../mail-gate.js';
 import { wrapHtml, esc } from '../email/templates.js';
 import { displayPrefsFor, formatForPerson } from '../display-prefs.js';
-import { asInForce, inForce, newest, operatorAccountOf } from './agreements.js';
+import { asSent, inForce, newest, operatorAccountOf } from './agreements.js';
 import { counterpartyHolds } from './agreements-access.js';
 import { LABELS } from './agreements-render.js';
 import { MEASURE_AREAS, type Agreement, type AgreementVersion } from './agreements-schemas.js';
@@ -250,7 +253,8 @@ const OF_THE_AGREEMENT = new Set<AgreementEvent>(['breach', 'ended', 'deletion-d
 export async function tellAgreement(deps: Deps, a: Agreement, ev: AgreementEvent, x: TellExtra = {}): Promise<Told> {
   const told: Told = { counterpartyEmail: false, counterpartyBell: false, operatorBell: false, operatorEmail: false };
   try {
-    if (OF_THE_AGREEMENT.has(ev)) a = asInForce(a);
+    const sent = asSent(a);
+    if (OF_THE_AGREEMENT.has(ev)) a = sent ?? a;
     const lang = a.language;
     // A name somebody else holds by now is not the counterparty's account (counterpartyHolds).
     if (a.counterparty.account && !await counterpartyHolds(deps.storage, a)) a = { ...a, counterparty: { ...a.counterparty, account: undefined } };
@@ -259,6 +263,8 @@ export async function tellAgreement(deps: Deps, a: Agreement, ev: AgreementEvent
     const prefs = { locale: null, timezone: own?.timezone ?? null, region: own?.region ?? (lang === 'fi' ? 'fi-FI' : 'en-GB') };
     const day: DayFn = iso => (iso ? formatForPerson(prefs, iso, { dateStyle: 'long' }) : '');
     const w = words(a, ev, x, day);
+    // An agreement the counterparty never got has no end to tell them of. A breach is told: the operator says so.
+    if (!sent && ev !== 'breach') w.cp = undefined;
     const base = deps.config.baseUrl.replace(/\/$/, '');
     const cpLink = a.counterparty.account ? `/v1/profile?tab=agreements#agreements/${a.id}` : null;
     const opLink = `/v1/admin?tab=compliance#agreements/${a.id}`;

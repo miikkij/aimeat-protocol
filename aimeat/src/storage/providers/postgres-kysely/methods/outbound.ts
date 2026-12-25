@@ -8,6 +8,8 @@
  * @structure outboundMethods — contacts · send log
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-24 — The three creates take an account hold (account-hold.ts). No migration (security review,
+ *     items 51.4a and 51.4b).
  *   2026-12-24 — The recipient lifts their own opt-out, and both their acts are stamped (migration 0184; security review, item 37.1).
  *   2026-12-24 — deleteOutboundMessage and deleteOutboundRecordsOf, for rows written beside an account
  *     erasure. No migration (security review portion 51, change-prover).
@@ -27,6 +29,8 @@ import type {
   OutboundMessageRecord, OutboundLogQuery, OutboundChannel, OutboundKind, OutboundStatus,
 } from '../../../../models/outbound-schemas.js';
 import type { OutboundContact as ContactRow, OutboundMessage as MessageRow, Json } from '../db-types.js';
+import type { AccountHold } from '../../../account-hold.js';
+import { writeHeld } from './account-hold.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
 
@@ -76,8 +80,8 @@ function toMessage(r: Selectable<MessageRow>): OutboundMessageRecord {
 }
 
 export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorage> = {
-  async createOutboundContact(this: PostgresKyselyStorage, row: OutboundContactRecord): Promise<void> {
-    await this.db.insertInto('OutboundContact').values({
+  async createOutboundContact(this: PostgresKyselyStorage, contact: OutboundContactRecord, hold?: AccountHold<OutboundContactRecord>): Promise<boolean> {
+    return await writeHeld(this, contact, hold, row => this.db.insertInto('OutboundContact').values({
       id: row.id, ownerGhii: row.ownerGhii, name: row.name, email: row.email,
       emailHash: row.emailHash,
       ghii: row.ghii, tags: jsonb(row.tags) as unknown as Json,
@@ -85,7 +89,7 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
       optedOut: row.optedOut, optOutAt: row.optOutAt, optOutBy: row.optOutBy, optOutToken: row.optOutToken,
       bounceCount: row.bounceCount, suppressedAt: row.suppressedAt, notes: row.notes,
       createdAt: row.createdAt, updatedAt: row.updatedAt,
-    }).execute();
+    }).execute()) !== null;
   },
 
   async getOutboundContact(this: PostgresKyselyStorage, id: string): Promise<OutboundContactRecord | undefined> {
@@ -224,24 +228,27 @@ export const outboundMethods: OutboundRepository & ThisType<PostgresKyselyStorag
     }).where('id', '=', id).execute();
   },
 
-  async reviveOutboundContact(this: PostgresKyselyStorage, row: OutboundContactRecord): Promise<OutboundContactRecord | undefined> {
-    const r = await this.db.updateTable('OutboundContact').set({
+  async reviveOutboundContact(this: PostgresKyselyStorage, contact: OutboundContactRecord, hold?: AccountHold<OutboundContactRecord>): Promise<OutboundContactRecord | undefined> {
+    const r = await writeHeld(this, contact, hold, row => this.db.updateTable('OutboundContact').set({
       name: row.name, email: row.email, ghii: row.ghii,
       tags: jsonb(row.tags) as unknown as Json, links: jsonb(row.links) as unknown as Json,
       relation: row.relation, notes: row.notes, removedAt: null, createdAt: row.createdAt, updatedAt: row.updatedAt,
     }).where('ownerGhii', '=', row.ownerGhii).where('emailHash', '=', row.emailHash).where('removedAt', 'is not', null)
-      .returningAll().executeTakeFirst();
+      .returningAll().executeTakeFirst());
     return r ? toContact(r) : undefined;
   },
 
-  async createOutboundMessage(this: PostgresKyselyStorage, row: OutboundMessageRecord): Promise<void> {
-    await this.db.insertInto('OutboundMessage').values({
-      id: row.id, ownerGhii: row.ownerGhii, organismId: row.organismId ?? null, companyId: row.companyId ?? null,
-      sentBy: row.sentBy ?? null, contactId: row.contactId,
-      channel: row.channel, kind: row.kind, subject: row.subject,
-      templateId: row.templateId, status: row.status, error: row.error,
-      invoiceId: row.invoiceId, createdAt: row.createdAt,
-    }).execute();
+  async createOutboundMessage(this: PostgresKyselyStorage, message: OutboundMessageRecord, hold?: AccountHold<OutboundMessageRecord>): Promise<OutboundMessageRecord | null> {
+    return writeHeld(this, message, hold, async row => {
+      await this.db.insertInto('OutboundMessage').values({
+        id: row.id, ownerGhii: row.ownerGhii, organismId: row.organismId ?? null, companyId: row.companyId ?? null,
+        sentBy: row.sentBy ?? null, contactId: row.contactId,
+        channel: row.channel, kind: row.kind, subject: row.subject,
+        templateId: row.templateId, status: row.status, error: row.error,
+        invoiceId: row.invoiceId, createdAt: row.createdAt,
+      }).execute();
+      return row;
+    });
   },
 
   async listOutboundMessages(this: PostgresKyselyStorage, query: OutboundLogQuery): Promise<OutboundMessageRecord[]> {

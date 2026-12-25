@@ -30,6 +30,9 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-24 — The steps after the commit leave what the next holder of the name has: the open
+ *     connections close at the commit, and the home computers, the AI jobs and what waits in the outbox go
+ *     up to a line (security review, item 51.4b).
  *   2026-12-25 — Step sign_in_records: what the sign-in keeps under the node's own names (F-b5668af62a).
  *   2026-12-24 — The step chat_tool_copy: goose's copy goes when its process ends (goose/process-store.ts); no change here.
  *   2026-12-24 — Step service_records also takes the records of an account on a node whose id is a single
@@ -387,7 +390,7 @@ import { forgetPendingErasure, readPendingErasure, reportReservedName, reserveEr
 import { forgetAgentsInNodeRecords } from './erasure-agent-records.js';
 import { forgetAccountInSharedRecords } from './erasure-shared-records.js';
 import { step } from './erasure-step.js';
-import { sweepAfterCommit } from './erasure-sweeps.js';
+import { lineAfterCommit, sweepAfterCommit } from './erasure-sweeps.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
 import { forgetNoticesTo } from '../operator/notify-owner.js';
 import { forgetPersonInWatch } from '../usage-watch/erasure.js';
@@ -398,6 +401,31 @@ export interface OwnerErasureResult {
   deletionLog: string[];
   /** The clean-up steps that failed, when there were some: the name stays reserved (erasure-pending.ts). */
   nameReservedFor?: string[];
+}
+
+/**
+ * Live connections, as deactivation closes them (owner-lifecycle.ts), at the commit: they are closed by
+ * the account name, and later the name may be somebody else's. Outside the transaction, because closing a
+ * socket is not a storage write and cannot roll back. Both also tell the node's other processes.
+ *
+ * A tunnel socket verified its bearer only at upgrade, and it stays keyed by a GAII the released name
+ * produces again: the next account of the name with an agent of the same name had its deliveries pushed to
+ * the erased person's connector (secaudit2026nov08b round 15, eraseOwner/tunnel-sockets-not-detached). The
+ * open MCP sessions of the account's agents the same way: a 2025-era session forwards notifications by the
+ * GAII string. A service does not import src/mcp/, so the session registry hears the event
+ * (mcp/session-registry.ts; round 15, eraseOwner/mcp-sessions-not-closed).
+ */
+function closeOpenConnections(nodeId: string, name: string): void {
+  try {
+    nodeContext().tunnel?.closeForOwner(name, 'erased');
+  } catch (err) {
+    logger.warn('eraseOwner: tunnel close failed', { owner: name, error: String(err) });
+  }
+  try {
+    emitAccountErased(nodeId, name);
+  } catch (err) {
+    logger.warn('eraseOwner: the MCP sessions of the erased account were not told to close', { owner: name, error: String(err) });
+  }
 }
 
 /**
@@ -1021,6 +1049,7 @@ export async function eraseOwner(
       // 2026-10, STO-1). Written after the cascade, they would carry the name.
       await flushClassificationAudit();
       await cascade();
+      closeOpenConnections(nodeId, name);
     });
   } finally {
     for (const release of releases) release();
@@ -1040,8 +1069,8 @@ export async function eraseOwner(
   if (failed.length && left) await reportReservedName(storage, config, left);
 
   //    What waits in the outbox for another server loses the account's copies and words (outbox.ts), after the
-  //    commit and before any other server is waited for: the outbox job runs meanwhile.
-  await purgeOutboxFor(storage, [ghii, ...agents.map(a => a.gaii)], acrossWork.map(w => w.trackingCode));
+  //    commit and before any other server is waited for: the outbox job runs meanwhile. By name only up to the line.
+  await purgeOutboxFor(storage, [ghii, ...agents.map(a => a.gaii)], acrossWork.map(w => w.trackingCode), await lineAfterCommit(storage, name));
   //    The other server of each open work item with one is told it is cancelled, after the commit:
   //    a home returns the requester's escrow there, a provider's server cancels its row.
   await tellAcrossCancelled({ storage, config }, acrossOpen, 'The account was erased.');
@@ -1050,32 +1079,16 @@ export async function eraseOwner(
   if (!failed.includes('entitlements')) await tellErasedSellersBuyers({ storage, config }, logPseudonym, owedToBuyers);
   await tellSplitProviders(storage, splitsLeft);
 
-  // 4. Live connections, as deactivation closes them (owner-lifecycle.ts). A tunnel socket verified
-  //    its bearer only at upgrade, and it stays keyed by a GAII the released name produces again: the
-  //    next account of the name with an agent of the same name had its deliveries pushed to the erased
-  //    person's connector. closeForOwner also tells the node's other processes. Outside the
-  //    transaction, after its commit: a socket close is not a storage write and cannot roll back
-  //    (secaudit2026nov08b round 15, eraseOwner/tunnel-sockets-not-detached).
-  try {
-    nodeContext().tunnel?.closeForOwner(name, 'erased');
-  } catch (err) {
-    logger.warn('eraseOwner: tunnel close failed', { owner: name, error: String(err) });
-  }
-  //    The person's home computers: their peers go, with the record that names the account beside each.
-  //    What a failure leaves is ended at the next start (services/home-link/ops.ts settleHomePeers).
-  try {
-    await homeLinksOf(nodeId)?.forgetAccount(ghii);
-  } catch (err) {
-    logger.warn('eraseOwner: a home computer of the erased account was not removed; the next start removes it', { owner: name, error: String(err) });
-  }
-  //    The open MCP sessions of the account's agents, on every process: a 2025-era session forwards
-  //    notifications by the GAII string the next account of the name produces again. A service does
-  //    not import src/mcp/, so the session registry hears the event (mcp/session-registry.ts;
-  //    secaudit2026nov08b round 15, eraseOwner/mcp-sessions-not-closed).
-  try {
-    emitAccountErased(nodeId, name);
-  } catch (err) {
-    logger.warn('eraseOwner: the MCP sessions of the erased account were not told to close', { owner: name, error: String(err) });
+  // 4. The person's home computers: their peers go, with the record that names the account beside each.
+  //    What a failure leaves is ended at the next start (services/home-link/ops.ts settleHomePeers). Up to
+  //    the line, as each sweep above: somebody may hold the name by now, and theirs stay.
+  const computersLine = await lineAfterCommit(storage, name);
+  if (computersLine) {
+    try {
+      await homeLinksOf(nodeId)?.forgetAccount(ghii, computersLine);
+    } catch (err) {
+      logger.warn('eraseOwner: a home computer of the erased account was not removed; the next start removes it', { owner: name, error: String(err) });
+    }
   }
   //    An account the operator services covered is gone (services/operator-services/events.ts).
   await announceOperatorServices(storage, config);
@@ -1084,10 +1097,11 @@ export async function eraseOwner(
   // that waited for a deactivated account or sat in the queue would otherwise run now, pay, and write
   // its record, its answer and its day log under the erased identity again. After the transaction, so
   // a rolled-back erasure keeps its jobs (services/ai-jobs/service.ts dropAccountJobs; secaudit2026nov08b
-  // round 15, runGate:erased-account-runs-as-active).
+  // round 15, runGate:erased-account-runs-as-active). A job started after the line is the next holder's.
   const aiJobs = nodeContext().aiJobs;
-  if (aiJobs) {
-    const n = await aiJobs.dropAccountJobs(ghii)
+  const jobsLine = aiJobs ? await lineAfterCommit(storage, name) : null;
+  if (aiJobs && jobsLine) {
+    const n = await aiJobs.dropAccountJobs(ghii, jobsLine)
       .catch(err => { logger.warn('owner-erasure: the account\'s AI jobs were not let go', { name, error: String(err) }); return 0; });
     if (n) deletionLog.push(`ai_jobs:${n}`);
   }

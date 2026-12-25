@@ -44,6 +44,7 @@
  *   import { mintProvenance, contentHashOf } from './provenance.js';
  *   const row = await mintProvenance(storage, { stampedBy: 'node', ... , content });
  * @version-history
+ *   2026-12-24 — storeHeldProvenance takes an account hold (security review, item 51.4a).
  *   v1.8.0 — 2026-12-23 — Who may declare and what may be attached moved to provenance-rights.ts, where an
  *     app grant is asked for provenance:write and an attach without the word takes a record about the
  *     same bytes or of the caller's own AI call (security review portion 38, F-716234f5ea, F-fd7518e417).
@@ -102,6 +103,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import type { Storage, AiProvenanceRecordRow } from '../../storage/interface.js';
+import type { AccountHold } from '../../storage/account-hold.js';
 import {
   AI_PROVENANCE_SPEC_V1, AiProvenanceSchema, levelInvolvesModel,
   type AiProvenance, type AiProvenanceLevel, type AiProvenanceMethod, type AiHumanInvolvement,
@@ -327,10 +329,11 @@ export async function mintProvenance(
 /**
  * Store the records a write held back (`held` above), once that write has landed. The one call
  * every compare-and-swap door makes after its swap wins; a door whose swap lost drops its list
- * instead. The list is emptied, so a retry loop that reuses it cannot store a row twice.
+ * instead. The list is emptied, so a retry loop that reuses it cannot store a row twice. `hold` is the
+ * condition of a record that can be stored after its account is erased (services/account/late-write.ts).
  */
-export async function storeHeldProvenance(storage: Storage, held: AiProvenanceRecordRow[]): Promise<void> {
-  for (const row of held.splice(0)) await storage.createAiProvenance(row);
+export async function storeHeldProvenance(storage: Storage, held: AiProvenanceRecordRow[], hold?: AccountHold<AiProvenanceRecordRow>): Promise<void> {
+  for (const row of held.splice(0)) await storage.createAiProvenance(row, hold);
 }
 
 /**

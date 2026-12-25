@@ -17,6 +17,10 @@
  *   endOp · deletionDoneOp · breachNoticeOp · documentOp · changedParts
  * @usage const out = await createOp(deps, caller, body, { dryRun: true });
  * @version-history
+ *   2026-12-25 — The counterparty is answered from an allow list, with the versions sent to it
+ *     (agreements-counterparty.ts; security review, item 52.2). The contact e-mail alone may be corrected
+ *     at any time before the end, and on a draft without generating its annexes again (item 52.5);
+ *     a second correction reaches the versions the first one changed.
  *   2026-12-24 — Security review portion 52. A send and an announcement hold the draft before anything
  *     is stored or told (F-38c65dc645); a breach notice and an announcement count only when they reached
  *     the counterparty, the ids a breach notice left out are named, and a breach that did not touch an
@@ -53,7 +57,8 @@ import {
   asInForce, changedTerms, ended, fixTerms, historyEntry, inForce, listAgreements, newAgreementId, newest, readAgreement, sameParty, statusOf,
   summaryOf, termsOf, updateAgreement, viewForAccount, withHistory, writeNewAgreement,
 } from './agreements.js';
-import { AgreementError, agreementAccess, counterpartyHolds, operatorAccess, ownerGhiiOf, releasedAccounts } from './agreements-access.js';
+import { AgreementError, agreementAccess, counterpartyHolds, operatorAccess, ownerGhiiOf, releasedAccounts, type AgreementRole } from './agreements-access.js';
+import { counterpartyAnswer, counterpartySummary } from './agreements-counterparty.js';
 import { generateAnnexes, measuresFromConfig, operatorParty, subprocessorsFor } from './agreements-generate.js';
 import { canonicalText, renderAgreementPdf, textHashOf } from './agreements-render.js';
 import { howReached, reached, tellAgreement, type Told } from './agreements-notify.js';
@@ -111,10 +116,19 @@ const announced = (changed: string[]): boolean => changed.every(c => c === 'III'
  * version is signed in the signing app (passkey or the EU wallet) when the node names that app.
  */
 function view(a: Agreement, role: 'operator' | 'counterparty', config?: AimeatConfig): Record<string, unknown> {
+  return { ...a, status: statusOf(a), summary: summaryOf(a), viewer: role, sign_link: signLink(a, config) };
+}
+
+function signLink(a: Agreement, config?: AimeatConfig): string | null {
   const v = newest(a);
-  const signLink = config?.docsignAppUrl && v.docsignId && (v.status === 'sent' || v.status === 'review')
+  return config?.docsignAppUrl && v.docsignId && (v.status === 'sent' || v.status === 'review')
     ? `${config.docsignAppUrl}/?request=${encodeURIComponent(v.docsignId)}` : null;
-  return { ...a, status: statusOf(a), summary: summaryOf(a), viewer: role, sign_link: signLink };
+}
+
+/** The agreement as this caller reads it: whoever runs the node all of it, the other party what was sent to it. */
+function answerFor(who: AgreementRole, a: Agreement, config?: AimeatConfig): Record<string, unknown> {
+  const seen = who.sees(a);
+  return who.full ? view(seen, who.role, config) : { ...counterpartyAnswer(seen, who.ownerGhii), sign_link: signLink(seen, config) };
 }
 
 /** Who wrote the text a caller sends: what the caller says, else a model when an agent sends it. */
@@ -168,8 +182,14 @@ export async function mineOp(deps: Deps, caller: CallerContext): Promise<Record<
     const own = me ? viewForAccount(a, me) : null;
     // A later holder of a released name is not the counterparty (counterpartyHolds).
     if (!own || !await counterpartyHolds(deps.storage, own)) continue;
-    const who = await agreementAccess(deps, caller.auth, a, 'read');
-    out.push(summaryOf(who.sees(await syncDocsign(deps, a))));
+    const who = await agreementAccess(deps, caller.auth, a, 'read').catch((err: unknown) => {
+      // Nothing of it was sent to them yet: it is not in their list.
+      if (err instanceof AgreementError && err.status === 404) return null;
+      throw err;
+    });
+    if (!who) continue;
+    const seen = who.sees(await syncDocsign(deps, a));
+    out.push(who.full ? summaryOf(seen) : counterpartySummary(seen, who.ownerGhii));
   }
   return { items: out, total: out.length };
 }
@@ -178,7 +198,7 @@ export async function getOp(deps: Deps, caller: CallerContext, id: string): Prom
   const a0 = await load(deps, id);
   const who = await agreementAccess(deps, caller.auth, a0, 'read');
   const a = await syncDocsign(deps, a0);
-  return view(who.sees(a), who.role, deps.config);
+  return answerFor(who, a, deps.config);
 }
 
 // ── making and changing ──
@@ -223,7 +243,7 @@ export async function patchOp(deps: Deps, caller: CallerContext, id: string, bod
   const p = parsed.data;
   const cur = await load(deps, id);
   const email = correctedEmail(cur, p);
-  if (email && !cur.endedAt && newest(cur).status !== 'draft') return correctContact(deps, who.ownerGhii, id, p, email);
+  if (email && !cur.endedAt) return correctContact(deps, who.ownerGhii, id, p, email);
   // Asked here, before the annexes are generated, and again on the record the change is written to.
   const mustBeOpen = (a: Agreement): void => {
     if (a.endedAt) throw ended();
@@ -255,14 +275,13 @@ export async function patchOp(deps: Deps, caller: CallerContext, id: string, bod
     const annexes = applyOverrides(gen ? gen.annexes : v.annexes, sources, p.annexes, writerOf(caller, p.written_by), measuresFromConfig(deps.config, p.language ?? a.language));
     const options = OptionsSchema.parse({ ...v.options, ...(p.options ?? {}) });
     const next: AgreementVersion = { ...v, annexes, sources, options, sending: undefined };
-    const corrected = correctedEmail(stored, p);
     return {
       ...a,
       ...(p.counterparty ? { counterparty: p.counterparty, counterpartyNamedAt: p.counterparty.account ? namedAt : undefined } : {}),
       ...(p.product ? { product: p.product } : {}),
       ...(p.language ? { language: p.language } : {}), ...(p.subject ? { subject: p.subject } : {}),
       ...(p.registerId !== undefined ? { registerId: p.registerId } : {}), ...(p.externalRef !== undefined ? { externalRef: p.externalRef } : {}),
-      versions: [...(corrected ? withNoticeEmail(a, corrected) : a.versions).slice(0, -1), next],
+      versions: [...a.versions.slice(0, -1), next],
       history: withHistory(a, historyEntry(who.ownerGhii, 'edited', `Version ${v.n} draft changed${gen ? ', annexes generated again' : ''}.`)),
     };
   });
@@ -270,12 +289,10 @@ export async function patchOp(deps: Deps, caller: CallerContext, id: string, bod
   return view(w.agreement, 'operator');
 }
 
-/** The history lines that say whether a notice reached the counterparty. */
-const NOTICE_LINES = new Set(['breach-notice', 'breach-notice-undelivered', 'notice-delivered', 'notice-undelivered']);
-
 /**
- * The contact e-mail this change corrects, or null: the last notice is recorded as not delivered, and
- * the change names the counterparty with another `contactEmail` and no other difference.
+ * The contact e-mail this change corrects, or null: the change names the counterparty with another
+ * `contactEmail` and no other difference. A mail server may take a notice and never deliver it, so the
+ * operator may correct the address at any time, not only after a notice recorded as undelivered.
  */
 function correctedEmail(a: Agreement, p: AgreementPatchInput): string | null {
   const email = p.counterparty?.contactEmail;
@@ -283,27 +300,41 @@ function correctedEmail(a: Agreement, p: AgreementPatchInput): string | null {
   if (Object.entries(p).some(([k, x]) => x !== undefined && k !== 'counterparty' && k !== 'written_by')) return null;
   const now: Record<string, unknown> = a.counterparty;
   if (Object.entries(p.counterparty).some(([k, x]) => x !== undefined && k !== 'contactEmail' && x !== now[k])) return null;
-  const missed = undelivered(newest(a)) || a.history.filter(h => NOTICE_LINES.has(h.event)).at(-1)?.event.endsWith('-undelivered');
-  return missed ? email : null;
+  return email;
 }
+
+/** Was the version made with the agreement's present counterparty: by its terms, or by the address its notices go to since a correction? */
+const madeWith = (a: Agreement, v: AgreementVersion): boolean =>
+  sameParty(termsOf(a, v).counterparty, a.counterparty) || (!!v.noticeEmail && v.noticeEmail === a.counterparty.contactEmail);
 
 /** The versions, with `email` as the address of notices on each sent one that was made with this counterparty. */
 const withNoticeEmail = (a: Agreement, email: string): AgreementVersion[] =>
-  a.versions.map(v => (v.status !== 'draft' && sameParty(termsOf(a, v).counterparty, a.counterparty) ? { ...v, noticeEmail: email } : v));
+  a.versions.map(v => (v.status !== 'draft' && madeWith(a, v) ? { ...v, noticeEmail: email } : v));
+
+/** A draft's Annex I with `email` as the counterparty's contact address; the rest of the draft stays as it was written. */
+function withAnnexEmail(a: Agreement, v: AgreementVersion, email: string): AgreementVersion {
+  const side = a.ourRole === 'processor' ? 'controller' : 'processor';
+  return { ...v, annexes: { ...v.annexes, I: { ...v.annexes.I, [side]: { ...v.annexes.I[side], contactEmail: email } } } };
+}
 
 /**
- * Correct the contact e-mail of an agreement whose newest version is sent, after a notice that reached
- * nobody. The text, the terms and the signatures stay as they are, and the history says who changed it.
+ * Correct the contact e-mail of an agreement. On a version that was sent the text, the terms and the
+ * signatures stay as they are and only the notices go to the new address; an open draft gets it in
+ * Annex I. The history says who changed it.
  */
 async function correctContact(deps: Deps, by: string, id: string, p: AgreementPatchInput, email: string): Promise<Record<string, unknown>> {
   const w = await updateAgreement(deps.storage, deps.config.nodeId, id, stored => {
     if (isSending(newest(stored))) throw sendingNow(newest(stored));
     if (stored.counterparty.contactEmail === email) return UNCHANGED;
-    if (newest(stored).status === 'draft' || !correctedEmail(stored, p)) throw new AgreementError(409, 'NOT_A_DRAFT', 'The agreement changed meanwhile. Read it again.');
+    if (!correctedEmail(stored, p)) throw new AgreementError(409, 'NOT_A_DRAFT', 'The agreement changed meanwhile. Read it again.');
     const a = fixTerms(stored);
+    const draft = newest(a).status === 'draft';
+    const text = !draft ? 'The text of the agreement is unchanged.'
+      : `Annex I of the draft (version ${newest(a).n}) has the new address${a.versions.length > 1 ? '; the versions sent are unchanged' : ''}.`;
     return {
-      ...a, counterparty: { ...a.counterparty, contactEmail: email }, versions: withNoticeEmail(a, email),
-      history: withHistory(a, historyEntry(by, 'contact-corrected', `Notices go to ${email}${a.counterparty.contactEmail ? ` in place of ${a.counterparty.contactEmail}` : ''}. The text of the agreement is unchanged.`)),
+      ...a, counterparty: { ...a.counterparty, contactEmail: email },
+      versions: withNoticeEmail(a, email).map(v => (v.status === 'draft' ? withAnnexEmail(a, v, email) : v)),
+      history: withHistory(a, historyEntry(by, 'contact-corrected', `Notices go to ${email}${a.counterparty.contactEmail ? ` in place of ${a.counterparty.contactEmail}` : ''}. ${text}`)),
     };
   });
   if (!w) throw notFound();
@@ -564,7 +595,7 @@ export async function objectOp(deps: Deps, caller: CallerContext, id: string, bo
     return { ...a, versions: replaceNewest(a, next), history: withHistory(a, historyEntry(who.ownerGhii, 'objection', reason)) };
   });
   if (!w) throw notFound();
-  const seen = view(who.sees(w.agreement), 'counterparty');
+  const seen = answerFor(who, w.agreement);
   if (!w.changed) return { ...seen, already_objected: true };
   return { ...seen, told: await tellAgreement(deps, w.agreement, 'objection', { reason }) };
 }

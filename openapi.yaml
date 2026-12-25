@@ -31530,7 +31530,13 @@ paths:
         when each was generated, and whether it came from the schedule (`kind: monthly`) or from
         somebody keeping a moment (`kind: manual`), newest first - titles only, never the bodies.
         With `id`, that stored report exactly as it was written, which is the point of keeping one:
-        its numbers will never change again.
+        its numbers will never change again. Only the name of an account erased since then is
+        replaced, with the erasure's code (`erased:…`).
+
+        The setting `compliance.report_retention_days` says how long a report is kept, from the day
+        it was made: five years by default, 0 for no end. The nightly job
+        `core:compliance-report-prune` deletes the older ones for good. Each entry of the index has
+        `deleted_after`, and `retention` says how many go in the next round and which one after them.
 
         The scheduled job `core:compliance-report-monthly` writes one on the first of each month
         for the month that ended, named `2026-08`. POST /v1/admin/compliance/snapshot keeps the
@@ -31553,7 +31559,45 @@ paths:
           description: Deprecated alias for `id`, kept for links already sent out.
       responses:
         '200':
-          $ref: '#/components/responses/AimeatSuccess'
+          description: The index with the retention, or with `id` that one report.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/AimeatEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          reports:
+                            type: array
+                            description: The index, newest first. Absent with `id`.
+                            items:
+                              type: object
+                              required: [id, kind, generated_at, deleted_after]
+                              properties:
+                                id: { type: string }
+                                kind: { type: string, enum: [monthly, manual] }
+                                generated_at: { type: string, format: date-time }
+                                deleted_after: { type: [string, 'null'], format: date-time, description: The first nightly round after this moment deletes the report. Null when reports have no end. }
+                          total: { type: integer }
+                          retention:
+                            type: object
+                            required: [days, setting, due, next]
+                            properties:
+                              days: { type: integer, description: 'compliance.report_retention_days; 0 is no end.' }
+                              setting: { type: string, const: compliance.report_retention_days }
+                              due: { type: integer, description: How many reports the next nightly round deletes. }
+                              next:
+                                type: [object, 'null']
+                                description: The report that goes first after those, or null.
+                                properties:
+                                  id: { type: string }
+                                  deleted_after: { type: string, format: date-time }
+                          id: { type: string, description: 'With `id`, the report that was asked for.' }
+                          kind: { type: string, enum: [monthly, manual] }
+                          report: { type: object, additionalProperties: true, description: 'With `id`, the stored report.' }
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -31858,9 +31902,10 @@ paths:
 
         Answers from the record are marked `evidence` in `answerSources`: whether the principal's
         generated content is readable by an anonymous visitor (for an app: `false` when the app is
-        not publicly served), and, for one that publishes, whether a person was recorded reviewing
-        it; when a person reviewed some of the public items and not all, `answerNotes` says how many
-        of how many. Each agent and AI function entry names what makes its calls in `callers`, and a
+        not publicly served), and, for one that publishes, whether a person reviews it: `true` when
+        every public item of the period was reviewed, `false` when none was. When a person reviewed
+        some of them, the question is left open and `answerNotes` says how many of how many. Each
+        agent and AI function entry names what makes its calls in `callers`, and a
         stored entry is recognised by them, never by its title. `sameTitleAs` names a stored entry
         with the same title that is about another caller, or that names none. When an app uses AI on
         data its map places in the `employment` or `biometric-genetic` domain, stated on the row or
@@ -32775,8 +32820,9 @@ paths:
       summary: The agreements where the caller is the counterparty
       tags: [Compliance]
       description: >
-        The data processing agreements whose counterparty is the caller's account on this node,
-        short. Something acting for the person needs `compliance:read`.
+        The data processing agreements sent to the caller's account on this node as the counterparty,
+        short. A draft is not in the list, and neither is the operator's own reference. Something
+        acting for the person needs `compliance:read`.
       security:
         - BearerAuth: []
       responses:
@@ -32848,8 +32894,13 @@ paths:
       tags: [Compliance]
       description: >
         Every version with its annexes, signatures, review and notice, the history, the status and
-        `viewer` (operator or counterparty). The operator and the agreement's counterparty read it;
-        anyone else gets 404. A version signed in the AIMEAT signing app is recorded on the read.
+        `viewer` (operator or counterparty). The operator reads all of it. The counterparty reads what
+        was sent to it: the versions that are no drafts, their annexes, signatures and dates, the
+        decision on a copy it sent, the notices, the end and the history of those steps, where `by` is
+        itself, `system` or `operator`. The operator's references, notes and storage places, who
+        checked a copy and any draft are not in its answer, and an agreement that was never sent is 404
+        to it, as every agreement is to anyone else. A version signed in the AIMEAT signing app is
+        recorded on the read.
       security:
         - BearerAuth: []
       responses:
@@ -32865,10 +32916,10 @@ paths:
         The same fields as the POST, all optional. A changed counterparty, product, language or
         register generates the annexes again before the given parts are written over them. A version
         that has been sent never changes (409), and an agreement that has ended takes no change (409
-        ENDED). One correction is taken on a sent version too: while the last notice is recorded as not
-        delivered, `counterparty` with another `contactEmail` and nothing else changed. Later notices
-        go there, the signed text stays, and the history says who changed it. Operator only,
-        `compliance:write`.
+        ENDED). One correction is taken on a sent version too: `counterparty` with the same `name`,
+        another `contactEmail` and nothing else changed. Later notices go there, the signed text
+        stays, an open draft gets the address in its Annex I, and the history says who changed it.
+        Operator only, `compliance:write`.
       security:
         - BearerAuth: []
       requestBody:
@@ -115039,7 +115090,8 @@ paths:
             filters as given, which is how an owner reads one colleague.
 
 
-            Rows sent before 2026-08-26 have no sender and match nothing.
+            Rows sent before 2026-08-26 have no sender and match nothing. When a colleague erases
+            their account, their rows stay and name a pseudonym (`erased:<hash>`) as the sender.
         - name: company
           in: query
           schema: { type: string }

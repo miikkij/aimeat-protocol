@@ -26,6 +26,10 @@
  *   resolveContactEmail; resolveOwnerByVerifiedEmail; promoteContactsForVerifiedEmail.
  * @usage const { contacts } = await listContactsMerged(storage, config, ownerGhii, { q });
  * @version-history
+ *   2026-12-25 — A contact is accepted only while both accounts stand; one erased meanwhile answers
+ *     CONTACT_NOT_FOUND (security review, item 51.4b).
+ *   2026-12-24 — An identity is saved, and a removed contact keeps its messaging state, for the account
+ *     that asked or not at all (security review, item 51.4b).
  *   2026-12-24 — A person is saved for the account that asked, or not at all (security review portion 51,
  *     change-prover).
  *   2026-12-23 — An agent that reads the book with the owner's correspondence is noted as a delegated
@@ -80,7 +84,9 @@ import { emitChange } from './event-bus.js';
 import { inviteEmailHash } from './invitations.js';
 import { nodeContext } from './node/context.js';
 import { ensureContact, removeOutboundContact, updateContactCard, sendOutbound, OutboundError } from './outbound/outbound-service.js';
-import { requireSenderAccount } from './outbound/sender-account.js';
+import { accountGone, requireSenderAccount } from './outbound/sender-account.js';
+import { holdOn, whileAccountsStand } from './account/late-write.js';
+import { accountMark, isSameAccount } from './account/mark.js';
 import { revokeContactHandles } from './contact/handles.js';
 import { parseGaiiLoose, localAccountName, ownerCoordinate } from '../utils/gaii.js';
 import { scopeIsCovered } from '../utils/scope-coverage.js';
@@ -497,11 +503,16 @@ export async function addContact(
 async function addIdentityContact(
   storage: Storage, config: AimeatConfig, ownerGhii: string, rawContactId: string,
 ): Promise<AddContactResult> {
+  // Whose address book it is, read before anything is looked up for it, as addPersonContact reads it. The
+  // write below asks for it again, and refuses when there is no such account.
+  const account = await accountMark(storage, ownerGhii);
   const contactId = normalizeContactId(rawContactId, config.nodeId);
   if (identityKind(contactId) === 'mail') {
     throw new ContactsError(400, 'INVALID_INPUT', 'A saved person is added with a name and an email, not by id');
   }
   if (contactId === ownerGhii) throw new ContactsError(400, 'INVALID_INPUT', 'You cannot add yourself as a contact');
+  // Who the name is now. Erased before the write below, the next holder of the name is not accepted.
+  const theirs = await accountMark(storage, contactId);
   const existing = await storage.getContact(ownerGhii, contactId);
   if (existing?.state === 'blocked') throw new ContactsError(409, 'BLOCKED', 'That contact is blocked — unblock them in Messages first');
   // Shape first, existence second. The most common wrong input here is an email address, and the
@@ -522,10 +533,18 @@ async function addIdentityContact(
         `No ${what} "${contactId}" on this server — check the id, or add them as a person with a name and an email`);
     }
   }
-  const contact = await storage.settleContactState(ownerGhii, contactId, 'accepted', undefined, 'saved');
-  if (contact.state === 'blocked') throw new ContactsError(409, 'BLOCKED', 'That contact is blocked — unblock them in Messages first');
+  const settled = await storage.settleContactState(ownerGhii, contactId, 'accepted', undefined, 'saved',
+    account === null ? holdOn<'accepted' | 'pending'>([ownerGhii], async () => null)
+      : whileAccountsStand(storage, [{ identity: ownerGhii, mark: account }, { identity: contactId, mark: theirs }]));
+  // A block made since the read above is the answer, whether or not the account still stands.
+  const contact = settled ?? await storage.getContact(ownerGhii, contactId);
+  if (contact?.state === 'blocked') throw new ContactsError(409, 'BLOCKED', 'That contact is blocked — unblock them in Messages first');
+  if (!settled && await isSameAccount(storage, ownerGhii, account)) {
+    throw new ContactsError(404, 'CONTACT_NOT_FOUND', `"${contactId}" is no longer on this server, so it was not saved`);
+  }
+  if (!settled) return asContactsError(accountGone());
   emitChange('messages', ownerGhii);
-  return { contact_id: contactId, kind: identityKind(contactId), consent: contact };
+  return { contact_id: contactId, kind: identityKind(contactId), consent: settled };
 }
 
 /** A refusal of the outbound mail, thrown as this service's own error; anything else as it is. */
@@ -618,6 +637,9 @@ async function findPersonRecord(storage: Storage, ownerGhii: string, contactId: 
 export async function removeContact(
   storage: Storage, ownerGhii: string, contactId: string,
 ): Promise<void> {
+  // Whose address book it is and who the contact is, for the row that is written back below.
+  const parties = [ownerGhii, contactId];
+  const stood = await Promise.all(parties.map(async identity => ({ identity, mark: await accountMark(storage, identity) })));
   const person = await findPersonRecord(storage, ownerGhii, contactId);
   const consent = await storage.getContact(ownerGhii, contactId);
   // A blocked contact is refused before anything is removed: the card of a linked person and the
@@ -648,7 +670,7 @@ export async function removeContact(
   if (consent) {
     if (hasHistory) {
       // A blocked contact was refused above; one blocked since then keeps its block.
-      await storage.settleContactState(ownerGhii, contactId, consent.state as 'accepted' | 'pending', undefined, 'message');
+      await storage.settleContactState(ownerGhii, contactId, consent.state as 'accepted' | 'pending', undefined, 'message', whileAccountsStand(storage, stood));
     } else {
       await storage.deleteContact(ownerGhii, contactId);
     }

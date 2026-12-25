@@ -8,6 +8,7 @@
  *   (F-bb44c2fc69, F-5726d50de2).
  * @usage cd aimeat && pnpm exec vitest run test/unit/compliance-integrity-draft.test.ts
  * @version-history
+ *   2026-12-25 — Some of the public items reviewed leaves the question open (security review, item 52.1).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 52).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -65,12 +66,26 @@ describe('that a person reviews the content before it is published', () => {
     return entry!;
   };
 
-  // compliance-draft.test.ts fixes the answer itself: one reviewed item of two is a yes. What was missing is the count.
   it('says how many of the public items were reviewed when a person reviewed one of a thousand (F-bb44c2fc69)', async () => {
     const entry = await draftOf([group(ASSISTANT, true, 1), group(ASSISTANT, false, 999)]);
     expect(entry.answers?.[PUBLISHES]).toBe(true);
     expect(entry.answerNotes?.[REVIEWS]).toContain('1 of the 1000');
     expect(UseCaseSchema.safeParse(entry).success).toBe(true);
+  });
+
+  it('leaves the question open when a person reviewed all but one of them, and counts it as open (item 52.1)', async () => {
+    const n = withUse(await node(), [{ gaii: ASSISTANT, title: 'Assistant' }], [group(ASSISTANT, true, 999), group(ASSISTANT, false, 1)]);
+    const draft = await draftRegisterFromActivity(n.storage, n.config);
+    const entry = draft.usecases[0]!;
+    expect(entry.answers).not.toHaveProperty(REVIEWS);
+    expect(entry.answerSources).not.toHaveProperty(REVIEWS);
+    expect(entry.risk.unanswered).toContain(REVIEWS);
+    expect(draft.counts.answeredFromEvidence).toBe(1);
+    expect(entry.answerNotes?.[REVIEWS]).toContain('999 of the 1000');
+    // Taken into the register as it is, the question is still open there and the note is beside it.
+    await replaceUseCases(n.deps, { usecases: [entry] }, OP);
+    const [kept] = await readUseCases(n.storage, NODE);
+    expect([kept!.answers?.[PUBLISHES], kept!.answers?.[REVIEWS], kept!.answerNotes?.[REVIEWS]]).toEqual([true, undefined, entry.answerNotes?.[REVIEWS]]);
   });
 
   it('is still answered from the record when every public item was reviewed, or none was', async () => {

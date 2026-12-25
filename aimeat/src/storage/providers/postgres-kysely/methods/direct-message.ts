@@ -9,6 +9,8 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-24 — createDirectMessage and settleContactState take an account hold (account-hold.ts;
+ *     security review, item 51.4a).
  *   2026-12-24 — countOutboundWaiting (Jouni, 2026-12-24).
  *   2026-12-23 — listDmsAddressedTo takes `since`, when the agent that reads came to be (security review
  *     portion 31, D6).
@@ -46,6 +48,8 @@ import type { Selectable } from 'kysely';
 import type { DirectMessageRecord, ContactConsentRecord, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats, MessageReactionRecord } from '../../../interface.js';
 import type { ConversationSummary, ConversationUpdate } from '../../../repositories/direct-message.repository.js';
 import type { DirectMessage, ContactConsent, Conversation as ConversationRow, JsonValue, MessageDeliveryLog as MessageDeliveryLogRow } from '../db-types.js';
+import type { AccountHold } from '../../../account-hold.js';
+import { writeHeld } from './account-hold.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
 import { eraseNamedPlacesDb } from './account-records-erasure.js';
@@ -144,21 +148,23 @@ function toMessageDeliveryLog(r: Selectable<MessageDeliveryLogRow>): MessageDeli
 
 export const directMessageMethods = {
   // ── Messages ──
-  async createDirectMessage(this: PostgresKyselyStorage, record: DirectMessageRecord): Promise<DirectMessageRecord> {
-    await this.db.insertInto('DirectMessage').values({
-      id: dmDocId(record.id, record.ownerGhii), mid: record.id, ownerGhii: record.ownerGhii, conversationId: record.conversationId,
-      subject: record.subject ?? null, senderGhii: record.senderGhii, recipientGhii: record.recipientGhii, body: record.body,
-      attachments: jsonb(record.attachments ?? null), interactive: jsonb(record.interactive ?? null), broadcastId: record.broadcastId ?? null,
-      respondable: record.respondable ?? null, kind: record.kind ?? null, status: record.status, direction: record.direction, replyToId: record.replyToId ?? null,
-      origin: record.origin, originNodeId: record.originNodeId, error: record.error ?? null,
-      aiProvenanceId: record.aiProvenanceId ?? null,
-      sentByAgent: record.sentByAgent ?? null, sentByAgentName: record.sentByAgentName ?? null,
-      createdAt: new Date(record.createdAt),
-      deliveredAt: record.deliveredAt ? new Date(record.deliveredAt) : null, readAt: record.readAt ? new Date(record.readAt) : null,
-      ownerReadAt: record.ownerReadAt ? new Date(record.ownerReadAt) : null,
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    } as any).execute();
-    return record;
+  async createDirectMessage(this: PostgresKyselyStorage, message: DirectMessageRecord, hold?: AccountHold<DirectMessageRecord>): Promise<DirectMessageRecord | null> {
+    return writeHeld(this, message, hold, async record => {
+      await this.db.insertInto('DirectMessage').values({
+        id: dmDocId(record.id, record.ownerGhii), mid: record.id, ownerGhii: record.ownerGhii, conversationId: record.conversationId,
+        subject: record.subject ?? null, senderGhii: record.senderGhii, recipientGhii: record.recipientGhii, body: record.body,
+        attachments: jsonb(record.attachments ?? null), interactive: jsonb(record.interactive ?? null), broadcastId: record.broadcastId ?? null,
+        respondable: record.respondable ?? null, kind: record.kind ?? null, status: record.status, direction: record.direction, replyToId: record.replyToId ?? null,
+        origin: record.origin, originNodeId: record.originNodeId, error: record.error ?? null,
+        aiProvenanceId: record.aiProvenanceId ?? null,
+        sentByAgent: record.sentByAgent ?? null, sentByAgentName: record.sentByAgentName ?? null,
+        createdAt: new Date(record.createdAt),
+        deliveredAt: record.deliveredAt ? new Date(record.deliveredAt) : null, readAt: record.readAt ? new Date(record.readAt) : null,
+        ownerReadAt: record.ownerReadAt ? new Date(record.ownerReadAt) : null,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any).execute();
+      return record;
+    });
   },
 
   async getDirectMessage(this: PostgresKyselyStorage, id: string, ownerGhii: string): Promise<DirectMessageRecord | null> {
@@ -662,20 +668,22 @@ export const directMessageMethods = {
     return toContactRecord(rows[0]);
   },
 
-  async settleContactState(this: PostgresKyselyStorage, ownerGhii: string, contactId: string, state: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord> {
-    const now = new Date();
-    const id = contactDocId(ownerGhii, contactId);
-    // One statement decides on the row as it is: a block is never written over, and an accepted
-    // contact is not set back to pending. No row comes back when the stored one stays.
-    const written = await this.db.insertInto('ContactConsent').values({
-      id, ownerGhii, contactId, state, firstMessageId: firstMessageId ?? null, origin: origin ?? 'message', createdAt: now, updatedAt: now,
-    }).onConflict(oc => oc.column('id').doUpdateSet({
-      state, updatedAt: now, ...(firstMessageId ? { firstMessageId } : {}), ...(origin ? { origin } : {}),
-    }).where('ContactConsent.state', 'in', state === 'accepted' ? ['pending', 'accepted'] : ['pending']))
-      .returningAll().executeTakeFirst();
-    if (written) return toContactRecord(written);
-    // Gone between the two statements: the contact was removed meanwhile, and the arrival makes it again.
-    return (await this.getContact(ownerGhii, contactId)) ?? this.setContactState(ownerGhii, contactId, state, firstMessageId, origin);
+  async settleContactState(this: PostgresKyselyStorage, ownerGhii: string, contactId: string, wanted: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactConsentRecord['origin'], hold?: AccountHold<'accepted' | 'pending'>): Promise<ContactConsentRecord | null> {
+    return writeHeld(this, wanted, hold, async state => {
+      const now = new Date();
+      const id = contactDocId(ownerGhii, contactId);
+      // One statement decides on the row as it is: a block is never written over, and an accepted
+      // contact is not set back to pending. No row comes back when the stored one stays.
+      const written = await this.db.insertInto('ContactConsent').values({
+        id, ownerGhii, contactId, state, firstMessageId: firstMessageId ?? null, origin: origin ?? 'message', createdAt: now, updatedAt: now,
+      }).onConflict(oc => oc.column('id').doUpdateSet({
+        state, updatedAt: now, ...(firstMessageId ? { firstMessageId } : {}), ...(origin ? { origin } : {}),
+      }).where('ContactConsent.state', 'in', state === 'accepted' ? ['pending', 'accepted'] : ['pending']))
+        .returningAll().executeTakeFirst();
+      if (written) return toContactRecord(written);
+      // Gone between the two statements: the contact was removed meanwhile, and the arrival makes it again.
+      return (await this.getContact(ownerGhii, contactId)) ?? this.setContactState(ownerGhii, contactId, state, firstMessageId, origin);
+    });
   },
 
   async listContacts(this: PostgresKyselyStorage, ownerGhii: string, opts?: { state?: ContactConsentRecord['state'] }): Promise<ContactConsentRecord[]> {

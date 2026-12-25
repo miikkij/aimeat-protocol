@@ -1,6 +1,6 @@
 # 16 Known limitations
 
-> Checked against AIMEAT node 4.9.0 (commit 58ee991f0) on 2026-12-24. Maintained with the code: see the README for how.
+> Checked against AIMEAT node 4.9.0 (commit b15942ac4) on 2026-12-25. Maintained with the code: see the README for how.
 
 Every known limitation of AIMEAT in one place, for the IT, security and data protection staff deciding whether to run it. Each row says what the limitation is, what follows from it, what the organisation can do about it, and where it is recorded. A limitation that has a setting is listed with that setting; "off by default" means the protection exists and the organisation must turn it on. The pages of this package have their own `## Limits`; those the tables do not already list are in the section "From the other pages" below.
 
@@ -185,7 +185,7 @@ list are below, grouped by topic, each with the page that explains it.
 - Every record the node keeps of its own operation can be changed by someone with host or database access. Tamper resistance needs an export to a store outside the operator's reach.
 - `/v1/health` answers 200 when degraded; a check must read `status`.
 - The daily settlements of work with other nodes are kept as the two nodes' bookkeeping, one record per other node and month, and no job prunes them; they hold tracking codes, pacing amounts, money amounts and node ids, no person's identity. Beside them, each other node has one record of the money periods already stated or shown to the operator (those of a little over the last year, with the tracking codes that were shown and no person's identity) and one count of the settlements it sent today (`aimeat/src/services/federation/work/settlement-records.ts`).
-- Kept compliance reports and archived usage rows accumulate; no job prunes them. The archived usage rows can be removed by hand with `POST /v1/admin/usage/archive/prune` (`aimeat/src/services/usage/archive-job.ts`, `aimeat/src/routes/admin/usage.ts`).
+- Archived usage rows accumulate; no job prunes them. They can be removed by hand with `POST /v1/admin/usage/archive/prune` (`aimeat/src/services/usage/archive-job.ts`, `aimeat/src/routes/admin/usage.ts`).
 
 ### Backup, updates and releases ([11](11-backup-recovery.md), [12](12-updates-releases.md))
 

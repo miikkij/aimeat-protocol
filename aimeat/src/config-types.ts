@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-25 — complianceReportRetentionDays (security review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-24 — ftnProviderLevels and ftnTestProvider (Jouni, 2026-12-24).
  *   2026-12-24 — disputeOpenDays (Jouni, 2026-12-24).
  *   2026-12-24 — finvoiceSharedAccountConfirmedOnly (Jouni, 2026-12-24).
@@ -557,6 +558,8 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
   balancingTest: BalancingTestMode;
   /** The operator's mode per regulated domain for an outside AI model, as `domain=mode` entries (services/compliance/regulated-ai.ts). */
   regulatedAiModes: string[];
+  /** Days a stored compliance report is kept, from its own date; 0 = no end (services/compliance/stored-reports.ts). */
+  complianceReportRetentionDays: number;
   /** Whether this node or its owners do anti-money-laundering obliged work, and who (services/aml/). */
   amlMode: AmlMode;
   /** Where the KYC sanctions lists come from: empty = the EU and UN lists, `none`, or `eu-fsf=<url>,un=<url>` (services/kyc/). */

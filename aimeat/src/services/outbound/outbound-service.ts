@@ -24,6 +24,9 @@
  *   recordBounce/optOut · sendOutbound
  * @usage const result = await sendOutbound(config, storage, ownerGhii, {...});
  * @version-history
+ *   2026-12-24 — A contact, a log row and a provenance record are stored only for the account they were
+ *     started for, asked in the write itself, and nothing is taken back by name afterwards; a sender erased
+ *     meanwhile is a pseudonym in the company's log (security review, items 51.3, 51.4a and 51.4b).
  *   2026-12-24 — setOptOut lets the recipient take back their own unsubscribe (security review, item 37.1).
  *   2026-12-24 — A send of an account whose mail sending the usage watch blocks is refused with
  *     ACTION_BLOCKED (403) before anything else, whichever feature asked for it (security review, item 49.4; Jouni, 2026-12-24).
@@ -111,8 +114,9 @@ import { inviteEmailHash } from '../invitations.js';
 import { sendDirectMessage } from '../message/send.js';
 import { emitChange } from '../../services/event-bus.js';
 import { OutboundError, loggedRefusal, sendFailedError } from './outbound-error.js';
-import { accountGone, sendAccounts, takeBackSenderRows, type SendAccounts } from './sender-account.js';
+import { accountGone, sendAccounts, type SendAccounts } from './sender-account.js';
 import { accountMark } from '../account/mark.js';
+import { whileAccountStands } from '../account/late-write.js';
 import { attachInvoice } from './invoice-attachment.js';
 import { dailyPlaces, sharedSenderCeiling, type DailyPlaces } from './daily-limit.js';
 import { invoiceMailed } from '../finance/invoice-service.js';
@@ -198,22 +202,22 @@ function normalizeRelation(raw: string | null | undefined): string | null {
 export async function ensureContact(storage: Storage, ownerGhii: string, input: ContactInput, account?: string): Promise<OutboundContactRecord> {
   const now = await accountMark(storage, ownerGhii);
   if (account !== undefined && now !== account) throw accountGone();
-  const { contact, written } = await contactFor(storage, ownerGhii, input);
-  if (await accountMark(storage, ownerGhii) === now) return contact;
-  // The erasure did not see a row that landed after it.
-  if (written) await removeOutboundContact(storage, contact);
-  throw accountGone();
+  const contact = await contactFor(storage, ownerGhii, input, now);
+  // Erased since the write: its row went with the account, and what stands under the name by now is
+  // the next holder's.
+  if (await accountMark(storage, ownerGhii) !== now) throw accountGone();
+  return contact;
 }
 
-/** The contact of ensureContact, and whether this call wrote its card. */
-async function contactFor(storage: Storage, ownerGhii: string, input: ContactInput): Promise<{ contact: OutboundContactRecord; written: boolean }> {
+/** The contact of ensureContact. A card is written only while the account is the one `mark` was read from. */
+async function contactFor(storage: Storage, ownerGhii: string, input: ContactInput, mark: string | null): Promise<OutboundContactRecord> {
   const email = (input.email || '').trim().toLowerCase();
   if (!isValidEmail(email)) throw new OutboundError('INVALID_EMAIL', 400, 'A valid email is required');
   if (!input.name || typeof input.name !== 'string' || input.name.trim().length < 1) {
     throw new OutboundError('INVALID_CONTACT', 400, 'name is required');
   }
   const existing = await storage.findOutboundContactByEmail(ownerGhii, email);
-  if (existing) return { contact: existing, written: false };
+  if (existing) return existing;
 
   // Does this address belong to a registered AIMEAT identity here? Same privacy-preserving hash
   // the invite flow and /v1/contacts/resolve use, and it is STORED on the row so the reverse
@@ -241,17 +245,20 @@ async function contactFor(storage: Storage, ownerGhii: string, input: ContactInp
   // An unsubscribe and a bounce stop belong to the address in this owner's book, so an address that
   // was removed and is saved again gets them back with its old unsubscribe token (security review
   // portion 37, F-f3b36c806e).
-  const kept = await storage.reviveOutboundContact(record);
-  if (kept) return { contact: kept, written: true };
+  const stands = whileAccountStands<OutboundContactRecord>(storage, ownerGhii, mark);
+  const kept = await storage.reviveOutboundContact(record, stands);
+  if (kept) return kept;
+  let stored: boolean;
   try {
-    await storage.createOutboundContact(record);
+    stored = await storage.createOutboundContact(record, stands);
   } catch (e) {
     // Two saves of one address at the same moment: the unique index lets one in, and both get that row.
     const other = await storage.findOutboundContactByEmail(ownerGhii, email);
-    if (other) return { contact: other, written: false };
+    if (other) return other;
     throw e;
   }
-  return { contact: record, written: true };
+  if (!stored) throw accountGone();
+  return record;
 }
 
 /**
@@ -700,7 +707,6 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
   // (see sendFailedError), and it is a flag rather than a comparison against the reason string so
   // that renaming a code cannot move a failure from one status to the other without anyone noticing.
   let noTransport = false;
-  let inbox: { messageId: string; recipient: string } | null = null;
 
   // A contact that is the sender's OWN address gets the email. The person is looking at their own
   // campaign as a recipient sees it, and a copy in their own AIMEAT inbox shows them nothing of that.
@@ -717,6 +723,7 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
       // genuinely from the person who sent it, and stamping somebody else's identity on it would
       // be impersonation inside the recipient's own inbox.
       senderGhii: ownerGhii,
+      senderAccount: accounts.senderMark,
       recipientGhii: contact.ghii,
       body: `**${subject}**\n\n${body}${noteLine}`,
       subject,
@@ -727,8 +734,7 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
       ...(aiProvenanceId ? { aiProvenanceId } : {}),
     });
     status = result.ok ? 'sent' : 'failed';
-    if (result.ok) inbox = { messageId: result.message.id, recipient: contact.ghii };
-    else error = result.code;
+    if (!result.ok) error = result.code;
   } else {
     channel = 'email';
     const emailSvc = nodeContext().email;
@@ -826,8 +832,7 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
   }
 
   // The record of what went out, stored only for a message that did.
-  const provenanceIds = heldProvenance.map(p => p.id);
-  if (status === 'sent') await storeHeldProvenance(storage, heldProvenance);
+  if (status === 'sent') await storeHeldProvenance(storage, heldProvenance, accounts.statement());
 
   // Invoice delivery state follows the actual outcome, and nothing else of the invoice does: it may have
   // been paid while the mail was on its way.
@@ -839,10 +844,6 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
   // allowance therefore counted a book that only ever received refusals and never bound at all, and
   // "what has this company sent" answered with the owner's own sends and nobody else's. WHO pressed
   // send is `sentBy`, which is what that value was actually being used for.
-  // The sender's account erased while the message was on its way: what was stored in their own name goes.
-  if (status === 'sent' && !await accounts.senderSame()) {
-    await takeBackSenderRows(storage, ownerGhii, { inbox, provenanceIds });
-  }
   const log = await writeLog(storage, accounts, bookOwner, contact.id, channel, input.kind, subject, input.templateId ?? null, status, error, invoiceId, organismId, companyId, ownerGhii);
   emitChange('outbound', bookOwner);
   // The caller's own surfaces are watching too when the book is somebody else's, and an event that
@@ -861,9 +862,9 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
  * PERSON. Both are required, and `sentBy` deliberately has no default: it was added on 2026-08-26
  * and a defaulted parameter is how one of five call sites keeps writing null forever.
  *
- * A book whose account is gone, or belongs to somebody else by now, keeps no row: the erasure did not
- * see one that landed after it. A message that left is still answered as sent; an attempt that did not
- * is refused with ACCOUNT_GONE, because there is no row left to name.
+ * A book whose account is gone, or belongs to somebody else by now, gets no row (sender-account.ts
+ * logRow). A message that left is still answered as sent; an attempt that did not is refused with
+ * ACCOUNT_GONE, because there is no row to name. A sender whose account is gone is named by a pseudonym.
  */
 async function writeLog(
   storage: Storage, accounts: SendAccounts, ownerGhii: string, contactId: string, channel: OutboundChannel,
@@ -876,12 +877,13 @@ async function writeLog(
     subject: subject.slice(0, 300), templateId, status, error, invoiceId,
     createdAt: new Date().toISOString(),
   };
-  await storage.createOutboundMessage(log);
-  if (!await accounts.bookSame()) {
-    await storage.deleteOutboundMessage(log.id);
+  const stored = await storage.createOutboundMessage(log, accounts.logRow());
+  if (!stored) {
     if (status !== 'sent') throw accountGone();
     return log;
   }
+  // Nobody is left to count the act for.
+  if (stored.sentBy !== sentBy) return stored;
   // Every attempt is an act the usage watch counts per account (kind 6 of the brief: the node used to
   // send spam or phishing): a message sent, or one that failed, bounced or was refused. No subject,
   // body or address goes to it, only that a message of this account went or did not.

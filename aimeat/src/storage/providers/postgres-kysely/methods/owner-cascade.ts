@@ -36,6 +36,8 @@
  *   - deleteOwnerCascade(db, name) — agents + GHIIs through the cascade, then the owner-level tables
  * @usage Called by identityMethods.deleteOwner inside one db.transaction().
  * @version-history
+ *   2026-12-24 — deleteOwnerCascade takes the owner row first, so a write under an account hold ends
+ *     before the deletes or starts after the commit (account-hold.ts; security review, item 51.4a).
  *   2026-12-24 — pseudonymiseProvenanceOwnerDb takes `pick`: only the named records, or those stored up
  *     to a time, for Storage.pseudonymiseAiProvenance (security review portion 51, change-prover).
  *   2026-12-22 — deleteOwnerCascade locks the boards it changes before anything else, so two erasures
@@ -116,6 +118,7 @@ import {
   cascadeDeleteIdentityData, deleteInstalledCortexesDb, deleteEcosystemAppsDb, deleteAccountCredentialsDb,
 } from './identity-erasure.js';
 import { lockBoardsOfDb } from './board-threads.js';
+import { lockOwnerDb } from './account-hold.js';
 
 export {
   pseudonymiseLedgerPartyDb, settleLeavingPartyWorkDb, settleErasedPartyWorkDb, settleDeletedAgentWorkDb,
@@ -203,6 +206,9 @@ export async function pseudonymiseProvenanceOwnerDb(
  * Returns true when an Owner row was actually removed.
  */
 export async function deleteOwnerCascade(db: Db, name: string): Promise<boolean> {
+  // First: a write that is made for this account (account-hold.ts) is stored before anything below
+  // reads, or waits for this transaction and sees that the account is gone.
+  await lockOwnerDb(db, name);
   // The work this person is a party to, settled before the per-identity passes below delete what
   // they find: open work is cancelled and the requester's held morsels go back, finished work stays
   // for the other side under the erasure's pseudonym. One pseudonym for the whole erasure, so the

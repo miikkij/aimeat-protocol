@@ -4936,51 +4936,6 @@
   },
   {
     "type": "cycle",
-    "from": "src/storage/providers/postgres-kysely/methods/identity.ts",
-    "to": "src/storage/providers/postgres-kysely/methods/owner-cascade.ts",
-    "unresolvedTo": "./owner-cascade.js",
-    "dependencyTypes": [
-      "local",
-      "import"
-    ],
-    "rule": {
-      "severity": "warn",
-      "name": "no-circular-type-only"
-    },
-    "cycle": [
-      {
-        "name": "src/storage/providers/postgres-kysely/methods/owner-cascade.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/storage/providers/postgres-kysely/methods/memory-tally.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      },
-      {
-        "name": "src/storage/providers/postgres-kysely/index.ts",
-        "dependencyTypes": [
-          "local",
-          "type-only",
-          "import"
-        ]
-      },
-      {
-        "name": "src/storage/providers/postgres-kysely/methods/identity.ts",
-        "dependencyTypes": [
-          "local",
-          "import"
-        ]
-      }
-    ]
-  },
-  {
-    "type": "cycle",
     "from": "src/storage/providers/sqlite/index.ts",
     "to": "src/storage/providers/sqlite/methods/account-events.ts",
     "unresolvedTo": "./methods/account-events.js",

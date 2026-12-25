@@ -32,6 +32,8 @@
  * @structure OUTBOX_NS · CALL_PREFIX · ACT_PREFIX · accountTag() · enqueueWorkStep() · enqueueMemberCopy() · waitsInOutbox() ·
  *   purgeOutboxFor() · runWorkOutbox()
  * @version-history
+ *   2026-12-25 — purgeOutboxFor takes a line, so what the next holder of an erased name has waiting stays;
+ *     enqueueMemberCopy answers the key of its row (security review, item 51.4b).
  *   2026-12-23 — Every page is read and each other server gets its share of a round; the copies that wait for one home are
  *     bounded; an answer is read by send.ts stepOutcome, so a 429 is tried again; an erasure clears the words about finished
  *     work too (security review portion 47, F-bad6773033, F-1a18e09b81).
@@ -115,19 +117,22 @@ export async function enqueueWorkStep(storage: Storage, target: string, step: Wo
 /** The most copies kept for one other home; a message carries up to 64 kB, and a home that is away for a week would fill the store. */
 const COPIES_KEPT = 500;
 
-/** Keep a member account's copy for another try to the person's home. Never throws. */
-export async function enqueueMemberCopy(storage: Storage, copy: MemberCopyArgs): Promise<void> {
+/** Keep a member account's copy for another try to the person's home. Answers the key of the row, or null when none was kept. Never throws. */
+export async function enqueueMemberCopy(storage: Storage, copy: MemberCopyArgs): Promise<string | null> {
   const now = Date.now();
   const target = copy.home.slice(copy.home.lastIndexOf('@') + 1);
   const copies = `copy/${target}/`;
   try {
     if (await storage.countMemory([OUTBOX_NS], { prefix: `${KEY}${copies}` }) >= COPIES_KEPT) {
       logger.warn('federation outbox: too many copies wait for this home; the message is in the member account here and is not sent again', { target, kept: COPIES_KEPT });
-      return;
+      return null;
     }
-    await put(storage, { id: `${copies}${randomUUID()}`,kind: 'member-copy', target, copy, attempts: 0, next_at: new Date(now).toISOString(), created_at: new Date(now).toISOString() });
+    const id = `${copies}${randomUUID()}`;
+    await put(storage, { id, kind: 'member-copy', target, copy, attempts: 0, next_at: new Date(now).toISOString(), created_at: new Date(now).toISOString() });
+    return `${KEY}${id}`;
   } catch (err) {
     logger.warn('federation outbox: a copy could not be kept for another try', { target, error: (err as Error).message });
+    return null;
   }
 }
 
@@ -151,27 +156,27 @@ export async function waitsInOutbox(storage: Storage, trackingCode: string): Pro
   return false;
 }
 
-/** The records of the erased account's forwarded calls: the ones it made from here, and the ones run here for it. */
-async function purgeForwardedCalls(storage: Storage, who: ReadonlySet<string>): Promise<number> {
+/** The records of the erased account's forwarded calls: the ones it made from here, and the ones run here for it. A row `later` answers true for stays. */
+async function purgeForwardedCalls(storage: Storage, who: ReadonlySet<string>, later: (row: MemoryRecord) => boolean): Promise<number> {
   let dropped = 0;
   let after: string | undefined;
   for (;;) {
     const rows = await storage.listMemory(OUTBOX_NS, { prefix: CALL_PREFIX, limit: 500, ...(after ? { after } : {}) });
     for (const row of rows) {
       const owner = (row.value as { owner?: unknown } | null)?.owner;
-      if (typeof owner === 'string' && who.has(owner) && await storage.deleteMemory(OUTBOX_NS, row.key)) dropped++;
+      if (typeof owner === 'string' && who.has(owner) && !later(row) && await storage.deleteMemory(OUTBOX_NS, row.key)) dropped++;
     }
     if (rows.length < 500) break;
     after = rows[rows.length - 1]!.key;
   }
   for (const id of who) {
     if (id.includes('#')) continue;
+    let from: string | undefined;
     for (;;) {
-      const rows = await storage.listMemory(OUTBOX_NS, { prefix: ACT_PREFIX, tags: [accountTag(id)], limit: 500 });
-      let gone = 0;
-      for (const row of rows) if (await storage.deleteMemory(OUTBOX_NS, row.key)) gone++;
-      dropped += gone;
-      if (rows.length < 500 || !gone) break;
+      const rows = await storage.listMemory(OUTBOX_NS, { prefix: ACT_PREFIX, tags: [accountTag(id)], limit: 500, ...(from ? { after: from } : {}) });
+      for (const row of rows) if (!later(row) && await storage.deleteMemory(OUTBOX_NS, row.key)) dropped++;
+      if (rows.length < 500) break;
+      from = rows[rows.length - 1]!.key;
     }
   }
   return dropped;
@@ -187,15 +192,22 @@ async function purgeForwardedCalls(storage: Storage, who: ReadonlySet<string>): 
  * pseudonym loses its words too: the cascade finds the work of an agent that was deleted before the account
  * by its name, and a list read from the agents misses it. Run it after the erasure's commit, when the
  * pseudonym is seen (security review portion 47, F-1a18e09b81).
+ *
+ * `writtenUpTo`: what is found by `identities` and was written later stays, because the name is free after
+ * the commit and may have its next holder (services/owner/erasure-sweeps.ts lineAfterCommit). Null: the
+ * holder is not known, and nothing is found by name. Without it the name alone decides.
  */
-export async function purgeOutboxFor(storage: Storage, identities: string[], trackingCodes: Iterable<string> = []): Promise<number> {
-  const who = new Set(identities);
+export async function purgeOutboxFor(storage: Storage, identities: string[], trackingCodes: Iterable<string> = [], writtenUpTo?: string | null): Promise<number> {
+  const who = new Set(writtenUpTo === null ? [] : identities);
+  const line = writtenUpTo ? Date.parse(writtenUpTo) : Infinity;
+  const later = (row: MemoryRecord): boolean => Date.parse(row.createdAt) > line;
   const theirs = new Set(trackingCodes);
   let changed = 0;
   try {
     for await (const rows of outboxPages(storage)) for (const row of rows) {
       const item = row.value as OutboxItem | null;
       if (item?.kind === 'member-copy' && item.copy && (who.has(item.copy.account) || who.has(item.copy.home))) {
+        if (later(row)) continue;
         await storage.deleteMemory(OUTBOX_NS, row.key);
         changed++;
         continue;
@@ -204,11 +216,12 @@ export async function purgeOutboxFor(storage: Storage, identities: string[], tra
       if (!tc) continue;
       if (!theirs.has(tc)) {
         const work = await storage.getWork(tc);
-        if (!work || (!ownPartyErased(work) && !who.has(work.requesterGaii) && !who.has(work.providerGaii))) continue;
+        const byName = !!work && !later(row) && (who.has(work.requesterGaii) || who.has(work.providerGaii));
+        if (!byName && !ownPartyErased(work)) continue;
       }
       if (await dropWordsOf(storage, row.key)) changed++;
     }
-    changed += await purgeForwardedCalls(storage, who);
+    changed += await purgeForwardedCalls(storage, who, later);
   } catch (err) {
     logger.warn('federation outbox: an erased account\'s items were not all cleared', { error: (err as Error).message });
   }

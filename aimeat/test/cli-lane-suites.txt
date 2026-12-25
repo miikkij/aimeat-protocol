@@ -91,6 +91,7 @@ e2e-compliance-integrity
 e2e-compliance-lia
 e2e-compliance-records
 e2e-compliance-report-mail
+e2e-compliance-report-retention
 e2e-compliance-usecase-patch
 e2e-config-ranges-and-limits
 e2e-content-access

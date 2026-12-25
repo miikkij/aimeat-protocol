@@ -37,6 +37,8 @@
  *   import { adminComplianceRouter } from './routes/admin/compliance.js';
  *   app.use(adminComplianceRouter(config, storage));
  * @version-history
+ *   v1.7.0 — 2026-12-25 — The list of kept reports says when each one is deleted, and `retention` says how
+ *     long they are kept (services/compliance/stored-reports.ts; security review, item 52.3; Jouni, 2026-12-24).
  *   v1.6.0 — 2026-12-24 — Security review portion 52: the reads of the register and the question set answer
  *     `record_version` from the read of the record itself, and a whole write takes it (409 VERSION_CONFLICT; F-83690b617c). The rows of the operator's trail are
  *     written by services/compliance/operator-reads.ts, which the MCP tools call too.
@@ -78,9 +80,10 @@ import { keepSnapshot, readKeptReport, readNodeReport, readRegisterDraft } from 
 import { provenancePopulations } from '../../services/ai/transparency-report.js';
 import {
   QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaireVersioned, readUseCasesVersioned,
-  listStoredReports, storedReportKind,
+  storedReportKind,
   type ComplianceQuestionnaire, type ComplianceUseCase,
 } from '../../services/compliance/register.js';
+import { storedReportsView } from '../../services/compliance/stored-reports.js';
 import { UseCasePatchBodySchema, UseCasePatchError, patchUseCase } from '../../services/compliance/usecase-patch.js';
 import { replaceQuestionnaire, replaceUseCases } from '../../services/compliance/usecase-write.js';
 import { actsForSomeone } from '../../services/operator/principal.js';
@@ -162,8 +165,7 @@ export function adminComplianceRouter(config: AimeatConfig, storage: Storage): R
       res.json(success(config.nodeId, { id: raw, kind: storedReportKind(raw), report: stored }));
       return;
     }
-    const reports = await listStoredReports(storage, config.nodeId);
-    res.json(success(config.nodeId, { reports, total: reports.length }, [
+    res.json(success(config.nodeId, await storedReportsView(storage, config), [
       { description: 'Keep the report as it stands now', method: 'POST', url: '/v1/admin/compliance/snapshot' },
       { description: 'Run the monthly job now', method: 'POST', url: '/v1/admin/scheduler/jobs/core:compliance-report-monthly/trigger' },
     ]));

@@ -18,6 +18,8 @@
  * @structure readAllPlacesOp()
  * @usage const out = await readAllPlacesOp(deps, caller, 'registers');
  * @version-history
+ *   v1.1.4 — 2026-12-25 — The processors answer the state an agreement of the node has now (security
+ *     review, item 52.4).
  *   v1.1.3 — 2026-12-24 — Security review portion 52: each place answers its document's `record_version`
  *     (F-48c9ec2d49), and two apps whose names give one slug are named each by its own filename (F-2a071410e1).
  *     Every app is read for the names (app-scan.ts, F-1b810a1210).
@@ -38,6 +40,7 @@ import { listDocs, readDoc, scopeAllows, type ComplianceScope } from './docs.js'
 import { derivedProcessors, frameworkVerdicts, processorsView, transfersOf } from './derived.js';
 import { COMPLIANCE_DOC_KINDS, isComplianceDocKind, type ComplianceDocKind, type ComplianceDocs } from './docs-schemas.js';
 import { ComplianceDocError } from './docs-ops.js';
+import { withAgreementState } from './processor-agreement.js';
 import { registerDrafts } from './register-drafts.js';
 import { reportReads } from './report-reads.js';
 import { scanApps } from './app-scan.js';
@@ -96,7 +99,7 @@ export async function readAllPlacesOp(deps: Deps, caller: OperatorCaller, rawKin
     }
     const may = await complianceDocAccess(storage, caller, scope, 'write');
     const body = kind === 'processors'
-      ? (() => { const items = processorsView(derivedProcessors(config), (doc as ComplianceDocs['processors']).items); return { items, transfers: transfersOf(items) }; })()
+      ? await (async () => { const items = await withAgreementState(storage, config.nodeId, processorsView(derivedProcessors(config), (doc as ComplianceDocs['processors']).items)); return { items, transfers: transfersOf(items) }; })()
       : kind === 'frameworks'
         ? { ...(doc as ComplianceDocs['frameworks']), verdicts: frameworkVerdicts(doc as ComplianceDocs['frameworks'], raw.kind === 'organism' ? 'organism' : 'node') }
         : doc;

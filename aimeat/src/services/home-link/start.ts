@@ -7,6 +7,7 @@
  * @structure startHomeLinks(deps) · stopHomeLinks(nodeId) · homeHubOf(nodeId)
  * @usage await startHomeLinks({ config, storage, peers });
  * @version-history
+ *   2026-12-24 — forgetAccount passes the erasure's line on (security review, item 51.4b).
  *   v1.1.0 — 2026-12-24 — The watch over the folders shared from this computer.
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
@@ -38,8 +39,8 @@ export async function startHomeLinks(deps: HubDeps): Promise<void> {
   registerHomeLinks(nodeId, {
     closeForNode: (peerId, why) => hub.closeForNode(peerId, why),
     closeForOwner: owner => hub.closeForOwner(owner),
-    forgetAccount: async (ownerGhii) => {
-      await forgetHomeComputersOf(deps, ownerGhii);
+    forgetAccount: async (ownerGhii, upTo) => {
+      await forgetHomeComputersOf(deps, ownerGhii, upTo);
       await forgetLinkedAccount(deps, ownerGhii);
     },
     leaveJoined: peerId => leaveIfJoined(deps, peerId),

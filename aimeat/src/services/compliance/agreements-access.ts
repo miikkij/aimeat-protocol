@@ -16,6 +16,8 @@
  * @structure AgreementRole · operatorAccess() · counterpartyHolds() · releasedAccounts() · agreementAccess() · ownerGhiiOf()
  * @usage const who = await agreementAccess(deps, caller, agreement, 'read');
  * @version-history
+ *   2026-12-25 — A counterparty reads what was sent to it: an agreement whose versions are all drafts is
+ *     404 to it (AgreementRole.sees, .full; security review, item 52.2).
  *   2026-12-24 — A counterparty reads the versions made with its account, also after a later version
  *     names another one, and no version made with somebody else (AgreementRole.sees); releasedAccounts;
  *     AgreementError moved to agreements-error.ts and exported from here as before (security review
@@ -34,6 +36,7 @@ import { actsForSomeone, type OperatorCaller } from '../operator/principal.js';
 import { complianceDocAccess } from './docs-access.js';
 import { AgreementError } from './agreements-error.js';
 import { erasedAccounts, viewForAccount } from './agreements.js';
+import { sentTo } from './agreements-counterparty.js';
 import type { Agreement } from './agreements-schemas.js';
 import { heldSince } from '../account/instance.js';
 
@@ -43,7 +46,9 @@ export { AgreementError };
 
 export type AgreementRole = {
   role: 'operator' | 'counterparty'; by: string; ownerGhii: string;
-  /** The agreement as this caller may see it: the operator all of it, a counterparty the versions made with it. */
+  /** Whether the caller runs the node, so it reads the whole record; a counterparty reads the fields of agreements-counterparty.ts. */
+  full: boolean;
+  /** The agreement as this caller may see it: the operator all of it, a counterparty the versions sent to it. */
   sees: (a: Agreement) => Agreement;
 };
 
@@ -57,7 +62,7 @@ export function ownerGhiiOf(caller: OperatorCaller, nodeId: string): string | nu
 export async function operatorAccess(deps: Deps, caller: OperatorCaller, mode: 'read' | 'write'): Promise<AgreementRole> {
   const a = await complianceDocAccess(deps.storage, caller, { kind: 'node' }, mode);
   if (!a.ok) throw new AgreementError(a.status, a.code, a.message);
-  return { role: 'operator', by: a.by, ownerGhii: ownerGhiiOf(caller, deps.config.nodeId) ?? a.by, sees: x => x };
+  return { role: 'operator', by: a.by, ownerGhii: ownerGhiiOf(caller, deps.config.nodeId) ?? a.by, full: true, sees: x => x };
 }
 
 /**
@@ -90,17 +95,18 @@ export async function releasedAccounts(storage: Storage, a: Agreement): Promise<
 export async function agreementAccess(deps: Deps, caller: OperatorCaller, a: Agreement, mode: 'read' | 'write'): Promise<AgreementRole> {
   if (isForeignPrincipal(caller)) throw new AgreementError(403, 'FOREIGN_VISITOR', 'A visitor from another node reads no agreements here.');
   const ownerGhii = ownerGhiiOf(caller, deps.config.nodeId);
-  // The versions made with this account, each judged by when its own terms named it.
-  const own = ownerGhii ? viewForAccount(a, ownerGhii) : null;
-  if (ownerGhii && own && await counterpartyHolds(deps.storage, own)) {
+  const op = await complianceDocAccess(deps.storage, caller, { kind: 'node' }, mode);
+  // The versions made with this account, each judged by when its own terms named it. The other party
+  // reads what was sent to it (agreements-counterparty.ts); one that also runs the node reads the drafts too.
+  const mine = !ownerGhii ? null : op.ok ? viewForAccount(a, ownerGhii) : sentTo(a, ownerGhii);
+  if (ownerGhii && mine && await counterpartyHolds(deps.storage, mine)) {
     const word = mode === 'read' ? COMPLIANCE_READ_SCOPE : COMPLIANCE_WRITE_SCOPE;
     if (actsForSomeone(caller) && !scopeIsCovered(caller.scopes ?? [], word)) {
       throw new AgreementError(403, 'SCOPE_DENIED', `This needs the "${word}" permission. The person grants it per agent, and "Full access" does not include it.`);
     }
-    return { role: 'counterparty', by: caller.sub, ownerGhii, sees: x => viewForAccount(x, ownerGhii) ?? own };
+    return { role: 'counterparty', by: caller.sub, ownerGhii, full: op.ok, sees: x => (op.ok ? viewForAccount(x, ownerGhii) : sentTo(x, ownerGhii)) ?? mine };
   }
-  const op = await complianceDocAccess(deps.storage, caller, { kind: 'node' }, mode);
-  if (op.ok) return { role: 'operator', by: op.by, ownerGhii: ownerGhii ?? op.by, sees: x => x };
+  if (op.ok) return { role: 'operator', by: op.by, ownerGhii: ownerGhii ?? op.by, full: true, sees: x => x };
   if (op.code === 'SCOPE_DENIED') throw new AgreementError(op.status, op.code, op.message);
   throw new AgreementError(404, 'NOT_FOUND', 'No such agreement, or it is not one of yours.');
 }

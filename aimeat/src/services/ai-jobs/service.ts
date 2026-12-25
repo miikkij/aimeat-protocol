@@ -22,6 +22,8 @@
  *   const service = new AiJobService(config, storage);
  *   await service.startJob({ prompt, result_key }, { ownerGhii, createdBy });
  * @version-history
+ *   2026-12-24 — dropAccountJobs takes a line, so the next holder of the name keeps their jobs; its part on
+ *     the node's index moved to account-end.ts (security review, item 51.4b).
  *   2026-12-24 -- A start marks its job `asks_record_word` too: an app's job asks memory:read for the records it
  *     names (security review portion 33, F-a2e515a103).
  *   2026-12-22 -- A start marks its job `asks_data_words`, so its reads and its answer ask the starter's
@@ -170,8 +172,9 @@ import { provideNodeService } from '../node/context.js';
 import { emitAiJobCancel, onAiJobCancelEvent, isRemoteEvent, type AiJobCancelEvent } from '../event-bus.js';
 import {
     readJob, writeJob, deleteJob, foldInTurn, findInLogs, listLiveJobs, listLogged, pruneLogs,
-    addToActiveIndex, removeFromActiveIndex, readActiveIndex,
+    addToActiveIndex, removeFromActiveIndex,
 } from './store.js';
+import { dropIndexedJobs, startedAfter } from './account-end.js';
 import {
     AiJobError,
     type AiJobRecord, type AiJobState, type AiJobLogEntry, type AiJobClassificationWarnings,
@@ -774,23 +777,22 @@ export class AiJobService implements AiJobStarter {
      * paid after this, and no answer, record or day log is written under the erased identity. A job of
      * the account that another process of the node runs is told on the bus (emitAiJobCancel), and that
      * process finds the stored job gone (run-gate.ts stillHeld). Answers how many jobs it let go.
+     *
+     * `queuedUpTo`: a job started later stays. The name is free from the erasure's commit, so it is the
+     * job of the next holder of the name (services/owner/erasure-sweeps.ts lineAfterCommit).
      */
-    async dropAccountJobs(ownerGhii: string): Promise<number> {
+    async dropAccountJobs(ownerGhii: string, queuedUpTo?: string): Promise<number> {
         const account = ownerGhiiOf(ownerGhii);
+        const later = startedAfter(queuedUpTo);
         const here: string[] = [];
         for (const [jobId, entry] of [...this.live]) {
-            if (ownerGhiiOf(entry.job.owner) !== account) continue;
+            if (ownerGhiiOf(entry.job.owner) !== account || later(entry.job)) continue;
             // Let go first, then abort: the runner's finish() then finds no entry and folds nothing.
             this.dropHere(jobId);
             entry.controller.abort();
             here.push(jobId);
         }
-        const refs = (await readActiveIndex(this.storage, this.config.nodeId)).filter(r => ownerGhiiOf(r.ownerGhii) === account);
-        for (const ref of refs) {
-            await removeFromActiveIndex(this.storage, this.config.nodeId, ref.jobId);
-            if (!here.includes(ref.jobId)) emitAiJobCancel({ nodeId: this.config.nodeId, jobId: ref.jobId });
-        }
-        const dropped = new Set([...here, ...refs.map(r => r.jobId)]).size;
+        const dropped = await dropIndexedJobs(this.storage, this.config.nodeId, account, here, later);
         if (dropped) logger.info(`[ai-jobs] the account ${account} was erased: ${dropped} live job(s) let go, nothing written for them`);
         return dropped;
     }

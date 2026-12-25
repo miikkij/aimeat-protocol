@@ -17,6 +17,7 @@
  *   findAiProvenanceByHash · publiclyLinkedProvenanceIds · aiProvenanceFacets · listAiProvenance
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   v1.17.0 — 2026-12-24 — createAiProvenance takes an account hold (account-hold.ts; security review, item 51.4a).
  *   v1.16.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
  *     limit per account of portion 51, with `{ items, total }` of portion 38.
  *   v1.15.0 — 2026-12-24 — pseudonymiseAiProvenance, for records stored beside an account erasure.
@@ -76,6 +77,8 @@ import { HASH_RECORDS_PER_ACCOUNT, HASH_LINKS_PER_ACCOUNT, type AiProvenanceHash
 import type { AiProvenance } from '../../../../models/ai-provenance-schemas.js';
 import type { AiProvenancePick, WorkspaceProvenanceLink } from '../../../repositories/ai-provenance.repository.js';
 import { pseudonymiseProvenanceOwner } from '../repos/ai-provenance-erasure.js';
+import type { AccountHold } from '../../../account-hold.js';
+import { writeHeld } from './account-hold.js';
 import type { SqliteStorage } from '../index.js';
 import { globPrefix, globShape } from '../../../key-prefix.js';
 
@@ -166,15 +169,15 @@ const HASH_RANK = `${OBSERVED} AS obs,
 const HASH_ORDER = 'r.firstAt, r.ownerGhii, r.createdAt DESC, r.id DESC';
 
 export const aiProvenanceMethods = {
-  async createAiProvenance(this: SqliteStorage, row: AiProvenanceRecordRow): Promise<void> {
-    this.db.prepare(
+  async createAiProvenance(this: SqliteStorage, statement: AiProvenanceRecordRow, hold?: AccountHold<AiProvenanceRecordRow>): Promise<void> {
+    await writeHeld(this, statement, hold, row => this.db.prepare(
       `INSERT INTO ai_provenance (id, ownerGhii, principal, contentHash, generatedAt, createdAt, record)
        VALUES (?, ?, ?, ?, ?, ?, ?)`
     ).run(
       row.id, row.ownerGhii, row.principal, row.contentHash,
       row.generatedAt, row.createdAt,
       JSON.stringify(row.record),
-    );
+    ));
   },
 
   async pseudonymiseAiProvenance(

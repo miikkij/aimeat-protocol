@@ -16,6 +16,8 @@
  *     - a version made with another company is not shown to a later draft's account.
  * @usage cd aimeat && pnpm exec vitest run test/unit/agreements-versions.test.ts
  * @version-history
+ *   2026-12-25 — The counterparty reads a version once it is sent, and the node's copy of a returned copy
+ *     is read from the record (security review, item 52.2).
  *   v1.0.0 — 2026-12-24 — Initial (security review portion 52: F-e387024963, F-394719e198,
  *     F-ea2b5edcaa, F-6ff7eb7185, F-bf7213b48c, F-042b94cc58, F-f738d526f4; the sub-processors,
  *     the other company and the early signature after the change proof).
@@ -250,8 +252,9 @@ describe('the check of a scan', () => {
       const caller = callerFromAuth({ sub: 'alice', owner: 'alice', roles: ['owner'], scopes: [] }, n.nodeId, n.storage);
       const out = await signedCopyOp(n.deps, caller, id, { storage_key: 'ws/scan.png', kind: 'scan' });
       expect(ai.calls.length).toBe(calls);
-      const review = out.review as { verdict: string; copyKey?: string };
-      expect(review.verdict).toBe('attention');
+      expect((out.review as { verdict: string }).verdict).toBe('attention');
+      // Where the node keeps its copy is the node's to read, not the counterparty's (item 52.2).
+      const review = (await newestOf(id)).review!;
       const at = review.copyKey!.indexOf(':');
       const label = await n.storage.getContentLabel(fileTarget(review.copyKey!.slice(0, at), review.copyKey!.slice(at + 1)));
       expect(label?.label).toBe(HIDDEN_LABEL);
@@ -326,6 +329,8 @@ describe('a version made with another company that named only an e-mail', () => 
     await n.rewrite(id, a => ({ ...a, versions: a.versions.map(v => ({ ...v, status: 'signed' as const, signedAt: v.sentAt, effectiveFrom: v.sentAt })) }));
     await n.op('POST', `${A}/${id}/versions`);
     expect((await n.op('PATCH', `${A}/${id}`, { counterparty: n.counterparty() })).status).toBe(200);
+    // Alice reads version 2 once it is sent (item 52.2).
+    expect((await n.op('POST', `${A}/${id}/send`)).status).toBe(200);
     const read = await n.alice('GET', `${A}/${id}`);
     expect(read.status).toBe(200);
     return { versions: read.body.data.versions.map((v: { n: number }) => v.n), text: JSON.stringify(read.body.data) };

@@ -15,9 +15,11 @@
  *   rest from its own data, and names the measures it cannot see.
  *
  *   Live data by the `compliance` live-update domain, never on a timer.
- * @structure Strip · Waiting · ReviewBox · NewAgreement · Detail · AgreementsSection (default)
+ * @structure Strip · Waiting · ReviewBox · NewAgreement · ContactEmail · Detail · AgreementsSection (default)
  * @usage html`<${AgreementsSection} num="11" onMessage=${(kind, text) => …} />`
  * @version-history
+ *   2026-12-25 — An opened agreement shows its contact e-mail on a line of its own with "Change", which
+ *     opens one field and saves it (security review, item 52.5).
  *   2026-12-24 — A change notice that reached nobody waits here with "Send the notice again", and an
  *     announcement that did not get through is said (security review portion 52, F-375cfdc746).
  *   2026-11-28 — The prompt copy reads common.copyForAi ("Copy the prompt for your AI"), the one name
@@ -33,7 +35,7 @@ import { onLiveUpdate } from '/lib/live-updates.js';
 import { swallowed } from '/js/swallowed.js';
 import {
   listAgreements, agreementGaps, getAgreement, createAgreement, newVersion, sendAgreement, announceChange, decideCopy,
-  endAgreement, deletionDone, downloadAgreementPdf,
+  endAgreement, deletionDone, downloadAgreementPdf, updateAgreement,
 } from '/js/services/agreements.js';
 import { Section } from '/components/Section.js';
 import { FigureStrip } from '/components/FigureStrip.js';
@@ -136,7 +138,30 @@ function NewAgreement({ busy, onCreate, onCancel }) {
     <//>`;
 }
 
+/** The counterparty's contact address in one field, saved to the agreement. */
+function ContactEmail({ agreement, busy, onAct, onClose }) {
+  const cp = agreement.counterparty;
+  const [email, setEmail] = useState(cp.contactEmail || '');
+  const next = email.trim();
+  const ready = !busy && !!next && next !== cp.contactEmail;
+  const save = () => ready && onAct(async () => {
+    await updateAgreement(agreement.id, { counterparty: { name: cp.name, contactEmail: next } });
+    onClose();
+  }, A('op.emailSaved', { email: next }));
+  return html`
+    <${Box} tone="field"><${Fields}>
+      <${TextField} type="email" label=${A('new.contactEmail')} hint=${A('op.emailHint')} value=${email} autoFocus
+        onInput=${setEmail} onEnter=${save} onEscape=${onClose} />
+      <${FormActions}>
+        <${Loud} control disabled=${!ready} onClick=${save}>${A('op.emailSave')}<//>
+        <${Action} small onClick=${onClose}>${A('cancel')}<//>
+      <//>
+    <//><//>`;
+}
+
 function Detail({ agreement, busy, onAct, confirm }) {
+  const [editing, setEditing] = useState(false);
+  useEffect(() => { setEditing(false); }, [agreement.id]);
   const v = newestOf(agreement);
   const f = inForceOf(agreement);
   const id = agreement.id;
@@ -152,10 +177,13 @@ function Detail({ agreement, busy, onAct, confirm }) {
         { k: A('controller'), v: (agreement.ourRole === 'processor' ? v.annexes.I.controller : v.annexes.I.processor).name },
         { k: A('processor'), v: (agreement.ourRole === 'processor' ? v.annexes.I.processor : v.annexes.I.controller).name },
         { k: A('party.signer'), v: [cp.signerName, cp.signerRole].filter(Boolean).join(', ') || A('toComplete') },
-        { k: A('party.contact'), v: [cp.contactName, cp.contactEmail].filter(Boolean).join(', ') || A('toComplete') },
+        { k: A('party.contact'), v: cp.contactName || A('toComplete') },
+        { k: A('new.contactEmail'), v: cp.contactEmail || A('toComplete'),
+          action: !agreement.endedAt && !editing ? html`<${Action} small soft disabled=${busy} onClick=${() => setEditing(true)}>${A('op.emailChange')}<//>` : null },
         { k: A('op.inForceFrom'), v: f?.effectiveFrom ? dateOf(f.effectiveFrom) : A('op.notYet') },
       ]} />
     <//>
+    ${editing && !agreement.endedAt ? html`<${ContactEmail} agreement=${agreement} busy=${busy} onAct=${onAct} onClose=${() => setEditing(false)} />` : null}
     ${v.status === 'review' && v.review ? html`<${ReviewBox} version=${v} busy=${busy}
       onDecide=${(accept, reason) => onAct(() => decideCopy(id, accept, reason, v.review.uploadedAt), accept ? A('review.accepted') : A('review.rejected'))} />` : null}
     ${v.status === 'draft' ? html`

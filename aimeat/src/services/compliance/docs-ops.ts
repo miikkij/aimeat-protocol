@@ -20,6 +20,8 @@
  * @usage
  *   const out = await writeDocOp(deps, caller, 'registers', { scope: 'organism', organism_id }, body, { dryRun });
  * @version-history
+ *   2026-12-25 — The list of processors answers the state an agreement of the node has now
+ *     (processor-agreement.ts; security review, item 52.4).
  *   2026-12-24 — Security review portion 52: a read answers `record_version` and a whole write takes it
  *     (409 VERSION_CONFLICT; F-48c9ec2d49), who sent an answer the node cannot confirm is stored beside
  *     its source (F-816947c890), and a change of one entry passes the checks a whole write passes
@@ -64,6 +66,7 @@ import { applyDomainFloors, confirmContainers } from './domain-floor.js';
 import {
   appRegisterDraft, derivedProcessors, frameworkVerdicts, nodeRegistersDraft, organismRegisterDraft, processorsView, transfersOf,
 } from './derived.js';
+import { withAgreementState } from './processor-agreement.js';
 import { scopeGaps, nodeOnlyGaps } from './scope-gaps.js';
 import { DOC_SCHEMAS, isComplianceDocKind, isSingleDocKind, COMPLIANCE_DOC_KINDS, type ComplianceDocKind, type ComplianceDocs, type ComplianceRegister } from './docs-schemas.js';
 import { appLiaReading, nodeLiaReading } from './lia-need.js';
@@ -160,7 +163,7 @@ export async function readDocOp(deps: Deps, caller: OperatorCaller, rawKind: unk
   // The version a whole write names, so it replaces only what its writer read.
   const head = { kind, scope, record_version: version };
   if (kind === 'processors') {
-    const items = processorsView(derivedProcessors(deps.config), (doc as ComplianceDocs['processors']).items);
+    const items = await withAgreementState(deps.storage, deps.config.nodeId, processorsView(derivedProcessors(deps.config), (doc as ComplianceDocs['processors']).items));
     return { ...head, items, transfers: transfersOf(items) };
   }
   if (kind === 'frameworks') {

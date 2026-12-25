@@ -25,6 +25,8 @@
  *   import { registerComplianceTools } from './compliance.js';
  *   registerComplianceTools(mcp, storage, config, getAgentGaii);
  * @version-history
+ *   2026-12-25 — The snapshot tool's list says when each kept report is deleted, the answer the REST list
+ *     gives (services/compliance/stored-reports.ts; security review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-24 — Security review portion 52: the register and the question set are read with
  *     `record_version` from the read of the record itself, and a whole write takes it (VERSION_CONFLICT; services/compliance/usecase-write.ts,
  *     F-83690b617c). The node-wide report, the draft and a kept or read snapshot leave a line in the
@@ -71,8 +73,9 @@ import { buildComplianceReport, MONTH_RE } from '../services/compliance/report.j
 import { keepSnapshot, readKeptReport, readNodeReport, readRegisterDraft } from '../services/compliance/operator-reads.js';
 import {
   QuestionnaireSchema, UseCasesSchema, effectiveQuestionnaireVersioned, readUseCasesVersioned,
-  listStoredReports, storedReportKind,
+  storedReportKind,
 } from '../services/compliance/register.js';
+import { storedReportsView } from '../services/compliance/stored-reports.js';
 import { removeReportMailRecipient, reportMailView, setReportMailRecipient, testReportMail } from '../services/compliance/report-mail.js';
 import { UseCasePatchError, patchUseCase } from '../services/compliance/usecase-patch.js';
 import { replaceQuestionnaire, replaceUseCases } from '../services/compliance/usecase-write.js';
@@ -340,8 +343,7 @@ export function registerComplianceTools(
         if (!stored) return refuse(`Nothing is stored under ${id}. action="list" shows what exists.`);
         return text({ id, kind: storedReportKind(id), report: stored });
       }
-      const reports = await listStoredReports(storage, config.nodeId);
-      return text({ reports, total: reports.length });
+      return text(await storedReportsView(storage, config));
     },
   );
 }

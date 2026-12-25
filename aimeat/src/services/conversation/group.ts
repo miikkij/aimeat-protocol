@@ -35,6 +35,8 @@
  *   const convo = await createGroupConversation(ctx, { createdBy, participants, subject });
  *   await sendGroupMessage(ctx, { conversationId: convo.id, senderGhii, body });
  * @version-history
+ *   2026-12-24 — A copy is stored only for the account that was in the thread when the message was sent: a
+ *     member erased meanwhile gets none, and nobody is told for them (security review, item 51.4a).
  *   2026-12-22 — A member who blocked the writer keeps the copy and gets no notice, push or agent wake of it
  *     (security review portion 32, F-c53e4459bd). Threads of a named address are unchanged.
  *   2026-12-16 — The dm.inbound wake of an agent member is built by services/message/dm-inbound.ts, the
@@ -80,6 +82,8 @@ import { duplicateMessageAttachments } from '../attachment-duplication.js';
 import { isSameOwner, parseGaiiLoose } from '../../utils/gaii.js';
 import { deliveryTargetFor, messagePreviewWithAttachments } from '../../utils/messaging.js';
 import { notify } from '../notify.js';
+import { whileAccountStands } from '../account/late-write.js';
+import { accountMark } from '../account/mark.js';
 import { blockedSenderAccount } from '../contact/same-account.js';
 import { emitMailboxChange } from '../message/mailbox-change.js';
 import { emitDmInbound } from '../message/dm-inbound.js';
@@ -392,10 +396,18 @@ export async function fanOutToParticipants(
     if (members) { if (!members.includes(participant)) members.push(participant); } else mailboxes.set(mailbox, [participant]);
   }
 
+  // The account behind each mailbox, and then the thread once more: an erasure takes the person out of
+  // the thread, so a member who is still in it after the marks were read is the account that was marked.
+  // Each copy asks for that account in its own write (account/late-write.ts).
+  const marks = new Map<string, string | null>();
+  for (const mailbox of mailboxes.keys()) marks.set(mailbox, await accountMark(storage, mailbox));
+  const still = new Set((await storage.getConversation(convo.id))?.participants ?? convo.participants);
+
   let delivered = 0;
   for (const [mailbox, members] of mailboxes) {
+    if (!members.some(m => still.has(m))) continue;
     const isSenderMailbox = mailbox === senderMailbox;
-    await storage.createDirectMessage({
+    const stored = await storage.createDirectMessage({
       id: msg.id,
       ownerGhii: mailbox,
       conversationId: convo.id,
@@ -416,7 +428,8 @@ export async function fanOutToParticipants(
       sentByAgentName: msg.sentByAgentName,
       createdAt: msg.createdAt,
       deliveredAt: msg.deliveredAt,
-    });
+    }, whileAccountStands(storage, mailbox, marks.get(mailbox) ?? null));
+    if (!stored) continue;
     // Another participant's copy is a shared write into their inbox: its content risk marks are
     // written beside it (content/risk-intake.ts). A message from another node is intake.
     if (!isSenderMailbox) {

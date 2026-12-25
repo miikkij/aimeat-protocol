@@ -13,6 +13,7 @@
  *   - coreJobSeedContent(job): the fields the seed owns and compares
  *
  * @version-history
+ *   2026-12-25 — Seed core:compliance-report-prune (nightly, 03:33; security review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-24 — Seed core:reuse-daily (daily, 06:35).
  *   2026-12-23 — The two jobs that send mail are seeded on every node, because the operator may set the mail
  *     server while the node runs; each does nothing while mail is off (security review portion 50, C3).
@@ -99,6 +100,8 @@ export async function seedCoreScheduledJobs(config: AimeatConfig, storage: Stora
     { id: 'core:publish-history-prune', name: 'Publish History Prune', coreHandler: 'publish-history-prune', cron: '25 3 * * *' },
     // Capability call log lines past AIMEAT_CAPABILITY_LOG_RETENTION_DAYS. 03:28, after the four above.
     { id: 'core:capability-log-prune', name: 'Capability Call Log Prune', coreHandler: 'capability-log-prune', cron: '28 3 * * *' },
+    // Stored compliance reports past AIMEAT_COMPLIANCE_REPORT_RETENTION_DAYS. 03:33, after the five above.
+    { id: 'core:compliance-report-prune', name: 'Compliance Report Prune', coreHandler: 'compliance-report-prune', cron: '33 3 * * *' },
     { id: 'core:designbook-aging', name: 'Design Book Aging', coreHandler: 'designbook-aging', cron: '0 5 * * *' },
     // Customer due diligence (services/kyc/jobs.ts): the sanctions lists at 05:10, reviews and purge at 06:20.
     { id: 'core:kyc-lists', name: 'KYC Sanctions Lists', coreHandler: 'kyc-lists', cron: '10 5 * * *' },

@@ -25,6 +25,8 @@
  *   tellInForce · tellLapsed · storedPdf · MAX_COPIES_WAITING · signedCopyOp · confirmOp
  * @usage const a = await syncDocsign(deps, agreement);
  * @version-history
+ *   2026-12-25 — The counterparty's own signed copy is answered from an allow list (agreements-counterparty.ts;
+ *     security review, item 52.2), and a refusal names the newest version the caller sees.
  *   2026-12-24 — Security review portion 52. An ended agreement takes no signature and no copy
  *     (F-c400e5f3db); only the call that recorded a step tells it (F-c0ad584a9a); the stored PDF is
  *     compared with the hash of the one sent (F-ea2b5edcaa); a returned PDF is tied to the version only by
@@ -67,6 +69,7 @@ import { carryFileLabelToCopy, CopyLabelError } from '../classification-exits.js
 import type { Agreement, AgreementReview, AgreementSignature, AgreementVersion } from './agreements-schemas.js';
 import { ended, historyEntry, listAgreements, newest, operatorAccountOf, readAgreement, updateAgreement, withHistory, type AgreementWrite } from './agreements.js';
 import { AgreementError, agreementAccess, operatorAccess, ownerGhiiOf, releasedAccounts } from './agreements-access.js';
+import { reviewFor } from './agreements-counterparty.js';
 import { versionTag } from './agreements-render.js';
 import { tellAgreement } from './agreements-notify.js';
 import { jsonObjectIn } from '../llm-strip.js';
@@ -419,7 +422,7 @@ const notWaiting = (n: number): AgreementError => new AgreementError(409, 'NOT_W
 async function takeCopyPlace(deps: Deps, id: string, n: number): Promise<void> {
   await updateAgreement(deps.storage, deps.config.nodeId, id, cur => {
     const v = newest(cur);
-    if (v.n !== n || (v.status !== 'sent' && v.status !== 'review')) throw notWaiting(v.n);
+    if (v.n !== n || (v.status !== 'sent' && v.status !== 'review')) throw notWaiting(n);
     const waiting = v.copiesWaiting ?? 0;
     if (waiting >= MAX_COPIES_WAITING) {
       throw new AgreementError(409, 'COPIES_WAITING', `${waiting} signed copies of version ${n} already wait, and the last of them is the one that will be looked at. You can send another one when a decision is made on it.`);
@@ -439,8 +442,9 @@ export async function signedCopyOp(deps: Deps, caller: CallerContext, id: string
   if (!key || !kind) throw new AgreementError(400, 'INVALID_INPUT', 'storage_key (a file in your storage) and kind (pdf or scan) are needed. Upload the file first with aimeat_storage_upload.');
   if (a.endedAt) throw ended();
   const v = newest(a);
-  // A party of an earlier version signs nothing on a version made with somebody else.
-  if ((v.status !== 'sent' && v.status !== 'review') || newest(who.sees(a)).n !== v.n) throw notWaiting(v.n);
+  // A party of an earlier version signs nothing on a version made with somebody else, and the refusal names
+  // the newest version this caller sees: a draft is not told to the other party.
+  if ((v.status !== 'sent' && v.status !== 'review') || newest(who.sees(a)).n !== v.n) throw notWaiting(newest(who.sees(a)).n);
   const cpSide: Party = a.ourRole === 'processor' ? 'controller' : 'processor';
   const party: Party = who.role === 'counterparty' ? cpSide : body.party === 'processor' || body.party === 'controller' ? body.party : cpSide;
   let file;
@@ -475,7 +479,7 @@ export async function signedCopyOp(deps: Deps, caller: CallerContext, id: string
   });
   if (!w?.changed) throw new AgreementError(409, 'NOT_WAITING', 'The version changed meanwhile.');
   const told = await tellAgreement(deps, w.agreement, 'copy-received');
-  return { id, version: v.n, review, status: 'review', told };
+  return { id, version: v.n, review: who.full ? review : reviewFor(review, who.ownerGhii), status: 'review', told };
 }
 
 const copyChanged = (): AgreementError => new AgreementError(409, 'COPY_CHANGED',

@@ -40,6 +40,9 @@
  *   const draft = await draftRegisterFromActivity(storage, config, { sinceDays: 30 });
  *   res.json(success(config.nodeId, draft));
  * @version-history
+ *   v1.7.0 — 2026-12-25 — "A person reviews before publishing" is a yes only when every public item was
+ *     reviewed; when some were, the question stays open with both numbers in its note (security review,
+ *     item 52.1).
  *   v1.6.0 — 2026-12-24 — "A person reviews before publishing" says how many of the public items were
  *     reviewed when it was not all, and an agent or AI function is recognised by its identity (`callers`),
  *     not its title; an older entry of a function also by its id (F-bb44c2fc69, F-5726d50de2). A maker's answer counts when it fits its question
@@ -396,12 +399,13 @@ export async function draftRegisterFromActivity(
     // can read is a yes, generated content none of which is public is a no. No record is silence.
     if (ev?.generated) {
       answer(answers, answerSources, Q.publishesPublicly, ev.published, 'evidence');
-      // Yes when a person reviewed some of the public items. When it was not all of them the entry says
-      // how many of how many beside the answer, so one reviewed item never reads as a practice
-      // (security review portion 52, F-bb44c2fc69).
-      if (ev.published && answer(answers, answerSources, Q.humanReviews, ev.reviewedItems > 0, 'evidence')
-        && ev.reviewedItems > 0 && ev.reviewedItems < ev.publicItems) {
-        answerNotes[Q.humanReviews] = `A person reviewed ${ev.reviewedItems} of the ${ev.publicItems} public items of the last ${days} days.`;
+      // Yes when a person reviewed every public item, no when a person reviewed none. For anything between,
+      // the record says no practice: the question stays open, with both numbers in its note, and a person
+      // answers it (security review, item 52.1; Jouni, 2026-12-24).
+      if (ev.published && ev.reviewedItems > 0 && ev.reviewedItems < ev.publicItems) {
+        if (questionIds.has(Q.humanReviews)) answerNotes[Q.humanReviews] = `A person reviewed ${ev.reviewedItems} of the ${ev.publicItems} public items of the last ${days} days.`;
+      } else if (ev.published) {
+        answer(answers, answerSources, Q.humanReviews, ev.reviewedItems > 0, 'evidence');
       }
     }
     usecases.push({

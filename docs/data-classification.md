@@ -252,7 +252,9 @@ rest: a register reviewed, a request done or refused (closedAt is filled), a bre
 field set to null is removed and "now" in a date field is the node's clock. The admin Compliance
 page opens each row of its records section into that list, and its status actions use the same
 PATCH. A processor's `agreement` ({ agreementId, version, status, signedAt }) is the slot the
-processing agreements fill.
+processing agreements fill. When the agreement with a processor has ended or expired and no newer one is
+in force, the processor is a gap again (`processor-without-dpa`), whatever `dpaSignedAt` says about the old
+contract; a contract signed after that end closes it.
 
 **Drafts and gaps.** `GET /v1/compliance/draft` returns a filled draft: the node's own registers
 (accounts, the sign-in and security log, the consent ledger, the AI usage ledger), an organism's member
@@ -275,7 +277,9 @@ monthly to chosen addresses (`/v1/admin/compliance/report-mail`). A person reads
 `aimeat_compliance_register_read`, `aimeat_compliance_register_write` and
 `aimeat_compliance_snapshot`.
 
-A monthly job stores the previous month's report and tells the operators. The public AI transparency
+A monthly job stores the previous month's report and tells the operators. A stored report is kept five
+years from its own date by default (`AIMEAT_COMPLIANCE_REPORT_RETENTION_DAYS`, 0 is no end), then
+deleted, and an erased account's name in it is replaced with the erasure's pseudonym. The public AI transparency
 statement (`GET /v1/ai-transparency`) is separate: see [AI transparency](ai-transparency.md).
 
 ## The cookie consent banner

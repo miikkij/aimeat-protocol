@@ -9,6 +9,8 @@
  *   the sending identity AND the book that comes with it, and the refusals around them: a stranger
  *   to the organism, a company bound to no organism at all, and a member who has been removed.
  * @version-history
+ *   2026-12-24 — 13: a colleague who sent as the company erases her account; its log keeps her rows and
+ *     names a pseudonym (security review, item 51.3).
  *   2026-12-15 — Rule 2b: each refused send reads the company's and the sender's log with no new send
  *     row (the opted-out one leaves its `skipped` row).
  *   v1.1.0 — 2026-08-30 — 6c: the log read's ?company= filter (one company's sends; an
@@ -335,6 +337,34 @@ await test('12. everything the picker offers is something the send door accepts'
     assert(r.status !== 404 || (r.body.error && r.body.error.message !== 'Company not found'),
       `the picker offered ${c.name} and the send door refused it: ${JSON.stringify(r.body)}`);
   }
+});
+
+console.log('\nPhase 4 — the colleague erases her account');
+
+await test("13. the company's log keeps her sends and names a pseudonym in place of her", async () => {
+  type Row = { id: string; subject: string; status: string; sentBy: string | null; organismId: string | null; contactId: string; createdAt: string };
+  const read = async (): Promise<Row[]> => {
+    const r = await json('/v1/outbound/log?per_page=200', { headers: authed(heidi.token) });
+    assert(r.status === 200, `the company's log: ${r.status}`);
+    return r.body.data.messages as Row[];
+  };
+  const before = await read();
+  const hersBefore = before.filter(m => m.sentBy?.includes(anne.owner));
+  assert(hersBefore.length === 2, `her sent and her skipped mail are in the log under her name: ${JSON.stringify(before.map(m => [m.subject, m.status, m.sentBy]))}`);
+  assert(before.some(m => m.sentBy === heidi.ghii), 'the owner of the company has a send of her own in the log');
+
+  const erased = await json(`/v1/owners/${anne.owner}`, { method: 'DELETE', headers: authed(anne.token) });
+  assert(erased.status === 200, `erase: ${erased.status} ${JSON.stringify(erased.body?.error)}`);
+
+  const after = await read();
+  assert(!JSON.stringify(after).includes(anne.owner), `the log still names her: ${JSON.stringify(after.filter(m => JSON.stringify(m).includes(anne.owner)))}`);
+  assert(after.length === before.length, `every row stays: ${before.length} before, ${after.length} after`);
+  const pseudonym = String(after.find(m => m.id === hersBefore[0].id)?.sentBy);
+  assert(/^erased:[0-9a-f]{24}/.test(pseudonym), `her row names an erasure pseudonym: ${pseudonym}`);
+  // The whole log, in its order: her two rows name the pseudonym, and nothing else in any row is different.
+  const facts = (m: Row, sentBy: string | null): string => [m.id, m.subject, m.status, m.organismId, m.contactId, m.createdAt, sentBy].join(' | ');
+  const expected = before.map(m => facts(m, hersBefore.includes(m) ? pseudonym : m.sentBy)).sort().join('\n');
+  assert(after.map(m => facts(m, m.sentBy)).sort().join('\n') === expected, `the log after the erasure: ${JSON.stringify(after)}`);
 });
 
 console.log(`\n═══ ${passed} passed, ${failed} failed ═══`);

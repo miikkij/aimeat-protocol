@@ -28,6 +28,8 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-24 — Section 6: the send log of somebody else's company names a pseudonym as the sender
+ *     (security review, item 51.3).
  *   2026-12-25 — Section 6: the lines of the erasure step are joined, so SKILL.md is 500 lines again.
  *   2026-12-25 — Section 6: what a home move does with stored secrets and with workflows that start by
  *     themselves (services/identity/moved-made.ts; security review portion 53).
@@ -687,14 +689,14 @@ let knowledge age, and you should offer them, not wait to be asked:
   without the deleted name, and the operator gets one message that lists those buyers. Their
   list of the nodes that sell their packages and their package subscriptions, with the saved
   payment reference, go. The terms they sold their packages on stay for the sales made on them, with
-  a pseudonym as the author and without the support addresses they gave. A document signing request
+  a pseudonym as the author and without the support addresses they gave. A mail they sent in the name of somebody else's company stays in that company's send log, with a pseudonym as the sender. A document signing request
   they or their agents made goes when nobody signed it; one that somebody signed stays as it is, with
   the names in it, because it is the signers' evidence. A data processing agreement the operator made with
   them stays as the operator's record, without their account. The compliance documents of their apps go. An
   entry about their use of AI in the operator's register of AI uses stays, with a pseudonym in place of
   their name and its title. The compliance documents of the server and of organisms stay as well, with
   the pseudonym where they said who changed, answered, approved or confirmed something, so a place they
-  had confirmed waits for somebody else's confirmation; reports the operator stored before the erasure stay as they were. One line stays in the node's list of data subject requests too: the
+  had confirmed waits for somebody else's confirmation; in the reports the operator keeps, the pseudonym takes the place of their name. One line stays in the node's list of data subject requests too: the
   account name and when the erasure was done, as the proof that it was. When they used this node's own
   chat, the program that answers in it keeps a copy of those conversations in a temporary folder on the
   server while it runs. The erasure does not wait for that: its answer says so in \`note\`, and the

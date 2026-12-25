@@ -11,6 +11,8 @@
  *   - runDailyAllowanceJob / runWorkTimeoutJob / runMemoryTtlCleanupJob / runDisputeTimeoutJob / ...: the handlers
  *
  * @version-history
+ *   2026-12-25 — compliance-report-prune: the stored compliance reports past their retention (security
+ *     review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-24 — reuse-daily: saved searches in the open data catalogues, and folders of computers long away.
  *   2026-12-24 — federation-work-outbox also asks other servers to take an erased person's name out of finished
  *     work (Jouni, 2026-12-24).
@@ -434,6 +436,12 @@ export function registerCoreHandlers(
   scheduler.registerCoreHandler('capability-log-prune', async () => {
     const { runCapabilityLogPrune } = await import('./capabilities/log-prune.js');
     await runCapabilityLogPrune(config, storage);
+  });
+
+  // Stored compliance reports past compliance.report_retention_days.
+  scheduler.registerCoreHandler('compliance-report-prune', async () => {
+    const { runComplianceReportPrune } = await import('./compliance/stored-reports.js');
+    await runComplianceReportPrune(config, storage);
   });
 
   scheduler.registerCoreHandler('capability-aggregation', async () => {

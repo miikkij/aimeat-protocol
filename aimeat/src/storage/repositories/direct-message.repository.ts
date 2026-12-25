@@ -7,6 +7,8 @@
  * @structure DirectMessageRepository — message + contact-consent methods, mirrored across SQLite + Mongo.
  * @usage import type { DirectMessageRepository } from '../interface.js'; (composed into Storage)
  * @version-history
+ *   2026-12-24 -- createDirectMessage and settleContactState take an account hold: nothing is stored for an
+ *     account erased meanwhile (../account-hold.ts; security review, item 51.4a).
  *   2026-12-24 -- countOutboundWaiting: how many messages wait for a support server (Jouni, 2026-12-24).
  *   2026-12-23 -- listDmsAddressedTo takes `since`, when the agent that reads came to be (security review
  *     portion 31, D6).
@@ -43,6 +45,7 @@
  */
 
 import type { DirectMessageRecord, ContactConsentRecord, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats, MessageReactionRecord } from '../interface.js';
+import type { AccountHold } from '../account-hold.js';
 
 /** One row of the conversations list — the per-thread summary {@link DirectMessageRepository.listConversations}
  *  (and its batched sibling {@link DirectMessageRepository.listConversationsForOwners}) return. */
@@ -106,6 +109,8 @@ export type ConversationUpdate = Partial<Pick<ConversationRecord, 'participants'
 export interface DirectMessageRepository {
   // ── Messages ──
   createDirectMessage(record: DirectMessageRecord): Promise<DirectMessageRecord>;
+  /** The copy stored under an account hold (../account-hold.ts): null when the hold settled on nothing. */
+  createDirectMessage(record: DirectMessageRecord, hold: AccountHold<DirectMessageRecord> | undefined): Promise<DirectMessageRecord | null>;
   getDirectMessage(id: string, ownerGhii: string): Promise<DirectMessageRecord | null>;
   /**
    * BULK PRIMITIVE (Phase 3) — many messages by id under ONE owner mailbox in one `IN (…)` query. Backs
@@ -263,6 +268,8 @@ export interface DirectMessageRepository {
    * pending, decided on the stored row in the write itself. Answers the row as it is afterwards.
    */
   settleContactState(ownerGhii: string, contactId: string, state: 'accepted' | 'pending', firstMessageId?: string, origin?: ContactConsentRecord['origin']): Promise<ContactConsentRecord>;
+  /** The same under an account hold, which settles the state: null when it settled on nothing. */
+  settleContactState(ownerGhii: string, contactId: string, state: 'accepted' | 'pending', firstMessageId: string | undefined, origin: ContactConsentRecord['origin'] | undefined, hold: AccountHold<'accepted' | 'pending'> | undefined): Promise<ContactConsentRecord | null>;
   listContacts(ownerGhii: string, opts?: { state?: ContactConsentRecord['state'] }): Promise<ContactConsentRecord[]>;
   /** The accepted contacts of every account, at most `limit` (default 200, at most 1000), in a fixed
    *  order after the row `after` names. For work over the whole node at start, never for a caller's read. */

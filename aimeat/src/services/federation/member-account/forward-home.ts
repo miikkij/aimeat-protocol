@@ -28,6 +28,8 @@
  *   by the outbox (work/outbox.ts) for up to seven days; the member account holds it all along.
  * @structure homeOfMemberAccount() · forwardToHome() · memberAccountCopyAccepted()
  * @version-history
+ *   2026-12-25 — A copy kept for an account erased meanwhile goes by its own row, also when the name has a new holder,
+ *     and what the new holder has waiting stays (security review, item 51.4b).
  *   2026-12-23 — A copy of an account that was erased meanwhile is not kept for another try (security review portion 47).
  *   2026-12-23 — A copy needs the person's sign-in consent as it is now, and one that names a sender of the home needs the
  *     message that sender sent (security review portion 46, F-65537a91f3).
@@ -47,7 +49,8 @@ import { memberAccountName } from './lookup.js';
 import { copyBody, copyId, sendCopyHome } from './copy-home.js';
 import { hasNodeAuthConsent } from '../auth-consent-read.js';
 import { conversationIdFor } from '../../../utils/messaging.js';
-import { enqueueMemberCopy, purgeOutboxFor } from '../work/outbox.js';
+import { OUTBOX_NS, enqueueMemberCopy } from '../work/outbox.js';
+import { accountMark, isSameAccount } from '../../account/mark.js';
 import { logger } from '../../../utils/logger.js';
 
 type Deps = { config: AimeatConfig; storage: Storage; peers?: ReadonlyMap<string, PeerInfo> };
@@ -63,8 +66,11 @@ export async function forwardToHome(
   deps: Deps, account: string, homeGhii: string,
   m: { id: string; senderGhii: string; subject?: string; body: string; attachments?: unknown[]; createdAt: string },
 ): Promise<void> {
+  // Which account the copy is for, read before the home is asked (account/mark.ts).
+  let mark: string | null;
   // A member account the home closed takes no part any more: nothing is copied (change-prover run of phase B.3).
   try {
+    mark = await accountMark(deps.storage, account);
     if ((await deps.storage.getOwner(localAccountName(account)))?.disabledAt) return;
   } catch (err) {
     logger.warn('A member account could not be read before its copy home', { account, error: (err as Error).message });
@@ -72,13 +78,14 @@ export async function forwardToHome(
   }
   const out = await sendCopyHome(deps, account, homeGhii, m);
   if (out === 'retry') {
-    await enqueueMemberCopy(deps.storage, { account, home: homeGhii, message: m });
+    const key = await enqueueMemberCopy(deps.storage, { account, home: homeGhii, message: m });
     // The account was erased while the home was asked: its erasure cleared the outbox before this copy was in it.
-    const gone = await deps.storage.getGHII(account).then(a => !a, (err: unknown) => {
+    // This row alone goes: the name can have its next holder by now, who may have copies of their own waiting.
+    try {
+      if (key && !await isSameAccount(deps.storage, account, mark)) await deps.storage.deleteMemory(OUTBOX_NS, key);
+    } catch (err) {
       logger.warn('A member account could not be read after its copy home was kept', { account, error: (err as Error).message });
-      return false;
-    });
-    if (gone) await purgeOutboxFor(deps.storage, [account]);
+    }
   }
 }
 

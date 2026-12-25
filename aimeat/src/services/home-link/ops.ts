@@ -18,6 +18,8 @@
  * @structure approveHomeComputer · listHomeComputers · removeHomeComputer · endHomeComputer · forgetHomeComputersOf · settleHomePeers
  * @usage const out = await approveHomeComputer(deps, callerOf(req, …), body.request);
  * @version-history
+ *   2026-12-24 — forgetHomeComputersOf leaves the computers of the next holder of the name (security review,
+ *     item 51.4b).
  *   2026-12-24 — A computer in the list carries the permission of its home account (`account`).
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
@@ -201,10 +203,15 @@ export async function endHomeComputer(deps: HubDeps, nodeId: string, reason: str
   await removePeer(deps, nodeId, { emergency: true, reason, keepStopped: held.some(p => !!p && OPERATOR_PARKED.has(p.status)) });
 }
 
-/** The account is erased: its computers go. Read from the peers' origins, which outlive its records. */
-export async function forgetHomeComputersOf(deps: HubDeps, ownerGhii: string): Promise<void> {
+/**
+ * The account is erased: its computers go. Read from the peers' origins, which outlive its records. A
+ * computer allowed after `upTo` stays: it is the next holder's of the name
+ * (services/owner/erasure-sweeps.ts lineAfterCommit).
+ */
+export async function forgetHomeComputersOf(deps: HubDeps, ownerGhii: string, upTo?: string): Promise<void> {
   for (const o of (await listPeerOrigins(deps.storage)).values()) {
     if (o.source !== 'home-computer' || o.by !== ownerGhii) continue;
+    if (upTo !== undefined && Date.parse(o.provenAt) > Date.parse(upTo)) continue;
     await endHomeComputer(deps, o.nodeId, 'account_erased');
     // The origin names the person; the peer's removal only moved it to the bin.
     await forgetPeerOriginForGood(deps.storage, o.nodeId);

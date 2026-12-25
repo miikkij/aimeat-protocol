@@ -25,6 +25,7 @@
  * @usage
  *   import type { AiProvenanceRepository } from './repositories/ai-provenance.repository.js';
  * @version-history
+ *   v1.12.0 — 2026-12-24 — createAiProvenance takes an account hold (../account-hold.ts; security review, item 51.4a).
  *   v1.11.0 — 2026-12-24 — One hash lookup from the two of security review portions 38 and 51: the order and the
  *     limit per account of portion 51, with `{ items, total }` of portion 38.
  *   v1.10.0 — 2026-12-24 — pseudonymiseAiProvenance, for records stored beside an account erasure. No
@@ -59,13 +60,15 @@ import type {
   AiProvenanceRecordRow, AiProvenanceHashQuery,
   AiProvenanceFacet, AiProvenanceFacetQuery, AiProvenanceListQuery, AiProvenanceActivity,
 } from '../interface.js';
+import type { AccountHold } from '../account-hold.js';
 import type { AiProvenanceHashRow } from '../types/ai-provenance.js';
 
 /** Which of a person's records pseudonymiseAiProvenance rewrites: the named ones, or those stored up to a time. */
 export type AiProvenancePick = { ids: string[] } | { storedUpTo: string };
 
 export interface AiProvenanceRepository {
-  createAiProvenance(row: AiProvenanceRecordRow): Promise<void>;
+  /** With `hold`, stores what the hold settles on in the same transaction (../account-hold.ts). */
+  createAiProvenance(row: AiProvenanceRecordRow, hold?: AccountHold<AiProvenanceRecordRow>): Promise<void>;
 
   /**
    * Write an erasure's pseudonym as the owner and the principal of an erased person's records that were

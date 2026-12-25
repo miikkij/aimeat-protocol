@@ -18,6 +18,8 @@
  * @structure STATUS_TONE · StatusMark · stepRows · Steps · Annexes · Obligations · Summary · newestOf · inForceOf · dateOf
  * @usage html`<${Steps} agreement=${a} operator />`
  * @version-history
+ *   2026-12-25 — Annex III names who wrote a measure only for the operator, who is the one told it
+ *     (security review, item 52.2). The history names a changed contact e-mail (item 52.5).
  *   2026-12-24 — The history names a notice that did or did not reach the counterparty, and the operator's
  *     next step after an undelivered one is to send it again (security review portion 52, F-375cfdc746).
  *   2026-10-29 — A version signed only in test (`test-signed`, production settings) shows its state, its
@@ -53,7 +55,7 @@ export function StatusMark({ status }) {
 /** The events the history records, as the person reads them. Anything else keeps its own word. */
 const EVENTS = new Set(['created', 'edited', 'version', 'sent', 'reminder', 'signed', 'copy-received', 'copy-accepted', 'copy-rejected',
   'in-force', 'notice', 'notice-reminder', 'notice-lapsed', 'objection', 'breach-notice',
-  'breach-notice-undelivered', 'breach-not-affecting', 'notice-delivered', 'notice-undelivered', 'ended', 'deletion-done', 'test-signed']);
+  'breach-notice-undelivered', 'breach-not-affecting', 'notice-delivered', 'notice-undelivered', 'ended', 'deletion-done', 'test-signed', 'contact-corrected']);
 
 /** The events whose stored detail a person wrote (a reason, a note); every other detail is the
  *  English audit line, which stays in the record and in the MCP answer and is not drawn here. */
@@ -142,7 +144,7 @@ export function Annexes({ version, against }) {
         render=${(area) => {
           const ms = ax.III.measures.filter((m) => m.area === area);
           return html`<${Row} key=${area} rail=${ms.length ? undefined : 'notice'}>
-            <${Name} meta=${ms[0] ? A(`source.${ms[0].source}`) : A('toComplete')}>${A(`area.${area}`)}<//>
+            <${Name} meta=${!ms[0] ? A('toComplete') : ms[0].source ? A(`source.${ms[0].source}`) : ''}>${A(`area.${area}`)}<//>
             <${Desc}>${ms.map((m) => m.text).join(' ') || A('toComplete')}<//>
             <div></div>
           <//>`;

@@ -34,6 +34,8 @@
  *   - saveComplianceSnapshot(config, storage, opts) — keep the report as it stands right now
  * @usage registered as the core handler `compliance-report-monthly` in services/core-jobs.ts
  * @version-history
+ *   2026-12-25 — A report is stored by storeBuiltReport, which builds it again when an account ended while it
+ *     was built. How long it is kept: stored-reports.ts (security review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-24 — Only operators whose account is active are told (operators.ts activeOperators;
  *     security review portion 52).
  *   2026-12-23 — The notification says the count of open items the page shows (report.open_items), not
@@ -54,7 +56,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { buildComplianceReport } from './report.js';
-import { writeStoredReport, snapshotIdFor, listStoredReports } from './register.js';
+import { snapshotIdFor, listStoredReports } from './register.js';
+import { storeBuiltReport } from './stored-reports.js';
 import { activeOperators } from '../operators.js';
 import { notify } from '../notify.js';
 import { logger } from '../../utils/logger.js';
@@ -121,8 +124,7 @@ export async function runComplianceMonthlyReport(
   const operators = activeOperators(owners);
   let last = { gaps: 0, usecases: 0 };
   for (const m of owed) {
-    const report = await buildComplianceReport(storage, config, { month: m });
-    await writeStoredReport(storage, config.nodeId, m, report);
+    const report = await storeBuiltReport(storage, config.nodeId, m, () => buildComplianceReport(storage, config, { month: m }));
     // The number the Compliance page and the mailed report say (open-items.ts).
     const open = report.open_items?.total ?? report.gaps.length;
     for (const op of operators) {
@@ -165,8 +167,7 @@ export async function saveComplianceSnapshot(
 ): Promise<SnapshotResult> {
   const now = opts.now ?? new Date();
   const id = snapshotIdFor(now);
-  const report = await buildComplianceReport(storage, config, { sinceDays: opts.sinceDays });
-  await writeStoredReport(storage, config.nodeId, id, report);
+  const report = await storeBuiltReport(storage, config.nodeId, id, () => buildComplianceReport(storage, config, { sinceDays: opts.sinceDays }));
 
   logger.info('compliance: snapshot stored', {
     id, gaps: report.gaps.length, usecases: report.register.usecases.length,

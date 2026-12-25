@@ -34,6 +34,8 @@
  *   - configLabel / configGroupLabel — a setting's and a group's name, for the admin menu find too
  *   - ConfigTab (default)
  * @version-history
+ *   2026-12-25 -- A value refused inside its stated range is answered with the node's own reason
+ *     (security review, item 52.3).
  *   2026-12-23 -- A refusal the node begins with "Not saved:" says so once.
  *   2026-12-21 -- A secret's field stands in a form of its own (TextField ownForm): Chrome logged
  *     "[DOM] Password field is not contained in a form" once for each secret on the page.
@@ -278,7 +280,8 @@ function rangeMin(e) {
 /**
  * Why the node did not save a value, in the page's language. A number names the bound it can have
  * missed: the minimum of a recommended range (it has no maximum), the whole range of a limit. The
- * node's own reason follows when it says more than "invalid value" (the database refused the write).
+ * node's own reason follows when it says more than "invalid value" (the database refused the write). A
+ * setting can refuse a value inside its range (0 or at least 31): then the node's reason says which.
  */
 function refusalWords(p, e, value, reason) {
   // A JSON list: the node's own sentence names the entry and the field, and the value is too long to repeat.
@@ -288,7 +291,8 @@ function refusalWords(p, e, value, reason) {
   if (min !== null && e.rangeKind === 'recommended') {
     return tr('dashboard.cfgRefusedMin', 'Not saved: {value} is not accepted. The minimum is {min}.').replace('{value}', v).replace('{min}', min);
   }
-  if (min !== null && e.rangeKind === 'limit') {
+  const inside = min !== null && value >= min && value <= Number(e.range.replace(/^.*-\s*/, ''));
+  if (min !== null && e.rangeKind === 'limit' && !inside) {
     return tr('dashboard.cfgRefusedRange', 'Not saved: {value} is not accepted. The allowed range is {range}.').replace('{value}', v).replace('{range}', e.range);
   }
   // The page has said "not saved" already.

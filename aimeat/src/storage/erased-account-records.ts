@@ -20,7 +20,8 @@
  *   and the company it belongs to, which accounting law keeps for years after the account; and the
  *   attribution on things that outlive their author (an organism, a shared conversation, a workspace
  *   row, a shared MCP server, a sign-in connection, a published package, a review or discussion, a
- *   component version, a publish attempt, a realtime room, a subdomain site). Pseudonymised rows are
+ *   component version, a publish attempt, a realtime room, a subdomain site, who sent a mail for
+ *   somebody else's company). Pseudonymised rows are
  *   no longer readable through the name, so the next holder of the name inherits none of them.
  *
  *   One pseudonym value per identity of the person (`<pseudonym>`, `<pseudonym>.1`, …), as the
@@ -32,6 +33,8 @@
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.9.0 — 2026-12-24 — OutboundMessage.sentBy, pseudonymised: a company's send log keeps the mail and
+ *     not the name of the member who sent it (security review, item 51.3).
  *   v1.8.0 — 2026-12-23 — ERASED_COUNTERPARTY_TABLES: the usage rows of other accounts name the person by
  *     the pseudonym (security review portion 49).
  *   v1.7.0 — 2026-12-22 — threadWithoutAccount: the person and their agents leave the member lists and
@@ -101,6 +104,9 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   { pg: 'CompanySmtp', sqlite: 'company_smtp', column: 'ownerGhii', action: 'delete' },
   { pg: 'OutboundContact', sqlite: 'outbound_contacts', column: 'ownerGhii', action: 'delete' },
   { pg: 'OutboundMessage', sqlite: 'outbound_messages', column: 'ownerGhii', action: 'delete' },
+  // The person's own rows are gone by now. What is left is the send log of a company they sent for:
+  // the row is that company's record of its mail and stays, without who sent it.
+  { pg: 'OutboundMessage', sqlite: 'outbound_messages', column: 'sentBy', action: 'pseudonymise' },
   // The person's mailbox copies and contact permissions. The other side keeps its own copy, and loses
   // its acceptance of the person (eraseAcceptances in both providers).
   { pg: 'ContactConsent', sqlite: 'contact_consents', column: 'ownerGhii', action: 'delete' },
