@@ -26571,7 +26571,7 @@
     "failed": "The message was not sent. Try again in a moment."
   },
   "nav": {
-    "accountChanged": "{person} is signed in in this browser now, so the page was opened again as them. What you did last may not have been saved or sent.",
+    "accountChanged": "This browser is now signed in as {person}, so the page was opened again for that account. What you did last may not have been saved or sent.",
     "support": "Support",
     "devView": "For developers",
     "signIn": "Sign in",
