@@ -12,12 +12,14 @@
  *   to the guest object and left out of the prompt fails this file.
  * @usage pnpm exec vitest run test/unit/build-extension-prompt.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Every example error has a code, and the statuses the prompt names are scriptRefusal's.
  *   v1.0.0 — 2026-09-13 — Initial: the ctx table checked against the guest ctx, the public default of
  *     ctx.memory.set, the capability map per road, and the throw rule for a failed precondition.
  */
 import { describe, it, expect } from 'vitest';
 import { buildExtensionPrompt } from '../../src/services/builder/extension-prompt.js';
 import { executeExtensionAction } from '../../src/services/extension/runtime.js';
+import { scriptRefusal } from '../../src/services/extension-access/script-refusal.js';
 import type { ExtensionCtx } from '../../src/services/extension/runtime.js';
 import type { AimeatConfig } from '../../src/config.js';
 
@@ -128,6 +130,19 @@ describe('buildExtensionPrompt: capabilities per road, and the throw rule', () =
     it('tells the author to throw when a capability or precondition is missing', () => {
         expect(prose).toMatch(/normal return[^.]*success/i);
         expect(body).toMatch(/throw new Error/);
+    });
+
+    it('every example error starts with a code the node reads, and the statuses it names are the node\'s', () => {
+        const thrown = [...body.matchAll(/throw new Error\('([^']+)'\)/g)].map(m => m[1]!);
+        expect(thrown.length).toBeGreaterThanOrEqual(5);
+        expect(thrown.filter(message => scriptRefusal(message) === null)).toEqual([]);
+        const rule = /the code's ending sets the status: (.*?) An error without a code/.exec(prose)?.[1] ?? '';
+        const claims = [...rule.matchAll(/((?:`[A-Z_]+`(?:, | or )?)+) (\d{3})/g)]
+            .flatMap(m => [...m[1]!.matchAll(/`([A-Z_]+)`/g)].map(c => [c[1]!, Number(m[2])] as const));
+        expect(claims.length).toBe(9);
+        for (const [ending, status] of claims) {
+            expect(scriptRefusal(`${ending.startsWith('_') ? 'ORDER' : 'ORDER_'}${ending}: x`), ending).toMatchObject({ status });
+        }
     });
 
     it('does not claim the node validates input against the action schema', () => {

@@ -19,6 +19,7 @@
  *   const { full, body } = buildExtensionPrompt(config, { lang: 'en', owner: 'alice' });
  * @version-history
  *   2026-12-25 — ADDITIVE: the permissions ctx.files and ctx.datapackage ask of the app or agent that calls.
+ *   2026-12-25 — The example errors start with a code, and ADDITIVE: which code gives which status.
  *   2026-12-23 — ADDITIVE: ctx.datapackage.rows searches by a period and by conditions.
  *   2026-12-21 — ADDITIVE: the manifest example says a leading scripts/ or ./ in `script:` is dropped on
  *     both install routes (services/extension/script-paths.ts).
@@ -150,10 +151,16 @@ function sandboxSection(): string {
     'export default async function (ctx, input) {',
     '  // input is the caller\'s JSON body exactly as sent. The node does NOT check it against your',
     '  // action\'s `input` schema, so check what you read and throw when it is wrong.',
-    '  if (typeof input.businessId !== \'string\') throw new Error(\'businessId is required\');',
+    '  if (typeof input.businessId !== \'string\') throw new Error(\'BUSINESS_ID_REQUIRED: businessId is required\');',
     '  return { ok: true };            // your return value becomes the response',
     '}',
     '```',
+    '',
+    '**Start every refusal with a code**, two or more UPPER_SNAKE words and a colon, as above. The caller then gets the node\'s',
+    'code `EXTENSION_REFUSED` with your code in `error.details.reason`, and the code\'s ending sets the',
+    'status: `_REQUIRED` or `_INVALID` 400, `_DENIED`, `_FORBIDDEN` or `_NOT_ALLOWED` 403, `NOT_FOUND` 404,',
+    '`_CONFLICT`, `_EXPIRED` or `_TAKEN` 409. An error without a code answers 500 `EXTENSION_ERROR`, which tells',
+    'the caller that your script is broken.',
     '',
     'Helpers and consts declared ABOVE the export are preserved, so you may structure the file.',
     '',
@@ -295,8 +302,8 @@ function sandboxSection(): string {
     'message and notifies the owner, and a workflow step goes red or retries.',
     '',
     '```js',
-    'if (!ctx.files || !ctx.files.write) throw new Error(\'ctx.files is not available on this run\');',
-    'if (!ctx.config.apiKey) throw new Error(\'apiKey is not set: add it in the extension settings\');',
+    'if (!ctx.files || !ctx.files.write) throw new Error(\'FILES_NOT_AVAILABLE: ctx.files is not available on this run\');',
+    'if (!ctx.config.apiKey) throw new Error(\'API_KEY_NOT_SET: add apiKey in the extension settings\');',
     '```',
     '',
     'On a request or a tool call you may still answer a refusal as data (`{ ok: false, reason }`) when',
@@ -468,7 +475,7 @@ function secretsSection(): string {
     '`ctx.config`, so test for it and throw rather than sending an empty credential upstream.',
     '',
     '```js',
-    'if (!ctx.config.apiKey) throw new Error(\'apiKey is not set\');',
+    'if (!ctx.config.apiKey) throw new Error(\'API_KEY_NOT_SET: add apiKey in the extension settings\');',
     'const res = await ctx.fetch(url, { headers: { Authorization: `Bearer ${ctx.config.apiKey}` } });',
     '```',
     '',
