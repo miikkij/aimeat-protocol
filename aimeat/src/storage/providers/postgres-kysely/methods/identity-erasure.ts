@@ -37,15 +37,17 @@
  *     app grants, the personal access tokens and the session rows, with `before` for the operator's
  *     decision on a held name.
  *   2026-12-25 — deleteEcosystemAppsDb: an account deletion also takes what the apps the person removed
- *     earlier left (security review portion 54).
+ *     earlier left (security review portion 54). removedAppIdentitiesDb looks for them in every column the
+ *     deletion settles (storage/removed-app-columns.ts), not only in five tables (change-prover).
  *   v1.0.0 — 2026-09-26 — cascadeDeleteIdentityData and deleteInstalledCortexesDb moved out of
  *     owner-cascade.ts; deleteInstalledCortexesDb takes `names`, for the operator's decision on a
  *     held name. deleteEcosystemAppsDb is what deleteOwnerCascade did for the ecosystem apps inline.
  */
-import type { Kysely } from 'kysely';
+import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import { deleteRepliesUnderDb, lockBoardsOfDb } from './board-threads.js';
 import { partyIdentities, erasedPartyPseudonym } from '../../../erased-party.js';
+import { REMOVED_APP_COLUMNS } from '../../../removed-app-columns.js';
 import { erasedCortexParts } from '../../../erased-cortex.js';
 import { invalidateSchemaLockCache } from '../../../schema-lock-cache.js';
 import { FREED_RELEASE_PREFIX } from '../../../types/component-versions.js';
@@ -305,23 +307,20 @@ export async function deleteInstalledCortexesDb(
 }
 
 /**
- * The identities `eco:<app>#<owner>@<node>` that hold something and have no app record: the apps the
- * owner removed, whose stored data stays on purpose. The name of a deleted account is released, so what
- * is left under it would pass to an app of the next holder. The pattern holds the `#` before the full
- * address, so a name that ends alike is not reached.
+ * The identities `eco:<app>#<owner>@<node>` that hold something or are named somewhere and are not in
+ * `known`: the apps the owner removed, whose stored data stays on purpose. The name of a deleted account
+ * is released, so what is left under it would pass to an app of the next holder. The pattern holds the
+ * `#` before the full address, so a name that ends alike is not reached.
  */
-async function removedAppIdentitiesDb(db: Db, owner: string): Promise<string[]> {
+export async function removedAppIdentitiesDb(db: Db, owner: string, known: readonly string[] = []): Promise<string[]> {
   const ghiis = await db.selectFrom('Ghii').select('ghii').where('ownerName', '=', owner).execute();
   const out = new Set<string>();
   for (const suffix of partyIdentities(owner, ghiis.map(g => g.ghii)).suffixPatterns) {
     const like = `eco:${suffix}`;
-    const rows = await db.selectFrom('Memory').select('ownerGaii as id').distinct().where('ownerGaii', 'like', like)
-      .union(db.selectFrom('StorageFile').select('ownerGaii as id').distinct().where('ownerGaii', 'like', like))
-      .union(db.selectFrom('Secret').select('ownerGaii as id').distinct().where('ownerGaii', 'like', like))
-      .union(db.selectFrom('Connection').select('principal as id').distinct().where('principal', 'like', like))
-      .union(db.selectFrom('ProviderClient').select('principal as id').distinct().where('principal', 'like', like).$castTo<{ id: string }>())
-      .execute();
-    for (const r of rows) out.add(r.id);
+    // The tables and columns come from the fixed list, never from a caller.
+    const lookups = REMOVED_APP_COLUMNS.map(({ pg, column }) => sql`SELECT ${sql.ref(column)} AS id FROM ${sql.table(pg)} WHERE ${sql.ref(column)} LIKE ${like}`);
+    const { rows } = await sql<{ id: string }>`${sql.join(lookups, sql` UNION `)}`.execute(db);
+    for (const r of rows) if (!known.includes(r.id)) out.add(r.id);
   }
   return [...out];
 }
@@ -334,11 +333,11 @@ async function removedAppIdentitiesDb(db: Db, owner: string): Promise<string[]> 
  * by the caller, beside the account's.
  *
  * `everyRecipe` deletes every recipe of the owner, apps never connected included, and what the apps
- * they removed left, as the account deletion does; without it only these apps go. Returns the number
- * of records deleted.
+ * they removed left, as the account deletion does; without it only these apps go. `removed`: those
+ * apps, when the caller has looked them up. Returns the number of records deleted.
  */
 export async function deleteEcosystemAppsDb(
-  db: Db, owner: string, geais: string[], opts: { everyRecipe?: boolean } = {},
+  db: Db, owner: string, geais: string[], opts: { everyRecipe?: boolean; removed?: string[] } = {},
 ): Promise<number> {
   if (geais.length === 0 && !opts.everyRecipe) return 0;
   const apps = geais.length
@@ -346,7 +345,7 @@ export async function deleteEcosystemAppsDb(
     : [];
   for (const a of apps) await cascadeDeleteIdentityData(db, a.geai);
   if (apps.length) await db.deleteFrom('EcosystemApp').where('owner', '=', owner).where('geai', 'in', apps.map(a => a.geai)).execute();
-  if (opts.everyRecipe) for (const geai of await removedAppIdentitiesDb(db, owner)) await cascadeDeleteIdentityData(db, geai);
+  if (opts.everyRecipe) for (const geai of opts.removed ?? await removedAppIdentitiesDb(db, owner)) await cascadeDeleteIdentityData(db, geai);
   if (opts.everyRecipe) await db.deleteFrom('EcoAutomationRecipe').where('owner', '=', owner).execute();
   else if (apps.length) await db.deleteFrom('EcoAutomationRecipe').where('owner', '=', owner).where('app', 'in', apps.map(a => a.app)).execute();
   return apps.length;

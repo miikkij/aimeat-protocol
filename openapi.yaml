@@ -99428,7 +99428,9 @@ paths:
 
         Two 200 responses are waiting states rather than successes: `held` is moderation and
         `queued` is a spent provider allowance. Neither is an error, because reporting them as one
-        teaches a caller to retry, and retrying makes both worse.
+        teaches a caller to retry, and retrying makes both worse. The node does not send a `queued`
+        post by itself: send the same request again when the allowance is free, within a day, and it
+        goes out then.
 
 
         `url` is absent when there is no link to give, including the successful LinkedIn share that

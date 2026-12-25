@@ -30,7 +30,7 @@
  *   tellBoundToOwnApp
  * @usage const bound = await readDelegationApp(storage, nodeId, delegation.id);
  * @version-history
- *   2026-12-25 — forgetRemovedDelegations (security review portion 54).
+ *   2026-12-25 — forgetRemovedDelegations (security review portion 54), the bin included (change-prover).
  *   2026-11-20 — ownAppOf names the app by the shared rule: the label's exact file first, then `.html`
  *     (services/app/app-ref.ts); it added `.html` on its own, so an app whose file has no extension was missed.
  *   2026-11-10 — The binding notice opens the app it names, not the Notifications page it is listed on (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
@@ -163,16 +163,18 @@ export async function delegationView(storage: Storage, nodeId: string, d: Delega
  * throws: the boot step (agent-orphans.ts) runs it again.
  */
 export async function forgetRemovedDelegations(storage: Storage, nodeId: string): Promise<number> {
-  let gone = 0;
+  const gone: string[] = [];
   try {
     for (const { key } of await storage.listMemory(systemOf(nodeId), { prefix: KEY_PREFIX })) {
       if (await storage.getDelegation(key.slice(KEY_PREFIX.length))) continue;
-      if (await storage.deleteMemory(systemOf(nodeId), key)) gone++;
+      if (await storage.deleteMemory(systemOf(nodeId), key)) gone.push(key);
     }
+    // Out of the bin too: the record names a person's app, and an erased account keeps nothing readable.
+    if (gone.length) await storage.purgeBinnedMemory(systemOf(nodeId), gone);
   } catch (err) {
     logger.warn('delegation app: the records of removed delegations stay until the next boot', { error: String(err) });
   }
-  return gone;
+  return gone.length;
 }
 
 /** Tell the channel owner, once, that an older delegation now takes only their own app. Never throws. */

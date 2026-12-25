@@ -36,6 +36,8 @@
  *   - deleteOwnerCascade(db, name) — agents + GHIIs through the cascade, then the owner-level tables
  * @usage Called by identityMethods.deleteOwner inside one db.transaction().
  * @version-history
+ *   2026-12-25 — deleteOwnerCascade settles the ecosystem apps the person removed earlier as it does the
+ *     connected ones, wherever they are named (security review portion 54, change-prover).
  *   2026-12-24 — deleteOwnerCascade takes the owner row first, so a write under an account hold ends
  *     before the deletes or starts after the commit (account-hold.ts; security review, item 51.4a).
  *   2026-12-24 — pseudonymiseProvenanceOwnerDb takes `pick`: only the named records, or those stored up
@@ -116,6 +118,7 @@ import { eraseAccountRecordsDb } from './account-records-erasure.js';
 import { pseudonymiseSchemaLocksDb } from './schema-lock-erasure.js';
 import {
   cascadeDeleteIdentityData, deleteInstalledCortexesDb, deleteEcosystemAppsDb, deleteAccountCredentialsDb,
+  removedAppIdentitiesDb,
 } from './identity-erasure.js';
 import { lockBoardsOfDb } from './board-threads.js';
 import { lockOwnerDb } from './account-hold.js';
@@ -218,7 +221,9 @@ export async function deleteOwnerCascade(db: Db, name: string): Promise<boolean>
   const agents = await db.selectFrom('Agent').select('gaii').where('owner', '=', name).execute();
   // The ecosystem apps the person connected act for them under `eco:<app>#<name>@<node>`, as agents do.
   const ecoApps = await db.selectFrom('EcosystemApp').select('geai').where('owner', '=', name).execute();
-  const actors = [...agents.map(a => a.gaii), ...ecoApps.map(e => e.geai)];
+  // The apps they removed earlier acted the same way, and what those left goes too.
+  const removed = await removedAppIdentitiesDb(db, name, ecoApps.map(e => e.geai));
+  const actors = [...agents.map(a => a.gaii), ...ecoApps.map(e => e.geai), ...removed];
   await lockBoardsOfDb(db, [...ghiis.map(g => g.ghii), ...actors]);
   const pseudonym = erasedPartyPseudonym();
   await settleErasedPartyWorkDb(db, name, ghiis.map(g => g.ghii), pseudonym, actors);
@@ -237,7 +242,7 @@ export async function deleteOwnerCascade(db: Db, name: string): Promise<boolean>
   // An ecosystem app goes as an agent does: what it holds, then its record with the key pinned at its
   // first connection, and the automation recipes the person set for it. Every credential of the app
   // stops with its record (auth/middleware.ts ecosystemAppGone).
-  await deleteEcosystemAppsDb(db, name, ecoApps.map(e => e.geai), { everyRecipe: true });
+  await deleteEcosystemAppsDb(db, name, ecoApps.map(e => e.geai), { everyRecipe: true, removed });
 
   for (const g of ghiis) await cascadeDeleteIdentityData(db, g.ghii);
 

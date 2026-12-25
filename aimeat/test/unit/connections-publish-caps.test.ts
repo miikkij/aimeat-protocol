@@ -90,6 +90,22 @@ describe('the daily allowance of a provider', () => {
     expect(all.map(codeOf).sort()).toEqual(['in_flight', 'in_flight', 'queued', 'queued', 'queued', 'queued']);
   });
 
+  it('lets a post that waited go out once there is room, and only once', async () => {
+    const mine = await node.connect({ provider: 'youtube', principal: ALICE });
+    const shared = await node.connect({ provider: 'youtube', principal: ALICE, mode: 'shared' });
+    await node.delegate(shared.id);
+    const first = await own(ALICE, mine.id, 'one', 1);
+    if (!first.ok) throw new Error(first.code);
+    expect(codeOf(await delegated(BOB, 'later', {}, 1))).toBe('queued');
+    const early = await delegated(BOB, 'later', {}, 1);
+    expect(early.ok && { status: early.attempt.status, replay: early.replay }).toEqual({ status: 'queued', replay: true });
+
+    await node.storage.updatePublishAttempt(first.attempt.id, { status: 'failed', error: 'no' });
+    const both = await Promise.all([delegated(BOB, 'later', {}, 1), delegated(BOB, 'later', {}, 1)]);
+    expect(both.map(r => r.ok && r.replay).sort()).toEqual([false, true]);
+    expect(both.map(codeOf)).toEqual(['in_flight', 'in_flight']);
+  });
+
   it('is another number for an application of the person\'s own', async () => {
     const nodeApp = await node.connect({ provider: 'youtube', principal: ALICE });
     const ownApp = await node.connect({ provider: 'youtube', principal: ALICE, providerClientId: 'client-of-alice' });

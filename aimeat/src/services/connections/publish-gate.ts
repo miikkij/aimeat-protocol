@@ -36,6 +36,8 @@
  *     a delegated cap counts the person with their agents; a provider's daily allowance is one number
  *     for every connection made with the same app; an unconfirmed attempt is sent again only when
  *     asked; a delegation for one post gives one post, and a thread or an article has its own action.
+ *     A post that waited for a spent allowance is sent when it is asked again and there is room: until
+ *     then it answered `queued` for good (change-prover).
  *   v1.1.0 — 2026-08-08 — A failed, rejected or long-abandoned attempt no longer locks its own
  *     message out of ever being sent again (found in production: LÄHETIN answered "already sent"
  *     and showed an empty result for a post that had never left the node).
@@ -158,9 +160,14 @@ export async function claimDeadAttempt(
     const staleBefore = new Date(Date.now() - STALE_IN_FLIGHT_MS).toISOString();
     return (await storage.reopenPublishAttempt(existing.id, status, ['in_flight'], staleBefore)) ?? null;
   }
-  // `done`, `held` and `queued` all stand: one landed, and the other two are waiting rather than
-  // finished. Reopening a waiting attempt would publish it twice the moment its wait ended.
-  // `unconfirmed` stands too: it may be public. openAttempt sends it again when the caller says so.
+  if (existing.status === 'queued' && status !== 'queued') {
+    // It waited for the provider's allowance and was never sent, and there is room now. Nothing on the
+    // node sends a queued post later, so the next request for it is the one that does.
+    return (await storage.reopenPublishAttempt(existing.id, status, ['queued'])) ?? null;
+  }
+  // `done` and `held` stand: one landed, and the other waits for the channel owner, whose approval
+  // would publish it twice. `unconfirmed` stands too: it may be public. openAttempt sends it again
+  // when the caller says so.
   return null;
 }
 

@@ -15,6 +15,8 @@
  *   2026-12-24 — lineAfterCommit is exported, for the erasure's late steps outside the sweeps (security
  *     review, item 51.4b).
  *   2026-12-24 — The service namespace of an account on a node whose id is a single word is swept too.
+ *   2026-12-25 — The ecosystem subscriptions added beside the cascade (security review portion 54,
+ *     change-prover).
  *   2026-12-25 — The stored files written beside the cascade (security review portion 53, change-prover).
  *   2026-12-24 — The contacts, the send log and the AI provenance written beside the cascade (security
  *     review portion 51, change-prover).
@@ -46,6 +48,7 @@ import { SERVICE_NAMESPACE_PREFIX } from '../../utils/service-namespace.js';
 import { eraseBook as eraseMandateBook } from '../mandate/book.js';
 import { keepErasureNotices, releaseErasureNotices } from '../federation/publications/erased.js';
 import { erasePublicationsOf } from '../federation/publications/store.js';
+import { eraseSubscriptionsOf } from '../ecosystem/events.js';
 import { forgetEarlierHomeLog } from '../identity/person-store.js';
 import { endInvitationsSentBy } from '../invitation/erasure.js';
 import { forgetFullDaysOf } from '../signals/full-days.js';
@@ -188,6 +191,13 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   const book = bookLine ? await eraseMandateBook(storage, ghii, bookLine)
     .catch(err => { failed.push('memory_after_commit'); logger.warn('owner-erasure: the mandate book was not swept after the commit', { name, error: String(err) }); return 0; }) : 0;
   if (book) deletionLog.push('mandate_book_after_commit');
+  // What the person's ecosystem apps are told about: a subscription another session of theirs added
+  // beside the cascade is kept by the account name too. Only the ones made up to the line go.
+  const subscriptionsLine = await sweepLine();
+  if (!subscriptionsLine) failed.push('ecosystem_subscriptions_after_commit');
+  const subscriptions = subscriptionsLine ? await eraseSubscriptionsOf(storage, nodeId, name, subscriptionsLine)
+    .catch(err => { failed.push('ecosystem_subscriptions_after_commit'); logger.warn('owner-erasure: the ecosystem subscriptions were not swept after the commit', { name, error: String(err) }); return false; }) : false;
+  if (subscriptions) deletionLog.push('ecosystem_subscriptions_after_commit');
   //    The workflow runs and their logs the same way: the engine reads a run, checks a step's output (a
   //    model call can take long) and saves it. A save that read the run before step workflow_runs is no
   //    longer written (run-store.ts runIsGone), and a run or a log line that landed beside the cascade

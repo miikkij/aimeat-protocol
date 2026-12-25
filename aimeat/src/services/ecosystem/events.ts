@@ -20,7 +20,7 @@
  * @version-history
  *   2026-12-25 — The inbound log is bounded in bytes and keeps the start of a large event; an organism key
  *     is named only to an app that may read it; binding.revoked goes to the removed app only (security
- *     review portion 54).
+ *     review portion 54). eraseSubscriptionsOf takes `madeUpTo` (change-prover).
  *   v1.1.0 — 2026-11-01 — The subscriptions are kept per owner (`ecosystem.subscriptions.of.{owner}`),
  *     so a memory write reads only its owner's list and no account grows what every write on the node
  *     reads; written on the version read (record-cas); addSubscription takes maxBytes
@@ -156,11 +156,32 @@ export async function removeSubscriptions(storage: Storage, nodeId: string, owne
   return removed;
 }
 
-/** Delete an account's subscription record with the account: the next holder of the name starts with none. */
-export async function eraseSubscriptionsOf(storage: Storage, nodeId: string, owner: string): Promise<boolean> {
+/**
+ * Delete an account's subscription record with the account: the next holder of the name starts with
+ * none. With `madeUpTo` (an ISO time), only the subscriptions made up to it: the erasure's run after its
+ * commit, when the next holder may have added their own to the same list.
+ */
+export async function eraseSubscriptionsOf(storage: Storage, nodeId: string, owner: string, madeUpTo?: string): Promise<boolean> {
   const system = systemGhiiFor(nodeId);
   const key = ownerSubscriptionsKey(owner);
-  const deleted = await storage.deleteMemory(system, key, system);
+  let deleted: boolean;
+  if (madeUpTo) {
+    const line = Date.parse(madeUpTo);
+    const later = (s: EcosystemSubscription) => Date.parse(s.createdAt) > line;
+    if (!await storage.getMemory(system, key)) return false;
+    let taken = 0;
+    const left = await updateOwnerSubscriptions(storage, nodeId, owner, cur => {
+      const next = cur.filter(later);
+      taken = cur.length - next.length;
+      return taken ? next : UNCHANGED;
+    });
+    const rec = left.length ? null : await storage.getMemory(system, key);
+    // An empty list goes with its key, which holds the name. One written since keeps its record.
+    deleted = !!rec && parseSubscriptions(rec.value).length === 0 && await storage.deleteMemoryIfVersion(system, key, rec.version, system);
+    if (!deleted) return taken > 0;
+  } else {
+    deleted = await storage.deleteMemory(system, key, system);
+  }
   // Out of the bin too, where the deleted list would stay readable under the account's name.
   await storage.purgeBinnedMemory(system, [key]);
   return deleted;

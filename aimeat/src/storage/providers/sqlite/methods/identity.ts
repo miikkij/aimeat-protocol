@@ -11,6 +11,8 @@
  *   2026-12-25 — updateGHII reads the row it writes with no await between them (security review portion 53).
  *   2026-12-23 — countOpenOwnersByManager: the open accounts per manager, one grouped query (security review portion 46).
  *   2026-12-23 — startAgentStoppedBy (security review portion 49).
+ *   2026-12-25 — deleteOwner settles the ecosystem apps the person removed earlier as it does the connected
+ *     ones, wherever they are named (security review portion 54, change-prover).
  *   2026-12-22 — deleteAgent takes `madeAt` (security review portion 31, rounds 10 and 11).
  *   2026-12-23 — createOwner writes disabledAt, disabledBy and managedBy, and createAgent every column
  *     updateAgent writes, through one map (AGENT_WRITERS) (security review portion 45, F-685a2a8653, C5).
@@ -67,7 +69,7 @@ import { settleErasedPartyWork, settleDeletedAgentWork } from '../repos/work-era
 import { pseudonymiseLedgerParty } from '../repos/ledger-erasure.js';
 import { deleteInstalledCortexes } from '../repos/cortex-erasure.js';
 import { pseudonymiseSchemaLocks } from '../repos/schema-lock-erasure.js';
-import { deleteEcosystemApps } from '../repos/eco-app-erasure.js';
+import { deleteEcosystemApps, removedAppIdentities } from '../repos/eco-app-erasure.js';
 import { deleteAccountCredentials } from '../repos/credential-erasure.js';
 import { clearGrantsToIdentity as clearGrantsToIdentityIn } from '../repos/grantee-erasure.js';
 import { clearDeletedAgentV2 } from '../repos/agent-v2-erasure.js';
@@ -231,7 +233,9 @@ export const identityMethods = {
       const agentGaiis = agentRows.map(r => r.gaii);
       // The ecosystem apps the person connected act for them under `eco:<app>#<name>@<node>`, as agents do.
       const ecoGeais = (this.db.prepare('SELECT geai FROM ecosystem_apps WHERE owner = ?').all(name) as { geai: string }[]).map(r => r.geai);
-      const actors = [...agentGaiis, ...ecoGeais];
+      // The apps they removed earlier acted the same way, and what those left goes too.
+      const removed = removedAppIdentities(this.db, name, ecoGeais);
+      const actors = [...agentGaiis, ...ecoGeais, ...removed];
       const pseudonym = erasedPartyPseudonym();
       settleErasedPartyWork(this.db, name, ghiiRows.map(r => r.ghii), pseudonym, id => this.resolveGhii(id), {}, actors);
       // The classification audit of OTHER people's content, where this person was the reader: the row
@@ -253,7 +257,7 @@ export const identityMethods = {
       // at its first connection, and the automation recipes the person set for it. Every credential of
       // the app stops with its record (auth/middleware.ts ecosystemAppGone). repos/eco-app-erasure.ts,
       // which the start step and the operator's decision on a held name call too.
-      deleteEcosystemApps(this.db, name, ecoGeais, geai => this.cascadeDeleteAgentData(geai), { everyRecipe: true });
+      deleteEcosystemApps(this.db, name, ecoGeais, geai => this.cascadeDeleteAgentData(geai), { everyRecipe: true, removed });
 
       // 3b. Data owned by the GHII itself, not by an agent. cascadeDeleteAgentData above runs per
       // AGENT gaii, so everything written under the person's own identity — which is most of what a
