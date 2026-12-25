@@ -14,6 +14,7 @@
  *   memory:read-as-owner still reads nothing its owner keeps private; a public first copy stays readable.
  * @usage cd aimeat && pnpm exec vitest run test/unit/knowledge-package-reach.test.ts
  * @version-history
+ *   2026-12-25 — The caller's own copy comes before another account's older public one.
  *   v1.0.0 — 2026-12-13 — Initial (decisions 1 and 2 of 2026-12-13).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -217,6 +218,50 @@ describe('which copy of a knowledge package a caller reads (decisions 1 and 2 of
       expect(read.status).toBe(200);
       expect(read.body.data.manifest.name).toBe('Field notes');
       expect((await call('POST', `/v1/knowledge/${id}/clone`, 'carol', {})).status).toBe(201);
+    });
+  });
+
+  describe('the caller\'s own copy comes before another account\'s older public one', () => {
+    const KEY = (id: string) => `packages/${id}/manifest`;
+    const listed = { sharing: { catalog_listed: true, allow_clone: true, toll_morsels: 0 }, entries: [{ key: 'e1', title: 'e1', visibility: 'public' }] };
+    /** bob's public package, and a younger copy at its key held by `holder`. */
+    const withCopyOf = async (holder: string, visibility: MemoryRecord['visibility']) => {
+      const id = await importAs('bob', listed);
+      const later = new Date(Date.now() + 60_000).toISOString();
+      await storage.setMemory(rec(holder, KEY(id), pkg({ name: 'Mine' }), visibility, ['knowledge-package'], later));
+      return id;
+    };
+    const nameFor = async (id: string, as: string | null) => (await call('GET', `/v1/knowledge/${id}`, as)).body.data?.manifest?.name;
+
+    it('the person and their agent read their own copy; everybody else the first one', async () => {
+      const id = await withCopyOf(ALICE, 'owner');
+      expect(await nameFor(id, 'alice')).toBe('Mine');
+      expect(await nameFor(id, 'agent')).toBe('Mine');
+      expect(await nameFor(id, 'bob')).toBe('Field notes');
+      expect(await nameFor(id, 'carol')).toBe('Field notes');
+      expect(await nameFor(id, null)).toBe('Field notes');
+    });
+
+    it('the export and MCP answer the same copy as the read', async () => {
+      const id = await withCopyOf(ALICE, 'owner');
+      expect((await call('GET', `/v1/knowledge/${id}/export`, 'alice')).body.package.name).toBe('Mine');
+      const got = await mcpTools().get('aimeat_knowledge_get')!({ package_id: id });
+      expect(got.content[0].text).toContain('Mine');
+      expect(got.content[0].text).not.toContain('Field notes');
+    });
+
+    it('a copy the account keeps from its agent does not hide the first one from that agent', async () => {
+      const id = await withCopyOf(ALICE, 'private');
+      expect(await nameFor(id, 'alice')).toBe('Mine');
+      expect(await nameFor(id, 'agent')).toBe('Field notes');
+    });
+
+    it('use kept: a caller that holds no copy, and a clone, take the first one', async () => {
+      const id = await withCopyOf(ALICE, 'owner');
+      expect(await restReads(id, 'carol')).toEqual([200, 200, 200, 200]);
+      const clone = await call('POST', `/v1/knowledge/${id}/clone`, 'alice', {});
+      expect(clone.status).toBe(201);
+      expect(await nameFor(clone.body.data.cloned_package_id, 'alice')).toBe('Field notes');
     });
   });
 });

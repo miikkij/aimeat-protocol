@@ -19,6 +19,7 @@
  *   publish gate. Agents are registered with every scope, the default lane's value.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-knowledge-package-rules
  * @version-history
+ *   2026-12-25 — A lookup by id answers the caller's own copy before another account's older public one.
  *   2026-12-13 — The operator's moderation (security review of 2026-12-13): the operator reviews,
  *     deletes and lists a package imported in person, and a younger copy of another account at its key
  *     takes no action (F-21dd9ee1de, F-1ac7f790f3); the owner keeps a delist or restrict on every write
@@ -36,7 +37,7 @@
 import { randomUUID } from 'node:crypto';
 import { BASE, assert, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
-import { makeAgent } from './helpers/mcp-session.js';
+import { callTool, makeAgent, openSession } from './helpers/mcp-session.js';
 
 const TAG = Date.now().toString(36).slice(-6);
 
@@ -285,7 +286,7 @@ const opAuth = ownerAuth;
 const mod = await (async () => {
   const o = await registerOwner(BASE, `kprmod${TAG}`);
   const agent = await makeAgent(BASE, o, ['*', 'publish:public']);
-  return { ownerToken: o.token, agentToken: agent.token, ghii: o.ghii };
+  return { ownerToken: o.token, agentToken: agent.token, agentGaii: agent.gaii, ghii: o.ghii };
 })();
 const other = await makeOwnerAgent(`kprother${TAG}`);
 const listedPkg = (name: string) => nov26Pkg(name, {
@@ -503,6 +504,35 @@ await test('F-cb6e888508: a review stays with its package; an account with a you
   assert(rep.status === 200 && rep.body.data.last_review === null, `the reputation read gave the younger copy the review: ${rep.status} ${JSON.stringify(rep.body?.data?.last_review)}`);
   const op = await json(`/v1/knowledge/${id}/reviews`, { headers: opAuth });
   assert(op.status === 200 && JSON.stringify(op.body.data.reviews).includes(mark), 'the operator no longer reads the review');
+});
+
+// ─── The caller's own copy comes before another account's older public one ───
+
+await test('a lookup by id answers the caller\'s own copy; a stranger and a visitor get the first one, and an address with the holder keeps its meaning', async () => {
+  // mod's public package, stored first; other's own record at the same id, as an older node stored it.
+  const first = `first public ${TAG}`;
+  const own = `own copy ${TAG}`;
+  const id = await importListed(mod.agentToken, first);
+  await writeYoungerCopy(id, own);
+  const as = (token: string) => ({ headers: { Authorization: `Bearer ${token}` } });
+  const nameOf = async (token: string | null) => (await json(`/v1/knowledge/${id}`, token ? as(token) : {})).body.data?.manifest?.name;
+
+  assert(await nameOf(other.agentToken) === own, `the holder of the copy reads ${await nameOf(other.agentToken)}`);
+  assert(await nameOf(other.ownerToken) === own, `its person reads ${await nameOf(other.ownerToken)}`);
+  const exported = await json(`/v1/knowledge/${id}/export`, as(other.agentToken));
+  assert(exported.body.package?.name === own, `the export is of ${exported.body.package?.name}`);
+  const s = await openSession(BASE, other.agentToken, 'own-copy');
+  const got = await callTool(s, 'aimeat_knowledge_get', { package_id: id });
+  assert(!got.isError && got.text.includes(own) && !got.text.includes(first), `aimeat_knowledge_get: ${got.text.slice(0, 300)}`);
+
+  // The use that stays: everybody who holds no copy reads the package, and the holder's address reads the holder's copy.
+  assert(await nameOf(plainToken) === first && await nameOf(null) === first && await nameOf(mod.ownerToken) === first, 'the first copy for everybody else');
+  const exact = await json(`/v1/memory/${encodeURIComponent(mod.agentGaii)}/${encodeURIComponent(`packages/${id}/manifest`)}`, as(other.agentToken));
+  assert(exact.status === 200 && exact.body.data?.value?.name === first, `the exact address: ${exact.status} ${exact.body.data?.value?.name}`);
+  const clone = await json(`/v1/knowledge/${id}/clone`, { method: 'POST', ...as(other.ownerToken), body: '{}' });
+  assert(clone.status === 201, `the clone: ${clone.status} ${JSON.stringify(clone.body.error ?? '')}`);
+  const cloned = await json(`/v1/knowledge/${clone.body.data.cloned_package_id}`, as(other.ownerToken));
+  assert(cloned.body.data?.manifest?.name === first, `the clone copies the other account's package: ${cloned.body.data?.manifest?.name}`);
 });
 
 finish();

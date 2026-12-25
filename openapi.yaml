@@ -77211,7 +77211,9 @@ paths:
         reads a package kept at the `owner`, `members` or `public` level (every level with
         `memory:read-as-owner`). The package is the first copy of its key on this node; a record
         another account wrote later at the same key is never answered as the package to anybody but
-        that account.
+        that account. When your account holds a copy at this id, you get your own copy, also when
+        another account holds an older public one; read that one by its holder's address,
+        GET /v1/memory/{gaii}/{key} with the key `packages/{id}/manifest`.
 
         When the package declared a `synthesis.level` other than `original` at import, the response
         includes its AI provenance record on `meta.provenance` (`{ id, record, recordUrl }`) and the

@@ -12,11 +12,11 @@
  *   2026-11, unit 2b, B15; developer approval 2026-11-14).
  *
  *   THE RULE, one for both surfaces and for GET /v1/knowledge/:id: services/knowledge/package-copy.ts
- *   readablePackageCopy. The first copy on this node decides whose the package is. Of the caller's own
- *   account, the copy the owner-scope rule shows it (the owner in person, an app grant and an agent
- *   holding memory:read-as-owner see every copy; another agent of the owner the copies kept at owner,
- *   members or public); another account's first copy when it is public or its audience admits the
- *   caller. Then what the classification reader shows. The outgoing rows are
+ *   readablePackageCopy. Of the caller's own account, the copy the owner-scope rule shows it (the owner
+ *   in person, an app grant and an agent holding memory:read-as-owner see every copy; another agent of
+ *   the owner the copies kept at owner, members or public); when there is none, the first copy on this
+ *   node when it is public or its audience admits the caller. Then what the classification reader
+ *   shows. The outgoing rows are
  *   those of the namespace that holds the manifest found, never another account's at the same key
  *   (secaudit 2026-10, v78).
  *
@@ -32,6 +32,7 @@
  *   linkSourceCopies(storage, config, rows) · isCloneRow(row, source, targetKey)
  * @usage const out = await packageLinksFor(storage, config, { caller, auth: req.auth }, id, { direction: 'both' });
  * @version-history
+ *   2026-12-25 — The caller's own copy of the package comes before another account's older public one.
  *   v1.3.1 — 2026-12-24 — A source package read as the owner is noted for the person's feed line (security review, item 49.5).
  *   v1.3.0 — 2026-12-13 — The package is found by readablePackageCopy (package-copy.ts), the rule
  *     GET /v1/knowledge/:id reads by: an owner's agent with memory:read reads the owner's package kept at
@@ -83,9 +84,9 @@ export async function packageLinksFor(
 ): Promise<PackageLinks> {
     const key = `packages/${packageId}/manifest`;
     // The copy the caller reads by the one rule GET /v1/knowledge/:id reads it by (package-copy.ts
-    // readablePackageCopy): the first copy on this node decides whose the package is; of the caller's
-    // own account, the copy the owner-scope rule of aimeat_knowledge_list shows it; another account's
-    // first copy when public or admitted by its audience. This read had its own own-account step
+    // readablePackageCopy): of the caller's own account, the copy the owner-scope rule of
+    // aimeat_knowledge_list shows it; else the first copy on this node when public or admitted by its
+    // audience. This read had its own own-account step
     // (memory:read-as-owner only), so an owner's agent with memory:read got the package from
     // aimeat_knowledge_get and "not found" here (decision 1 of 2026-12-13), and took another account's
     // younger public copy as the package when the first was private (decision 2).

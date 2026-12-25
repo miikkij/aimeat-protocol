@@ -18,6 +18,7 @@
  *   account reads a members package's links; the anonymous viewer reads a public package's links; a
  *   clone's derived-from row is listed as incoming and counted in clone_count.
  * @version-history
+ *   2026-12-25 — D1: the account that wrote the later record reads its own record at the id.
  *   2026-12-25 — R4: B's delete takes B's own row, and a second one finds nothing, A's row included.
  *   v1.0.1 — 2026-10-22 — R8: an agent without memory:write is refused the import that writes link
  *     rows, with a 403 (check:denial-coverage).
@@ -265,7 +266,8 @@ await test('E3. Owner erasure removes the person\'s link rows, and a new account
 });
 
 // secaudit2026oct26: a package id names the package its importer wrote. A public record another
-// account writes later at the same key does not answer for it, to anybody.
+// account writes later at the same key does not answer for it, to anybody but the account that wrote it,
+// which reads its own record (2026-12-25).
 await test('D1. A later public record of another account at a public package\'s key does not answer for the package', async () => {
     const before = await json(`/v1/knowledge/${pp}`);
     assert(before.status === 200 && before.body.data?.manifest?.name === 'Public package', `the package as imported: ${show(before)}`);
@@ -275,10 +277,12 @@ await test('D1. A later public record of another account at a public package\'s 
             value: { ...before.body.data.manifest, name: 'Decoy package', author_ghii: `${C.name}@${node}` } }),
     });
     assert(decoy.status === 201 || decoy.status === 200, `C's public record: ${show(decoy)}`);
-    for (const token of [undefined, B.token, C.token]) {
+    for (const token of [undefined, A.token, B.token]) {
         const r = await json(`/v1/knowledge/${pp}`, { headers: token ? auth(token) : {} });
         assert(r.status === 200 && r.body.data?.manifest?.name === 'Public package', `the package answers as imported: ${show(r)}`);
     }
+    const own = await json(`/v1/knowledge/${pp}`, { headers: auth(C.token) });
+    assert(own.status === 200 && own.body.data?.manifest?.name === 'Decoy package', `C reads its own record: ${show(own)}`);
 });
 
 await test('Cleanup: the owners go', async () => {

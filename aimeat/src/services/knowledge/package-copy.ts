@@ -25,9 +25,14 @@
  *   404 from the routes (ownPackageCopy; decision 1 of 2026-12-13).
  *
  *   ANOTHER ACCOUNT'S COPY IS NOT THE PACKAGE. The package belongs to the account that holds the first
- *   copy. A caller reads it when it is that account's, or when the first copy is public or its audience
- *   admits the caller. Another account's younger copy at the key is never served as the package; the
- *   caller's own younger copy is still its own record (readablePackageCopy; decision 2 of 2026-12-13).
+ *   copy, and for everybody else the package is that copy, when it is public or its audience admits them.
+ *   Another account's younger copy at the key is never served as the package (decision 2 of 2026-12-13).
+ *
+ *   THE CALLER'S OWN COPY COMES FIRST. A read by package id answers the caller's own account's copy when
+ *   the account holds one the caller may see, and only then the first copy: another account's older public
+ *   copy does not stand in front of what the caller has itself (readablePackageCopy; Jouni, 2026-12-25).
+ *   A read that names the holder (GET /v1/memory/:gaii/:key, aimeat_memory_read_public) reads that
+ *   holder's copy, and the clone, which copies another account's package, reads the first copy.
  * @structure firstPackageCopy(rows, manifestKey) · packageNamespaces(storage, nodeId) ·
  *   findPackageCopy(storage, nodeId, manifestKey) · PackageReader · ownPackageCopy(storage, caller, manifestKey) ·
  *   readablePackageCopy(storage, nodeId, reader, manifestKey) · packageAudienceAdmits(storage, auth, record) ·
@@ -36,6 +41,7 @@
  *   const hit = await findPackageCopy(storage, config.nodeId, `packages/${id}/manifest`);
  *   const read = await readablePackageCopy(storage, config.nodeId, { caller, auth: req.auth }, `packages/${id}/manifest`);
  * @version-history
+ *   2026-12-25 — readablePackageCopy answers the caller's own copy before another account's older public one.
  *   2026-12-13 — ownPackageCopy and readablePackageCopy: one rule for which copy of a package a caller
  *     reads, called by GET /v1/knowledge/:id and its export, reputation and links, and by the MCP get
  *     and links (decisions 1 and 2 of 2026-12-13). firstPackageCopies: the first copy of many keys, for
@@ -151,10 +157,9 @@ export async function packageAudienceAdmits(storage: Storage, auth: AudienceAuth
 
 /**
  * The package at `manifestKey` as this reader may read it (see ANOTHER ACCOUNT'S COPY IS NOT THE
- * PACKAGE): the first copy on this node decides whose the package is. When it is the caller's account's,
- * the caller reads its own account's copy by ownPackageCopy's rule. When it is another account's, the
- * caller reads that first copy when it is public or its audience admits the caller, and otherwise only a
- * copy of its own account. `own` says the record is the caller's account's. Unchecked by classification.
+ * PACKAGE): its own account's copy by ownPackageCopy's rule, else the first copy on this node when it is
+ * public or its audience admits the caller. `own` says the record is the caller's account's. Unchecked
+ * by classification.
  */
 export async function readablePackageCopy(
   storage: Storage, nodeId: string,
@@ -165,13 +170,14 @@ export async function readablePackageCopy(
   const caller = reader.caller && !reader.caller.anonymous ? reader.caller : null;
   const identities = caller ? await ownIdentities(storage, caller) : new Set<string>();
   const mine = caller ? pickOwnCopy(copies, caller, identities) : { record: null, omitted: false };
+  if (mine.record) return { record: mine.record, own: true, omitted: false };
   // The holders a package import writes under: this node's accounts and agents. An ecosystem app or a
   // visitor's namespace holds no package of this node.
   const first = firstPackageCopy(copies.filter(r => nodePackageHolder(r.ownerGaii, nodeId)), manifestKey);
-  const firstAdmits = !!first && await packageAudienceAdmits(storage, reader.auth, first);
-  if (first && firstAdmits && !identities.has(first.ownerGaii)) return { record: first, own: false, omitted: false };
   // The account's own package that the owner-scope rule leaves out still opens when its audience admits
   // the caller, as it opens for any member of that audience (an organism the owner shares it with).
-  if (first && firstAdmits && !mine.record) return { record: first, own: true, omitted: false };
-  return { record: mine.record, own: !!mine.record, omitted: mine.omitted };
+  if (first && await packageAudienceAdmits(storage, reader.auth, first)) {
+    return { record: first, own: identities.has(first.ownerGaii), omitted: false };
+  }
+  return { record: null, own: false, omitted: mine.omitted };
 }

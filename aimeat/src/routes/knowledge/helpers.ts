@@ -6,6 +6,7 @@
  *   owner-scope memory lookup (GHII + all agents). Extracted from src/routes/knowledge.ts so the
  *   split route-group modules can share them. Extracted to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — findReadableManifest answers the caller's own copy before another account's older one.
  *   2026-12-13 — findReadableManifest reads through services/knowledge/package-copy.ts
  *     readablePackageCopy: an agent reads its owner's package by the owner-scope rule the MCP list uses
  *     (decision 1), and another account's younger copy at a package's key is never served as the package
@@ -97,12 +98,12 @@ export function makeKnowledgeHelpers(config: AimeatConfig, storage: Storage): Kn
   // reputation read had its own lookup with no visibility filter, so an unlisted package answered to
   // anybody with its id (feature-list audit 207).
   // Which copy is read is services/knowledge/package-copy.ts readablePackageCopy, the one rule the links
-  // read and the MCP tools ask too: the first copy on this node decides whose the package is; of the
-  // caller's own account's copies the caller reads the one the owner-scope rule of aimeat_knowledge_list
-  // shows it; another account's first copy when it is public or its audience (members, organism:<id>)
-  // admits the caller. The own-account step read the principal alone for an agent, so the owner's agent
-  // got the owner's package from aimeat_knowledge_get and 404 here (decision 1 of 2026-12-13); a copy
-  // another account wrote later at a private package's key answered for the package (decision 2).
+  // read and the MCP tools ask too: of the caller's own account's copies the one the owner-scope rule of
+  // aimeat_knowledge_list shows it; when there is none, the first copy on this node when it is public or
+  // its audience (members, organism:<id>) admits the caller. The own-account step read the principal
+  // alone for an agent, so the owner's agent got the owner's package from aimeat_knowledge_get and 404
+  // here (decision 1 of 2026-12-13); a copy another account wrote later at a private package's key
+  // answered for the package (decision 2).
   async function findReadableManifest(req: Express.Request, manifestKey: string): Promise<{ record: MemoryRecord; own: boolean } | null> {
     const signedIn = !!req.auth && !isAnonymousPrincipal(req.auth);
     const caller = signedIn ? callerOf(req as Request, config.nodeId, storage) : null;
