@@ -87,12 +87,14 @@ export function registerAttachEmailRoute(
         const ghii = `${loginName}@${config.nodeId}`;
         // The password with the account's lock: the same check as the sign-in route, with one answer
         // for a missing account, no password and a wrong password (services/password-check.ts).
-        const pw = await checkSignInPassword(storage, config, await storage.getGHII(ghii), password);
+        const found = await storage.getGHII(ghii);
+        const pw = await checkSignInPassword(storage, config, found, password);
         if (!pw.ok) {
             res.status(pw.status).json(error(config.nodeId, pw.code, pw.message));
             return;
         }
-        const ghiiRecord = pw.record;
+        // The check passes no missing account.
+        const ghiiRecord = found!;
         // `operators`: the role is read after the password, and a non-operator gets the `off` answer.
         const owner = await storage.getOwner(ghiiRecord.ownerName);
         const notForThisAccount = passwordWayInRefusal(config, owner);

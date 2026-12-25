@@ -32,7 +32,7 @@
  *   if (!pw.ok) { res.status(pw.status).json(error(config.nodeId, pw.code, pw.message)); return; }
  * @version-history
  *   2026-12-25 — checkSignInPassword: a sign-in said which names are accounts, by its time (no comparison
- *     for an unknown name) and by NO_PASSWORD (Core AUTH-06).
+ *     for an unknown name) and by NO_PASSWORD (Core AUTH-06). It answers ok or a refusal, not the record.
  *   2026-12-25 — Wrong second-factor codes count with the lockout off too, on a count of their own: every
  *     route asks for a code after the password or another first factor, so only its holder can reach the
  *     count, and it slows guesses of the code (Jouni, 2026-12-25; security review, decisions of portions 53 and 54).
@@ -206,18 +206,19 @@ const passwordLocked = (until: string): CheckRefusal => ({ ok: false, status: 42
  * The password of a sign-in, where the caller has proved nothing yet. `rec` is what the lookup found,
  * or nothing. An unknown name and an account with no password get the answer of a wrong password,
  * after a comparison that costs the same, so neither the words nor the time say which names are
- * accounts (Core AUTH-06). With the lockout on, a locked account still answers PASSWORD_LOCKED. A
- * right password answers with the account's record.
+ * accounts (Core AUTH-06). With the lockout on, a locked account still answers PASSWORD_LOCKED.
+ * `ok` is answered only for a `rec` that is an account with a password, so the caller then uses the
+ * record it passed. This function does not answer the record: code scanning reads whatever a password
+ * check answers as a password (alerts 1962 and 1963).
  */
 export async function checkSignInPassword(
   storage: Storage, config: PasswordConfig, rec: GHIIRecord | null | undefined, password: string,
-): Promise<{ ok: true; record: GHIIRecord } | CheckRefusal> {
+): Promise<CheckResult> {
   if (!rec?.passwordHash) {
     await costOfComparison(password);
     return WRONG;
   }
-  const checked = await checkPassword(storage, config, rec, password);
-  return checked.ok ? { ok: true, record: rec } : checked;
+  return checkPassword(storage, config, rec, password);
 }
 
 /**

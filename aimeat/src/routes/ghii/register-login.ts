@@ -678,12 +678,14 @@ export function registerRegisterLoginRoutes(
         // The password, its lock and the hash upgrade: services/password-check.ts, the one check every
         // route that takes a password calls. An unknown name and an account with no password are
         // refused there as a wrong password is, in the same words and the same time (Core AUTH-06).
-        const pw = await checkSignInPassword(storage, config, await storage.getGHII(ghii), password);
+        const found = await storage.getGHII(ghii);
+        const pw = await checkSignInPassword(storage, config, found, password);
         if (!pw.ok) {
             res.status(pw.status).json(error(config.nodeId, pw.code, pw.message));
             return;
         }
-        const ghiiRecord = pw.record;
+        // The check passes no missing account.
+        const ghiiRecord = found!;
 
         // `operators`: the password was right, and only now is the role read, so a non-operator gets
         // the answer `off` gives and nothing tells which accounts are operators.
