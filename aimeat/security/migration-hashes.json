@@ -190,6 +190,7 @@
     "0185_push_subscription_session.sql": "5fb0f6394cf1127a7b609a3edce493fc9a1f960301f802d80c939a0f629db556",
     "0186_publish_attempt_post.sql": "4fb69b32857912447bb30932354382eaa0db8cceffcaf67d37e99b02a3712664",
     "0187_publish_attempt_caption.sql": "151d8598a70c3a4597fed24a362126c1557547a741dc1d9c6742d8656c046f1b",
-    "0188_account_schema_lock.sql": "946d21a57dea7ebf866c096c65652473d2a6c0a294cd83be45ef83db39a7b984"
+    "0188_account_schema_lock.sql": "946d21a57dea7ebf866c096c65652473d2a6c0a294cd83be45ef83db39a7b984",
+    "0190_cortex_parts_visibility.sql": "b9371db11bbc9312596764432ad0117351a708dc2e4708a56b053d63f95be4b7"
   }
 }

@@ -18,10 +18,10 @@
  *   person's GHII starts with it, and an account install stores a bare account name, which carries no
  *   `@`. A person's schema lock is their GHII, stamped by `PUT /v1/memory/:key/schema`.
  *
- *   HOW TO SEE IT FROM OUTSIDE. `GET /v1/schemas` lists every lock; grouping by `locked_by` shows
- *   whether a node still holds records under a name it no longer uses. `GET /v1/memory/{key}/schema`
- *   needs no auth and returns `locked_by` with the schema, whose `$comment: aimeat-seed-vN` is its
- *   stored version.
+ *   HOW TO SEE IT FROM OUTSIDE. `GET /v1/schemas` lists every node-wide lock to the operator, and the
+ *   node's own to anyone signed in; grouping by `locked_by` shows whether a node still holds records
+ *   under a name it no longer uses. `GET /v1/memory/{key}/schema` needs no auth and returns
+ *   `locked_by` with the schema, whose `$comment: aimeat-seed-vN` is its stored version.
  *
  *   A test holds the rule: test/unit/node-seed-lock.test.ts refuses a new equality comparison with
  *   `system@${…}` in src/.

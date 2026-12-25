@@ -8,6 +8,7 @@
  *   Translated 1:1 from the Prisma implementation against the same tables — jsonb columns go
  *   through the shared `jsonb()` param helper; status/visibility unions are DB strings.
  * @version-history
+ *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility (migration 0190).
  *   2026-12-21 — listExtensions and listCortexExtensions take `nameEndsWith`, a literal suffix
  *     matched with an escaped LIKE (security review portion 29, F-d5728f246f).
  *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
@@ -66,6 +67,7 @@ function toCortex(r: Selectable<CortexExtension>): CortexExtensionRecord {
     installedAt: iso(r.installedAt), activatedAt: isoOpt(r.activatedAt), installedBy: r.installedBy, manifest: r.manifest,
     components: r.components as unknown as CortexExtensionRecord['components'],
     activationArtifacts: r.activationArtifacts as unknown as CortexExtensionRecord['activationArtifacts'],
+    ...(r.partsFollowVisibility ? { partsFollowVisibility: true } : {}),
   };
 }
 function toInstance(r: Selectable<ExtensionInstance>): ExtensionInstanceRecord {
@@ -179,6 +181,7 @@ export const nodeExtEscrowMethods = {
         visibility: record.visibility, installedAt: new Date(record.installedAt),
         activatedAt: record.activatedAt ? new Date(record.activatedAt) : null, installedBy: record.installedBy,
         manifest: record.manifest, components: jsonb(record.components), activationArtifacts: jsonb(record.activationArtifacts),
+        partsFollowVisibility: record.partsFollowVisibility ? true : null,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } as any).execute();
       return record;
@@ -195,7 +198,7 @@ export const nodeExtEscrowMethods = {
       // Raw manifest YAML + seed-data entries stripped IN SQL — the two payloads a metadata reader
       // never touches (lib exports/api_surface/prompt content are kept; see node.repository.ts).
       q = this.db.selectFrom('CortexExtension')
-        .select(['id', 'name', 'namespace', 'shortName', 'apiVersion', 'version', 'description', 'author', 'license', 'tags', 'labels', 'aimeatCompat', 'status', 'visibility', 'installedAt', 'activatedAt', 'installedBy', 'activationArtifacts'])
+        .select(['id', 'name', 'namespace', 'shortName', 'apiVersion', 'version', 'description', 'author', 'license', 'tags', 'labels', 'aimeatCompat', 'status', 'visibility', 'installedAt', 'activatedAt', 'installedBy', 'activationArtifacts', 'partsFollowVisibility'])
         .select(sql`''`.as('manifest'))
         .select(sql`(SELECT coalesce(jsonb_agg(CASE WHEN t.elem->>'type' = 'seed-data' THEN jsonb_set(t.elem, '{entries}', '[]'::jsonb) ELSE t.elem END ORDER BY t.ord), '[]'::jsonb) FROM jsonb_array_elements(("CortexExtension"."components")::jsonb) WITH ORDINALITY AS t(elem, ord))`.as('components'));
     } else {

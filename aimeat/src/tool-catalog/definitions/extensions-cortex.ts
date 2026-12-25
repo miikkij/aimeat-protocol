@@ -13,6 +13,7 @@
  * @usage import { extensionsCortexTools } from './extensions-cortex.js';
  * @version-history
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
+ *   2026-12-26 — aimeat_cortex_activate says who sees what the activation makes, by cortex.private_parts.
  *   2026-12-20 — aimeat_cortex_delete takes `force`; without it a cortex published apps load is refused
  *     CORTEX_IN_USE.
  *   2026-12-19 — aimeat_cortex_install says how an operator adds a third-party library to the node's
@@ -230,7 +231,7 @@ export const extensionsCortexTools = [
     },
     {
         name: 'aimeat_cortex_activate',
-        description: 'Activate an installed cortex extension by name so its components become available to browser apps and its capabilities are aggregated. Idempotent — returns success if already active. Cortex installs inactive; call this after aimeat_cortex_install. Reverse with aimeat_cortex_deactivate.',
+        description: 'Activate an installed cortex extension by name so its components become available to browser apps and its capabilities are aggregated. Idempotent — returns success if already active. Cortex installs inactive; call this after aimeat_cortex_install. Its seed data, prompts and ontologies are public records and its actions are listed to everybody, also when the cortex itself is private (the default), so put nothing personal in them. The operator can turn on cortex.private_parts: a private cortex then keeps them for your owner\'s account alone, and one whose seed data the visitors of an app read needs metadata.visibility: public in its manifest. Reverse with aimeat_cortex_deactivate.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Activate Cortex', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },

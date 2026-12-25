@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Organism, federation/peering, notification, extension, scheduler, cortex, and knowledge record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility and CortexActivationArtifacts.partsOwner
+ *     (migration 0190; services/cortex/parts.ts).
  *   2026-12-25 — PendingApprovalRecord moved to types/approvals.ts (pure extraction at the 800-line
  *     limit); storage/interface.ts re-exports both modules.
  *   2026-12-24 — PushSubscriptionRecord.sessionId (migration 0185; security review, item 32.1).
@@ -772,6 +774,12 @@ export interface CortexActivationArtifacts {
    * no actions; services/cortex/activation.ts says what a teardown does then.
    */
   actionProvider?: string;
+  /**
+   * The identity the memory parts (prompts, ontologies, seed data) were stored under, where that is not
+   * the bare account name: the parts of a private cortex (services/cortex/parts.ts). Carried through a
+   * deactivation with `seedDataKeys`, since the seed data stays.
+   */
+  partsOwner?: string;
   boardIds: string[];
   seedDataKeys: string[];
   ontologyKeys: string[];
@@ -792,6 +800,12 @@ export interface CortexExtensionRecord {
   aimeatCompat?: string;
   status: 'inactive' | 'active';
   visibility: 'private' | 'public';
+  /**
+   * What an activation makes takes the cortex's own visibility (services/cortex/parts.ts). True on a
+   * cortex installed while cortex.private_parts is on and on one whose account set the visibility while
+   * it is. Absent on every other, whose parts are public.
+   */
+  partsFollowVisibility?: boolean;
   installedAt: string;
   activatedAt?: string;
   installedBy: string;

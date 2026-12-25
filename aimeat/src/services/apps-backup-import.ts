@@ -13,6 +13,8 @@
  * @structure parseAppsBackup; inspectAppsBackup; restoreAppsBackup; types
  * @usage import { parseAppsBackup, restoreAppsBackup } from '../services/apps-backup-import.js';
  * @version-history
+ *   2026-12-25 — A restored cortex keeps whether its parts take its visibility (services/cortex/parts.ts).
+ *   2026-12-25 — A restored cortex counts against the account's own limit too (install/quotas.ts).
  *   2026-12-21 — A restored cortex reserves its name with the ceiling's count (install/quotas.ts
  *     `reserve`; security review portion 29, F-5b86eef8f8).
  *   2026-12-19 — A restored cortex whose manifest asks for the node's own shelf of libraries is
@@ -408,7 +410,7 @@ async function restoredExtension(
     }
   }
   // The name is reserved with the count, so a second restore or install at once counts it (F-5b86eef8f8).
-  const ceiling = await cortexInstallRefusal({ storage, config }, true, { reserve: name, owner });
+  const ceiling = await cortexInstallRefusal({ storage, config }, true, { owner, isOperator }, { reserve: name });
   if (ceiling) throw new Error(`${ceiling.code}: ${ceiling.message}`);
 
   const manifest = typeof ext.record.manifest === 'string' ? ext.record.manifest : '';
@@ -429,6 +431,8 @@ async function restoredExtension(
     name,
     namespace,
     installedBy: owner,
+    // A cortex backed up before the mark is that cortex again: its parts stay public (cortex/parts.ts).
+    partsFollowVisibility: ext.record.partsFollowVisibility === true,
     // Restored inactive: activation derives its artifacts in this node's context.
     status: 'inactive',
     activatedAt: undefined,

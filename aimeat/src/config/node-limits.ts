@@ -13,6 +13,8 @@
  *   import { nodeLimitsDefaults } from './node-limits.js';
  *   const config = { ...nodeLimitsDefaults(), ... };
  * @version-history
+ *   2026-12-26 — cortexPrivateParts (off): the parts of a cortex take its visibility (Jouni, 2026-12-25).
+ *   2026-12-25 — maxCortexPerOwner (-1, automatic): the most cortexes one account installs (Jouni, 2026-12-25).
  *   2026-12-24 — reuseCatalogues: the open data catalogues a material search asks (content reuse).
  *   2026-12-23 — federationCatalogueMaxPerPeer, federationReplicasMaxPerPeer, federationReplicatesPerMinute
  *     and federationBroadcastsPerHour: what one linked node may leave here (security review portion 48).
@@ -169,6 +171,21 @@ export interface NodeLimitsConfig {
    */
   scheduleMaxPerOwner: number;
   /**
+   * The most cortexes one account installs, package installs included (services/install/quotas.ts).
+   * AIMEAT_MAX_CORTEX_PER_OWNER, default -1, automatic: 100, and no limit per account where the operator
+   * set the node-wide number. A number set is the limit as it is; 0 leaves installing to an operator's
+   * account, which it never binds. An account already past it keeps what it has: only one more new
+   * install is refused.
+   */
+  maxCortexPerOwner: number;
+  /**
+   * The parts of a cortex installed from now on take its visibility (services/cortex/parts.ts).
+   * AIMEAT_CORTEX_PRIVATE_PARTS, default false: they are public whatever the cortex says, because the
+   * visitors of an app may read them. A cortex installed while it was off keeps its public parts until
+   * its account sets the visibility.
+   */
+  cortexPrivateParts: boolean;
+  /**
    * The shortest gap, in seconds, between two runs of a schedule made or re-timed from now on.
    * AIMEAT_SCHEDULE_MIN_INTERVAL_SECONDS, default 60, so every per-minute schedule keeps working; 0 is
    * no limit. A schedule that exists keeps its time (secaudit2026oct31w2 round 10).
@@ -307,6 +324,8 @@ export function nodeLimitsDefaults(env: NodeJS.ProcessEnv = process.env): NodeLi
     realtimeMaxDocsPerRoom: wholeOr(env.AIMEAT_REALTIME_MAX_DOCS_PER_ROOM, 64),
     appRendersAtOnce: wholeOr(env.AIMEAT_APP_RENDERS_AT_ONCE, 4),
     scheduleMaxPerOwner: wholeOr(env.AIMEAT_SCHEDULE_MAX_PER_OWNER, 1000),
+    maxCortexPerOwner: wholeOr(env.AIMEAT_MAX_CORTEX_PER_OWNER, -1),
+    cortexPrivateParts: env.AIMEAT_CORTEX_PRIVATE_PARTS === 'true',
     scheduleMinIntervalSeconds: wholeOr(env.AIMEAT_SCHEDULE_MIN_INTERVAL_SECONDS, 60),
     scheduleMaxInputKb: wholeOr(env.AIMEAT_SCHEDULE_MAX_INPUT_KB, 256),
     realtimeRoomsPerOwner: wholeOr(env.AIMEAT_REALTIME_ROOMS_PER_OWNER, 50),

@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Memory, action/work/wallet, boards, disputes, files, and flags record types. Extracted from src/storage/interface.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — ActionRecord.visibility: an action a private cortex made (migration 0190).
  *   2026-12-24 — WorkFederation.forget, WorkToForget and WorkForgetResult: an erased person's name in finished work
  *     another server holds (Jouni, 2026-12-24).
  *   2026-12-24 — WorkRecord.deliveredAt, when the provider delivered (migration 0181).
@@ -162,6 +163,12 @@ export interface ActionRecord {
   updatedAt: string;
   semantic?: SemanticAnnotation;
   federate?: boolean;
+  /**
+   * 'private' on an action a private cortex made (services/cortex/parts.ts): its own account sees
+   * it, and everybody else gets the answer of an action that does not exist (services/action-reach.ts).
+   * Absent is public, which is every action POST /v1/actions publishes.
+   */
+  visibility?: 'private' | 'public';
 }
 
 export interface WorkRecord {

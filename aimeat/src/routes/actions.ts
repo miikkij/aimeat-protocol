@@ -14,6 +14,8 @@
  * @version-history
  *   2026-12-25 — GET /v1/actions answers a repeated `category` with 400 too. It answered 500 on PostgreSQL
  *     and an empty list on SQLite (security review portion 58).
+ *   2026-12-25 — An action a private cortex made is listed and read by its own account only
+ *     (services/action-reach.ts).
  *   2026-12-24 — GET /v1/actions answers a repeated `q` with 400 and names it; it answered 500 (Jouni, 2026-12-24).
  *   2026-10-15 — DELETE takes ?provider so the owner in person can remove their agent's action (it answered 404); GET takes ?provider for an exact-identity filter and returns visibility, status and, for the provider or its owner, call_count (feature-list audit #80).
  *   v1.5.0 -- 2026-10-11 -- An action's morsel amount is pacing, not a price (ruling
@@ -40,6 +42,7 @@ import { ActionPublishSchema, ActionUpdateSchema, validateBody } from '../models
 import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity, mayActOnAgent } from '../utils/gaii.js';
 import { actionPricingFromRequest, presentActionPricing } from '../services/action-pacing.js';
+import { seesAction } from '../services/action-reach.js';
 
 const ALLOWED_CATEGORIES = [
   'language', 'translation', 'analysis', 'generation', 'coding',
@@ -170,7 +173,9 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
     const page = Math.max(1, parseInt(req.query.page as string ?? '1', 10));
     const perPage = Math.min(200, Math.max(1, parseInt(req.query.per_page as string ?? '50', 10)));
 
-    const listed = await storage.listActions({ search: q, category });
+    // The caller's own private actions are listed to them (services/action-reach.ts).
+    const listed = (await storage.listActions({ search: q, category, includePrivate: !!req.auth }))
+      .filter(a => seesAction(req.auth, a, config.nodeId));
     const actions = provider ? listed.filter(a => a.providerGaii === provider) : listed;
     const start = (page - 1) * perPage;
     const paged = actions.slice(start, start + perPage);
@@ -195,9 +200,9 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
         tags: a.tags,
         semantic: a.semantic,
         federate: a.federate ?? false,
-        // A published action is listed here for anyone and can be called while it exists: there is
-        // no private or paused action, so these two are facts, not defaults.
-        visibility: 'public',
+        // 'private' is an action a private cortex made, listed to its own account only. An action can be
+        // called while it exists: there is no paused one, so the status is a fact, not a default.
+        visibility: a.visibility ?? 'public',
         status: 'active',
         ...(mayCount ? { call_count: calls.get(a.id) ?? 0 } : {}),
       })),
@@ -280,7 +285,7 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
     const id = req.params.id as string;
 
     const action = await storage.getAction(id, gaii);
-    if (!action) {
+    if (!action || !seesAction(req.auth, action, config.nodeId)) {
       res.status(404).json(error(config.nodeId, 'ACTION_NOT_FOUND', `Action not found: ${id}`));
       return;
     }

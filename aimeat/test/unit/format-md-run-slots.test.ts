@@ -12,6 +12,7 @@
  *   the action's markdown again, as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/format-md-run-slots.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-25 — With the reader's address the run counts in the reader's share (Jouni, 2026-12-25).
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
@@ -27,6 +28,7 @@ vi.mock('../../src/services/extension/system-run.js', () => ({
 }));
 
 const { buildAppAgentFace } = await import('../../src/services/agent/face.js');
+const { takeExtensionRunSlot } = await import('../../src/services/extension/run-slots.js');
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
 import type { AimeatConfig } from '../../src/config.js';
 import type { AppRecord } from '../../src/storage/interface.js';
@@ -88,5 +90,22 @@ describe('?format=md runs take the owner\'s run slots', () => {
     await settle();
     releaseAll();
     expect((await again)?.markdown).toContain('From the action');
+  });
+
+  it('a reader\'s run counts in the reader\'s share: the owner and another reader keep theirs', async () => {
+    const a = app();
+    const first = buildAppAgentFace(config, storage as never, a, { lang: 'fr', readerIp: '198.51.100.7' });
+    await settle();
+    // The same reader has one run in progress, the most one share holds here.
+    const busy = await buildAppAgentFace(config, storage as never, a, { lang: 'it', readerIp: '198.51.100.7' });
+    expect(busy?.fromFace).toBe(false);
+    const owners = takeExtensionRunSlot(config, 'fmowner@n');
+    expect(owners.ok).toBe(true);
+    const other = buildAppAgentFace(config, storage as never, a, { lang: 'pt', readerIp: '198.51.100.8' });
+    await settle();
+    releaseAll();
+    expect((await other)?.markdown).toContain('From the action');
+    expect((await first)?.markdown).toContain('From the action');
+    if (owners.ok) owners.release();
   });
 });

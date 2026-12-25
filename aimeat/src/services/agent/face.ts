@@ -27,6 +27,7 @@
  *     if (await serveAppAgentFace(res, config, storage, app, { lang: formatMdLang(req.query.lang) })) return;
  *   }
  * @version-history
+ *   2026-12-25 — `opts.readerIp`: the app's own action runs on the reader's share of the run slots (Jouni, 2026-12-25).
  *   2026-12-07 — On a closed node the face stored at the signed-in level is served: a public write is
  *     stored there, and the address served only the converted page.
  *   2026-11-21 — A face stored as a JSON-encoded string is decoded once when read (faceText), so an
@@ -173,7 +174,7 @@ export async function buildAppAgentFace(
   config: AimeatConfig,
   storage: Storage,
   app: AppRecord,
-  opts: { lang?: string } = {},
+  opts: { lang?: string; readerIp?: string } = {},
 ): Promise<{ markdown: string; fromFace: boolean; provenanceId?: string } | null> {
   // The reader's language (formatMdLang, already shaped by the caller) only reaches the app's own
   // action, so only an app that declares one gets a cache entry per language.
@@ -189,14 +190,14 @@ export async function buildAppAgentFace(
         // The app's own answer comes first (services/app/format-md.ts): an action of the owner's
         // extension, declared with aimeat-format-md. Null when the app declares none or the run
         // gave nothing, and then the stored face or the converted page answers as before.
-        const rendered = await renderAppMarkdown({ storage, config }, app, { lang });
+        const rendered = await renderAppMarkdown({ storage, config }, app, { lang, readerIp: opts.readerIp });
         if (rendered === FORMAT_MD_BUSY) throw new FormatMdBusy();
         return composeAppAgentFace(config, storage, app, rendered);
         // The owner's extension action can read the owner's records of any level, so every memory
         // change drops the face.
       }, ['domain:memory', MEMORY_ANY_LEVEL_TAG, 'domain:apps']);
     } catch (err) {
-      // The owner's extension runs are all taken: this reader gets the stored face or the converted
+      // No extension run is free for this reader: they get the stored face or the converted
       // page, and nothing is cached, so the next reader asks the action again.
       if (err instanceof FormatMdBusy) return composeAppAgentFace(config, storage, app, null);
       throw err;
@@ -250,7 +251,7 @@ export async function serveAppAgentFace(
   config: AimeatConfig,
   storage: Storage,
   app: AppRecord,
-  opts: { lang?: string } = {},
+  opts: { lang?: string; readerIp?: string } = {},
 ): Promise<boolean> {
   const built = await buildAppAgentFace(config, storage, app, opts);
   if (built === null) return false;

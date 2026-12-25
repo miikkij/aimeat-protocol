@@ -12,6 +12,7 @@
  *     finds the agents removed earlier too (security review portion 58, F-f6a955a43e).
  *   2026-12-25 — updateOwner and updateAgent read the row they write with no await between them, and keep
  *     a field sent as undefined, as on PostgreSQL (security review portion 58, coherence C6).
+ *   2026-12-25 — countOwners.
  *   2026-12-25 — The schema locks on the account's own records go with it (account_schema_locks).
  *   2026-12-25 — updateGHII reads the row it writes with no await between them (security review portion 53).
  *   2026-12-23 — countOpenOwnersByManager: the open accounts per manager, one grouped query (security review portion 46).
@@ -164,6 +165,10 @@ export const identityMethods = {
   async listOwners(this: SqliteStorage): Promise<OwnerRecord[]> {
     const rows = this.db.prepare('SELECT * FROM owners').all() as Record<string, unknown>[];
     return rows.map(r => this.deserializeOwner(r));
+  },
+
+  async countOwners(this: SqliteStorage): Promise<number> {
+    return (this.db.prepare('SELECT COUNT(*) AS n FROM owners').get() as { n: number }).n;
   },
 
   async listOwnersManagedBy(this: SqliteStorage, connectionId: string, page: { after?: string; limit: number }): Promise<OwnerRecord[]> {

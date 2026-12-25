@@ -15,6 +15,7 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   2026-12-25 — ?format=md names the reader's address, whose share of the extension run slots its run takes.
  *   2026-12-25 — A visit to an app passes `utm_campaign` on, for the sources per app.
  *   2026-12-23 — A served welcome page and company page hand portfolioMarks who may open them, so the page
  *     anyone reads carries its AI label again (security review portion 38, coherence C1).
@@ -741,7 +742,7 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     // app's markdown read-surface (public agentface record, else converted HTML) instead of the
     // runnable page. Browsers (Accept: text/html) keep the exact HTML behavior below.
     if (req.query.format === 'md' || (req.query.format === undefined && prefersMarkdown(req))) {
-      if (await serveAppAgentFace(res, config, storage, app, { lang: formatMdLang(req.query.lang) })) return;
+      if (await serveAppAgentFace(res, config, storage, app, { lang: formatMdLang(req.query.lang), readerIp: req.ip })) return;
     }
 
     // The label's origin clears its visitors' storage once when the label passed to another owner

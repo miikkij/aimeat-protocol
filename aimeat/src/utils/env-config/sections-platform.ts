@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Realtime, load-balancer, extensions, generator, app-origin, cortex, portfolio, agent-scope, moderation, setup, consul, metrics config sections. Extracted from src/utils/env-config.ts to satisfy max-file-lines.
  * @version-history
+ *   v1.1.9 — 2026-12-26 — AIMEAT_CORTEX_PRIVATE_PARTS (off).
+ *   v1.1.8 — 2026-12-25 — AIMEAT_MAX_CORTEX_PER_OWNER; it, AIMEAT_CORTEX_MAX_INSTALLED and
+ *     AIMEAT_EXT_MAX_INSTALLED default to -1, automatic.
  *   v1.1.7 — 2026-12-23 — A secret entry gives its unset words and its partial form only; formatConfig
  *     masks by the setting's row (security review portion 50, C7).
  *   v1.1.6 — 2026-12-23 — AIMEAT_MSC_CENTRAL_URL's description says when the node contacts a Central.
@@ -175,9 +178,9 @@ export function platformSections(config: AimeatConfig): ConfigSection[] {
         },
         {
           envVar: 'AIMEAT_EXT_MAX_INSTALLED',
-          description: 'Max installed extensions per node',
+          description: 'Max extensions people install on the node; -1 = accounts x AIMEAT_MAX_EXTENSIONS_PER_OWNER, at least 500; 0 = no new installs',
           value: String(config.extensionMaxInstalled),
-          defaultVal: '500',
+          defaultVal: '-1',
         },
         {
           envVar: 'AIMEAT_EXT_INSTALL_ROLE',
@@ -233,9 +236,21 @@ export function platformSections(config: AimeatConfig): ConfigSection[] {
         },
         {
           envVar: 'AIMEAT_CORTEX_MAX_INSTALLED',
-          description: 'Max installed Cortex extensions',
+          description: 'Max Cortex extensions people install on the node; -1 = accounts x AIMEAT_MAX_CORTEX_PER_OWNER, at least 50; 0 = no new installs',
           value: String(config.cortexMaxInstalled),
-          defaultVal: '50',
+          defaultVal: '-1',
+        },
+        {
+          envVar: 'AIMEAT_MAX_CORTEX_PER_OWNER',
+          description: 'Max Cortex extensions per owner; -1 = 100, or no limit when AIMEAT_CORTEX_MAX_INSTALLED is set; does not bind the operator',
+          value: String(config.maxCortexPerOwner),
+          defaultVal: '-1',
+        },
+        {
+          envVar: 'AIMEAT_CORTEX_PRIVATE_PARTS',
+          description: 'What a private Cortex extension makes is visible to its own account only (extensions installed from then on)',
+          value: config.cortexPrivateParts ? 'true' : 'false',
+          defaultVal: 'false',
         },
         {
           envVar: 'AIMEAT_CORTEX_MAX_LIB_SIZE_KB',

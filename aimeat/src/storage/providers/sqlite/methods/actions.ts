@@ -9,6 +9,7 @@
  * @usage Object.assign(SqliteStorage.prototype, actionMethods) in ../index.ts
  * @version-history
  *   2026-12-25 — updateAction reads the row it writes with no await between them (security review portion 58, coherence C6).
+ *   v1.2.0 — 2026-12-25 — visibility: listActions leaves a private action out unless `includePrivate`.
  *   v1.1.0 — 2026-10-11 — deserializeAction reads the pricing JSON through readStoredActionPricing, so a
  *     stored `baseMorsels` is the pacing amount `tollMorsels` (a morsel is pacing, not a price).
  *   v1.0.0 — 2026-10-05 — createAction, getAction, listActions, deleteAction, listActionsByProvider,
@@ -26,8 +27,8 @@ export const actionMethods = {
   async createAction(this: SqliteStorage, action: ActionRecord): Promise<ActionRecord> {
     try {
       this.db.prepare(
-        `INSERT INTO actions (providerGaii, id, displayName, description, category, inputSchema, outputSchema, pricing, estimatedTimeSeconds, maxInputSizeBytes, tags, webhookUrl, createdAt, updatedAt, semantic, federate)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO actions (providerGaii, id, displayName, description, category, inputSchema, outputSchema, pricing, estimatedTimeSeconds, maxInputSizeBytes, tags, webhookUrl, createdAt, updatedAt, semantic, federate, visibility)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         action.providerGaii, action.id, action.displayName, action.description,
         action.category ?? null,
@@ -38,6 +39,7 @@ export const actionMethods = {
         action.createdAt, action.updatedAt,
         action.semantic ? JSON.stringify(action.semantic) : null,
         action.federate ? 1 : 0,
+        action.visibility === 'private' ? 'private' : null,
       );
       return action;
     } catch (err: unknown) {
@@ -51,8 +53,9 @@ export const actionMethods = {
     return row ? this.deserializeAction(row) : null;
   },
 
-  async listActions(this: SqliteStorage, opts?: { search?: string; category?: string }): Promise<ActionRecord[]> {
-    const rows = this.db.prepare('SELECT * FROM actions').all() as Record<string, unknown>[];
+  async listActions(this: SqliteStorage, opts?: { search?: string; category?: string; includePrivate?: boolean }): Promise<ActionRecord[]> {
+    const rows = this.db.prepare(`SELECT * FROM actions${opts?.includePrivate ? '' : " WHERE visibility IS NOT 'private'"}`)
+      .all() as Record<string, unknown>[];
     let results = rows.map(r => this.deserializeAction(r));
     if (opts?.category) {
       results = results.filter(a => a.category === opts.category);
@@ -90,7 +93,7 @@ export const actionMethods = {
     this.db.prepare(
       `UPDATE actions SET displayName = ?, description = ?, category = ?, inputSchema = ?,
        outputSchema = ?, pricing = ?, estimatedTimeSeconds = ?, maxInputSizeBytes = ?,
-       tags = ?, webhookUrl = ?, createdAt = ?, updatedAt = ?, semantic = ?, federate = ?
+       tags = ?, webhookUrl = ?, createdAt = ?, updatedAt = ?, semantic = ?, federate = ?, visibility = ?
        WHERE providerGaii = ? AND id = ?`
     ).run(
       updated.displayName, updated.description, updated.category ?? null,
@@ -101,6 +104,7 @@ export const actionMethods = {
       updated.createdAt, updated.updatedAt,
       updated.semantic ? JSON.stringify(updated.semantic) : null,
       updated.federate ? 1 : 0,
+      updated.visibility === 'private' ? 'private' : null,
       providerGaii, id,
     );
     return updated;
@@ -126,6 +130,7 @@ export const actionMethods = {
     if (row.webhookUrl) record.webhookUrl = row.webhookUrl as string;
     if (row.semantic) record.semantic = JSON.parse(row.semantic as string);
     record.federate = row.federate === 1;
+    if (row.visibility === 'private') record.visibility = 'private';
     return record;
   },
 };

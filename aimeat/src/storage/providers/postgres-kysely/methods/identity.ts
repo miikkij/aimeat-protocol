@@ -9,6 +9,7 @@
  * @version-history
  *   2026-12-25 — An agent's empty permission list is read as empty, and createAgent stores no list when it
  *     is given none, both as on SQLite; updateGHII stores `semantic` (security review portion 58, C5).
+ *   2026-12-25 — countOwners.
  *   2026-12-23 — startAgentStoppedBy (security review portion 49).
  *   2026-12-22 — deleteAgent takes `madeAt` (security review portion 31, rounds 10 and 11).
  *   2026-12-23 — createOwner writes disabledAt, disabledBy and managedBy; createAgent writes
@@ -175,6 +176,10 @@ export const identityMethods = {
   },
   async listOwners(this: PostgresKyselyStorage): Promise<OwnerRecord[]> {
     return (await this.db.selectFrom('Owner').selectAll().execute()).map(toOwnerRecord);
+  },
+  async countOwners(this: PostgresKyselyStorage): Promise<number> {
+    const r = await this.db.selectFrom('Owner').select(eb => eb.fn.countAll().as('n')).executeTakeFirst();
+    return Number(r?.n ?? 0);
   },
   async listOwnersManagedBy(this: PostgresKyselyStorage, connectionId: string, page: { after?: string; limit: number }): Promise<OwnerRecord[]> {
     const limit = Math.min(Math.max(Math.floor(page.limit) || 1, 1), 500);

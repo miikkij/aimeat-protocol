@@ -21,6 +21,7 @@
  *     the one-time spend of an assertion under concurrent requests
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-conformance.test.ts
  * @version-history
+ *   2026-12-25 -- ActionRecord.visibility with listActions includePrivate, and CortexExtensionRecord.partsFollowVisibility (migration 0190).
  *   v1.22.1 -- 2026-10-25 -- The held-name record's holder_since is read with parseRecordedTime, the
  *     helper the node itself uses: migration 0086 writes a zoneless UTC wall-clock string, which
  *     Date.parse reads in the host's zone (secaudit2026oct22, the DST fold hour on a non-UTC host).
@@ -2069,6 +2070,50 @@ describe('storage providers agree on what they do, not just on their signatures'
         const [first, ...rest] = Object.entries(shapes);
         for (const [name, s] of rest) {
             expect(s, `${name} must return the same set as ${first[0]}`).toEqual(first[1]);
+        }
+    }, 60_000);
+
+    it('a private action is listed only to a reader that asks for it, and a cortex keeps the mark of its parts, on every provider', async () => {
+        for (const { name, storage } of provs) {
+            const tag = `confparts${Date.now()}${Math.floor(Math.random() * 1000)}`;
+            const now = new Date().toISOString();
+            const provider = `${tag}@conf-node`;
+            const row = {
+                providerGaii: provider, description: tag, inputSchema: {}, outputSchema: {},
+                pricing: { tollMorsels: 0 }, tags: [], createdAt: now, updatedAt: now,
+            };
+            // The first row is what every action was before the column existed: it names no visibility.
+            await storage.createAction({ ...row, id: 'open', displayName: 'open' });
+            await storage.createAction({ ...row, id: 'closed', displayName: 'closed', visibility: 'private' });
+            const ids = async (includePrivate?: boolean) =>
+                (await storage.listActions({ search: tag, ...(includePrivate ? { includePrivate } : {}) })).map(a => a.id).sort();
+
+            expect(await ids(), `${name}: the list everybody reads`).toEqual(['open']);
+            expect(await ids(true), `${name}: a reader that asks for the private ones`).toEqual(['closed', 'open']);
+            expect((await storage.getAction('open', provider))?.visibility, `${name}: an action with no visibility`).toBeUndefined();
+            expect((await storage.getAction('closed', provider))?.visibility, `${name}: the private action`).toBe('private');
+            await storage.updateAction('open', provider, { displayName: 'renamed' });
+            await storage.updateAction('closed', provider, { displayName: 'renamed' });
+            expect(await ids(), `${name}: another change leaves the visibility`).toEqual(['open']);
+            await storage.updateAction('open', provider, { visibility: 'private' });
+            await storage.updateAction('closed', provider, { visibility: 'public' });
+            expect(await ids(), `${name}: after both changed`).toEqual(['closed']);
+            for (const id of ['open', 'closed']) await storage.deleteAction(id, provider);
+
+            const cortex = {
+                namespace: tag, apiVersion: 'v1', version: '1.0.0', description: 'conformance', author: tag, tags: [], labels: {},
+                status: 'inactive' as const, visibility: 'private' as const, installedAt: now, installedBy: tag, manifest: 'conformance', components: [],
+                activationArtifacts: { schemaKeys: [], promptKeys: [], actionIds: [], boardIds: [], seedDataKeys: [], ontologyKeys: [], libFiles: [] },
+            };
+            await storage.createCortexExtension({ ...cortex, name: `${tag}-old`, shortName: `${tag}-old` });
+            await storage.createCortexExtension({ ...cortex, name: `${tag}-new`, shortName: `${tag}-new`, partsFollowVisibility: true });
+            const mark = async (which: string) => (await storage.getCortexExtension(`${tag}-${which}`))?.partsFollowVisibility;
+            expect([await mark('old'), await mark('new')], `${name}: as stored`).toEqual([undefined, true]);
+            for (const which of ['old', 'new']) await storage.updateCortexExtension(`${tag}-${which}`, { status: 'active' });
+            expect([await mark('old'), await mark('new')], `${name}: another change leaves the mark`).toEqual([undefined, true]);
+            await storage.updateCortexExtension(`${tag}-old`, { partsFollowVisibility: true });
+            expect(await mark('old'), `${name}: the mark set later`).toBe(true);
+            for (const which of ['old', 'new']) await storage.deleteCortexExtension(`${tag}-${which}`);
         }
     }, 60_000);
 

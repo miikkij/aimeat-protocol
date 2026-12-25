@@ -19,6 +19,7 @@
  *   NOT_SECRET is the explicit list of secret-named rows that are public on purpose (a public key, a
  *   key id), each with its reason. A row goes there only with that reason written down.
  * @version-history
+ *   v1.0.9 — 2026-12-26 — AIMEAT_CORTEX_PRIVATE_PARTS joins NOT_SECRET: a switch.
  *   v1.0.8 — 2026-12-22 — AIMEAT_PUBLIC_KEY leaves NOT_SECRET: the row is gone (aimeat join signs with the node key).
  *   v1.0.7 — 2026-12-11 — AIMEAT_SUPPORT_UPSTREAM_PUBLIC_KEY joins NOT_SECRET: a public key its owner publishes.
  *   v1.0.6 — 2026-12-03 — AIMEAT_PACKAGE_REPOSITORY_PUBLIC_KEY joins NOT_SECRET: a public key its owner publishes.
@@ -47,6 +48,7 @@ const NOT_SECRET: Readonly<Record<string, string>> = {
   AIMEAT_SUPPORT_UPSTREAM_PUBLIC_KEY: 'the support server\'s public Ed25519 key, which its own node card publishes; the card is checked against it before the link (schema-support-upstream.ts)',
   AIMEAT_ALLOW_PRIVATE_EGRESS: 'a true/false switch for calls into private networks, named after the networks it opens (config-schema-runtime.ts)',
   AIMEAT_COMPANY_SMTP_PRIVATE_HOSTS: 'the list of mail hosts on a private network that companies may send through, named after the networks it opens; the operator edits it on the Config page (config-schema-node-limits.ts)',
+  AIMEAT_CORTEX_PRIVATE_PARTS: 'a true/false switch for who reads what a private cortex makes, named after the cortex (schema-node-limits.ts)',
   AIMEAT_FILE_STORE_OWNER_PRIVATE_ORIGINS: 'the list of private-network addresses a person\'s own file storage may be at, named after the networks it opens; the operator edits it on the Config page (config-schema-file-store.ts)',
 };
 

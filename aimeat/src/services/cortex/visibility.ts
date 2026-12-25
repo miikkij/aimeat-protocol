@@ -19,6 +19,10 @@
  *   if (ask) ext.visibility = 'private';
  *   const asked = ask ? await fileCortexAsk(deps, input.publishGate, ask, record) : {};
  * @version-history
+ *   2026-12-26 — The parts move only where cortex.private_parts is on or the cortex carries the mark, and
+ *     private on a private cortex without the mark closes them (Jouni, 2026-12-25).
+ *   2026-12-25 — A change of visibility moves the seed data, prompts, ontologies, actions and boards the
+ *     cortex's activation made (services/cortex/parts.ts).
  *   2026-12-22 — A change of visibility reaches the cortex's entry in the capability registry (security
  *     review portion 33, F-14d54b2334).
  *   2026-12-14 — The gate may be the answer a cortex ZIP's upload address carried (DoorGate): an app
@@ -29,6 +33,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, CortexExtensionRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { isRaiseToPublic } from '../publish-gate.js';
+import { moveCortexParts, visibilityDecidesParts } from './parts.js';
 import type { PublishAsk } from '../publish-requests/ask.js';
 import {
   fileAskForDoor, doorPublishAsk, type DoorAsk, type DoorGate, type PublishNotAsked, type PublishRequestedBody,
@@ -81,10 +86,19 @@ export function cortexAskedFields(asked: DoorAsk | undefined, warnings: string[]
  * cortex's entry in the capability registry (`cortex:<name>`, services/capabilities/aggregator.ts) goes
  * with it at once: it carries the same description, exports and prompt text. A cortex that was public
  * already leaves the entry as it is, so an entry the owner hid on its own stays hidden.
+ *
+ * Where the visibility decides for the parts too (parts.ts visibilityDecidesParts), what its activation
+ * made moves with it. A cortex without the mark is private while its parts are public, so setting it to
+ * private closes them although the record said private already. They move before the record says so, so a
+ * change that fails halfway is made again by the same request. A change to public asks parts.ts
+ * partsPublicRefusal first.
  */
 export async function setCortexVisibility(ctx: Ctx, name: string, visibility: 'public' | 'private'): Promise<CortexExtensionRecord | null> {
   const before = await ctx.storage.getCortexExtension(name);
-  const updated = await ctx.storage.updateCortexExtension(name, { visibility });
+  const decides = !!before && visibilityDecidesParts(ctx.config, before);
+  const closesOlder = decides && visibility === 'private' && !before.partsFollowVisibility;
+  if (decides && (before.visibility !== visibility || closesOlder)) await moveCortexParts(ctx, before, visibility);
+  const updated = await ctx.storage.updateCortexExtension(name, { visibility, ...(decides ? { partsFollowVisibility: true } : {}) });
   if (updated && before?.visibility !== visibility) {
     const entry = await ctx.storage.getCapability(`cortex:${name}`);
     if (entry?.source.type === 'cortex' && entry.visibility !== visibility) {

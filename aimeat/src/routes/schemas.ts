@@ -12,6 +12,10 @@
  *   - PUT /v1/memory/:key/schema: validate the schema, enforce lock ownership, persist + cache-bust
  *
  * @version-history
+ *   2026-12-26 — GET /v1/schemas answers without a sign-in, as it did, with the node's and its operator's
+ *     locks (Jouni, 2026-12-25).
+ *   2026-12-25 — GET /v1/schemas leaves out the locks of other accounts and of organisms the caller is not
+ *     in; it answered both to anyone. One lock by its key stays open to read.
  *   2026-12-25 — An ordinary account's lock governs that account's own records and answers as no lock to
  *     every other caller; GET, DELETE and the list take ?account= from the operator (Core 6.6;
  *     services/schema-lock/account.ts).
@@ -55,6 +59,7 @@ import { Router, type Request } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth } from '../auth/middleware.js';
+import { isAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { requireSchemaLockCaller } from '../auth/schema-lock-caller.js';
 import { success, error } from '../middleware/envelope.js';
 import { callerOf } from '../middleware/caller.js';
@@ -64,7 +69,7 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
   const deps = { storage, config };
   /** The caller of a read, as the CSM routes take it: null when nobody (or the anonymous identity) is signed in. */
-  const readerOf = (req: Request) => (req.auth && !req.auth.anonymous ? callerOf(req, config.nodeId, storage) : null);
+  const readerOf = (req: Request) => (req.auth && !isAnonymousPrincipal(req.auth) ? callerOf(req, config.nodeId, storage) : null);
 
   // PUT /v1/memory/:key/schema — set a schema for a memory key
   router.put('/v1/memory/:key/schema', requireAuth(), requireSchemaLockCaller(storage), async (req, res) => {
@@ -107,8 +112,9 @@ export function schemaRouter(config: AimeatConfig, storage: Storage): Router {
     ]));
   });
 
-  // GET /v1/schemas — the node-wide locks (Tier 0, no auth), less those of CSMs this caller may not
-  // read, and the caller's own account's.
+  // GET /v1/schemas — no auth: the node's own locks and its operator's. Signed in, also the caller's own
+  // account's, those of the caller's organisms and those of the CSMs the caller may read
+  // (services/schema-lock/shown.ts).
   router.get('/v1/schemas', async (req, res) => {
     const out = await listSchemaLocks(deps, readerOf(req), typeof req.query.prefix === 'string' ? req.query.prefix : undefined, req.query.account);
     if (!out.ok) {

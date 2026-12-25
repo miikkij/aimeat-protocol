@@ -16,6 +16,9 @@
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
  *   2026-12-25 — The lock limit a refusal names is the account's own number (accountLockMax).
+ *   2026-12-26 — The prompts of a package's cortex part are public, or with cortex.private_parts on the
+ *     installing account's alone; an update keeps what the replaced cortex had (services/cortex/parts.ts).
+ *   2026-12-25 — A cortex part past the account's own limit answers 429 CORTEX_LIMIT (install/quotas.ts).
  *   2026-12-25 — A package's schema lock governs the installer's own records; the operator's governs
  *     every account (Core 6.6; services/schema-lock/place.ts). The locks of a cortex part are stored
  *     together inside the account's limit (413 QUOTA_EXCEEDED), and an update by the operator's agent
@@ -109,7 +112,7 @@ import { buildExtensionRecordFromManifest, EXT_NAME_PATTERN } from '../extension
 import { extensionPartsOf } from '../extension/component-content.js';
 import { aggregateExtensionNow } from '../capabilities/aggregator.js';
 import YAML from 'yaml';
-import type { Storage, PackageComponentType, CortexComponent, CortexActivationArtifacts } from '../../storage/interface.js';
+import type { Storage, PackageComponentType, CortexComponent, CortexActivationArtifacts, CortexExtensionRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { currentNodeId, localAccountName } from '../../utils/gaii.js';
 import { bindExtensionProviderKeys } from '../ai/key-binding.js';
@@ -120,6 +123,7 @@ import { putProgramMap } from '../data-map/data-map-access.js';
 import { installPackageAppTools } from '../packages/install/package-app-tools.js';
 import { forgetDependencies, appRef } from '../dependency-map.js';
 import { removeCortex } from '../cortex/lifecycle.js';
+import { newCortexMark, partsPlace, storePackagePrompts } from '../cortex/parts.js';
 import { schemaLocksOf } from '../cortex/activation.js';
 import { accountLockLimit, accountLockMax } from '../schema-lock/limit.js';
 import { operatorNodeWideLocks } from '../schema-lock/place.js';
@@ -168,6 +172,7 @@ const CEILING_SETTING: Record<string, string> = {
   LIMIT_EXCEEDED: 'extensions.max_installed (AIMEAT_EXT_MAX_INSTALLED)',
   EXTENSION_LIMIT: 'extensions.max_per_owner (AIMEAT_MAX_EXTENSIONS_PER_OWNER)',
   QUOTA_EXCEEDED: 'cortex.max_installed (AIMEAT_CORTEX_MAX_INSTALLED)',
+  CORTEX_LIMIT: 'cortex.max_per_owner (AIMEAT_MAX_CORTEX_PER_OWNER)',
 };
 
 /** The registration's answer for an install ceiling: its status and code, and the setting that raises it. */
@@ -235,6 +240,12 @@ export interface ComponentRegistrationInput {
    * registration reads them itself.
    */
   nodeWideLocks?: ReadonlySet<string>;
+  /**
+   * The cortex this replaces, read before it was deleted: one whose parts take its visibility keeps
+   * both, and one whose parts are public keeps them public whatever cortex.private_parts says now
+   * (services/cortex/parts.ts). Absent on an install.
+   */
+  replacedCortex?: Pick<CortexExtensionRecord, 'visibility' | 'partsFollowVisibility'>;
   /**
    * URL rewrites applied to app HTML content at install time. Built by the
    * installer from already-registered cortex/extension components in the same
@@ -476,13 +487,20 @@ export async function registerComponent(
         // on the shelf by installing it as a package (change-prover run of 2026-12-19).
         const shelf = shelfRefusal(manifestStr, lockCaller.isOperator);
         if (shelf) return { success: false, componentId, registeredAs, error: `${shelf.code}: ${shelf.message}` };
-        // The node's cortex ceiling a direct install asks (install/quotas.ts), for a new name only
-        // (security review portion 29, F-3a2878c7f4).
+        // The node-wide and per-owner cortex ceilings a direct install asks (install/quotas.ts), for a
+        // new name only (security review portion 29, F-3a2878c7f4).
         const cortexQuota = await cortexInstallRefusal({ storage, config }, !(await storage.getCortexExtension(registeredAs)),
-          input.dryRun ? {} : { reserve: registeredAs, owner });
+          { owner, isOperator: lockCaller.isOperator }, input.dryRun ? {} : { reserve: registeredAs });
         if (cortexQuota) return ceilingRefused(componentId, registeredAs, cortexQuota);
 
         if (input.dryRun) break;
+        // For whom the prompts are written: everybody, or by the cortex's visibility (cortex/parts.ts).
+        const previous = input.replacedCortex;
+        const marked = !!(previous ?? newCortexMark(input.config)).partsFollowVisibility;
+        const visibility = marked && previous ? previous.visibility : 'private';
+        const place = partsPlace({ installedBy: owner, visibility, partsFollowVisibility: marked },
+          { gaii: ownerGaii, identity: ownerGaii }, input.config.nodeId);
+        if (place.level === 'owner') artifacts.partsOwner = place.owner;
         await storage.createCortexExtension({
           name: registeredAs,
           namespace: owner,
@@ -494,7 +512,8 @@ export async function registerComponent(
           tags: (metadata.tags as string[]) ?? [],
           labels: {},
           status: 'active',
-          visibility: 'private',
+          visibility,
+          ...(marked ? { partsFollowVisibility: true } : {}),
           activatedAt: now,
           installedAt: now,
           installedBy: owner,
@@ -530,24 +549,7 @@ export async function registerComponent(
           return noRoom(accountLockLimit(await accountLockMax(storage, input.config.nodeId, owner)));
         }
         artifacts.schemaKeys.push(...locked);
-        for (const comp of cortexComponents) {
-          const compType = comp.type as string;
-          if (compType === 'prompt' && comp.name) {
-            const promptKey = `__cortex__/${registeredAs}/prompts/${comp.name}`;
-            await storage.setMemory({
-              key: promptKey,
-              ownerGaii,
-              value: { name: comp.name, content: comp.content, variables: comp.variables },
-              visibility: 'public',
-              tags: ['cortex', 'prompt', registeredAs],
-              ttlHours: null,
-              version: 1,
-              createdAt: now,
-              updatedAt: now,
-            });
-            artifacts.promptKeys.push(promptKey);
-          }
-        }
+        artifacts.promptKeys.push(...await storePackagePrompts(storage, registeredAs, cortexComponents, place, now));
         if (artifacts.schemaKeys.length + artifacts.promptKeys.length > 0) {
           await storage.updateCortexExtension(registeredAs, { activationArtifacts: artifacts });
         }

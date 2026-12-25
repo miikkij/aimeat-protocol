@@ -16,8 +16,11 @@
  *     - DELETE removes one row, (key, apply_to), and leaves the row beside it;
  *     - a cortex whose schema names the operator's node-wide lock is refused at activation and the lock is
  *       unchanged; a deactivation removes only the row its own account holds;
- *     - GET /v1/schemas shows each node-wide lock's pattern and holder and no schema body, without a credential.
+ *     - GET /v1/schemas shows the operator's node-wide lock, its pattern and holder and no schema body,
+ *       without a credential (who sees which lock: e2e-schema-lock-list.ts).
  * @version-history
+ *   2026-12-25 — The list without a credential no longer names an ordinary account's lock, so the default
+ *     view here is the operator's.
  *   2026-12-25 — A lock an ordinary account sets governs its own records (Core 6.6). The cases where one
  *     account's plain lock stood in another's way asserted the old rule; the operator's node-wide lock is
  *     the obstacle in them now, and an account's own lock is read with that account's token.
@@ -42,9 +45,10 @@ const lock = (token: string, key: string, applyTo: 'exact' | 'prefix', schema: u
         method: 'PUT', headers: auth(token),
         body: JSON.stringify({ schema, apply_to: applyTo, schema_mode: 'strict' }),
     });
-/** The locks on `key` that the token's person sees; without a token, the node-wide ones. */
-const rowsOf = async (key: string, token?: string) => {
-    const r = await json(`/v1/schemas?prefix=${encodeURIComponent(key)}`, token ? { headers: auth(token) } : {});
+/** The locks on `key` that the token's person sees; without a token, the operator's view: every node-wide one. */
+const rowsOf = async (key: string, token = opToken) => {
+    const r = await json(`/v1/schemas?prefix=${encodeURIComponent(key)}`, { headers: auth(token) });
+    assert(r.status === 200, `the list: ${r.status}`);
     return (r.body.data?.schemas ?? []).filter((s: any) => s.key === key) as Array<{ key: string; apply_to: string; locked_by: string }>;
 };
 

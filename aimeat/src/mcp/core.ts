@@ -13,6 +13,7 @@
  * @version-history
  *   2026-12-25 — aimeat_agent_profile answers an unlisted agent hidden from the caller as a missing one
  *     (visibility.hide_unlisted_agents; consumer accounts phase 1, row 7).
+ *   2026-12-25 — aimeat_catalogue_search lists the caller's own private actions (services/action-reach.ts).
  *   2026-12-24 — aimeat_memory_read and aimeat_memory_list with owner_scope by an operator service's agent
  *     are one line on the person's feed (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-24 — aimeat_discover takes `uses`: only datasets whose licence gives them (content reuse).
@@ -229,6 +230,7 @@ import { registerCoreWorkTools } from './core-work.js';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { parseGAII, localAccountName, ownerGhiiOf } from '../utils/gaii.js';
+import { seesAction } from '../services/action-reach.js';
 import { readOwnerAgentAccessOrMarker } from '../services/agent/refusals.js';
 import type { ResourceChangeEvent } from '../services/resource-events.js';
 import { resourceEvents } from '../services/resource-events.js';
@@ -368,7 +370,8 @@ export function registerCoreTools(
             annotations: annotationsFor('aimeat_catalogue_search'),
         },
         async ({ search, category, response_format }) => {
-            const actions = await storage.listActions({ search, category });
+            const actions = (await storage.listActions({ search, category, includePrivate: true }))
+                .filter(a => seesAction(caller().auth, a, config.nodeId));
             const payload = actions.map(a => ({
                 action_id: a.id,
                 provider_gaii: a.providerGaii,

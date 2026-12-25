@@ -16,6 +16,7 @@
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
  *   2026-12-25 — extensionMaxPayMorsels is gone: a manifest's payMorsels above 0 is refused, so nothing read it.
+ *   2026-12-25 — cortexMaxInstalled and extensionMaxInstalled default to -1: the node-wide limits grow with the accounts; 0 still refuses every new install (Jouni, 2026-12-25).
  *   2026-12-24 — An empty variable that the start drops no longer counts as set, so a limit it names follows
  *     rate_limits.global (security review, item 50.2; Jouni, 2026-12-24).
  *   2026-12-24 — homeComputersFolders (AIMEAT_HOME_COMPUTERS_FOLDERS, default on), homeComputersTransferDailyMb (AIMEAT_HOME_COMPUTERS_TRANSFER_DAILY_MB, default 2048) and sharedFoldersDir (AIMEAT_SHARED_FOLDERS_DIR, set by the Desktop app).
@@ -794,7 +795,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     extensionZipMaxFiles: parseInt(process.env.AIMEAT_EXT_ZIP_MAX_FILES ?? '1000', 10),
     // Named to app builders only (services/appdev/microservices.ts); the node never calls it.
     microservicesCentralUrl: (process.env.AIMEAT_MSC_CENTRAL_URL ?? '').trim(),
-    extensionMaxInstalled: parseInt(process.env.AIMEAT_EXT_MAX_INSTALLED ?? '500', 10),
+    extensionMaxInstalled: parseInt(process.env.AIMEAT_EXT_MAX_INSTALLED ?? '-1', 10),
     maxExtensionsPerOwner: parseInt(process.env.AIMEAT_MAX_EXTENSIONS_PER_OWNER || '100', 10),
     ...extensionLoadDefaults(),
 
@@ -803,7 +804,7 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
 
     // Cortex Extensions (Manifest-based)
     cortexEnabled: process.env.AIMEAT_CORTEX_ENABLED !== 'false',
-    cortexMaxInstalled: parseInt(process.env.AIMEAT_CORTEX_MAX_INSTALLED ?? '50', 10),
+    cortexMaxInstalled: parseInt(process.env.AIMEAT_CORTEX_MAX_INSTALLED ?? '-1', 10),
     cortexMaxLibSizeKb: parseInt(process.env.AIMEAT_CORTEX_MAX_LIB_SIZE_KB ?? '512', 10),
 
     // Packages & Templates

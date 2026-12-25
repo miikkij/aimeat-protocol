@@ -12,6 +12,7 @@
  *   makes a missing DATABASE_URL a failure).
  * @usage cd aimeat && pnpm exec vitest run test/unit/storage-conformance-sso-managed.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-25 — countOwners.
  *   v1.1.0 — 2026-12-23 — countOpenOwnersByManager (security review portion 46).
  *   v1.0.0 — 2026-12-15 — Initial.
  */
@@ -97,5 +98,16 @@ describe.each(names)('the managed accounts and agents of one SSO connection, %s'
     const rows = (await s.countOpenOwnersByManager(prefix)).sort((x, y) => (x.managedBy < y.managedBy ? -1 : 1));
     expect(rows).toEqual([{ managedBy: `${prefix}bob`, open: 2 }, { managedBy: `${prefix}carol`, open: 1 }]);
     expect(await s.countOpenOwnersByManager(`none-${tag}`)).toEqual([]);
+  });
+
+  it('counts every account, a disabled one and a managed one included, as the list has them', async () => {
+    const s = storageOf(backend);
+    const tag = randomUUID().slice(0, 8);
+    const before = await s.countOwners();
+    await owner(s, `n1${tag}`, null);
+    await owner(s, `n2${tag}`, `conn-${tag}`);
+    await s.updateOwner(`n2${tag}`, { disabledAt: new Date().toISOString(), disabledBy: 'x' });
+    expect(typeof before).toBe('number');
+    expect(await s.countOwners()).toBe(before + 2);
   });
 });

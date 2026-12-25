@@ -9,6 +9,8 @@
  *   2026-12-25 — A board is stored only while the activating account stands (security review portion 58, C1).
  *   2026-12-25 — The limit is the account's own number where it held more before locks were per account
  *     (accountLockMax), so its cortex redeploys.
+ *   2026-12-25 — The seed data, prompts, ontologies, actions and boards of a private cortex are its
+ *     account's alone, for a cortex that carries `partsFollowVisibility` (services/cortex/parts.ts).
  *   2026-12-25 — A schema component locks the activating account's own records; an operator's activation
  *     locks node-wide, and so does its redeploy (`nodeWideLocks`). A deactivation removes the rows of
  *     either kind (Core 6.6; services/schema-lock/place.ts). An operator who activates another person's
@@ -69,6 +71,7 @@ import { accountsNow } from '../account/late-write.js';
 import { idStemOf } from '../component/address.js';
 import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
 import { cortexOntologyToSkos } from './ontology-skos.js';
+import { partsArePrivate, partsPlace, seedUntouched } from './parts.js';
 import { accountPrincipals } from '../db/owner-identity.js';
 import { schemaLockRefusal } from '../schema-lock-rule.js';
 import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
@@ -86,7 +89,8 @@ import { dropPersonRiskPrefix } from '../content/risk-keys.js';
  *
  * `gaii` is the acting principal as the token names it: a person's bare account name, an agent's
  * GAII. The schema locks, the prompt, ontology and seed-data memory and the boards are recorded
- * under it. A teardown removes the schema locks and boards by key, and the prompt and ontology
+ * under it; what a private cortex makes is recorded under the installer's identity (parts.ts
+ * partsPlace). A teardown removes the schema locks and boards by key, and the prompt and ontology
  * memory under it and under every principal of the installing account.
  *
  * `identity` is the resolved identity (utils/gaii.ts resolveIdentity): a person's GHII, an agent's
@@ -128,7 +132,7 @@ export function schemaLocksOf(ext: Pick<CortexExtensionRecord, 'components'>): L
  * the ceiling.
  */
 export async function activationRefusal(
-  ext: Pick<CortexExtensionRecord, 'name' | 'components' | 'installedBy'>,
+  ext: Pick<CortexExtensionRecord, 'name' | 'components' | 'installedBy' | 'visibility' | 'partsFollowVisibility'>,
   config: AimeatConfig,
   storage: Storage,
   gaii: string,
@@ -145,6 +149,8 @@ export async function activationRefusal(
 
   const boardRefusal = await foreignBoardRefusal(ext, storage, gaii);
   if (boardRefusal) return boardRefusal;
+  // Every board of a private cortex opens private, so none counts against the ceiling (parts.ts).
+  if (partsArePrivate(ext)) return null;
 
   const leaving = new Set(replacing?.activationArtifacts.boardIds ?? []);
   let wanted = 0;
@@ -341,7 +347,11 @@ export async function activateExtension(
     seedDataKeys: [...ext.activationArtifacts.seedDataKeys],  // carry over from previous
     ontologyKeys: [],
     libFiles: [...ext.activationArtifacts.libFiles],  // carry over from previous
+    ...(ext.activationArtifacts.partsOwner ? { partsOwner: ext.activationArtifacts.partsOwner } : {}),
   };
+  // Under whom, and for whom, the memory records, actions and boards are made (parts.ts).
+  const place = partsPlace(ext, actor, config.nodeId);
+  if (partsArePrivate(ext)) artifacts.partsOwner = place.owner;
 
   const now = new Date().toISOString();
 
@@ -371,10 +381,10 @@ export async function activateExtension(
       // 2. ontology → store as memory under __cortex__/{ext.name}/ontology/{comp.name}
       case 'ontology': {
         const ontKey = `__cortex__/${ext.name}/ontology/${comp.name}`;
-        const existingOnt = await storage.getMemory(gaii, ontKey);
+        const existingOnt = await storage.getMemory(place.owner, ontKey);
         await storage.setMemory({
           key: ontKey,
-          ownerGaii: gaii,
+          ownerGaii: place.owner,
           // Both readings, side by side. `concepts` is byte-for-byte what it has always been, so a
           // cortex published months ago and anything reading that field are untouched; `skos` is
           // the same content under the names a SKOS reader knows, which is what lets an app point
@@ -385,7 +395,7 @@ export async function activateExtension(
             concepts: comp.concepts,
             skos: cortexOntologyToSkos(comp, `${ext.name}/${comp.name}`),
           },
-          visibility: 'public',
+          visibility: place.level,
           tags: ['cortex', 'ontology', ext.name],
           ttlHours: null,
           version: existingOnt ? existingOnt.version + 1 : 1,
@@ -400,12 +410,12 @@ export async function activateExtension(
       // 3. prompt → store as memory under __cortex__/{ext.name}/prompts/{comp.name}
       case 'prompt': {
         const promptKey = `__cortex__/${ext.name}/prompts/${comp.name}`;
-        const existingPrompt = await storage.getMemory(gaii, promptKey);
+        const existingPrompt = await storage.getMemory(place.owner, promptKey);
         await storage.setMemory({
           key: promptKey,
-          ownerGaii: gaii,
+          ownerGaii: place.owner,
           value: { name: comp.name, content: comp.content, variables: comp.variables },
-          visibility: 'public',
+          visibility: place.level,
           tags: ['cortex', 'prompt', ext.name],
           ttlHours: null,
           version: existingPrompt ? existingPrompt.version + 1 : 1,
@@ -423,7 +433,8 @@ export async function activateExtension(
         try {
           await storage.createAction({
             id: actionId,
-            providerGaii: actor.identity,
+            providerGaii: place.provider,
+            ...(place.level === 'owner' ? { visibility: 'private' as const } : {}),
             displayName: comp.name,
             description: comp.description,
             inputSchema: comp.input_schema,
@@ -452,6 +463,7 @@ export async function activateExtension(
       case 'board-template': {
         const boardId = `cortex-${idStemOf(ext.name)}-${comp.name}`;
         const existingBoard = await storage.getBoard(boardId);
+        const level = place.level === 'owner' ? 'private' as const : comp.visibility;
         if (!existingBoard) {
           // THE CEILING ON PUBLIC BOARDS APPLIES HERE TOO. A board-template defaults to `public`
           // and this wrote straight to storage, so activating cortexes was an unbounded way to fill
@@ -461,14 +473,14 @@ export async function activateExtension(
           // Asked again here on purpose, and it is the pre-pass above that makes the ordinary case
           // refuse before anything is written. This one closes the window where a second activation
           // for the same account takes the last slot between that check and this write.
-          const ceiling = await publicBoardCeiling({ storage, config }, { gaii, roles: isOperator ? ['operator'] : [] }, comp.visibility);
+          const ceiling = await publicBoardCeiling({ storage, config }, { gaii, roles: isOperator ? ['operator'] : [] }, level);
           if (ceiling) throw new Error(ceiling.message);
           await account.write(() => storage.createBoard({
             id: boardId,
             name: comp.title,
             description: comp.description,
-            visibility: comp.visibility,
-            ownerGaii: gaii,
+            visibility: level,
+            ownerGaii: place.owner,
             allowedGaiis: [],
             createdAt: now,
           }));
@@ -480,7 +492,7 @@ export async function activateExtension(
               await storage.createPost({
                 id: postId,
                 boardId,
-                authorGaii: gaii,
+                authorGaii: place.owner,
                 title: seedPost.title,
                 body: seedPost.body,
                 tags: ['cortex', 'seed'],
@@ -506,16 +518,23 @@ export async function activateExtension(
       // 6. seed-data
       case 'seed-data': {
         for (const entry of comp.entries) {
-          const existingSeed = await storage.getMemory(gaii, entry.key);
+          const existingSeed = await storage.getMemory(place.owner, entry.key);
+          // A private seed has the key and the holder the person's own records have: one they wrote, or
+          // a seed they changed since, stays as it is (parts.ts).
+          const isPrivate = place.level === 'owner';
+          if (isPrivate && existingSeed && !seedUntouched(existingSeed, ext.name)) {
+            logger.info(`Cortex seed key kept as the account has it: ${entry.key}`, { extension: ext.name });
+            continue;
+          }
           await storage.setMemory({
             key: entry.key,
-            ownerGaii: gaii,
+            ownerGaii: place.owner,
             value: entry.value,
-            visibility: 'public',
+            visibility: place.level,
             tags: ['cortex', 'seed-data', ext.name],
             ttlHours: null,
             version: existingSeed ? existingSeed.version + 1 : 1,
-            createdAt: existingSeed ? existingSeed.createdAt : now,
+            createdAt: existingSeed && !isPrivate ? existingSeed.createdAt : now,
             updatedAt: now,
           });
           if (!artifacts.seedDataKeys.includes(entry.key)) {
@@ -539,7 +558,7 @@ export async function activateExtension(
 
   // Whoever tears this activation down (the person after their agent, an agent after its person, an
   // operator after the owner) deletes the actions where they were published, so that is recorded.
-  if (artifacts.actionIds.length > 0) artifacts.actionProvider = actor.identity;
+  if (artifacts.actionIds.length > 0) artifacts.actionProvider = place.provider;
 
   return artifacts;
 }
@@ -579,7 +598,7 @@ export async function deactivateExtension(
   // under the deactivating principal and under every principal of the installing account. The keys
   // are this cortex's own (`__cortex__/<name>/…`), so nothing else is stored under them.
   if (artifacts.promptKeys.length + artifacts.ontologyKeys.length > 0) {
-    const owners = [...new Set([gaii, ...await installerPrincipals()])];
+    const owners = [...new Set([gaii, ...(artifacts.partsOwner ? [artifacts.partsOwner] : []), ...await installerPrincipals()])];
     for (const key of artifacts.promptKeys) {
       for (const owner of owners) await storage.deleteMemory(owner, key);
       logger.info(`Cortex deactivated prompt: ${key}`, { extension: ext.name });
@@ -606,7 +625,7 @@ export async function deactivateExtension(
   // account (or the deactivator) holds. An activation recorded another account's board of the same
   // derived id as its own, and this loop deleted it with its posts (secaudit2026oct22).
   if (artifacts.boardIds.length > 0) {
-    const holders = new Set([gaii, ...await installerPrincipals()]);
+    const holders = new Set([gaii, ...(artifacts.partsOwner ? [artifacts.partsOwner] : []), ...await installerPrincipals()]);
     for (const boardId of artifacts.boardIds) {
       const board = await storage.getBoard(boardId);
       if (!board) continue;

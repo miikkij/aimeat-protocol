@@ -255,7 +255,8 @@ only on its way into the sandbox, and masked in every API response. A credential
 else: not in the script, not in a return value. A buyer gets your action's result and never your key.
 
 **Limits**, all operator-configurable: 64 MB memory, 5000 ms CPU, 500 API calls per action, 256 kB of
-script per action, 500 extensions installed on the node and 100 per owner. A manifest may ask for less, never more.
+script per action, 100 extensions per owner, and on the whole node that number for every account
+(at least 500) unless the operator sets another. A manifest may ask for less, never more.
 
 **Who may install:** `AIMEAT_EXT_INSTALL_ROLE` decides. With the default `owner`, every account holder in person, and an agent holding `ext:write`. With `operator`, only the operator's account writes extension code: the operator in person and the operator's agents holding `ext:write`; another account's agent is refused an install, a redeploy and a script change, and the refusal names the setting and the operator. An app running under an app
 grant cannot: `ext:write` is deliberately outside the grantable scope vocabulary, because an

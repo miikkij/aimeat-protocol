@@ -24,6 +24,7 @@
  *     which is what keeps the import between the two files one-directional)
  * @usage registerAppOriginDocs(router, config, storage, { resolveApp, isRestricted });
  * @version-history
+ *   2026-12-25 — The app's face names the reader's address, whose share of the extension run slots its run takes.
  *   2026-12-23 — /privacy tells about the owner's analytics tag the app carries (appAnalyticsNoticeFor).
  *   2026-12-22 — A legal page clears a former holder's browser storage, as the app's page does
  *     (F-9fb880f1e2), and an own domain answers for its own app only (security review portion 30).
@@ -192,7 +193,7 @@ export function registerAppOriginDocs(
     const app = await appForOrigin(req);
     if (!app) return next();
     countDoc(req, app, req.path === '/llms-full.txt' ? 'llms-full.txt' : 'llms.txt');
-    const face = await buildAppAgentFace(config, storage, app);
+    const face = await buildAppAgentFace(config, storage, app, { readerIp: req.ip });
     const tools = await appToolNames(storage, app.ownerGaii, app.filename, config);
     // text/plain, not text/markdown: llmstxt.org names that content type, and this path was
     // answering markdown — a conformance failure on a document whose whole job is conformance.
@@ -446,7 +447,7 @@ export function registerAppOriginDocs(
     const app = await appForOrigin(req);
     if (!app) return next();
     countDoc(req, app, 'AGENTS.md');
-    const face = await buildAppAgentFace(config, storage, app);
+    const face = await buildAppAgentFace(config, storage, app, { readerIp: req.ip });
     const tools = await appToolNames(storage, app.ownerGaii, app.filename, config);
     sendMarkdown(res, appAgentsMd(config, app, appOriginFor(req, config), tools, face?.markdown));
   });
@@ -463,7 +464,7 @@ export function registerAppOriginDocs(
   router.get(['/.md', '/index.md'], async (req: Request, res: Response, next) => {
     const app = await appForOrigin(req);
     if (!app) return next();
-    const face = await buildAppAgentFace(config, storage, app);
+    const face = await buildAppAgentFace(config, storage, app, { readerIp: req.ip });
     res.set('Link', `<${appOriginFor(req, config)}/>; rel="canonical"`);
     sendMarkdown(res, appRootMirrorMd(config, app, appOriginFor(req, config), face?.markdown));
   });

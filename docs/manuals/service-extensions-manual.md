@@ -335,7 +335,8 @@ Each extension declares resource limits in its manifest. The node enforces these
 | API calls per action | `limits.max_api_calls` | 500 on the node, and what a manifest asks for is capped by it | `AIMEAT_EXT_MAX_API_CALLS` |
 | Script size | N/A | 256 KB per script | `AIMEAT_EXT_MAX_CODE_SIZE_KB` |
 | Files in a ZIP upload | N/A | 1000, manifest included | `AIMEAT_EXT_ZIP_MAX_FILES` |
-| Max extensions | N/A | 20 | `AIMEAT_EXT_MAX_INSTALLED` |
+| Extensions per owner | N/A | 100; it does not bind the operator | `AIMEAT_MAX_EXTENSIONS_PER_OWNER` |
+| Extensions on the node | N/A | the accounts times the number per owner, at least 500 | `AIMEAT_EXT_MAX_INSTALLED` (-1; any other number is the limit as it is, and 0 refuses every new install) |
 | Pacing per call | `actions[].tollMorsels` | node default | `AIMEAT_EXT_MAX_DEBIT` (100) |
 | One answer read by `ctx.fetch` | `limits.fetch_max_mb` | 4 MB | 32 MB at most |
 

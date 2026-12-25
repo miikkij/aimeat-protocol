@@ -13,6 +13,7 @@
  * @structure applyCortexPublish(ctx, ownerGhii, request)
  * @usage PUBLISH_APPLIERS.cortex (appliers.ts)
  * @version-history
+ *   2026-12-25 — A cortex whose boards would pass the account's number of public boards is not published.
  *   2026-10-22 — The applier compares the request's content digest (`target.digest`) with the
  *     cortex's manifest and libraries as well as the version: a PUT kept the version with a new
  *     manifest, or an uninstall and install again brought other libraries under it, and the owner's
@@ -22,6 +23,8 @@
  */
 import type { PublishApplyResult, PublishRequest, PublishStoreCtx } from './store.js';
 import { setCortexVisibility } from '../cortex/visibility.js';
+import { partsPublicRefusal } from '../cortex/parts.js';
+import { isOperatorAccount } from '../../utils/operator-account.js';
 import { cortexContentDigest } from './content-digests.js';
 import { localAccountName } from '../../utils/gaii.js';
 
@@ -41,6 +44,10 @@ export async function applyCortexPublish(ctx: PublishStoreCtx, ownerGhii: string
   }
   if (ext.visibility === 'public') return { ok: true };
   if (ext.visibility !== request.change.from) return { ok: false, reason: 'who may see the cortex library changed after the request was made' };
+  // Its boards open with it, inside the number of public boards an account may keep.
+  const account = await ctx.storage.getOwner(ext.installedBy);
+  const full = await partsPublicRefusal(ctx, ext, !!account && isOperatorAccount(account));
+  if (full) return { ok: false, reason: full.message };
   const updated = await setCortexVisibility(ctx, name, 'public');
   return updated ? { ok: true } : { ok: false, reason: 'the cortex library was uninstalled' };
 }

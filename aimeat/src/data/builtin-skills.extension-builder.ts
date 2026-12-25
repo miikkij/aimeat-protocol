@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-25 — A call waits its turn on a full run pool; the install limit is the one per account (100).
  *   2026-12-25 — Section 9: the permissions ctx.files and ctx.datapackage ask of the app or agent that calls.
  *   2026-12-25 — commercial.payMorsels is named as refused.
  *   2026-12-25 — A named refusal's status: QUOTA_EXCEEDED answers 413.
@@ -266,6 +267,7 @@ name answers 409 AMBIGUOUS_NAME and the full name is the one to use.
   something that never answers fails instead of hanging. A call to an action while the node already
   runs as many as its operator allows (\`extensions.run_slots\`, 64; \`extensions.run_slots_per_account\`,
   16) is answered 503 \`EXTENSION_RUNS_BUSY\` with \`Retry-After\`: an app or agent retries after it.
+  When it is the node's number that is full, the call first waits its turn for up to ten seconds.
   \`ctx.memory.search(prefix)\` returns values too, so do not read each key
   again. A search whose records hold more than the sandbox's memory (64 MB by default) is refused
   with \`SEARCH_TOO_LARGE\`: search a narrower prefix. Many workspace records go through
@@ -516,7 +518,8 @@ ships: a new extension under such a name answers 409 NAME_RESERVED with another 
 under an app grant cannot: \`ext:write\` is outside the grantable scopes, because an extension is
 persistent code that outlives the grant and can charge in the owner's name. An app may write a
 manifest and pass it on; the person or an authorised agent installs it. The node caps code at
-\`AIMEAT_EXT_MAX_CODE_SIZE_KB\` (256) per script and \`AIMEAT_EXT_MAX_INSTALLED\` (20) extensions. One
+\`AIMEAT_EXT_MAX_CODE_SIZE_KB\` (256) per script and one account's extensions at
+\`AIMEAT_MAX_EXTENSIONS_PER_OWNER\` (100; a new one past it answers 429 \`EXTENSION_LIMIT\`). One
 extension has at most 200 actions, and every action stores its own copy of its script, so the code
 its actions store together is at most 128 times the per-script cap (32 MB by default; 400
 \`TOO_MANY_ACTIONS\` or \`CODE_TOO_LARGE\`): several operations are one action with an \`op\` input.

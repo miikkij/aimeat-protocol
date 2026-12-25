@@ -302,8 +302,13 @@ in a namespace the user cannot write.
 Where the records come from:
 
 - **A cortex `seed-data` component** writes its entries at activation as `public` records in the
-  activating principal's namespace (`activateExtension` in `src/services/cortex/activation.ts`).
-  Deactivation keeps them; uninstall removes them.
+  activating principal's namespace (`activateExtension` in `src/services/cortex/activation.ts`), also
+  when the cortex is private. Deactivation keeps them; uninstall removes them. On a node whose
+  operator has turned on `cortex.private_parts` (off by default; `src/services/cortex/parts.ts`), a
+  private cortex writes records that only the installer's account reads, and uninstall leaves one the
+  account has changed. An app whose visitors read the seed data therefore sets
+  `metadata.visibility: public` in its cortex, which works on both kinds of node. A cortex installed
+  while the setting was off keeps its records public until its account sets the visibility.
 - **The user, or their agent,** writes them like any other memory record.
 
 `AIMEAT.data.get` (`src/static/sdk-libs/data/index.js`) reads the signed-in user's own namespace

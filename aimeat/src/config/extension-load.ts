@@ -17,6 +17,7 @@
  *   import { extensionLoadDefaults } from './extension-load.js';
  *   const config = { ...extensionLoadDefaults(), ... };
  * @version-history
+ *   2026-12-25 — extensionRunSlots: a run past it waits its turn first (comment only).
  *   v1.3.0 — 2026-10-25 — extensionRunSlots (AIMEAT_EXT_RUN_SLOTS, 64) and extensionRunSlotsPerAccount
  *     (AIMEAT_EXT_RUN_SLOTS_PER_ACCOUNT, 16): the node-wide pool of request-driven runs and one account's
  *     share (secaudit2026oct22, lead 817, decision A2-817 recommendation a).
@@ -51,7 +52,8 @@ export interface ExtensionLoadConfig {
   extensionEmailPerHour: number;
   /**
    * Extension runs started by a request (REST, MCP, a visitor) that may be in progress on this node at
-   * once; a run past it is answered 503 with Retry-After (services/extension/run-slots.ts). 0: no limit.
+   * once; a run past it waits its turn, then gets 503 with Retry-After (services/extension/run-slots.ts).
+   * 0: no limit.
    */
   extensionRunSlots: number;
   /** The share of those slots one account (or one visitor address) may hold at once. 0: no limit. */

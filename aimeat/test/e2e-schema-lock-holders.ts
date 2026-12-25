@@ -16,6 +16,8 @@
  *   Each section proves the refusal and, beside it, the use of the same path that keeps working.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=schema-lock-holders
  * @version-history
+ *   2026-12-25 — The list without a sign-in no longer names an ordinary account's lock, so the default
+ *     view here is the operator's.
  *   2026-12-25 — A lock an ordinary account sets governs its own records and goes with the account (Core
  *     6.6; e2e-schema-lock-own-account.ts). The cases here asserted the old rule for plain keys; they
  *     now use the locks that are still node-wide: the operator's in rule 4 and in a package, and one under
@@ -42,9 +44,10 @@ const lock = (token: string, key: string, applyTo: 'exact' | 'prefix', schema: u
     });
 const unlock = (token: string, key: string, applyTo: 'exact' | 'prefix') =>
     json(`/v1/memory/${enc(key)}/schema?apply_to=${applyTo}`, { method: 'DELETE', headers: auth(token) });
-/** The locks on `key` that the token's person sees; without a token, the node-wide ones. */
-const rowsOf = async (key: string, token?: string) => {
-    const r = await json(`/v1/schemas?prefix=${enc(key)}`, token ? { headers: auth(token) } : {});
+/** The locks on `key` that the token's person sees; without a token, the operator's view: every node-wide one. */
+const rowsOf = async (key: string, token = op.token) => {
+    const r = await json(`/v1/schemas?prefix=${enc(key)}`, { headers: auth(token) });
+    assert(r.status === 200, `the list: ${show(r)}`);
     return (r.body.data?.schemas ?? []).filter((s: any) => s.key === key) as Array<{ key: string; apply_to: string; locked_by: string }>;
 };
 const writeMemory = (token: string, key: string, value: unknown) =>

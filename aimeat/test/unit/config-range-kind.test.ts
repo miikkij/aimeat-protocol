@@ -50,7 +50,11 @@ describe('rangeKindOf', () => {
 
     it('keeps the minimum on a recommended range', () => {
         expect(row('quota.memory_mb').validate(0)).toBe(false);
-        expect(row('extensions.max_installed').validate(0)).toBe(false);
+        expect(row('extensions.max_per_owner').validate(0)).toBe(false);
+        // Two values of their own: 0 refuses every new install, -1 lets the limit grow with the accounts.
+        for (const path of ['extensions.max_installed', 'cortex.max_installed', 'cortex.max_per_owner']) {
+            expect([0, -1, -2].map(v => row(path).validate(v)), path).toEqual([true, true, false]);
+        }
         expect(row('account_events.window').validate(9)).toBe(false);
     });
 

@@ -25,6 +25,7 @@
  *     the second of two decisions at once answers 409 ALREADY_REVIEWED; an appeal is checked and stored
  *     under the run lock of its flag, so two at once store one. One decision was lost before, and the
  *     record could say upheld for content that shows (security review portion 61a, coherence C2).
+ *   2026-12-25 — The provider of a flagged action is found also after its cortex went private.
  *   v1.1.0 — 2026-12-17 — A flag decided as actioned tells the content's owner why and how to appeal,
  *     as the privacy notice's section 13 promises.
  *   v1.0.1 — 2026-11-19 — getContentOwner finds a bare key by key (listMemoryKeysByPrefix), not by
@@ -187,7 +188,7 @@ export async function getContentOwner(storage: Storage, targetType: string, targ
         case 'action': {
             // Actions are keyed by `${providerGaii}::${id}` in storage
             // Try to find via listing
-            const actions = await storage.listActions();
+            const actions = await storage.listActions({ includePrivate: true });
             for (const action of actions) {
                 if (action.id === targetId) return action.providerGaii;
             }

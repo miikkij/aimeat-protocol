@@ -8,6 +8,7 @@
  *   (input/output schema, perUnit, semantic) round-trip through jsonb, and the (actionId, providerGaii)
  *   unique key is enforced by an explicit existence check on create (ACTION_EXISTS).
  * @version-history
+ *   v1.3.0 — 2026-12-25 — visibility: listActions leaves a private action out unless `includePrivate`.
  *   v1.2.0 — 2026-10-11 — The column pricingBaseMorsels maps to pricing.tollMorsels, the pacing amount
  *     per use (a morsel is pacing, not a price). The column keeps its name; no migration. A write
  *     that still carries the 3.26.x `baseMorsels` (a restored backup) stores it as the pacing amount.
@@ -42,6 +43,7 @@ function toAction(r: Selectable<Action>): ActionRecord {
     tags: r.tags ?? [], webhookUrl: r.webhookUrl ?? undefined,
     semantic: (r.semantic ?? undefined) as ActionRecord['semantic'], federate: r.federate ?? false,
     createdAt: iso(r.createdAt), updatedAt: iso(r.updatedAt),
+    ...(r.visibility === 'private' ? { visibility: 'private' as const } : {}),
   };
 }
 
@@ -57,6 +59,7 @@ export const actionMethods = {
       estimatedTimeSeconds: action.estimatedTimeSeconds ?? null, maxInputSizeBytes: action.maxInputSizeBytes ?? null,
       tags: action.tags, webhookUrl: action.webhookUrl ?? null, semantic: jsonb(action.semantic ?? null),
       federate: action.federate ?? false, createdAt: new Date(action.createdAt), updatedAt: new Date(action.updatedAt),
+      visibility: action.visibility === 'private' ? 'private' : null,
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any).returningAll().execute();
     return toAction(row);
@@ -66,8 +69,9 @@ export const actionMethods = {
       .where('actionId', '=', id).where('providerGaii', '=', providerGaii).executeTakeFirst();
     return r ? toAction(r) : null;
   },
-  async listActions(this: PostgresKyselyStorage, opts?: { search?: string; category?: string }): Promise<ActionRecord[]> {
+  async listActions(this: PostgresKyselyStorage, opts?: { search?: string; category?: string; includePrivate?: boolean }): Promise<ActionRecord[]> {
     let q = this.db.selectFrom('Action').selectAll();
+    if (!opts?.includePrivate) q = q.where('visibility', 'is distinct from', 'private');
     if (opts?.category) q = q.where('category', '=', opts.category);
     let results = (await q.execute()).map(toAction);
     if (opts?.search) {
@@ -107,6 +111,7 @@ export const actionMethods = {
     if (updates.webhookUrl !== undefined) data.webhookUrl = updates.webhookUrl ?? null;
     if (updates.semantic !== undefined) data.semantic = jsonb(updates.semantic ?? null);
     if (updates.federate !== undefined) data.federate = updates.federate;
+    if (updates.visibility !== undefined) data.visibility = updates.visibility === 'private' ? 'private' : null;
     if (updates.pricing) {
       data.pricingBaseMorsels = tollOf(updates.pricing);
       data.pricingPerUnit = jsonb(updates.pricing.perUnit ?? null);

@@ -13,6 +13,9 @@
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
  *   2026-12-25 -- Add e2e-stranger-answers.ts: a closed thing and a made-up one give a stranger the same answer.
+ *   2026-12-25 -- Add e2e-cortex-parts-visibility.ts: what an activated cortex makes takes the visibility of the cortex.
+ *   2026-12-25 -- Add e2e-install-limits.ts: one account cannot use up the node's places for cortexes.
+ *   2026-12-25 -- Add e2e-schema-lock-list.ts: the list of locks answers a signed-in caller, without the locks of strangers.
  *   2026-12-25 -- Add e2e-schema-lock-own-account.ts: a structure lock holds the account that set it and no other.
  *   2026-12-25 -- Add e2e-ext-caller-scopes-keep.ts: the callers of an extension from before the update keep its use.
  *   2026-12-25 -- Add e2e-ext-caller-scopes.ts: an extension reads files and publishes packages with its caller's permissions.
@@ -2870,6 +2873,9 @@ const ALL_SUITES = [
     'test/e2e-schema-lock-own-account.ts',
     // A closed thing and a made-up one give a stranger the same answer, over REST and MCP.
     'test/e2e-stranger-answers.ts',
+    'test/e2e-schema-lock-list.ts',
+    // How many cortexes and extensions one account and one node hold (services/install/quotas.ts).
+    'test/e2e-install-limits.ts',
     'test/e2e-projects.ts',
     'test/e2e-portal.ts',
     'test/e2e-header-nav.ts',
@@ -2947,6 +2953,7 @@ const ALL_SUITES = [
     // A cortex activation takes only a board its own account holds, and its deactivation deletes only
     // those (secaudit2026oct22).
     'test/e2e-cortex-board-ownership.ts',
+    'test/e2e-cortex-parts-visibility.ts',
     'test/openrouter.ts',
     // The audio/speech served libs and their sample files — also registered nowhere until now.
     'test/e2e-audio-speech.ts',

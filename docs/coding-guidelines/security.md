@@ -270,8 +270,11 @@ Extensions run in a QuickJS sandbox compiled to WASM (`quickjs-emscripten`, `src
 | `AIMEAT_EXT_MAX_CODE_SIZE_KB` | The largest script an action may have | `extensionMaxCodeSizeKb` |
 | `AIMEAT_EXT_ZIP_MAX_FILES` | Files one extension or cortex ZIP upload may hold, manifest included (default 1000) | `extensionZipMaxFiles` |
 | `AIMEAT_EXT_MAX_DEBIT` | The most morsels one call may debit (`extensions.max_debit_per_call`) | `extensionMaxDebitPerCall` |
-| `AIMEAT_EXT_MAX_INSTALLED` | Extensions installed on the node | `extensionMaxInstalled` |
+| `AIMEAT_EXT_MAX_INSTALLED` | Extensions people install on the node; -1 (default) grows with the accounts, 0 refuses every new install | `extensionMaxInstalled` |
 | `AIMEAT_MAX_EXTENSIONS_PER_OWNER` | Extensions one owner may install | `maxExtensionsPerOwner` |
+| `AIMEAT_CORTEX_MAX_INSTALLED` | Cortexes people install on the node; -1 (default) grows with the accounts, 0 refuses every new install | `cortexMaxInstalled` |
+| `AIMEAT_MAX_CORTEX_PER_OWNER` | Cortexes one owner may install; -1 (default) is 100, or no limit beside a node-wide number the operator set; does not bind an operator's account | `maxCortexPerOwner` |
+| `AIMEAT_CORTEX_PRIVATE_PARTS` | The parts of a private cortex are its own account's alone (default off; `src/services/cortex/parts.ts`) | `cortexPrivateParts` |
 | `AIMEAT_EXT_INSTALL_ROLE` | Who may install: `owner` or the stricter `operator` (only the operator's account, its agents included) | `extInstallRole` |
 
 Network access goes through `ctx.fetch` only (`src/services/extension/ctx.ts`). It refuses unless the manifest declares the `network` capability, reaches only the hosts the manifest lists when it lists any, and sends every request through `safeFetch`, so the SSRF rules above apply.

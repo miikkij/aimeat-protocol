@@ -10,6 +10,9 @@
  * @structure CortexUpsertResult · upsertCortex(deps, caller, input, mayReplaceOthers)
  * @usage const out = await upsertCortex({ storage, config }, caller, { name, manifest, libs });
  * @version-history
+ *   2026-12-26 — One it creates carries the mark cortex.private_parts gives (services/cortex/parts.ts).
+ *   2026-12-25 — A redeploy makes the parts at the visibility the stored record says (services/cortex/parts.ts).
+ *   2026-12-25 — A new cortex answers 429 CORTEX_LIMIT past the account's own limit (install/quotas.ts).
  *   2026-12-25 — A redeploy by the operator keeps the cortex's schema locks node-wide (Core 6.6), and so
  *     does one by the operator's agent for the locks that were. One that finds no room for its locks at
  *     the last step answers 413 and leaves the cortex inactive with the new version stored.
@@ -67,6 +70,7 @@
 import type { CortexExtensionRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
 import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
+import { newCortexMark } from './parts.js';
 import { cortexInstallRefusal } from '../install/quotas.js';
 import {
   libsWithoutContent, missingLibsMessage, reservedNameRefusal, type CortexCaller,
@@ -222,7 +226,8 @@ export async function upsertCortex(
     const prefixed = await nodePrefixRefusal(storage, 'cortex', name, caller);
     if (prefixed) return { ok: false, refusal: prefixed };
     // The name is reserved with the count, so a second install at the same moment counts it (F-5b86eef8f8).
-    const overQuota = await cortexInstallRefusal({ storage, config }, true, { reserve: name, owner: caller.ownerName });
+    const overQuota = await cortexInstallRefusal({ storage, config }, true,
+      { owner: caller.ownerName, isOperator: caller.isOperator }, { reserve: name });
     if (overQuota) return upsertRefusal(overQuota.status, overQuota.code, overQuota.message);
     // A lib component with no bytes is refused before anything is written, as installCortex does:
     // recorded and never served, it answered 201 and the app 404'd on the script.
@@ -237,7 +242,7 @@ export async function upsertCortex(
     // took the name between the read above and the insert (the boot seeder or another install).
     let record: CortexExtensionRecord;
     try {
-      record = await storage.createCortexExtension(parsed);
+      record = await storage.createCortexExtension({ ...parsed, ...newCortexMark(config) });
     } catch (e: unknown) {
       if ((e as Error).message?.includes('already exists')) {
         return upsertRefusal(409, 'CONFLICT', `Extension "${name}" is already installed`);
@@ -306,7 +311,7 @@ export async function upsertCortex(
     stays: wasActive ? await operatorNodeWideLocks(storage, config.nodeId, caller.ownerName, schemaLocksOf(existing)) : undefined,
   };
   if (wasActive) {
-    const ceiling = await activationRefusal({ name, components: parsed.components, installedBy: existing.installedBy }, config, storage, gaii, false, existing, locks);
+    const ceiling = await activationRefusal({ ...existing, components: parsed.components }, config, storage, gaii, false, existing, locks);
     if (ceiling) return upsertRefusal(ceiling.status, ceiling.code, ceiling.message);
   }
 
@@ -353,6 +358,7 @@ export async function upsertCortex(
         boardIds: [],
         ontologyKeys: [],
         seedDataKeys: existing.activationArtifacts.seedDataKeys,  // preserve user seed-data tracking
+        ...(existing.activationArtifacts.partsOwner ? { partsOwner: existing.activationArtifacts.partsOwner } : {}),
         libFiles: [],  // repopulated from the new lib components
       },
     };

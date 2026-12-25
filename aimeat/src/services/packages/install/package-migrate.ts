@@ -29,6 +29,8 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-26 — An update keeps whether the parts of a cortex take its visibility (registrar.ts
+ *     `replacedCortex`).
  *   2026-12-25 — An update by the operator's agent keeps the node-wide structure locks of a replaced cortex
  *     part node-wide (registrar.ts `nodeWideLocks`).
  *   2026-12-21 — A component the dry run finds over an install ceiling answers that ceiling's status
@@ -584,6 +586,7 @@ async function migrateNow(
                 const result = await registerComponent(storage, {
                     ...(previousConfig ? { previousConfig } : {}),
                     ...(nodeWideLocks ? { nodeWideLocks } : {}),
+                    ...(previousCortex ? { replacedCortex: previousCortex } : {}),
                     config,
                     componentId: compId,
                     type,

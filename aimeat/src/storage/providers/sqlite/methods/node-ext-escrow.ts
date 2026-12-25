@@ -10,6 +10,7 @@
  * @version-history
  *   2026-12-25 — updateExtension, updateCortexExtension and updateExtensionInstance read the row they write
  *     with no await between them (security review portion 58, coherence C6).
+ *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility (Postgres migration 0190).
  *   2026-12-21 — listExtensions and listCortexExtensions take `nameEndsWith`, a literal suffix
  *     matched with GLOB, with regard to case (security review portion 29, F-d5728f246f).
  *   2026-12-17 — updateExtensionInstanceIf: an instance written only while its config, status and
@@ -177,13 +178,14 @@ export const nodeExtEscrowMethods = {
   async createCortexExtension(this: SqliteStorage, record: CortexExtensionRecord): Promise<CortexExtensionRecord> {
     const existing = this.db.prepare('SELECT name FROM cortex_extensions WHERE name = ?').get(record.name);
     if (existing) throw new Error(`Cortex extension "${record.name}" already exists`);
-    this.db.prepare(`INSERT INTO cortex_extensions (name, namespace, shortName, apiVersion, version, description, author, license, tags, labels, aimeatCompat, status, visibility, installedAt, activatedAt, installedBy, manifest, components, activationArtifacts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+    this.db.prepare(`INSERT INTO cortex_extensions (name, namespace, shortName, apiVersion, version, description, author, license, tags, labels, aimeatCompat, status, visibility, installedAt, activatedAt, installedBy, manifest, components, activationArtifacts, partsFollowVisibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       record.name, record.namespace, record.shortName, record.apiVersion, record.version,
       record.description, record.author, record.license ?? null,
       JSON.stringify(record.tags), JSON.stringify(record.labels),
       record.aimeatCompat ?? null, record.status, record.visibility ?? 'private', record.installedAt, record.activatedAt ?? null,
       record.installedBy, record.manifest,
       JSON.stringify(record.components), JSON.stringify(record.activationArtifacts),
+      record.partsFollowVisibility ? 1 : null,
     );
     return record;
   },
@@ -220,13 +222,14 @@ export const nodeExtEscrowMethods = {
     const row = this.db.prepare('SELECT * FROM cortex_extensions WHERE name = ?').get(name) as Record<string, unknown> | undefined;
     if (!row) return null;
     const merged = { ...this.deserializeCortexExtension(row), ...updates };
-    this.db.prepare(`UPDATE cortex_extensions SET namespace=?, shortName=?, apiVersion=?, version=?, description=?, author=?, license=?, tags=?, labels=?, aimeatCompat=?, status=?, visibility=?, installedAt=?, activatedAt=?, installedBy=?, manifest=?, components=?, activationArtifacts=? WHERE name=?`).run(
+    this.db.prepare(`UPDATE cortex_extensions SET namespace=?, shortName=?, apiVersion=?, version=?, description=?, author=?, license=?, tags=?, labels=?, aimeatCompat=?, status=?, visibility=?, installedAt=?, activatedAt=?, installedBy=?, manifest=?, components=?, activationArtifacts=?, partsFollowVisibility=? WHERE name=?`).run(
       merged.namespace, merged.shortName, merged.apiVersion, merged.version,
       merged.description, merged.author, merged.license ?? null,
       JSON.stringify(merged.tags), JSON.stringify(merged.labels),
       merged.aimeatCompat ?? null, merged.status, merged.visibility ?? 'private', merged.installedAt, merged.activatedAt ?? null,
       merged.installedBy, merged.manifest,
-      JSON.stringify(merged.components), JSON.stringify(merged.activationArtifacts), name,
+      JSON.stringify(merged.components), JSON.stringify(merged.activationArtifacts),
+      merged.partsFollowVisibility ? 1 : null, name,
     );
     return merged;
   },
@@ -268,6 +271,7 @@ export const nodeExtEscrowMethods = {
       aimeatCompat: row.aimeatCompat as string | undefined,
       status: row.status as 'inactive' | 'active',
       visibility: (row.visibility as string) === 'public' ? 'public' : 'private',
+      ...(row.partsFollowVisibility ? { partsFollowVisibility: true } : {}),
       installedAt: row.installedAt as string,
       activatedAt: row.activatedAt as string | undefined,
       installedBy: row.installedBy as string,

@@ -823,7 +823,7 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
    * only for an app: its extension's calls and a service's roles. AIMEAT_MSC_CENTRAL_URL.
    */
   microservicesCentralUrl: string;
-  extensionMaxInstalled: number;
+  extensionMaxInstalled: number; // -1: grows with the accounts (services/install/quotas.ts)
   maxExtensionsPerOwner: number;
 
 
@@ -832,7 +832,7 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
 
   // Cortex Extensions (Manifest-based)
   cortexEnabled: boolean;
-  cortexMaxInstalled: number;
+  cortexMaxInstalled: number; // -1: grows with the accounts (services/install/quotas.ts)
   cortexMaxLibSizeKb: number;
 
   /**

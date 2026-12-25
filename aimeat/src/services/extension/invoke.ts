@@ -27,6 +27,8 @@
  *   const out = await invokeExtensionAction({ config, storage, enforcePaywall, extRef, actionId, input, caller, paywall: { res } });
  *   if (out.kind === 'ok') ... else if (out.kind === 'refused') ... // 'paywall': the responder already holds the answer
  * @version-history
+ *   2026-12-25 — A call that finds the node's run slots all taken waits its turn, at most ten seconds,
+ *     and is refused 503 only then (run-slots.ts requestExtensionRunSlot; Jouni, 2026-12-25).
  *   2026-12-25 — ctx.files.read of a file that is not public asks storage:read, and ctx.datapackage.publish
  *     and fail ask storage:write and memory:write, of the calling app, agent or ecosystem app, as the
  *     direct routes do (./caller-scope-ask.ts).
@@ -154,7 +156,7 @@ import { getExtSecretKeys, getInstanceSecretKeys, decryptSecretFields } from './
 import { resolveExtensionForCall } from '../component/versions.js';
 import { readAdult, NOT_VERIFIED } from '../adult-assurance.js';
 import { activeSubscriptions } from '../../commerce/subscriptions.js';
-import { takeExtensionRunSlot, occupyExtensionRunSlot, createRunQueue, SELLER_RUNS_PER_RUN } from './run-slots.js';
+import { requestExtensionRunSlot, occupyExtensionRunSlot, createRunQueue, SELLER_RUNS_PER_RUN } from './run-slots.js';
 import { scriptRefusal, EXTENSION_REFUSED } from '../extension-access/script-refusal.js';
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { permissionAskText } from '../permission-ask.js';
@@ -314,13 +316,14 @@ const PARTY_NOT_FOR_EXTENSION = {
  * sequence did not expect (a storage failure) propagates to the surface's own error handler.
  *
  * The run takes a slot of the node's pool of request-driven runs first, within the account's share
- * (extensions.run_slots, extensions.run_slots_per_account). A full pool or share answers 503
- * EXTENSION_RUNS_BUSY with `retryAfterSec`, before anything else is read or charged (lead 817).
+ * (extensions.run_slots, extensions.run_slots_per_account). A full share answers 503
+ * EXTENSION_RUNS_BUSY with `retryAfterSec`, before anything else is read or charged (lead 817); on a
+ * full pool the call waits its turn first, for at most ten seconds (run-slots.ts).
  */
 export async function invokeExtensionAction(args: ExtensionInvokeArgs): Promise<ExtensionInvokeOutcome> {
   if (args.admission === 'inherited') return invokeAdmitted(args);
   const account = args.admission?.account ?? ownerGhiiOf(args.caller.gaii);
-  const slot = takeExtensionRunSlot(args.config, account);
+  const slot = await requestExtensionRunSlot(args.config, account);
   if (!slot.ok) return { kind: 'refused', status: 503, code: slot.code, message: slot.message, retryAfterSec: slot.retryAfterSec };
   try {
     return await invokeAdmitted(args);

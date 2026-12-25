@@ -16,6 +16,8 @@
  * @structure registerPublicReadRoute(router, ctx)
  * @usage registerPublicReadRoute(router, ctx);   // from registerKeyRoutes, last
  * @version-history
+ *   2026-12-25 — A signed-in account that names itself by its bare name reads its own record under its full
+ *     identity when the bare name has none: a cortex's part, or with cortex.private_parts on any record.
  *   2026-12-23 — The answer carries content_risk to an AI reader, and the value of a record held from
  *     that reader is null, as GET /v1/memory/:key answers (security review portion 41, C2). A caller
  *     without a session is not asked.
@@ -54,6 +56,7 @@
  *   v1.0.0 — 2026-09-29 — Moved from routes/memory/key.ts; the gate now runs before the reader.
  */
 import type { Router } from 'express';
+import type { MemoryRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { refuseClassified } from '../../middleware/refusals.js';
@@ -61,6 +64,7 @@ import { warningField } from '../../services/classification-exits.js';
 import { readStoredRecord } from '../../services/memory/record-read.js';
 import { recordsForReader } from '../../services/content/risk-read.js';
 import { ownDoorRefusal } from '../../utils/own-door-keys.js';
+import { ownerGhiiOf } from '../../utils/gaii.js';
 import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
 import { type MemoryRouteCtx, visibilityToZone } from './shared.js';
 import { callerOf } from '../../middleware/caller.js';
@@ -99,7 +103,18 @@ export function registerPublicReadRoute(router: Router, ctx: MemoryRouteCtx): vo
     // for `alice/weather`, reads `ext:alice/weather` (services/component/address.ts), as its calls do.
     const signedIn = !!req.auth?.owner && !isAnonymousPrincipal(req.auth);
     const ownForm = signedIn ? await ownExtensionMemoryOwner(storage, gaii, req.auth!.owner as string) : null;
-    const stored = await storage.getMemory(gaii, key) ?? (ownForm ? await storage.getMemory(ownForm, key) : null);
+    // And one that names itself by its bare account name, `alice`, reads its own record under
+    // `alice@<node>`: a public cortex keeps its seed data at the first address and one whose parts are
+    // private at the second (services/cortex/parts.ts), and its app calls one of them. With
+    // cortex.private_parts off only a cortex's own record answers so. readStoredRecord decides below.
+    const ownGhii = signedIn && !gaii.includes('@') && ownerGhiiOf(resolve(req)) === `${gaii}@${config.nodeId}`
+      ? `${gaii}@${config.nodeId}` : null;
+    const own = async (): Promise<MemoryRecord | null> => {
+      if (ownForm) return storage.getMemory(ownForm, key);
+      const record = ownGhii ? await storage.getMemory(ownGhii, key) : null;
+      return record && (config.cortexPrivateParts || record.tags?.includes('cortex')) ? record : null;
+    };
+    const stored = await storage.getMemory(gaii, key) ?? await own();
     if (!stored) { miss(); return; }
     // The tool manifest of an app the operator hid, and the workspace links of an app behind an access
     // code, answer as absent to anyone but the app's account and the operator, as the catalogue, the

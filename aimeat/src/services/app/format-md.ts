@@ -29,6 +29,7 @@
  *   formatMdDelegateRefusal(opts) · formatMdLang(raw) · renderAppMarkdown(deps, app, opts)
  * @usage const md = await renderAppMarkdown({ storage, config }, app, { lang: formatMdLang(req.query.lang) }); // string or null
  * @version-history
+ *   2026-12-25 — A run counts in the reader's share of the run slots (`readerIp`), not in the app owner's (Jouni, 2026-12-25).
  *   2026-12-16 — parseFormatMdMeta reads the meta with metaTagsNamed (utils/html-tag-scan.ts), one pass
  *     over the head, not a `<meta\b[^>]*…[^>]*>` pattern, which a head of openers with no `>` made
  *     quadratic on every publish (secaudit 2026-12, F-9677857453). withoutComments moved to
@@ -56,7 +57,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppRecord } from '../../storage/types/apps.js';
 import { runExtensionActionAsSystem } from '../extension/system-run.js';
-import { takeExtensionRunSlot } from '../extension/run-slots.js';
+import { takeExtensionRunSlot, visitorRunShareKey } from '../extension/run-slots.js';
 import { findExtension } from '../component/address.js';
 import { logger } from '../../utils/logger.js';
 import { withoutComments } from '../../utils/html-blocks.js';
@@ -146,19 +147,22 @@ export function formatMdLang(raw: unknown): string | undefined {
 /**
  * The markdown the app's own action returns, or null when it has none to give right now. `lang` is
  * the reader's language from `?lang=` (formatMdLang), passed to the action as `input.lang`; the action
- * decides what to do with it, and an action that ignores it answers as before.
+ * decides what to do with it, and an action that ignores it answers as before. `readerIp` is the
+ * address the request came from, whose share of the run slots the run takes.
  */
 export async function renderAppMarkdown(
-  deps: { storage: Storage; config: AimeatConfig }, app: AppRecord, opts: { lang?: string } = {},
+  deps: { storage: Storage; config: AimeatConfig }, app: AppRecord, opts: { lang?: string; readerIp?: string } = {},
 ): Promise<string | null | typeof FORMAT_MD_BUSY> {
   const decl = app.manifest?.formatMd;
   if (!decl) return null;
   const ownerGhii = `${app.ownerName}@${deps.config.nodeId}`;
-  // A reader starts this run, so it takes a slot of the request-driven pool on the owner's share,
-  // as the owner's own POST /v1/ext call would (secaudit2026oct26).
-  const slot = takeExtensionRunSlot(deps.config, ownerGhii);
+  // A reader starts this run, so it takes a slot of the request-driven pool on the reader's share, as
+  // a visitor's call of a public action does: on the owner's share, readers the owner does not know
+  // left the owner's own calls refused (Jouni, 2026-12-25). It takes a free slot or none, because the
+  // reader has another answer: the stored face or the converted page.
+  const slot = takeExtensionRunSlot(deps.config, opts.readerIp ? visitorRunShareKey(opts.readerIp) : ownerGhii);
   if (!slot.ok) {
-    logger.info('format-md: the owner\'s extension runs are all taken, serving the stored face or the converted page', { app: `${app.ownerName}/${app.filename}` });
+    logger.info('format-md: no extension run is free for this reader, serving the stored face or the converted page', { app: `${app.ownerName}/${app.filename}` });
     return FORMAT_MD_BUSY;
   }
   try {

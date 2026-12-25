@@ -44,6 +44,9 @@
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-26 — An installed cortex carries the mark cortex.private_parts gives (services/cortex/parts.ts).
+ *   2026-12-25 — Uninstall leaves a private seed record the person changed, of a cortex with that mark.
+ *   2026-12-25 — installCortex answers 429 CORTEX_LIMIT past the account's own limit (install/quotas.ts).
  *   2026-12-25 — activateCortex answers 413 QUOTA_EXCEEDED when another request took the account's last
  *     places for structure locks after the first question (services/schema-lock/limit.ts).
  *   2026-12-25 — Activate, deactivate and uninstall answer another account's private cortex as a missing
@@ -132,6 +135,7 @@ import { snapshotCortexVersion, forgetVersions } from '../component/versions.js'
 import { accountPrincipals } from '../db/owner-identity.js';
 import { logger } from '../../utils/logger.js';
 import { cortexPublishAsk, fileCortexAsk } from './visibility.js';
+import { newCortexMark, seedUntouched } from './parts.js';
 import type { DoorAsk, DoorGate } from '../publish-requests/door.js';
 import { accountGhii } from '../publish-requests/ask.js';
 import { settleRequestsForRemovedTarget } from '../publish-requests/store.js';
@@ -350,8 +354,9 @@ export async function installCortex(
     const shelf = shelfRefusal(manifest, caller.isOperator);
     if (shelf) return refuse(shelf.status, shelf.code, shelf.message);
 
-    // The node's cortex ceiling, from services/install/quotas.ts.
-    const overQuota = await cortexInstallRefusal({ storage, config }, true);
+    // The node's and the account's cortex ceilings, from services/install/quotas.ts.
+    const who = { owner: caller.ownerName, isOperator: caller.isOperator };
+    const overQuota = await cortexInstallRefusal({ storage, config }, true, who);
     if (overQuota) return refuse(overQuota.status, overQuota.code, overQuota.message);
 
     // One file's ceiling: the cortex setting, or the node's file size for a library on the node's shelf.
@@ -434,7 +439,7 @@ export async function installCortex(
     if (ask) ext.visibility = 'private';
     // The ceiling once more, now with the name reserved with the count: two installs at the same
     // moment both passed the count above at the last free place (install/quotas.ts; F-5b86eef8f8).
-    const lastPlace = await cortexInstallRefusal({ storage, config }, true, { reserve: ext.name, owner: caller.ownerName });
+    const lastPlace = await cortexInstallRefusal({ storage, config }, true, who, { reserve: ext.name });
     if (lastPlace) return refuse(lastPlace.status, lastPlace.code, lastPlace.message);
 
     // Claim the name FIRST, then write the bytes. The read above cannot settle who holds a name that
@@ -447,7 +452,7 @@ export async function installCortex(
     // first: a collision now refuses with nothing written.
     let record: CortexExtensionRecord;
     try {
-        record = await storage.createCortexExtension(ext);
+        record = await storage.createCortexExtension({ ...ext, ...newCortexMark(config) });
     } catch (e: unknown) {
         const msg = (e as Error).message;
         if (msg.includes('already exists')) {
@@ -559,6 +564,7 @@ export async function deactivateCortex(
             actionIds: [],
             boardIds: [],
             seedDataKeys: ext.activationArtifacts.seedDataKeys,  // preserve
+            ...(ext.activationArtifacts.partsOwner ? { partsOwner: ext.activationArtifacts.partsOwner } : {}),
             ontologyKeys: [],
             libFiles: ext.activationArtifacts.libFiles,  // preserve
         },
@@ -675,15 +681,18 @@ export async function removeCortex(
     // record under the principal that activated the cortex, which is any principal of the installing
     // account (services/db/owner-identity.ts accountPrincipals). A seed key is an ordinary key
     // (`recipes.welcome`), so under the principals other than the bare account name only a record
-    // this cortex seeded goes: the activation tags it `seed-data` and the cortex's name.
-    const seedKeys = ext.activationArtifacts.seedDataKeys;
+    // this cortex seeded goes: the activation tags it `seed-data` and the cortex's name. Of a cortex whose
+    // parts take its visibility, a private seed the person changed since is their own record and stays
+    // (parts.ts seedUntouched).
+    const { seedDataKeys: seedKeys, partsOwner } = ext.activationArtifacts;
     const others = seedKeys.length > 0
-        ? (await accountPrincipals(storage, ext.installedBy)).filter(p => p !== ext.installedBy) : [];
+        ? new Set([...(partsOwner ? [partsOwner] : []), ...await accountPrincipals(storage, ext.installedBy)].filter(p => p !== ext.installedBy)) : [];
     for (const key of seedKeys) {
         await storage.deleteMemory(ext.installedBy, key);
         for (const owner of others) {
             const seeded = await storage.getMemory(owner, key);
-            if (seeded?.tags?.includes('seed-data') && seeded.tags.includes(name)) await storage.deleteMemory(owner, key);
+            if (!seeded?.tags?.includes('seed-data') || !seeded.tags.includes(name)) continue;
+            if (!ext.partsFollowVisibility || seeded.visibility === 'public' || seedUntouched(seeded, name)) await storage.deleteMemory(owner, key);
         }
     }
 

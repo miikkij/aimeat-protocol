@@ -9,6 +9,8 @@
  * @structure NODE_LIMITS_CONFIG_FIELDS
  * @usage import { NODE_LIMITS_CONFIG_FIELDS } from './schema-node-limits.js';
  * @version-history
+ *   2026-12-26 — cortex.private_parts (off) (Jouni, 2026-12-25).
+ *   2026-12-25 — cortex.max_per_owner (-1, automatic) (Jouni, 2026-12-25).
  *   2026-12-24 — reuse.catalogues (content reuse).
  *   2026-12-23 — federation.catalogue_max_per_peer, federation.replicas_max_per_peer,
  *     federation.replicates_per_minute and federation.broadcasts_per_hour (security review portion 48).
@@ -106,6 +108,11 @@ export const NODE_LIMITS_CONFIG_FIELDS: ConfigFieldShape<keyof NodeLimitsConfig>
   { key: 'appRendersAtOnce', dotPath: 'apps.renders_at_once', envVar: 'AIMEAT_APP_RENDERS_AT_ONCE', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'App pictures asked for now and Design Book benches the node renders at once, each in its own headless browser; one past it is told to try again in a minute (default 4, 0 = no limit)',
     range: '0-1000' },
+  { key: 'maxCortexPerOwner', dotPath: 'cortex.max_per_owner', envVar: 'AIMEAT_MAX_CORTEX_PER_OWNER', type: 'number', validate: v => wholeOrOff(v) || v === -1, immutable: false,
+    description: 'The most cortex modules one account installs, the ones a package brings included. -1, the default, is automatic: 100, and no limit per account when cortex.max_installed is a number you set. A number you set is the limit as it is; 0 leaves new installs to the operator, whom this limit does not bind. An account that already has more keeps, updates and activates them; only its next new install is refused',
+    range: '-1-1000' },
+  { key: 'cortexPrivateParts', dotPath: 'cortex.private_parts', envVar: 'AIMEAT_CORTEX_PRIVATE_PARTS', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false,
+    description: 'What a cortex module makes (seed data, prompts, vocabularies, actions and boards) is visible to its own account only while the module is private. Off, the default: everybody here can read it, also when the module is private, and apps may count on that. On: a module installed from then on follows its own visibility. One installed earlier keeps what it made public until its account sets the visibility again' },
   { key: 'scheduleMaxPerOwner', dotPath: 'schedules.max_per_owner', envVar: 'AIMEAT_SCHEDULE_MAX_PER_OWNER', type: 'number', validate: wholeOrOff, immutable: false,
     description: 'The most schedules one owner keeps, their agents\' and apps\' included, so one account cannot load the scheduler every other account shares. Schedules that exist stay; the next one past it is refused with a message that says how many there are. 0 = no limit',
     range: '0-1000000' },

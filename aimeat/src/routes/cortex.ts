@@ -13,6 +13,8 @@
  * @version-history
  *   2026-12-25 — GET /:name/libs/:libFile answers every failed read with one sentence, so the address does
  *     not say that a private cortex exists (consumer accounts phase 1, row 7).
+ *   2026-12-25 — POST /v1/cortex/:name/visibility answers 403 BOARD_QUOTA when the cortex's boards would
+ *     pass the account's number of public boards (services/cortex/parts.ts).
  *   2026-12-25 — Activate, deactivate, uninstall, visibility and export answer another account's private
  *     cortex as a missing name, 404 NOT_FOUND; one the caller may read stays 403
  *     (services/cortex/lifecycle.ts notYoursRefusal).
@@ -105,6 +107,7 @@ import { cortexOntologyToSkos } from '../services/cortex/ontology-skos.js';
 import { requireRestScope } from '../auth/rest-scope-gate.js';
 import { callerOf as requestCaller } from '../middleware/caller.js';
 import { cortexPublishAsk, fileCortexAsk, cortexAskedFields, setCortexVisibility } from '../services/cortex/visibility.js';
+import { partsPublicRefusal } from '../services/cortex/parts.js';
 import type { PublishGateInput } from '../services/publish-requests/door.js';
 import { publishAskOf } from '../services/publish-requests/ask.js';
 
@@ -417,6 +420,13 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
       res.status(asked.publishRequest ? 202 : 200).json(success(config.nodeId, {
         name, visibility: ext.visibility, ...cortexAskedFields(asked, undefined),
       }));
+      return;
+    }
+    // Its boards open with it, inside the number of public boards an account may keep.
+    const full = visibility === 'public' && ext.visibility !== 'public'
+      ? await partsPublicRefusal({ storage, config }, ext, (await callerOf(req)).isOperator) : null;
+    if (full) {
+      res.status(full.status).json(error(config.nodeId, full.code, full.message));
       return;
     }
     const updated = await setCortexVisibility({ storage, config }, name, visibility);

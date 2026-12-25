@@ -12,6 +12,8 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-25 — cortex.max_installed and extensions.max_installed take -1, the default: the limit grows
+ *     with the accounts. 0 is taken too and refuses every new install (Jouni, 2026-12-25).
  *   2026-12-24 — home_computers.enabled and home_computers.max_per_account (0 = no limit).
  *   2026-12-24 — eudiw.ftn_provider_levels (AIMEAT_FTN_PROVIDER_LEVELS, "address=low|substantial|high" pairs, empty; Jouni, 2026-12-24).
  *   2026-12-24 — eudiw.ftn_test_provider (AIMEAT_FTN_TEST_PROVIDER, off; Jouni, 2026-12-24).
@@ -417,7 +419,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   { key: 'extensionZipMaxFiles', dotPath: 'extensions.zip_max_files', envVar: 'AIMEAT_EXT_ZIP_MAX_FILES', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 10000, immutable: false, description: 'Max files in one extension or cortex ZIP, manifest included', range: '1-10000' },
   // Read on every aimeat_appdev_overview call, so a change applies at once; '' names none.
   { key: 'microservicesCentralUrl', dotPath: 'extensions.microservices_central_url', envVar: 'AIMEAT_MSC_CENTRAL_URL', type: 'string', validate: v => v === '' || (typeof v === 'string' && v.length <= 300 && /^https?:\/\/[^\s/@]+(\/\S*)?$/.test(v)), immutable: false, description: 'A Microservices Central this node offers its people, named to app builders when an app outgrows an extension or a whole application made elsewhere is to be published and shown in an app; empty for none. The node contacts a Central only for an app: when the app\'s extension calls a service there, and to read which roles the service has, with the key the extension holds' },
-  { key: 'extensionMaxInstalled', dotPath: 'extensions.max_installed', envVar: 'AIMEAT_EXT_MAX_INSTALLED', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max installed extensions', range: '1-1000' },
+  { key: 'extensionMaxInstalled', dotPath: 'extensions.max_installed', envVar: 'AIMEAT_EXT_MAX_INSTALLED', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= -1, immutable: false, description: 'Max extensions people install on this node; the ones the node ships do not count. -1, the default, lets the limit grow with the node: the number of accounts times extensions.max_per_owner, and at least 500. A number you set is the limit as it is; 0 refuses every new install', range: '-1-1000' },
   { key: 'extInstallRole', dotPath: 'extensions.install_role', envVar: 'AIMEAT_EXT_INSTALL_ROLE', type: 'string', ...oneOf('operator', 'owner'), immutable: false, description: 'Who installs extensions and changes their code: operator (only the operator\'s account, its agents included) or owner (every account holder, and an agent holding ext:write)' },
   { key: 'maxExtensionsPerOwner', dotPath: 'extensions.max_per_owner', envVar: 'AIMEAT_MAX_EXTENSIONS_PER_OWNER', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max extensions per owner', range: '1-1000' },
 
@@ -682,7 +684,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
 
   // ── Cortex Extensions (mutable) ──
   { key: 'cortexEnabled', dotPath: 'cortex.enabled', envVar: 'AIMEAT_CORTEX_ENABLED', type: 'boolean', validate: v => typeof v === 'boolean', immutable: false, description: 'Enable manifest-based cortex extensions' },
-  { key: 'cortexMaxInstalled', dotPath: 'cortex.max_installed', envVar: 'AIMEAT_CORTEX_MAX_INSTALLED', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 1, immutable: false, description: 'Max installed cortex modules', range: '1-1000' },
+  { key: 'cortexMaxInstalled', dotPath: 'cortex.max_installed', envVar: 'AIMEAT_CORTEX_MAX_INSTALLED', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= -1, immutable: false, description: 'Max cortex modules people install on this node; the ones the node ships do not count. -1, the default, lets the limit grow with the node: the number of accounts times cortex.max_per_owner, and at least 50. A number you set is the limit as it is; 0 refuses every new install', range: '-1-1000' },
   { key: 'cortexMaxLibSizeKb', dotPath: 'cortex.max_lib_size_kb', envVar: 'AIMEAT_CORTEX_MAX_LIB_SIZE_KB', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 16, immutable: false, description: 'Max cortex library size in KB', range: '16-4096' },
 
   // ── Portfolio (mutable) ──

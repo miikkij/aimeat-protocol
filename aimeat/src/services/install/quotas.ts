@@ -15,7 +15,7 @@
  * @structure
  *   - extensionInstallRefusal() — the node-wide and per-owner extension ceilings
  *   - appQuotaRefusal() — the per-owner published-app ceiling
- *   - cortexInstallRefusal() — the node-wide cortex ceiling
+ *   - cortexInstallRefusal() — the node-wide and per-owner cortex ceilings
  *   - releaseInstallReservation() — free a reserved name whose install failed, was rolled back or
  *     uninstalled
  *   - releaseOwnerReservations() — free every place an erased account reserved
@@ -31,6 +31,14 @@
  *   const refusal = await extensionInstallRefusal({ storage, config }, ownerName, isOperator, { reserve: name });
  *   if (refusal) return fail(refusal.message);
  * @version-history
+ *   2026-12-26 — A limit nobody set is -1 (AUTOMATIC), and 0 refuses every new install, as it did. Beside a
+ *     node-wide number the operator set, one account has no cortex limit of its own unless the operator
+ *     sets that too, so nobody who installed before is refused (Jouni, 2026-12-25).
+ *   2026-12-25 — extensionInstallRefusal: the node-wide limit grows with the accounts the same way, and
+ *     the operator's agent installs into the operator's account past the per-owner one (Jouni, 2026-12-25).
+ *   2026-12-25 — cortexInstallRefusal asks a limit per account too (maxCortexPerOwner), leaves what the
+ *     node ships out of every count, and the node-wide limit grows with the accounts unless the
+ *     operator set a number (Jouni, 2026-12-25).
  *   2026-12-21 — releaseInstallReservation: a package install that failed or was rolled back, and a
  *     direct uninstall, free the names reserved at once, so the owner's next install is not refused
  *     for them; releaseOwnerReservations frees an erased account's places.
@@ -45,10 +53,12 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { isNodeSeedLock } from '../../utils/node-seed-lock.js';
+import { isOperatorAccount } from '../../utils/operator-account.js';
 
 export interface QuotaRefusal {
     status: number;
-    code: 'LIMIT_EXCEEDED' | 'EXTENSION_LIMIT' | 'QUOTA_EXCEEDED';
+    code: 'LIMIT_EXCEEDED' | 'EXTENSION_LIMIT' | 'CORTEX_LIMIT' | 'QUOTA_EXCEEDED';
     message: string;
 }
 
@@ -113,9 +123,10 @@ export async function releaseOwnerReservations(storage: Storage, owner: string):
 /**
  * May this owner install one more extension?
  *
- * Two ceilings: the node holds at most `extensionMaxInstalled` in total, and one owner at most
- * `maxExtensionsPerOwner`. An operator bypasses the per-owner one and not the node one. Only a NEW
- * name counts against either — replacing your own extension in place adds nothing.
+ * Two ceilings: the node holds at most `extensionMaxInstalled` in total (nodeWideLimit), and one owner
+ * at most `maxExtensionsPerOwner`. An operator's account bypasses the per-owner one and not the node
+ * one. What the node itself ships counts against neither. Only a NEW name counts against either:
+ * replacing your own extension in place adds nothing.
  */
 export async function extensionInstallRefusal(
     deps: { storage: Storage; config: AimeatConfig },
@@ -125,21 +136,23 @@ export async function extensionInstallRefusal(
 ): Promise<QuotaRefusal | null> {
     const { storage, config } = deps;
     // A count needs no script (security review portion 27, C5).
-    const installed = await storage.listExtensions({ lean: true });
-    const refusal = (reserved: Reservations): QuotaRefusal | null => {
+    const installed = (await storage.listExtensions({ lean: true })).filter(e => !isNodeSeedLock(e.installedBy));
+    const nodeWide = await nodeWideLimit(storage, config.extensionMaxInstalled, EXTENSION_NODE_FLOOR, config.maxExtensionsPerOwner);
+    const refusal = (bound: boolean) => (reserved: Reservations): QuotaRefusal | null => {
         // By name: a reserved name already installed is one extension, not two.
         const all = new Set(installed.map(e => e.name));
         const mine = new Set(installed.filter(e => e.installedBy === ownerName).map(e => e.name));
         for (const [n, r] of Object.entries(reserved)) { all.add(n); if (r.owner === ownerName) mine.add(n); }
-        if (all.size >= config.extensionMaxInstalled) {
-            return { status: 409, code: 'LIMIT_EXCEEDED', message: `Maximum ${config.extensionMaxInstalled} extensions allowed` };
+        if (all.size >= nodeWide) {
+            return { status: 409, code: 'LIMIT_EXCEEDED', message: `Maximum ${nodeWide} extensions allowed` };
         }
-        if (!isOperator && mine.size >= config.maxExtensionsPerOwner) {
+        if (bound && mine.size >= config.maxExtensionsPerOwner) {
             return { status: 429, code: 'EXTENSION_LIMIT', message: `Maximum ${config.maxExtensionsPerOwner} extensions per owner` };
         }
         return null;
     };
-    return opts.reserve ? reserveWithin(storage, 'extensions', opts.reserve, ownerName, refusal) : refusal({});
+    return askOwnerLimit(storage, { owner: ownerName, isOperator }, 'EXTENSION_LIMIT', async bound =>
+        (opts.reserve ? reserveWithin(storage, 'extensions', opts.reserve, ownerName, refusal(bound)) : refusal(bound)({})));
 }
 
 /** May this principal publish or fork one more app? `maxAppsPerAgent` of 0 means no ceiling. */
@@ -156,24 +169,83 @@ export async function appQuotaRefusal(
     return null;
 }
 
-/** May this node hold one more cortex? Replacing an existing one adds nothing, so pass `isNew`. */
+/** The value of a limit nobody set. 0 is a value an operator sets: no new install. */
+export const AUTOMATIC = -1;
+
+/**
+ * The node-wide limit in force. A value the operator set is the limit as it is, 0 included, which
+ * refuses every new install. AUTOMATIC, the default, lets it grow with the node: the number of accounts
+ * times what one account may hold, and never under `floor`, the fixed number the default was before
+ * (Jouni, 2026-12-25).
+ */
+async function nodeWideLimit(storage: Pick<Storage, 'countOwners'>, set: number, floor: number, perOwner: number): Promise<number> {
+    return set === AUTOMATIC ? Math.max(floor, await storage.countOwners() * perOwner) : set;
+}
+
+/**
+ * Ask the limits, with the per-owner one left out for an operator's account: the operator in person,
+ * and an install into that account by its agent, whose account is read only when that limit refuses it.
+ */
+async function askOwnerLimit(
+    storage: Pick<Storage, 'getOwner'>, who: { owner: string; isOperator: boolean }, code: QuotaRefusal['code'],
+    ask: (bound: boolean) => Promise<QuotaRefusal | null>,
+): Promise<QuotaRefusal | null> {
+    const first = await ask(!who.isOperator);
+    return first?.code === code && isOperatorAccount(await storage.getOwner(who.owner)) ? ask(false) : first;
+}
+
+/** The node-wide limits never fall under these while they grow with the accounts. */
+const CORTEX_NODE_FLOOR = 50;
+const EXTENSION_NODE_FLOOR = 500;
+/** How many cortexes one account installs while both cortex limits are automatic. */
+const CORTEX_PER_OWNER = 100;
+
+/**
+ * How many cortexes one account may hold: the number the operator set, or, while that is automatic,
+ * CORTEX_PER_OWNER beside an automatic node-wide limit. Beside a node-wide number the operator set
+ * there is none: an account on such a node installed up to that number before this limit existed.
+ */
+const cortexPerOwner = (config: Pick<AimeatConfig, 'maxCortexPerOwner' | 'cortexMaxInstalled'>): number => {
+    if (config.maxCortexPerOwner !== AUTOMATIC) return config.maxCortexPerOwner;
+    return config.cortexMaxInstalled === AUTOMATIC ? CORTEX_PER_OWNER : Infinity;
+};
+
+/**
+ * May `who` install one more cortex? Replacing an existing one adds nothing, so pass `isNew`.
+ *
+ * Two limits: the node-wide `cortexMaxInstalled` (nodeWideLimit) and the one of an account
+ * (cortexPerOwner), which does not bind an operator's account. What the node itself ships counts
+ * against neither.
+ */
 export async function cortexInstallRefusal(
     deps: { storage: Storage; config: AimeatConfig },
     isNew: boolean,
-    opts: { reserve?: string; owner?: string } = {},
+    who: { owner: string; isOperator: boolean },
+    opts: { reserve?: string } = {},
 ): Promise<QuotaRefusal | null> {
     const { storage, config } = deps;
     if (!isNew) return null;
-    const installed = await storage.listCortexExtensions();
-    const refusal = (reserved: Reservations): QuotaRefusal | null => {
-        const all = new Set([...installed.map(c => c.name), ...Object.keys(reserved)]);
-        if (all.size >= config.cortexMaxInstalled) {
+    const installed = (await storage.listCortexExtensions({ lean: true })).filter(c => !isNodeSeedLock(c.installedBy));
+    const perOwner = cortexPerOwner(config);
+    const nodeWide = await nodeWideLimit(storage, config.cortexMaxInstalled, CORTEX_NODE_FLOOR, perOwner);
+    const refusal = (bound: boolean) => (reserved: Reservations): QuotaRefusal | null => {
+        const all = new Set(installed.map(c => c.name));
+        const mine = new Set(installed.filter(c => c.installedBy === who.owner).map(c => c.name));
+        for (const [n, r] of Object.entries(reserved)) { all.add(n); if (r.owner === who.owner) mine.add(n); }
+        if (all.size >= nodeWide) {
             return {
                 status: 413, code: 'QUOTA_EXCEEDED',
-                message: `Maximum ${config.cortexMaxInstalled} cortex extensions allowed. Uninstall unused extensions first.`,
+                message: `Maximum ${nodeWide} cortex extensions allowed. Uninstall unused extensions first.`,
+            };
+        }
+        if (bound && mine.size >= perOwner) {
+            return {
+                status: 429, code: 'CORTEX_LIMIT',
+                message: `Maximum ${perOwner} cortex extensions per owner. Uninstall one you no longer use first.`,
             };
         }
         return null;
     };
-    return opts.reserve ? reserveWithin(storage, 'cortexes', opts.reserve, opts.owner ?? '', refusal) : refusal({});
+    return askOwnerLimit(storage, who, 'CORTEX_LIMIT', async bound =>
+        (opts.reserve ? reserveWithin(storage, 'cortexes', opts.reserve, who.owner, refusal(bound)) : refusal(bound)({})));
 }

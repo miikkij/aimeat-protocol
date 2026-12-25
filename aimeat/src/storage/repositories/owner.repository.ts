@@ -9,6 +9,7 @@
  *   - OwnerRepository: createOwner / getOwner / listOwners / updateOwner / deleteOwner
  *
  * @version-history
+ *   2026-12-25 — countOwners: how many accounts the node holds, for a limit that grows with them.
  *   2026-12-23 — countOpenOwnersByManager(prefix): how many open accounts each manager has (security review portion 46).
  *   2026-12-15 — listOwnersManagedBy(connectionId, page): a keyset page of one SSO connection's managed accounts.
  *   2026-11-02 — listOperatorNames({ limit }): the active operator accounts without the whole table (services/sign-in-policy.ts).
@@ -25,6 +26,8 @@ export interface OwnerRepository {
   createOwner(owner: OwnerRecord): Promise<OwnerRecord>;
   getOwner(name: string): Promise<OwnerRecord | null>;
   listOwners(): Promise<OwnerRecord[]>;
+  /** How many accounts the node holds, without the rows: a limit that grows with them (services/install/quotas.ts). */
+  countOwners(): Promise<number>;
   /**
    * The names of the accounts an operator disabled (disabledAt set), at most `opts.limit`, oldest
    * first. One filtered query, so a reader that must leave disabled people out (services/colleagues.ts)

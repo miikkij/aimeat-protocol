@@ -12,6 +12,7 @@
  *   2026-12-25 — The JSON answer for an unlisted app behind a code is the missing app's 404 for a caller
  *     with no relation to it, and so is the refusal of its screenshot's writes; a browser at the address
  *     still gets the code page (row 7).
+ *   2026-12-25 — ?format=md names the reader's address, whose share of the extension run slots its run takes.
  *   2026-12-25 — A visit passes `utm_campaign` on, for the sources per app.
  *   2026-12-24 — A wrong code sent through invoke counts to the caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-22 — A page view of a visitor who asked not to be followed counts in the total only (security
@@ -626,7 +627,7 @@ export function registerReadRoutes(
         // footer. Runs AFTER the hidden/access-code/paid gates so a restricted app stays exactly
         // as restricted in markdown as in HTML. Browsers (Accept: text/html) are unaffected.
         if (req.query.format === 'md' || (req.query.format === undefined && prefersMarkdown(req))) {
-            if (await serveAppAgentFace(res, config, storage, app, { lang: formatMdLang(req.query.lang) })) return;
+            if (await serveAppAgentFace(res, config, storage, app, { lang: formatMdLang(req.query.lang), readerIp: req.ip })) return;
         }
 
         const mode = req.query.mode as string | undefined;

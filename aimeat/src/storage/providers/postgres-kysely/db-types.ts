@@ -42,6 +42,8 @@ export interface Action {
   semantic: Json | null;
   tags: string[] | null;
   updatedAt: Timestamp;
+  /** 'private' for an action a private cortex made; NULL is public (migration 0190). */
+  visibility: string | null;
   webhookUrl: string | null;
 }
 
@@ -1631,6 +1633,8 @@ export interface CortexExtension {
   manifest: string;
   name: string;
   namespace: string;
+  /** What an activation makes takes the cortex's visibility; NULL on one from before migration 0190. */
+  partsFollowVisibility: boolean | null;
   shortName: string;
   status: Generated<string>;
   tags: string[] | null;

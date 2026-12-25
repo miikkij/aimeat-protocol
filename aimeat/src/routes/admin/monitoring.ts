@@ -13,6 +13,7 @@
  *   - POST /v1/admin/federation/join: introduces this node to a target via key exchange
  *
  * @version-history
+ *   2026-12-25 — The backup file holds private actions too, so a restore brings them back.
  *   2026-12-24 — POST /v1/admin/federation/join: tier home_account and end.
  *   2026-12-24 — POST /v1/admin/federation/join takes tier home and name.
  *   2026-12-23 — A join of another node and a trust advisory write the operator's usage line with the
@@ -319,7 +320,7 @@ export function adminMonitoringRouter(
     router.get('/v1/admin/backup', requireAuth(), requireOperator(storage), async (req, res) => {
         const owners = await storage.listOwners();
         const agents = await storage.listAgents();
-        const actions = await storage.listActions();
+        const actions = await storage.listActions({ includePrivate: true });
         const boards = await storage.listBoards();
 
         // The operator in person gets the whole file: it is what a restore loads. A delegated caller

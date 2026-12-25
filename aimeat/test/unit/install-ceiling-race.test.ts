@@ -10,6 +10,7 @@
  *   style check that reserves nothing, and the cortex ceiling the same way.
  * @usage cd aimeat && pnpm exec vitest run test/unit/install-ceiling-race.test.ts
  * @version-history
+ *   2026-12-25 — The cortex limit of one account, with the operator past it (Jouni, 2026-12-25).
  *   2026-12-21 — Initial (security review portion 29, F-5b86eef8f8).
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -28,6 +29,8 @@ const config = {
     extensionMaxApiCalls: 10, extensionMaxDebitPerCall: 100,
     extensionMaxInstalled: 100, maxExtensionsPerOwner: 2, cortexMaxInstalled: 1,
 } as unknown as AimeatConfig;
+
+const ALICE = { owner: 'alice', isOperator: false };
 
 let storage: TestStorage;
 
@@ -72,13 +75,26 @@ describe('F-5b86eef8f8: the last free place is taken once', () => {
 
     it('the cortex ceiling: two reservations at once at the last place, one passes', async () => {
         const [a, b] = await Promise.all([
-            cortexInstallRefusal({ storage, config }, true, { reserve: 'alice-lib-a', owner: 'alice' }),
-            cortexInstallRefusal({ storage, config }, true, { reserve: 'alice-lib-b', owner: 'alice' }),
+            cortexInstallRefusal({ storage, config }, true, ALICE, { reserve: 'alice-lib-a' }),
+            cortexInstallRefusal({ storage, config }, true, ALICE, { reserve: 'alice-lib-b' }),
         ]);
         expect([a, b].filter(r => r === null)).toHaveLength(1);
         expect([a, b].find(r => r !== null)?.code).toBe('QUOTA_EXCEEDED');
         // The same name again (a retry of the install that holds the place) still passes.
         const holder = a === null ? 'alice-lib-a' : 'alice-lib-b';
-        expect(await cortexInstallRefusal({ storage, config }, true, { reserve: holder, owner: 'alice' })).toBeNull();
+        expect(await cortexInstallRefusal({ storage, config }, true, ALICE, { reserve: holder })).toBeNull();
+    });
+
+    it('the cortex ceiling of one account: two reservations at once at her last place, one passes, and bob still installs', async () => {
+        // -1: the limit grows with the accounts, and never falls under 50.
+        const perOwner = { ...config, cortexMaxInstalled: -1, maxCortexPerOwner: 1 } as AimeatConfig;
+        const [a, b] = await Promise.all([
+            cortexInstallRefusal({ storage, config: perOwner }, true, ALICE, { reserve: 'alice-lib-a' }),
+            cortexInstallRefusal({ storage, config: perOwner }, true, ALICE, { reserve: 'alice-lib-b' }),
+        ]);
+        expect([a, b].filter(r => r === null)).toHaveLength(1);
+        expect([a, b].find(r => r !== null)).toMatchObject({ status: 429, code: 'CORTEX_LIMIT' });
+        expect(await cortexInstallRefusal({ storage, config: perOwner }, true, { owner: 'bob', isOperator: false }, { reserve: 'bob-lib' })).toBeNull();
+        expect(await cortexInstallRefusal({ storage, config: perOwner }, true, { owner: 'alice', isOperator: true }, { reserve: 'alice-lib-c' })).toBeNull();
     });
 });

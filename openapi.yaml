@@ -41996,8 +41996,11 @@ paths:
       description: |
         Browse all available actions on this node (and peered nodes). No auth required.
 
-        Every action has `visibility` (always `public`: a published action is listed here for
-        anyone) and `status` (always `active`: it can be called while it exists). With `provider`,
+        Every action has `visibility` and `status` (always `active`: it can be called while it
+        exists). A published action is `public`: it is listed here for anyone. Where the operator has
+        turned on the setting cortex.private_parts (off by default), an action that a private cortex
+        made is `private`: it is listed only to its own account, signed in, and to that account's
+        agents. With `provider`,
         the list holds that provider's actions only, matched on the exact identity; when the caller
         is that provider, or the owner of that provider agent signed in as themselves, each action
         also includes `call_count`, the number of work requests made on it.
@@ -42029,6 +42032,10 @@ paths:
     get:
       operationId: getAction
       summary: Action detail
+      description: |
+        No auth required for a public action. A private action (one that a private cortex made while
+        the operator's setting cortex.private_parts is on) answers its own account, signed in, and
+        that account's agents; everybody else gets the 404 of an action that does not exist.
       tags: [Actions]
       parameters:
         - name: gaii
@@ -42053,6 +42060,8 @@ paths:
                     properties:
                       data:
                         $ref: '#/components/schemas/ActionDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
 
   /v1/actions/{id}:
     put:
@@ -62074,13 +62083,17 @@ paths:
       operationId: listSchemas
       summary: List all schemas
       description: |
-        List the schema locks that govern every account's records and, for a signed-in caller, the
-        locks on their own account's records; with `prefix`, those whose key pattern starts with it.
-        No authentication required. Another account's locks are never listed; the operator lists
+        List the schema locks the caller may see. No authentication required: a caller without a
+        sign-in sees the locks of the node itself and of its operator, which govern every account's
+        records. A signed-in caller also sees those on their own account's records, those on the keys
+        of the organisms the caller is an active member of, and one the caller's account holds. With
+        `prefix`, those whose key pattern starts with it. Another account's locks and another
+        organism's are not listed; the operator sees every lock that governs every account, and lists
         one account's by naming it in `account`. The list is not paged: every matching lock is in one
         answer, with `total` its length. The schema body and its semantic context are read per lock
-        with GET /v1/memory/{key}/schema. The lock a CSM owns (`csm.<name>`) is listed only to a
-        caller who may read that CSM (its visibility: public, members, organism or private).
+        with GET /v1/memory/{key}/schema, which needs no sign-in. The lock a CSM owns (`csm.<name>`) is
+        listed to a signed-in caller who may read that CSM (its visibility: public, members, organism
+        or private), and without a sign-in only for a public CSM of the node or its operator.
       tags: [Schema]
       parameters:
         - name: prefix
@@ -75817,9 +75830,16 @@ paths:
           description: >-
             ALREADY_EXISTS, an extension of that name is already installed; or NAME_RESERVED, the name
             starts with aimeat-, which is kept for what this node ships, and only an operator may
-            install a new extension under it.
+            install a new extension under it; or LIMIT_EXCEEDED, the node holds as many extensions as
+            it may (extensions.max_installed; -1 lets the limit grow with the number of accounts, and
+            0 refuses every new install).
         '422':
           $ref: '#/components/responses/OdpsFieldTooLong'
+        '429':
+          description: >-
+            EXTENSION_LIMIT. The account holds as many extensions as one account may
+            (extensions.max_per_owner, which does not bind an operator's account); what it has stays,
+            updates and activates.
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -76220,9 +76240,11 @@ paths:
         Run slots: a run takes a slot of the node's pool of request-driven runs, within one account's
         share (an owner's agents and apps share it; a visitor counts per client address). The pool
         and the share are the operator settings `extensions.run_slots` (64) and
-        `extensions.run_slots_per_account` (16), 0 being no limit. When either is full the call is
-        answered at once with 503 `EXTENSION_RUNS_BUSY` and a `Retry-After` header, before anything is
-        charged; the message names the setting. Retry after that many seconds.
+        `extensions.run_slots_per_account` (16), 0 being no limit. When the account's share is full the
+        call is answered at once with 503 `EXTENSION_RUNS_BUSY` and a `Retry-After` header, before
+        anything is charged; the message names the setting. Retry after that many seconds. When the
+        pool is full the call waits its turn, at most ten seconds: a slot that comes free goes to the
+        waiting account with the fewest runs in progress. After that it gets the same 503.
 
         Pacing and price (per action, optional; declared in the manifest): the extension owner always
         calls free. A non-owner owes (a) the pacing amount `tollMorsels` (else the node default),
@@ -78038,6 +78060,14 @@ paths:
           description: >-
             CONFLICT, a cortex of that name is already installed; or NAME_RESERVED, the name is a
             library this node ships, or starts with aimeat-, and only an operator may install it.
+        '413':
+          description: >-
+            Manifest or lib too large; or QUOTA_EXCEEDED, the node holds as many cortexes as
+            cortex.max_installed allows (what the node ships does not count).
+        '429':
+          description: >-
+            CORTEX_LIMIT. Your account already holds as many cortexes as one account may install
+            (cortex.max_per_owner).
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 
@@ -78129,7 +78159,13 @@ paths:
             NAME_RESERVED, the name is a library this node ships, or starts with aimeat-, and only an
             operator may create it.
         '413':
-          description: Manifest, lib, or quota limit exceeded.
+          description: >-
+            Manifest, lib, or quota limit exceeded. QUOTA_EXCEEDED also when the node holds as many
+            cortexes as cortex.max_installed allows (what the node ships does not count).
+        '429':
+          description: >-
+            CORTEX_LIMIT. Your account already holds as many cortexes as one account may install
+            (cortex.max_per_owner). Only a new name is refused; an update of one you have is not.
         '503':
           $ref: '#/components/responses/FeatureDisabled'
     delete:
@@ -78201,7 +78237,12 @@ paths:
         still holds. A board-template makes the board `cortex-<name>-<component>`; when a board with
         that id belongs to another account, the activation is refused with 409 BOARD_ID_TAKEN before
         anything is written. A board of that id the installing account holds is taken as the
-        cortex's own.
+        cortex's own. The seed data, prompts and ontologies are public memory records and the
+        actions are listed to everybody, also when the cortex is private. Where the operator has
+        turned on the setting cortex.private_parts (off by default), a cortex installed from then on
+        gives them, and its boards, its own visibility: those of a private cortex are the installing
+        account's own. A cortex installed while the setting was off keeps its parts public until its
+        account sets the visibility (POST /v1/cortex/{name}/visibility).
       tags: [Cortex]
       security:
         - BearerAuth: []
@@ -78263,6 +78304,17 @@ paths:
     post:
       operationId: setCortexModelVisibility
       summary: Set cortex model visibility
+      description: |
+        Sets who sees the cortex. What its activation made stays as it is: public, unless the
+        operator has turned on the setting cortex.private_parts (off by default).
+
+        With that setting on, or for a cortex installed while it was, the parts move with the
+        cortex: seed data, prompts and ontologies (memory records), actions and boards become the
+        account's own when the cortex is set to private, and public when it is set to public. A seed
+        record that the account changed stays as the account has it, and the public address then gets
+        the seed of the manifest. When its boards would pass the number of public boards one account
+        may keep, the answer is 403 BOARD_QUOTA and nothing changes. `private` on a private cortex
+        that was installed while the setting was off closes its parts.
       tags: [Cortex]
       security:
         - BearerAuth: []
@@ -87214,7 +87266,7 @@ paths:
         '413':
           description: QUOTA_EXCEEDED. A cortex part would pass the node's cortex ceiling (cortex.max_installed), as a direct install would, or the account would hold more schema locks on its own records than it can (5000, or the larger number it held when locks became per account; the message names it) with the ones all cortex parts set together; nothing of the package is kept.
         '429':
-          description: EXTENSION_LIMIT. An extension part would pass the per-owner extension ceiling (extensions.max_per_owner), as a direct install would; nothing of the package is kept.
+          description: EXTENSION_LIMIT. An extension part would pass the per-owner extension ceiling (extensions.max_per_owner), as a direct install would; or CORTEX_LIMIT, a cortex part would pass the per-owner cortex ceiling (cortex.max_per_owner). Nothing of the package is kept.
         '503':
           $ref: '#/components/responses/FeatureDisabled'
 

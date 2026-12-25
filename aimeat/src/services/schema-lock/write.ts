@@ -34,6 +34,8 @@
  * @version-history
  *   v1.1.2 — 2026-12-25 — The limit is the account's own number where it held more before (accountLockMax).
  *   v1.1.1 — 2026-12-25 — The operator's NO_SCHEMA answer says to name the account whose lock is meant.
+ *   v1.2.0 — 2026-12-25 — listSchemaLocks answers the node-wide locks shown.ts names for its caller; it
+ *     named every account and organism that holds one (Jouni, 2026-12-25).
  *   v1.1.0 — 2026-12-25 — An ordinary account's lock governs its own records and no other account reads
  *     or meets it (Core 6.6). The operator names an account to read or remove its lock. listSchemaLocks,
  *     moved from routes/schemas.ts, answers the node-wide locks and the caller's own.
@@ -61,6 +63,7 @@ import { managesPlaceHeld } from '../workspace/place-held.js';
 import { accountOfNamespace, lockAccountFor } from './account.js';
 import { accountLockLimit, accountLockMax } from './limit.js';
 import { lockPlace, storeLocks } from './place.js';
+import { locksShownTo } from './shown.js';
 
 interface Deps { storage: Storage; config: AimeatConfig }
 
@@ -306,16 +309,16 @@ export async function readSchemaLock(
 }
 
 /**
- * The locks the caller may see: the node-wide ones, less those of CSMs they may not read, and their own
- * account's. With `of`, the account the operator names in the place of their own.
+ * The locks the caller, null for nobody signed in, may see: of the node-wide ones those shown.ts names
+ * (the node's; signed in also their organisms' and readable CSMs'), and their own account's. With `of`,
+ * the account the operator names in the place of their own.
  */
 export async function listSchemaLocks(
   deps: Deps, viewer: CallerContext | null, prefix: string | undefined, of?: unknown,
 ): Promise<SchemaLockAnswer<SchemaRecord[]>> {
   const who = await namedAccount(viewer, of);
   if ('ok' in who) return who;
-  const locks: SchemaRecord[] = [];
-  for (const s of await deps.storage.listSchemas(prefix)) if (await csmLockShownTo(deps.storage, s.keyPattern, viewer)) locks.push(s);
+  const locks = await locksShownTo(deps, viewer, await deps.storage.listSchemas(prefix));
   if (who.account) locks.push(...await deps.storage.listAccountSchemas(who.account, prefix));
   return { ok: true, data: locks };
 }

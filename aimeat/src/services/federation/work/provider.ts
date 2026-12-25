@@ -29,6 +29,7 @@
  *   (settlement-ceiling.ts), and a delivery past it is refused before anything moves.
  * @structure receiveRequest() · tellRequesterHome() · deliveryRoom() · creditDelivery() · receiveHomeCancel() · receiveRating()
  * @version-history
+ *   2026-12-25 — A request for a private cortex's action is answered as for an action that does not exist.
  *   2026-12-24 — A paid request over a link that settles nothing is refused before it is stored.
  *   v1.3.0 — 2026-12-23 — A row is cancelled only on the home's signed refusal; one other server fills at most half of a
  *     provider's queue; a repeated cancellation or rating is answered and stores nothing (security review
@@ -122,7 +123,7 @@ export async function receiveRequest(
   const existing = await storage.getWork(tc);
   if (existing) return refuse(409, 'CONFLICT', `This server already holds a work item ${tc}.`);
   const action = await storage.getAction(action_id, provider);
-  if (!action) return refuse(404, 'ACTION_NOT_FOUND', `${provider} publishes no action "${action_id}" here.`);
+  if (!action || action.visibility === 'private') return refuse(404, 'ACTION_NOT_FOUND', `${provider} publishes no action "${action_id}" here.`);
   const published = action.pricing.tollMorsels ?? 0;
   const expected = step.priority === 'high' ? published * 2 : published;
   if (toll !== expected) {

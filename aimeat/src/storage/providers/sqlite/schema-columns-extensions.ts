@@ -7,6 +7,8 @@
  *   which ctx.fetch reads to decide where a secret may go. Called by initializeSchema at the point
  *   where these ALTERs always ran.
  * @version-history
+ *   v1.4.0 — 2026-12-25 — cortex_extensions.partsFollowVisibility and actions.visibility: what a private
+ *     cortex makes is its account's alone (services/cortex/parts.ts). Mirrors Postgres migration 0190.
  *   v1.3.0 — 2026-10-21 — secrets.approvals: the first uses the owner allowed or has yet to answer.
  *     Mirrors Postgres migration 0110.
  *   v1.2.0 — 2026-10-20 —extensions.unattendedReadAuthority: the owner's choice of that reach, NULL
@@ -40,6 +42,11 @@ export function applyExtensionColumns(safeAddColumn: SafeAddColumn): void {
   // behaviour) or 'installer'. NULL is the default, so this column changes nothing on its own, and
   // only the account holder in person can write it. Mirrors Postgres 0109.
   safeAddColumn('extensions', 'unattendedReadAuthority', 'TEXT');
+
+  // What a cortex's activation makes takes the cortex's visibility (1), and an action a private cortex
+  // made ('private'). NULL on every row from before, which is how each behaved. Mirrors Postgres 0190.
+  safeAddColumn('cortex_extensions', 'partsFollowVisibility', 'INTEGER');
+  safeAddColumn('actions', 'visibility', 'TEXT');
 
   // The hosts a vault secret may be sent to, bound at its first use. Mirrors Postgres 0078.
   safeAddColumn('secrets', 'hosts', "TEXT NOT NULL DEFAULT '[]'");
