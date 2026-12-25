@@ -27,6 +27,8 @@
  *   asked again changes nothing, and content written later without asking is refused (409 OUTDATED).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-publish-request-bin-takeover
  * @version-history
+ *   2026-12-25 — PATCH names version 0 for a new record at version 1; a PATCH without a version goes on
+ *     from the deleted record's version (f7f8ad5591), which has a case of its own.
  *   2026-11-01 — Phase 6 (secaudit2026oct31w2 round 12,
  *     publish-requests/store.ts:filePublishRequest:reask-moves-approval-to-new-content).
  *   2026-10-21 — Phase 4 asserts the agent gets 403 when it approves its own request.
@@ -209,10 +211,25 @@ await test('SECURITY: bulk delete, then PATCH the key back into existence: the a
     const id = await askPublic(key, { t: 'A-approved-content' });
     await bulkDelete(key);
     const re = await json(`/v1/memory/${encodeURIComponent(key)}`, {
-        method: 'PATCH', headers: bearer(agentToken), body: JSON.stringify({ patch: { t: 'B-swapped-content' } }),
+        method: 'PATCH', headers: bearer(agentToken), body: JSON.stringify({ patch: { t: 'B-swapped-content' }, if_version: 0 }),
     });
     // 201: the binned key is absent to every read, so the PATCH creates it (routes/memory/patch.ts).
+    // Naming version 0 asks for a new record, so it has the version the owner was asked about.
     assert(re.status === 201 && re.body.data?.version === 1, `PATCH re-create at version 1: ${re.status} ${short(re.body)}`);
+    const d = await approve(id);
+    assert(d.status === 409 && d.body.error?.code === 'OUTDATED', `the approval: ${d.status} ${short(d.body)}`);
+    const anon = await anonRead(key);
+    expectRefusal(anon, 404, 'NOT_FOUND');
+});
+
+await test('SECURITY: bulk delete, then PATCH without a version: the record goes on past the approved version and the approval answers 409 OUTDATED', async () => {
+    const key = 'pbt.patchon';
+    const id = await askPublic(key, { t: 'A-approved-content' });
+    await bulkDelete(key);
+    const re = await json(`/v1/memory/${encodeURIComponent(key)}`, {
+        method: 'PATCH', headers: bearer(agentToken), body: JSON.stringify({ patch: { t: 'B-swapped-content' } }),
+    });
+    assert(re.status === 201 && re.body.data?.version > 1, `PATCH goes on from the deleted record's version: ${re.status} ${short(re.body)}`);
     const d = await approve(id);
     assert(d.status === 409 && d.body.error?.code === 'OUTDATED', `the approval: ${d.status} ${short(d.body)}`);
     const anon = await anonRead(key);
