@@ -23,6 +23,7 @@
  *       (first try after 60 s), without a restart.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connect-mint-limit
  * @version-history
+ *   v1.0.2 — 2026-12-25 — The restart is awaited by what the daemon says of each agent, not by 8 seconds.
  *   v1.0.1 — 2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
  *   v1.0.0 — 2026-10-31 — Initial.
  */
@@ -165,8 +166,12 @@ await test('an agent of the owner cannot change the mint limit (403)', async () 
 await test('with the mint limit at 1, a restart leaves key agents on direct transport', async () => {
   await stopDaemon();
   await setLimit(1);
+  const from = daemonOut.length;
   await startDaemon();
-  await sleep(8000);
+  // The daemon says for each agent how it came up; a row reads `direct` before that too.
+  const cameUp = (n: string) => new RegExp(`\\] ${n}@${ownerName}: (?:on the shared tunnel|tunnel )`).test(daemonOut.slice(from));
+  for (const end = Date.now() + 60_000; !keyAgents.every(cameUp) && Date.now() < end;) await sleep(250);
+  assert(keyAgents.every(cameUp), `the daemon never said how each agent came up:\n${daemonOut.slice(from).slice(-3000)}`);
   const all = await statusRows();
   const direct = keyAgents.filter(n => all.find(a => a.gaii === gaiiOf(n))?.transport === 'direct');
   assert(direct.length > 0,

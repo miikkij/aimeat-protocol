@@ -13,6 +13,7 @@
  *   own namespace · 6b refused readers · 7 repeats · 8 who reads the lines · 9 the home page and the tool
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=operator-service-reads
  * @version-history
+ *   v1.0.1 — 2026-12-25 — added() waits for the line of a read made after the act, not for 6.5 seconds.
  *   v1.0.0 — 2026-12-24 — Initial (security review, item 49.5).
  */
 // suite-hygiene: tests the device flow — an operator service's agent is approved by the node itself, so
@@ -26,8 +27,6 @@ import { openSession, callTool } from './helpers/mcp-session.js';
 const SVC = 'desk-reader';
 const KIND = 'service_read_entries';
 const AS_OWNER = 'memory:read-as-owner';
-/** The node writes a call's line five seconds after it (WRITE_DELAY_MS). */
-const WRITTEN_MS = 6_500;
 
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -61,18 +60,33 @@ async function agentOf(owner: Owner, name: string, scopes: string[]) {
 }
 
 interface Line { kind: string; actor_gaii?: string; subject?: string; link?: string; data: Record<string, string> }
-/** The person's lines about services' reads, oldest first. */
-async function linesOf(token: string): Promise<Line[]> {
+const isMark = (e: Line): boolean => (e.data.key ?? '').startsWith('mark.');
+/** The person's lines about services' reads, oldest first, with the marks of added(). */
+async function allLinesOf(token: string): Promise<Line[]> {
     const r = await json('/v1/account/events?limit=200', { headers: auth(token) });
     assert(r.status === 200, `events ${r.status}`);
     return (r.body.data.events as Line[]).filter((e) => e.kind === KIND).reverse();
 }
-/** What `act` added to alice's lines, once the node has written them. */
+const linesOf = async (token: string): Promise<Line[]> => (await allLinesOf(token)).filter((e) => !isMark(e));
+let marks = 0;
+/**
+ * What `act` added to alice's lines. The node writes the waiting calls in the order they came, some
+ * seconds later (WRITE_DELAY_MS), so the service reads one entry of its own after `act`: when the line
+ * of that read is there, every line of `act` is, and no line is no line.
+ */
 async function added(act: () => Promise<void>): Promise<Line[]> {
+    const mark = `mark.n${++marks}`;
+    const w = await json('/v1/memory', { method: 'POST', headers: auth(A.token), body: JSON.stringify({ key: mark, value: { n: marks }, visibility: 'private' }) });
+    assert(w.status === 201, `entry ${mark} ${w.status}`);
     const before = (await linesOf(A.token)).length;
     await act();
-    await wait(WRITTEN_MS);
-    return (await linesOf(A.token)).slice(before);
+    const r = await json(`/v1/memory/${mark}?owner_scope=true`, { headers: auth(service) });
+    assert(r.status === 200, `the service reads ${mark}: ${r.status}`);
+    for (const end = Date.now() + 30_000; ; await wait(250)) {
+        const lines = await allLinesOf(A.token);
+        if (lines.some((e) => e.data.key === mark)) return lines.filter((e) => !isMark(e)).slice(before);
+        assert(Date.now() < end, `no line for the read of ${mark} in 30 s: ${JSON.stringify(lines).slice(0, 300)}`);
+    }
 }
 
 console.log('\n=== AIMEAT Operator services: a service\'s reads in the person\'s own feed E2E ===\n');
