@@ -9,6 +9,7 @@
  * @structure EventsSection({ s }) · EventForm · EventRow
  * @usage html`<${EventsSection} s=${s} />` (s: the page's readings, view.js)
  * @version-history
+ *   v1.0.1 — 2026-12-25 — parseUrl() instead of URL.parse, which Safari has only from 18.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { h } from 'preact';
@@ -24,6 +25,7 @@ import { TextField, TextArea } from '/components/TextField.js';
 import { Select } from '/components/Select.js';
 import { Note } from '/components/Note.js';
 import { calendar, num } from '/js/format.js';
+import { parseUrl } from '/js/parse-url.js';
 import { swallowed } from '/js/swallowed.js';
 import { x, lang } from '/views/appcat/i18n.js';
 import { confirmAsk } from '/views/appcat/dialogs/confirm.js';
@@ -35,7 +37,7 @@ const html = htm.bind(h);
 const SHOWN = 10;
 /** A post's text can be a page long: this much of it is shown before a press. */
 const TEXT_SHOWN = 160;
-const isLink = (v) => { const u = URL.parse(v); return !!u && (u.protocol === 'https:' || u.protocol === 'http:'); };
+const isLink = (v) => { const u = parseUrl(v); return !!u && (u.protocol === 'https:' || u.protocol === 'http:'); };
 /** An average: a decimal only where it says something. */
 const mean = (n) => num(n, { maximumFractionDigits: n < 10 ? 1 : 0 });
 

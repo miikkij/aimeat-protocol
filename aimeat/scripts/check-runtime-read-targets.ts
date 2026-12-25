@@ -22,6 +22,8 @@
  *   cd aimeat && pnpm check:runtime-read-targets            # report
  *   cd aimeat && pnpm check:runtime-read-targets --strict   # the CI gate
  * @version-history
+ *   v1.9.0 — 2026-12-25 — Two more members, the account erasure's search for agents and apps removed earlier
+ *     (SQLite and Postgres), whose tables come from the fixed ERASED_ACCOUNT_RECORDS list, never input.
  *   v1.8.0 — 2026-12-25 — Two more members, the search for what removed ecosystem apps left in accounts
  *     erased earlier (SQLite and Postgres), whose tables come from the same fixed list, never input.
  *   v1.7.0 — 2026-12-25 — Two more members, the account erasure's search for removed ecosystem apps (SQLite
@@ -95,6 +97,16 @@ const ALLOWED: Record<string, string> = {
         'The Postgres twin of the erasure\'s receiver-principal search: the table comes from the fixed '
         + 'RECEIVER_PRINCIPAL_COLUMNS list through sql.table() and the column through sql.ref(), never '
         + 'input; deleted rows are included as in SQLite. Written 2026-11-08 (secaudit2026nov08b round 15).',
+    'src/storage/providers/sqlite/repos/account-records-erasure.ts:lookup':
+        'Account erasure finds the agents and apps the person removed earlier by where they are still named. '
+        + 'The tables and columns come only from the fixed ERASED_ACCOUNT_RECORDS list in '
+        + 'storage/erased-account-records.ts, never from input, and the pattern is escaped and bound. No '
+        + 'deletedAt filter on purpose: an erasure takes deleted rows too. Only the identity is read, and '
+        + 'it is not shown. Written 2026-12-25.',
+    'src/storage/providers/postgres-kysely/methods/account-records-erasure.ts:lookups':
+        'The Postgres twin of the erasure\'s search for removed agents and apps: the tables come from the '
+        + 'fixed ERASED_ACCOUNT_RECORDS list through sql.table() and the columns through sql.ref(), never '
+        + 'input; deleted rows are included as in SQLite. Written 2026-12-25.',
     'src/storage/providers/sqlite/repos/eco-app-erasure.ts:lookup':
         'Account erasure finds the ecosystem apps the person removed earlier by where they are still named. '
         + 'The tables and columns come only from the fixed REMOVED_APP_COLUMNS list in '
