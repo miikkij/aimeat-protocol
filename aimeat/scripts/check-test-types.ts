@@ -12,19 +12,24 @@
  *   on the day this was written, so the gate holds each file to the count it has: a file may not
  *   gain an error, and a file with none may not get one.
  *
- *   COST. The program is src/ plus test/, and tsc needs more than its 4 GB default heap for it
- *   (measured 2026-11-21: out of memory at 4 GB, 48 s at 12 GB). It runs in CI on
- *   every push, not in check:fast or the commit hook.
+ *   COST. The program is src/ plus test/, and tsc needs more than its 4 GB default heap for it (out of
+ *   memory at 4 GB on 2026-11-21). On 2026-12-25 a run from nothing took 175 s, 148 of them checking,
+ *   and one with tsc's build info 22 s. A new worktree has no build info, so it starts from the one the
+ *   last run on this machine left under git's common directory. tsc compares the content hash of every
+ *   file in it, so a file that differs, and each file that uses it, is checked again.
+ *   `pnpm check:fast` runs this check when the change holds a file it reads (scripts/lib/check-registry.mjs),
+ *   the commit hook never.
  * @usage
  *   cd aimeat && pnpm check:test-types            # gate: refuses a file above its count
  *   cd aimeat && pnpm check:test-types --update   # write the counts that FELL (never a rise)
  *   cd aimeat && pnpm check:test-types --seed     # rewrite the baseline from today (a decision)
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A worktree without build info starts from the machine's last one.
  *   v1.0.0 — 2026-11-21 — Initial, seeded from the tree of that day.
  */
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const AIMEAT = process.cwd();
@@ -61,17 +66,37 @@ export function compare(counts: Map<string, number>, baseline: Record<string, nu
     return { rose: rose.sort(), fell: fell.sort() };
 }
 
+/** Copy a file whole or not at all, beside another session that reads or writes the same one. */
+export function copyWhole(from: string, to: string): void {
+    mkdirSync(dirname(to), { recursive: true });
+    const part = `${to}.${process.pid}`;
+    copyFileSync(from, part);
+    renameSync(part, to);
+}
+
+/** Where this machine keeps the last build info for its worktrees; null in CI and outside a repository. */
+function sharedBuildInfo(): string | null {
+    if (process.env.CI) return null;
+    try { return join(resolve(AIMEAT, execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: AIMEAT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim()), 'aimeat-ready', 'tsc', 'tests.tsbuildinfo'); } catch { return null; } // not a repository
+}
+
 function runTsc(): string {
-    mkdirSync(join(AIMEAT, 'node_modules', '.cache', 'tsc'), { recursive: true });
+    const buildInfo = join(AIMEAT, 'node_modules', '.cache', 'tsc', 'tests.tsbuildinfo');
+    mkdirSync(dirname(buildInfo), { recursive: true });
+    const shared = sharedBuildInfo();
+    if (shared && !existsSync(buildInfo) && existsSync(shared)) copyWhole(shared, buildInfo);
     const tsc = join(AIMEAT, 'node_modules', 'typescript', 'bin', 'tsc');
     const r = spawnSync(process.execPath, ['--max-old-space-size=12288', tsc, '--noEmit', '-p', 'tsconfig.tests.json', '--pretty', 'false',
-        '--incremental', '--tsBuildInfoFile', join('node_modules', '.cache', 'tsc', 'tests.tsbuildinfo')],
+        '--incremental', '--tsBuildInfoFile', buildInfo],
     { cwd: AIMEAT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
     if (r.status !== 0 && !/error TS\d+/.test(out)) {
         console.error(out.slice(-4000));
         console.error('\n✖ check:test-types: tsc stopped without a type error list (out of memory, or a config error above).');
         process.exit(1);
+    }
+    if (shared && existsSync(buildInfo)) {
+        try { copyWhole(buildInfo, shared); } catch (e) { console.log(`  (the build info was not kept for other worktrees: ${(e as Error).message.split('\n')[0]})`); }
     }
     return out;
 }
