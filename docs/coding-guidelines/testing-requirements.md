@@ -131,9 +131,15 @@ suite read back).
 a POST that only reads, a suite helper that names one, or a write tool) and asks for a later read in
 that test or the next one; a test that asserts a write refused needs a later read as well. Another
 write is no read, except a refusal that shows a done write took effect; a suite helper that asserts
-inside itself is one. A test named `Setup…`, `Cleanup…` or `Teardown…` makes or removes fixtures and is not read. The rows of the old
-suites are listed per suite in `aimeat/security/test-readback-baseline.json`, and the list only
-shrinks (2026-12-15, after six agents read the old suites row by row and added 909 missing reads).
+inside itself, or throws, is one. A test named `Setup…`, `Seed…`, `Fixture: …`, `Cleanup…` or
+`Teardown…` makes or removes fixtures and is not read. Further away than the next test, a proof counts
+only when it names the same thing (the same key, id or variable): a read of it, a second write refused
+because of it (409, a second delete that is 404), a later call that works with the id or token the
+write answered, or a 404 for a name the suite never makes. `pnpm check:test-readbacks --proofs` lists
+each of those with its line, and the forms are in the header of `aimeat/scripts/lib/readback-links.ts`.
+The rows of the old suites are listed per suite in `aimeat/security/test-readback-baseline.json`, each
+with its class, and the list only shrinks (2026-12-15, after six agents read the old suites row by row
+and added 909 missing reads).
 
 ### Rule 2c: Two ways to do one thing are tested against each other first
 

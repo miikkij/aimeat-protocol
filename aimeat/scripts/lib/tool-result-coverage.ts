@@ -40,15 +40,21 @@
  *     itself, or, after a write done, a refused call of another write (the effect of the write: an
  *     opt-out followed by OPTED_OUT, a disable followed by 403);
  *   - `assert.equal(a, b)` and its kin are assertions;
- *   - a write in a test named `Setup…`, `Cleanup…` or `Teardown…` (fixtures made or removed), or outside
- *     every test block (a helper's own body), is no row:
- *     a fixture is not the subject, and a helper's write is counted where the helper is called.
+ *   - a write in a test named `Setup…`, `Seed…`, `Fixture: …`, `Cleanup…` or `Teardown…` (a number before the
+ *     word is allowed), or outside every test block (a helper's own body), is no row:
+ *     a fixture is not the subject, and a helper's write is counted where the helper is called;
+ *   - a call is one row, whatever number of variables hold its answer;
+ *   - what the window of two tests does not show is looked for further away, linked by resource
+ *     (scripts/lib/readback-links.ts), and the hit then carries the `form` and the line of its proof.
+ *   A call whose answer is bound as `{ status }` and asserted on that alone is no row: it never was one.
  * @structure
  *   - CoverageLevel, ToolCoverage: one row per tool
  *   - judge(): how an assertion treats one variable
  *   - analyzeSuite(): the hits of one suite's text
  *   - toolResultCoverage(): every catalog tool's level over every E2E suite
  * @version-history
+ *   v1.2.0 — 2026-12-25 — Rule 2b mode: proofs linked by resource (readback-links.ts), one row per call, more
+ *     fixture titles, a helper that throws. The tool mode reads as before.
  *   v1.1.2 — 2026-12-16 — A variable name goes into its pattern through utils/regex-literal, which
  *     escapes the backslash too; the old escape covered `$` only (CodeQL js/incomplete-sanitization 1889).
  *   v1.1.1 — 2026-12-15 — A test named `Cleanup…` or `Teardown…` is a fixture test, as `Setup…` is.
@@ -64,6 +70,7 @@ import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import type * as TS from 'typescript';
 import { regexLiteral } from '../../src/utils/regex-literal.js';
+import { linkReader, type LinkForm } from './readback-links.js';
 
 const require = createRequire(import.meta.url);
 const ts = require('typescript') as typeof TS;
@@ -81,7 +88,7 @@ export interface ToolCoverage {
 /** How a hit treats its tool. */
 export type HitClass = 'success' | 'refusal' | 'unasserted';
 /** One place a suite names a tool: how it treats it, and whether a later read confirms the result. */
-export interface Hit { file: string; line: number; cls: HitClass; readBack: boolean }
+export interface Hit { file: string; line: number; cls: HitClass; readBack: boolean; /** Rule 2b: the linked proof further away, when the window held no read. */ form?: LinkForm; at?: number }
 
 const RANK: Record<CoverageLevel, number> = { none: 0, named: 1, 'refusal-only': 2, success: 3, 'success-readback': 4 };
 
@@ -89,14 +96,21 @@ const RANK: Record<CoverageLevel, number> = { none: 0, named: 1, 'refusal-only':
 const SKIP = new Set(['e2e-cli-mcp-parity.ts']);
 
 const esc = regexLiteral;
-const named = (cond: string, v: string): boolean => new RegExp(`(?<![.\\w$])${esc(v)}\\b`).test(cond);
+/** The words of a condition that can be a variable: not a field after a dot. */
+const WORDS = /(?<![.\w$])[\w$]+/g;
+const spoken = new Map<string, Set<string>>();
+const named = (cond: string, v: string): boolean => {
+    let words = spoken.get(cond);
+    if (!words) spoken.set(cond, words = new Set(cond.match(WORDS)));
+    return words.has(v);
+};
 
-/**
- * How an assertion condition treats variable `v`: 'strong' success, 'refusal', 'weak' success, 'named'
- * (it names v in neither shape: `after - before === 25`, `typeof v`), or null (not about v).
- */
-export function judge(cond: string, v: string): 'strong' | 'refusal' | 'weak' | 'named' | null {
-    if (!named(cond, v)) return null;
+interface Shapes { strong: RegExp[]; neg: RegExp[]; pos: RegExp[]; notError: RegExp }
+const shapes = new Map<string, Shapes>();
+/** The shapes an assertion on variable `v` can have, built once per name. */
+function shapesOf(v: string): Shapes {
+    const known = shapes.get(v);
+    if (known) return known;
     const e = esc(v);
     const chain = `(?<![.\\w$])${e}(?:\\??\\.\\w+)*\\??`;
     const strong = [
@@ -125,13 +139,25 @@ export function judge(cond: string, v: string): 'strong' | 'refusal' | 'weak' | 
         // A field read through a wrapper: `JSON.parse(toolText(signed)).request`.
         new RegExp(`(?<![.\\w$])${e}(?:\\??\\.\\w+)*\\s*\\)+\\s*\\??\\.\\w+`),
     ];
+    const built = { strong, neg, pos, notError: new RegExp(`!\\s*${chain}\\.isError`) };
+    shapes.set(v, built);
+    return built;
+}
+
+/**
+ * How an assertion condition treats variable `v`: 'strong' success, 'refusal', 'weak' success, 'named'
+ * (it names v in neither shape: `after - before === 25`, `typeof v`), or null (not about v).
+ */
+export function judge(cond: string, v: string): 'strong' | 'refusal' | 'weak' | 'named' | null {
+    if (!named(cond, v)) return null;
+    const { strong, neg, pos, notError } = shapesOf(v);
     const isStrong = strong.some(r => r.test(cond));
     const isNeg = neg.some(r => r.test(cond));
     const isPos = pos.some(r => r.test(cond));
     if (isStrong && !isNeg) return 'strong';
     if (isNeg && !isPos) return 'refusal';
     if (isPos && !isNeg) return 'weak';
-    if (isPos && isNeg) return new RegExp(`!\\s*${chain}\\.isError`).test(cond) ? 'weak' : 'refusal';
+    if (isPos && isNeg) return notError.test(cond) ? 'weak' : 'refusal';
     return 'named';
 }
 
@@ -149,15 +175,26 @@ export function analyzeSuite(file: string, text: string, tools: Set<string>, des
     const add = (tool: string, h: Hit): void => { if (!out.has(tool)) out.set(tool, []); out.get(tool)!.push(h); };
     if (!toolsIn(text).length) return out;
 
+    // Rule 2b: a `status` taken out of the answer (`const { status, body } = …`) is read as `r.status`.
+    const verdicts = new Map<string, ReturnType<typeof judge>>();
+    const judged = (cond: string, v: string): ReturnType<typeof judge> => {
+        const id = `${v} ${cond}`;
+        if (!verdicts.has(id)) {
+            verdicts.set(id, r2b && /^status$|Status$/.test(v)
+                ? judge(cond.replace(new RegExp(`(?<![.\\w$])${esc(v)}\\b`, 'g'), `${v}.status`), v) : judge(cond, v));
+        }
+        return verdicts.get(id)!;
+    };
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
     const lineOf = (pos: number): number => sf.getLineAndCharacterOfPosition(pos).line + 1;
-    const blocks: Array<{ start: number; end: number; setup?: boolean }> = [];
+    const blocks: Array<{ start: number; end: number; setup?: boolean; title?: string }> = [];
     const calls: Call[] = [];
-    const asserts: Array<{ cond: string; pos: number }> = [];
+    const asserts: Array<{ cond: string; pos: number; node: TS.CallExpression }> = [];
     const loose: Array<{ tool: string; pos: number }> = [];
     // Rule 2b: the suite's helpers that assert inside themselves, and every awaited call of a named function.
     const assertingHelpers = new Set<string>();
-    const helperCalls: Array<{ name: string; pos: number; text: string }> = [];
+    const throwingHelpers = new Set<string>();
+    const helperCalls: Array<{ name: string; pos: number; text: string; node: TS.Node }> = [];
 
     const isFn = (n: TS.Node | undefined): boolean => !!n && (ts.isArrowFunction(n) || ts.isFunctionExpression(n));
     const record = (names: string[], init: string, n: TS.Node): void => {
@@ -170,7 +207,8 @@ export function analyzeSuite(file: string, text: string, tools: Set<string>, des
             return;
         }
         // A value derived from an earlier answer: `const data = JSON.parse(body.result…)`, `toolText(link.body)`.
-        const src = calls.filter(c => c.pos < n.getStart() && named(init, c.name)).sort((a, b) => b.pos - a.pos)[0];
+        const said = new Set(init.match(WORDS));
+        const src = said.size ? calls.filter(c => said.has(c.name) && c.pos < n.getStart()).sort((a, b) => b.pos - a.pos)[0] : undefined;
         if (src) for (const name of names) calls.push({ name, pos: n.getStart(), tools: src.tools, node: n, root: src.root });
     };
 
@@ -180,24 +218,26 @@ export function analyzeSuite(file: string, text: string, tools: Set<string>, des
         if (ts.isFunctionDeclaration(n) && n.body) {
             if (!r2b) blocks.push({ start: n.getStart(), end: n.getEnd() });
             else if (n.name && /\b(?:assert(?:\.\w+)?|expect|expectRefusal)\s*\(/.test(n.body.getText(sf))) assertingHelpers.add(n.name.text);
+            else if (n.name && /\bthrow\b/.test(n.body.getText(sf))) throwingHelpers.add(n.name.text);
         }
         if (r2b && ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && isFn(n.initializer)
             && /\b(?:assert(?:\.\w+)?|expect|expectRefusal)\s*\(/.test(n.initializer.getText(sf))) assertingHelpers.add(n.name.text);
+        else if (r2b && ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && isFn(n.initializer) && /\bthrow\b/.test(n.initializer.getText(sf))) throwingHelpers.add(n.name.text);
         if (r2b && ts.isAwaitExpression(n) && ts.isCallExpression(n.expression) && ts.isIdentifier(n.expression.expression)) {
-            helperCalls.push({ name: n.expression.expression.text, pos: n.getStart(), text: n.getText(sf) });
+            helperCalls.push({ name: n.expression.expression.text, pos: n.getStart(), text: n.getText(sf), node: n });
         }
         if (ts.isCallExpression(n)) {
             const callee = n.expression.getText(sf);
             if (/^(?:test|it|[A-Za-z_$][\w$]*\.test)$/.test(callee) && n.arguments.length >= 2 && isFn(n.arguments[1])) {
                 // A test whose name says it sets up (`Setup: …`) makes fixtures: its writes are not its subject.
-                blocks.push({ start: n.getStart(), end: n.getEnd(), setup: /^['"`]\s*(?:\d+\w?\.\s*)?(?:setup|cleanup|teardown)\b/i.test(n.arguments[0]!.getText(sf)) });
+                blocks.push({ start: n.getStart(), end: n.getEnd(), title: n.arguments[0]!.getText(sf), setup: /^['"`]\s*(?:[A-Z]?\d+\w?\.\s*)?(?:(?:setup|cleanup|teardown|seed)\b|fixture:)/i.test(n.arguments[0]!.getText(sf)) });
             }
-            if (/^(?:assert|assert\.ok|expect)$/.test(callee) && n.arguments[0]) asserts.push({ cond: n.arguments[0].getText(sf), pos: n.getStart() });
+            if (/^(?:assert|assert\.ok|expect)$/.test(callee) && n.arguments[0]) asserts.push({ cond: n.arguments[0].getText(sf), pos: n.getStart(), node: n });
             // node:assert's comparisons read both sides: `assert.equal(list.length, 2)`.
             if (r2b && /^assert\.(?:equal|strictEqual|deepEqual|deepStrictEqual|notEqual|notStrictEqual|match)$/.test(callee) && n.arguments.length >= 2) {
-                asserts.push({ cond: `${n.arguments[0]!.getText(sf)} === ${n.arguments[1]!.getText(sf)}`, pos: n.getStart() });
+                asserts.push({ cond: `${n.arguments[0]!.getText(sf)} === ${n.arguments[1]!.getText(sf)}`, pos: n.getStart(), node: n });
             }
-            if (callee === 'expectRefusal') asserts.push({ cond: `expectRefusal(${n.arguments.map(a => a.getText(sf)).join(', ')})`, pos: n.getStart() });
+            if (callee === 'expectRefusal') asserts.push({ cond: `expectRefusal(${n.arguments.map(a => a.getText(sf)).join(', ')})`, pos: n.getStart(), node: n });
         }
         if (ts.isVariableDeclaration(n) && n.initializer) {
             const names = ts.isIdentifier(n.name) ? [n.name.text]
@@ -222,46 +262,85 @@ export function analyzeSuite(file: string, text: string, tools: Set<string>, des
         return { start: b.start, end: nextB ? nextB.end : b.end, setup: b.setup };
     };
     /** The latest declaration of `name` at or before pos: an assertion is about that one. */
-    const latest = (name: string, pos: number) => calls.filter(c => c.name === name && c.pos <= pos).sort((a, b) => b.pos - a.pos)[0];
-    const about = (c: Call, from: number, to: number) => asserts.filter(a => a.pos > from && a.pos <= to && latest(c.name, a.pos) === c);
+    const byName = new Map<string, Call[]>();
+    for (const c of calls) byName.set(c.name, [...(byName.get(c.name) ?? []), c]);
+    for (const list of byName.values()) list.sort((a, b) => b.pos - a.pos);
+    const latest = (name: string, pos: number) => byName.get(name)!.find(c => c.pos <= pos);
+    const speaking = new Map<string, typeof asserts>();
+    /** The assertions that name a variable. */
+    const naming = (name: string) => {
+        if (!speaking.has(name)) speaking.set(name, asserts.filter(a => named(a.cond, name)));
+        return speaking.get(name)!;
+    };
+    const about = (c: Call, from: number, to: number) => naming(c.name).filter(a => a.pos > from && a.pos <= to && latest(c.name, a.pos) === c);
 
-    for (const c of calls) {
-        if (!c.tools.length) continue;
-        const next = calls.filter(o => o.name === c.name && o.pos > c.pos).sort((a, b) => a.pos - b.pos)[0];
-        // A value taken out of the answer (`const id = JSON.parse(toolText(r)).request?.id`) that is checked
-        // at all is a field of the answer checked: weak success, as `r.request.id` would be.
-        const kinds = new Set(about(c, c.pos, next ? next.pos - 1 : Number.MAX_SAFE_INTEGER)
-            .map(a => judge(a.cond, c.name)).map(k => (k === 'named' && c.root !== c ? 'weak' : k)));
-        const cls: HitClass = kinds.has('strong') ? 'success' : kinds.has('refusal') ? 'refusal' : kinds.has('weak') ? 'success' : 'unasserted';
-        let readBack = false;
+    // A value taken out of the answer (`const id = JSON.parse(toolText(r)).request?.id`) that is checked
+    // at all is a field of the answer checked: weak success, as `r.request.id` would be.
+    const kindsOf = (c: Call, read: typeof judge = judged): Set<ReturnType<typeof judge>> => {
+        const next = byName.get(c.name)!.filter(o => o.pos > c.pos).at(-1);
+        return new Set(about(c, c.pos, next ? next.pos - 1 : Number.MAX_SAFE_INTEGER)
+            .map(a => read(a.cond, c.name)).map(k => (k === 'named' && c.root !== c ? 'weak' : k)));
+    };
+    const classOf = (kinds: Set<ReturnType<typeof judge>>): HitClass => (kinds.has('strong') ? 'success' : kinds.has('refusal') ? 'refusal' : kinds.has('weak') ? 'success' : 'unasserted');
+    /** Two variables of one answer. In Rule 2b mode `const { status, body } = await …` is one answer too. */
+    const sameAnswer = (o: Call, c: Call): boolean => (r2b ? o.root!.node === c.root!.node : o.root === c.root);
+    /** Is there a read in the window: the same test, and in Rule 2b mode the next one? */
+    const windowRead = (c: Call, cls: HitClass): boolean => {
         const blk = cls === 'success' || (r2b && cls === 'refusal') ? blockOf(c.pos) : undefined;
-        if (blk) {
-            // After a removal, a read that is refused or finds nothing IS the read-back, unless it is the
-            // same tool asked again (`again = delete(x)` → NOT_FOUND proves the answer, not the store).
-            const removes = cls === 'success' && c.tools.some(t => destructive.has(t));
-            readBack = calls.some(o => o.root !== c.root && o.pos > c.pos && o.pos <= blk.end && (() => {
-                const ks = about(o, o.pos, blk.end).map(a => judge(a.cond, o.name));
-                // Rule 2b: another write is no read, except the refusal that shows a done write took effect.
-                if (r2b && o.tools.length) return cls === 'success' && ks.includes('refusal') && !o.tools.some(t => c.tools.includes(t));
-                if (ks.includes('refusal')) return removes && !o.tools.some(t => c.tools.includes(t));
-                return ks.some(k => k === 'strong' || k === 'weak' || k === 'named');
-            })())
-                // Rule 2b: an awaited suite helper that asserts inside itself and names no write (`await readKey(k, v)`).
-                || (r2b && helperCalls.some(h => h.pos > c.node.getEnd() && h.pos <= blk.end && assertingHelpers.has(h.name) && !toolsIn(h.text).length))
-                // Or a read inside the assertion itself: `assert((await listed(t)).stopped === false, …)`,
-                // or of the state an outside stand-in recorded: `assert(up.stats.sends === before + 1, …)`.
-                || asserts.some(a => {
-                    if (a.pos <= c.pos || a.pos > blk.end || c.tools.some(t => a.cond.includes(t))) return false;
-                    if (!removes && /\b40\d\b|isError(?!\s*(?:===\s*false|!==\s*true))|\.ok\s*===\s*false/.test(a.cond.replace(/!\s*\(?[\w.?]*isError/g, ''))) return false;
-                    if (/\bawait\b/.test(a.cond)) return true;
-                    const own = calls.filter(o => o.root === c.root && o.pos <= a.pos).map(o => o.name);
-                    return !own.some(n => named(a.cond, n)) && !calls.some(o => o.pos > c.pos && o.pos < a.pos && named(a.cond, o.name))
-                        && /[\w$\]]\??\.[A-Za-z_$]|[\w$]\[/.test(a.cond);
-                });
+        if (!blk) return false;
+        // After a removal, a read that is refused or finds nothing IS the read-back, unless it is the
+        // same tool asked again (`again = delete(x)` → NOT_FOUND proves the answer, not the store).
+        const removes = cls === 'success' && c.tools.some(t => destructive.has(t));
+        return calls.some(o => !sameAnswer(o, c) && o.pos > c.pos && o.pos <= blk.end && (() => {
+            const ks = about(o, o.pos, blk.end).map(a => judged(a.cond, o.name));
+            // Rule 2b: another write is no read, except the refusal that shows a done write took effect.
+            if (r2b && o.tools.length) return cls === 'success' && ks.includes('refusal') && !o.tools.some(t => c.tools.includes(t));
+            if (ks.includes('refusal')) return removes && !o.tools.some(t => c.tools.includes(t));
+            return ks.some(k => k === 'strong' || k === 'weak' || k === 'named');
+        })())
+            // Rule 2b: an awaited suite helper that asserts inside itself and names no write (`await readKey(k, v)`).
+            || (r2b && helperCalls.some(h => h.pos > c.node.getEnd() && h.pos <= blk.end && assertingHelpers.has(h.name) && !toolsIn(h.text).length))
+            // Or a read inside the assertion itself: `assert((await listed(t)).stopped === false, …)`,
+            // or of the state an outside stand-in recorded: `assert(up.stats.sends === before + 1, …)`.
+            || asserts.some(a => {
+                if (a.pos <= c.pos || a.pos > blk.end || c.tools.some(t => a.cond.includes(t))) return false;
+                if (!removes && /\b40\d\b|isError(?!\s*(?:===\s*false|!==\s*true))|\.ok\s*===\s*false/.test(a.cond.replace(/!\s*\(?[\w.?]*isError/g, ''))) return false;
+                if (/\bawait\b/.test(a.cond)) return true;
+                const own = calls.filter(o => sameAnswer(o, c) && o.pos <= a.pos).map(o => o.name);
+                return !own.some(n => named(a.cond, n)) && !calls.some(o => o.pos > c.pos && o.pos < a.pos && named(a.cond, o.name))
+                    && /[\w$\]]\??\.[A-Za-z_$]|[\w$]\[/.test(a.cond);
+            });
+    };
+    if (!r2b) {
+        for (const c of calls) {
+            if (!c.tools.length) continue;
+            const cls = classOf(kindsOf(c));
+            const readBack = windowRead(c, cls);
+            for (const t of c.tools) add(t, { file, line: lineOf(c.node.getStart()), cls, readBack });
         }
-        // Rule 2b: only a write inside a test that is not a setup test is a subject.
-        if (r2b) { const own = ownBlock(c.pos); if (!own || own.setup) continue; }
-        for (const t of c.tools) add(t, { file, line: lineOf(c.node.getStart()), cls, readBack });
+    } else {
+        // Rule 2b: one row per call. Every variable bound to its answer, and every value taken out of it,
+        // says how the call was asserted; a value taken out of the answer is no second write.
+        const statements = new Map<TS.Node, Call[]>();
+        for (const c of calls) if (c.tools.length) statements.set(c.root!.node, [...(statements.get(c.root!.node) ?? []), c]);
+        const proofOf = linkReader({
+            sf, calls, asserts, helperCalls, blocks, destructive, judge: judged, keysIn: toolsIn,
+            checks: h => assertingHelpers.has(h) || throwingHelpers.has(h),
+            about: c => about(c, c.pos, Number.MAX_SAFE_INTEGER),
+        });
+        for (const [node, vars] of statements) {
+            // Only a write inside a test that is not a setup test is a subject.
+            const own = ownBlock(vars[0]!.pos);
+            if (!own || own.setup) continue;
+            // A call asserted on a bare `status` alone was never a row, and the list may not grow: it stays none.
+            if (classOf(new Set(vars.flatMap(v => [...kindsOf(v, judge)]))) === 'unasserted') continue;
+            const cls = classOf(new Set(vars.flatMap(v => [...kindsOf(v)])));
+            const readBack = vars.some(v => windowRead(v, cls));
+            for (const t of vars[0]!.tools) {
+                const proof = readBack || cls === 'unasserted' ? null : proofOf(vars[0]!, cls, t);
+                add(t, { file, line: lineOf(node.getStart()), cls, readBack: readBack || !!proof, ...(proof ? { form: proof.form, at: lineOf(proof.pos) } : {}) });
+            }
+        }
     }
     // A tool named in an assertion itself: an inline call.
     for (const a of asserts) {

@@ -15,9 +15,18 @@
  *
  *   WHAT IS A ROW. scripts/lib/tool-result-coverage.ts reads each suite's syntax tree in its Rule 2b mode.
  *   A write is a REST route that is not a GET and not a POST that only reads (READ_ONLY_POST), a suite
- *   helper that names one, or a catalog MCP tool not annotated read-only. A write in a test named
- *   `Setup…`, `Cleanup…` or `Teardown…` is a fixture and never a row. A row is counted per suite, kind and write key, never per
+ *   helper that names one, or a catalog MCP tool not annotated read-only and not called for one of its
+ *   reads (READ_ACTION, WRITES_WITH). A write in a test named `Setup…`, `Seed…`, `Fixture: …`, `Cleanup…` or
+ *   `Teardown…` is a fixture and never a row. A row is counted per suite, kind and write key, never per
  *   line, so moving a test changes nothing.
+ *
+ *   WHAT TAKES A ROW OFF. Any read in the same test or the next one; further away, a proof linked by
+ *   resource: a read of the same name, a later write refused by the state, an id the next call works with
+ *   (scripts/lib/readback-links.ts names every form). --proofs lists each such proof with its line.
+ *
+ *   WHAT IT CANNOT SEE. A few POSTs whose path ends in a reading word do write (`/v1/agents/verify`,
+ *   `/v1/ghii/totp/verify`, `/v1/admin/security/incidents/{id}/resolve`, `/v1/mcp/register`), and
+ *   READ_ONLY_POST takes them as reads.
  *
  *   WHAT FAILS (--strict, the gate):
  *     - a suite, kind and key with more rows than the list holds (a NEW row: read the result back);
@@ -34,7 +43,10 @@
  *   cd aimeat && pnpm check:test-readbacks           # the gate (strict)
  *   cd aimeat && pnpm check:test-readbacks:report    # report only
  *   cd aimeat && pnpm check:test-readbacks --update  # lower the list after rows were fixed
+ *   cd aimeat && pnpm check:test-readbacks --proofs  # each proof further away than the next test, to read by hand
  * @version-history
+ *   v1.1.0 — 2026-12-25 — The reader sees a proof further away than the next test, linked by resource; more POSTs and
+ *     tool actions that only read; --proofs. The list fell from 1833 rows, and each reason names its rows' classes.
  *   v1.0.1 — 2026-12-16 — A helper's name goes into its pattern through utils/regex-literal, which
  *     escapes the backslash too; the old escape covered `$` only (CodeQL js/incomplete-sanitization 1890).
  *   v1.0.0 — 2026-12-15 — Initial, seeded after the six-agent round over the old suites.
@@ -56,13 +68,29 @@ const LIST_FILE = join(ROOT, 'security', 'test-readback-baseline.json');
 /** A QUESTION: nobody has read these rows yet. A JUDGED reason is the ANSWER that every row was read by hand. */
 const PLACEHOLDER = 'DEBT';
 const SEED_REASON = `${PLACEHOLDER}: rows the reader listed when the gate was seeded; nobody has read them yet. Add the read, or replace `
-    + 'this line with what each row is (a fixture, a read the reader cannot see, a POST that only reads, nothing to read).';
+    + 'this line with the class of each row (the note names the classes).';
 
 /** The parity suite calls every tool with made-up input on two surfaces; it has no subject to read back. */
 const SKIP = new Set(['e2e-cli-mcp-parity']);
 
 /** A POST that only reads: a search, a check, a preview, a JSON-RPC call, a token poll. */
-export const READ_ONLY_POST = /\/(?:search|query|lookup|check|preview|validate|evaluate|estimate|quote|plan|dry-run|resolve|catalog\/request|resources\/read|token|introspect|verify|count|stats|mcp)(?:\/|$)|\/v1\/mcp$|\/a2a/;
+export const READ_ONLY_POST = /\/(?:search|query|lookup|check|preview|validate|evaluate|estimate|quote|plan|dry-run|resolve|catalog\/request|resources\/read|token|introspect|verify|count|stats|mcp)(?:\/|$)|\/v1\/mcp$|\/a2a|^\/v1\/(?:federation\/(?:memory\/list|genesis-memory-read|test)|memory\/(?:list-remote|bundle)|connections\/\{id\}\/read\/\{resource\}|apps\/backup\/inspect|admin\/apps\/watermark\/decode)$/;
+/** An action of a multi-action tool that only reads, and the other inputs that make a write tool a read. */
+const READ_ACTION = /\baction\s*:\s*['"](?:list|get|read|show|status|versions|buyers|reminders|state|catalogue|templates|explorer)['"]/;
+/** The first step of propose-then-confirm: the input is written out in the call and holds no token, so nothing is applied. */
+const proposes = (tool: string, call: string): boolean => /^aimeat_operator_(?:agent_configure|ai_config)$/.test(tool)
+    && /_(?:configure|config)['"]\s*,\s*(?:arguments\s*:\s*)?\{/.test(call) && !/confirm_token|purchase_limit|\.\.\./.test(call);
+/** A tool that writes only when the call names this input; without it the same tool answers the state. */
+const WRITES_WITH: Record<string, RegExp> = {
+    aimeat_files_get: /\bas\s*:\s*['"]store['"]/,
+    aimeat_commerce_beneficiary_approve: /\bstate\s*:/,
+    aimeat_commerce_beneficiary_splits: /\bremove_ext\s*:/,
+    aimeat_admin_possible_payouts: /\b(?:nonce|reference)\b/,
+    aimeat_compliance_report: /\bapprovals_export\s*:\s*['"](?:start|cancel)['"]/,
+    aimeat_trail_list: /\bexport\s*:\s*['"](?:start|cancel)['"]/,
+};
+const readsOnly = (tool: string, call: string): boolean => READ_ACTION.test(call) || proposes(tool, call)
+    || (tool in WRITES_WITH && !WRITES_WITH[tool]!.test(call) && !call.includes('...'));
 
 export type RowKind = 'write-no-readback' | 'refusal-no-read';
 export interface Row { suite: string; line: number; key: string; kind: RowKind }
@@ -71,8 +99,8 @@ interface ListFile { note: string; suites: Record<string, { reason: string; rows
 const isWriteRoute = (k: string): boolean => !k.startsWith('GET ') && !(k.startsWith('POST ') && READ_ONLY_POST.test(k.slice(5)));
 const rowId = (r: Pick<Row, 'kind' | 'key'>): string => `${r.kind} :: ${r.key}`;
 
-/** Every row of every registered suite (see the header). */
-export function readbackRows(root = ROOT): Row[] {
+/** Every row of every registered suite (see the header). `onProof` gets each write a linked proof took off, for --proofs. */
+export function readbackRows(root = ROOT, onProof?: (r: Row & { form: string; at: number }) => void): Row[] {
     const spec = parseYaml(readFileSync(join(root, '..', 'openapi.yaml'), 'utf8')) as { paths: Record<string, Record<string, unknown>> };
     const ops: string[] = [];
     for (const [p, o] of Object.entries(spec.paths)) for (const m of ['get', 'post', 'put', 'patch', 'delete']) if (o?.[m]) ops.push(`${m.toUpperCase()} ${p}`);
@@ -87,22 +115,26 @@ export function readbackRows(root = ROOT): Row[] {
         const file = join(root, path);
         if (SKIP.has(suite) || !existsSync(file)) continue;
         const text = readFileSync(file, 'utf8');
-        const helpers = helperRoutes(text, matchers);
+        const helpers = [...helperRoutes(text, matchers)].map(([name, routes]) => ({ call: new RegExp(`(?<![\\w$.])${regexLiteral(name)}\\s*\\(`), routes }));
+        const known = new Map<string, string[]>();
         const keysOf = (s: string): string[] => {
+            const before = known.get(s);
+            if (before) return before;
             const keys = new Set<string>();
             for (const k of namedRoutes(s, matchers)) if (isWriteRoute(k)) keys.add(k);
-            for (const [name, routes] of helpers) {
-                if (new RegExp(`(?<![\\w$.])${regexLiteral(name)}\\s*\\(`).test(s)) for (const k of routes) if (isWriteRoute(k)) keys.add(k);
-            }
-            for (const t of s.match(/\baimeat_[a-z0-9_]+\b/g) ?? []) if (writeTools.has(t)) keys.add(t);
-            return [...keys];
+            for (const h of helpers) if (h.call.test(s)) for (const k of h.routes) if (isWriteRoute(k)) keys.add(k);
+            for (const t of s.match(/\baimeat_[a-z0-9_]+\b/g) ?? []) if (writeTools.has(t) && (s === text || !readsOnly(t, s))) keys.add(t);
+            known.set(s, [...keys]);
+            return known.get(s)!;
         };
         const seen = new Set<string>();
         for (const [key, hits] of analyzeSuite(`${suite}.ts`, text, new Set(), destructive, { keysOf, rule2b: true })) {
             for (const h of hits) {
+                const kind: RowKind = h.cls === 'success' ? 'write-no-readback' : 'refusal-no-read';
+                if (h.form) onProof?.({ suite, line: h.line, key, kind, form: h.form, at: h.at! });
                 if (h.readBack || (h.cls !== 'success' && h.cls !== 'refusal') || seen.has(`${key}@${h.line}`)) continue;
                 seen.add(`${key}@${h.line}`);
-                rows.push({ suite, line: h.line, key, kind: h.cls === 'success' ? 'write-no-readback' : 'refusal-no-read' });
+                rows.push({ suite, line: h.line, key, kind });
             }
         }
     }
@@ -156,14 +188,24 @@ function write(list: ListFile): void {
 }
 
 const NOTE = 'Rule 2b rows of the registered E2E suites (scripts/check-test-readbacks.ts, pnpm check:test-readbacks): per suite, the count of '
-    + 'writes asserted done with no later read, and of writes asserted refused with no later read, per write key. Seeded 2026-12-15 after the '
-    + 'six-agent round over the old suites. The list only shrinks: a count above it fails the gate, a count below it is lowered with --update. '
-    + 'A JUDGED reason is an ANSWER: every row of that suite was read by hand on that day, and the rows left as gaps are named in Platform '
-    + 'Development Notes doc-mxn6c4i71pr1, Round 9. A DEBT reason is a QUESTION: nobody has read the rows yet. A new row, or --seed, is the '
-    + 'developer\'s decision.';
+    + 'writes asserted done with no later read, and of writes asserted refused with no later read, per write key. The list only shrinks: a count '
+    + 'above it fails the gate, a count below it is lowered with --update. Every row was read by hand on 2026-12-15 (JUDGED). On 2026-12-25 the '
+    + 'reader learned the proofs that stand further away, the rows on access, money, personal data and deletion were read again and closed where '
+    + 'a read exists, and each row that is left got its class, read from the assertion on the call. A new row, or --seed, is the developer\'s decision. '
+    + 'THE CLASSES. Writes: W-status, checked by its status alone, mostly a step the rest of the test stands on; W-answer, checked by what the '
+    + 'answer says, with no separate read; W-run, a run, a sign-in or a session, whose answer is what it delivers; W-removal, a fixture taken '
+    + 'away inside a test, or a removal whose effect the next call shows. Refusals, with no read after them: R-input, refused for its input '
+    + 'before the store is reached; R-right, refused for who asks; R-404, the thing is not there or not the caller\'s; R-state, refused for '
+    + 'the state of the thing; R-limit, a limit, a budget or a switched-off feature; R-sign-in, a refused sign-in, code or token; R-run, a refused '
+    + 'run, which stores nothing of its own; R-other, refused with a text of its own. W-status, W-answer and R-right are where a missing read '
+    + 'can still hide a defect: take those first.';
 
 function main(): void {
     const strict = process.argv.includes('--strict');
+    if (process.argv.includes('--proofs')) {
+        readbackRows(ROOT, p => console.log(`test/${p.suite}.ts:${p.line}  ${p.key}  ${p.kind === 'write-no-readback' ? 'write' : 'refusal'}  ${p.form} at line ${p.at}`));
+        return;
+    }
     const rows = readbackRows();
     if (process.argv.includes('--seed')) {
         const suites: ListFile['suites'] = {};
