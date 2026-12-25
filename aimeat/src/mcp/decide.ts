@@ -16,6 +16,8 @@
  * @structure registerDecideTools(mcp, storage, config, getAgentGaii, sessionCaller)
  * @usage registerDecideTools(mcp, storage, config, () => agentGaii, caller);
  * @version-history
+ *   2026-12-25 — aimeat_decision_list takes `before_id` beside `before` (security review portion 61a,
+ *     F-3ab503a057).
  *   2026-12-23 — aimeat_decision_list and its numbers follow the viewer rule of the runs: without
  *     memory:read-as-owner an agent sees what it asked for, with `omitted` and the note (security review
  *     portion 42, F-0124176a08).
@@ -166,6 +168,7 @@ export function registerDecideTools(
           ...(a.app_id !== undefined ? { appId: a.app_id } : {}),
           ...(a.limit !== undefined ? { limit: a.limit } : {}),
           ...(a.before !== undefined ? { before: a.before } : {}),
+          ...(a.before_id !== undefined ? { beforeId: a.before_id } : {}),
         }, viewer);
         return text({ decisions: r.items, total: r.total, ...(r.omitted > 0 ? { omitted: r.omitted, note: READ_AS_OWNER_NOTE } : {}) });
       } catch (e) {

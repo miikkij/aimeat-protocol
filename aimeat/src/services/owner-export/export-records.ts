@@ -25,6 +25,9 @@
  * @usage
  *   const records = ghii ? await exportAccountRecords(storage, ghii, [ghii, ...agentGaiis], name) : null;
  * @version-history
+ *   2026-12-25 — ai_decisions holds every decision: the read asked 500 a page of a store that answers
+ *     200 and stopped after the first page, and its time cursor skipped rows of one millisecond
+ *     (security review portion 61a, F-3ab503a057).
  *   2026-12-23 — scheduled_jobs has the held instruction of a schedule (security review portion 40, C7).
  *   2026-12-22 — capabilities holds the rows the person's agents made as well (security review portion 33, C3).
  *   2026-12-13 — scheduled_jobs reads every schedule the account erasure deletes (scope or maker is the
@@ -40,6 +43,8 @@ import { HELD_KINDS, readInstructionHold } from '../schedule/instruction-hold.js
 
 /** Rows read per page. */
 const PAGE = 500;
+/** The most AI decisions the store answers in one page (its limit is capped at 200). */
+const DECISION_PAGE = 200;
 /** A ceiling on pages, so a store that ignores the offset cannot loop for ever. */
 const MAX_PAGES = 2000;
 
@@ -107,12 +112,16 @@ async function agentTasks(storage: Storage, ghii: string) {
 /** The decision model's results for the account, newest first (cursor-paged by time). */
 async function aiDecisions(storage: Storage, ghii: string) {
   const out = [];
-  let before: string | undefined;
+  let after: { before: string; beforeId: string } | undefined;
   for (let page = 0; page < MAX_PAGES; page++) {
-    const { items } = await storage.listAiDecisions({ ownerGhii: ghii, limit: PAGE, ...(before ? { before } : {}) });
+    // The store answers at most DECISION_PAGE rows, so a page of PAGE read as the last one and the
+    // export stopped after 200; the cursor names the last row's id too, so a page boundary inside one
+    // millisecond skips none (F-3ab503a057).
+    const { items } = await storage.listAiDecisions({ ownerGhii: ghii, limit: DECISION_PAGE, ...(after ?? {}) });
     out.push(...items);
-    if (items.length < PAGE) break;
-    before = items[items.length - 1].createdAt;
+    if (items.length < DECISION_PAGE) break;
+    const last = items[items.length - 1];
+    after = { before: last.createdAt, beforeId: last.id };
   }
   return out;
 }

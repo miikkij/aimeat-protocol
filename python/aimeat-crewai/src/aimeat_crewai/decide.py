@@ -782,13 +782,16 @@ def decisions(
     app_id: str | None = None,
     limit: int | None = None,
     before: str | None = None,
+    before_id: str | None = None,
     agent_name: str | None = None,
     node_url: str | None = None,
     agent_token: str | None = None,
     session: Any = None,
 ) -> dict[str, Any]:
     """The owner's recorded decisions, newest first: ``{decisions: [...], total: n}``. Each row
-    names the ``provider`` that answered and its ``providerKind``."""
+    names the ``provider`` that answered and its ``providerKind``. To page, pass the last row's
+    ``createdAt`` as ``before`` and its ``id`` as ``before_id``, so decisions of the same
+    millisecond are not skipped."""
     params = {
         k: v
         for k, v in (
@@ -799,6 +802,7 @@ def decisions(
             ("app_id", app_id),
             ("limit", limit),
             ("before", before),
+            ("before_id", before_id),
         )
         if v is not None
     }

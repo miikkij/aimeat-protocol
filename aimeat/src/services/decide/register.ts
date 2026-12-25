@@ -20,6 +20,8 @@
  * @usage
  *   const { items, total, omitted } = await listDecisions(storage, ownerGhii, { limit: 50 }, runViewerOf(caller));
  * @version-history
+ *   2026-12-25 — listDecisions takes `beforeId`, the cursor's tie-break (security review portion 61a,
+ *     F-3ab503a057).
  *   v1.0.1 — 2026-12-23 — An app that filters by the name it calls itself finds its decisions under the
  *     name its credential gives too (coherence review of portion 42, C1).
  *   v1.0.0 — 2026-12-23 — Moved from service.ts, with the viewer rule, the history of reviews and the size
@@ -43,6 +45,8 @@ const HISTORY_KEPT = 10;
 
 export interface DecisionQuery {
   subject?: string; appId?: string; rule?: string; principal?: string; provider?: string; limit?: number; before?: string;
+  /** With `before`, the id of the last decision the caller has, so decisions of the same millisecond are not skipped. */
+  beforeId?: string;
   /** The app that asks for the list, as its credential names it (asking-app.ts verifiedAppOf). */
   askedBy?: string;
 }
@@ -77,6 +81,7 @@ export async function listDecisions(
   const limit = Math.min(200, Math.max(1, Math.floor(q.limit ?? 50)));
   const asked = {
     ownerGhii: gaii, subject: q.subject, limit, before: q.before,
+    ...(q.before !== undefined && q.beforeId ? { beforeId: q.beforeId } : {}),
     ...(q.rule ? { rule: q.rule } : {}), ...(q.principal ? { principal: q.principal } : {}),
     ...(q.provider ? { provider: q.provider } : {}),
   };

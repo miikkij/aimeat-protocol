@@ -17,6 +17,8 @@
  * @usage
  *   import type { AiDecisionRepository } from './repositories/ai-decisions.repository.js';
  * @version-history
+ *   2026-12-25 — Both lists take `beforeId` beside `before`, so a page boundary inside one millisecond
+ *     skips no row (security review portion 61a, F-3ab503a057).
  *   v1.3.0 — 2026-12-05 — listReviewedAiDecisions: the decisions a person or an agent reviewed, of one
  *     owner or of every owner, in pages (services/approvals-export/sources.ts).
  *   v1.2.0 — 2026-09-23 — The quality counts also group by provider.
@@ -46,7 +48,8 @@ export interface AiDecisionRepository {
 
   /**
    * The owner's decisions, newest first. `limit` defaults to 50 and is capped at 200. `before` is a
-   * createdAt cursor (exclusive). `total` counts every row the filter matches, ignoring the cursor
+   * createdAt cursor (exclusive); with `beforeId` the cursor is (createdAt, id), so rows of the last
+   * row's millisecond that sort after it are on the next page. `total` counts every row the filter matches, ignoring the cursor
    * and the limit, so the page and the count describe the same population.
    */
   listAiDecisions(query: AiDecisionListQuery): Promise<{ items: AiDecisionRow[]; total: number }>;
@@ -54,10 +57,11 @@ export interface AiDecisionRepository {
   /**
    * The decisions that have a review (`record.review`), newest decision first: one owner's, or every
    * owner's when `ownerGhii` is absent (the approvals export of the whole node). `limit` defaults to
-   * 50 and is capped at 200; `before` is a createdAt cursor (exclusive). A review is never earlier
-   * than its decision, so reading back from a time finds every review made before it.
+   * 50 and is capped at 200; `before` is a createdAt cursor (exclusive), and with `beforeId` a
+   * (createdAt, id) cursor as in listAiDecisions. A review is never earlier than its decision, so
+   * reading back from a time finds every review made before it.
    */
-  listReviewedAiDecisions(query: { ownerGhii?: string; before?: string; limit?: number }): Promise<AiDecisionRow[]>;
+  listReviewedAiDecisions(query: { ownerGhii?: string; before?: string; beforeId?: string; limit?: number }): Promise<AiDecisionRow[]>;
 
   /**
    * Write `record.review` and nothing else. Returns false when the row does not exist or belongs to

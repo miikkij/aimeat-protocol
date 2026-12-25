@@ -23,6 +23,7 @@
  * @structure decideTools -- AimeatToolDefinition[]
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-25 — aimeat_decision_list takes `before_id` (security review portion 61a, F-3ab503a057).
  *   2026-12-23 — Who sees which decisions, which review stands, and the size of a run and how long it
  *     keeps its content (security review portion 42).
  *   2026-12-22 — aimeat_decide_settings explains `auth.key_held` (security review portion 31, F-e3659c17ab).
@@ -93,6 +94,7 @@ export const decideTools = [
             app_id: { type: 'string', description: 'Only decisions made for this app.' },
             limit: { type: 'number', description: 'How many (1-200, default 50).' },
             before: { type: 'string', description: 'Only decisions made before this ISO time (paging cursor: the createdAt of the last one you have).' },
+            before_id: { type: 'string', description: 'With `before`, the id of the last decision you have: the next page then also holds the decisions made in the same millisecond that come after it. Send both to read every page.' },
         },
     },
     {

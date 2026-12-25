@@ -29796,6 +29796,7 @@ paths:
         - { name: provider, in: query, schema: { type: string }, description: Only decisions one decision provider answered. }
         - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
         - { name: before, in: query, schema: { type: string }, description: 'Paging cursor: only decisions created before this ISO time.' }
+        - { name: before_id, in: query, schema: { type: string }, description: 'With `before`, the id of the last decision you have: the page also holds the decisions of that same millisecond that come after it (newest first, then by id). Without it `before` pages by time alone.' }
       responses:
         '200':
           description: >

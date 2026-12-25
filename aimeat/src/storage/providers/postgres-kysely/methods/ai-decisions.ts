@@ -9,6 +9,8 @@
  *   listAiDecisions · listReviewedAiDecisions · setAiDecisionReview · aiDecisionStats · deleteAiDecisionsBefore
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-25 — Both lists page on (createdAt, id) when `beforeId` is given (security review portion
+ *     61a, F-3ab503a057).
  *   v1.4.0 — 2026-12-23 — The list and the counts take `since` (security review portion 42).
  *   v1.3.0 — 2026-12-05 — listReviewedAiDecisions: the reviewed decisions of one owner or of every owner.
  *   v1.2.0 — 2026-09-23 — Decision providers: the provider and providerKind columns, the list's
@@ -60,6 +62,16 @@ const PROVIDER_EXPR = sql<string>`COALESCE("provider", 'typesafe')`;
 /** Same bounds on both providers: default 50, at least 1, at most 200. */
 function clampLimit(limit: number | undefined): number {
   return Math.min(Math.max(limit ?? 50, 1), 200);
+}
+
+/**
+ * The page cursor in the list's order (createdAt DESC, id DESC): `before` alone is a time, and with
+ * `beforeId` the rows of that millisecond that sort after the last one shown are kept (F-3ab503a057).
+ */
+function cursorWhere(before: string | undefined, beforeId: string | undefined) {
+  if (before === undefined) return null;
+  if (beforeId === undefined) return sql<boolean>`"createdAt" < ${before}`;
+  return sql<boolean>`("createdAt" < ${before} OR ("createdAt" = ${before} AND "id" < ${beforeId}))`;
 }
 
 export const aiDecisionMethods = {
@@ -121,7 +133,8 @@ export const aiDecisionMethods = {
 
     const counted = await base.select(sql<string>`COUNT(*)`.as('n')).executeTakeFirst();
     let page = base.selectAll();
-    if (query.before !== undefined) page = page.where('createdAt', '<', query.before);
+    const cursor = cursorWhere(query.before, query.beforeId);
+    if (cursor) page = page.where(cursor);
     const rows = await page
       .orderBy('createdAt', 'desc')
       .orderBy('id', 'desc')
@@ -132,14 +145,15 @@ export const aiDecisionMethods = {
   },
 
   async listReviewedAiDecisions(
-    this: PostgresKyselyStorage, query: { ownerGhii?: string; before?: string; limit?: number },
+    this: PostgresKyselyStorage, query: { ownerGhii?: string; before?: string; beforeId?: string; limit?: number },
   ): Promise<AiDecisionRow[]> {
     // Only rows a review was written on; one owner's, or every owner's when none is named.
     // `->>` returns SQL NULL for an absent key, matching json_extract on SQLite.
     let q = this.db.selectFrom('AiDecision').selectAll()
       .where(sql<boolean>`"record"->'review'->>'at' IS NOT NULL`);
     if (query.ownerGhii !== undefined) q = q.where('ownerGhii', '=', query.ownerGhii);
-    if (query.before !== undefined) q = q.where('createdAt', '<', query.before);
+    const cursor = cursorWhere(query.before, query.beforeId);
+    if (cursor) q = q.where(cursor);
     const rows = await q.orderBy('createdAt', 'desc').orderBy('id', 'desc').limit(clampLimit(query.limit)).execute();
     return rows.map(toRow);
   },

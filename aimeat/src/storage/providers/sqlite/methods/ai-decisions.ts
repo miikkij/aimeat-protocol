@@ -9,6 +9,8 @@
  *   listAiDecisions · listReviewedAiDecisions · setAiDecisionReview · aiDecisionStats · deleteAiDecisionsBefore
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-25 — Both lists page on (createdAt, id) when `beforeId` is given (security review portion
+ *     61a, F-3ab503a057).
  *   v1.4.0 — 2026-12-23 — The list and the counts take `since` (security review portion 42).
  *   v1.3.0 — 2026-12-05 — listReviewedAiDecisions: the reviewed decisions of one owner or of every owner.
  *   v1.2.0 — 2026-09-23 — Decision providers: the provider and providerKind columns, the list's
@@ -59,6 +61,16 @@ function clampLimit(limit: number | undefined): number {
   return Math.min(Math.max(limit ?? 50, 1), 200);
 }
 
+/**
+ * The page cursor in the list's order (createdAt DESC, id DESC): `before` alone is a time, and with
+ * `beforeId` the rows of that millisecond that sort after the last one shown are kept (F-3ab503a057).
+ */
+function cursorWhere(before: string | undefined, beforeId: string | undefined): { sql: string; params: unknown[] } | null {
+  if (before === undefined) return null;
+  if (beforeId === undefined) return { sql: 'createdAt < ?', params: [before] };
+  return { sql: '(createdAt < ? OR (createdAt = ? AND id < ?))', params: [before, before, beforeId] };
+}
+
 export const aiDecisionMethods = {
   async createAiDecision(this: SqliteStorage, row: AiDecisionRow): Promise<void> {
     this.db.prepare(
@@ -107,8 +119,9 @@ export const aiDecisionMethods = {
     const clause = where.join(' AND ');
     const total = (this.db.prepare(`SELECT COUNT(*) AS n FROM ai_decisions WHERE ${clause}`)
       .get(...params) as { n: number }).n;
-    const pageWhere = query.before !== undefined ? `${clause} AND createdAt < ?` : clause;
-    const pageParams = query.before !== undefined ? [...params, query.before] : params;
+    const cursor = cursorWhere(query.before, query.beforeId);
+    const pageWhere = cursor ? `${clause} AND ${cursor.sql}` : clause;
+    const pageParams = cursor ? [...params, ...cursor.params] : params;
     const rows = this.db.prepare(
       `SELECT * FROM ai_decisions WHERE ${pageWhere} ORDER BY createdAt DESC, id DESC LIMIT ?`
     ).all(...pageParams, clampLimit(query.limit)) as Record<string, unknown>[];
@@ -116,13 +129,14 @@ export const aiDecisionMethods = {
   },
 
   async listReviewedAiDecisions(
-    this: SqliteStorage, query: { ownerGhii?: string; before?: string; limit?: number },
+    this: SqliteStorage, query: { ownerGhii?: string; before?: string; beforeId?: string; limit?: number },
   ): Promise<AiDecisionRow[]> {
     // Only rows a review was written on; one owner's, or every owner's when none is named.
     const where: string[] = ["json_extract(record, '$.review.at') IS NOT NULL"];
     const params: unknown[] = [];
     if (query.ownerGhii !== undefined) { where.push('ownerGhii = ?'); params.push(query.ownerGhii); }
-    if (query.before !== undefined) { where.push('createdAt < ?'); params.push(query.before); }
+    const cursor = cursorWhere(query.before, query.beforeId);
+    if (cursor) { where.push(cursor.sql); params.push(...cursor.params); }
     const rows = this.db.prepare(
       `SELECT * FROM ai_decisions WHERE ${where.join(' AND ')} ORDER BY createdAt DESC, id DESC LIMIT ?`
     ).all(...params, clampLimit(query.limit)) as Record<string, unknown>[];

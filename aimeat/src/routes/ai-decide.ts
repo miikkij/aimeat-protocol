@@ -19,6 +19,8 @@
  * @structure decideRouter(config, storage)
  * @usage mounted in server-bootstrap/routes-loader.ts
  * @version-history
+ *   2026-12-25 — GET /v1/ai/decisions takes `before_id` beside `before`, so a page boundary inside one
+ *     millisecond skips no decision (security review portion 61a, F-3ab503a057).
  *   2026-12-24 — An app's caller carries its scopes (appActor), so a run over stored records asks memory:read
  *     of it (services/decide/runs.ts; security review portion 33, F-a2e515a103).
  *   v1.9.1 — 2026-12-23 — A decision counts under the app the token names, with its author, and an app that
@@ -213,7 +215,7 @@ export function decideRouter(config: AimeatConfig, storage: Storage): Router {
       const caller = runCallerOf(req);
       const r = await listDecisions(storage, caller.gaii, {
         subject: q.subject, appId: q.app_id, askedBy: verifiedAppOf(caller), rule: q.rule, principal: q.principal, provider: q.provider, before: q.before,
-        limit: q.limit ? parseInt(q.limit, 10) : undefined,
+        beforeId: q.before_id, limit: q.limit ? parseInt(q.limit, 10) : undefined,
       }, runViewerOf(caller));
       res.json(success(config.nodeId, { decisions: r.items, total: r.total, ...(r.omitted > 0 ? { omitted: r.omitted, note: READ_AS_OWNER_NOTE } : {}) }));
     } catch (e) { fail(res, e); }

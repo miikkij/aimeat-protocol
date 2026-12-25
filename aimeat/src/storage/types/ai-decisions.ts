@@ -28,6 +28,8 @@
  * @usage
  *   import type { AiDecisionRow } from '../storage/interface.js';
  * @version-history
+ *   2026-12-25 — The list query takes `beforeId`, the cursor's tie-break (security review portion 61a,
+ *     F-3ab503a057).
  *   v1.3.0 — 2026-12-23 — A review keeps the other verdicts (`history`), an answer the names its options
  *     were sent under (`optionNames`), and the list and the counts take `since` (security review portion 42).
  *   v1.2.1 — 2026-09-25 — A review's `by` names an app by its GEAI, and is never the principal that
@@ -176,6 +178,12 @@ export interface AiDecisionListQuery {
   /** Default 50, max 200. */
   limit?: number;
   before?: string;
+  /**
+   * With `before`, the id of the last row the caller has: the page goes on after (before, beforeId) in
+   * the list's order (createdAt, then id, both newest first), so rows of the same millisecond are not
+   * skipped. Without `before` it is ignored; `before` alone pages by time as it always did.
+   */
+  beforeId?: string;
 }
 
 /** Which decisions a quality count covers: one rule, one principal, one provider, or any mix. */

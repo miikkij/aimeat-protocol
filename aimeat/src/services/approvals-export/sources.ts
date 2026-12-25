@@ -29,6 +29,8 @@
  * @structure CollectAsk · Collected · CollectStopped · collectApprovalRows
  * @usage const { rows, stopped } = await collectApprovalRows(deps, { reach: 'own', ownerGhii, span, maxRows });
  * @version-history
+ *   2026-12-25 — The reviewed decisions are paged on (createdAt, id), so a page boundary inside one
+ *     millisecond skips no review (security review portion 61a, F-3ab503a057).
  *   v1.2.2 — 2026-12-23 — Every verdict on an AI decision is a row, not only the one in force (security review
  *     portion 42, F-fab52585d1).
  *   v1.2.1 — 2026-12-23 — An account's own export holds no decision of an earlier, erased holder of its name (change
@@ -89,9 +91,13 @@ const text = (v: unknown, max = 300): string => (typeof v === 'string' ? v.slice
  */
 async function aiReviewRows(deps: Deps, ownerGhii: string | undefined, span: Span, budget: number, out: Collected): Promise<void> {
   let before = span.to;
+  // The id of the last row read: with it the next page holds the rest of that millisecond (F-3ab503a057).
+  let beforeId: string | undefined;
   let scanned = 0;
   for (;;) {
-    const items = await deps.storage.listReviewedAiDecisions({ ...(ownerGhii ? { ownerGhii } : {}), limit: DECISION_PAGE, ...(before ? { before } : {}) });
+    const items = await deps.storage.listReviewedAiDecisions({
+      ...(ownerGhii ? { ownerGhii } : {}), limit: DECISION_PAGE, ...(before ? { before } : {}), ...(before && beforeId ? { beforeId } : {}),
+    });
     if (!items.length) return;
     for (const d of items) {
       if (!d.record.review) continue;
@@ -110,6 +116,7 @@ async function aiReviewRows(deps: Deps, ownerGhii: string | undefined, span: Spa
     }
     scanned += items.length;
     before = items[items.length - 1].createdAt;
+    beforeId = items[items.length - 1].id;
     if (items.length < DECISION_PAGE) return;
     if (scanned >= budget) { out.stopped.push({ source: 'ai-decision-reviews', reached: before }); return; }
   }

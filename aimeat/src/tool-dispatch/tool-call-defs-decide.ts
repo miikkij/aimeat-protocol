@@ -11,6 +11,7 @@
  * @structure decideTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { decideTools } from './tool-call-defs-decide.js';
  * @version-history
+ *   2026-12-25 -- aimeat_decision_list sends `before_id` (security review portion 61a, F-3ab503a057).
  *   v1.2.0 -- 2026-09-23 -- Decision providers: `provider` on aimeat_decide, aimeat_decide_run and
  *     aimeat_decision_list, and stats by provider.
  *   v1.1.0 -- 2026-09-20 -- Decision rules: `rule` on aimeat_decide, aimeat_decide_run and
@@ -86,6 +87,7 @@ export const decideTools: ConnectCliToolDefinition[] = [
       app_id: { type: 'string', description: 'Only decisions made for this app.' },
       limit: { type: 'number', description: 'How many (1-200, default 50).' },
       before: { type: 'string', description: 'Only decisions made before this ISO time.' },
+      before_id: { type: 'string', description: 'With `before`, the id of the last decision you have, so decisions of the same millisecond are not skipped.' },
     },
     handler: ({ client }, input) => {
       const id = optionalString(input, 'decision_id');
@@ -95,6 +97,7 @@ export const decideTools: ConnectCliToolDefinition[] = [
       const appId = optionalString(input, 'app_id');
       const limit = optionalNumber(input, 'limit');
       const before = optionalString(input, 'before');
+      const beforeId = optionalString(input, 'before_id');
       const rule = optionalString(input, 'rule');
       const principal = optionalString(input, 'principal');
       const statsBy = optionalString(input, 'stats_by');
@@ -111,6 +114,7 @@ export const decideTools: ConnectCliToolDefinition[] = [
       if (appId !== undefined) q.set('app_id', appId);
       if (limit !== undefined) q.set('limit', String(limit));
       if (before !== undefined) q.set('before', before);
+      if (beforeId !== undefined) q.set('before_id', beforeId);
       const qs = q.toString();
       return client.get(`/v1/ai/decisions${qs ? `?${qs}` : ''}`);
     },
