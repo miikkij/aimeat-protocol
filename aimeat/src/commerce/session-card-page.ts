@@ -41,6 +41,9 @@
  *   if (page) return refusePaidPage(ctx, session, key, page, refusal);   // always throws
  *   const ready = await settleBeforeCardPage(ctx, session, returnUrl);   // before a page is opened
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The payment of a page goes back also when the buyer's account was erased while Stripe
+ *     answered; it answered PAYMENT_BEING_RETURNED and returned nothing. Nothing is written under the name of a
+ *     seller or a buyer whose account is gone (security review portion 58).
  *   v1.1.1 — 2026-12-22 — What goes back is what is left of the page's payment after a refund the seller made
  *     by hand (security review portion 34, change-prover).
  *   v1.1.0 — 2026-12-22 — A page's payment that did not go back stays on the checkout, and no new page is
@@ -56,10 +59,14 @@ import { refundCollected, refundSentence, recordUndeliveredPayment, settleUndeli
 import { heldPayment, settleHeldPayments } from './collect-payment.js';
 import { claimSessionForCompletion, releaseSessionClaim } from './session-claim.js';
 import { readPsp } from './psp-record.js';
+import { paymentAccounts } from './payment-accounts.js';
+import { AccountGoneError } from '../services/account/late-write.js';
+import { accountMark } from '../services/account/mark.js';
+import { erasedPartyPseudonym } from '../storage/erased-party.js';
 import { sessionRecordTtlHours, sessionRecordKey } from './session-record.js';
 import { readStoredSession } from './session-shared.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
-import { localAccountName } from '../utils/gaii.js';
+import { localAccountName, localAccountOf } from '../utils/gaii.js';
 import { logger } from '../utils/logger.js';
 
 /** How long a refund that was begun may stand without an outcome before another request takes it over. */
@@ -91,8 +98,8 @@ export class PaidPageRefused extends CommerceError {
 }
 
 /** What the buyer reads about the payment of a card page that did not complete the checkout. */
-function pageSentence(outcome: RefundOutcome['outcome'], sessionId: string): string {
-  return outcome === 'refunded' ? 'The payment you made on this card page was refunded.' : refundSentence({ outcome }, sessionId);
+function pageSentence(outcome: RefundOutcome['outcome'], sessionId: string, sellerGone = false): string {
+  return outcome === 'refunded' ? 'The payment you made on this card page was refunded.' : refundSentence({ outcome }, sessionId, { sellerGone });
 }
 
 interface Refusal extends Error { code: string; statusCode: number }
@@ -103,13 +110,16 @@ interface Refusal extends Error { code: string; statusCode: number }
  * page, a PaidPageRefused when somebody did, or the error of a provider that did not answer, which a
  * later try or the webhook asks again.
  */
-export async function refusePaidPage(ctx: PaymentContext, session: CheckoutSessionRecord, key: string, page: string, refusal: Refusal): Promise<never> {
+export async function refusePaidPage(asked: PaymentContext, session: CheckoutSessionRecord, key: string, page: string, refusal: Refusal): Promise<never> {
   if (temporaryFailure(refusal)) throw refusal;
+  const accounts = asked.accounts ?? await paymentAccounts(asked.storage, [session.sellerGhii, session.buyerGhii]);
+  const ctx: PaymentContext = { ...asked, accounts };
   const stored = await readStoredSession(ctx.storage, session.buyerGhii, session.id);
   // Another completion is at work on this checkout, perhaps with this very payment: it decides.
   if (!stored || stored.status === 'completing') throw refusal;
   // The page is on the Stripe of the seller it was opened for, whoever sells the cart now.
   const sellerGhii = stored.cardPageSellers?.[page] ?? session.sellerGhii;
+  await accounts.add(sellerGhii);
   const psp = await readPsp(ctx.storage, sellerGhii);
   const facts = await readCardPage(ctx.config, psp, page);
   if (!facts || facts.reference !== session.id || !facts.paid || !facts.payment) throw refusal;
@@ -125,7 +135,10 @@ export async function refusePaidPage(ctx: PaymentContext, session: CheckoutSessi
   await updateMemoryRecord(ctx.storage, session.buyerGhii, key, rec => {
     const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
     turn = 'busy';
-    if (!cur || cur.status === 'completing') return UNCHANGED;
+    // The buyer's account was erased while Stripe answered, and the checkout with it. Nobody else holds this
+    // payment: it goes back here. Two requests that both do it return it once (giveBack's refund key).
+    if (!cur) { turn = facts.refunded ? 'refunded' : 'mine'; return UNCHANGED; }
+    if (cur.status === 'completing') return UNCHANGED;
     const before = cur.returnedPayments?.[payment];
     if (before?.outcome) { turn = before.outcome; return UNCHANGED; }
     // Back with the buyer already: Stripe says so, or the completion that failed to deliver returned it.
@@ -140,27 +153,35 @@ export async function refusePaidPage(ctx: PaymentContext, session: CheckoutSessi
   }
   if (settled !== 'mine') throw new PaidPageRefused(refusal, settled, pageSentence(settled, session.id));
 
-  const outcome = await giveBack(ctx, { sellerGhii, psp, facts, session: { ...session, sellerGhii }, reason: `${refusal.code}: ${refusal.message}` });
-  await updateMemoryRecord(ctx.storage, session.buyerGhii, key, rec => {
+  const { outcome, sellerGone } = await giveBack(ctx, { sellerGhii, psp, facts, session: { ...session, sellerGhii }, reason: `${refusal.code}: ${refusal.message}` });
+  const note = (keep: PendingPayment | null) => updateMemoryRecord(ctx.storage, session.buyerGhii, key, rec => {
     const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
-    return cur ? sessionWrite(withReturn(cur, held, outcome)) : UNCHANGED;
+    return cur ? sessionWrite(withReturn(cur, held, outcome, keep)) : UNCHANGED;
   });
+  try {
+    // The checkout names the seller of a payment that stays with them, so it is written while they are here.
+    await accounts.write([sellerGhii], () => note(held));
+  } catch (err) {
+    if (!(err instanceof AccountGoneError)) throw err;
+    await note(null);
+  }
   // A failed delivery left this payment with the seller, and it has gone back now.
   if (outcome === 'refunded') await settleUndeliveredPayment(ctx.storage, sellerGhii, session.id, payment, 'returned');
   logger.warn('[commerce] a paid card page came back for a checkout that cannot be completed with it', { session: session.id, code: refusal.code, status: stored.status, refund: outcome });
-  throw new PaidPageRefused(refusal, outcome, pageSentence(outcome, session.id));
+  throw new PaidPageRefused(refusal, outcome, pageSentence(outcome, session.id, sellerGone));
 }
 
 /**
  * The session with one payment marked as returned, or as being returned. A new page then has a key of its
- * own (updatedAt). One that did not go back stays on the list of a checkout that is not completed.
+ * own (updatedAt). One that did not go back stays on the list of a checkout that is not completed, as `keep`:
+ * null when its seller's account was erased, because nobody here can use or return it then.
  */
-function withReturn(cur: CheckoutSessionRecord, held: PendingPayment, outcome: RefundOutcome['outcome'] | undefined): CheckoutSessionRecord {
+function withReturn(cur: CheckoutSessionRecord, held: PendingPayment, outcome: RefundOutcome['outcome'] | undefined, keep: PendingPayment | null = held): CheckoutSessionRecord {
   const now = new Date().toISOString();
   const payment = held.chargeKey;
   const others = (cur.pendingPayments ?? []).filter(p => p.taken?.trackingCode !== payment);
   const pending = !outcome ? cur.pendingPayments ?? []
-    : cur.status !== 'completed' && (outcome === 'failed' || outcome === 'not_possible') ? [...others, held] : others;
+    : keep && cur.status !== 'completed' && (outcome === 'failed' || outcome === 'not_possible') ? [...others, keep] : others;
   return {
     ...cur, updatedAt: now, pendingPayments: pending.length ? pending : undefined,
     refundedTrackingCodes: [...(cur.refundedTrackingCodes ?? []).filter(c => c !== payment), payment].slice(-20),
@@ -201,7 +222,7 @@ export async function settleBeforeCardPage(ctx: PaymentContext, asked: CheckoutS
 /** Return what is left of the payment of one card page, or keep it as undelivered for the seller and the operator. */
 async function giveBack(ctx: PaymentContext, a: {
   sellerGhii: string; psp: unknown; facts: CardPageFacts; session: CheckoutSessionRecord; reason: string;
-}): Promise<RefundOutcome['outcome']> {
+}): Promise<{ outcome: RefundOutcome['outcome']; sellerGone: boolean }> {
   const payment = a.facts.payment!;
   const handler = getPaymentHandler(STRIPE_CHECKOUT_HANDLER_ID);
   const refund: RefundOutcome = handler
@@ -210,13 +231,14 @@ async function giveBack(ctx: PaymentContext, a: {
       seller: { ghii: a.sellerGhii, owner: localAccountName(a.sellerGhii), psp: a.psp },
     })
     : { outcome: 'failed', detail: 'This server has no card page handler now.' };
+  let sellerGone = false;
   if (refund.outcome === 'failed' || refund.outcome === 'not_possible') {
-    await recordUndeliveredPayment(ctx, {
+    ({ sellerGone } = await recordUndeliveredPayment(ctx, {
       session: { ...a.session, currency: a.facts.currency || a.session.currency }, amount: a.facts.left,
       trackingCode: payment, rail: STRIPE_CHECKOUT_HANDLER_ID, refund, reason: a.reason,
-    });
+    }));
   }
-  return refund.outcome;
+  return { outcome: refund.outcome, sellerGone };
 }
 
 /**
@@ -225,14 +247,17 @@ async function giveBack(ctx: PaymentContext, a: {
  * the seller). Asked again for the same page it does nothing more: the page then reads as refunded, and
  * the refund has its own key. Throws when Stripe does not answer, so the event is sent again.
  */
-export async function returnOrphanPage(ctx: PaymentContext, sellerGhii: string, page: string, named: { id: string; node: unknown }): Promise<boolean> {
-  if (!page || !named.id || typeof named.node !== 'string' || named.node !== ctx.config.nodeId) return false;
+export async function returnOrphanPage(asked: PaymentContext, sellerGhii: string, page: string, named: { id: string; node: unknown }): Promise<boolean> {
+  if (!page || !named.id || typeof named.node !== 'string' || named.node !== asked.config.nodeId) return false;
+  const ctx: PaymentContext = { ...asked, accounts: asked.accounts ?? await paymentAccounts(asked.storage, [sellerGhii]) };
   const psp = await readPsp(ctx.storage, sellerGhii);
   const facts = await readCardPage(ctx.config, psp, page);
   if (!facts || facts.node !== ctx.config.nodeId || facts.reference !== named.id || !facts.paid || facts.refunded || !facts.payment) return false;
-  const outcome = await giveBack(ctx, {
+  // A buyer whose account was erased, the purchase with it, is named in nobody's books.
+  const buyerErased = localAccountOf(facts.buyer) !== null && await accountMark(ctx.storage, facts.buyer) === null;
+  const { outcome } = await giveBack(ctx, {
     sellerGhii, psp, facts, reason: 'The purchase this card page was opened for is gone from the server.',
-    session: { id: named.id, buyerGhii: facts.buyer, sellerGhii, total: facts.amount, currency: facts.currency, items: [] } as unknown as CheckoutSessionRecord,
+    session: { id: named.id, buyerGhii: buyerErased ? erasedPartyPseudonym() : facts.buyer, sellerGhii, total: facts.amount, currency: facts.currency, items: [] } as unknown as CheckoutSessionRecord,
   });
   logger.warn('[commerce] a paid card page has no purchase on this server any more; its payment was handled', { purchase: named.id, seller: sellerGhii, stripeSession: page, refund: outcome });
   return true;

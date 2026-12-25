@@ -36,6 +36,8 @@
  *   follow through Stripe's events; the node decides when to charge.
  * @structure runAutoRenewals()
  * @version-history
+ *   2026-12-25 — A renewal charged while the seller's account was erased is not carried out: its charge goes
+ *     back, or the operator is told, and nothing is booked under the erased name.
  *   2026-12-23 — A charge is noted before it is asked for (commerce/renewal-notes.ts), so one a stopped process left
  *     behind goes back when the renewal does not come any more, and the date at the repository with it
  *     (security review portion 36).
@@ -84,7 +86,9 @@ import { emitChange } from '../../event-bus.js';
 import { logger } from '../../../utils/logger.js';
 import { UNCHANGED } from '../../record-cas.js';
 import { refundCollected, recordUndeliveredPayment } from '../../../commerce/undelivered-payment.js';
-import type { CheckoutSessionRecord, PaymentHandler } from '../../../commerce/types.js';
+import { paymentAccounts } from '../../../commerce/payment-accounts.js';
+import { AccountGoneError } from '../../account/late-write.js';
+import type { CheckoutSessionRecord, PaymentContext, PaymentHandler } from '../../../commerce/types.js';
 
 type Deps = { storage: Storage; config: AimeatConfig; peers: Map<string, PeerInfo> };
 
@@ -257,6 +261,7 @@ async function tellBuyer(deps: Deps, sub: Subscription, account: Account, n: Not
 async function refusedRenewal(
     deps: Deps,
     r: {
+        ctx: PaymentContext;
         sub: Subscription; reference: string; trackingCode: string; handler: PaymentHandler; seller: { ghii: string; owner: string; psp: unknown };
         amount: number; currency: string; title: string; account: Account;
         spend: Parameters<typeof releaseAgentPurchase>[1]; agent: Parameters<typeof releaseAgentPurchase>[2];
@@ -264,9 +269,9 @@ async function refusedRenewal(
     err: unknown,
 ): Promise<void> {
     const { storage, config } = deps;
-    const ctx = { storage, config };
-    const { sub } = r;
+    const { sub, ctx } = r;
     const buyerGhii = `${sub.buyer}@${config.nodeId}`;
+    const sellerGone = err instanceof AccountGoneError;
     const reason = err instanceof Error ? err.message : String(err);
     const date = sub.updates_until!.slice(0, 10);
     const refund = await refundCollected(ctx, r.handler, { buyerGhii, amount: r.amount, trackingCode: r.trackingCode, seller: r.seller });
@@ -281,13 +286,14 @@ async function refusedRenewal(
                 id: books === buyerGhii ? r.reference : r.reference.replace(`renew:${sub.buyer}:`, `renew:${books}:`), buyerGhii: books, sellerGhii: r.seller.ghii, total: r.amount, currency: r.currency,
                 items: [{ title: `Renewal of ${r.title}` }],
             } as unknown as CheckoutSessionRecord,
-            trackingCode: r.trackingCode, rail: r.handler.id, refund, reason: `The repository refused the renewed period: ${reason}`,
+            trackingCode: r.trackingCode, rail: r.handler.id, refund,
+            reason: sellerGone ? 'The seller\'s account was deleted while the renewal was charged.' : `The repository refused the renewed period: ${reason}`,
         });
     }
     const said = returned ? 'the charge was refunded' : `the charge was not returned (${refund.outcome})`;
     await endClaim(storage, sub, cur => ({
         ...withoutPending(cur), ...(returned ? {} : { last_order: r.reference }),
-        last_failure: { at: new Date().toISOString(), reason: `[${sub.updates_until}] The renewal was charged, the repository refused the period, and ${said}.` },
+        last_failure: { at: new Date().toISOString(), reason: `[${sub.updates_until}] The renewal was charged, ${sellerGone ? 'the seller\'s account was deleted' : 'the repository refused the period'}, and ${said}.` },
     })).catch(e => logger.error('package-renewals: the refused renewal was not marked on its subscription', { reference: r.reference, error: String(e) }));
     await dropNote(storage, r.reference);
     // A refund of an earlier payment ended the purchase while the card was being charged: nothing renews any more.
@@ -329,6 +335,8 @@ async function renewOne(deps: Deps, listed: Subscription, reference: string, clo
         return { result: 'skipped', detail: `waits: the ${closed.who}'s account was deactivated on ${closed.since}` };
     }
     const account = await buyerAccountOf(storage, buyerGhii);
+    const accounts = await paymentAccounts(storage, [sellerGhii, buyerGhii]);
+    const ctx = { storage, config, accounts };
     const claim = await claimPeriod(storage, listed, reference, clock);
     if (!claim) {
         return { result: 'skipped', detail: 'automatic renewal was turned off, or the period renewed or being renewed, after this run began' };
@@ -345,7 +353,7 @@ async function renewOne(deps: Deps, listed: Subscription, reference: string, clo
     // limit its owner set (secaudit 2026-10 follow-up, A6). The agent as a caller
     // (services/caller-context.ts): no session is open, so it holds no scopes, and the limit asks only
     // who it is.
-    const paid = await chargeRenewal({ storage, config }, {
+    const paid = await chargeRenewal(ctx, {
         handler, reference, amount, currency, periodDays: sub.renewal!.period_days, saved: sub.payment!, seller, buyerGhii,
         agent: sub.auto_renew_by ? agentSessionCaller(sub.auto_renew_by, '', [], config.nodeId, storage).auth : null, boughtAt: sub.auto_renew_at ?? sub.createdAt, pending, noted, again,
         about: {
@@ -382,19 +390,22 @@ async function renewOne(deps: Deps, listed: Subscription, reference: string, clo
 
     const { trackingCode, countedFor } = paid;
     try {
+        // Nothing is sold for a seller whose account was erased while the card was charged, and carryOutSale
+        // asks again when the repository has answered.
+        if (await accounts.gone(sellerGhii)) throw new AccountGoneError();
         const offer = await readOfferAsSeller(deps, sub.repository, sub.group_id);
         // The charge's reference goes with it, so a full refund of this charge ends the grant and the
         // automatic renewal, for an account as for a place (package-place-refund.ts).
         await carryOutSale(deps, {
             entry, offer, line: { act: 'renew', nodeId: sub.node_id }, buyer: sub.buyer, order: reference,
-            input: {}, paid: { amount, currency }, payment: { handler: handler.id, trackingCode },
+            input: {}, paid: { amount, currency }, payment: { handler: handler.id, trackingCode }, accounts,
         });
     } catch (err) {
         // The money moved and the repository refused the period: give it back through the shared refund,
         // and the agent's count with it; a payment that did not go back is kept for the seller and the
         // operator, as every other sale here does (commerce/undelivered-payment.ts; secaudit portion 28,
         // F-d8e286ec4f).
-        await refusedRenewal(deps, { sub, reference, trackingCode, handler, seller, amount, currency, spend: { buyerGhii, currency, total: amount }, agent: countedFor, title, account }, err);
+        await refusedRenewal(deps, { ctx, sub, reference, trackingCode, handler, seller, amount, currency, spend: { buyerGhii, currency, total: amount }, agent: countedFor, title, account }, err);
         throw err;
     }
     await dropNote(storage, reference);

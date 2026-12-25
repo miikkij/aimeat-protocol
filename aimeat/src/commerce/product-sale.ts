@@ -40,6 +40,8 @@
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told;
+ *     it was answered as a purchase paid already.
  *   2026-12-22 — A paid product books the seller's income (sale-income.ts).
  *   2026-12-22 — A deactivated seller opens no purchase, and a page paid after that goes back; a refund ends
  *     a purchase of an app that moved to another owner; the seller's feed names the sale (security review
@@ -70,6 +72,8 @@ import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from './stripe-checkou
 import { TEST_MONEY_HANDLER_ID } from './test-money-handler.js';
 import { sellerKeyMode } from './stripe-handler.js';
 import { latePurchase, expiredAfterCollect, openPurchaseStale, refuseAfterPaidPage } from './late-card-page.js';
+import { refusePaymentWithNoSale } from './undelivered-payment.js';
+import { paymentAccounts } from './payment-accounts.js';
 import { sellerMaySell, requireSellerOpen } from './seller-open.js';
 import { bookSaleIncome } from './sale-income.js';
 import { testPaymentCounts, isTestPayment, testRailRefusal } from './seller-money-mode.js';
@@ -279,17 +283,18 @@ export async function completeProductPurchase(
   if (wrongRail) throw wrongRail;
   const owner = localAccountName(sellerGhii);
   const buyerRef = `${BUYER_PREFIX}${canonicalAppId(p.appId)}`;
+  const ctx = { config, storage, accounts: await paymentAccounts(storage, [sellerGhii]) };
   // The seller's account was deactivated after the page was opened: a payment made on it goes back.
   const closed = await sellerMaySell(storage, sellerGhii, { what: p.title, paid: handlerId === STRIPE_CHECKOUT_HANDLER_ID });
   if (closed) {
-    return refuseAfterPaidPage({ config, storage }, {
+    return refuseAfterPaidPage(ctx, {
       purchase: { id: p.id, amount: p.amount, currency: p.currency, title: p.title, cardPages: p.cardPages },
       instrument, buyerRef, seller: { ghii: sellerGhii, owner, psp }, refusal: closed, log: 'product-sale',
       claim: async trackingCode => {
-        let mine = false;
+        let mine: boolean | 'gone' = false;
         await updateRecord(storage, NS_PRODUCT_PURCHASE, keyOf(p.appId, id), parse, cur => {
-          mine = !!cur && cur.status === 'open';
-          return mine ? { ...cur!, status: 'refunded' as const, trackingCode, refundedAt: new Date().toISOString() } : UNCHANGED;
+          mine = cur ? cur.status === 'open' : 'gone';
+          return cur && mine === true ? { ...cur, status: 'refunded' as const, trackingCode, refundedAt: new Date().toISOString() } : UNCHANGED;
         }, { tag: 'app-product' });
         return mine;
       },
@@ -299,7 +304,7 @@ export async function completeProductPurchase(
   }
   let collected: Awaited<ReturnType<typeof handler.collect>>;
   try {
-    collected = await handler.collect({ config, storage }, {
+    collected = await handler.collect(ctx, {
       buyerGhii: buyerRef, amount: p.amount, currency: p.currency, reference: p.id, fee: 0, instrument,
       seller: { ghii: sellerGhii, owner, psp },
     });
@@ -311,17 +316,27 @@ export async function completeProductPurchase(
   const paidAt = new Date();
   // One completion marks it: the record changes on its version, so a webhook and a return that
   // arrive together make one paid purchase.
-  let mine = false;
-  await updateRecord(storage, NS_PRODUCT_PURCHASE, keyOf(p.appId, id), parse, cur => {
-    mine = false;
-    if (!cur || cur.status !== 'open') return UNCHANGED;
-    mine = true;
-    return {
-      ...cur, status: 'paid' as const, trackingCode: collected.trackingCode, paidAt: paidAt.toISOString(),
-      ...(test ? { test: true } : {}),
-      ...(cur.validDays ? { validUntil: new Date(paidAt.getTime() + cur.validDays * DAY_MS).toISOString() } : {}),
-    };
-  }, { tag: 'app-product' });
+  const mine = await ctx.accounts.claim([sellerGhii], async () => {
+    let claimed: boolean | 'gone' = false;
+    await updateRecord(storage, NS_PRODUCT_PURCHASE, keyOf(p.appId, id), parse, cur => {
+      claimed = cur ? cur.status === 'open' : 'gone';
+      if (!cur || claimed !== true) return UNCHANGED;
+      return {
+        ...cur, status: 'paid' as const, trackingCode: collected.trackingCode, paidAt: paidAt.toISOString(),
+        ...(test ? { test: true } : {}),
+        ...(cur.validDays ? { validUntil: new Date(paidAt.getTime() + cur.validDays * DAY_MS).toISOString() } : {}),
+      };
+    }, { tag: 'app-product' });
+    return claimed as boolean | 'gone';
+  });
+  // The seller's account, or the purchase with it, went away while the buyer paid: there is nothing to
+  // mark paid, and the buyer was answered "paid already" with the money kept.
+  if (mine === 'gone') {
+    return refusePaymentWithNoSale(ctx, {
+      session: { ...asCheckout(p), sellerGhii, buyerGhii: buyerRef }, handler, trackingCode: collected.trackingCode, buyerGhii: buyerRef,
+      seller: { ghii: sellerGhii, owner, psp }, reason: 'The seller\'s account was deleted while the payment was made.',
+    });
+  }
   const now = parse((await storage.getMemory(NS_PRODUCT_PURCHASE, keyOf(p.appId, id)))?.value) ?? p;
   // The seller hears of the sale, as of every other one (session-close.ts announceSale): once, from the
   // completion that marked it paid. The buyer has no account here to tell.

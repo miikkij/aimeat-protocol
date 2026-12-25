@@ -43,6 +43,8 @@
  *   deliverOrderWebhook · runUcpUpkeep
  * @usage const s = await createGuestCheckout(storage, config, { profileUrl, lineItems, buyer });
  * @version-history
+ *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told, and
+ *     no order is written under the erased name; the platform was answered that the checkout is locked.
  *   2026-12-24 — A full refund reported while the checkout completed ends its undelivered tasks (Jouni, 2026-12-24).
  *   2026-12-22 — Security review portion 34: the completion charges the checkout it claimed, refuses a
  *     changed price, keeps its payment before the order (`closing`) and is finished by the upkeep when it
@@ -85,7 +87,9 @@ import { getPaymentHandler, PaymentError } from './payment-handlers.js';
 import { STRIPE_HANDLER_ID, checkoutChargeKey, sellerAccountMark } from './stripe-handler.js';
 import { collectPayment, heldPayment, EarlierPaymentHeldError, type Collected } from './collect-payment.js';
 import { PossiblePaymentError, recordPossiblePaymentOf } from './possible-payment.js';
-import { refundCollected, refundSentence, recordUndeliveredPayment, settleUndeliveredPayment } from './undelivered-payment.js';
+import { refundCollected, refundSentence, recordUndeliveredPayment, returnPaymentWithNoSale, settleUndeliveredPayment } from './undelivered-payment.js';
+import { paymentAccounts, type PaymentAccounts } from './payment-accounts.js';
+import { AccountGoneError } from '../services/account/late-write.js';
 import { readPsp } from './psp-record.js';
 import { bookSessionlessSale, finishSessionlessSale, type SessionlessSale } from './session-service.js';
 import { takeLock } from '../services/ephemeral-claims.js';
@@ -283,7 +287,7 @@ export async function completeGuestCheckout(
   const charging = await changeClaimed(storage, claimed, (cur) => ({ ...cur, charging: { instrument: token, account, amount: purchase.total, ...attempt }, updatedAt: nowIso() }));
   if (!charging) throw new UcpError(200, 'checkout_locked', 'The checkout is being completed and cannot change now.', 'recoverable');
 
-  const ctx: PaymentContext = { config, storage };
+  const ctx: PaymentContext = { config, storage, accounts: await paymentAccounts(storage, [claimed.sellerGhii]) };
   const seller = { ghii: claimed.sellerGhii, owner: claimed.sellerOwner, psp };
   let paid: Collected;
   try {
@@ -307,15 +311,21 @@ export async function completeGuestCheckout(
   }
   // The upkeep ended this completion while the provider was answering: it recorded the charge, and the
   // next completion asks about it, so this one neither delivers nor refunds.
-  if (!kept) throw new UcpError(200, 'checkout_locked', 'The checkout is being completed and cannot change now.', 'recoverable');
+  if (!kept) {
+    // No checkout at all: the seller's account was erased while the buyer paid, and nobody else holds the payment.
+    if (!parseCheckout((await storage.getMemory(claimed.sellerGhii, sessionKey(claimed.id)))?.value)) return returnUnkept(ctx, claimed, purchase, paid, seller, new AccountGoneError());
+    throw new UcpError(200, 'checkout_locked', 'The checkout is being completed and cannot change now.', 'recoverable');
+  }
 
   try {
-    return await finishOrder(storage, config, kept);
+    return await finishOrder(storage, config, kept, ctx.accounts);
   } catch (first) {
+    if (first instanceof AccountGoneError) return returnUnkept(ctx, claimed, purchase, paid, seller, first);
     logger.error('ucp: a paid order could not be written; trying once more', { checkout: claimed.id, trackingCode: paid.trackingCode, error: String(first) });
     try {
-      return await finishOrder(storage, config, kept);
+      return await finishOrder(storage, config, kept, ctx.accounts);
     } catch (e) {
+      if (e instanceof AccountGoneError) return returnUnkept(ctx, claimed, purchase, paid, seller, e);
       logger.error('ucp: a paid order is not written yet; the upkeep writes it', { checkout: claimed.id, trackingCode: paid.trackingCode, error: String(e) });
       throw new PaidOrderPendingError(e);
     }
@@ -327,6 +337,14 @@ async function returnUnkept(
   ctx: PaymentContext, claimed: UcpGuestSession, purchase: CheckoutSessionRecord, paid: Collected, seller: { ghii: string; owner: string; psp?: unknown }, why: unknown,
 ): Promise<never> {
   const { config, storage } = ctx;
+  if (why instanceof AccountGoneError) {
+    // Nobody holds the checkout any more, so it is not opened again and nothing is counted for the erased seller.
+    const { refund, sellerGone } = await returnPaymentWithNoSale(ctx, {
+      session: purchase, handler: paid.handler, trackingCode: paid.trackingCode, buyerGhii: '', seller,
+      reason: 'The seller\'s account was deleted while the payment was made.',
+    });
+    throw refusalOf('payment_failed', `The seller's account was deleted while the payment was made, so there is no order. ${refundSentence(refund, claimed.id, { sellerGone })}`);
+  }
   const refund = await refundCollected(ctx, paid.handler, { buyerGhii: '', amount: purchase.total, trackingCode: paid.trackingCode, seller });
   const back = refund.outcome === 'refunded' || refund.outcome === 'nothing_captured';
   logger.error('ucp: a paid checkout could not be written', { checkout: claimed.id, trackingCode: paid.trackingCode, refund: refund.outcome, error: String(why) });
@@ -352,11 +370,13 @@ const parseOrder = (v: unknown): CheckoutSessionRecord | null => (v ? structured
 /**
  * Write what a paid checkout still lacks: its order, a task for each line, its own completion, and the
  * sale. Each step sees what an earlier try wrote, so the upkeep runs it again after a stop. Answers the
- * completed checkout, and throws what the storage threw.
+ * completed checkout, and throws what the storage threw. `accounts` are those of the payment: the order is
+ * then written only while the seller's account stands, and an erased one is AccountGoneError.
  */
-async function finishOrder(storage: Storage, config: AimeatConfig, session: UcpGuestSession): Promise<UcpGuestSession> {
+async function finishOrder(storage: Storage, config: AimeatConfig, session: UcpGuestSession, accounts?: PaymentAccounts): Promise<UcpGuestSession> {
   const { sellerGhii, closing } = session;
-  const order = (await updateRecord(storage, sellerGhii, orderKey(closing!.id), parseOrder, (cur) => (cur ? UNCHANGED : closing!), ORDER_WRITE)) ?? closing!;
+  const writeOrder = () => updateRecord(storage, sellerGhii, orderKey(closing!.id), parseOrder, (cur) => (cur ? UNCHANGED : closing!), ORDER_WRITE);
+  const order = (await (accounts ? accounts.write([sellerGhii], writeOrder) : writeOrder())) ?? closing!;
   await createOrderTasks(storage, sellerGhii, order);
   const done = await updateRecord(storage, sellerGhii, sessionKey(session.id), parseCheckout, (cur): UcpGuestSession | typeof UNCHANGED => {
     if (cur?.status !== 'complete_in_progress' || !cur.closing || cur.returning) return UNCHANGED;

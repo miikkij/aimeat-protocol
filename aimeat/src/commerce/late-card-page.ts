@@ -36,6 +36,8 @@
  *   try { collected = await handler.collect(...) } catch (err) { if (expiredAfterCollect(late, err)) throw EXPIRED; throw err; }
  *   if (priceChanged) await refuseAfterPaidPage(ctx, { purchase, instrument, buyerRef, seller, refusal, claim, note, log });
  * @version-history
+ *   2026-12-25 — refuseAfterPaidPage: a purchase whose record or seller was erased while the page was read
+ *     returns its payment, or the operator is told; it was answered as a refusal with the money kept.
  *   2026-12-22 — temporaryFailure: an error with no status, or a status of 500 or more, is never a refusal,
  *     in expiredAfterCollect and in refuseAfterPaidPage (security review portion 34, F-c03d392a61, F-ad5de6d00f).
  *   2026-12-17 — refuseAfterPaidPage: the place purchase's refund of a paid page it refuses, as one step
@@ -47,7 +49,8 @@ import type { CheckoutSessionRecord, PaymentContext } from './types.js';
 import { CommerceError } from './errors.js';
 import { getPaymentHandler } from './payment-handlers.js';
 import { STRIPE_CHECKOUT_HANDLER_ID } from './stripe-checkout.js';
-import { refundCollected, recordUndeliveredPayment } from './undelivered-payment.js';
+import { refundCollected, recordUndeliveredPayment, refundSentence, returnPaymentWithNoSale } from './undelivered-payment.js';
+import { paymentAccounts } from './payment-accounts.js';
 import { logger } from '../utils/logger.js';
 
 /** How long past its expiry an open purchase with a card page is kept: Stripe's webhook retry window. */
@@ -103,8 +106,11 @@ export interface PaidPageRefusal {
   buyerRef: string;
   seller: { ghii: string; owner: string; psp?: unknown };
   refusal: CommerceError;
-  /** Marks the purchase failed on its version with the payment's reference; false when it was no longer open. */
-  claim: (trackingCode: string) => Promise<boolean>;
+  /**
+   * Marks the purchase failed on its version with the payment's reference; false when it was no longer open,
+   * 'gone' when the purchase record does not exist any more. Storage calls only: it runs in the seller's hold.
+   */
+  claim: (trackingCode: string) => Promise<boolean | 'gone'>;
   /** Writes on the purchase what happened to the money. */
   note: (failure: string) => Promise<void>;
   /** The module name the warning is logged under. */
@@ -117,11 +123,13 @@ export interface PaidPageRefusal {
  * Throws the refusal's code and status, with what happened to the money; a page not paid (or a rail
  * that pays only at completion) throws the refusal as it is.
  */
-export async function refuseAfterPaidPage(ctx: PaymentContext, a: PaidPageRefusal): Promise<never> {
+export async function refuseAfterPaidPage(given: PaymentContext, a: PaidPageRefusal): Promise<never> {
   const { purchase: p, refusal } = a;
   if (!(typeof a.instrument === 'string' && p.cardPages.includes(a.instrument))) throw refusal;
   const handler = getPaymentHandler(STRIPE_CHECKOUT_HANDLER_ID);
   if (!handler) throw refusal;
+  const accounts = given.accounts ?? await paymentAccounts(given.storage, [a.seller.ghii]);
+  const ctx: PaymentContext = { ...given, accounts };
   let trackingCode: string;
   try {
     trackingCode = (await handler.collect(ctx, {
@@ -133,17 +141,23 @@ export async function refuseAfterPaidPage(ctx: PaymentContext, a: PaidPageRefusa
     if (temporaryFailure(err)) throw err;
     throw refusal;
   }
+  const session = { id: p.id, buyerGhii: a.buyerRef, sellerGhii: a.seller.ghii, total: p.amount, currency: p.currency, items: [{ title: p.title }] } as unknown as CheckoutSessionRecord;
+  const reason = `${refusal.code}: ${refusal.message}`;
   // One return refunds: the purchase is claimed on its version first.
-  if (!(await a.claim(trackingCode))) throw refusal;
+  const claimed = await accounts.claim([a.seller.ghii], () => a.claim(trackingCode));
+  // The purchase record, or the seller, went away while the page was read: there is nothing to mark.
+  if (claimed === 'gone') {
+    const { refund, sellerGone } = await returnPaymentWithNoSale(ctx, { session, handler, trackingCode, buyerGhii: a.buyerRef, seller: a.seller, reason });
+    throw new CommerceError(refusal.code, refusal.statusCode, `${refusal.message} ${refundSentence(refund, p.id, { sellerGone })}`);
+  }
+  if (!claimed) throw refusal;
   const refund = await refundCollected(ctx, handler, { buyerGhii: a.buyerRef, amount: p.amount, trackingCode, seller: a.seller });
   const returned = refund.outcome === 'refunded' || refund.outcome === 'nothing_captured';
-  if (!returned) {
-    await recordUndeliveredPayment(ctx, {
-      session: { id: p.id, buyerGhii: a.buyerRef, sellerGhii: a.seller.ghii, total: p.amount, currency: p.currency, items: [{ title: p.title }] } as unknown as CheckoutSessionRecord,
-      trackingCode, rail: handler.id, refund, reason: `${refusal.code}: ${refusal.message}`,
-    });
-  }
-  const failure = `${refusal.message} The card payment ${returned ? 'was refunded' : 'was taken and not returned, and the seller was told to refund it'}.`;
+  const sellerGone = !returned
+    && (await recordUndeliveredPayment(ctx, { session, trackingCode, rail: handler.id, refund, reason })).sellerGone;
+  const failure = sellerGone
+    ? `${refusal.message} ${refundSentence(refund, p.id, { sellerGone })}`
+    : `${refusal.message} The card payment ${returned ? 'was refunded' : 'was taken and not returned, and the seller was told to refund it'}.`;
   await a.note(failure);
   logger.warn(`${a.log}: a paid card page came back for a purchase that will not be carried out`, { purchase: p.id, code: refusal.code, refund: refund.outcome });
   throw new CommerceError(refusal.code, refusal.statusCode, failure);

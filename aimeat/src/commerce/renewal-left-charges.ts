@@ -24,11 +24,14 @@
  * @structure LEFT_CHARGE_DAYS · LeftRenewalHooks · settleLeftRenewals
  * @usage await settleLeftRenewals({ storage, config }, 'subscription', { stillDue, given, closed }, now);
  * @version-history
+ *   v1.0.1 — 2026-12-25 — An account erased while the provider is asked gets no record and no notice, and a
+ *     seller's record names an erased buyer by a pseudonym (payment-accounts.ts).
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 36).
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import type { CheckoutSessionRecord } from './types.js';
+import type { CheckoutSessionRecord, PaymentContext } from './types.js';
+import { paymentAccounts } from './payment-accounts.js';
 import { releaseAgentPurchase } from './agent-purchase-limit.js';
 import { getPaymentHandler } from './payment-handlers.js';
 import { recordPossiblePayment, resolvePossiblePayment } from './possible-payment.js';
@@ -96,8 +99,11 @@ export async function settleLeftRenewals(ctx: Ctx, by: RenewalJob, hooks: LeftRe
 }
 
 /** True when the note is settled and gone. */
-async function settleOne(ctx: Ctx, note: RenewalNote, hooks: LeftRenewalHooks, now: number): Promise<boolean> {
-  const { storage, config } = ctx;
+async function settleOne(given: Ctx, note: RenewalNote, hooks: LeftRenewalHooks, now: number): Promise<boolean> {
+  const { storage, config } = given;
+  // The provider answers in its own time: an account that is erased meanwhile gets no record and no notice.
+  const accounts = await paymentAccounts(storage, [note.seller_ghii, note.buyer_ghii]);
+  const ctx: PaymentContext = { ...given, accounts };
   const end = async (): Promise<true> => {
     await hooks.closed(note);
     await dropRenewalNote(storage, note.by, note.reference);
@@ -111,8 +117,13 @@ async function settleOne(ctx: Ctx, note: RenewalNote, hooks: LeftRenewalHooks, n
   const money = `${formatMoneyMajor(note.amount)} ${note.currency}`;
   const tellBuyer = async (n: NotifyInput): Promise<void> => {
     if (erased || note.place) return;
-    await notify(storage, note.buyer_ghii, n);
+    await notify(storage, note.buyer_ghii, { ...n, ...accounts.noticeFor(note.buyer_ghii) });
     emitChange('notifications', note.buyer_ghii);
+  };
+  /** The buyer and the reference as the seller's books name them now: the reference spells the buyer's name. */
+  const inBooks = async (): Promise<{ buyer: string; reference: string }> => {
+    const name = erased ? buyer : await accounts.nameOf(note.buyer_ghii);
+    return { buyer: name, reference: name === note.buyer_ghii ? reference : note.reference.replace(note.buyer_in_reference, name) };
   };
   /** What the stopped renewal gave elsewhere goes back, and with it the note. */
   const giveBack = async (): Promise<boolean> => {
@@ -170,7 +181,7 @@ async function settleOne(ctx: Ctx, note: RenewalNote, hooks: LeftRenewalHooks, n
   const handler = getPaymentHandler(note.handler);
 
   const possible = async (reason: string): Promise<void> => recordPossiblePayment(ctx, {
-    reference, sellerGhii: note.seller_ghii, buyer, amount: note.amount, currency: note.currency, rail: note.handler,
+    ...await inBooks(), sellerGhii: note.seller_ghii, amount: note.amount, currency: note.currency, rail: note.handler,
     // The description is what the charge carries at the provider, so the seller finds it there.
     possible: {
       chargeKey: note.charge_key || `renewal:${reference}`, description: `AIMEAT renewal ${note.reference}`, amountMicros: note.amount, currency: note.currency, reason,
@@ -230,9 +241,10 @@ async function settleOne(ctx: Ctx, note: RenewalNote, hooks: LeftRenewalHooks, n
   const refund = await refundCollected(ctx, handler, { buyerGhii: note.buyer_ghii, amount: note.amount, trackingCode: made, seller });
   logger.warn('renewals: a charge left behind by a stopped renewal was settled', { reference: note.reference, trackingCode: made, refund: refund.outcome });
   if (refund.outcome === 'refunded' || refund.outcome === 'nothing_captured') return wentBack(made);
+  const books = await inBooks();
   await recordUndeliveredPayment(ctx, {
     session: {
-      id: reference, buyerGhii: buyer, sellerGhii: note.seller_ghii, total: note.amount, currency: note.currency, items: [{ title: `Renewal of ${note.title}` }],
+      id: books.reference, buyerGhii: books.buyer, sellerGhii: note.seller_ghii, total: note.amount, currency: note.currency, items: [{ title: `Renewal of ${note.title}` }],
     } as unknown as CheckoutSessionRecord,
     trackingCode: made, rail: handler.id, refund, reason: 'The server stopped while this renewal was being charged, and the renewal ended before it was made.',
   });

@@ -20,6 +20,7 @@
  * @structure PAYMENTS_SECTION · APP_PAYMENTS_SKILL_ENTRY
  * @usage import { PAYMENTS_SECTION, APP_PAYMENTS_SKILL_ENTRY } from './builtin-skills.app-payments.js';
  * @version-history
+ *   2026-12-25 — ACCOUNT_GONE: the seller deleted their account during the payment (security review portion 58).
  *   2026-12-22 — A test payment for a membership or a plan stops opening it on a live key too; what a refund
  *     does to each kind, a hidden app's plan, a closed account, and a guest sale without mail or a free seat
  *     (security review portion 34).
@@ -198,6 +199,7 @@ ${PAYMENTS_SECTION.replace(/^## /, '## The paths: ').replace(/^### /gm, '## ')}
 | \`NOT_FOUND\` (404) on the product list or a new purchase | no such app, or an operator hid it: a hidden app sells nothing new | the owner asks the operator; a purchase opened before the hide still completes |
 | \`PSP_NOT_CONFIGURED\` (403) | no Stripe key is stored | the owner stores it on the Wallet page, signed in |
 | \`PAYMENT_NOT_CAPTURED\` (402) on complete | the buyer came back before the payment finished | let them finish on the card page; \`finishPurchase()\` again |
+| \`ACCOUNT_GONE\` (410) on complete | the seller deleted their account while the buyer paid, so nothing was sold | show the message: it says whether the payment went back |
 | \`PAYMENT_MISMATCH\` (409) | the card payment was made for another purchase or amount | open the purchase again; never retry with a changed id |
 | \`paid: false\`, reason \`TEST_PURCHASE\` | a test payment, and the owner now takes real cards | nothing to fix: buy again for real |
 | \`paid: false\`, reason \`REFUNDED\` or \`EXPIRED\` | the money went back, or the product's days ran out | say so to the person |

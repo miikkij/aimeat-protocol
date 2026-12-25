@@ -37,6 +37,8 @@
  *   setPlacePurchasePeers · placePurchasePeers · placeOffers · openPlacePurchase · completePlacePurchase · setPlaceAutoRenew ·
  *   sweepPlacePurchases
  * @version-history
+ *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told, and
+ *     no order is written under the erased name; it was answered as delivered already.
  *   2026-12-22 — A package of a deactivated seller opens no purchase, and a card page paid after the account
  *     closed goes back (commerce/seller-open.ts). A stored key that cannot be opened counts as none, and the
  *     test money rail completes no purchase from a seller with a key (security review portion 34,
@@ -67,12 +69,13 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
-import type { CheckoutSessionRecord } from '../../../commerce/types.js';
+import type { CheckoutSessionRecord, RefundOutcome } from '../../../commerce/types.js';
 import { CommerceError } from '../../../commerce/errors.js';
 import { getPaymentHandler } from '../../../commerce/payment-handlers.js';
 import { STRIPE_CHECKOUT_HANDLER_ID, openStripeCheckout } from '../../../commerce/stripe-checkout.js';
 import { TEST_MONEY_HANDLER_ID } from '../../../commerce/test-money-handler.js';
-import { refundCollected, recordUndeliveredPayment } from '../../../commerce/undelivered-payment.js';
+import { refundCollected, recordUndeliveredPayment, refundSentence, refusePaymentWithNoSale } from '../../../commerce/undelivered-payment.js';
+import { paymentAccounts } from '../../../commerce/payment-accounts.js';
 import { latePurchase, expiredAfterCollect, openPurchaseStale, refuseAfterPaidPage } from '../../../commerce/late-card-page.js';
 import { requireSellerOpen, sellerMaySell } from '../../../commerce/seller-open.js';
 import { sellerKeyMode } from '../../../commerce/stripe-handler.js';
@@ -84,6 +87,7 @@ import { updateRecord, UNCHANGED } from '../../record-cas.js';
 import { logger } from '../../../utils/logger.js';
 import { priceSale, carryOutSale, readOfferAsSeller, saleTitle, type Deps } from './package-sale-checkout.js';
 import { catalogueEntry, nodeHolder, subscriptionFor, claimNodeHolder, releaseNodeHolder, setAutoRenew } from './package-sale-catalogue.js';
+import { endPlaceSaleByCharge } from './package-place-refund.js';
 import { readSellerProfile, sellerProfileReady, type SellerProfile } from './package-seller-profile.js';
 
 export const NS_PLACE_PURCHASE = 'package-place-purchase';
@@ -281,11 +285,10 @@ async function refusedAfterPaid(
         purchase: { id: p.id, amount: p.amount, currency: p.currency, title: p.title, cardPages: p.cardPages },
         instrument, buyerRef: `place:${p.node.node_id}`, seller, refusal, log: 'package-place-purchase',
         claim: async (trackingCode) => {
-            let mine = false;
+            let mine: boolean | 'gone' = false;
             await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(p.id), parse, cur => {
-                mine = false;
-                if (!cur || cur.status !== 'open') return UNCHANGED;
-                mine = true;
+                mine = cur ? cur.status === 'open' : 'gone';
+                if (!cur || mine !== true) return UNCHANGED;
                 return { ...cur, status: 'failed' as const, trackingCode, failure: refusal.message, finishedAt: new Date().toISOString() };
             }, { tag: 'package-sale' });
             return mine;
@@ -353,9 +356,10 @@ export async function completePlacePurchase(
     const sellerOwner = priced.entry.seller_of_record;
     const seller = { ghii: priced.sellerGhii, owner: sellerOwner, psp: priced.psp };
     const buyerRef = `place:${p.node.node_id}`;
+    const ctx = { config, storage, accounts: await paymentAccounts(storage, [priced.sellerGhii]) };
     let collected: Awaited<ReturnType<typeof handler.collect>>;
     try {
-        collected = await handler.collect({ config, storage }, {
+        collected = await handler.collect(ctx, {
             buyerGhii: buyerRef, amount: p.amount, currency: p.currency, reference: p.id, fee: 0, instrument, seller,
             ...(p.autoRenew ? { saveForLater: true } : {}),
         });
@@ -364,13 +368,35 @@ export async function completePlacePurchase(
         throw err;
     }
     // One completion carries it out: the purchase is claimed on its version before the grant.
-    let mine = false;
-    await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(id), parse, cur => {
-        mine = false;
-        if (!cur || cur.status !== 'open') return UNCHANGED;
-        mine = true;
-        return { ...cur, status: 'delivered' as const, trackingCode: collected.trackingCode, finishedAt: new Date().toISOString() };
-    }, { tag: 'package-sale' });
+    const mine = await ctx.accounts.claim([priced.sellerGhii], async () => {
+        let claimed: boolean | 'gone' = false;
+        await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(id), parse, cur => {
+            claimed = cur ? cur.status === 'open' : 'gone';
+            if (!cur || claimed !== true) return UNCHANGED;
+            return { ...cur, status: 'delivered' as const, trackingCode: collected.trackingCode, finishedAt: new Date().toISOString() };
+        }, { tag: 'package-sale' });
+        return claimed as boolean | 'gone';
+    });
+    const session = { ...asCheckout(p), sellerGhii: priced.sellerGhii };
+    /** The payment goes back, or the seller holds it as undelivered, and the purchase says which. Answers the refund and the words. */
+    const giveBack = async (what: string, reason: string, those: 'this' | 'the'): Promise<{ refund: RefundOutcome; failure: string }> => {
+        const refund = await refundCollected(ctx, handler, { buyerGhii: buyerRef, amount: p.amount, trackingCode: collected.trackingCode, seller });
+        const sellerGone = refund.outcome !== 'refunded' && refund.outcome !== 'nothing_captured'
+            && (await recordUndeliveredPayment(ctx, { session, trackingCode: collected.trackingCode, rail: handler.id, refund, reason })).sellerGone;
+        const failure = sellerGone
+            ? `${what}. ${refundSentence(refund, p.id, { sellerGone })}`
+            : `${what}, so ${refund.outcome === 'refunded' ? `${those} payment was refunded` : `the seller was told to refund ${those} payment`}.`;
+        return { refund, failure };
+    };
+    const markFailed = (failure: string) =>
+        updateRecord(storage, NS_PLACE_PURCHASE, keyOf(id), parse, cur => (cur ? { ...cur, status: 'failed' as const, failure } : UNCHANGED), { tag: 'package-sale' });
+    // The seller's account, or the purchase with it, went away while the person paid: nothing is granted.
+    if (mine === 'gone') {
+        return refusePaymentWithNoSale(ctx, {
+            session, handler, trackingCode: collected.trackingCode, buyerGhii: buyerRef, seller,
+            reason: 'The seller\'s account was deleted while the payment was made.',
+        });
+    }
     if (!mine) {
         const now = parse((await storage.getMemory(NS_PLACE_PURCHASE, keyOf(id)))?.value);
         return { status: 'delivered', already: true, result: now?.result ?? null };
@@ -382,15 +408,9 @@ export async function completePlacePurchase(
     if (line.act === 'buy') {
         const held = await claimNodeHolder(storage, p.repository, p.groupId, p.node.node_id, p.buyer);
         if (!held.claimed) {
-            const refund = await refundCollected({ config, storage }, handler, { buyerGhii: buyerRef, amount: p.amount, trackingCode: collected.trackingCode, seller });
-            if (refund.outcome !== 'refunded' && refund.outcome !== 'nothing_captured') {
-                await recordUndeliveredPayment({ config, storage }, {
-                    session: { id: p.id, buyerGhii: buyerRef, sellerGhii: priced.sellerGhii, total: p.amount, currency: p.currency, items: [{ title: p.title }] } as unknown as CheckoutSessionRecord,
-                    trackingCode: collected.trackingCode, rail: handler.id, refund, reason: 'the place holds this package already',
-                });
-            }
-            const failure = `This place holds the package already, so ${refund.outcome === 'refunded' ? 'this payment was refunded' : 'the seller was told to refund this payment'}. Renew it to get the updates again.`;
-            await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(id), parse, cur => (cur ? { ...cur, status: 'failed' as const, failure } : UNCHANGED), { tag: 'package-sale' });
+            const back = await giveBack('This place holds the package already', 'the place holds this package already', 'this');
+            const failure = `${back.failure} Renew it to get the updates again.`;
+            await markFailed(failure);
             throw new CommerceError('ALREADY_HELD', 409, failure);
         }
         heldHere = true;
@@ -400,7 +420,7 @@ export async function completePlacePurchase(
         result = await carryOutSale(deps, {
             entry: priced.entry, offer: priced.offer, line, buyer: p.buyer, order: p.id,
             input: { node: p.node, ...(p.autoRenew ? { auto_renew: true } : {}) }, payer: p.by || undefined,
-            paid: { amount: p.amount, currency: p.currency },
+            paid: { amount: p.amount, currency: p.currency }, accounts: ctx.accounts,
             // The payment's reference: carryOutSale notes it, so a full refund of it ends the grant and the
             // automatic renewal (package-place-refund.ts).
             payment: { handler: handler.id, trackingCode: collected.trackingCode, ...(collected.saved ? { saved: collected.saved } : {}) },
@@ -409,21 +429,25 @@ export async function completePlacePurchase(
         // The node was claimed for this purchase above; the grant failed, so another purchase may hold it.
         if (heldHere) await releaseNodeHolder(storage, p.repository, p.groupId, p.node.node_id, p.buyer);
         // Paid and not carried out: the payment goes back, or the seller holds it as undelivered.
-        const refund = await refundCollected({ config, storage }, handler, { buyerGhii: buyerRef, amount: p.amount, trackingCode: collected.trackingCode, seller });
-        if (refund.outcome !== 'refunded' && refund.outcome !== 'nothing_captured') {
-            await recordUndeliveredPayment({ config, storage }, {
-                session: { id: p.id, buyerGhii: buyerRef, sellerGhii: priced.sellerGhii, total: p.amount, currency: p.currency, items: [{ title: p.title }] } as unknown as CheckoutSessionRecord,
-                trackingCode: collected.trackingCode, rail: handler.id, refund, reason: String(err),
-            });
-        }
-        const failure = `The package could not be granted (${(err as { code?: string }).code ?? 'SALE_REFUSED'}), so ${refund.outcome === 'refunded' ? 'the payment was refunded' : 'the seller was told to refund the payment'}.`;
-        await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(id), parse, cur => (cur ? { ...cur, status: 'failed' as const, failure } : UNCHANGED), { tag: 'package-sale' });
+        const { refund, failure } = await giveBack(`The package could not be granted (${(err as { code?: string }).code ?? 'SALE_REFUSED'})`, String(err), 'the');
+        await markFailed(failure);
         logger.error('package-place-purchase: a paid purchase was not carried out', { purchase: id, node: p.node.node_id, group: p.groupId, refund: refund.outcome, error: String(err) });
         throw new CommerceError('FULFILLMENT_FAILED', 502, failure);
     }
     const kept = { updates_until: result.updates_until ?? null, ...(result.auto_renew !== undefined ? { auto_renew: result.auto_renew } : {}), renewed: result.renewed === true };
     await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(id), parse, cur => (cur ? { ...cur, result: kept } : UNCHANGED), { tag: 'package-sale' });
-    await writeOrder(storage, config, p, sellerOwner, priced.sellerGhii, collected.trackingCode, handler.id);
+    const ordered = await ctx.accounts.claim([priced.sellerGhii], () => writeOrder(storage, config, p, sellerOwner, priced.sellerGhii, collected.trackingCode, handler.id));
+    if (ordered === 'gone') {
+        // The seller's account was erased while the repository answered: there is no seller to pay. The
+        // payment goes back, and with it the purchase it paid for. A renewed package stays: earlier payments hold it.
+        const { refund, failure } = await giveBack('The seller\'s account was deleted before the sale was stored', 'the seller\'s account was deleted while the package was granted', 'the');
+        if (refund.outcome === 'refunded' && line.act === 'buy') {
+            await endPlaceSaleByCharge(deps, priced.sellerGhii, collected.trackingCode)
+                .catch(e => logger.error('package-place-purchase: the grant of a refunded purchase was not ended', { purchase: id, group: p.groupId, error: String(e) }));
+        }
+        await markFailed(failure);
+        throw new CommerceError('FULFILLMENT_FAILED', 502, failure);
+    }
     await bookSessionlessSale(storage, config, {
         gross: p.amount, currency: p.currency, sellerGhii: priced.sellerGhii, buyerRef,
         ext: `package:${p.groupId}`, action: p.act === 'renew' ? 'renewal' : 'sale', trackingCode: collected.trackingCode, handler: handler.id, reference: p.id,

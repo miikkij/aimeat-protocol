@@ -58,6 +58,8 @@
  *   const done = await completePartyPurchase(deps, purchaseId, { handler: 'test.money', instrument: 'x' });
  *   const r = await completePartyPurchaseFromStripe(deps, sellerGhii, purchaseId, stripeSessionId);
  * @version-history
+ *   2026-12-25 -- A payment made while the seller's account was erased goes back, or the operator is told, and
+ *     nothing is delivered under the erased name; it was answered as busy with the money kept.
  *   2026-12-23 -- A delivery is one storage transaction (writeDelivery) in place of steps undone one by one: a
  *     purchase that failed or was refunded beside another one took reads or the share of it, or left a share
  *     that read without a contract (security review portion 48).
@@ -128,7 +130,9 @@ import { openStripeCheckout, STRIPE_CHECKOUT_HANDLER_ID } from '../../commerce/s
 import { TEST_MONEY_HANDLER_ID } from '../../commerce/test-money-handler.js';
 import { readPsp } from '../../commerce/psp-record.js';
 import { latePurchase, expiredAfterCollect, openPurchaseStale, CardPageNotSettled } from '../../commerce/late-card-page.js';
-import { refundCollected, refundSentence, recordUndeliveredPayment, settleUndeliveredPayment } from '../../commerce/undelivered-payment.js';
+import { refundCollected, refundSentence, recordUndeliveredPayment, returnPaymentWithNoSale, settleUndeliveredPayment } from '../../commerce/undelivered-payment.js';
+import { paymentAccounts } from '../../commerce/payment-accounts.js';
+import { AccountGoneError } from '../account/late-write.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { grantConsent } from '../consent/write.js';
 import { PARTY_NAME_RE, partyPlaceFree, partyRefOf, partyView, type PartyKind, type PartyRecord } from '../parties/contract.js';
@@ -506,7 +510,9 @@ export async function completePartyPurchase(
 
     // The seller's payment settings go to the collect and to a refund alike: the card rail refunds on
     // the seller's own Stripe account and has no key without them. Read before the claim, so a read that
-    // fails leaves the purchase open.
+    // fails leaves the purchase open. The seller's account is read with them, for a sale that is stored
+    // after the payment (commerce/payment-accounts.ts).
+    const ctx = { config, storage, accounts: await paymentAccounts(storage, [stored.providerGhii]) };
     const seller = { ghii: stored.providerGhii, owner: stored.providerOwner, psp: await readPsp(storage, stored.providerGhii) };
 
     // Claim it: one completion charges a purchase, and a second one waits for the first to finish. The claim
@@ -533,7 +539,7 @@ export async function completePartyPurchase(
     try {
         // A card page is read back, so it answers the one payment made there. Any other method would charge again,
         // so a payment an earlier try collected, which delivered nothing and did not go back, is used.
-        trackingCode = claimed.paid && !card ? claimed.paid.trackingCode : (await handler.collect({ config, storage }, {
+        trackingCode = claimed.paid && !card ? claimed.paid.trackingCode : (await handler.collect(ctx, {
             buyerGhii: ref, amount: stored.amount, currency: stored.currency, reference: id, fee, instrument: input.instrument, seller,
         })).trackingCode;
     } catch (err) {
@@ -573,7 +579,7 @@ export async function completePartyPurchase(
         const { delivered: data } = await settleSessionlessSale(storage, config, {
             gross: stored.amount, currency: stored.currency, sellerGhii: stored.providerGhii, buyerRef: ref,
             ext: o.ext, action: o.action, trackingCode, handler: handler.id, reference: id,
-        }, async () => {
+        }, () => ctx.accounts.write([stored.providerGhii], async () => {
             const { answer, ...done } = await writeDelivery(deps, claimed, found, { withKey: !opts.unattended, after });
             await whileMine(p => ({
                 ...p, status: 'completed', completing: undefined, paid: undefined, completedAt: new Date().toISOString(), trackingCode,
@@ -581,7 +587,7 @@ export async function completePartyPurchase(
                 ...(opts.unattended ? { handover: { keyPending: done.newParty }, ...(paidWith ? { paidWith } : {}) } : {}),
             }));
             return answer;
-        });
+        }));
         // Delivered and stored. What follows is told, never taken back: a failure here is logged.
         // A payment an earlier try could not return pays for what is delivered now, so nothing is owed for it.
         for (const f of [...follow, () => settleUndeliveredPayment(storage, stored.providerGhii, id, trackingCode)]) {
@@ -590,31 +596,41 @@ export async function completePartyPurchase(
         emitChange('consent', stored.providerGhii);
         return { ok: true, data };
     } catch (err) {
+        const session = {
+            id, buyerGhii: ref, sellerGhii: stored.providerGhii, total: stored.amount, currency: stored.currency,
+            items: [{ title: `${found.ok ? found.o.title : stored.packageName} (${stored.model === 'per_month' ? `${stored.quantity} month(s)` : `${stored.quantity} reads`})` }],
+        } as unknown as CheckoutSessionRecord;
+        const now = await readPartyPurchase(storage, config.nodeId, id);
+        if (!now) {
+            // The seller's account was erased while the buyer paid, and the purchase with it: no request holds
+            // it, so this one returns the payment. A request that took the claim over after it lapsed may have
+            // returned it already.
+            const { refund, sellerGone } = await returnPaymentWithNoSale(ctx, {
+                session, handler, trackingCode, buyerGhii: ref, seller, reason: 'The seller\'s account was deleted while the payment was made.',
+                maybeReturned: Date.now() - Date.parse(claimed.completing.at) > COMPLETING_HOLD_MS,
+            });
+            return refuse(410, 'ACCOUNT_GONE', `The seller's account was deleted while the payment was made, so the purchase cannot be delivered. ${refundSentence(refund, id, { sellerGone })}`);
+        }
         // Another request took the purchase over: it delivers or refunds.
-        if (err instanceof ClaimLost || (await readPartyPurchase(storage, config.nodeId, id))?.completing?.claim !== claim) return refuse(409, 'PURCHASE_BUSY', BUSY);
+        if (err instanceof ClaimLost || now.completing?.claim !== claim) return refuse(409, 'PURCHASE_BUSY', BUSY);
         // The money moved and the delivery did not, and nothing of it is stored: give the money back
         // through the account checkout's refund helper, and reopen the purchase.
         const e = err as { code?: string; statusCode?: number; message?: string };
-        const refund = await refundCollected({ config, storage }, handler, { buyerGhii: ref, amount: stored.amount, trackingCode, seller });
+        let sellerGone = false;
+        const refund = await refundCollected(ctx, handler, { buyerGhii: ref, amount: stored.amount, trackingCode, seller });
         if (refund.outcome === 'refunded') {
             await reopen({ paid: undefined, refundedTrackingCodes: [...(claimed.refundedTrackingCodes ?? []), trackingCode].slice(-20) });
         } else {
             await reopen(refund.outcome === 'nothing_captured' ? { paid: undefined } : { paid: { trackingCode } });
             if (refund.outcome === 'failed' || refund.outcome === 'not_possible') {
-                await recordUndeliveredPayment({ config, storage }, {
-                    session: {
-                        id, buyerGhii: ref, sellerGhii: stored.providerGhii, total: stored.amount, currency: stored.currency,
-                        items: [{ title: `${found.ok ? found.o.title : stored.packageName} (${stored.model === 'per_month' ? `${stored.quantity} month(s)` : `${stored.quantity} reads`})` }],
-                    } as unknown as CheckoutSessionRecord,
-                    trackingCode, rail: handler.id, refund, reason: e.message ?? 'unknown error',
-                });
+                ({ sellerGone } = await recordUndeliveredPayment(ctx, { session, trackingCode, rail: handler.id, refund, reason: e.message ?? 'unknown error' }));
             }
         }
         const why = (e.message ?? 'The purchase could not be delivered').trim();
         const said = refund.outcome === 'refunded'
             ? `${why}; the payment was refunded.`
-            : `${why}${/[.!?]$/.test(why) ? '' : '.'} ${refundSentence(refund, id)}`;
-        return refuse(e.statusCode ?? 500, e.code ?? 'DELIVERY_FAILED', said);
+            : `${why}${/[.!?]$/.test(why) ? '' : '.'} ${refundSentence(refund, id, { sellerGone })}`;
+        return refuse(err instanceof AccountGoneError ? err.status : e.statusCode ?? 500, e.code ?? 'DELIVERY_FAILED', said);
     }
 }
 

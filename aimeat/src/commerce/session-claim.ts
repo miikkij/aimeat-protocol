@@ -32,6 +32,8 @@
  *   await claimSessionForCompletion(storage, session, key);   // throws SESSION_NOT_OPEN
  *   const refusal = invoiceRailRefusal(handler?.id, sellables); if (refusal) throw refusal;
  * @version-history
+ *   v1.7.0 — 2026-12-25 — releaseSessionClaim changes the stored session and makes no new one: a buyer or a
+ *     seller whose account was erased during the completion is not named again (security review portion 58).
  *   v1.6.0 — 2026-12-24 — rememberCardPage keeps who opened the page (commerce/card-page-opener.ts).
  *   v1.5.0 — 2026-12-22 — The claim refuses a completion whose copy is older than the stored session
  *     (SESSION_CHANGED), takes a session a card page paid after its expiry, and keeps who is about to
@@ -182,10 +184,34 @@ export async function rememberCardPage(storage: Storage, session: CheckoutSessio
 /**
  * Put a claimed session back to `open`, after a refusal that moved no money (or refunded it). One past
  * its expiry reads as expired again at the next read (expireOverdueSession).
+ *
+ * Written on the stored record. One that is gone went with the buyer's account and is not made again: the
+ * next person with that name would read it. One that names another seller than this completion's copy was
+ * changed by the erasure of the seller's account, which put a pseudonym in place of the name: it stays so.
  */
 export async function releaseSessionClaim(storage: Storage, session: CheckoutSessionRecord, key: string): Promise<void> {
-  const reopened: CheckoutSessionRecord = { ...session, status: 'open', charging: undefined, collectedTrackingCode: undefined, updatedAt: new Date().toISOString() };
-  await putRecord(storage, session.buyerGhii, key, reopened, sessionRecordTtlHours(reopened));
+  await updateMemoryRecord(storage, session.buyerGhii, key, rec => {
+    if (!rec) return UNCHANGED;
+    const cur = rec.value as unknown as CheckoutSessionRecord;
+    const reopened: CheckoutSessionRecord = {
+      ...(cur.sellerGhii === session.sellerGhii ? session : withErasedSeller(cur, session)),
+      status: 'open', charging: undefined, collectedTrackingCode: undefined, updatedAt: new Date().toISOString(),
+    };
+    return { value: reopened as unknown as Record<string, unknown>, visibility: 'owner', tags: ['commerce'], ttlHours: sessionRecordTtlHours(reopened) };
+  });
+}
+
+/**
+ * The stored session of a seller whose account was erased, with what this completion learned about its
+ * payments. A payment that stayed with that seller is not kept on it: nobody here can use it or return it,
+ * and the operator was told.
+ */
+function withErasedSeller(cur: CheckoutSessionRecord, session: CheckoutSessionRecord): CheckoutSessionRecord {
+  const others = (session.pendingPayments ?? []).filter(p => p.seller.ghii !== session.sellerGhii);
+  return {
+    ...cur, closing: undefined, refundedTrackingCodes: session.refundedTrackingCodes, collectAttempt: session.collectAttempt,
+    pendingPayments: others.length ? others : undefined,
+  };
 }
 
 /**

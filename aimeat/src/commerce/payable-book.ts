@@ -9,6 +9,8 @@
  * @structure PayableEntry · bookPayable · notePayableBilledVia · reversePayable · payableHolders · listPayables
  * @usage await bookPayable(ctx, sellerGhii, trackingCode, { amount, currency, method: 'stripe', status: 'settled' });
  * @version-history
+ *   2026-12-25 — bookPayable writes nothing for an account erased since the payment started (security review
+ *     portion 58).
  *   2026-12-23 — A released share reads as settled once it is paid, an entry of a test payment says so, and
  *     reversePayable takes the part of a partial refund (security review portion 43, F-1370bb7148,
  *     F-52cac75f0b, coherence C1).
@@ -63,10 +65,12 @@ export async function bookPayable(
   ctx: PaymentContext, toGhii: string, trackingCode: string, entry: Omit<PayableEntry, 'at'>,
 ): Promise<void> {
   const at = new Date().toISOString();
-  await updateRecord(ctx.storage, toGhii, payableKey(trackingCode),
+  const book = () => updateRecord(ctx.storage, toGhii, payableKey(trackingCode),
     v => ({ ...((v as { items?: unknown[] } | null | undefined) ?? {}) }),
     value => ({ ...value, items: [...(Array.isArray(value.items) ? value.items : []), { ...entry, at }] }),
     { tag: 'commerce', visibility: 'owner' });
+  // An account erased since the payment started gets no entry: the next person with the name would read it.
+  await (ctx.accounts ? ctx.accounts.write([toGhii], book) : book());
 }
 
 /** Mark the entries of `trackingCode` in the seller's book as owed by server `node` on the statement (phase A.3). */

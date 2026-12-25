@@ -27,9 +27,11 @@
  * @structure closeCheckout · finishClosing · sweepStoppedCheckouts · announceSale · bookCheckoutIncome ·
  *   STOPPED_AFTER_MS
  * @usage
- *   const done = await closeCheckout(storage, config, key, { completed, order, bookings });
+ *   const done = await closeCheckout(storage, config, key, session, { completed, order, bookings }, accounts);
  *   await sweepStoppedCheckouts(storage, config);   // hourly, services/app/member-sweep.ts
  * @version-history
+ *   2026-12-25 — closeCheckout writes only while the seller's and the buyer's accounts stand (security review
+ *     portion 58).
  *   2026-12-24 — A full refund's ends take the data space kind from the caller; a checkout has none (Jouni, 2026-12-24).
  *   2026-12-23 — A checkout paid with a test payment or on a test network books no income (security review
  *     portion 43, F-52cac75f0b). A refund reported while the completion ran is taken out of its bookings.
@@ -58,6 +60,8 @@ import { recordPossiblePayment } from './possible-payment.js';
 import { tellOperatorOfPayment, quoted } from './payment-record.js';
 import { recordUndeliveredPayment, settleUndeliveredPayment } from './undelivered-payment.js';
 import { updateMemoryRecord, UNCHANGED } from '../services/record-cas.js';
+import type { PaymentAccounts } from './payment-accounts.js';
+import { AccountGoneError } from '../services/account/late-write.js';
 import { recordAccountEvent } from '../services/account/events.js';
 import { recordPurchase } from '../services/visibility/visibility-counter.js';
 import { emitChange } from '../services/event-bus.js';
@@ -81,10 +85,11 @@ const CLOSE_AFTER_MS = 5 * 60_000;
  * books.ts noteOnRunningCheckout). It leaves the books in the same transaction that writes them. The
  * payment provider reports it once, so a full refund also writes on the completed session that what the
  * lines gave the buyer is still to be ended (`refundEnds`), and the hourly sweep ends what is left.
+ * Answers that refund; the caller ends the lines after the commit (endRefundedLines).
  */
-async function writeClosing(storage: Storage, config: AimeatConfig, key: string, closing: Closing): Promise<void> {
+async function writeClosing(storage: Storage, config: AimeatConfig, key: string, closing: Closing): Promise<CheckoutSessionRecord['refundReported']> {
   const { completed, order } = closing;
-  const refund = await storage.transaction(async () => {
+  return storage.transaction(async () => {
     let noted: CheckoutSessionRecord['refundReported'];
     await settlePurchase(storage, config, {
       from: 'paid',
@@ -109,7 +114,6 @@ async function writeClosing(storage: Storage, config: AimeatConfig, key: string,
     if (back) await takeBackSaleBooks(storage, config, { ...back, sellerGhii: completed.sellerGhii });
     return back;
   });
-  if (refund?.whole) await endRefundedLines(storage, config, completed);
 }
 
 /**
@@ -138,23 +142,33 @@ async function endRefundedLines(storage: Storage, config: AimeatConfig, done: Ch
   }
 }
 
-/** Close a checkout whose lines are delivered. Throws the write's own error when it fails twice; the sweep then finishes it. */
-export async function closeCheckout(storage: Storage, config: AimeatConfig, key: string, claimed: CheckoutSessionRecord, closing: Closing): Promise<CheckoutSessionRecord> {
+/**
+ * Close a checkout whose lines are delivered. Throws the write's own error when it fails twice; the sweep then finishes it.
+ * Throws AccountGoneError, with nothing written, when the account of the seller or the buyer in `accounts` was erased.
+ */
+export async function closeCheckout(
+  storage: Storage, config: AimeatConfig, key: string, claimed: CheckoutSessionRecord, closing: Closing, accounts: PaymentAccounts,
+): Promise<CheckoutSessionRecord> {
+  const whileBothStand = <T>(work: () => Promise<T>): Promise<T> => accounts.write([claimed.sellerGhii, claimed.buyerGhii], work);
   try {
-    await updateMemoryRecord(storage, claimed.buyerGhii, key, rec => {
+    await whileBothStand(() => updateMemoryRecord(storage, claimed.buyerGhii, key, rec => {
       const cur = (rec?.value ?? null) as CheckoutSessionRecord | null;
       return cur?.status === 'completing' ? { value: { ...cur, closing } as unknown as Record<string, unknown> } : UNCHANGED;
-    });
+    }));
   } catch (err) {
+    if (err instanceof AccountGoneError) throw err;
     logger.error('[commerce] the last writes of a delivered checkout could not be kept beforehand', { session: claimed.id, error: String(err) });
   }
+  const close = () => whileBothStand(() => writeClosing(storage, config, key, closing));
+  let refund: Awaited<ReturnType<typeof writeClosing>>;
   try {
-    await writeClosing(storage, config, key, closing);
+    refund = await close();
   } catch (first) {
-    if (first instanceof CommerceError) throw first;
+    if (first instanceof CommerceError || first instanceof AccountGoneError) throw first;
     logger.error('[commerce] a delivered checkout could not be written as completed; trying once more', { session: claimed.id, trackingCode: closing.completed.receipt?.trackingCode, error: String(first) });
-    await writeClosing(storage, config, key, closing);
+    refund = await close();
   }
+  if (refund?.whole) await endRefundedLines(storage, config, closing.completed);
   await announceSale(storage, config, closing.completed);
   return closing.completed;
 }
@@ -162,12 +176,14 @@ export async function closeCheckout(storage: Storage, config: AimeatConfig, key:
 /** Make the kept last writes of a delivered checkout. Null when it has none, or another request made them. */
 export async function finishClosing(storage: Storage, config: AimeatConfig, session: CheckoutSessionRecord): Promise<CheckoutSessionRecord | null> {
   if (session.status !== 'completing' || !session.closing) return null;
+  let refund: Awaited<ReturnType<typeof writeClosing>>;
   try {
-    await writeClosing(storage, config, `${SESSION_KEY_PREFIX}${session.id}`, session.closing);
+    refund = await writeClosing(storage, config, `${SESSION_KEY_PREFIX}${session.id}`, session.closing);
   } catch (err) {
     if (err instanceof CommerceError && err.code === 'SESSION_NOT_OPEN') return null;
     throw err;
   }
+  if (refund?.whole) await endRefundedLines(storage, config, session.closing.completed);
   await announceSale(storage, config, session.closing.completed);
   return session.closing.completed;
 }

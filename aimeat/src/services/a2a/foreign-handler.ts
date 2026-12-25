@@ -34,6 +34,8 @@
  * @structure ForeignA2AHandler
  * @usage new ForeignA2AHandler(storage, config, agent, peer, card, payment)
  * @version-history
+ *   2026-12-25 -- Paid work is stored only while the provider's account stands: a payment made beside its
+ *     erasure goes back, or the operator is told, and nothing of it is written under the erased name.
  *   2026-12-16 -- A caller's work is fenced by its gaii and the key pin it holds (consumerPin): two key
  *     holders under one gaii no longer read, continue or cancel each other's work, nor share a daily
  *     limit. Work written before keeps matching on the gaii (security review portion 21, F-b14783a1d8).
@@ -85,7 +87,8 @@ import {
   cancelOpenWork, listWorkByProvider, type AgentWork,
 } from '../exchange/work.js';
 import { refundCollected, refundSentence, recordUndeliveredPayment } from '../../commerce/undelivered-payment.js';
-import type { CheckoutSessionRecord, PaymentHandler } from '../../commerce/types.js';
+import { paymentAccounts } from '../../commerce/payment-accounts.js';
+import type { CheckoutSessionRecord, PaymentContext, PaymentHandler } from '../../commerce/types.js';
 import { getPaymentHandler } from '../../commerce/payment-handlers.js';
 import { X402_HANDLER_ID } from '../../commerce/x402-handler.js';
 import { PossiblePaymentError, recordPossiblePayment } from '../../commerce/possible-payment.js';
@@ -406,12 +409,16 @@ export class ForeignA2AHandler implements A2ARequestHandler {
     // Set once the collect returned: from there on the money has moved, and a failure is handled as a
     // payment taken and not delivered, never as a refusal the caller may answer by paying again.
     let collected: { trackingCode: string } | null = null;
+    // The provider's account as it stands before the payment: a sale that is stored after it, and what is
+    // told about it, reach that account only (commerce/payment-accounts.ts).
+    const accounts = await paymentAccounts(this.storage, [work.providerGhii]);
+    const ctx: PaymentContext = { storage: this.storage, config: this.config, accounts };
     try {
       // VERIFY AND SETTLE THROUGH THE EXISTING HANDLER. Nothing about the money is decided here:
       // the facilitator says whether the payment is real and moves it, exactly as it does for a
       // checkout session. `resource` is the string the buyer was quoted at and signed against.
       const receipt = await handler.collect(
-        { storage: this.storage, config: this.config },
+        ctx,
         {
           buyerGhii: this.peer.gaii,
           amount: priced.price.amount,
@@ -442,16 +449,17 @@ export class ForeignA2AHandler implements A2ARequestHandler {
         ext: work.ext, action: work.action,
         trackingCode, handler: X402_HANDLER_ID,
         reference: `a2a:${work.workId}:${work.ext}:${work.action}`,
-      }, () => settleWorkPayment(this.storage, claimed, cur => ({
+      }, () => accounts.write([work.providerGhii], () => settleWorkPayment(this.storage, claimed, cur => ({
         ...cur,
         chargedUnits: priced.price.amount,
         note: `${cur.note} · paid ${trackingCode}`,
-      })));
+      }))));
       const paid = booked.delivered;
 
       // NOW the provider hears about it. Telling them before the money arrived would be asking them
       // to start work a stranger had not paid for.
       await notify(this.storage, work.providerGhii, {
+        ...accounts.noticeFor(work.providerGhii),
         type: 'a2a_foreign_work_paid',
         title: 'A paid task arrived from outside',
         // The name is the caller's own claim; unless its key is published at the host its name gives,
@@ -479,14 +487,14 @@ export class ForeignA2AHandler implements A2ARequestHandler {
         // is booked in one transaction with that write, so nothing is booked; the payment is handed
         // back when the rail can, else kept as undelivered for the seller and the operator, as the
         // checkout and the party purchase do (commerce/undelivered-payment.ts).
-        return this.collectedNotWritten(claimed, priced.price.amount, priced.price.currency, collected.trackingCode, handler, psp?.value, message);
+        return this.collectedNotWritten(ctx, claimed, priced.price.amount, priced.price.currency, collected.trackingCode, handler, psp?.value, message);
       }
       await releaseWorkPayment(this.storage, claimed).catch(e => logger.warn('a2a: could not release a payment claim', { workId: work.workId, error: String(e) }));
       logger.warn('a2a: a foreign payment did not settle', { workId: work.workId, peer: this.peer.gaii, error: message });
       // The payment service did not answer, so the money may have moved: the provider and the
       // operator are told and the message says not to pay again yet (commerce/possible-payment.ts).
       if (err instanceof PossiblePaymentError) {
-        await recordPossiblePayment({ storage: this.storage, config: this.config }, {
+        await recordPossiblePayment(ctx, {
           reference: `a2a:${work.workId}`, sellerGhii: work.providerGhii, buyer: this.peer.gaii,
           amount: priced.price.amount, currency: priced.price.currency, rail: X402_HANDLER_ID, possible: err.possible,
         });
@@ -509,31 +517,31 @@ export class ForeignA2AHandler implements A2ARequestHandler {
    * did not, not to pay again (secaudit2026nov08 round 14).
    */
   private async collectedNotWritten(
-    claim: AgentWork, amount: number, currency: string, trackingCode: string,
+    ctx: PaymentContext, claim: AgentWork, amount: number, currency: string, trackingCode: string,
     handler: PaymentHandler, psp: unknown, reason: string,
   ): Promise<never> {
     const reference = `a2a:${claim.workId}`;
-    const ctx = { storage: this.storage, config: this.config };
     const refund = await refundCollected(ctx, handler, {
       buyerGhii: this.peer.gaii, amount, trackingCode,
       seller: { ghii: claim.providerGhii, owner: claim.providerOwner, psp },
     });
     await releaseWorkPayment(this.storage, claim)
       .catch(e => logger.warn('a2a: could not release a payment claim', { workId: claim.workId, error: String(e) }));
+    let sellerGone = false;
     if (refund.outcome === 'failed' || refund.outcome === 'not_possible') {
-      await recordUndeliveredPayment(ctx, {
+      ({ sellerGone } = await recordUndeliveredPayment(ctx, {
         session: {
           id: reference, buyerGhii: this.peer.gaii, sellerGhii: claim.providerGhii, total: amount, currency,
           items: [{ title: `"${claim.taskType}" from your agent ${this.agent.name}, bought over A2A by ${this.peer.displayName}` }],
         } as unknown as CheckoutSessionRecord,
         trackingCode, rail: X402_HANDLER_ID, refund, reason,
-      });
+      }));
     }
     logger.error('a2a: a foreign payment was collected and the paid work was not written', {
       workId: claim.workId, peer: this.peer.gaii, trackingCode, refund: refund.outcome, error: reason,
     });
     throw rpcError(A2A_FOREIGN_CODE.PAYMENT_UNAVAILABLE,
-      `The payment was taken and the work could not be recorded. ${refundSentence(refund, reference)}`);
+      `The payment was taken and the work could not be recorded. ${refundSentence(refund, reference, { sellerGone })}`);
   }
 
   async getTask(params: GetTaskRequest, _ctx: ServerCallContext): Promise<Task> {

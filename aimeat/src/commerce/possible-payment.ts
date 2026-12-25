@@ -38,6 +38,8 @@
  *   try { settled = await facilitator.settle(p, r); } catch (e) { throw new PossiblePaymentError(reference, {...}); }
  *   if (err instanceof PossiblePaymentError) await recordPossiblePayment(ctx, { reference, sellerGhii, buyer, amount, currency, rail, possible: err.possible });
  * @version-history
+ *   2026-12-25 -- Nothing is written for a seller whose account was deleted while the payment was made; the
+ *     operator is told (security review portion 58).
  *   2026-12-22 -- A card payment too (CardPossiblePayment, code PAYMENT_OUTCOME_UNKNOWN), a stablecoin
  *     transfer's hash, one record for each payment, and resolvePossiblePayment (security review portion
  *     34, F-8e15f49456, F-c409b47272). `pending` is a list, and an answer can be `returned` (change-prover).
@@ -47,7 +49,7 @@
 import type { CheckoutSessionRecord, PaymentContext, PendingPayment } from './types.js';
 import type { Storage } from '../storage/interface.js';
 import { PaymentError } from './payment-handlers.js';
-import { keepPaymentRecord, changePaymentRecord, tellOperatorOfPayment, plainText, quoted } from './payment-record.js';
+import { keepPaymentRecord, changePaymentRecord, tellOperatorOfPayment, tellOperatorSellerGone, plainText, quoted } from './payment-record.js';
 import { logger } from '../utils/logger.js';
 import { notify } from '../services/notify.js';
 
@@ -136,10 +138,14 @@ export function recordPossiblePaymentOf(ctx: PaymentContext, session: CheckoutSe
  * level, tells the operator and notifies the seller. Never throws: the buyer's answer must still go
  * out if any of these fail, and each failure is logged. The same payment recorded again updates its
  * record and tells nobody a second time.
+ *
+ * With `ctx.accounts`, a seller whose account was deleted while the payment was made gets no record and no
+ * notice, and the operator is told instead, as in undelivered-payment.ts.
  */
 export async function recordPossiblePayment(ctx: PaymentContext, input: PossiblePaymentInput): Promise<void> {
   const { reference, sellerGhii, rail, possible } = input;
-  const buyer = plainText(input.buyer, 300);
+  const { accounts } = ctx;
+  let buyer = plainText(input.buyer, 300);
   const money = `${(input.amount / 1_000_000).toFixed(2)} ${input.currency}`;
   const reason = plainText(possible.reason, 300);
   const record = {
@@ -172,8 +178,30 @@ export async function recordPossiblePayment(ctx: PaymentContext, input: Possible
   });
 
   let key = `${POSSIBLE_PREFIX}${reference}`;
+  const keep = (buyerName: string) => {
+    buyer = plainText(buyerName, 300);
+    return keepPaymentRecord(ctx.storage, sellerGhii, POSSIBLE_PREFIX, reference, idOf(possible), paymentOf, { ...record, buyer });
+  };
   try {
-    const kept = await keepPaymentRecord(ctx.storage, sellerGhii, POSSIBLE_PREFIX, reference, idOf(possible), paymentOf, record);
+    const kept = accounts ? await accounts.writeForSeller(sellerGhii, input.buyer, keep) : await keep(input.buyer);
+    if (!kept) {
+      buyer = plainText(await accounts!.nameOf(input.buyer), 300);
+      return await tellOperatorSellerGone(ctx, {
+        reference, payment: idOf(possible),
+        subject: `Possible payment, seller deleted: ${reference}`,
+        body: [
+          `A payment of **${money}** was not confirmed by the payment provider, and the seller's account was deleted while it was made. It is not known whether the money moved to the seller.`,
+          '',
+          `- Reference: ${quoted(reference, 200)}`,
+          `- Payment reference: ${quoted(idOf(possible), 200)} (${rail})`,
+          `- Buyer: ${buyer ? quoted(buyer) : 'unknown'}`,
+          ...(isCard(possible) ? [`- The charge's description: ${quoted(possible.description)}`] : [`- Paying from ${quoted(possible.payer, 100)} to ${quoted(possible.payTo, 100)}`]),
+          `- What the provider answered: ${quoted(reason)}`,
+          '',
+          'There is no seller\'s record of this payment, because the account is gone. This message is the only one about it.',
+        ],
+      });
+    }
     key = kept.key;
     if (!kept.first) return;
   } catch (err) {
@@ -212,8 +240,10 @@ export async function recordPossiblePayment(ctx: PaymentContext, input: Possible
 
   // notify() is best-effort and never throws. The wallet lists the purchases and sales and the payout
   // rails; without a link a press did nothing.
+  const since = accounts?.noticeFor(sellerGhii) ?? {};
   await notify(ctx.storage, sellerGhii, isCard(possible)
     ? {
+      ...since,
       type: 'payment_possible',
       title: `A payment of ${money} may have arrived`,
       body: `The card payment provider did not say whether a buyer's card was charged. Look in your Stripe for a payment with the description "${possible.description}". If it is there, deliver the order or refund it. Reference: ${reference}.`,
@@ -221,6 +251,7 @@ export async function recordPossiblePayment(ctx: PaymentContext, input: Possible
       link: '/v1/profile?tab=wallet',
     }
     : {
+      ...since,
       type: 'payment_possible',
       title: `A payment of ${money} may have arrived`,
       body: `The payment service did not answer when a buyer paid you, so it is not known whether the money arrived. Check your payout address for a transfer from ${possible.payer}. If it arrived, deliver the order or return the payment. Reference: ${reference}.`,

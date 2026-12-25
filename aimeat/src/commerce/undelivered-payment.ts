@@ -22,12 +22,16 @@
  *   decides (recordSaysReturned, commerce/collect-payment.ts).
  *   When a later try delivers the order with the same payment, settleUndeliveredPayment closes the record.
  * @structure RefundOutcome (re-export) · UNDELIVERED_PREFIX · refundCollected · refundSentence ·
- *   recordUndeliveredPayment · recordSaysReturned · noteWhatIsLeft · settleUndeliveredPayment
+ *   recordUndeliveredPayment · returnPaymentWithNoSale · refusePaymentWithNoSale · recordSaysReturned · noteWhatIsLeft ·
+ *   settleUndeliveredPayment
  * @usage
  *   const refund = await refundCollected(ctx, handler, { buyerGhii, amount, trackingCode, seller });
  *   if (refund.outcome === 'failed' || refund.outcome === 'not_possible') await recordUndeliveredPayment(ctx, {...});
  *   throw new CommerceError('FULFILLMENT_FAILED', 502, `... ${refundSentence(refund, session.id)}`);
  * @version-history
+ *   2026-12-25 — A seller whose account was deleted while the payment was made gets no record and no notice,
+ *     the operator is told instead, and a deleted buyer is named by a pseudonym; returnPaymentWithNoSale
+ *     (security review portion 58).
  *   2026-12-22 — The record and the seller's notice say where a payment is returned: a card payment at Stripe,
  *     any other by the record (security review portion 34, change-prover).
  *   2026-12-22 — The seller's word: a record they set to `returned` is read before its payment is used
@@ -45,7 +49,8 @@
 import type { CheckoutSessionRecord, PaymentContext, PaymentHandler, RefundOutcome } from './types.js';
 import type { Storage } from '../storage/interface.js';
 import { getPaymentHandler } from './payment-handlers.js';
-import { keepPaymentRecord, readPaymentRecord, changePaymentRecord, tellOperatorOfPayment, plainText, quoted } from './payment-record.js';
+import { keepPaymentRecord, readPaymentRecord, changePaymentRecord, tellOperatorOfPayment, tellOperatorSellerGone, plainText, quoted } from './payment-record.js';
+import { CommerceError } from './errors.js';
 import { logger } from '../utils/logger.js';
 import { notify } from '../services/notify.js';
 
@@ -82,9 +87,15 @@ export async function refundCollected(
  * The sentence the buyer reads about their money. Only `refunded` says the payment came back; a
  * payment taken and not returned says so, and says what to do, with the checkout reference the
  * seller's record is filed under. `paysAgain` is for a checkout that stays open and keeps the payment
- * (commerce/collect-payment.ts): completing it again charges nothing more.
+ * (commerce/collect-payment.ts): completing it again charges nothing more. `sellerGone` is for a seller
+ * whose account was deleted while the payment was made: there is no seller to contact and no record of theirs.
  */
-export function refundSentence(refund: RefundOutcome, sessionId: string, opts: { paysAgain?: boolean } = {}): string {
+export function refundSentence(refund: RefundOutcome, sessionId: string, opts: { paysAgain?: boolean; sellerGone?: boolean } = {}): string {
+  if (opts.sellerGone && refund.outcome !== 'refunded' && refund.outcome !== 'nothing_captured') {
+    return 'The payment was taken and it could not be returned, so the money was NOT refunded. '
+      + 'The seller\'s account no longer exists on this server. '
+      + `Contact the people who run this server and give them the checkout reference ${sessionId}: they were told about this payment.`;
+  }
   const again = opts.paysAgain
     ? 'While this checkout is open and its items are the same, you can complete it again: this payment then pays for it, and nothing more is charged. Do not open a new checkout for the same order until this is settled.'
     : 'Do not pay for this checkout again until it is settled.';
@@ -102,6 +113,16 @@ export function refundSentence(refund: RefundOutcome, sessionId: string, opts: {
       return 'The payment was taken and the refund did not go through, so the money was NOT returned. '
         + `Contact the seller, or the people who run this server, and give them the checkout reference ${sessionId}: `
         + `the seller has a record of this payment. ${again}`;
+  }
+}
+
+/** What a question about an account answered, or `otherwise` when the storage did not answer: the report of a payment goes out anyway. */
+async function orWhenUnread<T>(question: Promise<T>, otherwise: T): Promise<T> {
+  try {
+    return await question;
+  } catch (err) {
+    logger.warn('[commerce] the account of a payment\'s party could not be read', { error: String(err) });
+    return otherwise;
   }
 }
 
@@ -124,14 +145,21 @@ export interface UndeliveredPaymentInput {
  * record under the seller's GHII, logs at error level, tells the operator and notifies the seller.
  * Never throws: the buyer's answer must still go out if any of these fail, and each failure is logged.
  * The same payment recorded again updates its record and tells nobody a second time.
+ *
+ * With `ctx.accounts` (commerce/payment-accounts.ts), a seller whose account was deleted while the payment
+ * was made gets no record and no notice, because the next person with that name would read them: the
+ * operator's message is then the only trace, and the answer is `sellerGone`. A buyer whose account was
+ * deleted is named by a pseudonym.
  */
-export async function recordUndeliveredPayment(ctx: PaymentContext, input: UndeliveredPaymentInput): Promise<void> {
+export async function recordUndeliveredPayment(ctx: PaymentContext, input: UndeliveredPaymentInput): Promise<{ sellerGone: boolean }> {
   const { session, trackingCode, rail, refund } = input;
+  const { accounts } = ctx;
   const amount = input.amount ?? session.total;
   const reason = plainText(input.reason, 500);
   const detail = refund.detail ? plainText(refund.detail, 300) : '';
-  const buyer = plainText(session.buyerGhii || (session.guest ? `guest:${session.guest.platform}${session.guest.email ? `:${session.guest.email}` : ''}` : ''), 300);
-  const record = {
+  const paidBy = session.buyerGhii || (session.guest ? `guest:${session.guest.platform}${session.guest.email ? `:${session.guest.email}` : ''}` : '');
+  const buyer = plainText(accounts ? await orWhenUnread(accounts.nameOf(paidBy), 'an account that could not be read') : paidBy, 300);
+  const recordFor = (buyerName: string) => ({
     type: 'aimeat:UndeliveredPayment',
     about: input.stopped
       ? 'A checkout collected this payment and the server stopped before the sale was written, so it is not known whether the buyer received the order. '
@@ -145,7 +173,7 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
             + 'the seller sets status of this record to "returned", signed in as themselves (the Memory page, or POST /v1/memory with this key). The buyer can then pay again.'),
     sessionId: session.id,
     trackingCode,
-    buyer,
+    buyer: buyerName,
     seller: session.sellerGhii,
     amount,
     currency: session.currency,
@@ -155,22 +183,46 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
     items: session.items.map(i => plainText(i.title, 200)).filter(Boolean).slice(0, 20),
     status: 'open',
     createdAt: new Date().toISOString(),
-  };
-  logger.error('[commerce] payment collected, order not delivered, payment not returned', {
-    session: session.id, trackingCode, buyer, seller: session.sellerGhii, amount,
-    currency: session.currency, rail, refund: refund.outcome, detail, reason,
   });
+  const keep = (buyerName: string) =>
+    keepPaymentRecord(ctx.storage, session.sellerGhii, UNDELIVERED_PREFIX, session.id, trackingCode, paymentOf, recordFor(plainText(buyerName, 300)));
 
   let key = `${UNDELIVERED_PREFIX}${session.id}`;
+  let sellerGone: boolean;
+  let first = true;
   try {
-    const kept = await keepPaymentRecord(ctx.storage, session.sellerGhii, UNDELIVERED_PREFIX, session.id, trackingCode, paymentOf, record);
-    key = kept.key;
-    if (!kept.first) return;
+    const kept = accounts ? await accounts.writeForSeller(session.sellerGhii, paidBy, keep) : await keep(buyer);
+    sellerGone = !kept;
+    if (kept) ({ key, first } = kept);
   } catch (err) {
     logger.error('[commerce] the undelivered-payment record could not be stored', { session: session.id, trackingCode, error: String(err) });
+    sellerGone = !!accounts && await orWhenUnread(accounts.gone(session.sellerGhii), false);
   }
+  logger.error('[commerce] payment collected, order not delivered, payment not returned', {
+    session: session.id, trackingCode, buyer, seller: sellerGone ? 'account deleted' : session.sellerGhii, amount,
+    currency: session.currency, rail, refund: refund.outcome, detail, reason,
+  });
+  if (!first) return { sellerGone };
 
   const money = `${(amount / 1_000_000).toFixed(2)} ${session.currency}`;
+  if (sellerGone) {
+    await tellOperatorSellerGone(ctx, {
+      reference: session.id, payment: trackingCode,
+      subject: `Payment not returned, seller deleted: checkout ${session.id}`,
+      body: [
+        `A checkout collected **${money}**, and the seller's account was deleted while the payment was made. The sale was not stored, and the payment was **not returned** (${refund.outcome}).`,
+        '',
+        `- Checkout: ${quoted(session.id, 200)}`,
+        `- Payment reference: ${quoted(trackingCode, 200)} (${rail})`,
+        `- Buyer: ${buyer ? quoted(buyer) : 'unknown'}`,
+        `- Why the sale did not complete: ${quoted(reason, 500)}`,
+        ...(detail ? [`- Why it was not returned: ${quoted(detail)}`] : []),
+        '',
+        'There is no seller\'s record of this payment, because the account is gone. This message is the only one about it. The money is in the seller\'s own account at the payment provider, or at their payout address.',
+      ],
+    });
+    return { sellerGone };
+  }
   await tellOperatorOfPayment(ctx, {
     sellerGhii: session.sellerGhii,
     reference: session.id,
@@ -193,14 +245,17 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
     ],
   });
 
+  const since = accounts?.noticeFor(session.sellerGhii) ?? {};
   // notify() is best-effort and never throws.
   await notify(ctx.storage, session.sellerGhii, input.stopped ? {
+    ...since,
     type: 'payment_unfinished',
     title: `A sale of ${money} did not finish`,
     body: `The buyer paid and the server stopped before the sale was written, so it is not known whether they received the order. Ask the buyer. Deliver what is missing, or return the payment. Checkout reference: ${session.id}.`,
     i18n: { key: 'payment_unfinished', vars: { amount: money, session: session.id } },
     link: '/v1/profile?tab=wallet',
   } : {
+    ...since,
     type: 'payment_not_delivered',
     title: `A payment of ${money} was taken and the order was not delivered`,
     body: `The order could not be delivered and the payment did not go back to the buyer, so you hold it. Return the payment to the buyer or deliver the order. Return a card payment in Stripe: changing the entry on the Memory page does not settle it. When you have returned a payment made in another way, open the entry ${key} on the Memory page and change its status to returned. The buyer can then pay again. Checkout reference: ${session.id}.`,
@@ -208,6 +263,57 @@ export async function recordUndeliveredPayment(ctx: PaymentContext, input: Undel
     // The wallet lists the purchases and sales; without a link a press did nothing.
     link: '/v1/profile?tab=wallet',
   });
+  return { sellerGone };
+}
+
+/** A collected payment whose purchase record or whose seller went away before the sale was stored. */
+export interface PaymentWithNoSale {
+  /** The purchase, as recordUndeliveredPayment names it. */
+  session: CheckoutSessionRecord;
+  handler: PaymentHandler;
+  trackingCode: string;
+  /** The buyer as the collect named them. */
+  buyerGhii: string;
+  seller: { ghii: string; owner: string; psp?: unknown };
+  reason: string;
+  /** Another request may have finished this purchase and returned its payment before the record went. */
+  maybeReturned?: boolean;
+}
+
+/**
+ * Return a payment whose sale can no longer be stored, or tell the operator. There is no purchase record to
+ * claim, so the provider is asked first whether the money is still with the seller, and the refund has one
+ * fixed key: two requests return it once. A payment that may have gone back already, on a rail that cannot
+ * be asked, is not returned again; the operator is told. Never throws.
+ */
+export async function returnPaymentWithNoSale(ctx: PaymentContext, a: PaymentWithNoSale): Promise<{ refund: RefundOutcome; sellerGone: boolean }> {
+  const { handler, trackingCode, seller } = a;
+  let refund: RefundOutcome | null = null;
+  let known = false;
+  try {
+    if (handler.holds) {
+      if (!(await handler.holds(ctx, { trackingCode, seller })).held) refund = { outcome: 'refunded' };
+      known = true;
+    }
+  } catch (err) {
+    logger.warn('[commerce] the provider did not say whether the seller still holds a payment with no sale', { session: a.session.id, trackingCode, error: String(err) });
+  }
+  if (!refund && a.maybeReturned && !known) {
+    refund = { outcome: 'failed', detail: 'Another request may have returned this payment already, and this server cannot ask. It was not returned a second time. Check it at the payment provider.' };
+  }
+  refund ??= await refundCollected(ctx, handler, { buyerGhii: a.buyerGhii, amount: a.session.total, trackingCode, seller, refundKey: `${trackingCode}-gone` });
+  logger.warn('[commerce] a payment was collected and its sale could not be stored', { session: a.session.id, trackingCode, refund: refund.outcome });
+  if (refund.outcome === 'refunded' || refund.outcome === 'nothing_captured') {
+    return { refund, sellerGone: !!ctx.accounts && await orWhenUnread(ctx.accounts.gone(seller.ghii), false) };
+  }
+  return { refund, ...await recordUndeliveredPayment(ctx, { session: a.session, trackingCode, rail: handler.id, refund, reason: a.reason }) };
+}
+
+/** returnPaymentWithNoSale for a purchase that has no answer of its own: throws ACCOUNT_GONE with what happened to the money. */
+export async function refusePaymentWithNoSale(ctx: PaymentContext, a: PaymentWithNoSale): Promise<never> {
+  const { refund, sellerGone } = await returnPaymentWithNoSale(ctx, a);
+  throw new CommerceError('ACCOUNT_GONE', 410,
+    `The purchase could not be stored, because an account it belongs to was deleted while the payment was made. ${refundSentence(refund, a.session.id, { sellerGone })}`);
 }
 
 /**

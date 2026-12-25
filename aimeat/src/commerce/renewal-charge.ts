@@ -36,6 +36,8 @@
  *   const paid = await chargeRenewal(ctx, { handler, reference, amount, currency, periodDays, saved, seller, buyerGhii, agent, pending, noted, again, about });
  *   if (paid.outcome !== 'charged') …   // charged: the caller deletes the note (dropRenewalNote)
  * @version-history
+ *   v1.2.1 — 2026-12-25 — chargeRenewal takes the payment's accounts (payment-accounts.ts), so an unanswered
+ *     charge is recorded under no erased seller.
  *   v1.2.0 — 2026-12-23 — The charge is noted before it is asked for: a run that stopped before the agent's limit
  *     was asked is held to it, and a charge whose renewal does not come is not lost (security review portion 36).
  *   v1.1.0 — 2026-12-23 — A renewal whose process stopped during the charge stays due for PENDING_DAYS after the
@@ -47,7 +49,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
-import type { PaymentHandler, SavedPayment } from './types.js';
+import type { PaymentContext, PaymentHandler, SavedPayment } from './types.js';
 import { reserveAgentPurchase, releaseAgentPurchase } from './agent-purchase-limit.js';
 import { PossiblePaymentError, recordPossiblePayment, resolvePossiblePayment } from './possible-payment.js';
 import { PaymentError, ReturnedPaymentError } from './payment-handlers.js';
@@ -164,7 +166,7 @@ const settled = (err: unknown): boolean => err instanceof PaymentError && err.st
  * Charge a kept card for one renewal. Never throws for what the provider or the limit answered. A charge
  * that was made, or whose outcome is unknown, keeps its note.
  */
-export async function chargeRenewal(ctx: { storage: Storage; config: AimeatConfig }, a: RenewalCharge): Promise<RenewalChargeOutcome> {
+export async function chargeRenewal(ctx: PaymentContext, a: RenewalCharge): Promise<RenewalChargeOutcome> {
   const { storage, config } = ctx;
   const spend = { buyerGhii: a.buyerGhii, currency: a.currency, total: a.amount, boughtAt: a.boughtAt };
   const buyer = await buyerAccountOf(storage, a.buyerGhii);

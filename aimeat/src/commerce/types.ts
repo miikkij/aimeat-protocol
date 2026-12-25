@@ -12,6 +12,7 @@
  *   CheckoutSessionRecord · PaymentContext · PaymentResult · RefundOutcome · PaymentHandler
  * @usage import type { CheckoutSessionRecord, PaymentHandler } from '../commerce/types.js';
  * @version-history
+ *   2026-12-25 — PaymentContext.accounts (security review portion 58).
  *   2026-12-24 — CheckoutSessionRecord.cardPageOpeners, who opened each card page.
  *   2026-12-24 — fulfillment.ended: the tasks a full refund ended.
  *   2026-12-23 — CheckoutReceipt.test, CheckoutSessionRecord.returned and refundReported, and the payout's
@@ -52,6 +53,7 @@
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import type { StoredCardPageOpener } from './card-page-opener.js';
+import type { PaymentAccounts } from './payment-accounts.js';
 
 /** Everything a custom distribution needs about one settled line item. */
 export interface DistributeArgs {
@@ -411,6 +413,8 @@ export interface CheckoutSessionRecord {
 export interface PaymentContext {
   config: AimeatConfig;
   storage: Storage;
+  /** The seller's and the buyer's account as they were before the collect (commerce/payment-accounts.ts). */
+  accounts?: PaymentAccounts;
 }
 
 export interface PaymentResult {

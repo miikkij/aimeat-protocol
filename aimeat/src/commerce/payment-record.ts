@@ -22,11 +22,12 @@
  *   seller, and after that one message which says that the rest are in the records and the log. No
  *   record and no log line is left out.
  * @structure plainText · quoted · paymentRecordKeys · keepPaymentRecord · readPaymentRecord · changePaymentRecord ·
- *   tellOperatorOfPayment · PAYMENT_TELLS_PER_DAY
+ *   tellOperatorOfPayment · tellOperatorSellerGone · PAYMENT_TELLS_PER_DAY
  * @usage
  *   const { key, first } = await keepPaymentRecord(storage, sellerGhii, 'commerce.undelivered.', sessionId, trackingCode, r => r.trackingCode, record);
  *   await tellOperatorOfPayment(ctx, { sellerGhii, reference, subject, body });
  * @version-history
+ *   v1.2.0 — 2026-12-25 — tellOperatorSellerGone (security review portion 58).
  *   v1.1.0 — 2026-12-22 — readPaymentRecord (security review portion 34, change-prover).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 34, F-435ef76d41, F-1da4aa5557; coherence remarks 9 and 10).
  */
@@ -34,7 +35,8 @@ import { createHash } from 'node:crypto';
 import type { PaymentContext } from './types.js';
 import type { Storage } from '../storage/interface.js';
 import { updateRecord, UNCHANGED } from '../services/record-cas.js';
-import { windowCounter } from '../services/ephemeral-claims.js';
+import { spendOnce, windowCounter } from '../services/ephemeral-claims.js';
+import { erasedPartyPseudonym } from '../storage/erased-party.js';
 import { findOperatorGhii } from '../services/operators.js';
 import { sendDirectMessage } from '../services/message/send.js';
 import { logger } from '../utils/logger.js';
@@ -121,6 +123,20 @@ export async function changePaymentRecord(
 export const PAYMENT_TELLS_PER_DAY = 5;
 const DAY_MS = 86_400_000;
 const tells = windowCounter('payment-operator-tell');
+
+/**
+ * Tell the operator about a payment whose seller's account was deleted while it was made. There is no
+ * record under the seller that says it was told, so each payment is told once a day at most: the buyer's
+ * return and the provider's webhook can both reach it. The message does not name the deleted account.
+ */
+export async function tellOperatorSellerGone(ctx: PaymentContext, a: { reference: string; payment: string; subject: string; body: string[] }): Promise<void> {
+  try {
+    if (!await spendOnce('payment-seller-gone', `${a.reference}\n${a.payment}`, Date.now() + DAY_MS)) return;
+  } catch (err) {
+    logger.warn('[commerce] it could not be read whether the operator was told about a payment; they are told now', { reference: a.reference, error: String(err) });
+  }
+  await tellOperatorOfPayment(ctx, { sellerGhii: erasedPartyPseudonym(), reference: a.reference, subject: a.subject, body: a.body });
+}
 
 /**
  * Tell the operator about one payment, as a system fault. Never throws: the buyer's answer must still

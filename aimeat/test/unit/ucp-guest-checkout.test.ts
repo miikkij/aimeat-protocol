@@ -7,6 +7,7 @@
  *   node's published key, a finished task adds a delivered event and a second webhook, and a webhook
  *   that fails is tried again by the upkeep when its wait is over.
  * @version-history
+ *   2026-12-25 — The stand-in storage answers getGHII, which the payment asks for the seller's account.
  *   2026-12-22 — The stand-in storage answers getOwner and deleteMemoryIfVersion, which the checkout now asks.
  *   v1.0.1 — 2026-12-06 — The payment handler mock names its currencies and the handler list: a
  *     checkout is tried in the currencies a handler here takes.
@@ -90,6 +91,7 @@ function fakeStorage() {
     getNodeKey: async () => nodeKey,
     // No account here is deactivated (commerce/seller-open.ts asks).
     getOwner: async () => null,
+    getGHII: async () => null,
     getMemory: async (o: string, k: string) => { const r = mem.get(`${o}|${k}`); return r ? { ...r, value: structuredClone(r.value) } : null; },
     setMemory,
     // The conditional writes every Storage has (required since 2026-11-04), landing through setMemory.

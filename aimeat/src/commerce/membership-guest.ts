@@ -32,6 +32,8 @@
  * @structure NS_PURCHASE · GuestPurchase · isGuestMembershipId · guestPurchaseRefusal · openGuestPurchase ·
  *   completeGuestPurchase · sweepGuestPurchases
  * @version-history
+ *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told;
+ *     it was answered as delivered already.
  *   2026-12-22 — A given membership books the seller's income (sale-income.ts).
  *   2026-12-22 — What would keep the membership from being given (every seat taken, no mail, too many
  *     invitations, a deactivated seller) refuses the purchase before the payment; a purchase that could not
@@ -68,7 +70,8 @@ import { deliverPaidMembership, notGivenWords } from './membership-deliver.js';
 import { listInvites, MAX_OPEN_INVITES_PER_APP } from '../services/app/member-invites.js';
 import { recordAccountEvent } from '../services/account/events.js';
 import { nodeContext } from '../services/node/context.js';
-import { refundCollected, recordUndeliveredPayment } from './undelivered-payment.js';
+import { refundCollected, recordUndeliveredPayment, refundSentence, refusePaymentWithNoSale } from './undelivered-payment.js';
+import { paymentAccounts } from './payment-accounts.js';
 import { latePurchase, expiredAfterCollect, openPurchaseStale, refuseAfterPaidPage } from './late-card-page.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { inviteEmailHash } from '../services/invitations.js';
@@ -215,11 +218,10 @@ async function refusedAfterPaid(
     purchase: { id: p.id, amount: p.amount, currency: p.currency, title: `${p.appId} · ${p.role}`, cardPages: p.cardPages },
     instrument, buyerRef: `guest:${p.id}`, seller, refusal, log: 'membership-guest',
     claim: async (trackingCode) => {
-      let mine = false;
+      let mine: boolean | 'gone' = false;
       await updateRecord(storage, NS_PURCHASE, keyOf(p.id), parse, cur => {
-        mine = false;
-        if (!cur || cur.status !== 'open') return UNCHANGED;
-        mine = true;
+        mine = cur ? cur.status === 'open' : 'gone';
+        if (!cur || mine !== true) return UNCHANGED;
         return { ...cur, status: 'failed' as const, trackingCode, failure: refusal.message, finishedAt: new Date().toISOString() };
       }, { tag: 'app-member' });
       return mine;
@@ -276,9 +278,10 @@ export async function completeGuestPurchase(
   const sellerClosed = await sellerMaySell(storage, sold.sellerGhii, { what: 'this membership', paid: handlerId === STRIPE_CHECKOUT_HANDLER_ID });
   if (sellerClosed) await refusedAfterPaid(storage, config, p, instrument, opts.sellerGhii, sellerClosed);
   const seller = { ghii: sold.sellerGhii, owner: sold.owner, psp };
+  const ctx = { config, storage, accounts: await paymentAccounts(storage, [sold.sellerGhii]) };
   let collected: Awaited<ReturnType<typeof handler.collect>>;
   try {
-    collected = await handler.collect({ config, storage }, {
+    collected = await handler.collect(ctx, {
       buyerGhii: `guest:${p.id}`, amount: p.amount, currency: p.currency, reference: p.id, fee: 0, instrument, seller,
       ...(p.renews ? { saveForLater: true } : {}),
     });
@@ -287,13 +290,24 @@ export async function completeGuestPurchase(
     throw err;
   }
   // One completion delivers: the purchase is marked on its version before the membership is made.
-  let mine = false;
-  await updateRecord(storage, NS_PURCHASE, keyOf(id), parse, cur => {
-    mine = false;
-    if (!cur || cur.status !== 'open') return UNCHANGED;
-    mine = true;
-    return { ...cur, status: 'delivered' as const, trackingCode: collected.trackingCode, deliveredAt: new Date().toISOString() };
-  }, { tag: 'app-member' });
+  const mine = await ctx.accounts.claim([sold.sellerGhii], async () => {
+    let claimed: boolean | 'gone' = false;
+    await updateRecord(storage, NS_PURCHASE, keyOf(id), parse, cur => {
+      claimed = cur ? cur.status === 'open' : 'gone';
+      if (!cur || claimed !== true) return UNCHANGED;
+      return { ...cur, status: 'delivered' as const, trackingCode: collected.trackingCode, deliveredAt: new Date().toISOString() };
+    }, { tag: 'app-member' });
+    return claimed as boolean | 'gone';
+  });
+  const buyerRef = `guest:${p.id}`;
+  const session = { ...asCheckout(p, sold.plan.title), sellerGhii: sold.sellerGhii };
+  // The seller's account, or the purchase with it, went away while the person paid: nothing can be given.
+  if (mine === 'gone') {
+    return refusePaymentWithNoSale(ctx, {
+      session, handler, trackingCode: collected.trackingCode, buyerGhii: buyerRef, seller,
+      reason: 'The seller\'s account was deleted while the payment was made.',
+    });
+  }
   if (!mine) return { status: 'delivered', already: true };
   const renews = p.renews && !!collected.saved;
   const test = isTestPayment(config, { handler: handlerId, psp, instrument });
@@ -320,16 +334,14 @@ export async function completeGuestPurchase(
     }, config);
   } catch (err) {
     // Paid and not delivered: the payment goes back, or the seller holds it as undelivered.
-    const refund = await refundCollected({ config, storage }, handler, { buyerGhii: `guest:${p.id}`, amount: p.amount, trackingCode: collected.trackingCode, seller });
-    if (refund.outcome !== 'refunded' && refund.outcome !== 'nothing_captured') {
-      await recordUndeliveredPayment({ config, storage }, {
-        session: { id: p.id, buyerGhii: `guest:${p.id}`, sellerGhii: sold.sellerGhii, total: p.amount, currency: p.currency, items: [{ title: sold.plan.title }] } as unknown as CheckoutSessionRecord,
-        trackingCode: collected.trackingCode, rail: handler.id, refund, reason: String(err),
-      });
-    }
+    const refund = await refundCollected(ctx, handler, { buyerGhii: buyerRef, amount: p.amount, trackingCode: collected.trackingCode, seller });
+    const sellerGone = refund.outcome !== 'refunded' && refund.outcome !== 'nothing_captured'
+      && (await recordUndeliveredPayment(ctx, { session, trackingCode: collected.trackingCode, rail: handler.id, refund, reason: String(err) })).sellerGone;
     logger.error('membership-guest: a paid purchase was not delivered', { purchase: id, app: p.appId, refund: refund.outcome, error: String(err) });
     // The purchase says so: a second return answered that the membership was delivered.
-    const failure = `The membership could not be given, so ${refund.outcome === 'refunded' ? 'the payment was refunded' : 'the seller was told to refund the payment'}.`;
+    const failure = sellerGone
+      ? `The membership could not be given. ${refundSentence(refund, p.id, { sellerGone })}`
+      : `The membership could not be given, so ${refund.outcome === 'refunded' ? 'the payment was refunded' : 'the seller was told to refund the payment'}.`;
     await updateRecord(storage, NS_PURCHASE, keyOf(id), parse, cur => (cur
       ? { ...cur, status: 'failed' as const, failure, finishedAt: new Date().toISOString() } : UNCHANGED), { tag: 'app-member' })
       .catch(e => logger.error('membership-guest: the failed purchase could not be marked', { purchase: id, error: String(e) }));

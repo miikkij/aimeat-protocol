@@ -27,6 +27,8 @@
  * @structure priceSale() · packageSellableResolver() · carryOutSale() · parsePackageLine() · readOfferAsSeller() ·
  *   decideSaleRequest() · reviewSale()
  * @version-history
+ *   2026-12-25 — A renewal whose seller's account was erased while the repository answered is refused too, and
+ *     the date is moved back.
  *   2026-12-23 — A renewal whose subscription went with the buyer's account while the repository answered is
  *     refused, so its payment goes back (security review portion 36).
  *   2026-12-22 — The payment of a claim-code sale is noted by its order, so a refund ends it (security
@@ -68,6 +70,8 @@ import type { Storage } from '../../../storage/interface.js';
 import type { PeerInfo } from '../../federation.js';
 import { requireOneUnit, type SellableResolver } from '../../../commerce/sellable-resolvers.js';
 import type { Sellable } from '../../../commerce/types.js';
+import type { PaymentAccounts } from '../../../commerce/payment-accounts.js';
+import { AccountGoneError } from '../../account/late-write.js';
 import { CommerceError } from '../../../commerce/errors.js';
 import { listPaymentHandlers } from '../../../commerce/payment-handlers.js';
 import { saleOffer, saleGrant, saleClaim } from './package-sale-client.js';
@@ -200,9 +204,8 @@ export function packageSellableResolver(peers: Map<string, PeerInfo>): SellableR
                         entry, offer, line, buyer: session.buyerOwner, order: session.id, input,
                         // This line's own price: the session's total counts every line of the cart.
                         paid: { amount: item.unitPrice * item.quantity, currency: session.currency }, payment,
-                        buyerIdentity: session.buyerIdentity,
+                        buyerIdentity: session.buyerIdentity, accounts: ctx.accounts,
                     });
-                    void ctx;
                     return { result };
                 },
             };
@@ -248,6 +251,8 @@ export async function carryOutSale(
         payment?: { handler: string; saved?: { customer?: string; payment_method?: string }; trackingCode?: string };
         /** On a place's purchase: the person who paid, as the place named them, kept as `renews_by` with the card. */
         payer?: string;
+        /** The payment's accounts: a renewal is kept only while the seller's account stands. */
+        accounts?: PaymentAccounts;
     },
 ): Promise<Record<string, unknown>> {
     const { entry, offer, line, buyer, order, input } = args;
@@ -281,7 +286,7 @@ export async function carryOutSale(
             const saved = input.auto_renew === true ? args.payment?.saved : undefined;
             // On the stored subscription, so automatic renewal turned off while the repository answered stays off.
             // The automatic renewal's claim, wait and unanswered charge named the period that is renewed now.
-            const moved = await changeSubscription(deps.storage, sub, cur => {
+            const move = () => changeSubscription(deps.storage, sub, cur => {
                 const next: Subscription = { ...cur, updates_until: until, last_order: order };
                 delete next.renewing;
                 delete next.renewal_waits;
@@ -295,11 +300,13 @@ export async function carryOutSale(
                 }
                 return next;
             });
-            if (!moved) {
-                // The buyer's account was erased while the repository answered: the payment goes back, and the
-                // date with it. A date that stays moved gives the node more updates and nobody pays for them.
+            const moved = await (args.accounts ? args.accounts.claim([`${entry.seller_of_record}@${deps.config.nodeId}`], move) : move());
+            if (!moved || moved === 'gone') {
+                // The buyer's or the seller's account was erased while the repository answered: the payment goes
+                // back, and the date with it. A date that stays moved gives the node more updates and nobody pays for them.
                 await saleGrant(deps, entry.repository, entry.group_id, line.nodeId, { updates_until: sub.updates_until, note: `order ${order} was not completed` })
                     .then(out => { if (!out.ok || out.status >= 300) logger.warn('package-sale-checkout: the date of a renewal that was not completed was not moved back', { group: entry.group_id, node: line.nodeId }); });
+                if (moved === 'gone') throw new AccountGoneError();
                 throw new CommerceError('NO_RENEWAL', 404, 'There is no renewal to move.');
             }
             await notePaid(deps.storage, args.payment?.trackingCode, entry, line.nodeId, buyer, order);

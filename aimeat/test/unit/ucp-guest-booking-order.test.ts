@@ -9,6 +9,7 @@
  *   platform, the card rail and the booking are stubs; nothing leaves the process.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ucp-guest-booking-order.test.ts
  * @version-history
+ *   2026-12-25 — The stand-in storage answers getGHII, which the payment asks for the seller's account.
  *   2026-12-22 — The stand-in storage answers getOwner and deleteMemoryIfVersion, which the checkout now asks.
  *   2026-12-06 -- The payment handler mock names its currencies and the handler list.
  *   2026-11-04 -- Initial (codebase analysis 2026-11-03, item B2).
@@ -77,6 +78,7 @@ function fakeStorage(failOrderWrite: boolean) {
     getNodeKey: async () => nodeKey,
     // No account here is deactivated (commerce/seller-open.ts asks).
     getOwner: async () => null,
+    getGHII: async () => null,
     getMemory: async (o: string, k: string) => { const r = mem.get(`${o}|${k}`); return r ? { ...r, value: structuredClone(r.value) } : null; },
     setMemory,
     // The conditional writes every Storage has (required since 2026-11-04), landing through setMemory.

@@ -24,6 +24,7 @@
  *   const done = await fulfilLines(ctx, { session, sellables, callerJwt, payment });
  *   if (done.failed && done.delivered > 0) session.undelivered = await returnUndeliveredLines(ctx, {...});
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The words of a payment whose seller's account was erased (security review portion 58).
  *   v1.0.0 — 2026-12-22 — Initial: the loop of session-service.ts, moved, and the partial delivery
  *     (security review portion 34, F-4e17898991).
  */
@@ -110,12 +111,13 @@ export async function returnUndeliveredLines(ctx: PaymentContext, a: {
     ? await refundCollected(ctx, handler, { buyerGhii: session.buyerGhii, amount, trackingCode: a.trackingCode, seller: a.seller, refundKey: `${a.trackingCode}-part` })
     : { outcome: 'nothing_captured' };
   const why = plainText(a.error instanceof Error ? a.error.message : String(a.error), 500) || 'unknown error';
+  let sellerGone = false;
   if (handler && (refund.outcome === 'failed' || refund.outcome === 'not_possible')) {
-    await recordUndeliveredPayment(ctx, { session: { ...session, items }, trackingCode: a.trackingCode, rail: handler.id, refund, reason: why, amount });
+    ({ sellerGone } = await recordUndeliveredPayment(ctx, { session: { ...session, items }, trackingCode: a.trackingCode, rail: handler.id, refund, reason: why, amount }));
   }
   const said = refund.outcome === 'refunded'
     ? `Its price, ${money(amount, session.currency)}, was refunded.`
-    : refund.outcome === 'nothing_captured' ? 'Nothing was charged for it.' : `Its price is ${money(amount, session.currency)}. ${refundSentence(refund, session.id)}`;
+    : refund.outcome === 'nothing_captured' ? 'Nothing was charged for it.' : `Its price is ${money(amount, session.currency)}. ${refundSentence(refund, session.id, { sellerGone })}`;
   const what = items.map(i => `"${plainText(i.title, 120)}"`).join(', ');
   return {
     items, amount, refund: refund.outcome,

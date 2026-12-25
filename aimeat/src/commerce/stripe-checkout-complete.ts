@@ -31,6 +31,8 @@
  *   the page, the payment goes back (session-card-page.ts returnOrphanPage).
  * @structure CardPageResult · completeFromStripeCheckout
  * @version-history
+ *   v1.7.1 — 2026-12-25 — The buyer's notice reaches only the account that opened the checkout: one erased while
+ *     the page was completed is told nothing.
  *   v1.7.0 — 2026-12-24 — The lines are delivered as the opener of the page. An app tool that runs an extension
  *     action was refunded every time the person did not come back.
  *   v1.6.0 — 2026-12-22 — A temporary failure throws, so Stripe sends the event again; a page paid for a
@@ -66,6 +68,7 @@ import { CardPageNotSettled, temporaryFailure } from './late-card-page.js';
 import { deliveryTokenFor } from './card-page-opener.js';
 import { PaidPageRefused, returnOrphanPage } from './session-card-page.js';
 import { recordUndeliveredPayment } from './undelivered-payment.js';
+import { paymentAccounts, type PaymentAccounts } from './payment-accounts.js';
 import { stripeMinorToMicros } from './money.js';
 import { notify } from '../services/notify.js';
 import { logger } from '../utils/logger.js';
@@ -158,6 +161,9 @@ async function completeCheckout(
   if ((session.cardPageSellers?.[cs] ?? session.sellerGhii) !== sellerGhii) return 'checkout_not_found';
   // The usual second delivery: the person came back, and this payment completed the checkout.
   if (session.status === 'completed' && session.receipt?.trackingCode && session.receipt.trackingCode === object.payment_intent) return 'checkout_already_closed';
+  // The buyer hears of it on the account that opened this checkout, never on a later one with the same name.
+  const accounts = await paymentAccounts(storage, [session.buyerGhii, sellerGhii]);
+  const tellBuyer = (returned: boolean): Promise<void> => tellBuyerOf(storage, session, accounts, returned);
   try {
     // No caller for the spend questions: the person approved the payment on Stripe's page, and the card
     // page route asked an app's spend permission before opening it. The token is for the delivery only.
@@ -166,7 +172,7 @@ async function completeCheckout(
   } catch (err) {
     const code = String((err as { code?: unknown }).code ?? '');
     if (err instanceof PaidPageRefused) {
-      await tellBuyer(storage, session, err.outcome === 'refunded' || err.outcome === 'nothing_captured');
+      await tellBuyer(err.outcome === 'refunded' || err.outcome === 'nothing_captured');
       return 'checkout_payment_returned';
     }
     // Another request is completing it, or returning this payment: how that ends is read at the next delivery.
@@ -179,18 +185,18 @@ async function completeCheckout(
     if (sendAgain(err)) throw new CardPageNotSettled(id, code || 'ERROR');
     if (code === 'FULFILLMENT_FAILED') {
       const now = await getSession(storage, buyer, id, config);
-      await tellBuyer(storage, session, !!now?.refundedTrackingCodes?.length);
+      await tellBuyer(!!now?.refundedTrackingCodes?.length);
     }
     // The seller removed their Stripe key after the page was opened: the node can neither read the page
     // nor return the money, and the signed event says that it was paid.
     if (code === 'PSP_NOT_CONFIGURED' && object.payment_status === 'paid') {
-      await recordUndeliveredPayment({ config, storage }, {
+      await recordUndeliveredPayment({ config, storage, accounts }, {
         session, trackingCode: typeof object.payment_intent === 'string' ? object.payment_intent : cs, rail: STRIPE_CHECKOUT_HANDLER_ID,
         refund: { outcome: 'failed', detail: 'The seller has no Stripe key on this server now.' },
         reason: 'The card page was paid after the seller removed their Stripe key.',
         ...(typeof object.amount_total === 'number' ? { amount: stripeMinorToMicros(object.amount_total) } : {}),
       });
-      await tellBuyer(storage, session, false);
+      await tellBuyer(false);
       return 'checkout_payment_returned';
     }
     return 'checkout_not_completed';
@@ -198,16 +204,17 @@ async function completeCheckout(
 }
 
 /** Tell a buyer who did not come back what happened to the payment they made on the card page. */
-async function tellBuyer(storage: Storage, session: CheckoutSessionRecord, returned: boolean): Promise<void> {
+async function tellBuyerOf(storage: Storage, session: CheckoutSessionRecord, accounts: PaymentAccounts, returned: boolean): Promise<void> {
   const link = `/v1/profile?tab=wallet&checkout=${encodeURIComponent(session.id)}`;
+  const since = accounts.noticeFor(session.buyerGhii);
   // notify() is best-effort and never throws.
   await notify(storage, session.buyerGhii, returned ? {
-    type: 'payment_returned', link,
+    ...since, type: 'payment_returned', link,
     title: 'Your card payment was refunded',
     body: `The purchase could not be completed with the payment you made on the card page, so it was refunded. Checkout reference: ${session.id}.`,
     i18n: { key: 'payment_returned_buyer', vars: { session: session.id } },
   } : {
-    type: 'payment_returned', link,
+    ...since, type: 'payment_returned', link,
     title: 'Your card payment did not complete the purchase',
     body: `The purchase could not be completed and the payment did not go back to you yet. The seller has a record of it. Contact the seller and give them the checkout reference ${session.id}.`,
     i18n: { key: 'payment_not_returned_buyer', vars: { session: session.id } },

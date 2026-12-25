@@ -6,6 +6,7 @@
  *   that. The sale is booked later, and the refund leaves no fee owed.
  * @usage cd aimeat && pnpm exec vitest run test/unit/prover-fk3-guest-refund-crosses-order.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-25 — Setup: the request waits before the hold the order is written in, not inside it.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -63,16 +64,21 @@ describe('a refund report that crosses the write of a guest order', () => {
   it.each([['the report comes after the booking (control)', false], ['the order is written between two reads of the report', true]])('%s: no fee is owed', async (_what, crosses) => {
     const beforeOrder = gate();
     const beforeBooks = gate();
-    const real = { ver: shop.storage.setMemoryIfVersion.bind(shop.storage), abs: shop.storage.createMemoryIfAbsent.bind(shop.storage), get: shop.storage.getMemory.bind(shop.storage), list: shop.storage.listAllMemoryByKeyShape.bind(shop.storage) };
+    const real = { ver: shop.storage.setMemoryIfVersion.bind(shop.storage), hold: shop.storage.withAccounts.bind(shop.storage), get: shop.storage.getMemory.bind(shop.storage), list: shop.storage.listAllMemoryByKeyShape.bind(shop.storage) };
+    let paid = false;
     let ordered = false;
     let marked = false;
     if (crosses) {
-      vi.spyOn(shop.storage, 'createMemoryIfAbsent').mockImplementation(async (r) => {
-        if (!ordered && r.key.startsWith('commerce.order.')) { ordered = true; await beforeOrder.wait(); }
-        return real.abs(r);
+      // The order is written in the hold that keeps the seller's account, so the request waits before that hold:
+      // on SQLite a request that waits inside one keeps every other write waiting.
+      vi.spyOn(shop.storage, 'withAccounts').mockImplementation(async (names, work) => {
+        if (!ordered && paid) { ordered = true; await beforeOrder.wait(); }
+        return real.hold(names, work);
       });
       vi.spyOn(shop.storage, 'setMemoryIfVersion').mockImplementation(async (r, v) => {
         const out = await real.ver(r, v);
+        // What was paid is kept on the checkout (`closing`) right before the order is written.
+        if (r.key.startsWith('commerce.ucp.session.') && (r.value as { closing?: unknown } | null)?.closing) paid = true;
         if ((r.value as { toBook?: string } | null)?.toBook === 'booking') marked = true;
         return out;
       });

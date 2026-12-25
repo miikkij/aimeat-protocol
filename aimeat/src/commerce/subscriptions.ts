@@ -43,6 +43,8 @@
  *   subscriptionSellableResolver · activeSubscriptions · listSubscriptions · cancelSubscription ·
  *   runSubscriptionRenewals · renewalPossible · allowRaisedPrice
  * @version-history
+ *   2026-12-25 — A renewal charged while the seller's account was erased gives no period and books nothing
+ *     under the erased name: its charge goes back, or the operator is told.
  *   2026-12-23 — A renewal whose subscription ended while the card was being charged (the account was erased, or
  *     an earlier payment was refunded) gives no period and its charge goes back. A charge is noted before it is
  *     asked for (renewal-notes.ts): one a stopped process left behind is asked about after the period's end
@@ -100,7 +102,8 @@ import { nextPaidPeriod, countedEnd, testPaymentsCount, TEST_PURCHASE, type Paid
 import { isTestPayment, testRailRefusal } from './seller-money-mode.js';
 import { noteSubscriptionCharge, buildChargeIndexOnce } from './charge-index.js';
 import { agentSessionCaller } from '../services/caller-context.js';
-import type { Sellable, SavedPayment, PaymentHandler, CheckoutSessionRecord } from './types.js';
+import type { Sellable, SavedPayment, PaymentContext, PaymentHandler, CheckoutSessionRecord } from './types.js';
+import { paymentAccounts } from './payment-accounts.js';
 import { refundCollected, recordUndeliveredPayment, UNDELIVERED_PREFIX } from './undelivered-payment.js';
 import { requireOneUnit, type SellableResolver } from './sellable-resolvers.js';
 import { CommerceError } from './errors.js';
@@ -633,6 +636,7 @@ async function renewOne(
   // The period is claimed before the charge: another renewal of the same period at the same moment
   // charges nothing (secaudit2026nov08 round 14).
   const account = await buyerAccountOf(storage, sub.buyer_ghii);
+  const ctx: PaymentContext = { storage, config, accounts: await paymentAccounts(storage, [sellerGhii, sub.buyer_ghii]) };
   // The provider answers in its own time, and nothing is stored for an account that was erased meanwhile.
   const tell = async (n: NotifyInput): Promise<void> => {
     if (await account.gone()) return;
@@ -648,7 +652,7 @@ async function renewOne(
   const seller = { ghii: sellerGhii, owner: sellerOwner, psp: (await storage.getMemory(sellerGhii, 'commerce.psp'))?.value ?? undefined };
   // A plan an agent bought renews as that agent's purchase, held to the daily limit its owner set
   // (renewal-charge.ts; secaudit2026oct22).
-  const paid = await chargeRenewal({ storage, config }, {
+  const paid = await chargeRenewal(ctx, {
     handler, reference, amount: plan.amount, currency: plan.currency, periodDays: plan.period_days, saved: sub.kept_payment!, seller, buyerGhii: sub.buyer_ghii,
     agent: sub.bought_by ? agentSessionCaller(sub.bought_by, '', [], config.nodeId, storage).auth : null, boughtAt: sub.bought_at ?? sub.started_at, pending, noted, again,
     about: { by: 'subscription', buyer_in_reference: sub.buyer_ghii, title: plan.title, of: { ext: sub.ext, plan: sub.plan } },
@@ -703,7 +707,8 @@ async function renewOne(
   try {
     ({ delivered: renewed } = await settlePurchase(storage, config, {
       from: 'paid',
-      deliver: async () => {
+      // While the seller's account stands: a charge made beside its erasure goes back (chargedNotRecorded).
+      deliver: () => ctx.accounts!.write([sellerGhii], async () => {
         await noteSubscriptionCharge(storage, sellerGhii, trackingCode, { buyer: sub.buyer_ghii, ext: sub.ext, plan: sub.plan });
         const next = await updateRecord(storage, sub.buyer_ghii, subKey(sub.ext, sub.plan), parseRecord, cur => {
           const base = stillRenewing(cur);
@@ -716,7 +721,7 @@ async function renewOne(
         if (next && source.extended) await source.extended(storage, next);
         await dropRenewalNote(storage, 'subscription', reference);
         return next;
-      },
+      }),
       steps: [{
         books: [{ kind: 'fee', fee, currency: plan.currency, sellerGhii, buyerRef: sub.buyer_ghii, trackingCode, handler: handler.id, saleTotal: plan.amount, test }],
         tolerant: { message: 'subscriptions: the operator\'s fee on a renewal was not booked', context: { reference, fee, currency: plan.currency } },
@@ -730,7 +735,7 @@ async function renewOne(
       }],
     }));
   } catch (err) {
-    return chargedNotRecorded({ storage, config }, { sub, plan, reference, trackingCode, handler, seller, countedFor, account, tell }, err);
+    return chargedNotRecorded(ctx, { sub, plan, reference, trackingCode, handler, seller, countedFor, account, tell }, err);
   }
   await bookSaleIncome(storage, {
     sellerGhii, payment: trackingCode, amount: plan.amount, currency: plan.currency,
@@ -771,7 +776,7 @@ async function renewOne(
  * is named in no record and told nothing.
  */
 async function chargedNotRecorded(
-  ctx: { storage: Storage; config: AimeatConfig },
+  ctx: PaymentContext,
   r: {
     sub: SubscriptionRecord; plan: SubscriptionPlan; reference: string; trackingCode: string; handler: PaymentHandler;
     seller: { ghii: string; owner: string; psp: unknown };
