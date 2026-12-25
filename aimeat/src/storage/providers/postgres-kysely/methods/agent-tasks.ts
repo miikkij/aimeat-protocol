@@ -10,6 +10,9 @@
  *   groups by agent then folds status/doneToday/lastTaskUpdateAt/lastFailedAt, findStalledTasks compares
  *   lastEventAt to a now-threshold. Delete cascades the event log and refuses an 'active' task.
  * @version-history
+ *   2026-12-25 — updateAgentTask writes only the fields it is given: it wrote every column from its
+ *     read, so a start or a completion made in between was undone (security review portion 61a,
+ *     F-a68f42a8de).
  *   2026-12-25 — every write gives the task a later updatedAt than the stored one (laterVersion): two
  *     writes in one millisecond had one version, and a writer on a version missed the first of them.
  *   2026-12-16 — updateAgentTaskIf: the named fields written only while the task is in a status its
@@ -186,17 +189,12 @@ export const agentTaskMethods = {
   async updateAgentTask(this: PostgresKyselyStorage, id: string, updates: Partial<AgentTaskRecord>): Promise<AgentTaskRecord | null> {
     const existing = await this.getAgentTask(id);
     if (!existing) return null;
-    // Merge like the Prisma/SQLite backends: identity + createdAt are immutable, everything else overwrites.
-    const merged: AgentTaskRecord = {
-      ...existing,
-      ...updates,
-      id: existing.id,
-      agentGaii: existing.agentGaii,
-      ownerGaii: existing.ownerGaii,
-      createdAt: existing.createdAt,
-    };
+    // Only the named fields are written (identity and createdAt never are): a move another writer
+    // made between this read and the write (a start, a completion) is kept (F-a68f42a8de).
+    const all = taskColumnValues({ ...existing, ...updates });
+    const set = Object.fromEntries(Object.entries(all).filter(([c]) => c in updates && c !== 'updatedAt'));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const rows = await this.db.updateTable('AgentTask').set({ ...taskColumnValues(merged), updatedAt: laterVersion(merged.updatedAt) } as any).where('id', '=', id).returningAll().execute();
+    const rows = await this.db.updateTable('AgentTask').set({ ...set, updatedAt: laterVersion(updates.updatedAt ?? existing.updatedAt) } as any).where('id', '=', id).returningAll().execute();
     return rows[0] ? toTask(rows[0]) : null;
   },
 

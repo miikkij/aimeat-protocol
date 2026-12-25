@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description SQLite implementation for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-25 — updateAgentTask writes only the fields it is given, as updateAgentTaskIf does
+ *     (security review portion 61a, F-a68f42a8de).
  *   2026-12-25 — every write gives the task a later updatedAt than the stored one (LATER_VERSION): two
  *     writes in one millisecond had one version, and a writer on a version missed the first of them.
  *   2026-12-16 — updateAgentTaskIf: the named fields written only while the task is in a status its
@@ -203,19 +205,13 @@ export function updateAgentTask(
   const existing = getAgentTask(db, id);
   if (!existing) return null;
 
-  const merged: AgentTaskRecord = {
-    ...existing,
-    ...updates,
-    id: existing.id, // id is immutable
-    agentGaii: existing.agentGaii, // agentGaii is immutable
-    ownerGaii: existing.ownerGaii, // ownerGaii is immutable
-    createdAt: existing.createdAt, // createdAt is immutable
-  };
-
-  const { updatedAt, ...cols } = taskColumnValues(merged);
+  // Only the named fields are written (identity and createdAt never are), as on PostgreSQL, where a
+  // move another writer made between the read and the write must stay (F-a68f42a8de).
+  const { updatedAt, ...all } = taskColumnValues({ ...existing, ...updates });
+  const cols = Object.keys(all).filter(c => c in updates);
   db.prepare(
-    `UPDATE agent_tasks SET ${Object.keys(cols).map(c => `${c} = ?`).join(', ')}, ${LATER_VERSION} WHERE id = ?`
-  ).run(...Object.values(cols), updatedAt, id);
+    `UPDATE agent_tasks SET ${[...cols.map(c => `${c} = ?`), LATER_VERSION].join(', ')} WHERE id = ?`
+  ).run(...cols.map(c => all[c]), updatedAt, id);
 
   return getAgentTask(db, id);
 }

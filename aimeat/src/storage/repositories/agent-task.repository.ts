@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Repository interface for agent task CRUD, events, and stall detection
  * @version-history
+ *   2026-12-25 — updateAgentTask: only the named fields are written (security review portion 61a,
+ *     F-a68f42a8de).
  *   2026-12-25 — every write moves a task's updatedAt on, so it names one version of the task.
  *   2026-12-16 — updateAgentTaskIf: a task's fields written only from the status (and version) its writer
  *     read, in one statement (security review portion 19, C3). countTaskEventsByAgent (F-32f1824195).
@@ -57,6 +59,10 @@ export interface AgentTaskRepository {
     page?: number;
     perPage?: number;
   }): Promise<{ tasks: AgentTaskRecord[]; total: number }>;
+  /**
+   * Write the named fields of `updates` and move `updatedAt` on; a field not named stays as stored,
+   * so a status another writer set meanwhile is kept. A field named with `undefined` is cleared.
+   */
   updateAgentTask(id: string, updates: Partial<AgentTaskRecord>): Promise<AgentTaskRecord | null>;
   /**
    * Write the named fields only while the stored task is in one of `when.status` and, when
