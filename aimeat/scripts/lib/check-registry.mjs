@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-25: check:suite-hygiene also counts the tests that return before their assertion and the assertions that accept a success and a refusal alike; both stand at zero.
  *  - 2026-12-20: check:migration-expand, a Postgres migration from 0171 on only expands the schema, so the previous release's code keeps working while both versions serve; a contraction comes one release later in a file with a `-- contract:` line.
  *  - 2026-12-20: check:docs-a11y, the repository's Markdown has alt text on every image and no heading that skips a level (ACCESSIBILITY.md).
  *  - 2026-12-20: check:invariants in AUDIT_CHECKS is marked slow, and pnpm ready's check:fast modes (--before-push, --slow-only, --only=) run AUDIT_CHECKS, so the five compiler gates CI runs are run before a push too.
@@ -178,7 +179,7 @@ export const FAST_CHECKS = [
     // QA audit 2026-10-16, P1-02 and W11: a suite's own node follows the run's backend, and the
     // suites that still start a SQLite node of their own are counted and may only fall.
     { script: 'check:own-node-backend', label: 'A suite that starts its own node follows the run\'s backend, or is listed with its reason' },
-    { script: 'check:suite-hygiene', label: 'E2E suites: own harness, inline sign-in flows, loose refusals, length and lint errors may only fall' },
+    { script: 'check:suite-hygiene', label: 'E2E suites: own harness, inline sign-in flows, loose refusals, length and lint errors may only fall; no test passes without its assertion' },
     { script: 'check:trusted-keys', label: 'Server-trusted memory keys are guarded, and each exemption says why' },
     // From the September 2026 audit's check of the fixes: a visitor from another node is named
     // `alice@their-node`, and a cut at the '@' anywhere in src/ made it the local account `alice`.

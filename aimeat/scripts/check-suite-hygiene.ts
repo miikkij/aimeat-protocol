@@ -2,7 +2,7 @@
  * @file scripts/check-suite-hygiene.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Six counts per E2E suite that may only fall: what the report of 2026-11-15 (docs/
+ * @description Eight counts per E2E suite that may only fall: what the report of 2026-11-15 (docs/
  *   internal, sections 2.4, 2.5 and 5) found copied, loose or unchecked in the suites. A suite may
  *   not count more of anything than aimeat/security/suite-hygiene-baseline.json records for it, and a
  *   suite the baseline does not name records zero, so a NEW suite starts clean.
@@ -14,6 +14,10 @@
  *     looseRefusal  a refusal held by one half only: `assert(x.status !== 200 …)` (or `!== 404`,
  *                   `>= 400`) passes on a 500, and `?.code !== '…'` with no status beside it passes on
  *                   any status; expectRefusal() in the harness holds both
+ *     hollowReturn  a conditional `return` in a test body that asserts nothing and skips an assertion
+ *                   after it: the run counts the test as passed. skip('why') counts it as skipped
+ *     looseOutcome  an assertion that holds for a success and a refusal alike, or always
+ *                   (scripts/lib/hollow-tests.ts reads both from the syntax tree)
  *     lines         lines past 800 after the leading header (the limit src/ has; the lint rule is off
  *                   for test/, so this is where it is held)
  *     lintErrors    ESLint errors (`pnpm lint:tests`), which no hook, gate or CI step read before
@@ -31,6 +35,7 @@
  *   cd aimeat && pnpm check:suite-hygiene --update    # lower the baseline where counts fell
  *   cd aimeat && pnpm check:suite-hygiene --no-lint   # skip ESLint (about 100 s cold)
  * @version-history
+ *   v1.1.0 -- 2026-12-25 -- hollowReturn and looseOutcome, with no suite in the baseline.
  *   v1.0.0 -- 2026-11-15 -- Initial (report of 2026-11-15, 5.2, 5.3, 5.4 and 5.6).
  */
 import { execSync } from 'node:child_process';
@@ -38,8 +43,9 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { hollowTests, type HollowHit } from './lib/hollow-tests.js';
 
-export const METRICS = ['ownHarness', 'deviceFlow', 'mcpOauth', 'looseRefusal', 'lines', 'lintErrors'] as const;
+export const METRICS = ['ownHarness', 'deviceFlow', 'mcpOauth', 'looseRefusal', 'hollowReturn', 'looseOutcome', 'lines', 'lintErrors'] as const;
 export type Metric = typeof METRICS[number];
 export type Counts = Partial<Record<Metric, number>>;
 
@@ -58,7 +64,7 @@ function bodyLines(text: string): number {
 }
 
 /** Every count but lintErrors for one suite's source. */
-export function suiteCounts(text: string): Counts {
+export function suiteCounts(text: string, hollow: HollowHit[] = hollowTests(text)): Counts {
     const c: Counts = {};
     if (OWN_TEST.test(text) && !/helpers\/harness\.js/.test(text)) c.ownHarness = 1;
     if (/\/v1\/agents\/device-token/.test(text) && !/helpers\/agent-device\.js/.test(text) && !/suite-hygiene: tests the device flow/.test(text)) c.deviceFlow = 1;
@@ -67,6 +73,7 @@ export function suiteCounts(text: string): Counts {
     // a status check costs one entry in the baseline, never a refusal of new work.
     const loose = (text.match(LOOSE_STATUS)?.length ?? 0) + (text.match(LOOSE_CODE)?.length ?? 0);
     if (loose > 0) c.looseRefusal = loose;
+    for (const h of hollow) c[h.kind] = (c[h.kind] ?? 0) + 1;
     const n = bodyLines(text);
     if (n > MAX_LINES) c.lines = n;
     return c;
@@ -105,8 +112,11 @@ function main(): void {
     const lint = withLint ? lintCounts(aimeat) : new Map<string, number>();
 
     const now: Record<string, Counts> = {};
+    const hollowIn = new Map<string, HollowHit[]>();
     for (const file of suiteFiles(aimeat)) {
-        const c = suiteCounts(readFileSync(join(aimeat, file), 'utf8'));
+        const text = readFileSync(join(aimeat, file), 'utf8');
+        hollowIn.set(file, hollowTests(text, file));
+        const c = suiteCounts(text, hollowIn.get(file));
         if (Object.keys(c).length) now[file] = c;
     }
     // Lint errors are held for every file under test/ (helpers and unit tests too), not only suites.
@@ -123,7 +133,10 @@ function main(): void {
             const was = baseline[file]?.[m] ?? 0;
             const is = now[file]?.[m] ?? 0;
             // `lines` is held at the baseline length only for a suite already past the limit.
-            if (is > was) worse.push(`${file}: ${m} ${was} → ${is}`);
+            if (is > was) {
+                worse.push(`${file}: ${m} ${was} → ${is}`);
+                for (const h of hollowIn.get(file) ?? []) if (h.kind === m) worse.push(`  line ${h.line}, "${h.test}": ${h.text}`);
+            }
             else if (is < was) better.push(`${file}: ${m} ${was} → ${is}`);
         }
     }
@@ -156,10 +169,11 @@ function main(): void {
         for (const b of better.slice(0, 20)) console.log(`    ${b}`);
     }
     if (worse.length) {
-        console.error(`\n✖ ${worse.length} count(s) grew past the baseline:`);
+        console.error(`\n✖ ${worse.filter(w => !w.startsWith(' ')).length} count(s) grew past the baseline:`);
         for (const w of worse) console.error(`    ${w}`);
         console.error('\n  A new or changed suite uses test/helpers/harness.ts (test, assert, json, expectRefusal, finish), connects agents with');
         console.error('  test/helpers/agent-device.ts, opens MCP with helpers/mcp-session.ts, holds a refusal with expectRefusal(res, status, code),');
+        console.error("  says skip('why') where the node cannot meet a precondition, names the one status it expects,");
         console.error('  stays within 800 lines and passes `pnpm lint:tests`.');
         process.exit(1);
     }
