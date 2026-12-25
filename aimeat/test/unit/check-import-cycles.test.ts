@@ -58,7 +58,8 @@ describe('check:import-cycles, rule 1: static run-time cycles', () => {
     ['a plain import used only as a type', "import { A } from './a.js';\nexport const b = (x: A): A => x;"],
     ['a plain import used only in typeof, implements and an interface', "import { A } from './a.js';\nexport interface I extends A { x: typeof A }\nexport class b implements A {}"],
     ['export type', "export type { A } from './a.js';\nexport const b = 1;"],
-    ["import('./a.js') as a type", "export const b = (x: import('./a.js').A) => x;"],
+    // Source text with a dynamic one stands in a template literal in this file: check:imports-tracked skips only those.
+    ['import() as a type', `export const b = (x: import('./a.js').A) => x;`],
   ])('a cycle is broken by %s', (_name, b) => {
     const a = "import { b } from './b.js';\nexport interface A { x: number }\nexport const a = () => b;";
     expect(measure({ 'a.ts': a, 'b.ts': b })).toEqual({ files: [], dynamic: [] });
@@ -97,19 +98,19 @@ describe('check:import-cycles, rule 1: static run-time cycles', () => {
 
 describe('check:import-cycles, rule 2: dynamic imports', () => {
   it('counts a dynamic import that closes a cycle in the second number only', () => {
-    expect(measure({ 'a.ts': DIRECT['a.ts'], 'b.ts': "export const b = async () => (await import('./a.js')).a;" }))
+    expect(measure({ 'a.ts': DIRECT['a.ts'], 'b.ts': `export const b = async () => (await import('./a.js')).a;` }))
       .toEqual({ files: [], dynamic: ['b.ts>a.ts'] });
   });
 
   it('leaves out a dynamic import that closes none', () => {
-    expect(measure({ 'a.ts': "export const a = () => import('./b.js');", 'b.ts': 'export const b = 1;' })).toEqual({ files: [], dynamic: [] });
+    expect(measure({ 'a.ts': `export const a = () => import('./b.js');`, 'b.ts': 'export const b = 1;' })).toEqual({ files: [], dynamic: [] });
   });
 
   it('rises when a static import is rewritten as a dynamic one among files that are in such a cycle already', () => {
     const a = "import { b } from './b.js';\nexport const a = () => b;";
-    const c = "export const c = async () => (await import('./a.js')).a;";
+    const c = `export const c = async () => (await import('./a.js')).a;`;
     const before = measure({ 'a.ts': a, 'b.ts': "import { c } from './c.js';\nexport const b = () => c;", 'c.ts': c });
-    const after = measure({ 'a.ts': a, 'b.ts': "export const b = async () => (await import('./c.js')).c;", 'c.ts': c });
+    const after = measure({ 'a.ts': a, 'b.ts': `export const b = async () => (await import('./c.js')).c;`, 'c.ts': c });
     expect(before.dynamic).toEqual(['c.ts>a.ts']);
     expect(after.dynamic).toEqual(['b.ts>c.ts', 'c.ts>a.ts']);
   });
@@ -162,7 +163,7 @@ describe('check:import-cycles, the verdict', () => {
   });
 
   it('holds the dynamic number: above it is refused by name, below it passes and names the number to set', () => {
-    const graph = buildGraph(map({ 'a.ts': DIRECT['a.ts'], 'b.ts': "export const b = () => import('./a.js');" }));
+    const graph = buildGraph(map({ 'a.ts': DIRECT['a.ts'], 'b.ts': `export const b = () => import('./a.js');` }));
     const above = evaluate(graph, 0);
     expect(above.ok).toBe(false);
     expect(above.lines.join('\n')).toContain('b.ts -> a.ts');
