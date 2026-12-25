@@ -10,6 +10,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=exchange
  *   (the .env.test.* file turns on the extensions and the EUR test money handler the money tests need)
  * @version-history
+ *   2026-12-25 — The pacing rail asserts the one answer the node gives now; the 3.x branch is gone.
  *   2026-12-15 — Rule 2b: refused listings and contracts are read back as absent from the offering list
  *     and the consumer's contracts; a refused call debits nothing; usage terms and a need spec are read back.
  *   2026-11-18 — ODPS v4.2: the document validates whole against the v4.2 schema (the dataAccess and
@@ -70,8 +71,6 @@ import { readFileSync } from 'node:fs';
 const odpsSchema = JSON.parse(readFileSync(new URL('./fixtures/odps-v4.2.schema.json', import.meta.url), 'utf8'));
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { assert, BASE, finish, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
@@ -94,21 +93,13 @@ async function balance(token: string): Promise<number> {
 
 console.log('\n=== AIMEAT EXCHANGE E2E (TARGET-045 — G1 entitlement + G2 gateway + G3 cost) ===\n');
 
-// Node 4.0.0 drops the deprecated mirrors of a morsel-rail offering or contract (`unit`, `basePrice`,
-// `price_per_call`, `currency`) and keeps `toll_morsels` as the only figure (services/exchange/market.ts
-// presentOffering, presentContractTerms). A 3.x node still answers with the mirrors, marked deprecated.
-const MIRRORS_GONE = await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN);
 /**
- * A morsel-rail offering or contract states `amount` morsels of pacing per use. On 3.x the mirror
- * `priceKey` and `unit: 'morsels'` carry the same amount and are named in `deprecated`; on 4.0.0 they are absent.
+ * A morsel-rail offering or contract states `amount` morsels of pacing per use in `toll_morsels` alone:
+ * the old mirrors are absent (services/exchange/market.ts presentOffering, presentContractTerms).
  */
 function assertPacingRail(x: any, amount: number, priceKey: 'basePrice' | 'price_per_call', label: string) {
   assert(x?.toll_morsels === amount, `${label}: toll_morsels ${amount}: ${JSON.stringify(x)}`);
-  if (MIRRORS_GONE) {
-    assert(!('unit' in x) && !(priceKey in x) && !('deprecated' in x), `${label}: no 3.x mirrors on 4.0.0: ${JSON.stringify(x)}`);
-  } else {
-    assert(x.unit === 'morsels' && x[priceKey] === amount && !!x.deprecated?.[priceKey], `${label}: the 3.x mirrors: ${JSON.stringify(x)}`);
-  }
+  assert(!('unit' in x) && !(priceKey in x) && !('deprecated' in x), `${label}: no 3.x mirrors on 4.0.0: ${JSON.stringify(x)}`);
 }
 
 const EXT = `xchg${Date.now()}`;
@@ -323,7 +314,7 @@ await test('Provider lists an OFFERING for its priced action (authoritative pric
     body: JSON.stringify({ ext: EXT, action: 'validate', title: 'Y-tunnus validation', description: 'PRH company lookup', tags: ['prh', 'finland'], usage_terms: validTerms }) });
   assert(r.status === 201, `list offering ${r.status}: ${JSON.stringify(r.body?.error)}`);
   const o = r.body.data.offering;
-  // The action's pacing amount is authoritative; `unit`/`basePrice` are its deprecated mirrors on 3.x.
+  // The action's pacing amount is authoritative.
   assertPacingRail(o, 10, 'basePrice', 'offering pacing authoritative');
   offeringId = o.offeringId;
 });
@@ -625,7 +616,7 @@ await test('Offering DETAIL exposes the PINNED interface schema + the WebMCP cal
   assert(d.call_recipe?.url === `/v1/apps/${provider.name}/${APP_ID}/webmcp/tools/getbrief`, `call recipe url: ${d.call_recipe?.url}`);
 });
 
-// A tool with only a 3.x `price.morsels` is FREE with that much pacing (ruling decision-morseli-on-
+// A tool with only a morsel amount is FREE with that much pacing (ruling decision-morseli-on-
 // tahdistus-ei-hinta-tarjouksen-kaksi-arvoa). It asserted a 402 before, the old morsel-price model; the
 // uncontracted call now runs and is charged its 8 morsels of pacing, never handed over for nothing.
 await test('A non-contracted caller of the free, paced tool is charged its pacing, and the tool runs', async () => {

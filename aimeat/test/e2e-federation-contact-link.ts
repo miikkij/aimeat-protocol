@@ -17,6 +17,7 @@
  *   Node V (vendor) 28287. Peer C is a keypair, not a running server: nothing here needs it to
  *   answer, only to sign.
  * @version-history
+ *   2026-12-25 -- P8 and P12 assert that the older node is refused with the setting off too; the 3.x branches are gone.
  *   2026-12-15 -- Rule 2b: P5/P6 read the owner's inbox total, I5 the stored peer's tier, I6 that no
  *     peer was stored for an unknown or revoked token.
  *   2026-10-25 -- I11: an unsigned key exchange leaves a degraded peer's status and the operator's
@@ -56,7 +57,6 @@ import { loadConfig } from '../src/config.js';
 import { generateKeyPair, sign } from '../src/auth/keypair.js';
 import { audienceProof, deliveryProof } from '../src/services/signed-node-request.js';
 import { UNPROVEN_FORMAT_REMOVED_IN } from '../src/config/federation.js';
-import { removedOn } from './helpers/node-release.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { setupOperator } from './helpers/owner-login.js';
 import type { Server } from 'node:http';
@@ -291,7 +291,7 @@ await test('P7. An audience the sending node did not sign is refused (401)', asy
 const olderMessage = () => ({
     source_node: D_NODE, message: { ...freshMessage(), senderGhii: `someone@${D_NODE}` }, timestamp: new Date().toISOString(),
 });
-await test('P8. With the audience required, a message from an older node that names none is refused; off, it is heard before 4.0.0 and refused from 4.0.0', async () => {
+await test('P8. A message from an older node that names no audience is refused, with the audience setting on and off', async () => {
     const legacy = olderMessage();
     V.config.federationAudienceRequired = true;
     try {
@@ -304,16 +304,10 @@ await test('P8. With the audience required, a message from an older node that na
     const inboxTotal = async () => (await V.json('/v1/messages/inbox', { headers: auth(V.ownerToken) })).body.data?.total as number;
     const totalBefore = await inboxTotal();
     const heard = await asOlderPeer('/v1/federation/message', { ...legacy, timestamp: new Date(Date.now() + 1).toISOString() });
-    if (await removedOn(V.baseUrl, UNPROVEN_FORMAT_REMOVED_IN)) {
-        // From 4.0.0 a message without the proof is no format at all, whatever the setting says.
-        assert(heard.status === 401 && heard.body.error?.code === 'AUDIENCE_REQUIRED',
-            `from ${UNPROVEN_FORMAT_REMOVED_IN} an older node is refused with the setting off: expected 401 AUDIENCE_REQUIRED, got ${heard.status} ${JSON.stringify(heard.body)}`);
-        assert(await inboxTotal() === totalBefore, 'the refused message must not land in the inbox');
-    } else {
-        assert(heard.status === 200, `with the setting off an older node is heard: ${heard.status} ${JSON.stringify(heard.body)}`);
-        // The positive half of the count above: a heard message is counted, so an unchanged count means something.
-        assert(await inboxTotal() === totalBefore + 1, `the heard message lands in the inbox: ${totalBefore} before`);
-    }
+    // A message without the proof is no format at all, whatever the setting says.
+    assert(heard.status === 401 && heard.body.error?.code === 'AUDIENCE_REQUIRED',
+        `from ${UNPROVEN_FORMAT_REMOVED_IN} an older node is refused with the setting off: expected 401 AUDIENCE_REQUIRED, got ${heard.status} ${JSON.stringify(heard.body)}`);
+    assert(await inboxTotal() === totalBefore, 'the refused message must not land in the inbox');
 });
 // Secaudit 2026-10-10 I21. C signed an audience in P5, so it runs a version that always does: a
 // message from it without one is a captured message with the proof stripped, and is refused with the
@@ -356,7 +350,7 @@ await test('P11. A read receipt signed for another node is refused here (401 WRO
     const r = await withDelivery(receipt(), 'aimeat-test-001-elsewhere');
     assert(r.status === 401 && r.body.error?.code === 'WRONG_AUDIENCE', `expected 401 WRONG_AUDIENCE, got ${r.status}: ${JSON.stringify(r.body)}`);
 });
-await test('P12. With the audience required, a read receipt from an older node is refused; off, it is heard before 4.0.0 and refused from 4.0.0', async () => {
+await test('P12. A read receipt from an older node that names no audience is refused, with the audience setting on and off', async () => {
     const olderReceipt = () => ({ ...receipt(), source_node: D_NODE });
     V.config.federationAudienceRequired = true;
     try {
@@ -366,13 +360,9 @@ await test('P12. With the audience required, a read receipt from an older node i
         V.config.federationAudienceRequired = false;
     }
     const heard = await asOlderPeer('/v1/federation/message/receipt', olderReceipt());
-    if (await removedOn(V.baseUrl, UNPROVEN_FORMAT_REMOVED_IN)) {
-        // From 4.0.0 a receipt without the proof is no format at all, whatever the setting says.
-        assert(heard.status === 401 && heard.body.error?.code === 'AUDIENCE_REQUIRED',
-            `from ${UNPROVEN_FORMAT_REMOVED_IN} an older node's receipt is refused with the setting off: expected 401 AUDIENCE_REQUIRED, got ${heard.status} ${JSON.stringify(heard.body)}`);
-    } else {
-        assert(heard.status === 200, `with the setting off an older node is heard: ${heard.status} ${JSON.stringify(heard.body)}`);
-    }
+    // A receipt without the proof is no format at all, whatever the setting says.
+    assert(heard.status === 401 && heard.body.error?.code === 'AUDIENCE_REQUIRED',
+        `from ${UNPROVEN_FORMAT_REMOVED_IN} an older node's receipt is refused with the setting off: expected 401 AUDIENCE_REQUIRED, got ${heard.status} ${JSON.stringify(heard.body)}`);
 });
 // Secaudit 2026-10-10 I21. C sent a delivery proof in P9: a receipt from it with the three proof
 // fields stripped (its own signature still verifies) is refused with the setting off. Failed on the

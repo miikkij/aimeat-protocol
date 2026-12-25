@@ -26,6 +26,7 @@
  *        capability down.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=ext-hardening
  * @version-history
+ *   2026-12-25 — 3e: the old morsel price is asserted refused; the branch for a 3.x node is gone.
  *   2026-12-15 — Rule 2b: the own-app gate reads back on GET, the refused gate is not listed, and the
  *     refused ctx.buy leaves the buyer's wallet balance as it was.
  *   2026-10-29 — With install role operator, a package's extension code waits switched off for an
@@ -66,8 +67,6 @@
 
 import { ownerSignIn } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 async function setupOwner(label: string) {
   const name = `eh${label}${Date.now()}`;
@@ -616,23 +615,15 @@ async function run() {
   });
 
   // ── 3e. A price nobody meant to type ───────────────────────────────────────────────────────
-  // The morsel price (`commercial.payMorsels`) is a 3.x field: on 3.x it answers to its ceiling, and
-  // on 4.0.0 it is refused outright with MORSEL_PRICE_REMOVED, whatever the number. The toll ceiling
-  // and an ordinary money price with a toll hold on both releases.
-  await test('a manifest price and toll are bounded by the node\'s ceilings (4.0.0 refuses the 3.x morsel price outright)', async () => {
-    const gone = await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN);
+  // The old morsel price (`commercial.payMorsels`) is refused with MORSEL_PRICE_REMOVED, whatever the number.
+  await test('a manifest toll is bounded by the node\'s ceiling, and the old morsel price is refused outright', async () => {
     const priced = await installManifest(ownerA.token, {
       metadata: { name: `pricecap${Date.now()}`, version: '1.0.0', description: 'hardening e2e', author: 'e2e' },
       actions: [{ id: 'ping', method: 'POST', path: '/ping', script: 'echo', commercial: { payMorsels: 100_000_000 } }],
       limits: { timeout_ms: 5000, max_api_calls: 1 },
     }, { echo: ECHO });
-    if (gone) {
-      assert(priced.status === 400 && priced.body?.error?.code === 'MORSEL_PRICE_REMOVED',
-        `4.0.0 refuses commercial.payMorsels with 400 MORSEL_PRICE_REMOVED, got ${priced.status}: ${JSON.stringify(priced.body?.error)}`);
-    } else {
-      assert(priced.status === 400,
-        `a price of 100 million morsels must be refused, got ${priced.status}: ${JSON.stringify(priced.body?.data)}`);
-    }
+    assert(priced.status === 400 && priced.body?.error?.code === 'MORSEL_PRICE_REMOVED',
+      `4.0.0 refuses commercial.payMorsels with 400 MORSEL_PRICE_REMOVED, got ${priced.status}: ${JSON.stringify(priced.body?.error)}`);
 
     // A toll BURNS the caller's morsels and returns nothing, so it answers to the burn ceiling
     // (extensionMaxDebitPerCall, 100 by default) rather than the price one.
@@ -651,15 +642,6 @@ async function run() {
       limits: { timeout_ms: 5000, max_api_calls: 1 },
     }, { echo: ECHO });
     assert(ok.status === 201, `an ordinary price must still install, got ${ok.status}: ${JSON.stringify(ok.body?.error)}`);
-    if (!gone) {
-      // On 3.x an ordinary morsel price installs too: its ceiling is a bound and not a ban.
-      const okMorsels = await installManifest(ownerA.token, {
-        metadata: { name: `pricemok${Date.now()}`, version: '1.0.0', description: 'hardening e2e', author: 'e2e' },
-        actions: [{ id: 'ping', method: 'POST', path: '/ping', script: 'echo', commercial: { payMorsels: 5 }, tollMorsels: 2 }],
-        limits: { timeout_ms: 5000, max_api_calls: 1 },
-      }, { echo: ECHO });
-      assert(okMorsels.status === 201, `an ordinary 3.x morsel price must still install, got ${okMorsels.status}: ${JSON.stringify(okMorsels.body?.error)}`);
-    }
   });
 
   // ── 3f. H-17: a binding the manifest owner typed, believed by the layer underneath ──────────

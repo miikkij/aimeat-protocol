@@ -2,18 +2,17 @@
  * @file test/e2e-mcp-token-rest.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description An MCP OAuth access token (bound to the node's MCP endpoint, RFC 8707) on a running 3.x
- *   node: a REST route accepts it, answers with `Deprecation: true` and `X-AIMEAT-Removed-In: 4.0.0`,
- *   and GET /v1/stats counts it (`deprecated_use_by_type.mcp_token_on_rest`). The MCP endpoint takes
- *   it and does not count it. The three MCP tools that reach REST routes over loopback with the
- *   session's bearer (aimeat_invoke, aimeat_capabilities_invoke, aimeat_app_tool_invoke) work for a
- *   session signed in with it, count nothing (their loopback request carries the node's pass,
- *   src/auth/loopback-pass.ts), and still refuse a session without the scope the route asks for.
- *   The 4.0.0 refusal is proved by test/unit/mcp-token-on-rest.test.ts, which runs the same code as
- *   4.0.0, and by this suite on a test node run as 4.0.0 (AIMEAT_TEST_SOFTWARE_VERSION), where the
- *   first test asserts the 401 INVALID_TOKEN refusal instead of the 3.x acceptance.
+ * @description An MCP OAuth access token (bound to the node's MCP endpoint, RFC 8707) on a running
+ *   node: a REST route refuses it with 401 INVALID_TOKEN, and GET /v1/stats does not count it
+ *   (`deprecated_use_by_type.mcp_token_on_rest`). The MCP endpoint takes it. The three MCP tools
+ *   that reach REST routes over loopback with the session's bearer (aimeat_invoke,
+ *   aimeat_capabilities_invoke, aimeat_app_tool_invoke) work for a session signed in with it,
+ *   count nothing (their loopback request carries the node's pass, src/auth/loopback-pass.ts), and
+ *   still refuse a session without the scope the route asks for.
+ *   What the same code answers below 4.0.0 is proved in test/unit/mcp-token-on-rest.test.ts.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-token-rest
  * @version-history
+ *   2026-12-25 — The first test asserts the refusal alone; the branch for a 3.x node is gone.
  *   v1.1.0 — 2026-10-12 — The first test asks the node which release it runs (helpers/node-release.ts):
  *     3.x asserts the acceptance with the Deprecation headers and the count, as before; 4.0.0 asserts
  *     401 INVALID_TOKEN with the removal message and the invalid_token challenge, and no count.
@@ -22,8 +21,7 @@
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { mcpPkce, authorizeParams, tokenParams } from './helpers/mcp-oauth-pkce.js';
-import { removedOn } from './helpers/node-release.js';
-import { MCP_TOKEN_ON_REST_MESSAGE, MCP_TOKEN_ON_REST_REMOVED_IN } from '../src/auth/mcp-token-on-rest.js';
+import { MCP_TOKEN_ON_REST_MESSAGE } from '../src/auth/mcp-token-on-rest.js';
 import { assert, BASE, countFailure, finish, json, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -108,7 +106,7 @@ async function callTool(token: string, name: string, args: Record<string, unknow
   return { isError: out.message?.result?.isError === true || !!out.message?.error, text, data };
 }
 
-console.log('An MCP-bound token on REST routes, on a 3.x node, at ' + BASE);
+console.log('An MCP-bound token on REST routes, at ' + BASE);
 let seller: Owner | undefined;
 try {
   seller = await makeOwner('trs');
@@ -137,23 +135,15 @@ try {
     body: JSON.stringify({ key: 'apps.' + FILE + '.tools', visibility: 'public', value: { version: 1, tools: [tool] } }) });
   assert(saved.status === 201, 'manifest ' + saved.status);
 
-  await test('a REST route accepts an MCP-bound token on 3.x, names its removal, and counts it; on 4.0.0 it answers 401 INVALID_TOKEN and counts nothing', async () => {
+  await test('a REST route refuses an MCP-bound token with 401 INVALID_TOKEN and counts nothing', async () => {
     const before = await restUses();
     const r = await json('/v1/memory?limit=1', { headers: auth(actorMcp) });
-    if (await removedOn(BASE, MCP_TOKEN_ON_REST_REMOVED_IN)) {
-      assert(r.status === 401 && r.body.error?.code === 'INVALID_TOKEN', '4.0.0: status ' + r.status + ' ' + JSON.stringify(r.body.error));
-      assert(r.body.error?.message === MCP_TOKEN_ON_REST_MESSAGE, '4.0.0: message ' + r.body.error?.message);
-      assert(/error="invalid_token"/.test(r.headers.get('www-authenticate') ?? ''), '4.0.0: WWW-Authenticate ' + r.headers.get('www-authenticate'));
-      assert(r.headers.get('deprecation') === null, '4.0.0: a refusal carries no Deprecation header');
-      const after = await restUses();
-      assert(after === before, `4.0.0: a refusal is not counted as a use: ${before} -> ${after}`);
-      return;
-    }
-    assert(r.status === 200, 'status ' + r.status + ' ' + JSON.stringify(r.body.error));
-    assert(r.headers.get('deprecation') === 'true', 'Deprecation: ' + r.headers.get('deprecation'));
-    assert(r.headers.get('x-aimeat-removed-in') === '4.0.0', 'X-AIMEAT-Removed-In: ' + r.headers.get('x-aimeat-removed-in'));
+    assert(r.status === 401 && r.body.error?.code === 'INVALID_TOKEN', '4.0.0: status ' + r.status + ' ' + JSON.stringify(r.body.error));
+    assert(r.body.error?.message === MCP_TOKEN_ON_REST_MESSAGE, '4.0.0: message ' + r.body.error?.message);
+    assert(/error="invalid_token"/.test(r.headers.get('www-authenticate') ?? ''), '4.0.0: WWW-Authenticate ' + r.headers.get('www-authenticate'));
+    assert(r.headers.get('deprecation') === null, '4.0.0: a refusal carries no Deprecation header');
     const after = await restUses();
-    assert(after === before + 1, `counted once: ${before} -> ${after}`);
+    assert(after === before, `4.0.0: a refusal is not counted as a use: ${before} -> ${after}`);
   });
   await test('the MCP endpoint takes the same token and does not count it', async () => {
     const before = await restUses();

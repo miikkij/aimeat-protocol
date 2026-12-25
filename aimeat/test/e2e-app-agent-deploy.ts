@@ -9,6 +9,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-app-agent-deploy
  * @version-history
+ *   2026-12-25 — An offer's old price mirror is asserted absent; the branch for a 3.x node is gone.
  *   2026-12-20 — An app agent no computer has held is refused CREW_RUNTIME_ABSENT; the runtime that
  *     reconnects it is a crewaimeat computer (install id, crew_def).
  *   2026-12-15 — Rule 2b: a refused publish or mint is absent from GET /v1/apps; a device-authorize
@@ -51,8 +52,6 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { TunnelClient } from './helpers/tunnel-harness.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -643,17 +642,12 @@ async function main() {
         assert(!!auth && auth.owner === owner1 && auth.name === 'demo-joker', `author instance: ${JSON.stringify(auth)}`);
     });
 
-    await test('instances carry ONLY public offers, with their pacing amount (on 3.x also the deprecated price mirror, on 4.0.0 none); private never leaks', async () => {
+    await test('instances carry ONLY public offers, with their pacing amount and no price mirror; private never leaks', async () => {
         const r = await json(`/v1/apps/${owner1}/${FILENAME}/agents/demo-joker/instances`);
         const dep = r.body.data.instances.find((x: any) => x.source === 'deployed');
         assert(dep.offers.length === 1 && dep.offers[0].id === 'joke-daily', `offers: ${JSON.stringify(dep.offers)}`);
-        // The 3.x morsel price is the pacing amount now, with the old field as its deprecated mirror.
         assert(dep.offers[0].toll_morsels === 5, `pacing surfaced: ${JSON.stringify(dep.offers[0])}`);
-        if (await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN)) {
-            assert(dep.offers[0].price === null, `4.0.0 answers no deprecated price mirror: ${JSON.stringify(dep.offers[0])}`);
-        } else {
-            assert(dep.offers[0].price?.morsels === 5 && dep.offers[0].price?.unit === 'per-call' && typeof dep.offers[0].price?.deprecated === 'string', 'deprecated mirror surfaced');
-        }
+        assert(dep.offers[0].price === null, `4.0.0 answers no deprecated price mirror: ${JSON.stringify(dep.offers[0])}`);
         assert(!dep.offers.some((o: any) => o.id === 'joke-secret'), 'private offer never listed');
     });
 

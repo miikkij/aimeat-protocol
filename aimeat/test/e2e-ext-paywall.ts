@@ -8,6 +8,7 @@
  *   free (non-commercial) public call; refund-on-throw; and install-time C1/no-mint validation.
  * @usage cd aimeat && AIMEAT_EXTENSIONS_ENABLED=true pnpm exec tsx test/e2e-ext-paywall.ts
  * @version-history
+ *   2026-12-25 — The old morsel figure is asserted refused; the branch for a 3.x node is gone.
  *   2026-12-15 — Rule 2b: a token refused for the wrong action still pays for its own action.
  *   v1.5.0 — 2026-11-15 — Audit L050: a forged x-aimeat-internal-pass header from outside is charged the
  *     toll as if absent; single use and randomness are held in test/unit/internal-pass.test.ts.
@@ -30,8 +31,6 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
@@ -104,19 +103,15 @@ await test('Owner calls a PAID action free (owner-free, no charge)', async () =>
 });
 
 // A morsel is pacing, never a price (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-
-// arvoa, 2026-10-11). A 3.x `payMorsels` and a `tollMorsels` are both pacing, charged as ONE pacing
-// charge: the burn rate's share burns and the rest is credited to the owner. The two tests below
-// asserted the old model (payMorsels = revenue credited in full, toll = all burned, owner unchanged).
+// arvoa, 2026-10-11): of a `tollMorsels` the burn rate's share burns and the rest is credited to the owner.
 /** What chargePacing burns of `amount` on this node: percentFee at the burn rate, which ceils. */
 async function burnOf(amount: number): Promise<number> {
   const rate = Number((await json('/v1/exchange/info')).body?.data?.pacing?.burn_rate ?? 0);
   return Math.min(amount, Math.ceil(amount * (Math.round(rate * 10_000) / 100) / 100));
 }
 
-// The 3.x figure (`commercial.payMorsels`) is this test's subject, so it has an extension of its own:
-// on 3.x it installs and one call is one pacing charge; on 4.0.0 the install is refused with 400
-// MORSEL_PRICE_REMOVED and nothing is installed.
-await test('Cross-owner call with a 3.x morsel figure = pacing on 3.x (caller debited 5, owner credited 5 less the burn); 4.0.0 refuses the install', async () => {
+// The old figure (`commercial.payMorsels`) is this test's subject, so it has an extension of its own.
+await test('An extension with the old morsel figure is refused at install (400 MORSEL_PRICE_REMOVED), and nothing is installed', async () => {
   const LEGACY = `${EXT}legacy`;
   const legacyManifest = JSON.stringify({
     metadata: { name: LEGACY, version: '1.0.0', description: 'paywall e2e, 3.x morsel figure', author: 'e2e' },
@@ -125,23 +120,10 @@ await test('Cross-owner call with a 3.x morsel figure = pacing on 3.x (caller de
     limits: { timeout_ms: 5000, max_api_calls: 1 },
   }, null, 2);
   const inst = await json('/v1/extensions', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ manifest: legacyManifest, scripts: { echo: SCRIPTS.echo } }) });
-  if (await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN)) {
-    assert(inst.status === 400 && inst.body?.error?.code === 'MORSEL_PRICE_REMOVED',
-      `4.0.0 refuses commercial.payMorsels with 400 MORSEL_PRICE_REMOVED, got ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
-    const got = await json(`/v1/extensions/${LEGACY}`, { headers: auth(owner.token) });
-    assert(got.status === 404, `nothing was installed: ${got.status}`);
-    return;
-  }
-  assert(inst.status === 201 || inst.status === 200, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
-  const act = await json(`/v1/extensions/${LEGACY}/activate`, { method: 'POST', headers: auth(owner.token) });
-  assert(act.status === 200, `activate ${act.status}: ${JSON.stringify(act.body?.error)}`);
-  const burn = await burnOf(5);
-  const cb = await balance(caller.token);
-  const ob = await balance(owner.token);
-  const r = await json(`/v1/ext/${LEGACY}/paidcall`, { method: 'POST', headers: auth(caller.token), body: JSON.stringify({ hi: 1 }) });
-  assert(r.status === 200, `status ${r.status}: ${JSON.stringify(r.body?.error)}`);
-  assert(await balance(caller.token) === cb - 5, 'caller debited the 5 morsels of pacing');
-  assert(await balance(owner.token) === ob + 5 - burn, `owner credited 5 less the burn of ${burn}`);
+  assert(inst.status === 400 && inst.body?.error?.code === 'MORSEL_PRICE_REMOVED',
+    `4.0.0 refuses commercial.payMorsels with 400 MORSEL_PRICE_REMOVED, got ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
+  const got = await json(`/v1/extensions/${LEGACY}`, { headers: auth(owner.token) });
+  assert(got.status === 404, `nothing was installed: ${got.status}`);
 });
 
 await test('Cross-owner TOLL is pacing: caller debited 2, the burn share burns, the rest reaches the owner', async () => {

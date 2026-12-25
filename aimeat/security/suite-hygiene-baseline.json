@@ -4,7 +4,7 @@
   "test/api-full.ts": {
    "deviceFlow": 1,
    "eitherStatus": 5,
-   "lines": 2619
+   "lines": 2609
   },
   "test/cortex-e2e.ts": {
    "eitherStatus": 2,
@@ -228,7 +228,7 @@
   },
   "test/e2e-ai-provider-stub.ts": {
    "deviceFlow": 1,
-   "lines": 1130
+   "lines": 1088
   },
   "test/e2e-ai-providers.ts": {
    "deviceFlow": 1,
@@ -273,7 +273,7 @@
   "test/e2e-app-agent-deploy.ts": {
    "deviceFlow": 1,
    "eitherStatus": 3,
-   "lines": 885
+   "lines": 878
   },
   "test/e2e-app-ai-path.ts": {
    "eitherStatus": 2
@@ -329,7 +329,7 @@
   "test/e2e-app-grants.ts": {
    "mcpOauth": 1,
    "eitherStatus": 6,
-   "lines": 890
+   "lines": 871
   },
   "test/e2e-app-identity.ts": {
    "eitherStatus": 7
@@ -577,7 +577,7 @@
   "test/e2e-commerce.ts": {
    "mcpOauth": 1,
    "eitherStatus": 4,
-   "lines": 1099
+   "lines": 1079
   },
   "test/e2e-companies.ts": {
    "mcpOauth": 1,
@@ -802,12 +802,12 @@
    "eitherStatus": 3
   },
   "test/e2e-exchange-projection.ts": {
-   "eitherStatus": 22,
-   "lines": 1046
+   "eitherStatus": 21,
+   "lines": 1026
   },
   "test/e2e-exchange.ts": {
    "eitherStatus": 9,
-   "lines": 1192
+   "lines": 1182
   },
   "test/e2e-exposure-conflicts.ts": {
    "eitherStatus": 1
@@ -817,13 +817,13 @@
   },
   "test/e2e-ext-hardening.ts": {
    "eitherStatus": 6,
-   "lines": 946
+   "lines": 927
   },
   "test/e2e-ext-operator-limits.ts": {
    "eitherStatus": 1
   },
   "test/e2e-ext-paywall.ts": {
-   "eitherStatus": 2
+   "eitherStatus": 1
   },
   "test/e2e-ext-visitor-actions.ts": {
    "eitherStatus": 2
@@ -857,7 +857,7 @@
   },
   "test/e2e-federation-contact-link.ts": {
    "eitherStatus": 1,
-   "lines": 821
+   "lines": 810
   },
   "test/e2e-federation-home-move.ts": {
    "eitherStatus": 4
@@ -873,7 +873,7 @@
   },
   "test/e2e-federation.ts": {
    "eitherStatus": 5,
-   "lines": 1298
+   "lines": 1282
   },
   "test/e2e-file-store-direct.ts": {
    "eitherStatus": 4
@@ -1051,7 +1051,7 @@
   "test/e2e-mcp.ts": {
    "deviceFlow": 1,
    "eitherStatus": 3,
-   "lines": 1308
+   "lines": 1291
   },
   "test/e2e-members-only-payments.ts": {
    "deviceFlow": 1,
@@ -1105,7 +1105,7 @@
   "test/e2e-money-audit.ts": {
    "mcpOauth": 1,
    "eitherStatus": 9,
-   "lines": 1754
+   "lines": 1726
   },
   "test/e2e-money-path-races.ts": {
    "eitherStatus": 2
@@ -1224,7 +1224,7 @@
    "eitherStatus": 4
   },
   "test/e2e-pacing-two-values.ts": {
-   "eitherStatus": 3
+   "eitherStatus": 2
   },
   "test/e2e-pacing.ts": {
    "eitherStatus": 3
@@ -1316,7 +1316,7 @@
    "lines": 972
   },
   "test/e2e-realtime-rooms.ts": {
-   "lines": 1169
+   "lines": 1119
   },
   "test/e2e-realtime-signout.ts": {
    "eitherStatus": 2
@@ -1490,7 +1490,7 @@
   },
   "test/e2e-workflows.ts": {
    "eitherStatus": 4,
-   "lines": 2041
+   "lines": 2009
   },
   "test/e2e-workspace-activity.ts": {
    "eitherStatus": 2

@@ -13,6 +13,7 @@
  * @structure setup (provider ext + priced manifest + consumer contract) · one test per (surface × principal)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=money-audit
  * @version-history
+ *   2026-12-25 — The price mirrors are asserted absent; the branch for a 3.x node is gone.
  *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-15 — Audit M085: an anonymous POST /v1/capabilities/:id/invoke is 401 and moves no balance.
@@ -57,8 +58,6 @@ import { loadConfig } from '../src/config.js';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { registerExchangeRunTools } from '../src/mcp/exchange-run.js';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
@@ -191,10 +190,6 @@ let offeringBrief = '';
 let offeringSolo = '';
 let offeringPaced = '';
 
-/** Whether the node under test runs 4.0.0 or later, where a morsel-rail listing or contract carries
- *  toll_morsels only and no `unit` / `basePrice` / `price_per_call` mirror. */
-const mirrorsGone = () => removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN);
-
 const rawInvoke = (token: string | null, action = 'work') =>
     json(`/v1/ext/${EXT}/${action}`, { method: 'POST', headers: token ? auth(token) : {}, body: JSON.stringify({ q: 'hi' }) });
 const toolInvoke = (token: string | null, tool = 'brief') =>
@@ -250,8 +245,6 @@ await test('Setup: the manifest prices those actions — one action sold three w
         { ...base, name: 'dual', description: 'One tool, EUR and USD', action_id: `ext:${EXT}:dual`,
           priceMoney: { amount: 100000, currency: 'EUR' }, pricesMoney: [{ amount: 100000, currency: 'EUR' }, { amount: 120000, currency: 'USD' }], exchange: true },
         { ...base, name: 'throws', description: 'Priced; the script throws', action_id: BOOM, tollMorsels: 8, exchange: true },
-        // 6 morsels of pacing: on 3.x this tool was written as `price.morsels: 4` plus `tollMorsels: 2`,
-        // which the node sums into one pacing amount; 4.0.0 refuses the old field, so it is written summed.
         { ...base, name: 'paced', description: 'Priced and paced', action_id: PACED, tollMorsels: 6, exchange: true },
     ];
     const put = await json('/v1/memory', {
@@ -311,13 +304,8 @@ await test('CONTRACT · the consumer takes both contracts at exactly the declare
         assert(acc.status === 201, `accept ${acc.status}: ${JSON.stringify(acc.body?.error)}`);
         const e = acc.body.data.entitlement;
         assert(e.toll_morsels === 8, `contract pacing: ${e.toll_morsels} (source says 8 morsels)`);
-        // A morsel-rail contract's `unit` and `price_per_call` are deprecated mirrors of toll_morsels on
-        // 3.x; 4.0.0 leaves them out (services/exchange/market.ts presentContractTerms).
-        if (await mirrorsGone()) {
-            assert(e.unit === undefined && e.price_per_call === undefined, `4.0.0 answers no unit/price_per_call mirror: ${e.unit}/${e.price_per_call}`);
-        } else {
-            assert(e.unit === 'morsels' && e.price_per_call === 8, `contract unit/price: ${e.unit}/${e.price_per_call} (source says 8 morsels)`);
-        }
+        // A morsel-rail contract has no `unit` or `price_per_call` (services/exchange/market.ts presentContractTerms).
+        assert(e.unit === undefined && e.price_per_call === undefined, `4.0.0 answers no unit/price_per_call mirror: ${e.unit}/${e.price_per_call}`);
         assert(e.provider === provider.gaii, `provider is the seller: ${e.provider}`);
     }
 });
@@ -753,7 +741,6 @@ await test('AMBIGUITY · the buyer of the 3-morsel product is charged 3, and nev
     const buyer = await setupOwner('amb');
     const off = await json('/v1/exchange/offerings', { headers: auth(buyer.token) });
     const cheapOff = (off.body.data.offerings as any[]).find(x => x.providerOwner === provider.name && x.action === 'cheap');
-    // toll_morsels is the listing's per-call figure on both releases; basePrice is its 3.x mirror.
     assert(!!cheapOff && cheapOff.toll_morsels === 3, `the second listing is the source's 3: ${JSON.stringify(cheapOff?.toll_morsels)}`);
     const acc = await json('/v1/exchange/entitlements', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ offering_id: cheapOff.offeringId, cap_units: 30 }) });
     assert(acc.status === 201, `accept ${acc.status}: ${JSON.stringify(acc.body?.error)}`);
@@ -770,8 +757,8 @@ await test('AMBIGUITY · and holding one product is never read as consent to be 
     const acc = await json('/v1/exchange/entitlements', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ offering_id: cheapOff.offeringId, cap_units: 30 }) });
     assert(acc.status === 201, `accept ${acc.status}`);
     const bb = await balance(buyer.token);
-    // `brief` is a DIFFERENT product on the same capability. They never bought it. Its 3.x
-    // `price.morsels: 8` is pacing now (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-
+    // `brief` is a DIFFERENT product on the same capability. They never bought it. Its
+    // 8 morsels are pacing (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-
     // arvoa), so `brief` is free with 8 morsels of pacing: the call runs and is charged ITS pacing, 8,
     // and never settles on the `cheap` contract they hold. This asserted a 402, the old price model.
     const cExt = `apptool:${provider.name}/${APP}`;
@@ -809,9 +796,7 @@ await test('PROJECTION · every listing carries the price its source declares, a
     const mine = (r.body.data.offerings as any[]).filter(o => o.providerOwner === provider.name);
     const byTool = new Map(mine.map(o => [o.action, o]));
     // Straight from the manifest written in setup — the listing may not invent a figure of its own.
-    // toll_morsels is the figure on both releases; on 3.x `unit` and `basePrice` mirror it, and 4.0.0
-    // leaves them out (services/exchange/market.ts presentOffering).
-    const gone = await mirrorsGone();
+    // toll_morsels is the only figure (services/exchange/market.ts presentOffering).
     for (const [tool, unit, price, currency] of [
         ['brief', 'morsels', 8, null], ['cheap', 'morsels', 3, null],
         ['solo', 'morsels', 8, null], ['throws', 'morsels', 8, null],
@@ -820,12 +805,7 @@ await test('PROJECTION · every listing carries the price its source declares, a
         assert(!!o, `${tool} is listed`);
         assert(o.toll_morsels === price && (o.currency ?? null) === currency,
             `${tool}: listing says ${o.toll_morsels} ${o.currency ?? 'morsels'}, the manifest says ${price} ${currency ?? unit}`);
-        if (gone) {
-            assert(o.unit === undefined && o.basePrice === undefined, `${tool}: 4.0.0 answers no unit/basePrice mirror: ${o.unit}/${o.basePrice}`);
-        } else {
-            assert(o.unit === unit && o.basePrice === price,
-                `${tool}: listing mirror says ${o.basePrice} ${o.unit}, the manifest says ${price} ${unit}`);
-        }
+        assert(o.unit === undefined && o.basePrice === undefined, `${tool}: 4.0.0 answers no unit/basePrice mirror: ${o.unit}/${o.basePrice}`);
     }
     // A tool the manifest never flagged for EXCHANGE has no listing to reprice.
     assert(!byTool.has('open') && !byTool.has('usdonly'), `unflagged tools stay off the market: ${JSON.stringify([...byTool.keys()])}`);
@@ -893,13 +873,9 @@ await test('GRANT · the provider approves the member, and the member is billed 
         body: JSON.stringify({ consumer: member.name, offering_id: offeringSolo, note: 'approved in the app' }),
     });
     assert(g.status === 201, `grant ${g.status}: ${JSON.stringify(g.body?.error)}`);
-    // toll_morsels is what the member pays per call on both releases; price_per_call is its 3.x mirror.
+    // toll_morsels is what the member pays per call.
     assert(g.body.data.grant.toll_morsels === 0, `a grant prices at nothing, got ${g.body.data.grant.toll_morsels}`);
-    if (await mirrorsGone()) {
-        assert(g.body.data.grant.price_per_call === undefined, `4.0.0 answers no price_per_call mirror, got ${g.body.data.grant.price_per_call}`);
-    } else {
-        assert(g.body.data.grant.price_per_call === 0, `the 3.x mirror prices at nothing too, got ${g.body.data.grant.price_per_call}`);
-    }
+    assert(g.body.data.grant.price_per_call === undefined, `4.0.0 answers no price_per_call mirror, got ${g.body.data.grant.price_per_call}`);
     assert(g.body.data.grant.list_price_per_call === 8, `and remembers what it is worth: ${g.body.data.grant.list_price_per_call}`);
 
     const mb = await balance(member.token), pb = await balance(provider.token);
@@ -1101,11 +1077,9 @@ await test('GRANT · an approval issued for an app role is withdrawn with that r
     }
 });
 
-// The tool's 6 morsels of pacing were its 3.x `price.morsels: 4` and its `tollMorsels: 2`, both pacing
-// (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa); the fixture writes them summed. This asserted the old model: toll_morsels 2, and the
-// provider credited "the price only, never the burn". Now the contract states 6 morsels of pacing, and
-// each part is charged through chargePacing: a share burns, the rake goes to the operator, the rest to
-// the provider.
+// The contract states 6 morsels of pacing (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-
+// kaksi-arvoa), charged through chargePacing: a share burns, the rake goes to the operator, the rest
+// to the provider.
 await test('PACING · a paying consumer is charged the 6 morsels of pacing, part burns, the rest reaches the provider', async () => {
     const buyer = await setupOwner('pac');
     const acc = await json('/v1/exchange/entitlements', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ offering_id: offeringPaced, cap_units: 40 }) });
@@ -1138,8 +1112,7 @@ await test('PACING · on a GRANT the burn comes out of the PROVIDER, because the
     const r = await rawInvoke(guest.token, 'paced');
     assert(r.status === 200, `the carried call is served: ${r.status} ${JSON.stringify(r.body?.error)}`);
     assert(await balance(guest.token) === gb, `the guest pays neither half — ${gb - await balance(guest.token)} morsels moved`);
-    // The paced tool has one pacing amount, 6 (the 4.0.0 form). The provider carries the call, so the
-    // provider pays all 6; with the 3.x split (4 + a 2-morsel toll) it paid the toll part only.
+    // The paced tool has one pacing amount, 6. The provider carries the call, so the provider pays all 6.
     assert(pb - await balance(provider.token) === 6, `the provider burns the 6-morsel pacing amount, moved ${pb - await balance(provider.token)}`);
     // Under a grant the provider pays the pacing and, with nobody else to credit, all of it burns
     // (chargePacing with no provider). The row was `extension_toll` before the pacing ledger rows.

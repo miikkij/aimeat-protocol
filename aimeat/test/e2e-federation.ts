@@ -4,6 +4,7 @@
  *   trust advisories and the node's own federation surface.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=federation
  * @version-history
+ *   2026-12-25 — 12h asserts that the older peer is refused; the branch where a 3.x node heard it is gone.
  *   2026-12-24 — The repeated `keyword` answers 400 INVALID_INPUT with the parameter's name, no more 500 (it
  *     reached matchesKeyword as an array and threw); the test has the name of what it proves, and the 500
  *     sentence (secrets audit 2026-10-09, d4) is proved in test/unit/public-catalogue-answers.test.ts, on
@@ -56,7 +57,6 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { audienceProof, deliveryProof } from '../src/services/signed-node-request.js';
 import { UNPROVEN_FORMAT_REMOVED_IN } from '../src/config/federation.js';
-import { removedOn } from './helpers/node-release.js';
 import { genesisReadHeaders } from './helpers/genesis-read-headers.js';
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
@@ -742,14 +742,6 @@ await test('Setup: a peer that never sends the proof (an older node)', async () 
     assert(act.status === 200, `activate: ${act.status} ${JSON.stringify(act.body.error)}`);
 });
 
-/** What the older peer gets once past the audience check: the route's own answer. The sign-in then
- *  fails on its password and consent, and the introduction on the id already being a peer. */
-const heardAs: Record<string, { status: number; code?: string }> = {
-    ping: { status: 200 }, heartbeat: { status: 200 }, presence: { status: 200 }, 'memory list': { status: 200 },
-    'sign-in verification': { status: 401, code: 'FEDERATION_AUTH_FAILED' }, introduction: { status: 409, code: 'CONFLICT' },
-    replicate: { status: 200 }, 'catalogue sync': { status: 200 },
-};
-
 /** The older peer's row, for showing that a refused message moved nothing on it. */
 async function olderPeerRow(): Promise<any> {
     const r = await json('/v1/federation/peers', { headers: { Authorization: `Bearer ${ownerToken}` } });
@@ -760,26 +752,19 @@ const olderReplicaExists = async () => (await json(`/v1/memory/${encodeURICompon
 })).body.ok === true;
 
 for (const [kind, send] of Object.entries(unproven)) {
-    await test(`12h. ${kind}: refused from the pinned peer without the proof (401 AUDIENCE_REQUIRED); from the older peer heard before ${UNPROVEN_FORMAT_REMOVED_IN} and refused from it`, async () => {
+    await test(`12h. ${kind}: refused without the proof (401 AUDIENCE_REQUIRED) from the pinned peer and from the older peer, and the refused message moves nothing`, async () => {
         const pinned = await send(pinnedSender);
         assert(pinned.status === 401 && pinned.body.error?.code === 'AUDIENCE_REQUIRED',
             `pinned peer: expected 401 AUDIENCE_REQUIRED, got ${pinned.status} ${JSON.stringify(pinned.body.error ?? pinned.body.data)}`);
         const before = await olderPeerRow();
         const older = await send(olderSender);
-        if (await removedOn(BASE, UNPROVEN_FORMAT_REMOVED_IN)) {
-            // From 4.0.0 a message without the proof is no format at all, from any peer.
-            assert(older.status === 401 && older.body.error?.code === 'AUDIENCE_REQUIRED',
-                `older peer: expected 401 AUDIENCE_REQUIRED from ${UNPROVEN_FORMAT_REMOVED_IN}, got ${older.status} ${JSON.stringify(older.body.error ?? older.body.data)}`);
-            const after = await olderPeerRow();
-            assert(after?.last_seen === before?.last_seen && after?.status === before?.status,
-                `a refused message must not move the peer: ${JSON.stringify({ before: before?.last_seen, after: after?.last_seen })}`);
-            if (kind === 'replicate') assert(!(await olderReplicaExists()), 'a refused replicate must write nothing');
-        } else {
-            const want = heardAs[kind]!;
-            assert(older.status === want.status && (older.body.error?.code ?? undefined) === want.code,
-                `older peer: expected ${want.status} ${want.code ?? ''}, got ${older.status} ${JSON.stringify(older.body.error ?? older.body.data)}`);
-            if (kind === 'replicate') assert(await olderReplicaExists(), 'the older peer\'s replicate is stored');
-        }
+        // A message without the proof is no format at all, from any peer (UNPROVEN_FORMAT_REMOVED_IN).
+        assert(older.status === 401 && older.body.error?.code === 'AUDIENCE_REQUIRED',
+            `older peer: expected 401 AUDIENCE_REQUIRED from ${UNPROVEN_FORMAT_REMOVED_IN}, got ${older.status} ${JSON.stringify(older.body.error ?? older.body.data)}`);
+        const after = await olderPeerRow();
+        assert(after?.last_seen === before?.last_seen && after?.status === before?.status,
+            `a refused message must not move the peer: ${JSON.stringify({ before: before?.last_seen, after: after?.last_seen })}`);
+        if (kind === 'replicate') assert(!(await olderReplicaExists()), 'a refused replicate must write nothing');
     });
 }
 

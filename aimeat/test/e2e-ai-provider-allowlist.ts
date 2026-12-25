@@ -20,6 +20,7 @@
  *   "got past the gate" is proved by a connection failure rather than by reaching a real provider.
  * @usage cd aimeat && pnpm exec node --import tsx test/run-e2e-ci.ts --test=e2e-ai-provider-allowlist
  * @version-history
+ *   2026-12-25 -- The old model picker is asserted gone; the branches for a 3.x node are gone.
  *   2026-12-15 -- Rule 2b: the provider saved inside the allowlist is read back on GET /v1/ai/providers.
  *   2026-10-16 -- The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
  *   v1.1.0 -- 2026-10-12 -- Node 4.0.0 removes /v1/openrouter/settings and /models (the 4.0.0 sweep).
@@ -40,8 +41,6 @@ import { pinnedEnv } from './run-e2e-server.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { assert, finishWhenIdle, jsonAt, test } from './helpers/harness.js';
 
 // 28420 is this suite's own port and 28421 is the closed one it points the allowed host at;
@@ -120,8 +119,6 @@ async function storeSettings(token: string, baseUrl: string) {
 async function main() {
     console.log('\n=== AI provider allowlist E2E ===\n');
     const server = await startServer();
-    // Node 4.0.0 removes the legacy model picker (GET /v1/openrouter/models): it answers 410 GONE.
-    const legacyGone = await removedOn(BASE, AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN);
     let token = '';
 
     try {
@@ -168,7 +165,7 @@ async function main() {
 
         console.log('\nPhase 2: The read door refuses to send the key to a host the list excludes');
 
-        await test('a settings row that predates the allowlist does not get the key sent to it: the provider test is refused, and so is the legacy model picker (410 GONE on 4.0.0)', async () => {
+        await test('a settings row that predates the allowlist does not get the key sent to it: the provider test is refused, and the old model picker is 410 GONE', async () => {
             // The write door only guards new writes. This row is what an existing account looks
             // like on the day an operator adds the setting, and it is why the read door needs its
             // own test rather than trusting the one on the way in.
@@ -182,15 +179,10 @@ async function main() {
             assert(t.body.error?.code === 'PROVIDER_NOT_ALLOWED', `provider test: expected PROVIDER_NOT_ALLOWED, got ${t.body.error?.code}`);
 
             const r = await json('/v1/openrouter/models', { headers: auth(token) });
-            if (legacyGone) {
-                assert(r.status === 410 && r.body.error?.code === 'GONE', `the model picker's legacy route: expected 410 GONE on 4.0.0, got ${r.status} ${JSON.stringify(r.body?.error)}`);
-                return;
-            }
-            assert(r.status === 403, `expected 403, got ${r.status} ${JSON.stringify(r.body)}`);
-            assert(r.body.error?.code === 'PROVIDER_NOT_ALLOWED', `expected PROVIDER_NOT_ALLOWED, got ${r.body.error?.code}`);
+            assert(r.status === 410 && r.body.error?.code === 'GONE', `the model picker's legacy route: expected 410 GONE, got ${r.status} ${JSON.stringify(r.body?.error)}`);
         });
 
-        await test('an allowed host gets past the gate, and fails on its own merits instead, on the provider test and on the legacy model picker (410 GONE on 4.0.0)', async () => {
+        await test('an allowed host gets past the gate, and fails on its own merits instead, on the provider test; the old model picker is 410 GONE', async () => {
             // Nothing listens on 28421, so the only thing this proves is that the allowlist let the
             // call through: a connection failure is a different answer from a refusal, and telling
             // the two apart is the whole assertion.

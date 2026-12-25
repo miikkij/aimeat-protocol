@@ -8,6 +8,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-app-grants
  * @version-history
+ *   2026-12-25 — Phase 5b plants one AI key; the second one, planted on a 3.x node only, is gone.
  *   2026-12-15 — Rule 2b: the owner reads back the app's memory write, reaction, subscription and
  *     device; refused reserved-key, file, react and post writes leave the owner's view unchanged.
  *   2026-11-23 -- POST /token (authorization_code) answers the owner's display_name, as the silent bridge does. The
@@ -43,8 +44,6 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -567,18 +566,15 @@ async function main() {
     // by every generic memory door, to an app grant with memory:read, to an agent with owner_scope
     // and to the operator. Those doors now show { configured: true } and a last-four hint.
     const AI_KEY = 'sk-or-e2e-owner-own-key-5d2b';
-    const LEGACY_AI_KEY = 'sk-or-e2e-owner-legacy-key-8a31';
     const STRIPE_KEY = 'sk_test_e2e_generic_doors_71e0';
     const HOOK = 'whsec_e2e_generic_doors_c4a9';
     // The owner's AI key lives in the record of a provider of their own (ai.apikey.provider.<id>).
-    // Node 4.0.0 removes PUT /v1/openrouter/settings; before it the legacy record is planted as well.
     const AI_PROVIDER = 'ag-openrouter';
     const AI_KEY_RECORD = `ai.apikey.provider.${AI_PROVIDER}`;
-    const legacyGone = await removedOn(BASE, AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN);
     let readToken = '';
     const noCredential = (door: string, body: unknown) => {
         const text = JSON.stringify(body);
-        for (const s of [AI_KEY, LEGACY_AI_KEY, STRIPE_KEY, HOOK]) assert(!text.includes(s), `${door} returned a credential in the clear`);
+        for (const s of [AI_KEY, STRIPE_KEY, HOOK]) assert(!text.includes(s), `${door} returned a credential in the clear`);
         assert(!text.includes('"encrypted"'), `${door} returned a credential's ciphertext: ${text.slice(0, 240)}`);
         // A snippet or an excerpt carries a stretch of the value without its field name, so the
         // ciphertext itself is looked for too: iv:authTag:ct in hex (services/encryption.ts).
@@ -594,12 +590,6 @@ async function main() {
             method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ api_key: AI_KEY }),
         });
         assert(ai.status === 200, `AI key: ${ai.status} ${JSON.stringify(ai.body?.error)}`);
-        if (!legacyGone) {
-            const legacy = await json('/v1/openrouter/settings', {
-                method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ apiKey: LEGACY_AI_KEY }),
-            });
-            assert(legacy.status === 200, `legacy AI key: ${legacy.status} ${JSON.stringify(legacy.body?.error)}`);
-        }
         const st = await json('/v1/commerce/payout/stripe', {
             method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify({ secret_key: STRIPE_KEY, webhook_secret: HOOK }),
         });
@@ -636,10 +626,6 @@ async function main() {
             `secretKey shows configured and a hint: ${JSON.stringify(r.body.data.value)}`);
         const ai = await json(`/v1/memory/${AI_KEY_RECORD}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
         assert(ai.body.data?.value?.configured === true, `the AI key shows configured: ${JSON.stringify(ai.body)}`);
-        if (!legacyGone) {
-            const legacy = await json('/v1/memory/openrouter.apikey', { headers: { Authorization: `Bearer ${ownerToken}` } });
-            assert(legacy.body.data?.value?.configured === true, `the legacy AI key shows configured: ${JSON.stringify(legacy.body)}`);
-        }
     });
     await test("the operator's memory screen shows no credential either", async () => {
         const ghii = encodeURIComponent(`${owner}@${NODE_ID}`);
@@ -675,10 +661,6 @@ async function main() {
         const providers = await json('/v1/ai/providers', { headers: { Authorization: `Bearer ${ownerToken}` } });
         const own = (providers.body?.data?.providers ?? []).find((p: any) => p.id === AI_PROVIDER);
         assert(own?.auth?.has_key === true, `AI key still set: ${JSON.stringify(own ?? providers.body).slice(0, 200)}`);
-        if (!legacyGone) {
-            const settings = await json('/v1/openrouter/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
-            assert(JSON.stringify(settings.body).includes('"hasApiKey":true'), `legacy AI key still set: ${JSON.stringify(settings.body).slice(0, 200)}`);
-        }
     });
 
     /**

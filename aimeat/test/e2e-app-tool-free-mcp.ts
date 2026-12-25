@@ -4,6 +4,7 @@
  * @structure Authenticated fixtures; free calls and caller identity; refusal paths; cleanup.
  * @usage pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-tool-free-mcp
  * @version-history
+ *   2026-12-25 — The fixture writes its pacing as tollMorsels alone; the 3.x branch is gone.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-17 — The raw route runs an action that only a free paced tool sells (`paced-only`), where
  *     it answered 402; an action a money-priced tool sells still answers 402.
@@ -21,8 +22,6 @@
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, countFailure, finish, json, test } from './helpers/harness.js';
 
@@ -114,15 +113,12 @@ try {
   assert((await json('/v1/admin/capabilities/aggregate', { method: 'POST', headers: auth(seller.token) })).status === 200, 'aggregate');
   const baseTool = { action_id: 'ext:' + EXT + ':echo', lockedInput: { op: 'get' },
     inputSchema: { type: 'object', properties: { op: { type: 'string' }, query: { type: 'string' } }, required: ['query'] } };
-  // `priced` is the 3.x morsel figure where the node still takes it; from 4.0.0 the memory routes
-  // refuse price.morsels (MORSEL_PRICE_REMOVED), so the same pacing is written as tollMorsels there.
-  const legacyPrice = !(await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN));
   const tools = [{ ...baseTool, name: 'free' }, { ...baseTool, name: 'zero', tollMorsels: 0 },
-    { ...baseTool, name: 'priced', ...(legacyPrice ? { price: { morsels: 5 } } : { tollMorsels: 5 }) },
+    { ...baseTool, name: 'priced', tollMorsels: 5 },
     { ...baseTool, name: 'usd', pricesMoney: [{ amount: 1000, currency: 'USD' }] },
     { ...baseTool, name: 'action-paid', action_id: 'ext:' + EXT + ':paid' },
     { ...baseTool, name: 'refuse', action_id: 'ext:' + EXT + ':refuse' },
-    { ...baseTool, name: 'paced-only', action_id: 'ext:' + EXT + ':paced', ...(legacyPrice ? { price: { morsels: 5 } } : { tollMorsels: 5 }) }];
+    { ...baseTool, name: 'paced-only', action_id: 'ext:' + EXT + ':paced', tollMorsels: 5 }];
   for (const [filename, visibility] of [[FILE, 'public'], [PRIVATE_FILE, 'private']]) {
     const saved = await json('/v1/memory', { method: 'POST', headers: auth(seller.token),
       body: JSON.stringify({ key: 'apps.' + filename + '.tools', visibility, value: { version: 1, tools } }) });
@@ -162,7 +158,7 @@ try {
     const result = await invoke(limitedSession, seller!, 'free', { query: 'limited' });
     assert(result.isError && !result.data?.result, 'scope-limited agent must be refused');
   });
-  // Only a MONEY price needs a contract. `priced` carries a 3.x `price.morsels: 5`, which is pacing
+  // Only a MONEY price needs a contract. `priced` carries `tollMorsels: 5`, which is pacing
   // (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa): the tool is free with 5
   // morsels of pacing per use, charged on both surfaces. It asserted 402 / NO_CONTRACT before, the old
   // morsel-price model.
@@ -171,7 +167,7 @@ try {
     assert(http.status === 402, 'REST paid refusal ' + http.status);
     assert(mcp.isError && mcp.text.startsWith('NO_CONTRACT:'), 'MCP paid refusal ' + mcp.text);
   });
-  await test('priced (a 3.x morsel figure) is free with pacing, charged on both surfaces', async () => {
+  await test('priced (5 morsels, no money) is free with pacing, charged on both surfaces', async () => {
     const http = await rest('priced', { query: 'paced' }), mcp = await invoke(agentSession, seller!, 'priced', { query: 'paced' });
     assert(http.status === 200 && http.body.data?.pacing?.morsels === 5, 'REST paced run ' + http.status + ' ' + JSON.stringify(http.body.data?.pacing ?? http.body.error));
     assert(!mcp.isError && mcp.data?.pacing?.morsels === 5, 'MCP paced run: ' + mcp.text);

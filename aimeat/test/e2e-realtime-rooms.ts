@@ -21,6 +21,7 @@
  *   9 the idle reaper.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-realtime-rooms
  * @version-history
+ *   2026-12-25 — ?token= on an upgrade is refused, the one answer the node gives now; the 3.x half is gone.
  *   2026-12-25 — Rule 2b: the refused relay deletes run while the relay is live, and the relay still delivers after them.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-15 — The federated room's peer is registered with a generated Ed25519 key instead of 32
@@ -46,8 +47,6 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { createServer, request as httpRequest, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { registerOwner } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { WS_QUERY_TOKEN_REMOVED_IN } from '../src/config/security.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, finish, test } from './helpers/harness.js';
 
@@ -216,27 +215,12 @@ async function statsSnapshot(): Promise<Record<string, any>> {
 }
 
 /**
- * How many upgrades this node has accepted with ?token= on a socket kind (GET /v1/stats). The
- * counter family appears with its first use, so a caller reads it only after one use it caused
- * itself, and a missing family throws: a renamed or dropped counter fails here instead of reading 0
- * on both sides of a comparison (4.0-testimuutokset.md §4 item 5). For a 3.x node only; a 4.0.0
- * node never counts a use and is read with queryTokenCountersWithoutUse().
+ * Every counter that could record a ?token= use, which the node never takes: the ws_query_token
+ * family by socket kind, and the deprecated_use family under any kind naming the query token. A
+ * missing family reads 0, because it is created by its first use; the answer itself must be a real
+ * snapshot (statsSnapshot).
  */
-async function queryTokenUses(kind: string): Promise<number> {
-    const data = await statsSnapshot();
-    const byType = data.ws_query_token_by_type;
-    if (!byType || typeof byType !== 'object') throw new Error(`GET /v1/stats carries no ws_query_token_by_type: ${JSON.stringify(Object.keys(data))}`);
-    return Number(byType[kind] ?? 0);
-}
-
-/**
- * Every counter that could record a ?token= use on a node that takes none (4.0.0): the
- * ws_query_token family by socket kind, and the deprecated_use family under any kind naming the
- * query token. A family that is missing reads 0, because on that node it has never been created;
- * the answer itself must be a real snapshot (statsSnapshot), and the 3.x half of this suite pins the
- * counter's name by throwing when it is missing after a counted use.
- */
-async function queryTokenCountersWithoutUse(kind: string): Promise<{ wsQueryToken: number; deprecatedUse: number }> {
+async function queryTokenCounters(kind: string): Promise<{ wsQueryToken: number; deprecatedUse: number }> {
     const data = await statsSnapshot();
     const wsQueryToken = Number(data.ws_query_token_by_type?.[kind] ?? 0);
     const deprecated = (data.deprecated_use_by_type ?? {}) as Record<string, number>;
@@ -244,15 +228,6 @@ async function queryTokenCountersWithoutUse(kind: string): Promise<{ wsQueryToke
         .filter(([k]) => k.includes('query_token'))
         .reduce((sum, [, n]) => sum + Number(n), 0);
     return { wsQueryToken, deprecatedUse };
-}
-
-/**
- * Whether the node runs 4.0.0 or later (GET /v1/build), where ?token= on an upgrade is gone whatever
- * security.ws_query_token says (WS_QUERY_TOKEN_REMOVED_IN). Before it the setting decides, and a
- * sweep may start the node with it off (AIMEAT_WS_QUERY_TOKEN=false).
- */
-async function queryTokenRemoved(): Promise<boolean> {
-    return removedOn(BASE, WS_QUERY_TOKEN_REMOVED_IN);
 }
 
 // ─── State ───
@@ -540,46 +515,23 @@ await test('ws upgrade — a ticket that was never minted is 401, not the anonym
     assert(answer.status === 401 && answer.code === 'INVALID_TICKET', `forged ticket: ${answer.status} "${answer.code}"`);
 });
 
-await test('ws upgrade — ?token= still opens the socket while security.ws_query_token is on, and is counted (from 4.0.0 it is refused)', async () => {
-    if (await queryTokenRemoved()) {
-        const { body } = await createRoom({ app_type: 'whiteboard', name: 'rt-query-token' });
-        const refused = await upgradeAnswer(`room=${body.data.id}&token=${encodeURIComponent(ownerA.token)}&nick=legacy`);
-        assert(refused.status === 401 && refused.code === 'WS_QUERY_TOKEN_DISABLED', `from 4.0.0 a query token is refused: ${refused.status} "${refused.code}"`);
-        return;
-    }
-    // The 3.x half: the setting decides, and a sweep may have started the node with it off.
-    await setConfig('security.ws_query_token', true);
+await test('ws upgrade — ?token= does not open an empty room (401 WS_QUERY_TOKEN_DISABLED)', async () => {
     const { body } = await createRoom({ app_type: 'whiteboard', name: 'rt-query-token' });
-    // The family appears with its first use, so one use comes first; queryTokenUses then throws if
-    // the counter is missing after it, which is the assertion that the use was counted at all.
-    const first = await Sock.open(`room=${body.data.id}&token=${encodeURIComponent(ownerA.token)}&nick=legacy0`);
-    await first.waitFor('joined');
-    const before = await queryTokenUses('realtime');
-    const s = await Sock.open(`room=${body.data.id}&token=${encodeURIComponent(ownerA.token)}&nick=legacy`);
-    await s.waitFor('joined');
-    s.close();
-    first.close();
-    const after = await queryTokenUses('realtime');
-    assert(after === before + 1, `one query-token upgrade must count once: ${before} → ${after}`);
+    const refused = await upgradeAnswer(`room=${body.data.id}&token=${encodeURIComponent(ownerA.token)}&nick=legacy`);
+    assert(refused.status === 401 && refused.code === 'WS_QUERY_TOKEN_DISABLED', `a query token is refused: ${refused.status} "${refused.code}"`);
 });
 
-await test('ws upgrade — with security.ws_query_token off, ?token= is refused (401 WS_QUERY_TOKEN_DISABLED); the header and a ticket still open it', async () => {
+await test('ws upgrade — in a room with a peer, ?token= is refused and not counted; the header and a ticket open it', async () => {
     const { body } = await createRoom({ app_type: 'whiteboard', name: 'rt-query-off' });
     const room = body.data.id;
     const keeper = await Sock.open(`room=${room}&nick=keeper`);
     await keeper.waitFor('joined');
-    const removed = await queryTokenRemoved();
-    // From 4.0.0 there is no setting to turn off: the refusal below holds on its own.
-    if (!removed) await setConfig('security.ws_query_token', false);
     try {
-        // 3.x: the previous test counted a use, so the family is there and a missing one throws.
-        // 4.0.0: no use is ever counted, so both counter families that could record one are read
-        // and compared (queryTokenCountersWithoutUse).
-        const before = removed ? await queryTokenCountersWithoutUse('realtime') : await queryTokenUses('realtime');
+        const before = await queryTokenCounters('realtime');
         const refused = await upgradeAnswer(`room=${room}&token=${encodeURIComponent(ownerA.token)}&nick=legacy`);
-        assert(refused.status === 401, `a query token must be refused when the setting is off, got ${refused.status}`);
+        assert(refused.status === 401, `a query token must be refused, got ${refused.status}`);
         assert(refused.code === 'WS_QUERY_TOKEN_DISABLED', `refusal code: "${refused.code}"`);
-        const after = removed ? await queryTokenCountersWithoutUse('realtime') : await queryTokenUses('realtime');
+        const after = await queryTokenCounters('realtime');
         assert(sameJson(after, before), `a refused query token is not counted as a use: ${JSON.stringify(before)} → ${JSON.stringify(after)}`);
         const viaHeader = await upgradeAnswer(`room=${room}&nick=header`, authA());
         assert(viaHeader.status === 101, `the Authorization header must still open the socket, got ${viaHeader.status}`);
@@ -587,7 +539,6 @@ await test('ws upgrade — with security.ws_query_token off, ?token= is refused 
         const viaTicket = await upgradeAnswer(`room=${room}&ticket=${encodeURIComponent(ticket)}&nick=ticketed`);
         assert(viaTicket.status === 101, `a ticket must still open the socket, got ${viaTicket.status}`);
     } finally {
-        if (!removed) await setConfig('security.ws_query_token', true);
         keeper.close();
     }
 });

@@ -19,6 +19,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=e2e-account-security-gate
  * @version-history
+ *   2026-12-25 — The replaced key's /v1/auth/token answer is 410 OWNER_KEY_LOGIN_OFF; the 3.x branch is gone.
  *   2026-12-24 — An account without a password is erased by the person's own recent sign-in, never by an
  *     agent alone (services/owner/erasure-confirmation.ts).
  *   2026-12-23 — POST /v1/ghii/verify/finish joins the doors; its own answer to an unknown code is a 404.
@@ -52,8 +53,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { TOTP, Secret } from 'otpauth';
 import { authorizeParams, mcpPkce } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn, ownerToken } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { ownerKeySignInOn, OWNER_KEY_LOGIN_REMOVED_IN } from './helpers/owner-key-sign-in.js';
+import { OWNER_KEY_LOGIN_REMOVED_IN } from '../src/config/security.js';
 import { seedEmailVerification } from './helpers/verified-email.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
@@ -117,10 +117,6 @@ async function agentToken(name: string, scopes: string[], owner = ownerA, ownerT
 let ownerAToken = '';
 let ownerAKey = '';
 let ownerBToken = '';
-/** The node's release is at or after OWNER_KEY_LOGIN_REMOVED_IN. */
-let ownerKeyRemoved = false;
-/** The node still takes the owner-key sign-in: a release before the removal, with the setting on. */
-let ownerKeyOn = false;
 let plainAgentToken = '';
 let grantedAgentToken = '';
 /** An agent of the SECOND owner holding account:security: the word is that owner's consent, not this one's. */
@@ -237,10 +233,6 @@ async function main() {
         ownerAKey = a.privateKey;
         const b = await registerOwner(ownerB);
         ownerBToken = b.token;
-        // Read now: owner A is the first owner of the suite's clean database, so the operator, and
-        // its session is signed out everywhere before the owner-key assertion below runs.
-        ownerKeyRemoved = await removedOn(BASE, OWNER_KEY_LOGIN_REMOVED_IN);
-        ownerKeyOn = await ownerKeySignInOn(BASE, ownerAToken);
         // Full access, which is what most agents hold. The point of the assertions below is that
         // '*' does not reach these doors.
         plainAgentToken = await agentToken('plainbot', ['*']);
@@ -541,18 +533,13 @@ async function main() {
             method: 'POST',
             body: JSON.stringify({ owner: ownerA, timestamp: ts, signature: await signMsg(ownerAKey, ownerA + NODE_ID + ts) }),
         });
-        // Refused one of two ways, chosen by the node's release and setting: 401 AUTH_REQUIRED while the
-        // owner-key sign-in is on (the password change replaced the key), 410 OWNER_KEY_LOGIN_OFF once
-        // it is gone (switched off, or any 4.0.0 node).
+        // The owner-key sign-in is removed (OWNER_KEY_LOGIN_REMOVED_IN), so this key and every other owner key is 410.
         assert(byKey.body.ok !== true && typeof byKey.body.data?.token !== 'string',
             `the signing key from before the password change must no longer sign in: ${byKey.status} ${byKey.body.error?.code}`);
-        const want = ownerKeyOn ? { status: 401, code: 'AUTH_REQUIRED' } : { status: 410, code: 'OWNER_KEY_LOGIN_OFF' };
-        const state = ownerKeyOn ? 'on (3.x)' : ownerKeyRemoved ? 'removed (4.0.0)' : 'off (3.x)';
-        assert(byKey.status === want.status && byKey.body.error?.code === want.code,
-            `sign-in ${state}: expected ${want.status} ${want.code} for the replaced key, got ${byKey.status} ${byKey.body.error?.code}`);
-        // removed_in is in the 410 of a node at or after the removal, and in no other answer.
-        assert((byKey.body.error?.details?.removed_in === OWNER_KEY_LOGIN_REMOVED_IN) === ownerKeyRemoved,
-            `sign-in ${state}: removed_in ${ownerKeyRemoved ? 'expected' : 'not expected'}, got ${JSON.stringify(byKey.body.error?.details)}`);
+        assert(byKey.status === 410 && byKey.body.error?.code === 'OWNER_KEY_LOGIN_OFF',
+            `expected 410 OWNER_KEY_LOGIN_OFF for the replaced key, got ${byKey.status} ${byKey.body.error?.code}`);
+        assert(byKey.body.error?.details?.removed_in === OWNER_KEY_LOGIN_REMOVED_IN,
+            `removed_in ${OWNER_KEY_LOGIN_REMOVED_IN} expected, got ${JSON.stringify(byKey.body.error?.details)}`);
         const again = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: ownerA, password: CHANGED }) });
         assert(again.body.ok === true, `owner re-auth: ${JSON.stringify(again.body.error)}`);
         ownerAToken = again.body.data.token as string;

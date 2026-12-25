@@ -698,7 +698,7 @@
     {
       "quote": "a socket address that contains the old `?token=` is refused whatever the setting says",
       "holder": "aimeat/test/e2e-realtime-rooms.ts",
-      "holds": "from 4.0.0 a query token is refused"
+      "holds": "a query token is refused"
     },
     {
       "quote": "a refusal, an error or no answer within ten seconds refuses it",

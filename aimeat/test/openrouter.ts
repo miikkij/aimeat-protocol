@@ -1,9 +1,11 @@
 /**
  * @file openrouter.ts
- * @description E2E tests for OpenRouter settings endpoints.
- *   Tests save/retrieve/delete of encrypted API key and preferences,
- *   auth enforcement (401 without token), and validation errors on /complete.
+ * @description E2E tests for the /v1/openrouter routes: the removed settings, models and test routes
+ *   answer 410 GONE and write nothing, auth enforcement (401 without token), and validation errors on
+ *   /complete.
  * @version-history
+ *   2026-12-25 -- The settings, models and test routes are asserted gone; the 3.x branches are gone.
+ *     After each refused completion the owner's usage counts no AI call.
  *   2026-11-15 -- Audit M011 (live half): the owner's own agent is refused POST /v1/openrouter/complete.
  *   v1.3.1 -- 2026-10-13 -- On 4.0.0 GET /v1/ai/settings serves stt_max_mb too, the other limit the
  *     legacy settings route served.
@@ -24,24 +26,21 @@
 // Requires: server running on port 40251 with AIMEAT_ENCRYPTION_KEY set
 
 import { registerOwner, ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
-// ─── Node 4.0.0 removes the settings, models and test routes (AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN) ───
-// Every test below whose subject is one of them asks the node its release: on 3.x the same
-// assertions, on 4.0.0 410 GONE naming /v1/ai/providers, and for a write, nothing written.
-const legacyGone = await removedOn(BASE, AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN);
+// ─── The settings, models and test routes are removed (AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN) ───
+// Each answers 410 GONE naming /v1/ai/providers, and a write writes nothing.
 
 function assertGone(r: { status: number; body: any; headers: Headers }, what: string) {
-  assert(r.status === 410 && r.body?.error?.code === 'GONE', `${what}: expected 410 GONE on 4.0.0, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+  assert(r.status === 410 && r.body?.error?.code === 'GONE', `${what}: expected 410 GONE, got ${r.status} ${JSON.stringify(r.body?.error)}`);
   assert(r.headers.get('deprecation') === 'true', `${what}: Deprecation ${r.headers.get('deprecation')}`);
   assert((r.headers.get('link') ?? '').includes('</v1/ai/providers>; rel="successor-version"'), `${what}: successor Link ${r.headers.get('link')}`);
   assert(r.headers.get('x-aimeat-removed-in') === AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN, `${what}: X-AIMEAT-Removed-In ${r.headers.get('x-aimeat-removed-in')}`);
 }
 
-/** After a refused write on 4.0.0: neither legacy record exists. */
+/** After a refused write: neither legacy record exists. */
 async function assertNothingWritten(what: string) {
   for (const key of ['openrouter.settings', 'openrouter.apikey']) {
     const r = await json(`/v1/memory/${key}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
@@ -49,7 +48,13 @@ async function assertNothingWritten(what: string) {
   }
 }
 
-/** One legacy call on 4.0.0: the route answers 410 GONE, and nothing was written. */
+/** After a refused completion: the owner's usage table holds no AI call. */
+async function assertNoAiCall(what: string) {
+  const r = await json('/v1/ai/usage', { headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(r.status === 200 && r.body.data?.total_calls === 0, `${what}: the usage table counts no call, got ${r.status} ${JSON.stringify(r.body?.data ?? r.body?.error).slice(0, 200)}`);
+}
+
+/** One call on a removed route: the route answers 410 GONE, and nothing was written. */
 async function goneAndUnwritten(path: string, method: string, body?: unknown) {
   const r = await json(path, {
     method, headers: { Authorization: `Bearer ${ownerToken}` }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -123,168 +128,52 @@ await test('POST /v1/openrouter/complete without auth → 401', async () => {
     body: JSON.stringify({ projectId: 'p1', prompt: 'hello' }),
   });
   assert(status === 401, `expected 401, got ${status}`);
+  await assertNoAiCall('a completion without auth');
 });
 
 // ─── Phase 2: Settings CRUD ───
 console.log('\nPhase 2 — Settings CRUD');
 
-await test('PUT /v1/openrouter/settings — a key on its own names NO model: the node default applies until one is chosen; 410 GONE on 4.0.0, nothing written', async () => {
-  // Until 2026-10-02 this write created the record with model 'openrouter/free', which then came
-  // before the node's default: an owner who saved their own key thought with a free model.
-  if (legacyGone) {
-    await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { apiKey: 'sk-or-test-key-only' });
-    await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { model: 'openrouter/free' });
-    return;
-  }
-  const put = await json('/v1/openrouter/settings', {
-    method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({ apiKey: 'sk-or-test-key-only' }),
-  });
-  assert(put.status === 200, `expected 200 (a 503 says the test node has no encryption key), got ${put.status}: ${JSON.stringify(put.body)}`);
-  const got = await json('/v1/openrouter/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
-  assert(got.body.data?.hasApiKey === true, 'the key is stored');
-  assert(got.body.data?.model === null, `a key-only save names no model, got ${JSON.stringify(got.body.data?.model)}`);
-  // Choosing the free router on purpose is kept, as any chosen model is.
-  const free = await json('/v1/openrouter/settings', {
-    method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({ model: 'openrouter/free' }),
-  });
-  assert(free.status === 200, `choose the free router: ${free.status}`);
-  const got2 = await json('/v1/openrouter/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
-  assert(got2.body.data?.model === 'openrouter/free', `a chosen free router stays, got ${JSON.stringify(got2.body.data?.model)}`);
-  // And '' clears the choice.
-  const clear = await json('/v1/openrouter/settings', {
-    method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({ model: '' }),
-  });
-  assert(clear.status === 200, `clear the model: ${clear.status}`);
-  const got3 = await json('/v1/openrouter/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
-  assert(got3.body.data?.model === null, `'' clears the choice, got ${JSON.stringify(got3.body.data?.model)}`);
+await test('PUT /v1/openrouter/settings — a key on its own, and a model on its own: 410 GONE, nothing written', async () => {
+  await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { apiKey: 'sk-or-test-key-only' });
+  await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { model: 'openrouter/free' });
 });
 
-await test('PUT /v1/openrouter/settings — save API key and preferences; 410 GONE on 4.0.0, nothing written', async () => {
-  if (legacyGone) {
-    await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { apiKey: 'sk-or-test-key-abc123', model: 'openai/gpt-4o-mini', autoRetry: true, maxRetries: 5 });
-    return;
-  }
-  const { status, body } = await json('/v1/openrouter/settings', {
-    method: 'PUT',
-    headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({
-      apiKey: 'sk-or-test-key-abc123',
-      model: 'openai/gpt-4o-mini',
-      autoRetry: true,
-      maxRetries: 5,
-    }),
-  });
-
-  // 503 is NOT an environment question here. AIMEAT_ENCRYPTION_KEY is set in .env.test.sqlite and
-  // .env.test.postgres-kysely and defaulted again in test/run-e2e-server.ts, so an ENCRYPTION_NOT_
-  // CONFIGURED answer means the node is broken. This used to return early and take twelve tests with
-  // it, which is how a suite disables itself without anyone noticing.
-  assert(status === 200, `expected 200, got ${status}: ${JSON.stringify(body)}`);
-  assert(body.ok === true, `body.ok: ${JSON.stringify(body)}`);
-  assert(body.data?.saved === true, `data.saved: ${JSON.stringify(body.data)}`);
+await test('PUT /v1/openrouter/settings — API key and preferences: 410 GONE, nothing written', async () => {
+  await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { apiKey: 'sk-or-test-key-abc123', model: 'openai/gpt-4o-mini', autoRetry: true, maxRetries: 5 });
 });
 
-await test('GET /v1/openrouter/settings — returns hasApiKey: true, no raw key; 410 GONE on 4.0.0', async () => {
-  if (legacyGone) { await goneAndUnwritten('/v1/openrouter/settings', 'GET'); return; }
-  const { status, body } = await json('/v1/openrouter/settings', {
-    headers: { Authorization: `Bearer ${ownerToken}` },
-  });
-  assert(status === 200, `expected 200, got ${status}: ${JSON.stringify(body)}`);
-  assert(body.ok === true, 'body.ok');
-  assert(body.data?.hasApiKey === true, `hasApiKey should be true: ${JSON.stringify(body.data)}`);
-  // Verify preferences were saved
-  assert(body.data?.model === 'openai/gpt-4o-mini', `model: ${body.data?.model}`);
-  assert(body.data?.autoRetry === true, `autoRetry: ${body.data?.autoRetry}`);
-  assert(body.data?.maxRetries === 5, `maxRetries: ${body.data?.maxRetries}`);
+await test('GET /v1/openrouter/settings after the refused save: 410 GONE', async () => {
+  await goneAndUnwritten('/v1/openrouter/settings', 'GET');
 });
 
-await test('GET /v1/openrouter/settings — no apiKey or encrypted field in response (on 4.0.0, in the 410 answer)', async () => {
+await test('GET /v1/openrouter/settings — no key and no encrypted field in the 410 answer', async () => {
   const { status, body, headers } = await json('/v1/openrouter/settings', {
     headers: { Authorization: `Bearer ${ownerToken}` },
   });
-  if (legacyGone) {
-    assertGone({ status, body, headers }, 'GET /v1/openrouter/settings');
-    const serialized = JSON.stringify(body);
-    assert(!serialized.includes('"encrypted"') && !serialized.includes('sk-or-test-key-abc123'), `the 410 answer carries no key: ${serialized.slice(0, 200)}`);
-    return;
-  }
-  assert(status === 200, `expected 200, got ${status}`);
-  // The raw API key must never appear in the response
-  assert(!('apiKey' in (body.data ?? {})), `apiKey must not be in response: ${JSON.stringify(body.data)}`);
-  assert(!('encrypted' in (body.data ?? {})), `encrypted must not be in response: ${JSON.stringify(body.data)}`);
-  // Verify the raw key string is not present anywhere in the serialized response
+  assertGone({ status, body, headers }, 'GET /v1/openrouter/settings');
   const serialized = JSON.stringify(body);
-  assert(!serialized.includes('sk-or-test-key-abc123'), 'raw API key must not appear in response');
+  assert(!serialized.includes('"encrypted"') && !serialized.includes('sk-or-test-key-abc123'), `the 410 answer carries no key: ${serialized.slice(0, 200)}`);
 });
 
-await test('PUT /v1/openrouter/settings — update preferences only (no apiKey); 410 GONE on 4.0.0, nothing written', async () => {
-  if (legacyGone) {
-    await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { model: 'anthropic/claude-3-haiku', maxRetries: 2 });
-    return;
-  }
-  const { status, body } = await json('/v1/openrouter/settings', {
-    method: 'PUT',
-    headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({ model: 'anthropic/claude-3-haiku', maxRetries: 2 }),
-  });
-  assert(status === 200, `expected 200, got ${status}: ${JSON.stringify(body)}`);
-  assert(body.data?.saved === true, 'saved');
+await test('PUT /v1/openrouter/settings — preferences only (no apiKey): 410 GONE, nothing written', async () => {
+  await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { model: 'anthropic/claude-3-haiku', maxRetries: 2 });
 });
 
-await test('GET /v1/openrouter/settings — preferences updated, hasApiKey still true; 410 GONE on 4.0.0', async () => {
-  if (legacyGone) { await goneAndUnwritten('/v1/openrouter/settings', 'GET'); return; }
-  const { status, body } = await json('/v1/openrouter/settings', {
-    headers: { Authorization: `Bearer ${ownerToken}` },
-  });
-  assert(status === 200, `expected 200, got ${status}`);
-  assert(body.data?.hasApiKey === true, 'hasApiKey still true after pref-only update');
-  assert(body.data?.model === 'anthropic/claude-3-haiku', `model updated: ${body.data?.model}`);
-  assert(body.data?.maxRetries === 2, `maxRetries updated: ${body.data?.maxRetries}`);
+await test('GET /v1/openrouter/settings after the refused preferences: 410 GONE', async () => {
+  await goneAndUnwritten('/v1/openrouter/settings', 'GET');
 });
 
-await test('PUT/GET /v1/openrouter/settings — visionModel persists and clears; 410 GONE on 4.0.0, nothing written', async () => {
-  if (legacyGone) {
-    await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { visionModel: 'qwen/qwen-2.5-vl-72b-instruct' });
-    return;
-  }
-  // Set a vision-capable model (used for image inputs — the Secretary doc/image intake).
-  const set = await json('/v1/openrouter/settings', {
-    method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({ visionModel: 'qwen/qwen-2.5-vl-72b-instruct' }),
-  });
-  assert(set.status === 200 && set.body.data?.saved === true, `set visionModel: ${set.status} ${JSON.stringify(set.body)}`);
-  const got = await json('/v1/openrouter/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
-  assert(got.body.data?.visionModel === 'qwen/qwen-2.5-vl-72b-instruct', `visionModel persisted: ${got.body.data?.visionModel}`);
-  // Clearing it (null) falls back to the default model for image requests.
-  const clear = await json('/v1/openrouter/settings', {
-    method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({ visionModel: null }),
-  });
-  assert(clear.status === 200, `clear visionModel: ${clear.status}`);
-  const got2 = await json('/v1/openrouter/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
-  assert(got2.body.data?.visionModel === null, `visionModel cleared: ${JSON.stringify(got2.body.data?.visionModel)}`);
+await test('PUT /v1/openrouter/settings — visionModel: 410 GONE, nothing written', async () => {
+  await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { visionModel: 'qwen/qwen-2.5-vl-72b-instruct' });
 });
 
-await test('DELETE /v1/openrouter/settings — removes key and settings; 410 GONE on 4.0.0', async () => {
-  if (legacyGone) { await goneAndUnwritten('/v1/openrouter/settings', 'DELETE'); return; }
-  const { status, body } = await json('/v1/openrouter/settings', {
-    method: 'DELETE',
-    headers: { Authorization: `Bearer ${ownerToken}` },
-  });
-  assert(status === 200, `expected 200, got ${status}: ${JSON.stringify(body)}`);
-  assert(body.data?.deleted === true, `data.deleted: ${JSON.stringify(body.data)}`);
+await test('DELETE /v1/openrouter/settings: 410 GONE', async () => {
+  await goneAndUnwritten('/v1/openrouter/settings', 'DELETE');
 });
 
-await test('GET /v1/openrouter/settings after delete — hasApiKey: false; 410 GONE on 4.0.0', async () => {
-  if (legacyGone) { await goneAndUnwritten('/v1/openrouter/settings', 'GET'); return; }
-  const { status, body } = await json('/v1/openrouter/settings', {
-    headers: { Authorization: `Bearer ${ownerToken}` },
-  });
-  assert(status === 200, `expected 200, got ${status}: ${JSON.stringify(body)}`);
-  assert(body.data?.hasApiKey === false, `hasApiKey should be false after delete: ${JSON.stringify(body.data)}`);
+await test('GET /v1/openrouter/settings after the refused delete: 410 GONE', async () => {
+  await goneAndUnwritten('/v1/openrouter/settings', 'GET');
 });
 
 // ─── Phase 3: /complete validation ───
@@ -304,6 +193,7 @@ await test('POST /v1/openrouter/complete without projectId → 400', async () =>
   if (status === 400) {
     assert(body.error?.code === 'INVALID_BODY', `error code: ${body.error?.code}`);
   }
+  await assertNoAiCall('a completion without projectId');
 });
 
 await test('POST /v1/openrouter/complete without prompt → 400', async () => {
@@ -319,6 +209,7 @@ await test('POST /v1/openrouter/complete without prompt → 400', async () => {
   if (status === 400) {
     assert(body.error?.code === 'INVALID_BODY', `error code: ${body.error?.code}`);
   }
+  await assertNoAiCall('a completion without prompt');
 });
 
 await test('POST /v1/openrouter/complete with non-existent project → 404', async () => {
@@ -329,6 +220,7 @@ await test('POST /v1/openrouter/complete with non-existent project → 404', asy
   });
   assert(status === 404, `expected 404, got ${status}: ${JSON.stringify(body)}`);
   assert(body.error?.code === 'NOT_FOUND', `error code: ${body.error?.code}`);
+  await assertNoAiCall('a completion for a project that does not exist');
 });
 
 await test('POST /v1/openrouter/complete with the owner\'s own agent token → 403 (owner role only)', async () => {
@@ -345,74 +237,36 @@ await test('POST /v1/openrouter/complete with the owner\'s own agent token → 4
 // ─── Phase 5: Speech-to-text settings ───
 console.log('\nPhase 5 — Speech-to-text settings');
 
-await test('PUT settings — sttModel + sttLanguage round-trip; 410 GONE on 4.0.0, nothing written', async () => {
-  if (legacyGone) {
-    await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { sttModel: 'openai/whisper-large-v3', sttLanguage: 'fi' });
-    return;
-  }
-  const put = await json('/v1/openrouter/settings', {
-    method: 'PUT',
-    headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({ sttModel: 'openai/whisper-large-v3', sttLanguage: 'fi' }),
-  });
-  assert(put.status === 200, `PUT status ${put.status}: ${JSON.stringify(put.body)}`);
-
-  const get = await json('/v1/openrouter/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
-  assert(get.body.data?.sttModel === 'openai/whisper-large-v3', `sttModel: ${get.body.data?.sttModel}`);
-  assert(get.body.data?.sttLanguage === 'fi', `sttLanguage: ${get.body.data?.sttLanguage}`);
+await test('PUT settings — sttModel + sttLanguage: 410 GONE, nothing written', async () => {
+  await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { sttModel: 'openai/whisper-large-v3', sttLanguage: 'fi' });
 });
 
-await test('PUT settings — empty sttModel CLEARS it (transcription off, no silent fallback); 410 GONE on 4.0.0, nothing written', async () => {
-  if (legacyGone) { await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { sttModel: '' }); return; }
-  await json('/v1/openrouter/settings', {
-    method: 'PUT',
-    headers: { Authorization: `Bearer ${ownerToken}` },
-    body: JSON.stringify({ sttModel: '' }),
-  });
-  const get = await json('/v1/openrouter/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
-  // null, not the default model: sending audio to a text model would produce an opaque provider
-  // error instead of "choose a transcription model".
-  assert(get.body.data?.sttModel === null, `expected null, got ${JSON.stringify(get.body.data?.sttModel)}`);
+await test('PUT settings — an empty sttModel: 410 GONE, nothing written', async () => {
+  await goneAndUnwritten('/v1/openrouter/settings', 'PUT', { sttModel: '' });
 });
 
-await test('GET settings — node limits are served with the settings; on 4.0.0 the legacy route is 410 GONE and GET /v1/ai/settings serves the voice limit', async () => {
-  if (legacyGone) {
-    await goneAndUnwritten('/v1/openrouter/settings', 'GET');
-    const { status, body } = await json('/v1/ai/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
-    assert(status === 200, `GET /v1/ai/settings: ${status} ${JSON.stringify(body?.error)}`);
-    const v = body.data?.limits?.voice_msg_max_seconds;
-    assert(typeof v === 'number' && v > 0, `voice_msg_max_seconds on GET /v1/ai/settings: ${JSON.stringify(body.data?.limits)}`);
-    const mb = body.data?.limits?.stt_max_mb;
-    assert(typeof mb === 'number' && mb > 0, `stt_max_mb on GET /v1/ai/settings: ${JSON.stringify(body.data?.limits)}`);
-    return;
-  }
-  const { body } = await json('/v1/openrouter/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
-  const limits = body.data?.limits;
-  assert(!!limits, 'limits present');
-  assert(typeof limits.voice_msg_max_seconds === 'number' && limits.voice_msg_max_seconds > 0,
-    `voice_msg_max_seconds: ${limits.voice_msg_max_seconds}`);
-  assert(typeof limits.stt_max_mb === 'number' && limits.stt_max_mb > 0, `stt_max_mb: ${limits.stt_max_mb}`);
+await test('GET settings — 410 GONE; GET /v1/ai/settings serves the node limits (voice length, upload size)', async () => {
+  await goneAndUnwritten('/v1/openrouter/settings', 'GET');
+  const { status, body } = await json('/v1/ai/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(status === 200, `GET /v1/ai/settings: ${status} ${JSON.stringify(body?.error)}`);
+  const v = body.data?.limits?.voice_msg_max_seconds;
+  assert(typeof v === 'number' && v > 0, `voice_msg_max_seconds on GET /v1/ai/settings: ${JSON.stringify(body.data?.limits)}`);
+  const mb = body.data?.limits?.stt_max_mb;
+  assert(typeof mb === 'number' && mb > 0, `stt_max_mb on GET /v1/ai/settings: ${JSON.stringify(body.data?.limits)}`);
 });
 
-await test('GET /v1/openrouter/models?modality=transcription — accepted and echoed; 410 GONE on 4.0.0', async () => {
+await test('GET /v1/openrouter/models?modality=transcription: 410 GONE', async () => {
   const { status, body, headers } = await json('/v1/openrouter/models?modality=transcription', {
     headers: { Authorization: `Bearer ${ownerToken}` },
   });
-  // On 4.0.0 this asserted nothing: a 410 is neither 404 nor 422. It names the refusal exactly now.
-  if (legacyGone) { assertGone({ status, body, headers }, 'GET /v1/openrouter/models'); return; }
-  // Without a real provider key this is a 400/502; what matters here is that the parameter is
-  // ACCEPTED rather than rejected as unknown, and that a success echoes which catalogue was read.
-  assert(status !== 404 && status !== 422, `unexpected status ${status}: ${JSON.stringify(body)}`);
-  if (status === 200) assert(body.data?.modality === 'transcription', `modality echo: ${body.data?.modality}`);
+  assertGone({ status, body, headers }, 'GET /v1/openrouter/models');
 });
 
-await test('GET /v1/openrouter/models?modality=bogus — falls back to chat, never errors; 410 GONE on 4.0.0', async () => {
+await test('GET /v1/openrouter/models?modality=bogus: 410 GONE', async () => {
   const { status, body, headers } = await json('/v1/openrouter/models?modality=bogus', {
     headers: { Authorization: `Bearer ${ownerToken}` },
   });
-  if (legacyGone) { assertGone({ status, body, headers }, 'GET /v1/openrouter/models'); return; }
-  // The list itself needs OpenRouter, which this node may not reach: then 502, and never 500.
-  assert(status === 502 || (status === 200 && body.data?.modality === 'chat'), `modality=bogus: ${status} ${JSON.stringify(body).slice(0, 300)}`);
+  assertGone({ status, body, headers }, 'GET /v1/openrouter/models');
 });
 
 // ─── Cleanup ───

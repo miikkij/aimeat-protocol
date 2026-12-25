@@ -39,6 +39,7 @@
  *   - phase 9: the living-document pulse's derive loop, its gate, its stop and its guards
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-ai-provider-stub.ts
  * @version-history
+ *   2026-12-25 -- 3b, 3b2 and 3c assert that the old model listing is gone; the 3.x branches are gone.
  *   2026-12-16 -- Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-11-21 -- The node it starts is test/helpers/ai-provider-stub-node.ts (pure extraction, 800-line limit).
  *   2026-11-21 -- 2b2: a caller that leaves a streamed proxy answer cancels the provider call, and a
@@ -89,7 +90,6 @@ import {
     imageJson, providerStatus, type FakeAiProvider, type RecordedRequest,
 } from './helpers/fake-ai-provider.js';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
 import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, finish, test } from './helpers/harness.js';
@@ -115,7 +115,7 @@ async function json(path: string, opts: RequestInit = {}) {
 }
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 
-/** Node 4.0.0's answer on a removed AI settings route: 410 GONE, naming /v1/ai/providers as its successor. */
+/** The answer on a removed AI settings route: 410 GONE, naming /v1/ai/providers as its successor. */
 function assertLegacyGone(r: { status: number; body: any; headers: Headers }, what: string) {
     assert(r.status === 410 && r.body?.error?.code === 'GONE', `${what}: expected 410 GONE, got ${r.status} ${JSON.stringify(r.body?.error)}`);
     assert((r.headers.get('link') ?? '').includes('</v1/ai/providers>; rel="successor-version"'), `${what}: the successor is named, got Link ${r.headers.get('link')}`);
@@ -192,8 +192,6 @@ const carries = (marker: string) => (r: RecordedRequest) => r.body.includes(mark
     // consumes a reply written for a named test. 'Stop condition:' is the living charter's judge.
     provider.setDefault('chat', (r) => r.body.includes('Stop condition:') ? chatJson('NO') : chatJson(DEFAULT_ANSWER));
     const server = await startAiStubNode(PORT, BASE);
-    // Node 4.0.0 removes GET /v1/openrouter/models (3b, 3b2, 3c): it answers 410 and asks the provider nothing.
-    const legacyGone = await removedOn(BASE, AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN);
 
     const a = await setupOwner('a');
     const b = await setupOwner('b');
@@ -517,61 +515,22 @@ const carries = (marker: string) => (r: RecordedRequest) => r.body.includes(mark
         assert(!provider.lastRequest('models')!.query.has('output_modalities'), 'a chat listing sends no modality filter');
     });
 
-    await test('3b. A transcription listing asks for ?output_modalities=transcription, which is a different catalogue; on 4.0.0 the legacy listing is 410 GONE and asks the provider nothing', async () => {
-        if (legacyGone) {
-            const before = provider.requestsFor('models').length;
-            assertLegacyGone(await json('/v1/openrouter/models?modality=transcription', { headers: auth(a.token) }), 'GET /v1/openrouter/models');
-            assert(provider.requestsFor('models').length === before, 'the provider was asked nothing');
-            return;
-        }
-        // OpenRouter's default catalogue contains no whisper model at all, so this is not a
-        // client-side filter dressed up as a parameter.
-        provider.queue('models', modelsJson([
-            { id: 'openai/whisper-large-v3', name: 'Whisper Large v3', architecture: { input_modalities: ['audio'], output_modalities: ['transcription'] } },
-        ]), r => r.query.get('output_modalities') === 'transcription');
-        const r = await json('/v1/openrouter/models?modality=transcription', { headers: auth(a.token) });
-        assert(r.status === 200, `expected 200, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
-        assert(r.body.data.modality === 'transcription', `modality ${r.body.data.modality}`);
-        assert(r.body.data.models[0].output_modalities?.includes('transcription'), 'the architecture block was carried through');
-        const seen = provider.requestsFor('models').filter(x => x.query.get('output_modalities') === 'transcription');
-        assert(seen.length === 1, `the stub saw the filter exactly once, got ${seen.length}`);
+    await test('3b. The old listing of transcription models is 410 GONE and asks the provider nothing', async () => {
+        const before = provider.requestsFor('models').length;
+        assertLegacyGone(await json('/v1/openrouter/models?modality=transcription', { headers: auth(a.token) }), 'GET /v1/openrouter/models');
+        assert(provider.requestsFor('models').length === before, 'the provider was asked nothing');
     });
 
-    await test('3b2. An image listing asks for ?output_modalities=image, so the picker can list image models; on 4.0.0 the legacy listing is 410 GONE and asks the provider nothing', async () => {
-        if (legacyGone) {
-            const before = provider.requestsFor('models').length;
-            assertLegacyGone(await json('/v1/openrouter/models?modality=image', { headers: auth(a.token) }), 'GET /v1/openrouter/models');
-            assert(provider.requestsFor('models').length === before, 'the provider was asked nothing');
-            return;
-        }
-        // Asserted as a hole first, 2026-09-08: the route narrowed the word to transcription, speech
-        // or chat, so ?modality=image answered with the chat catalogue and no filter reached the
-        // provider. Fixed in routes/openrouter.ts v1.11.0.
-        provider.queue('models', modelsJson([
-            { id: 'openai/gpt-image-1', name: 'GPT Image', architecture: { input_modalities: ['text'], output_modalities: ['image'] } },
-        ]), r => r.query.get('output_modalities') === 'image');
-        const r = await json('/v1/openrouter/models?modality=image', { headers: auth(a.token) });
-        assert(r.status === 200, `expected 200, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
-        assert(r.body.data.modality === 'image', `the door answers the modality it was asked, got ${r.body.data.modality}`);
-        const seen = provider.requestsFor('models').filter(x => x.query.get('output_modalities') === 'image');
-        assert(seen.length === 1, `the provider was asked for image models exactly once, got ${seen.length}`);
+    await test('3b2. The old listing of image models is 410 GONE and asks the provider nothing', async () => {
+        const before = provider.requestsFor('models').length;
+        assertLegacyGone(await json('/v1/openrouter/models?modality=image', { headers: auth(a.token) }), 'GET /v1/openrouter/models');
+        assert(provider.requestsFor('models').length === before, 'the provider was asked nothing');
     });
 
-    await test('3c. A catalogue that answers badly is a named 502, and a rejected key is a 424; on 4.0.0 the legacy listing is 410 GONE and asks the provider nothing', async () => {
-        if (legacyGone) {
-            const before = provider.requestsFor('models').length;
-            assertLegacyGone(await json('/v1/openrouter/models?modality=speech', { headers: auth(a.token) }), 'GET /v1/openrouter/models');
-            assert(provider.requestsFor('models').length === before, 'the provider was asked nothing');
-            return;
-        }
-        provider.queue('models', providerStatus(503, 'upstream down'), r => r.query.get('output_modalities') === 'speech');
-        const bad = await json('/v1/openrouter/models?modality=speech', { headers: auth(a.token) });
-        assert(bad.status === 502, `expected 502, got ${bad.status}: ${JSON.stringify(bad.body?.error)}`);
-        assert(bad.body.error?.code === 'OPENROUTER_ERROR', `code ${bad.body.error?.code}`);
-        provider.queue('models', providerStatus(401, 'bad key'), r => r.query.get('output_modalities') === 'speech');
-        const rejected = await json('/v1/openrouter/models?modality=speech', { headers: auth(a.token) });
-        assert(rejected.status === 424, `a rejected key is 424, got ${rejected.status}`);
-        assert(rejected.body.error?.code === 'INVALID_API_KEY', `code ${rejected.body.error?.code}`);
+    await test('3c. The old listing of speech models is 410 GONE and asks the provider nothing', async () => {
+        const before = provider.requestsFor('models').length;
+        assertLegacyGone(await json('/v1/openrouter/models?modality=speech', { headers: auth(a.token) }), 'GET /v1/openrouter/models');
+        assert(provider.requestsFor('models').length === before, 'the provider was asked nothing');
     });
 
     // ── 4. Transcription: the multipart form the provider actually receives ───

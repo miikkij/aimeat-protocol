@@ -13,6 +13,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-app-draft
  * @version-history
+ *   2026-12-25 — The manifest's old priceMorsels mirror is asserted absent; the branch for a 3.x node is gone.
  *   2026-12-25 — Another owner's write, preview token and promotion on A's draft are each held to 403 FORBIDDEN;
  *     the test took a write into that owner's own slot too, which ended with the development rights.
  *   2026-12-25 — Rule 2b: the parked app is read from the owner's list and is absent from another owner's.
@@ -47,8 +48,6 @@
  */
 
 import { registerOwner } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 const ownerAName = `draftowna${Date.now() % 100000}`;
@@ -295,15 +294,10 @@ await test('A paid app with per-locale descriptions is published inline', async 
         }),
     }));
     assert(status === 201, `publish status ${status}: ${JSON.stringify(body)}`);
-    // toll_morsels is the app's pacing amount (2026-10-11). On 3.x the manifest also carries
-    // priceMorsels as its deprecated mirror; 4.0.0 drops the mirror.
+    // toll_morsels is the app's pacing amount (2026-10-11), and the only one the manifest carries.
     assert(body.data?.manifest?.tollMorsels === 5, `tollMorsels=5, got ${body.data?.manifest?.tollMorsels}`);
-    if (await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN)) {
-        assert(body.data?.manifest?.priceMorsels === undefined && body.data?.manifest?.deprecated === undefined,
-            `4.0.0 answers no priceMorsels mirror, got ${JSON.stringify({ p: body.data?.manifest?.priceMorsels, dep: body.data?.manifest?.deprecated })}`);
-    } else {
-        assert(body.data?.manifest?.priceMorsels === 5, `the deprecated priceMorsels mirror=5, got ${body.data?.manifest?.priceMorsels}`);
-    }
+    assert(body.data?.manifest?.priceMorsels === undefined && body.data?.manifest?.deprecated === undefined,
+        `4.0.0 answers no priceMorsels mirror, got ${JSON.stringify({ p: body.data?.manifest?.priceMorsels, dep: body.data?.manifest?.deprecated })}`);
     assert(body.data?.manifest?.licenseType === 'lifetime', 'licenseType=lifetime');
     assert(body.data?.manifest?.descriptions?.fi === 'Maksullinen sovellus', 'fi description stored');
 });

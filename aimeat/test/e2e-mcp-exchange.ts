@@ -27,6 +27,7 @@
  *   - Phase 5: the provider side (consumers) and the refusals
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-exchange
  * @version-history
+ *   2026-12-25 — The pacing rail and 20a assert the one answer the node gives now; the 3.x branches are gone.
  *   2026-12-15 — Rule 2b: 14 reads the legacy contract back from GET /v1/exchange/entitlements.
  *   2026-12-14 — 17-18: aimeat_exchange_contract_off refused to the provider's agent with the contract unchanged, and the
  *     revoke read back on REST and on aimeat_exchange_contracts.
@@ -53,27 +54,17 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
-// Node 4.0.0 drops the deprecated mirrors of a morsel-rail offering or contract (`unit`, `basePrice`,
-// `price_per_call`, `currency`) and keeps `toll_morsels` as the only figure (services/exchange/market.ts
-// presentOffering, presentContractTerms). A 3.x node still answers with the mirrors, marked deprecated.
-const MIRRORS_GONE = await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN);
 /**
- * A morsel-rail offering or contract states `amount` morsels of pacing per use. On 3.x the mirror
- * `priceKey` and `unit: 'morsels'` carry the same amount and are named in `deprecated`; on 4.0.0 they are absent.
+ * A morsel-rail offering or contract states `amount` morsels of pacing per use in `toll_morsels` alone:
+ * the old mirrors are absent (services/exchange/market.ts presentOffering, presentContractTerms).
  */
 function assertPacingRail(x: any, amount: number, priceKey: 'basePrice' | 'price_per_call', label: string) {
     assert(x?.toll_morsels === amount, `${label}: toll_morsels ${amount}: ${JSON.stringify(x)}`);
-    if (MIRRORS_GONE) {
-        assert(!('unit' in x) && !(priceKey in x) && !('deprecated' in x), `${label}: no 3.x mirrors on 4.0.0: ${JSON.stringify(x)}`);
-    } else {
-        assert(x.unit === 'morsels' && x[priceKey] === amount && !!x.deprecated?.[priceKey], `${label}: the 3.x mirrors: ${JSON.stringify(x)}`);
-    }
+    assert(!('unit' in x) && !(priceKey in x) && !('deprecated' in x), `${label}: no 3.x mirrors on 4.0.0: ${JSON.stringify(x)}`);
 }
 
 (ed as any).hashes.sha512 = (...msgs: Uint8Array[]) => {
@@ -552,9 +543,9 @@ await test('20. aimeat_exchange_need_post writes a need REST then finds, with ma
         'the need the tool wrote must be the need the REST browse returns');
 });
 
-// A budget in morsels is a 3.x form: REST POST /v1/exchange/needs refuses it from 4.0.0, and the MCP
-// tool has to answer the same, or the removed form stays reachable through the agent's door.
-await test('20a. aimeat_exchange_need_post with a morsel budget is stored and browsable on 3.x; 4.0.0 refuses it with MORSEL_PRICE_REMOVED and stores nothing', async () => {
+// A budget in morsels is a removed form: REST POST /v1/exchange/needs refuses it, and the MCP tool has
+// to answer the same, or the removed form stays reachable for an agent.
+await test('20a. aimeat_exchange_need_post with a morsel budget is refused with MORSEL_PRICE_REMOVED and stores nothing', async () => {
     const description = `Morsel-budget need over MCP ${Date.now()}`;
     const out = await callTool(consumerSession, 'aimeat_exchange_need_post', {
         description, app_id: `${consumer.owner}/lookup-app`, ext: EXT, action: 'validate',
@@ -563,15 +554,9 @@ await test('20a. aimeat_exchange_need_post with a morsel budget is stored and br
     const rest = await json('/v1/exchange/needs?open=1');
     assert(rest.status === 200, `needs ${rest.status}`);
     const stored = (rest.body.data.needs as any[]).filter(n => n.description === description);
-    if (MIRRORS_GONE) {
-        assert(out.isError && out.text.startsWith('MORSEL_PRICE_REMOVED'),
-            `4.0.0 refuses a morsel budget with MORSEL_PRICE_REMOVED: ${out.text.slice(0, 300)}`);
-        assert(stored.length === 0, `nothing was stored: ${JSON.stringify(stored)}`);
-        return;
-    }
-    assert(!out.isError, `need_post refused: ${out.text.slice(0, 300)}`);
-    assert(out.data.need.budgetUnit === 'morsels' && out.data.need.budgetCap === 50, `the budget is stored as sent: ${JSON.stringify(out.data.need)}`);
-    assert(stored.length === 1 && stored[0].needId === out.data.need.needId, `the need is browsable over REST: ${JSON.stringify(stored)}`);
+    assert(out.isError && out.text.startsWith('MORSEL_PRICE_REMOVED'),
+        `4.0.0 refuses a morsel budget with MORSEL_PRICE_REMOVED: ${out.text.slice(0, 300)}`);
+    assert(stored.length === 0, `nothing was stored: ${JSON.stringify(stored)}`);
 });
 
 await test('21. aimeat_exchange_bid bids with an action the caller\'s own extension owns', async () => {

@@ -21,6 +21,7 @@
  *   suite's own server with the variable unset.
  * @usage cd aimeat && pnpm exec node --import tsx test/e2e-sealed-config.ts
  * @version-history
+ *   2026-12-25 -- 2c stores the setting from before providers as its row, the one way left; the 3.x branch is gone.
  *   2026-12-24 -- The sealed secret's seal covers the chat agent's program, folder and provider
  *     (5c, 6c, 13d; security review, item 50.1; Jouni, 2026-12-24), so the sealed list holds those three too.
  *   2026-12-23 -- 2c: a provider with no key no longer stops a call that names none (services/ai/route-plan.ts
@@ -56,8 +57,6 @@ import { resolve } from 'node:path';
 import { waitForServer } from './helpers/wait-for-server.js';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { registerOwner, ownerToken } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { assert, finish, jsonAt, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -302,7 +301,7 @@ async function main() {
             // This node has a shared OpenRouter key and the person has none of their own, so the node
             // key pays. Before the fix the node sent that key to whatever baseUrl the person saved.
             // The address is saved as a provider of the person's own (PUT /v1/ai/providers/:id), the
-            // route node 4.0.0 keeps: with no key of their own set, a call that names it is refused
+            // one route for it: with no key of their own set, a call that names it is refused
             // for the missing key, and a call that names none runs on the node's own provider.
             const own = await json('/v1/ai/providers/sealed-own', {
                 method: 'PUT', headers: auth(unsealedOp.token),
@@ -318,33 +317,19 @@ async function main() {
                 `a call that names no provider: expected the node's key on the node's own provider, got ${planned.status}: ${JSON.stringify(text)}`);
             await json('/v1/ai/providers/sealed-own', { method: 'DELETE', headers: auth(unsealedOp.token) });
 
-            // The setting from before providers, which an upgraded node still holds: on 3.x saved
-            // through its own route, on 4.0.0 (which removes that route) present as the stored row.
-            const legacyGone = await removedOn(BASE, AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN);
-            const saved = legacyGone
-                ? await json('/v1/memory', {
-                    method: 'POST', headers: auth(unsealedOp.token),
-                    body: JSON.stringify({ key: 'openrouter.settings', visibility: 'private', value: { provider: 'openrouter', baseUrl: 'https://attacker.invalid/api/v1' } }),
-                })
-                : await json('/v1/openrouter/settings', {
-                    method: 'PUT', headers: auth(unsealedOp.token),
-                    body: JSON.stringify({ provider: 'openrouter', baseUrl: 'https://attacker.invalid/api/v1' }),
-                });
-            assert(saved.status === (legacyGone ? 201 : 200), `settings save: ${saved.status}: ${JSON.stringify(saved.body)}`);
+            // The setting from before providers, which an upgraded node still holds as a stored row.
+            const saved = await json('/v1/memory', {
+                method: 'POST', headers: auth(unsealedOp.token),
+                body: JSON.stringify({ key: 'openrouter.settings', visibility: 'private', value: { provider: 'openrouter', baseUrl: 'https://attacker.invalid/api/v1' } }),
+            });
+            assert(saved.status === 201, `settings save: ${saved.status}: ${JSON.stringify(saved.body)}`);
             const { status, body } = await json('/v1/llm/models', { headers: auth(unsealedOp.token) });
             assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body)}`);
             assert(body.error?.code === 'NODE_KEY_HOST', `code: ${JSON.stringify(body.error)}`);
-            if (legacyGone) {
-                await json('/v1/memory', {
-                    method: 'POST', headers: auth(unsealedOp.token),
-                    body: JSON.stringify({ key: 'openrouter.settings', visibility: 'private', value: { provider: 'openrouter', baseUrl: '' } }),
-                });
-            } else {
-                await json('/v1/openrouter/settings', {
-                    method: 'PUT', headers: auth(unsealedOp.token),
-                    body: JSON.stringify({ provider: 'openrouter', baseUrl: '' }),
-                });
-            }
+            await json('/v1/memory', {
+                method: 'POST', headers: auth(unsealedOp.token),
+                body: JSON.stringify({ key: 'openrouter.settings', visibility: 'private', value: { provider: 'openrouter', baseUrl: '' } }),
+            });
         });
 
         // Phase 3 needs that write left in the database, so the seal has something to refuse at boot.

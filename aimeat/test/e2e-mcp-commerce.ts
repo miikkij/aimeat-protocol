@@ -7,6 +7,7 @@
  *   end-to-end over the MCP surface (task-path fulfillment + fee arithmetic on the wallets).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-commerce
  * @version-history
+ *   2026-12-25 — 8 and 8b assert the one answer the node gives now; the branches for a 3.x node are gone.
  *   2026-12-14 — 5b2: the CLI handlers of aimeat_commerce_psp_set and _psp_delete run with the owner's session
  *     store and remove the card key, read back on GET /v1/commerce/payout and psp_status; the same handlers
  *     with the owner's agent token are refused and change nothing (Rule 2b, stub scan batch A).
@@ -46,8 +47,6 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
@@ -433,12 +432,7 @@ await test('8. offer_price_set sets an own offer\'s pacing amount in morsels + a
     });
     assert(!r.isError, `price_set: ${r.text}`);
     assert(r.data.tollMorsels === 7 && r.data.priceMoney.amount === 1500000 && r.data.priceMoney.currency === 'EUR', `priced: ${r.text}`);
-    // On 3.x the answer also carries the old `price` as a deprecated mirror of the pacing amount; 4.0.0 drops it.
-    if (await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN)) {
-        assert(r.data.price === undefined, `4.0.0 answers no deprecated price mirror: ${r.text}`);
-    } else {
-        assert(r.data.price?.morsels === 7 && typeof r.data.price?.deprecated === 'string', `deprecated price mirror: ${r.text}`);
-    }
+    assert(r.data.price === undefined, `4.0.0 answers no deprecated price mirror: ${r.text}`);
     const back = await json('/v1/agents/trader/offers', { headers: auth(buyerOwner.token) });
     const offer = (back.body.data.offers || []).find((o: any) => o.id === 'research');
     assert(offer?.priceMoney?.amount === 1500000 && offer?.visibility === 'public' && offer?.tollMorsels === 7, `persisted: ${JSON.stringify(offer)}`);
@@ -447,19 +441,13 @@ await test('8. offer_price_set sets an own offer\'s pacing amount in morsels + a
     assert(foreign.isError && foreign.text.includes('AGENT_NOT_FOUND'), `foreign agent: ${foreign.text}`);
 });
 
-await test('8b. offer_price_set with the old price_morsels: 3.x reads it as the pacing amount, 4.0.0 refuses it with MORSEL_PRICE_REMOVED and writes nothing', async () => {
+await test('8b. offer_price_set with the old price_morsels is refused with MORSEL_PRICE_REMOVED and writes nothing', async () => {
     const r = await mcp.call('aimeat_offer_price_set', { agent_name: 'trader', offer_id: 'research', price_morsels: 4 });
     const back = async () => ((await json('/v1/agents/trader/offers', { headers: auth(buyerOwner.token) })).body.data.offers || [])
         .find((o: any) => o.id === 'research');
-    if (await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN)) {
-        assert(r.isError && r.text.startsWith('MORSEL_PRICE_REMOVED'), `4.0.0 refuses price_morsels: ${r.text}`);
-        const offer = await back();
-        assert(offer?.tollMorsels === 7, `nothing was written: ${JSON.stringify(offer)}`);
-    } else {
-        assert(!r.isError && r.data.tollMorsels === 4, `3.x reads price_morsels as the pacing amount: ${r.text}`);
-        const offer = await back();
-        assert(offer?.tollMorsels === 4, `stored as the pacing amount: ${JSON.stringify(offer)}`);
-    }
+    assert(r.isError && r.text.startsWith('MORSEL_PRICE_REMOVED'), `4.0.0 refuses price_morsels: ${r.text}`);
+    const offer = await back();
+    assert(offer?.tollMorsels === 7, `nothing was written: ${JSON.stringify(offer)}`);
 });
 
 // ─── Phase 4: buying over MCP (cross-owner app-tool, task-path fulfillment) ───

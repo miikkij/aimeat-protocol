@@ -20,6 +20,7 @@
 // machinery. Each is asserted separately.
 //
 // Version history:
+//   2026-12-25 -- 13 and 14 assert that the old settings route is gone; the 3.x branch is gone.
 //   2026-12-16 -- 26: a copy deleted while in no section does not return to an earlier delete's place
 //     (change-prover).
 //   2026-12-16 -- 22 to 25: a workspace document deleted by its key (REST, MCP, CLI handler) or by the
@@ -32,8 +33,6 @@
 //     (the 4.0.0 sweep).
 
 import { registerOwner } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { makeAgent, mcpRpc, openSession, toolJson, type McpSession } from './helpers/mcp-session.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
@@ -192,20 +191,18 @@ await test('12. Without memory:delete the door is shut, and says so', async () =
 });
 
 console.log('\nA credential record is not removed or put back through the bin');
-// Secrets audit 2026-10-09, item 10. `openrouter.apikey` holds the owner's AI key. The generic write
+// Secrets audit 2026-10-09, item 10. `openrouter.apikey` held the owner's AI key. The generic write
 // doors refuse it and name the record's own route; the generic delete and restore did not, so any
 // principal holding memory:delete could remove the owner's key, and memory:write could put an old,
 // replaced key back from the bin.
 // The owner's AI key lives in the record of a provider of their own (ai.apikey.provider.<id>), set
-// and removed through PUT/DELETE /v1/ai/providers/:id/key. Node 4.0.0 removes /v1/openrouter/settings;
-// before it, the legacy record openrouter.apikey is tried as well, since an upgraded node still has it.
+// and removed through PUT/DELETE /v1/ai/providers/:id/key. The old route /v1/openrouter/settings is gone.
 const BIN_PROVIDER = 'bin-probe';
 const binProviderKey = async (): Promise<boolean | undefined> => {
   const r = await json('/v1/ai/providers', { headers: auth(tokA) });
   return (r.body?.data?.providers ?? []).find((p: any) => p.id === BIN_PROVIDER)?.auth?.has_key;
 };
-const legacyGone = await removedOn(BASE, AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN);
-/** From 4.0.0 on the legacy record has no route of its own, so there is nothing to try the bin on. */
+/** The legacy record has no route of its own: the call is 410 GONE and no record appears. */
 const assertLegacyGone = async (method: string, body?: unknown): Promise<void> => {
   const r = await json('/v1/openrouter/settings', { method, headers: auth(tokA), ...(body ? { body: JSON.stringify(body) } : {}) });
   assert(r.status === 410 && r.body.error?.code === 'GONE', `${method} /v1/openrouter/settings: ${r.status} ${JSON.stringify(r.body)}`);
@@ -213,7 +210,7 @@ const assertLegacyGone = async (method: string, body?: unknown): Promise<void> =
   assert(rec.status === 404, `a legacy key record was written: ${rec.status} ${JSON.stringify(rec.body)}`);
 };
 
-await test('13. The generic delete refuses a credential record and names its own route (and the legacy record on 3.x)', async () => {
+await test('13. The generic delete refuses a credential record and names its own route; the old settings PUT is gone', async () => {
   const prov = await json(`/v1/ai/providers/${BIN_PROVIDER}`, {
     method: 'PUT', headers: auth(tokA),
     body: JSON.stringify({ title: 'Bin probe', type: 'openrouter', auth: { type: 'key' }, capabilities: { text: { enabled: true, model: 'openrouter/free' } } }),
@@ -229,20 +226,10 @@ await test('13. The generic delete refuses a credential record and names its own
   assert(String(d.body.error?.message).includes('DELETE /v1/ai/providers/{id}/key'), `the refusal names the route: ${d.body.error?.message}`);
   assert(await binProviderKey() === true, 'the key is still stored');
 
-  if (legacyGone) return assertLegacyGone('PUT', { apiKey: 'sk-bin-probe-key-0002' });
-  const legacyPut = await json('/v1/openrouter/settings', {
-    method: 'PUT', headers: auth(tokA), body: JSON.stringify({ apiKey: 'sk-bin-probe-key-0002' }),
-  });
-  assert(legacyPut.status === 200, `the owner stores a legacy key: ${legacyPut.status} ${JSON.stringify(legacyPut.body?.error)}`);
-  const ld = await json('/v1/memory/openrouter.apikey', { method: 'DELETE', headers: auth(tokA) });
-  assert(ld.status === 403, `expected 403 for the legacy credential record, got ${ld.status} ${JSON.stringify(ld.body)}`);
-  assert(ld.body.error?.code === 'SECRET_RECORD', `expected SECRET_RECORD, got ${ld.body.error?.code}`);
-  assert(String(ld.body.error?.message).includes('DELETE /v1/ai/providers/{id}'), `the refusal names the route: ${ld.body.error?.message}`);
-  const still = await json('/v1/openrouter/settings', { headers: auth(tokA) });
-  assert(still.body.data?.hasApiKey === true, `the legacy key is still stored: ${JSON.stringify(still.body.data)}`);
+  await assertLegacyGone('PUT', { apiKey: 'sk-bin-probe-key-0002' });
 });
 
-await test('14. The generic restore refuses a credential record the owner removed through its own route (and the legacy record on 3.x)', async () => {
+await test('14. The generic restore refuses a credential record the owner removed through its own route; the old settings DELETE is gone', async () => {
   const del = await json(`/v1/ai/providers/${BIN_PROVIDER}/key`, { method: 'DELETE', headers: auth(tokA) });
   assert(del.status === 200, `the owner removes the key on its own route: ${del.status} ${JSON.stringify(del.body?.error)}`);
   const r = await json(`/v1/memory/ai.apikey.provider.${BIN_PROVIDER}/restore`, { method: 'POST', headers: auth(tokA) });
@@ -251,15 +238,7 @@ await test('14. The generic restore refuses a credential record the owner remove
   assert(String(r.body.error?.message).includes('PUT /v1/ai/providers/{id}/key'), `the refusal names the route: ${r.body.error?.message}`);
   assert(await binProviderKey() === false, 'the removed key came back');
 
-  if (legacyGone) return assertLegacyGone('DELETE');
-  const ldel = await json('/v1/openrouter/settings', { method: 'DELETE', headers: auth(tokA) });
-  assert(ldel.status === 200, `the owner removes the legacy key on its own route: ${ldel.status} ${JSON.stringify(ldel.body?.error)}`);
-  const lr = await json('/v1/memory/openrouter.apikey/restore', { method: 'POST', headers: auth(tokA) });
-  assert(lr.status === 403, `expected 403 for the legacy credential record, got ${lr.status} ${JSON.stringify(lr.body)}`);
-  assert(lr.body.error?.code === 'SECRET_RECORD', `expected SECRET_RECORD, got ${lr.body.error?.code}`);
-  assert(String(lr.body.error?.message).includes('PUT /v1/ai/providers/{id}/key'), `the refusal names the route: ${lr.body.error?.message}`);
-  const after = await json('/v1/openrouter/settings', { headers: auth(tokA) });
-  assert(after.body.data?.hasApiKey === false, `the removed legacy key came back: ${JSON.stringify(after.body.data)}`);
+  await assertLegacyGone('DELETE');
 });
 
 console.log('\nAn agent and a record stored under its owner\'s own identity');

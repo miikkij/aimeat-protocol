@@ -16,6 +16,8 @@
  *   every REST route — including the session-resume branch, which asked nothing at all.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=owner-deactivation
  * @version-history
+ *   2026-12-25 — The signed /v1/auth/token answer is 410 OWNER_KEY_LOGIN_OFF; the 3.x branch is gone.
+ *     After the refused password login the operator's list still shows the account disabled.
  *   2026-12-15 — Rule 2b: after each refused disable the account's own session still reads /v1/ghii/me.
  *   2026-11-24 — Core FED-16: the peer that asks this node to act for its people gets allow_federated_auth, which the node now needs as well as the tier.
  *   v1.1.0 -- 2026-10-25 -- A schedule of the account is skipped while it is deactivated, with a run-log
@@ -40,8 +42,7 @@ const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { ownerKeySignInOn, OWNER_KEY_LOGIN_REMOVED_IN } from './helpers/owner-key-sign-in.js';
+import { OWNER_KEY_LOGIN_REMOVED_IN } from '../src/config/security.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, message: string): Promise<string> {
@@ -298,26 +299,20 @@ async function run() {
         const r = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: victim.owner, password: PASSWORD }) });
         assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body?.error)}`);
         assert(r.body.error?.code === 'ACCOUNT_DISABLED', `expected ACCOUNT_DISABLED, got ${r.body.error?.code}`);
+        const list = await json('/v1/admin/owners', { headers: bearer(op.ownerToken) });
+        const row = (list.body.data?.owners ?? []).find((o: any) => o.name === victim.owner);
+        assert(typeof row?.disabled_at === 'string', `the refused login leaves the account disabled: ${list.status} ${JSON.stringify(row)}`);
     });
-    // The owner-key sign-in is deprecated and removed in 4.0.0 (OWNER_KEY_LOGIN_REMOVED_IN). While a
-    // node still has it on (the 3.x default) it refuses a deactivated account with 403; on a node
-    // that switched it off, and on every 4.0.0 node, the route itself is gone (410). The node's
-    // release and setting say which of the two applies, so a 3.x node that answered 410 with the
-    // sign-in on, or a 4.0.0 node that still reached the account check, fails here.
-    await test('the signed /v1/auth/token route refuses: 403 ACCOUNT_DISABLED while the owner-key sign-in is on, 410 OWNER_KEY_LOGIN_OFF once it is gone', async () => {
-        const removed = await removedOn(BASE, OWNER_KEY_LOGIN_REMOVED_IN);
-        const on = await ownerKeySignInOn(BASE, op.ownerToken);
+    // The owner-key sign-in is removed (OWNER_KEY_LOGIN_REMOVED_IN), so the route refuses before it looks at the account.
+    await test('the signed /v1/auth/token route refuses the owner key with 410 OWNER_KEY_LOGIN_OFF and gives no token', async () => {
         const ts = new Date().toISOString();
         const r = await json('/v1/auth/token', {
             method: 'POST',
             body: JSON.stringify({ owner: victim.owner, timestamp: ts, signature: await sign(victim.privateKey, victim.owner + NODE_ID + ts) }),
         });
-        const want = on ? { status: 403, code: 'ACCOUNT_DISABLED' } : { status: 410, code: 'OWNER_KEY_LOGIN_OFF' };
-        const state = on ? 'on (3.x)' : removed ? 'removed (4.0.0)' : 'off (3.x)';
-        assert(r.status === want.status && r.body.error?.code === want.code, `sign-in ${state}: expected ${want.status} ${want.code}, got ${r.status} ${r.body.error?.code}`);
-        // removed_in is in the 410 of a node at or after the removal, and in no other answer.
-        assert((r.body.error?.details?.removed_in === OWNER_KEY_LOGIN_REMOVED_IN) === removed,
-            `sign-in ${state}: removed_in ${removed ? 'expected' : 'not expected'}, got ${JSON.stringify(r.body.error?.details)}`);
+        assert(r.status === 410 && r.body.error?.code === 'OWNER_KEY_LOGIN_OFF', `expected 410 OWNER_KEY_LOGIN_OFF, got ${r.status} ${r.body.error?.code}`);
+        assert(r.body.error?.details?.removed_in === OWNER_KEY_LOGIN_REMOVED_IN,
+            `removed_in ${OWNER_KEY_LOGIN_REMOVED_IN} expected, got ${JSON.stringify(r.body.error?.details)}`);
         assert(typeof r.body.data?.token !== 'string', 'a deactivated account got a token');
     });
     await test('the federation attestation refuses: deactivation holds on other nodes', async () => {

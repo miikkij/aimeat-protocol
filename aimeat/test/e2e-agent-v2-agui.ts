@@ -14,6 +14,7 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2-agui
  * @version-history
+ *   2026-12-25 — A read without task:read is asserted refused; the branch for a 3.x node is gone.
  *   2026-12-17 — The watch asks the read rule REST and A2A ask (decision 2026-12-17): an agent holding
  *     task:read alone is refused another principal's task 403 ACCESS_DENIED, where this suite asserted
  *     200; kept: the worker on the task and an agent with task:read and agent:write watch it.
@@ -27,8 +28,6 @@
 import { createHash } from 'node:crypto';
 import * as ed from '@noble/ed25519';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { REST_SCOPE_GATES_ENFORCED_IN } from '../src/utils/rest-scope-release.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -285,25 +284,17 @@ async function run(): Promise<void> {
         assert(anon.status === 401, `and no credential is 401, got ${anon.status}`);
     });
 
-    await test('an agent whose scopes do not carry task:write cannot start a run (3.x: a read needs no scope; 4.0.0: a read needs task:read, 403 SCOPE_DENIED without it, and task:read alone does not watch another principal\'s task)', async () => {
+    await test('an agent whose scopes do not carry task:write cannot start a run (a read needs task:read, 403 SCOPE_DENIED without it, and task:read alone does not watch another principal\'s task)', async () => {
         const start = await json(`/v1/agui/${a.owner}/${worker.name}`, {
             method: 'POST', headers: { Authorization: `Bearer ${reader.token}` },
             body: JSON.stringify({ messages: [{ id: 'z', role: 'user', content: 'start something' }] }),
         });
         assert(start.status === 403, `expected 403, got ${start.status}`);
 
-        if (!(await removedOn(BASE, REST_SCOPE_GATES_ENFORCED_IN))) {
-            const watching = await openAgui(`/v1/agui/${a.owner}/${worker.name}/${taskId}`, reader.token);
-            assert(watching.status === 200, `a read needs no scope, got ${watching.status}`);
-            watching.stream?.close();
-            await watching.stream?.done;
-            return;
-        }
-
-        // 4.0.0: the watch route asks task:read. Without it the read is refused by name ...
+        // The watch route asks task:read. Without it the read is refused by name ...
         const refused = await openAgui(`/v1/agui/${a.owner}/${worker.name}/${taskId}`, reader.token);
         assert(refused.status === 403 && refused.body?.error?.code === 'SCOPE_DENIED',
-            `4.0.0: a read without task:read must be 403 SCOPE_DENIED, got ${refused.status} ${JSON.stringify(refused.body?.error)}`);
+            `a read without task:read must be 403 SCOPE_DENIED, got ${refused.status} ${JSON.stringify(refused.body?.error)}`);
         assert(/task:read/.test(String(refused.body?.error?.message)), `the refusal names the word: ${refused.body?.error?.message}`);
 
         // ... and an agent holding task:read and not task:write still cannot start a run.

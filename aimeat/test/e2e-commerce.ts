@@ -8,6 +8,7 @@
  *   cross-owner 403/404 isolation Rule 10 requires.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=commerce
  * @version-history
+ *   2026-12-25 — Test 20 and the price mirrors assert the one answer the node gives now; the 3.x branches are gone.
  *   2026-12-25 — Rule 2b: a refused checkout opens no session.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: 17 and 22 read the checkout session after the refused and the allowed complete.
@@ -64,9 +65,6 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
 import { connectAgentByDevice } from './helpers/agent-device.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
-import { REST_SCOPE_GATES_ENFORCED_IN } from '../src/utils/rest-scope-release.js';
 import { sameJson } from './helpers/same-json.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -174,8 +172,8 @@ await test('2. Buyer opens a checkout session (quantity 2) → 201, priced from 
     assert(r.status === 201, `create ${r.status}: ${JSON.stringify(r.body.error)}`);
     const s = r.body.data.session;
     sessionId = s.id;
-    // translate-doc carries only a pacing amount (tollMorsels; the 3.x `price: { morsels }`): the
-    // session is free in money and carries the pacing (decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
+    // translate-doc carries only a pacing amount (tollMorsels): the session is free in money and carries
+    // the pacing (decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
     assert(s.status === 'open' && s.total === 0 && s.currency !== 'morsel' && s.pacingMorsels === PRICE * 2, `session: ${JSON.stringify(s)}`);
     assert(s.sellerOwner === seller.name && s.buyerOwner === buyer.name, 'parties recorded');
 });
@@ -696,14 +694,10 @@ await test('28. GET /v1/apps/:owner/:app/webmcp — public WebMCP-shaped tool li
     assert(body.library?.endsWith('/v1/libs/aimeat-webmcp.js'), `library: ${body.library}`);
     const echo = (body.tools || []).find((t: any) => t.name === 'echo');
     assert(!!echo && echo.inputSchema && echo.fulfillment === 'call', `echo tool: ${JSON.stringify(echo)}`);
-    // echo carries tollMorsels: 3: it is free in money with 3 morsels of pacing. On 3.x the old
-    // `price` field answers as a deprecated mirror of it; 4.0.0 drops the mirror.
+    // echo carries tollMorsels: 3: it is free in money with 3 morsels of pacing, and
+    // the removed `price` mirror is absent.
     assert(echo.payment?.required === false && echo.toll_morsels === 3 && echo.payment.toll_morsels === 3, `echo payment: ${JSON.stringify(echo.payment)}`);
-    if (await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN)) {
-        assert(echo.payment.price === undefined, `4.0.0 answers no deprecated price mirror: ${JSON.stringify(echo.payment)}`);
-    } else {
-        assert(echo.payment.price?.morsels === 3 && typeof echo.payment.price?.deprecated === 'string', `deprecated mirror: ${JSON.stringify(echo.payment.price)}`);
-    }
+    assert(echo.payment.price === undefined, `4.0.0 answers no deprecated price mirror: ${JSON.stringify(echo.payment)}`);
     const free = (body.tools || []).find((t: any) => t.name === 'unpriced-echo');
     assert(free?.payment?.required === false && free.toll_morsels === 0, `unpriced tool payment: ${JSON.stringify(free?.payment)}`);
     const task = (body.tools || []).find((t: any) => t.name === 'concierge');
@@ -760,13 +754,7 @@ await test('31. GET /v1/commerce/tools — normalized priced app-tool catalog', 
     assert(echo.webmcp?.invoke?.includes('/webmcp/tools/echo'), `webmcp invoke url: ${echo.webmcp?.invoke}`);
     const task = (body.tools || []).find((t: any) => t.sku === `app-tool:${appRef}:concierge`);
     assert(task?.fulfillment === 'task' && task.toll_morsels === 5, `task entry: ${JSON.stringify(task)}`);
-    // On 3.x an entry also answers the old `price` as a deprecated mirror of toll_morsels; 4.0.0 drops it.
-    if (await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN)) {
-        assert(echo.price === undefined && task.price === undefined, `4.0.0 answers no deprecated price mirror: ${JSON.stringify({ echo: echo.price, task: task.price })}`);
-    } else {
-        assert(echo.price?.morsels === 3 && typeof echo.price?.deprecated === 'string' && task.price?.morsels === 5,
-            `deprecated price mirror on 3.x: ${JSON.stringify({ echo: echo.price, task: task.price })}`);
-    }
+    assert(echo.price === undefined && task.price === undefined, `4.0.0 answers no deprecated price mirror: ${JSON.stringify({ echo: echo.price, task: task.price })}`);
     assert(!(body.tools || []).some((t: any) => t.name === 'unpriced-echo'), 'unpriced tools stay out');
     assert(body.checkout?.create?.url?.endsWith('/v1/commerce/checkout-sessions'), 'checkout pointer present');
 });
@@ -780,12 +768,8 @@ await test('32. MCP Server Card embeds the catalog inline (default mode) + keeps
     assert(ct.url?.endsWith('/v1/commerce/tools'), `pointer url kept in inline mode: ${ct.url}`);
     const echo = (ct.tools || []).find((t: any) => t.sku === `app-tool:${appRef}:echo`);
     assert(!!echo && echo.inputSchema && echo.toll_morsels === 3, `echo inline on the card: ${JSON.stringify(echo)}`);
-    // The card's entry is the catalog's entry: the 3.x mirror on 3.x, none on 4.0.0.
-    if (await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN)) {
-        assert(echo.price === undefined, `4.0.0 answers no deprecated price mirror on the card: ${JSON.stringify(echo.price)}`);
-    } else {
-        assert(echo.price?.morsels === 3 && typeof echo.price?.deprecated === 'string', `deprecated price mirror on the card: ${JSON.stringify(echo.price)}`);
-    }
+    // The card's entry is the catalog's entry, so it has no price mirror either.
+    assert(echo.price === undefined, `4.0.0 answers no deprecated price mirror on the card: ${JSON.stringify(echo.price)}`);
     assert(ct.total === ct.tools.length, 'total matches inline entries');
     // The feed and the card come from the SAME enumerator — sku sets must agree. The feed is the
     // money surface, so it carries the card's money-priced tools (ruling D4, 2026-10-11).
@@ -1113,12 +1097,10 @@ await test('33. Outbound UCP profile fetch carries a verifiable Web Bot Auth sig
         return r.body.data.session.id;
     }
 
-    // On 3.x the REST scope gate of the complete route lets the app through (counted, not refused),
-    // so the H-3 check in the session service answers 403 SCOPE_REQUIRED. From 4.0.0 that gate
-    // (REST_SCOPE_GATES_ENFORCED_IN) refuses first with 403 SCOPE_DENIED: an app grant can hold
-    // contract:spend but not commerce:buy, so an app without contract:spend never reaches the H-3
-    // check on this route. Either way the buyer is not charged.
-    await test('20. An app WITHOUT contract:spend cannot complete a checkout (H-3): 3.x answers SCOPE_REQUIRED from the session service, 4.0.0 SCOPE_DENIED from the REST scope gate', async () => {
+    // The REST scope gate of the complete route refuses first with 403 SCOPE_DENIED: an app grant can
+    // hold contract:spend but not commerce:buy, so an app without contract:spend never reaches the
+    // H-3 check in the session service on this route.
+    await test('20. An app WITHOUT contract:spend cannot complete a checkout (H-3): 403 SCOPE_DENIED from the REST scope gate, and the buyer is not charged', async () => {
         const narrow = await buyerAppToken('memory:read');
         const sid = await openSession(buyer.token);
         const before = await balance(buyer.token);
@@ -1126,8 +1108,7 @@ await test('33. Outbound UCP profile fetch carries a verifiable Web Bot Auth sig
             method: 'POST', headers: auth(narrow), body: JSON.stringify({}),
         });
         assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`);
-        const expected = await removedOn(BASE, REST_SCOPE_GATES_ENFORCED_IN) ? 'SCOPE_DENIED' : 'SCOPE_REQUIRED';
-        assert(r.body.error?.code === expected, `code: expected ${expected}, got ${JSON.stringify(r.body.error)}`);
+        assert(r.body.error?.code === 'SCOPE_DENIED', `code: expected SCOPE_DENIED, got ${JSON.stringify(r.body.error)}`);
         assert(await balance(buyer.token) === before, 'the buyer must not be charged by a refused app');
     });
 

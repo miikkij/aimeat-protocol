@@ -24,6 +24,7 @@
  *   (ADMIN_SETUP_CLOSED_SUITES in run-e2e-server.ts), the production setting; this suite never calls it.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-secret-canaries
  * @version-history
+ *   2026-12-25 -- One AI key is planted; the second one, planted on a 3.x node only, is gone.
  *   2026-12-15 -- Rule 2b: the refused workflow save reads back as not stored.
  *   v1.1.0 -- 2026-10-12 -- The owner's AI key is planted through PUT /v1/ai/providers/:id/key, the
  *     route node 4.0.0 keeps, and the read routes include the record it lands in
@@ -32,17 +33,14 @@
  *   v1.0.0 — 2026-10-09 — Initial (secrets audit 2026-10-09).
  */
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 const STAMP = Date.now() % 1000000;
 
 const AI_KEY = `sk-or-canary-${STAMP}-owner-key-7f3e`;
-const LEGACY_AI_KEY = `sk-or-canary-${STAMP}-legacy-key-2d8a`;
 const STRIPE_KEY = `sk_test_canary_${STAMP}_c41d`;
 const STRIPE_HOOK = `whsec_canary_${STAMP}_9b2a`;
-const CANARIES = [AI_KEY, LEGACY_AI_KEY, STRIPE_KEY, STRIPE_HOOK];
+const CANARIES = [AI_KEY, STRIPE_KEY, STRIPE_HOOK];
 /** The owner's provider the AI key is set for, and the record the key lands in. */
 const PROVIDER_ID = 'can-openrouter';
 const PROVIDER_KEY_RECORD = `ai.apikey.provider.${PROVIDER_ID}`;
@@ -102,8 +100,6 @@ const READ_ROUTES: string[] = [
 async function main() {
     console.log('\n=== Secret canaries (secrets audit 2026-10-09) ===\n');
     const owner = await setupOwner('o');
-    // Node 4.0.0 removes PUT /v1/openrouter/settings; before it the legacy record is planted as well.
-    const legacyGone = await removedOn(BASE, AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN);
     let agent = '';
 
     await test('setup: the owner stores an AI key and Stripe secrets through their own routes, and connects an agent', async () => {
@@ -116,10 +112,6 @@ async function main() {
         assert(ai.status === 200, `AI key: ${ai.status} ${JSON.stringify(ai.body?.error)}`);
         const landed = await json(`/v1/memory/${PROVIDER_KEY_RECORD}`, { headers: auth(owner.token) });
         assert(landed.status === 200, `the key record ${PROVIDER_KEY_RECORD} exists: ${landed.status} ${JSON.stringify(landed.body)}`);
-        if (!legacyGone) {
-            const legacy = await json('/v1/openrouter/settings', { method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ apiKey: LEGACY_AI_KEY }) });
-            assert(legacy.status === 200, `legacy AI key: ${legacy.status} ${JSON.stringify(legacy.body?.error)}`);
-        }
         const st = await json('/v1/commerce/payout/stripe', {
             method: 'PUT', headers: auth(owner.token), body: JSON.stringify({ secret_key: STRIPE_KEY, webhook_secret: STRIPE_HOOK }),
         });

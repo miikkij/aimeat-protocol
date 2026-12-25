@@ -33,6 +33,7 @@
  *   - Phase 6: MCP resources — the memory mapper in resources/list, the storage blob in resources/read
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=mcp-core-doors
  * @version-history
+ *   2026-12-25 — 7: the old base_morsels mirror is asserted absent; the branch for a 3.x node is gone.
  *   2026-12-15 — Rule 2b: 26c reads the key after the refused group record without a group_id.
  *   2026-11-04 — 26b: aimeat_storage_upload refuses visibility 'group' with no group_id, inline and
  *     presigned. Red before the change: it asserted the hole the change closes.
@@ -55,8 +56,6 @@
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -302,15 +301,10 @@ await test('7. aimeat_catalogue_search returns that row with its provider and it
     const mine = rows.find((a: any) => a.action_id === ACTION_ID);
     assert(mine !== undefined, `the published action is not in the answer: ${r.text.slice(0, 400)}`);
     assert(mine.provider_gaii === provider.gaii, `provider_gaii: ${mine.provider_gaii}`);
-    // The published pacing amount is answered as toll_morsels. A 3.x node also answers the deprecated
-    // base_morsels mirror; from 4.0.0 the mirror is gone (a morsel is pacing, not a price).
+    // The published pacing amount is answered as toll_morsels alone (a morsel is pacing, not a price).
     assert(mine.pricing?.toll_morsels === 10,
         `the pacing amount did not survive the mapping: ${JSON.stringify(mine.pricing)}`);
-    if (await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN)) {
-        assert(mine.pricing?.base_morsels === undefined, `4.0.0 still answers the base_morsels mirror: ${JSON.stringify(mine.pricing)}`);
-    } else {
-        assert(mine.pricing?.base_morsels === 10, `3.x lost the base_morsels mirror: ${JSON.stringify(mine.pricing)}`);
-    }
+    assert(mine.pricing?.base_morsels === undefined, `the node still answers the base_morsels mirror: ${JSON.stringify(mine.pricing)}`);
 });
 
 console.log('\nPhase 4 — the work lifecycle, entirely over MCP');

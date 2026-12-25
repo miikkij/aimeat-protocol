@@ -2428,11 +2428,10 @@
       }
     },
     "e2e-workflows": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-removal: DELETE /v1/ai/providers/{id}, DELETE /v1/memory/{key}, DELETE /v1/openrouter/settings, DELETE /v1/workflows/{id}; W-run: PUT /v1/ai/providers/{id}, PUT /v1/ai/providers/{id}/key; W-status: PATCH /v1/agents/{name}/scopes, POST /v1/agents, POST /v1/agents/{name}/tasks, POST /v1/agents/{name}/tasks/{id}/complete, POST /v1/memory, POST /v1/workflows/{id}/run, POST /v1/workflows/{id}/runs/{runId}/cancel, POST /v1/workflows/{id}/runs/{runId}/run-as-owner, PUT /v1/agents/{name}/offers (2), PUT /v1/openrouter/settings, PUT /v1/workflows/{id}.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-removal: DELETE /v1/ai/providers/{id}, DELETE /v1/memory/{key}, DELETE /v1/workflows/{id}; W-run: PUT /v1/ai/providers/{id}, PUT /v1/ai/providers/{id}/key; W-status: PATCH /v1/agents/{name}/scopes, POST /v1/agents, POST /v1/agents/{name}/tasks, POST /v1/agents/{name}/tasks/{id}/complete, POST /v1/memory, POST /v1/workflows/{id}/run, POST /v1/workflows/{id}/runs/{runId}/cancel, POST /v1/workflows/{id}/runs/{runId}/run-as-owner, PUT /v1/agents/{name}/offers (2), PUT /v1/workflows/{id}.",
       "rows": {
         "write-no-readback :: DELETE /v1/ai/providers/{id}": 1,
         "write-no-readback :: DELETE /v1/memory/{key}": 1,
-        "write-no-readback :: DELETE /v1/openrouter/settings": 1,
         "write-no-readback :: DELETE /v1/workflows/{id}": 1,
         "write-no-readback :: PATCH /v1/agents/{name}/scopes": 1,
         "write-no-readback :: POST /v1/agents": 1,
@@ -2445,7 +2444,6 @@
         "write-no-readback :: PUT /v1/agents/{name}/offers": 2,
         "write-no-readback :: PUT /v1/ai/providers/{id}": 1,
         "write-no-readback :: PUT /v1/ai/providers/{id}/key": 1,
-        "write-no-readback :: PUT /v1/openrouter/settings": 1,
         "write-no-readback :: PUT /v1/workflows/{id}": 1
       }
     },
@@ -2538,11 +2536,10 @@
       }
     },
     "openrouter": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/openrouter/complete (2); R-right: DELETE /v1/openrouter/settings, POST /v1/openrouter/test, PUT /v1/openrouter/settings.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: DELETE /v1/openrouter/settings, POST /v1/openrouter/complete, PUT /v1/openrouter/settings.",
       "rows": {
         "refusal-no-read :: DELETE /v1/openrouter/settings": 1,
-        "refusal-no-read :: POST /v1/openrouter/complete": 2,
-        "refusal-no-read :: POST /v1/openrouter/test": 1,
+        "refusal-no-read :: POST /v1/openrouter/complete": 1,
         "refusal-no-read :: PUT /v1/openrouter/settings": 1
       }
     }

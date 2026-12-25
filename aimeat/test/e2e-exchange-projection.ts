@@ -10,6 +10,7 @@
  *   projection-aware delist guard.
  * @usage cd aimeat && AIMEAT_EXTENSIONS_ENABLED=true pnpm exec tsx test/e2e-exchange-projection.ts
  * @version-history
+ *   2026-12-25 — The pacing rail and the old morsel figure assert the one answer the node gives now; the 3.x branches are gone.
  *   v1.6.1 — 2026-11-18 — The node stamps ODPS 4.2 on a listing's provenance.
  *   v1.6.0 — 2026-10-18 — BYPASS: the raw route's 402 to a stranger names only the money-priced
  *     product (`paid`), not the pacing-only `brief`. The test was stale, not the paywall: da1fc12cc
@@ -49,8 +50,6 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { ownerSignIn } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
@@ -121,23 +120,15 @@ async function mcpSession(gaii: string, priv: string) {
 
 console.log('\n=== AIMEAT EXCHANGE PROJECTION E2E (TARGET-050 — the source owns the listing) ===\n');
 
-// Node 4.0.0 refuses the 3.x morsel price fields and drops the deprecated mirrors of a morsel-rail
-// offering or contract (`unit`, `basePrice`, `price_per_call`, `currency`), keeping `toll_morsels` as
-// the only figure (services/exchange/market.ts presentOffering, presentContractTerms).
-const MIRRORS_GONE = await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN);
-/** Whether an offering or contract row is on the morsel rail: `unit: 'morsels'` on 3.x, no `unit` on 4.0.0. */
-const onPacingRail = (x: any): boolean => (MIRRORS_GONE ? x?.unit === undefined : x?.unit === 'morsels') && typeof x?.toll_morsels === 'number';
+/** Whether an offering or contract row is on the morsel rail: it carries `toll_morsels` and no `unit`. */
+const onPacingRail = (x: any): boolean => x?.unit === undefined && typeof x?.toll_morsels === 'number';
 /**
- * A morsel-rail offering or contract states `amount` morsels of pacing per use. On 3.x the mirror
- * `priceKey` and `unit: 'morsels'` carry the same amount and are named in `deprecated`; on 4.0.0 they are absent.
+ * A morsel-rail offering or contract states `amount` morsels of pacing per use in `toll_morsels` alone:
+ * the old mirrors are absent (services/exchange/market.ts presentOffering, presentContractTerms).
  */
 function assertPacingRail(x: any, amount: number, priceKey: 'basePrice' | 'price_per_call', label: string) {
   assert(x?.toll_morsels === amount, `${label}: toll_morsels ${amount}: ${JSON.stringify(x)}`);
-  if (MIRRORS_GONE) {
-    assert(!('unit' in x) && !(priceKey in x) && !('deprecated' in x), `${label}: no 3.x mirrors on 4.0.0: ${JSON.stringify(x)}`);
-  } else {
-    assert(x.unit === 'morsels' && x[priceKey] === amount && !!x.deprecated?.[priceKey], `${label}: the 3.x mirrors: ${JSON.stringify(x)}`);
-  }
+  assert(!('unit' in x) && !(priceKey in x) && !('deprecated' in x), `${label}: no 3.x mirrors on 4.0.0: ${JSON.stringify(x)}`);
 }
 
 const operator = await setupOwner('op');
@@ -242,23 +233,13 @@ await test('COMBINED PRICE: money + morsels declared together = ONE listing, mor
     `a morsels-only tool still lists on the morsel rail: ${JSON.stringify(plain.map(o => `${o.unit}/${o.currency}/${o.toll_morsels}`))}`);
 });
 
-// A 3.x morsel figure is pacing and ADDS to the declared toll (ruling decision-morseli-on-tahdistus-ei-
-// hinta-tarjouksen-kaksi-arvoa: toll = declared + legacy). This asserted "the explicit 3 wins and the
-// 11 is dropped", the old combined-price model; a use now carries the same morsels it did, 3 + 11.
-// The 3.x figure is this test's subject, so on 4.0.0 it asserts the refusal of the same write: 400
-// MORSEL_PRICE_REMOVED, the manifest record unchanged, and the listing still at its toll of 11.
-await test('An explicit tollMorsels and the 3.x morsel figure add up to the pacing toll on 3.x; 4.0.0 refuses the 3.x figure and writes nothing', async () => {
+// The old morsel figure (`price.morsels`) is removed: a manifest that carries it is refused even beside
+// a tollMorsels, the manifest record is unchanged, and the listing keeps its toll of 11.
+await test('A manifest with the old morsel figure beside tollMorsels is refused (400 MORSEL_PRICE_REMOVED) and writes nothing', async () => {
   const key = encodeURIComponent(`apps.${APP_ID}.tools`);
   const stored = await json(`/v1/memory/${key}`, { headers: auth(provider.token) });
   assert(stored.status === 200, `read the manifest ${stored.status}`);
   const w = await writeManifest(provider.token, [tool({ tollMorsels: 11 }), paidTool({ price: { morsels: 11 }, tollMorsels: 3 })]);
-  if (!MIRRORS_GONE) {
-    assert(w.status === 200 || w.status === 201, `write ${w.status}`);
-    const mine = forTool(await myOfferings(provider.token), 'paid');
-    assert(mine.length === 1 && mine[0].tollMorsels === 14 && mine[0].toll_morsels === 14,
-      `declared toll plus the legacy figure, got ${JSON.stringify(mine.map(o => [o.tollMorsels, o.toll_morsels]))}`);
-    return;
-  }
   assert(w.status === 400 && w.body?.error?.code === 'MORSEL_PRICE_REMOVED',
     `4.0.0 refuses price.morsels with 400 MORSEL_PRICE_REMOVED, got ${w.status}: ${JSON.stringify(w.body?.error)}`);
   const after = await json(`/v1/memory/${key}`, { headers: auth(provider.token) });

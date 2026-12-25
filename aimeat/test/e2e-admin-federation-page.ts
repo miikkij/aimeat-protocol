@@ -21,6 +21,7 @@
  *   made appeared under "asking to join" with Approve and Refuse beside it, naming this node as the
  *   asker. Found by driving the browser on 2026-09-12.
  * @version-history
+ *   2026-12-25 -- The relay-claim tests assert the one answer the node gives now; the 3.x branches are gone.
  *   2026-12-24 -- aimeat_admin_federation_support_set in chat: who answers support, and what still waits (Jouni, 2026-12-24).
  *   2026-12-15 -- Rule 2b: the peer list is read after the ceiling is handed back to the node's.
  *   2026-11-15 -- The peers are made with a generated Ed25519 key: 32 bytes of 'a' are not a curve
@@ -55,7 +56,6 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { registerOwner } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
 import { RELAY_CLAIM_OPTIONAL_REMOVED_IN } from '../src/config/federation.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -311,27 +311,21 @@ await test("The operator's agent reads the same federation over MCP", async () =
 
 /* ── Relay claims, peer by peer ──
  *
- * The node-wide default turns `required` in 3.20.0 and `optional` goes in 4.0.0. Until then one peer
- * can be kept on its own answer, and the operator's AI can ask which peers are not ready yet.
+ * The node-wide setting is `required`, and `optional` is removed (RELAY_CLAIM_OPTIONAL_REMOVED_IN). A
+ * peer has a setting of its own, and the operator's AI can ask which peers are not ready yet.
  */
 const rosterRow = (d: any, nodeId: string) => d.roster.find((r: any) => r.node_id === nodeId);
 
-await test('A peer can be kept on its own relay-claim setting optional on the REST door before 4.0.0, and the answer shows it; from 4.0.0 the door refuses optional and writes nothing', async () => {
+await test('The REST route refuses the relay-claim setting optional for a peer, and writes nothing', async () => {
     const kept = await json('/v1/federation/peers/peer-waiting-001/relay-claim', {
         method: 'PUT', headers: { Authorization: `Bearer ${opToken}` }, body: JSON.stringify({ relay_claim: 'optional' }),
     });
-    const optionalGone = await removedOn(BASE, RELAY_CLAIM_OPTIONAL_REMOVED_IN);
-    if (optionalGone) {
-        assert(kept.status === 400 && kept.body.error?.code === 'INVALID_INPUT'
-            && String(kept.body.error?.message).includes(`removed in ${RELAY_CLAIM_OPTIONAL_REMOVED_IN}`),
-            `from ${RELAY_CLAIM_OPTIONAL_REMOVED_IN} optional is refused: expected 400 INVALID_INPUT, got ${kept.status} ${JSON.stringify(kept.body.error ?? '')}`);
-    } else {
-        assert(kept.status === 200, `keep on optional: ${kept.status} ${JSON.stringify(kept.body.error ?? '')}`);
-    }
+    assert(kept.status === 400 && kept.body.error?.code === 'INVALID_INPUT'
+        && String(kept.body.error?.message).includes(`removed in ${RELAY_CLAIM_OPTIONAL_REMOVED_IN}`),
+        `optional is refused: expected 400 INVALID_INPUT, got ${kept.status} ${JSON.stringify(kept.body.error ?? '')}`);
     const d = (await overview()).body.data;
-    const setting = optionalGone ? null : 'optional';
-    assert(rosterRow(d, 'peer-waiting-001').relay_claim.setting === setting, `the row says ${setting}: ${JSON.stringify(rosterRow(d, 'peer-waiting-001'))}`);
-    assert(d.relay_claims.kept_optional.includes('peer-waiting-001') === !optionalGone, `and the summary: ${JSON.stringify(d.relay_claims)}`);
+    assert(rosterRow(d, 'peer-waiting-001').relay_claim.setting === null, `the row follows the node: ${JSON.stringify(rosterRow(d, 'peer-waiting-001'))}`);
+    assert(d.relay_claims.kept_optional.includes('peer-waiting-001') === false, `and the summary: ${JSON.stringify(d.relay_claims)}`);
     assert(d.relay_claims.default_becomes_required_in === '3.20.0' && d.relay_claims.optional_removed_in === '4.0.0',
         `the two versions are named: ${JSON.stringify(d.relay_claims)}`);
 });
@@ -353,14 +347,10 @@ await test('...and in chat: the operator\'s agent sets another peer, and both do
     assert(rosterRow((await overview()).body.data, 'peer-old-001').relay_claim.setting === null, 'following the node again');
 });
 
-await test('A relay that names a peer and carries no claim is written down on that peer (let through on optional before 4.0.0, refused from it)', async () => {
+await test('A relay that names a peer and carries no claim is refused and written down on that peer', async () => {
     const relayed = await fetch(`${BASE}/v1/health`, { headers: { 'X-Forwarded-From': 'peer-waiting-001' } });
-    if (await removedOn(BASE, RELAY_CLAIM_OPTIONAL_REMOVED_IN)) {
-        assert(relayed.status === 403, `from ${RELAY_CLAIM_OPTIONAL_REMOVED_IN} an unclaimed relay is refused: ${relayed.status}`);
-        assert(((await relayed.json()) as any).error.code === 'RELAY_CLAIM_REQUIRED', 'refused for the missing claim');
-    } else {
-        assert(relayed.status === 200, `kept on optional, it relays: ${relayed.status}`);
-    }
+    assert(relayed.status === 403, `an unclaimed relay is refused: ${relayed.status}`);
+    assert(((await relayed.json()) as any).error.code === 'RELAY_CLAIM_REQUIRED', 'refused for the missing claim');
     const d = (await overview()).body.data;
     const row = rosterRow(d, 'peer-waiting-001');
     assert(row.relay_claim.state === 'sends_none' && typeof row.relay_claim.last_unclaimed_at === 'string',
@@ -377,9 +367,7 @@ await test('The relay-claim door is operator-only, and refuses a word it does no
         method: 'PUT', headers: { Authorization: `Bearer ${opToken}` }, body: JSON.stringify({ relay_claim: 'always' }),
     });
     assert(bad.status === 400, `an unknown word: expected 400, got ${bad.status}`);
-    // What the first relay-claim test left: optional before 4.0.0, the node's answer (null) from it.
-    const left = await removedOn(BASE, RELAY_CLAIM_OPTIONAL_REMOVED_IN) ? null : 'optional';
-    assert(rosterRow((await overview()).body.data, 'peer-waiting-001').relay_claim.setting === left, `and nothing changed: still ${left}`);
+    assert(rosterRow((await overview()).body.data, 'peer-waiting-001').relay_claim.setting === null, 'and nothing changed: the peer still follows the node');
 });
 
 await test("In chat, the operator's agent removes a peer and frees its node id; a second call finds nothing", async () => {

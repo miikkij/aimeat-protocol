@@ -19,6 +19,7 @@
  *   sale, while the books keep the amount, the date and the app.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-store-license
  * @version-history
+ *   2026-12-25 — The old price_morsels mirror is asserted absent; the branch for a 3.x node is gone.
  *   2026-12-25 — The marketplace is on in every run, so the listing tests always assert.
  *   2026-10-15 — A single licence opens the version bought and answers 402 on the next version, for
  *     the buyer and their agent, and license-check says false; a lifetime licence opens the update
@@ -44,8 +45,6 @@
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { registerOwner as registerPasswordOwner } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -92,17 +91,12 @@ await test('The buyer purchases the app AS THE OWNER in person', async () => {
     const buy = await json('/v1/app-store/purchase', { ...auth(buyerTok), method: 'POST', body: JSON.stringify({ app_filename: PAID, app_owner: sellerName }) });
     assert(buy.status === 200 || buy.status === 201, `purchase: ${buy.status} ${JSON.stringify(buy.body)}`);
     // A morsel is pacing, never a price (2026-10-11): the take is one pacing charge of the app's
-    // pacing amount, and the 3.x `price_morsels` is only a deprecated mirror of it.
+    // pacing amount, and the old `price_morsels` is gone.
     const d = buy.body.data;
     assert(d.toll_morsels === 50 && d.pacing?.morsels === 50 && typeof d.pacing?.trackingCode === 'string',
         `the take answers toll_morsels and the pacing receipt: ${JSON.stringify({ toll: d.toll_morsels, pacing: d.pacing })}`);
-    if (await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN)) {
-        assert(d.price_morsels === undefined && d.deprecated === undefined,
-            `4.0.0 answers no price_morsels mirror: ${JSON.stringify({ p: d.price_morsels, dep: d.deprecated })}`);
-    } else {
-        assert(d.price_morsels === 50 && typeof d.deprecated?.price_morsels === 'string',
-            `price_morsels mirrors the pacing amount and is marked deprecated: ${JSON.stringify({ p: d.price_morsels, dep: d.deprecated })}`);
-    }
+    assert(d.price_morsels === undefined && d.deprecated === undefined,
+        `4.0.0 answers no price_morsels mirror: ${JSON.stringify({ p: d.price_morsels, dep: d.deprecated })}`);
 });
 
 // A6-10. The receipt keeps a copy of the app's manifest, and the buyer reads it. The notes on a

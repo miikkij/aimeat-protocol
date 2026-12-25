@@ -5,6 +5,7 @@
  *   broad happy-path sweep across the core API surface.
  * @usage cd aimeat && pnpm exec tsx test/api-full.ts
  * @version-history
+ *   2026-12-25 — The old morsel price on the memory routes is asserted refused; the 3.x branch is gone.
  *   2026-12-25 — The system board, the wait after maintenance and the expired entry are asserted, where a missing one passed.
  *   2026-12-25 — Rule 2b: the ghii consent, the chat instance and the refused memory write are read back.
  *   v1.3.4 — 2026-12-15 — Rule 2b: reads after the chunked upload, the site import and its refusal, the portal key refusal and delete, the device token, and both config PUTs.
@@ -32,8 +33,6 @@ import { loadConfig } from '../src/config.js';
 import type { Server } from 'node:http';
 import { registerOwner, ownerSignIn, setupOperator, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { audienceProof } from '../src/services/signed-node-request.js';
-import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../src/config/pacing.js';
-import { removedOn } from './helpers/node-release.js';
 import { assert, finish, test } from './helpers/harness.js';
 
 // ─── Boot embedded server ───
@@ -415,12 +414,9 @@ await test('Memory CRUD', async () => {
     assert(entry, 'found entry');
 });
 
-// The old morsel price on the generic memory routes (services/legacy-pacing-write.ts): read as pacing
-// before 4.0.0, refused from 4.0.0 as the dedicated routes refuse it. Owner-written listing sources.
-const legacyPriceGone = await removedOn(BASE, MORSEL_PRICE_FIELDS_REMOVED_IN);
-await test(legacyPriceGone
-    ? 'Memory — a tool manifest or offers document with the old morsel price is refused (400 MORSEL_PRICE_REMOVED) and not stored (4.0.0)'
-    : 'Memory — a tool manifest or offers document with the old morsel price is stored, read as pacing (3.x)', async () => {
+// The old morsel price on the generic memory routes (services/legacy-pacing-write.ts) is
+// refused as the dedicated routes refuse it. Owner-written listing sources.
+await test('Memory — a tool manifest or offers document with the old morsel price is refused (400 MORSEL_PRICE_REMOVED) and not stored', async () => {
     const tools = {
         key: 'apps.legacyprice.tools',
         value: { tools: [{ name: 'echo', description: 'Echo', inputSchema: { type: 'object' }, outputSchema: { type: 'object' }, price: { morsels: 3 } }] },
@@ -434,13 +430,8 @@ await test(legacyPriceGone
     for (const doc of [tools, offers]) {
         const w = await json('/v1/memory', { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` }, body: JSON.stringify(doc) });
         const r = await json(`/v1/memory/${doc.key}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
-        if (legacyPriceGone) {
-            assert(w.status === 400 && w.body.error?.code === 'MORSEL_PRICE_REMOVED', `${doc.key}: expected 400 MORSEL_PRICE_REMOVED, got ${w.status} ${JSON.stringify(w.body.error)}`);
-            assert(r.status === 404, `${doc.key}: a refused write stores nothing, read answered ${r.status}`);
-        } else {
-            assert(w.body.ok === true, `${doc.key}: 3.x stores it: ${w.status} ${JSON.stringify(w.body.error)}`);
-            assert(r.status === 200, `${doc.key}: read back ${r.status}`);
-        }
+        assert(w.status === 400 && w.body.error?.code === 'MORSEL_PRICE_REMOVED', `${doc.key}: expected 400 MORSEL_PRICE_REMOVED, got ${w.status} ${JSON.stringify(w.body.error)}`);
+        assert(r.status === 404, `${doc.key}: a refused write stores nothing, read answered ${r.status}`);
     }
 });
 

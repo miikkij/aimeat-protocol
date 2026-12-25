@@ -33,6 +33,7 @@
  *   cd aimeat && node --import tsx test/e2e-own-key-roads.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=own-key-roads
  * @version-history
+ *   2026-12-25 -- 1b0, 1b and 1i assert the one way the node takes a key now; the branches for a 3.x node are gone.
  *   2026-10-16 -- The node(s) this suite starts follow the run's backend (test/helpers/own-node-db.ts); they were SQLite on both runs (QA audit P1-02).
  *   v1.3.0 -- 2026-10-12 -- Node 4.0.0 removes /v1/openrouter/settings (the 4.0.0 sweep). 1b0 is about
  *     the legacy key-only save, so on 4.0.0 it asserts 410 GONE and that nothing was stored. 1b and 1i
@@ -61,8 +62,6 @@ import { waitForServer } from './helpers/wait-for-server.js';
 import { ownNodeDb } from './helpers/own-node-db.js';
 import { startFakeAiProvider, type FakeAiProvider, type RecordedRequest } from './helpers/fake-ai-provider.js';
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
-import { removedOn } from './helpers/node-release.js';
-import { AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN } from '../src/config-ai-models.js';
 import { assert, countFailure, finish, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -214,13 +213,13 @@ function keyOf(r: RecordedRequest): string {
 
 const gapParts = (ownKey: any): string[] => (ownKey?.not_covered ?? []).map((g: any) => g.part);
 
-/** The owner's own provider at the stand-in, which carries their key on node 4.0.0. */
+/** The owner's own provider at the stand-in, which carries their key. */
 const OWN_PROVIDER = 'own-stub';
 
 /**
- * Save the owner's key the way node 4.0.0 takes it: a provider of their own at the stand-in
+ * Save the owner's key the way the node takes it: a provider of their own at the stand-in
  * (PUT /v1/ai/providers/:id), its key, one text test (the smallest real call, which marks it tested)
- * and the routing that puts it first for text. The same works on 3.x.
+ * and the routing that puts it first for text.
  */
 async function saveOwnKeyOnProvider(owner: string): Promise<void> {
     const p = await json(`/v1/ai/providers/${OWN_PROVIDER}`, owner, {
@@ -248,8 +247,6 @@ async function nodeRoute(): Promise<void> {
     routed = await startNode(PORT, 'route', '');
     BASE = routed.base;
     peerLog = routed.peerLog;
-    // Node 4.0.0 removes /v1/openrouter/settings: 1b0, 1b and 1i ask which release this node runs.
-    const legacyGone = await removedOn(BASE, AI_LEGACY_SETTINGS_ROUTES_REMOVED_IN);
     const ownerName = `okr${Date.now() % 100000}`;
     let owner = '';
     let thread = '';
@@ -271,55 +268,20 @@ async function nodeRoute(): Promise<void> {
         assert(JSON.stringify(gapParts(s.own_key)) === '["agent_runtimes"]', `only the crews are out of reach, got ${JSON.stringify(s.own_key.not_covered)}`);
     });
 
-    await test('1b0. a key saved on its own is served the NODE\'s default model, on the own key; the free router only when chosen; on 4.0.0 the legacy key-only save is 410 GONE and writes nothing', async () => {
-        // Measured 2026-10-02 on a hosted place: a key-only PUT created the settings with model
-        // 'openrouter/free', which came before the node's default, and one task answered in broken
-        // Finnish with neither key spending anything. Ruled by Jouni: an own key uses the node's
-        // default model unless the owner chose one, and a free model only when chosen.
+    await test('1b0. the old key-only save is 410 GONE and writes nothing', async () => {
         const r = await json('/v1/openrouter/settings', owner, {
             method: 'PUT', body: JSON.stringify({ apiKey: OWN_KEY, provider: 'custom', baseUrl: stub!.baseUrl }),
         });
-        if (legacyGone) {
-            // The key-only save is the legacy route's own form; a provider of the owner's names its model.
-            assert(r.status === 410 && r.body?.error?.code === 'GONE', `the legacy save on 4.0.0: expected 410 GONE, got ${r.status} ${JSON.stringify(r.body?.error)}`);
-            const list: any[] = (await json('/v1/ai/providers', owner)).body.data?.providers ?? [];
-            assert(!list.some((p) => p.source === 'owner'), `nothing was written: ${JSON.stringify(list.filter((p) => p.source === 'owner'))}`);
-            const s = (await json('/v1/chat/status', owner)).body.data;
-            assert(s.has_own_key === false, `no key was stored, got ${s.has_own_key}`);
-            return;
-        }
-        assert(r.status === 200, `save ${r.status}: ${JSON.stringify(r.body?.error)}`);
-        const settings = (await json('/v1/openrouter/settings', owner)).body.data;
-        assert(settings.model === null, `a key-only save names no model, got ${JSON.stringify(settings.model)}`);
-        const seen = stub!.requestsFor('chat').length;
-        const c = await json('/v1/ai/complete', owner, { method: 'POST', body: JSON.stringify({ prompt: 'DEFAULTMODEL-OWNKEY hello', app_id: 'own-key-roads' }) });
-        assert(c.status === 200, `complete ${c.status}: ${JSON.stringify(c.body?.error)}`);
-        const calls = stub!.requestsFor('chat').slice(seen);
-        assert(calls.length === 1 && keyOf(calls[0]) === 'own', `the call carried the owner's key, got ${calls.map(keyOf).join(',')}`);
-        assert(calls[0].json?.model === NODE_DEFAULT_MODEL, `the node's default model was served, got ${JSON.stringify(calls[0].json?.model)}`);
-        // Chosen on purpose, the free router is what runs.
-        // The legacy PUT always writes the provider and the address, so the choice names them too.
-        const pick = await json('/v1/openrouter/settings', owner, { method: 'PUT', body: JSON.stringify({ provider: 'custom', baseUrl: stub!.baseUrl, model: 'openrouter/free' }) });
-        assert(pick.status === 200, `choose ${pick.status}`);
-        const seen2 = stub!.requestsFor('chat').length;
-        const c2 = await json('/v1/ai/complete', owner, { method: 'POST', body: JSON.stringify({ prompt: 'CHOSENFREE-OWNKEY hello', app_id: 'own-key-roads' }) });
-        assert(c2.status === 200, `complete on the chosen free router ${c2.status}: ${JSON.stringify(c2.body?.error)}`);
-        const calls2 = stub!.requestsFor('chat').slice(seen2);
-        assert(calls2[0]?.json?.model === 'openrouter/free', `the chosen free router was served, got ${JSON.stringify(calls2[0]?.json?.model)}`);
-        const del = await json('/v1/openrouter/settings', owner, { method: 'DELETE' });
-        assert(del.status === 200, `delete ${del.status}`);
+        // The key-only save was the old route's own form; a provider of the owner's names its model.
+        assert(r.status === 410 && r.body?.error?.code === 'GONE', `the old save: expected 410 GONE, got ${r.status} ${JSON.stringify(r.body?.error)}`);
+        const list: any[] = (await json('/v1/ai/providers', owner)).body.data?.providers ?? [];
+        assert(!list.some((p) => p.source === 'owner'), `nothing was written: ${JSON.stringify(list.filter((p) => p.source === 'owner'))}`);
+        const s = (await json('/v1/chat/status', owner)).body.data;
+        assert(s.has_own_key === false, `no key was stored, got ${s.has_own_key}`);
     });
 
-    await test('1b. the owner saves their own key the way the measurement did (PUT /v1/openrouter/settings; on 4.0.0, which removes it, a provider of their own with its key); the node says it pays', async () => {
-        if (legacyGone) {
-            await saveOwnKeyOnProvider(owner);
-        } else {
-            const r = await json('/v1/openrouter/settings', owner, {
-                method: 'PUT',
-                body: JSON.stringify({ apiKey: OWN_KEY, provider: 'custom', baseUrl: stub!.baseUrl, model: STUB_MODEL }),
-            });
-            assert(r.status === 200, `save ${r.status}: ${JSON.stringify(r.body?.error)}`);
-        }
+    await test('1b. the owner saves their own key on a provider of their own; the node says it pays', async () => {
+        await saveOwnKeyOnProvider(owner);
         const s = (await json('/v1/chat/status', owner)).body.data;
         assert(s.has_own_key === true && s.own_key.set === true, `the key is set, got ${s.has_own_key} / ${JSON.stringify(s.own_key)}`);
         assert(s.pays === 'own', `the own key pays the chat, got ${JSON.stringify(s.pays)}`);
@@ -495,10 +457,8 @@ async function nodeRoute(): Promise<void> {
     });
 
     await test('1i. the key deleted: the node says so, and the place key is the payer again', async () => {
-        // On 4.0.0 the key is removed with the provider that holds it (DELETE /v1/ai/providers/:id).
-        const del = legacyGone
-            ? await json(`/v1/ai/providers/${OWN_PROVIDER}`, owner, { method: 'DELETE' })
-            : await json('/v1/openrouter/settings', owner, { method: 'DELETE' });
+        // The key is removed with the provider that holds it (DELETE /v1/ai/providers/:id).
+        const del = await json(`/v1/ai/providers/${OWN_PROVIDER}`, owner, { method: 'DELETE' });
         assert(del.status === 200, `delete ${del.status}`);
         const s = (await json('/v1/chat/status', owner)).body.data;
         assert(s.has_own_key === false && s.own_key.set === false, `no key any more, got ${s.has_own_key} / ${JSON.stringify(s.own_key)}`);
