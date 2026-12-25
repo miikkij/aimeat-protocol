@@ -10,6 +10,7 @@
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { describe, expect, it } from 'vitest';
+// @ts-expect-error a browser module under public/ with no declaration file
 import { parseWorkAnswer } from '../../public/views/profile/organisms/team-handover-paste.js';
 
 const terms = [{ id: 'contact' }, { id: 'budget' }, { id: 'schedule' }];

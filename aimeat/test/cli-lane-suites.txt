@@ -25,6 +25,7 @@ e2e-ai-gen-rules
 e2e-ai-image-references
 e2e-ai-input-reach
 e2e-ai-jobs
+e2e-ai-permission
 e2e-ai-standing
 e2e-ai-use-reach
 e2e-allow-as-you-words
@@ -238,6 +239,7 @@ e2e-secret-shares
 e2e-secrets-approvals
 e2e-secrets-authority
 e2e-seller-deactivated
+e2e-refusals-teams
 e2e-shared-data-library
 e2e-site-template-mcp
 e2e-skill-bound-public
@@ -246,6 +248,10 @@ e2e-subscriptions
 e2e-table-file
 e2e-team-changes
 e2e-team-governance
+e2e-team-handovers
+e2e-team-tools
+e2e-team-unit
+e2e-team-work
 e2e-tool-coverage-admin
 e2e-tool-coverage-agents
 e2e-tool-coverage-skills

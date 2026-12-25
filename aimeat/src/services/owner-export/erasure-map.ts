@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-25 — team_records: a team's own records only name the person.
  *   2026-12-25 — ecosystem_subscriptions, the event subscriptions of the person's ecosystem apps (security
  *     review portion 54, C5).
  *   2026-12-25 — sign_in_records stays out of the export: sealed credentials, and the count of wrong
@@ -85,6 +86,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   consents: { sections: ['ghii_consents_granted'] },
   organism_groups: { out: 'An organism\'s groups are the organism\'s; the person\'s memberships are in organism_memberships.' },
   memberships: { sections: ['organism_memberships'] },
+  team_records: { out: 'A team\'s records (who asked, decided, sent and took work, the tools it uses, the AI it allows) are the team\'s; they only name the person. The memberships are in organism_memberships.' },
   join_requests: { sections: ['organism_join_requests'] },
   grants_to_account: { out: 'Grants other people made to the person are the granters\' records.' },
   grants_to_agents: { out: 'Grants other people made to the person\'s agents are the granters\' records.' },

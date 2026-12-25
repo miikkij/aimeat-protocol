@@ -154,6 +154,14 @@ const KNOWN: Record<string, string> = {
   aimeat_mandate: 'ACTION WORDS, DECIDED: the catalog entry carries the read word, and each action asks its own '
     + '(tool-catalog/definitions/mandate.ts MANDATE_ACTIONS through action-scopes.ts): "prepare", the handler\'s first call, asks '
     + 'agent:write, the word POST /v1/mandates/proposals asks; "list" and "check" ask agent:read, "present" the send word.',
+  // 2026-12-25: each action of the three team tools asks its own word (tool-catalog/action-scopes.ts).
+  aimeat_team_handover: 'ACTION WORDS, DECIDED: "read" asks organism:read and every other action organism:write '
+    + '(tool-catalog/definitions/team-handover.ts TEAM_HANDOVER_ACTION_SCOPES, asked in mcp/team-handover.ts), as the routes do. '
+    + 'The handler\'s first call is "intake", a write.',
+  aimeat_team_unit: 'ACTION WORDS, DECIDED: as aimeat_team_handover (definitions/team-unit.ts TEAM_UNIT_ACTION_SCOPES, '
+    + 'asked in mcp/team-unit.ts). The handler\'s first call is "ask", a write.',
+  aimeat_team_proposal: 'ACTION WORDS, DECIDED: "list" asks organism:read and every other action organism:write '
+    + '(definitions/team-work.ts TEAM_PROPOSAL_ACTION_SCOPES, asked in mcp/team-work.ts). The first call is "propose", a write.',
   aimeat_commerce_beneficiary_payout: 'TWO ROUTES, DECIDED: the handler\'s first call is the quote (GET, wallet:read) and the '
     + 'tool\'s act is the settlement (POST, exchange:beneficiary). The catalog entry takes the write word on purpose and says '
     + 'why (definitions/commerce.ts). On the connector, an agent that holds exchange:beneficiary and not wallet:read is refused '

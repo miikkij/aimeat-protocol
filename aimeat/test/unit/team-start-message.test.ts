@@ -52,7 +52,7 @@ beforeEach(async () => {
 });
 
 describe('which matter the message names', () => {
-  const m = (id: string, value: Record<string, unknown>) => ({ id, at: '2026-12-24', value });
+  const m = (id: string, value: Record<string, unknown>) => ({ id, at: '2026-12-24', created: '2026-12-24', value });
   const all = {
     decisions: [m('d', { title: 'Priced monthly', why: 'asked for' })],
     items: [m('i1', { title: 'Free matter' }), m('i2', { title: 'Of bob', owner: 'bob' }), m('i3', { title: 'Closed', status: 'done' })],
@@ -140,7 +140,7 @@ describe('the weekly sending', () => {
 describe('the email', () => {
   it('escapes what came from the team\'s records and the sender', () => {
     const f: StartFacts = {
-      lang: 'en', team: 'Sales <b>', orgId: 'o', about: '', example: { kind: 'open', title: '<img src=x onerror=alert(1)>', detail: '' }, note: '<script>x</script>', sender: 'Al<i>',
+      lang: 'en', team: 'Sales <b>', orgId: 'o', about: '', example: { kind: 'open', title: '<img src=x onerror=alert(1)>', detail: '' }, note: '<script>x</script>', sender: 'Al<i>', aiLimit: null,
       teamUrl: 'https://node.test/t', connectUrl: null, settingsUrl: 'https://node.test/s',
     };
     const { html } = startMail(f);
