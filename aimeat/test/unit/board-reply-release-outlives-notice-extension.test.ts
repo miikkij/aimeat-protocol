@@ -102,14 +102,14 @@ describe('a released reply under a notice that got more time', () => {
         ...(id === 'unending' ? {} : { ttlExpiresAt: ends(id === 'longer' ? 48 : 2) }) });
       await putRiskMarks(w.deps, subject(id), {
         v: 1, contentHash: hashText(id), detect: 'rules', point: 'shared-write', at: new Date().toISOString(), expiresAt: ends(2),
-        marks: [{ kind: 'ai-instruction', rule: 'x', by: 'rules', start: 0, end: 4, excerpt: '', fp: id }],
+        kinds: ['ai-instruction'], marks: [{ kind: 'ai-instruction', rule: 'x', by: 'rules', start: 0, end: 4, excerpt: '', fp: id }],
       });
     }
     vi.useFakeTimers({ toFake: ['Date'], now: start + 3 * HOUR });
     // Another item's write in the same record, after the first end time.
     await putRiskMarks(w.deps, { kind: 'dm', owner: ghii('alice'), id: 'm1' }, {
       v: 1, contentHash: hashText('m1'), detect: 'rules', point: 'intake', at: new Date().toISOString(),
-      marks: [{ kind: 'ai-instruction', rule: 'x', by: 'rules', start: 0, end: 4, excerpt: '', fp: 'm1' }],
+      kinds: ['ai-instruction'], marks: [{ kind: 'ai-instruction', rule: 'x', by: 'rules', start: 0, end: 4, excerpt: '', fp: 'm1' }],
     });
     expect((await getRiskMarks(w.deps, subject('longer')))?.expiresAt).toBe(ends(48));
     const unending = await getRiskMarks(w.deps, subject('unending'));
