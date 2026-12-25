@@ -1263,33 +1263,26 @@ await test('The Phase 3 export imports on another account with the second versio
 });
 
 await test('Second owner cannot publish version to first owner package', async () => {
-  const { status } = await json(`/v1/packages/${encodedGroupId}/versions`, {
-    method: 'POST',
-    headers: authed(owner2Token),
-    body: JSON.stringify({
-      changelog: 'Unauthorized version',
-      components: [{ id: 'x', type: 'csm', content: '{}' }],
-    }),
-  });
+  const body = JSON.stringify({ changelog: 'Unauthorized version', components: [{ id: 'x', type: 'csm', content: '{}' }] });
+  const versions = async () => (await json(`/v1/packages/${encodedGroupId}/versions`, { headers: authed(ownerToken) })).body.data.versions.length;
+  const before = await versions();
+  const { status } = await json(`/v1/packages/${encodedGroupId}/versions`, { method: 'POST', headers: authed(owner2Token), body });
   assert(status === 403, `Expected 403, got ${status}`);
+  assert(before >= 2 && await versions() === before, 'the refused version was published');
 });
 
 await test('Second owner cannot publish or archive first owner package', async () => {
-  const { status } = await json(`/v1/packages/${encodedGroupId}/status`, {
-    method: 'PATCH',
-    headers: authed(owner2Token),
-    body: JSON.stringify({ status: 'archived' }),
-  });
+  const { status } = await json(`/v1/packages/${encodedGroupId}/status`, { method: 'PATCH', headers: authed(owner2Token), body: JSON.stringify({ status: 'archived' }) });
   assert(status === 403, `Expected 403, got ${status}`);
+  const kept = await json(`/v1/packages/${encodedGroupId}`);
+  assert(kept.body.data?.status === 'published', `the package after the refusal: ${kept.body.data?.status}`);
 });
 
 await test('Second owner cannot update first owner package metadata', async () => {
-  const { status } = await json(`/v1/packages/${encodedGroupId}`, {
-    method: 'PATCH',
-    headers: authed(owner2Token),
-    body: JSON.stringify({ description: 'Hijacked!' }),
-  });
+  const { status } = await json(`/v1/packages/${encodedGroupId}`, { method: 'PATCH', headers: authed(owner2Token), body: JSON.stringify({ description: 'Hijacked!' }) });
   assert(status === 403, `Expected 403, got ${status}`);
+  const kept = await json(`/v1/packages/${encodedGroupId}`);
+  assert(kept.body.data?.description === 'Updated description', `the description after the refusal: ${kept.body.data?.description}`);
 });
 
 await test('Second owner cannot archive first owner versions', async () => {
@@ -1363,11 +1356,10 @@ await test('Second owner cannot view first owner instances', async () => {
 });
 
 await test('Second owner cannot delete first owner instances', async () => {
-  const { status } = await json(`/v1/instances/${instanceId}`, {
-    method: 'DELETE',
-    headers: authed(owner2Token),
-  });
+  const { status } = await json(`/v1/instances/${instanceId}`, { method: 'DELETE', headers: authed(owner2Token) });
   assert(status === 403, `Expected 403, got ${status}`);
+  const kept = await json(`/v1/instances/${instanceId}`, { headers: authed(ownerToken) });
+  assert(kept.status === 200, `the instance is gone after a refused delete: ${kept.status}`);
 });
 
 await test('Second owner cannot check updates on first owner instance', async () => {
@@ -1385,29 +1377,24 @@ await test('Second owner cannot view component status of first owner instance', 
 });
 
 await test('Second owner cannot toggle featured (not operator)', async () => {
-  const { status } = await json(`/v1/templates/${listingId}/featured`, {
-    method: 'PATCH',
-    headers: authed(owner2Token),
-    body: JSON.stringify({ featured: false }),
-  });
+  const { status } = await json(`/v1/templates/${listingId}/featured`, { method: 'PATCH', headers: authed(owner2Token), body: JSON.stringify({ featured: false }) });
   assert(status === 403, `Expected 403, got ${status}`);
+  const kept = await json('/v1/templates?featured=true');
+  assert(kept.body.data.templates.some((t: any) => t.id === listingId), 'the listing lost its place');
 });
 
 await test('Second owner cannot update first owner template listing', async () => {
-  const { status } = await json(`/v1/templates/${listingId}`, {
-    method: 'PATCH',
-    headers: authed(owner2Token),
-    body: JSON.stringify({ title: 'Hijacked Title' }),
-  });
+  const { status } = await json(`/v1/templates/${listingId}`, { method: 'PATCH', headers: authed(owner2Token), body: JSON.stringify({ title: 'Hijacked Title' }) });
   assert(status === 403, `Expected 403, got ${status}`);
+  const kept = await json('/v1/templates?search=Hijacked');
+  assert(kept.status === 200 && !kept.body.data.templates.some((t: any) => t.id === listingId), 'the refused title was stored');
 });
 
 await test('Second owner cannot delete first owner template listing', async () => {
-  const { status } = await json(`/v1/templates/${listingId}`, {
-    method: 'DELETE',
-    headers: authed(owner2Token),
-  });
+  const { status } = await json(`/v1/templates/${listingId}`, { method: 'DELETE', headers: authed(owner2Token) });
   assert(status === 403, `Expected 403, got ${status}`);
+  const kept = await json(`/v1/templates/${listingId}`);
+  assert(kept.status === 200, `the listing is gone after a refused delete: ${kept.status}`);
 });
 
 await test('Unauthenticated create package returns 401', async () => {

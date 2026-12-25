@@ -625,6 +625,7 @@ console.log('\nCleanup');
 await test('Delete the app', async () => {
     const { status } = await json(`/v1/apps/${FILE}`, aAuthed({ method: 'DELETE' }));
     assert(status === 200, `delete status ${status}`);
+    assert((await fetch(`${BASE}/v1/apps/${ownerAName}/${FILE}`)).status === 404, 'the deleted app is still served');
 });
 
 console.log(`\n${passed} passed, ${failed} failed\n`);

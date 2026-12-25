@@ -46,13 +46,14 @@
  *   - a call is one row, whatever number of variables hold its answer;
  *   - what the window of two tests does not show is looked for further away, linked by resource
  *     (scripts/lib/readback-links.ts), and the hit then carries the `form` and the line of its proof.
- *   A call whose answer is bound as `{ status }` and asserted on that alone is no row: it never was one.
+ *   A call whose answer is bound as `{ status }` and asserted on that alone is a row as any other is.
  * @structure
  *   - CoverageLevel, ToolCoverage: one row per tool
  *   - judge(): how an assertion treats one variable
  *   - analyzeSuite(): the hits of one suite's text
  *   - toolResultCoverage(): every catalog tool's level over every E2E suite
  * @version-history
+ *   v1.3.0 — 2026-12-25 — Rule 2b mode: a call asserted on a bare `status` alone is a row too.
  *   v1.2.0 — 2026-12-25 — Rule 2b mode: proofs linked by resource (readback-links.ts), one row per call, more
  *     fixture titles, a helper that throws. The tool mode reads as before.
  *   v1.1.3 — 2026-12-25 — `refusedWith(r, …)` (test/helpers/surface.ts) is read as the refusal it asserts.
@@ -277,10 +278,10 @@ export function analyzeSuite(file: string, text: string, tools: Set<string>, des
 
     // A value taken out of the answer (`const id = JSON.parse(toolText(r)).request?.id`) that is checked
     // at all is a field of the answer checked: weak success, as `r.request.id` would be.
-    const kindsOf = (c: Call, read: typeof judge = judged): Set<ReturnType<typeof judge>> => {
+    const kindsOf = (c: Call): Set<ReturnType<typeof judge>> => {
         const next = byName.get(c.name)!.filter(o => o.pos > c.pos).at(-1);
         return new Set(about(c, c.pos, next ? next.pos - 1 : Number.MAX_SAFE_INTEGER)
-            .map(a => read(a.cond, c.name)).map(k => (k === 'named' && c.root !== c ? 'weak' : k)));
+            .map(a => judged(a.cond, c.name)).map(k => (k === 'named' && c.root !== c ? 'weak' : k)));
     };
     const classOf = (kinds: Set<ReturnType<typeof judge>>): HitClass => (kinds.has('strong') ? 'success' : kinds.has('refusal') ? 'refusal' : kinds.has('weak') ? 'success' : 'unasserted');
     /** Two variables of one answer. In Rule 2b mode `const { status, body } = await …` is one answer too. */
@@ -333,8 +334,6 @@ export function analyzeSuite(file: string, text: string, tools: Set<string>, des
             // Only a write inside a test that is not a setup test is a subject.
             const own = ownBlock(vars[0]!.pos);
             if (!own || own.setup) continue;
-            // A call asserted on a bare `status` alone was never a row, and the list may not grow: it stays none.
-            if (classOf(new Set(vars.flatMap(v => [...kindsOf(v, judge)]))) === 'unasserted') continue;
             const cls = classOf(new Set(vars.flatMap(v => [...kindsOf(v)])));
             const readBack = vars.some(v => windowRead(v, cls));
             for (const t of vars[0]!.tools) {

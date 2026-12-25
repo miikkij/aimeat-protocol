@@ -957,11 +957,10 @@ await test('GET /v1/msm/{name} → 200, returns full definition', async () => {
 console.log('\nMSM Auth');
 
 await test('POST /v1/msm (no auth) → 401', async () => {
-    const { status } = await json('/v1/msm', {
-        method: 'POST',
-        body: JSON.stringify({ yaml: 'msm: "1.0"\nservice:\n  name: "test"\n' }),
-    });
+    const { status } = await json('/v1/msm', { method: 'POST', body: JSON.stringify({ yaml: 'msm: "1.0"\nservice:\n  name: "test"\n' }) });
     assert(status === 401, `expected 401, got ${status}`);
+    const listed = await json('/v1/msm');
+    assert(listed.body.data.integrations.length >= 1 && !listed.body.data.integrations.some((i: any) => i.name === 'test'), 'the refused manifest was stored');
 });
 
 await test('DELETE /v1/msm/{name} (non-operator, non-registerer) → 403', async () => {

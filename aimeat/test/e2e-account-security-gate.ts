@@ -596,8 +596,10 @@ async function main() {
         assert(narrowed.status === 200, `taking it back: ${narrowed.status} ${JSON.stringify(narrowed.body?.error)}`);
 
         // Same unexpired token. The ordinary door already refuses it…
-        const after = await req(revokeMe, 'PUT', '/v1/ghii/cors', { allowed_origins: null });
+        const after = await req(revokeMe, 'PUT', '/v1/ghii/cors', { allowed_origins: ['https://revoked.example.test'] });
         assert(after.status === 403, `the ordinary door reads the record: ${after.status}`);
+        const kept = await req(ownerAToken, 'GET', '/v1/ghii/cors');
+        assert(kept.status === 200 && kept.body.data.allowed_origins === null, `the refused write changed the origins: ${JSON.stringify(kept.body.data)}`);
 
         // …and so must the consent door. Everything it needs is supplied, so the principal check is
         // the only thing left to refuse it: a valid registered client, a real agent of this owner as

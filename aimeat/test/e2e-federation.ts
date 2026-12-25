@@ -331,16 +331,14 @@ await test('10. Update peer info', async () => {
 
 // ─── F1: key-exchange hardening (peer-key continuity + no body-based auto-admission) ───
 await test('F1: key-exchange from an UNKNOWN node (no approved request) is rejected (403)', async () => {
+    const attacker = `aimeat-attacker-${Date.now()}`;
     const { status, body } = await json('/v1/federation/key-exchange', {
         method: 'POST',
-        body: JSON.stringify({
-            node_id: `aimeat-attacker-${Date.now()}`,
-            node_url: 'http://localhost:9996',
-            node_public_key: directPeerPubKeyB64,
-            timestamp: new Date().toISOString(),
-        }),
+        body: JSON.stringify({ node_id: attacker, node_url: 'http://localhost:9996', node_public_key: directPeerPubKeyB64, timestamp: new Date().toISOString() }),
     });
     assert(status === 403, `unknown-node key-exchange should be 403 (no body-based auto-admission), got ${status} ${JSON.stringify(body)}`);
+    const peers = await json('/v1/federation/peers', { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(peers.status === 200 && !(peers.body.data.peers as any[]).some(p => p.node_id === attacker), 'the refused node became a peer');
 });
 
 await test('F1: key-exchange cannot OVERWRITE an active peer key without a current-key signature (409)', async () => {

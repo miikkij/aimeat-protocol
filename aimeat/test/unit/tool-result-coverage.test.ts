@@ -8,6 +8,7 @@
  *   read-back, a later read is, a refusal is not a success, a removal's read may be a refused read,
  *   a harness's `h.test(` is a test block, and a stand-in's recorded state is a read.
  * @version-history
+ *   v1.3.0 — 2026-12-25 — A POST that ends in a reading word and writes; a call asserted on a bare `status`.
  *   v1.2.0 — 2026-12-25 — The proofs linked by resource (readback-links.ts), each form with a case it must not take;
  *     a GET beside a write method, a balance read, a throwing helper, fixture titles, the POSTs that only read.
  *   v1.1.0 — 2026-12-15 — The Rule 2b mode of check:test-readbacks: a refused write needs a read, the
@@ -15,7 +16,7 @@
  *   v1.0.0 — 2026-12-14 — Initial, with the second question.
  */
 import { describe, expect, it } from 'vitest';
-import { READ_ONLY_POST } from '../../scripts/check-test-readbacks.js';
+import { READ_ONLY_POST, isWriteRoute } from '../../scripts/check-test-readbacks.js';
 import { namedRoutes, routeMatchers } from '../../scripts/lib/route-refusals.js';
 import { analyzeSuite, judge } from '../../scripts/lib/tool-result-coverage.js';
 
@@ -173,6 +174,14 @@ describe('analyzeSuite in Rule 2b mode (check:test-readbacks)', () => {
             const r = await callTool(s, 'aimeat_thing_delete', { name: 'x' });
             assert(!r.isError, r.text);
         });`)).toEqual([]);
+    });
+    it('a call bound as { status } and asserted on that alone is a row, done or refused', () => {
+        const only = (cond: string): string => `await test('t', async () => {
+            const { status } = await callTool(s, 'aimeat_thing_set', { name: 'x' });
+            assert(${cond}, 'as told');
+        });`;
+        expect(rows(only('status === 200'))).toEqual(['success:false']);
+        expect(rows(only('status === 403'))).toEqual(['refusal:false']);
     });
     it('after a write done, a refused call of another write shows its effect', () => {
         expect(rows(`await test('t', async () => {
@@ -403,5 +412,10 @@ describe('POSTs that only read (check:test-readbacks)', () => {
     it('a search, a signature check and a preview only read; a create and an install do not', () => {
         for (const p of ['/v1/memory/search', '/v1/provenance/verify', '/v1/webhooks/preview', '/v1/apps/backup/inspect']) expect(READ_ONLY_POST.test(p), p).toBe(true);
         for (const p of ['/v1/memory', '/v1/checkouts', '/v1/packages/{id}/install', '/v1/planets', '/v1/apps/backup']) expect(READ_ONLY_POST.test(p), p).toBe(false);
+    });
+    it('an approval, a second factor, a key, a revoke and a resolved incident write, whatever word ends the path', () => {
+        for (const p of ['/v1/agents/verify', '/v1/ghii/totp/verify', '/v1/ghii/passkeys/register/verify', '/v1/mcp/token/revoke',
+            '/v1/mcp/authorize-consent', '/v1/admin/security/incidents/{id}/resolve']) expect(isWriteRoute(`POST ${p}`), p).toBe(true);
+        for (const p of ['/v1/memory/search', '/v1/mcp/token', '/v1/provenance/verify']) expect(isWriteRoute(`POST ${p}`), p).toBe(false);
     });
 });

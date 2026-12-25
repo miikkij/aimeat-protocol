@@ -242,6 +242,8 @@ await test('14. Non-owner cannot update group', async () => {
         body: JSON.stringify({ name: 'Hacked' }),
     });
     assert(status === 403, `expected 403, got ${status}`);
+    const { body: kept } = await json(`/v1/groups/${groupId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(kept.data.group.name === 'Renamed Group', `the name after the refusal: ${kept.data.group.name}`);
 });
 
 await test('15. Non-owner cannot delete group', async () => {
@@ -250,6 +252,8 @@ await test('15. Non-owner cannot delete group', async () => {
         headers: { Authorization: `Bearer ${owner2Token}` },
     });
     assert(status === 403, `expected 403, got ${status}`);
+    const kept = await json(`/v1/groups/${groupId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(kept.status === 200, `the group is gone after a refused delete: ${kept.status}`);
 });
 
 await test('16. Owner can delete group', async () => {
@@ -358,6 +362,8 @@ await test('25. Delete the Phase 4 group', async () => {
         headers: { Authorization: `Bearer ${ownerToken}` },
     });
     assert(status === 200, `expected 200, got ${status}`);
+    const gone = await json(`/v1/groups/${group2Id}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(gone.status === 404, `the group is still there: ${gone.status}`);
 });
 
 // ─── Cleanup ───

@@ -146,6 +146,8 @@ try {
         const r = await api('/v1/agents/device-authorize', { method: 'POST', body: JSON.stringify({ agent_name: `dev${stamp}`, owner: owner.name, scopes: ['*'] }) });
         assert(isCeilingRefusal(r), `device-authorize *: ${r.status} ${short(r.body)}`);
         assert(!r.body.data?.user_code, `a request was stored: ${short(r.body)}`);
+        const waiting = await api('/v1/agents/device-authorize/pending', { token: owner.token });
+        assert(waiting.status === 200 && !waiting.body.data.requests.some((q: any) => q.agent_name === `dev${stamp}`), `the refused request waits: ${short(waiting.body)}`);
     });
 
     await test('POST /v1/agents/verify refuses an approval above the ceiling; the request stays pending and approves inside it', async () => {
@@ -154,8 +156,12 @@ try {
         const userCode = auth.body.data.user_code as string;
         const over = await api('/v1/agents/verify', { method: 'POST', body: JSON.stringify({ user_code: userCode, action: 'approve', scopes: ['memory:read', 'storage:write'], owner_token: owner.token }) });
         assert(isCeilingRefusal(over), `verify above the ceiling: ${over.status} ${short(over.body)}`);
+        const other = await api('/v1/agents/verify', { method: 'POST', body: JSON.stringify({ user_code: userCode, action: 'approve', scopes: ['memory:read'], owner_token: operator.token }) });
+        assert(other.status === 403, `the operator approved another account's agent: ${other.status} ${short(other.body)}`);
         const ok = await api('/v1/agents/verify', { method: 'POST', body: JSON.stringify({ user_code: userCode, action: 'approve', scopes: ['memory:read'], owner_token: owner.token }) });
         assert(ok.status === 200 && ok.body.data?.status === 'approved', `verify inside: ${ok.status} ${short(ok.body)}`);
+        const info = await api(`/v1/agents/verify/info/${userCode}`);
+        assert(info.body.data?.status === 'approved', `the request after the approval: ${short(info.body)}`);
     });
 } finally {
     const back = await setCeiling(['*']);

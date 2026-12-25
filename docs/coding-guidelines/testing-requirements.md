@@ -139,7 +139,10 @@ write answered, or a 404 for a name the suite never makes. `pnpm check:test-read
 each of those with its line, and the forms are in the header of `aimeat/scripts/lib/readback-links.ts`.
 The rows of the old suites are listed per suite in `aimeat/security/test-readback-baseline.json`, each
 with its class, and the list only shrinks (2026-12-15, after six agents read the old suites row by row
-and added 909 missing reads).
+and added 909 missing reads). It grew once, on 2026-12-25, when the reader learned to see two more
+things: a POST whose path ends in a reading word and still writes (`/v1/agents/verify` stores an
+approval; `WRITES_ALL_THE_SAME` in the gate names them), and a call bound as `{ status }` alone. The
+note in the list says how many rows each one added.
 
 ### Rule 2c: Two ways to do one thing are tested against each other first
 

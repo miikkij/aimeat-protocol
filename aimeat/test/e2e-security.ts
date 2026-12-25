@@ -312,13 +312,11 @@ await test('2. IDOR: Agent A cannot export Agent B\'s data', async () => {
 
 await test('2b. IDOR: Owner A cannot modify Agent B\'s scopes', async () => {
     // Owner A tries to update Agent B's scopes — Agent B belongs to Owner B
-    const { status } = await json(`/v1/agents/sec-agent-b/scopes`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${ownerAToken}` },
-        body: JSON.stringify({ scopes: ['*'] }),
-    });
+    const { status } = await json('/v1/agents/sec-agent-b/scopes', { method: 'PATCH', headers: { Authorization: `Bearer ${ownerAToken}` }, body: JSON.stringify({ scopes: ['*'] }) });
     // Should be 404 (agent not found under Owner A) or 403
     assert(status === 404 || status === 403, `expected 403 or 404 for cross-owner scope update, got ${status}`);
+    const kept = (await json('/v1/agents', { headers: { Authorization: `Bearer ${ownerBToken}` } })).body.data.agents.find((a: any) => a.name === 'sec-agent-b');
+    assert(kept?.default_scopes?.length === 4 && !kept.default_scopes.includes('*'), `the scopes after the refusal: ${JSON.stringify(kept?.default_scopes)}`);
 });
 
 // ─── Test 3: Rate Limiting ───

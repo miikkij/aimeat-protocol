@@ -2178,31 +2178,25 @@ await test('Consent — ghii: recipient creates successfully', async () => {
 });
 
 await test('Consent — domain: recipient creates successfully', async () => {
+    const headers = { Authorization: `Bearer ${agentToken}` };
     const { status, body } = await json('/v1/consent', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${agentToken}` },
-        body: JSON.stringify({
-            data_pattern: 'consent-test.domain.*',
-            recipient: 'domain:aimeat-*',
-            purpose: 'domain recipient test',
-            scope: 'private',
-        }),
+        method: 'POST', headers,
+        body: JSON.stringify({ data_pattern: 'consent-test.domain.*', recipient: 'domain:aimeat-*', purpose: 'domain recipient test', scope: 'private' }),
     });
     assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
+    const kept = (await json('/v1/consent', { headers })).body.data.consents.find((c: any) => c.data_pattern === 'consent-test.domain.*');
+    assert(kept?.recipient === 'domain:aimeat-*', `recipient stored: ${JSON.stringify(kept)}`);
 });
 
 await test('Consent — node: recipient creates successfully', async () => {
+    const headers = { Authorization: `Bearer ${agentToken}` };
     const { status, body } = await json('/v1/consent', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${agentToken}` },
-        body: JSON.stringify({
-            data_pattern: 'consent-test.node.*',
-            recipient: `node:${NODE_ID}`,
-            purpose: 'node recipient test',
-            scope: 'private',
-        }),
+        method: 'POST', headers,
+        body: JSON.stringify({ data_pattern: 'consent-test.node.*', recipient: `node:${NODE_ID}`, purpose: 'node recipient test', scope: 'private' }),
     });
     assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
+    const kept = (await json('/v1/consent', { headers })).body.data.consents.find((c: any) => c.data_pattern === 'consent-test.node.*');
+    assert(kept?.recipient === `node:${NODE_ID}`, `recipient stored: ${JSON.stringify(kept)}`);
 });
 
 await test('Consent — invalid recipient format returns 400', async () => {

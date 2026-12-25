@@ -447,10 +447,13 @@ await test('POST /v1/site/freeform with an unusable name → 422', async () => {
 });
 
 await test('POST /v1/site/freeform with a non-operator token → 403', async () => {
+    const stored = async () => JSON.stringify((await json('/v1/site/layout/home', op())).body.data);
+    const before = await stored();
     const { status } = await json('/v1/site/freeform', member({
         method: 'POST', body: JSON.stringify({ key: 'note', body: 'hello' }),
     }));
     assert(status === 403, `expected 403, got ${status}`);
+    assert(await stored() === before, 'the refused text was stored');
 });
 
 // ─── The reserved keys ───

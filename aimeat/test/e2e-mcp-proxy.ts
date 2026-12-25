@@ -994,12 +994,11 @@ await test('with no grant, the agent may call anything on the server', async () 
 });
 
 await test('an agent holding only mcp:use cannot write a grant', async () => {
-  const { status } = await json('/v1/mcp-servers/upstream/grants', {
-    method: 'PUT', headers: agentAuth(),
-    body: JSON.stringify({ grantee: agentGaii, tools: '*' }),
-  });
+  const { status } = await json('/v1/mcp-servers/upstream/grants', { method: 'PUT', headers: agentAuth(), body: JSON.stringify({ grantee: agentGaii, tools: '*' }) });
   // Narrowing somebody is a permission act, so it costs the manage word.
   assert(status === 403, `expected 403, got ${status}`);
+  const kept = await json('/v1/mcp-servers/grants?server=upstream', { headers: ownerAuth() });
+  assert(kept.status === 200 && kept.body.data.grants.length === 0, `the refused grant was stored: ${JSON.stringify(kept.body.data)}`);
 });
 
 await test('a grant naming one tool refuses the others', async () => {

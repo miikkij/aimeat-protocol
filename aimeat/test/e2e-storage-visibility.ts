@@ -1294,11 +1294,10 @@ await test('54. Reading a foreign file does not imply deleting it (agent-D reads
         headers: { Authorization: `Bearer ${agentDToken}` },
     });
     assert(read.status === 200, `agent-D can read it: ${read.status}`);
-    const { status } = await json(`/v1/storage/${encodeURIComponent(deletableKey)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${agentDToken}` },
-    });
+    const { status } = await json(`/v1/storage/${encodeURIComponent(deletableKey)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${agentDToken}` } });
     assert(status === 404, `reading it must not make it deletable, got ${status}`);
+    const still = await rawFetch(`/v1/pub/${encodeURIComponent(agentAGaii)}/${encodeURIComponent(deletableKey)}`);
+    assert(still.status === 200, `the file must still be readable, got ${still.status}`);
 });
 
 await test('54b. An agent whose storage:write is taken back mid-upload cannot PUT a chunk (403 SCOPE_DENIED)', async () => {
@@ -1311,7 +1310,8 @@ await test('54b. An agent whose storage:write is taken back mid-upload cannot PU
 
 await test('55. Delete without auth → 401', async () => {
     const { status } = await json(`/v1/storage/${encodeURIComponent(deletableKey)}`, { method: 'DELETE' });
-    assert(status === 401, `expected 401, got ${status}`);
+    const still = await rawFetch(`/v1/pub/${encodeURIComponent(agentAGaii)}/${encodeURIComponent(deletableKey)}`);
+    assert(status === 401 && still.status === 200, `expected 401 and the file still there, got ${status} and ${still.status}`);
 });
 
 await test('56. The owner\'s own agent deletes it → 200, and says what it removed', async () => {

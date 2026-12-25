@@ -202,6 +202,8 @@ await test('Agent cannot start task (403)', async () => {
         headers: { Authorization: `Bearer ${agentToken}` },
     });
     assert(status === 403, `Expected 403 but got ${status}`);
+    const kept = await json(`/v1/agents/${agentName}/tasks/${taskId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(kept.body.data.task.status === 'queued', `the task after the refusal: ${kept.body.data.task.status}`);
 });
 
 await test('Owner can start task (200)', async () => {
@@ -222,6 +224,8 @@ await test('Agent cannot pause task (403)', async () => {
         headers: { Authorization: `Bearer ${agentToken}` },
     });
     assert(status === 403, `Expected 403 but got ${status}`);
+    const kept = await json(`/v1/agents/${agentName}/tasks/${taskId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(kept.body.data.task.status === 'active', `the task after the refusal: ${kept.body.data.task.status}`);
 });
 
 await test('Owner can pause active task (200)', async () => {

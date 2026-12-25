@@ -230,6 +230,8 @@ await test('5. agent-B can post to the shared board', async () => {
         body: JSON.stringify({ title: 'Hello from agent-B', body: 'Same-owner agent posting' }),
     });
     assert(status === 201, `status ${status}: ${JSON.stringify(body)}`);
+    const read = await json(`/v1/boards/${sharedBoardId}/posts`, { headers: { Authorization: `Bearer ${agentAToken}` } });
+    assert(read.body.data.posts.some((p: any) => p.id === body.data.id && p.title === 'Hello from agent-B'), 'agent-A does not read the post');
 });
 
 await test('6. agent-B can subscribe to the shared board', async () => {
@@ -492,6 +494,8 @@ await test('17. owner1 (operator) can PATCH members on a board owned by agent-C 
         body: JSON.stringify({ add: [agentAGaii] }),
     });
     assert(status === 200, `expected 200 for operator PATCH on foreign board, got ${status}: ${JSON.stringify(body)}`);
+    const read = await json(`/v1/boards/${agentCBoardId}/posts`, { headers: { Authorization: `Bearer ${agentAToken}` } });
+    assert(read.status === 200, `the added member reads the board: ${read.status}`);
 });
 
 // Tests 16 and 17 leave the branch BETWEEN them untested: 16 refuses an agent session, 17 admits an

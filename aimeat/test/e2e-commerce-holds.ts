@@ -134,6 +134,9 @@ await test('3. Buyer cannot capture (only the seller may)', async () => {
     method: 'POST', headers: authed(buyer.token), body: JSON.stringify({}),
   });
   assert(status === 403, `expected 403, got ${status}`);
+  const kept = await json(`/v1/commerce/holds/${holdId}`, { headers: authed(seller.token) });
+  assert(kept.body.data.hold.status === 'held', `the hold after the refusal: ${kept.body.data.hold.status}`);
+  assert((await books()).charged === booksBefore.charged, 'the refused capture charged the card');
 });
 
 await test('4. Capture above the held amount is rejected', async () => {
@@ -199,10 +202,14 @@ await test('7. Second hold releases cleanly by the buyer', async () => {
 });
 
 await test('8. A released hold cannot be captured', async () => {
+  const before = await books();
   const { status } = await json(`/v1/commerce/holds/${hold2}/capture`, {
     method: 'POST', headers: authed(seller.token), body: JSON.stringify({}),
   });
   assert(status === 409, `expected 409, got ${status}`);
+  const kept = await json(`/v1/commerce/holds/${hold2}`, { headers: authed(seller.token) });
+  assert(kept.body.data.hold.status === 'released', `the hold after the refusal: ${kept.body.data.hold.status}`);
+  assert((await books()).charged === before.charged, 'the refused capture charged the card');
 });
 
 await test('9. Bystander cannot release someone else\'s hold', async () => {
@@ -238,6 +245,8 @@ await test('11. Morsel holds are rejected (handler cannot authorize)', async () 
     body: JSON.stringify({ seller: sellerName, amount: 100, currency: 'morsel', purpose: 'bid', reference: 'x' }),
   });
   assert(status === 422, `expected 422, got ${status}: ${JSON.stringify(body).slice(0, 200)}`);
+  const mine = await json('/v1/commerce/holds', { headers: authed(buyer.token) });
+  assert(mine.body.data.holds.length >= 3 && !mine.body.data.holds.some((h: any) => h.currency === 'morsel'), 'the refused hold was stored');
 });
 
 await test('12. Unknown seller is rejected', async () => {

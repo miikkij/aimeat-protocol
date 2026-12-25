@@ -295,6 +295,8 @@ await test('a stranger cannot approve this owner\'s pending request', async () =
         body: JSON.stringify({ device_code: lastDeviceCode, grant_type: 'urn:ietf:params:oauth:grant-type:device_code' }),
     });
     assert(poll.status === 400 && poll.body.error === 'authorization_pending', `the stranger's approval left the code waiting: ${poll.status} ${JSON.stringify(poll.body).slice(0, 200)}`);
+    const info = await json(`/v1/agents/verify/info/${pendingUserCode}`);
+    assert(info.status === 200 && info.body.data?.status === 'pending', `the request after the stranger: ${info.status} ${JSON.stringify(info.body).slice(0, 200)}`);
 });
 
 await test('an unauthenticated caller cannot approve it either', async () => {

@@ -199,16 +199,29 @@ await test('An ordinary member cannot change a prompt', async () => {
         method: 'PATCH', headers: auth(memberToken), body: JSON.stringify({ content: 'mine now' }),
     });
     assert(status === 403, `expected 403, got ${status}`);
+    const kept = await json(`/v1/admin/prompts/${mine}`, { headers: auth(operatorToken) });
+    assert(kept.body.data.prompt.differs_from_default === false && kept.body.data.prompt.content !== 'mine now', 'the refused text was stored');
 });
 
 await test('An ordinary member cannot take a group back', async () => {
+    // A text of the operator's own: a reset that went through would take it back.
+    const own = await json(`/v1/admin/prompts/${mine}`, {
+        method: 'PATCH', headers: auth(operatorToken), body: JSON.stringify({ content: 'The operator wrote this.' }),
+    });
+    assert(own.status === 200, `the operator writes: ${own.status}`);
     const { status } = await json(`/v1/admin/prompts/reset-group/${mineGroup}`, { method: 'POST', headers: auth(memberToken) });
     assert(status === 403, `expected 403, got ${status}`);
+    const kept = await json(`/v1/admin/prompts/${mine}`, { headers: auth(operatorToken) });
+    assert(kept.body.data.prompt.content === 'The operator wrote this.', 'the refused reset took the text back');
 });
 
 await test('Nobody at all may do it without a session', async () => {
     const { status } = await json('/v1/admin/prompts/reset-all', { method: 'POST' });
     assert(status === 401, `expected 401, got ${status}`);
+    const kept = await json(`/v1/admin/prompts/${mine}`, { headers: auth(operatorToken) });
+    assert(kept.body.data.prompt.content === 'The operator wrote this.', 'the refused reset took the text back');
+    const back = await json(`/v1/admin/prompts/${mine}/reset`, { method: 'POST', headers: auth(operatorToken) });
+    assert(back.status === 200, `the shipped text is back: ${back.status}`);
 });
 
 console.log(`\n${failed === 0 ? '✅' : '❌'} ${passed} passed, ${failed} failed\n`);

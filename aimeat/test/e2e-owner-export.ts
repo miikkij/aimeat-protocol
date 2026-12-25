@@ -387,6 +387,8 @@ await test('A PWA push subscription on the owner', async () => {
         }),
     });
     assert(status === 201, `push subscribe ${status}: ${JSON.stringify(body.error)}`);
+    const kept = await json('/v1/push/subscriptions', { headers: authed(subjectToken) });
+    assert(JSON.stringify(kept.body.data).includes(PUSH_ENDPOINT), `the subscription: ${JSON.stringify(kept.body)}`);
 });
 
 await test('An organism the owner created, and a chat instance', async () => {

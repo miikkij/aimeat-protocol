@@ -253,6 +253,7 @@ await test('An agent token of the same owner cannot approve it, even asking for 
         body: JSON.stringify({ user_code: userCode, action: 'approve', scopes: ['*'], owner_token: aliceAgent.token }),
     });
     assert(r.status === 401 && r.body.error?.code === 'AUTH_REQUIRED', `an agent approved a sibling: ${r.status} ${short(r.body)}`);
+    assert(await codeState(userCode) === 'pending', 'the refused call settled the request');
 });
 
 await test('An app-grant token of the same owner cannot approve it: 401', async () => {
@@ -261,6 +262,7 @@ await test('An app-grant token of the same owner cannot approve it: 401', async 
         body: JSON.stringify({ user_code: userCode, action: 'approve', scopes: ['memory:read'], owner_token: appToken }),
     });
     assert(r.status === 401 && r.body.error?.code === 'AUTH_REQUIRED', `an app grant approved an agent: ${r.status} ${short(r.body)}`);
+    assert(await codeState(userCode) === 'pending', 'the refused call settled the request');
 });
 
 await test('An agent token cannot DENY it either: 401, the request is the owner\'s to settle', async () => {
@@ -269,6 +271,7 @@ await test('An agent token cannot DENY it either: 401, the request is the owner\
         body: JSON.stringify({ user_code: userCode, action: 'deny', owner_token: aliceAgent.token }),
     });
     assert(r.status === 401, `an agent denied the owner's request: ${r.status} ${short(r.body)}`);
+    assert(await codeState(userCode) === 'pending', 'the refused call settled the request');
 });
 
 await test('The request is still pending: owner A approves it with memory:read, and the credential carries exactly that', async () => {

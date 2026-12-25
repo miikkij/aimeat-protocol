@@ -455,6 +455,8 @@ async function run() {
                 method: 'DELETE', headers: { Authorization: `Bearer ${login.body.data.token}` },
             });
             assert(status === 200, `delete owner ${owner}: ${status}`);
+            const gone = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: owner, password: 'RevokeMe123456' }) });
+            assert(gone.status === 401, `the deleted ${owner} signs in: ${gone.status}`);
         }
     });
 }

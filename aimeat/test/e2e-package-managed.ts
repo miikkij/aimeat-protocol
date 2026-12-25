@@ -433,6 +433,8 @@ console.log('\nPhase 5 — The fork');
 await test('A fork without a token answers 401', async () => {
     const { status } = await json(`/v1/instances/${managedId}/fork`, { method: 'POST', body: '{}' });
     assert(status === 401, `expected 401, got ${status}`);
+    const kept = await json(`/v1/instances/${managedId}`, { headers: authed(installer.token) });
+    assert(kept.body.data.mode === 'managed', `the install after the refusal: ${kept.body.data.mode}`);
 });
 
 await test("Another owner cannot fork someone else's install", async () => {
@@ -440,6 +442,8 @@ await test("Another owner cannot fork someone else's install", async () => {
         method: 'POST', headers: authed(stranger.token), body: '{}',
     });
     assert(status === 403, `expected 403, got ${status} ${JSON.stringify(body)}`);
+    const kept = await json(`/v1/instances/${managedId}`, { headers: authed(installer.token) });
+    assert(kept.body.data.mode === 'managed', `the install after the refusal: ${kept.body.data.mode}`);
 });
 
 await test('Forking an editable install answers 409 NOT_MANAGED', async () => {

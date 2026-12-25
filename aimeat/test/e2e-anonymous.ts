@@ -155,11 +155,11 @@ await test('Deleted memory returns 404', async () => {
 console.log('\nPhase 2b — Storage namespace fence (anonymous/*)');
 
 await test('Anonymous inline upload OUTSIDE anonymous/* → 403', async () => {
-    const { status, body } = await json('/v1/storage', anonAuth({
-        method: 'POST',
-        body: JSON.stringify({ key: 'escaped/inline.txt', data: Buffer.from('nope').toString('base64'), mime_type: 'text/plain' }),
-    }));
-    assert(status === 403, `Expected 403, got ${status}: ${JSON.stringify(body)}`);
+    const body = JSON.stringify({ key: 'escaped/inline.txt', data: Buffer.from('nope').toString('base64'), mime_type: 'text/plain' });
+    const { status } = await json('/v1/storage', anonAuth({ method: 'POST', body }));
+    assert(status === 403, `Expected 403, got ${status}`);
+    const mine = await json('/v1/storage', anonAuth());
+    assert(mine.status === 200 && !mine.body.data.files.some((f: any) => f.key.startsWith('escaped/')), `stored: ${JSON.stringify(mine.body).slice(0, 200)}`);
 });
 
 await test('Anonymous PRESIGNED mint OUTSIDE anonymous/* → 403, no token issued', async () => {
@@ -234,11 +234,10 @@ await test('An agent of a signed-in owner still lists the directory over MCP (po
 
 await test('The anonymous token still writes its own memory after the refusals', async () => {
     const key = `anonymous.after-directory-${Date.now()}`;
-    const { status, body } = await json('/v1/memory', anonAuth({
-        method: 'POST',
-        body: JSON.stringify({ key, value: { ok: true } }),
-    }));
+    const { status, body } = await json('/v1/memory', anonAuth({ method: 'POST', body: JSON.stringify({ key, value: { ok: true } }) }));
     assert(status === 201, `Expected 201, got ${status}: ${JSON.stringify(body).slice(0, 200)}`);
+    const kept = await json(`/v1/memory/${encodeURIComponent(key)}`, anonAuth());
+    assert(kept.body.data?.value?.ok === true, `the record: ${JSON.stringify(kept.body).slice(0, 200)}`);
     await json(`/v1/memory/${encodeURIComponent(key)}`, anonAuth({ method: 'DELETE' }));
 });
 

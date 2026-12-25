@@ -552,17 +552,14 @@ await test('Member joins the organism (open policy)', async () => {
 });
 
 await test('Owner-1 grants consent to the organism (analysis.*)', async () => {
+  const headers = { Authorization: `Bearer ${agentToken}` };
   const { status, body } = await json('/v1/consent', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${agentToken}` },
-    body: JSON.stringify({
-      data_pattern: 'analysis.*',
-      recipient: `organism.${organismId}`,
-      purpose: 'organism knowledge sharing',
-      scope: 'private',
-    }),
+    method: 'POST', headers,
+    body: JSON.stringify({ data_pattern: 'analysis.*', recipient: `organism.${organismId}`, purpose: 'organism knowledge sharing', scope: 'private' }),
   });
-  assert(status === 201, `Expected 201, got ${status}: ${JSON.stringify(body)}`);
+  assert(status === 201, `expected 201, got ${status}: ${JSON.stringify(body.error)}`);
+  const kept = (await json('/v1/consent', { headers })).body.data.consents.find((c: any) => c.data_pattern === 'analysis.*');
+  assert(kept?.recipient === `organism.${organismId}`, `recipient stored: ${JSON.stringify(kept)}`);
 });
 
 await test('Owner-1 writes a private analysis.* memory', async () => {

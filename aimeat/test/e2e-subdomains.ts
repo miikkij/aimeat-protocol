@@ -155,6 +155,8 @@ await test('POST /v1/admin/subdomains with non-operator token → 403', async ()
         body: JSON.stringify({ subdomain: 'hacker', kind: 'app', target: `${opName}/${APP_FILENAME}` }),
     });
     assert(status === 403, `expected 403, got ${status}`);
+    const list = await json('/v1/admin/subdomains', authed());
+    assert(list.status === 200 && !(list.body.data?.sites ?? []).some((s: any) => s.subdomain === 'hacker'), 'the refused mapping was stored');
 });
 
 // ─── Validation ───
@@ -462,6 +464,8 @@ console.log('\nCleanup');
 await test('Delete redirect mapping', async () => {
     const { status } = await json(`/v1/admin/subdomains/${REDIR_SUB}`, authed({ method: 'DELETE' }));
     assert(status === 200, `status ${status}`);
+    const list = await json('/v1/admin/subdomains', authed());
+    assert(list.status === 200 && !(list.body.data?.sites ?? []).some((s: any) => s.subdomain === REDIR_SUB), 'the deleted mapping is still listed');
 });
 
 await test('Delete test app', async () => {

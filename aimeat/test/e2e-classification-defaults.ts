@@ -246,6 +246,9 @@ try {
         assert(r.status === 409 && String(r.body?.error?.message).includes('"apply" or "keep"'), `close: ${r.status} ${short(r.body?.error)}`);
         const bad = await call('POST', `/v1/admin/security/incidents/${incidentId}/resolve`, op.token, { name: 'sisainen', resolution: 'holder' });
         assert(bad.status === 400 && bad.body?.error?.code === 'INVALID_INPUT', `a held-name resolution on a cap: ${bad.status} ${short(bad.body?.error)}`);
+        const kept = await capsIncidents(op.token);
+        assert(kept.length === 1 && kept[0].status === 'open', `the incident after the refusals: ${short(kept)}`);
+        assert((await capsOf(op.token)).sisainen === null, 'a refused decision set a cap');
     });
 
     await test('MCP: the operator\'s agent keeps Confidential without a cap (aimeat_admin_incident_resolve)', async () => {

@@ -886,12 +886,11 @@ await test('19. Request changes rejected when task has no pending todos', async 
 });
 
 await test('20. Request changes is owner-only (agent gets 403)', async () => {
-    const { status } = await json(`/v1/agents/${agentName}/tasks/${revisionTaskId}/request-changes`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${agentToken}` },
-        body: JSON.stringify({ message: 'Cannot self-request.' }),
-    });
+    const headers = { Authorization: `Bearer ${agentToken}` }, task = async () => JSON.stringify((await json(`/v1/agents/${agentName}/tasks/${revisionTaskId}`, { headers })).body.data.task);
+    const before = await task();
+    const { status } = await json(`/v1/agents/${agentName}/tasks/${revisionTaskId}/request-changes`, { method: 'POST', headers, body: JSON.stringify({ message: 'Cannot self-request.' }) });
     assert(status === 403, `expected 403, got ${status}`);
+    assert(before.includes('revision_requested') && await task() === before, 'the refused request changed the task');
 });
 
 await test('21. Agent re-proposes -> status back to queued, outdated kept, new pending appended', async () => {

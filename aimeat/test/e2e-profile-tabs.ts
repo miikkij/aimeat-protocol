@@ -1171,11 +1171,10 @@ await test('GET /v1/agents/:name/cors — refused for an agent token', async () 
 // returned resolves to ['owner','operator'] with NO scopes and no agent role, a credential
 // requireScope stops applying to at all.
 await test('POST /v1/access/tokens — an agent cannot mint an operator token', async () => {
-    const { status, body } = await authJson('/v1/access/tokens', agentToken, {
-        method: 'POST',
-        body: JSON.stringify({ label: 'h2-escalation-probe', grant_operator: true }),
-    });
+    const { status, body } = await authJson('/v1/access/tokens', agentToken, { method: 'POST', body: JSON.stringify({ label: 'h2-escalation-probe', grant_operator: true }) });
     assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body)}`);
+    const kept = await authJson('/v1/access/tokens', ownerToken);
+    assert(kept.status === 200 && !JSON.stringify(kept.body.data).includes('h2-escalation-probe'), 'the refused token was stored');
 });
 
 await test('PUT /v1/ghii/cors — reset CORS to defaults (empty array)', async () => {
@@ -1232,19 +1231,23 @@ await test('POST /v1/agents/:name/onboarding/start — agent starts its own with
     assert(status === 200, `self start: status ${status}: ${JSON.stringify(body.error)}`);
 });
 
+const startOf3 = async () => (await authJson('/v1/agents/profileagent3/onboarding', ownerToken)).body.data.onboarding?.startedAt, started3 = await startOf3();
 await test('POST /v1/agents/:name/onboarding/start — refused for a sibling agent', async () => {
     const { status } = await authJson('/v1/agents/profileagent3/onboarding/start', writerToken, { method: 'POST' });
     assert(status === 403, `agent:write must not reach a sibling's onboarding, got ${status}`);
+    assert(!!started3 && await startOf3() === started3, 'the refused call changed the onboarding of profileagent3');
 });
 
 await test('POST /v1/agents/:name/onboarding/start — refused without agent:write', async () => {
     const { status } = await authJson('/v1/agents/profileagent3/onboarding/start', narrowToken, { method: 'POST' });
     assert(status === 403, `expected 403 for an agent without agent:write, got ${status}`);
+    assert(!!started3 && await startOf3() === started3, 'the refused call changed the onboarding of profileagent3');
 });
 
 await test('DELETE /v1/agents/:name/onboarding — refused without agent:write', async () => {
     const { status } = await authJson('/v1/agents/profileagent3/onboarding', narrowToken, { method: 'DELETE' });
     assert(status === 403, `expected 403 for an agent without agent:write, got ${status}`);
+    assert(!!started3 && await startOf3() === started3, 'the refused call changed the onboarding of profileagent3');
 });
 
 await test('DELETE /v1/agents/:name/onboarding — agent cancels its own', async () => {
@@ -1372,17 +1375,14 @@ await test('POST /v1/push/test — test push notification', async () => {
 });
 
 await test('DELETE /v1/push/subscribe — unsubscribe one device by endpoint', async () => {
-    const { status } = await authJson('/v1/push/subscribe', ownerToken, {
-        method: 'DELETE',
-        body: JSON.stringify({ endpoint: pushEndpointA }),
-    });
+    const away = () => authJson('/v1/push/subscribe', ownerToken, { method: 'DELETE', body: JSON.stringify({ endpoint: pushEndpointA }) });
+    const { status } = await away();
     assert(status === 200, `unsubscribe A: status ${status}`);
+    const kept = JSON.stringify((await authJson('/v1/push/subscriptions', ownerToken)).body.data);
+    assert(!kept.includes(pushEndpointA) && kept.includes(pushEndpointB), `only device B is left: ${kept}`);
 
     // A repeat of the same removal has nothing left to remove.
-    const again = await authJson('/v1/push/subscribe', ownerToken, {
-        method: 'DELETE',
-        body: JSON.stringify({ endpoint: pushEndpointA }),
-    });
+    const again = await away();
     assert(again.status === 404, `A was already gone, expected 404, got ${again.status}`);
 });
 

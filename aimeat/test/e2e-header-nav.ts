@@ -110,19 +110,25 @@ await test('GET /v1/site/header-nav — public, returns all links visible in def
 console.log('\nAuth guards');
 
 await test('PUT /v1/site/header-nav without token → 401', async () => {
+    const before = (await json('/v1/site/header-nav')).body.data;
     const { status } = await json('/v1/site/header-nav', {
-        method: 'PUT', body: JSON.stringify({ order: KNOWN, hidden: [] }),
+        method: 'PUT', body: JSON.stringify({ order: [...KNOWN].reverse(), hidden: ['help'] }),
     });
     assert(status === 401, `expected 401, got ${status}`);
+    const kept = await json('/v1/site/header-nav');
+    assert(sameJson(kept.body.data.order, before.order) && kept.body.data.hidden.length === 0, `the refused order was stored: ${JSON.stringify(kept.body.data)}`);
 });
 
 await test('PUT /v1/site/header-nav with non-operator token → 403', async () => {
+    const before = (await json('/v1/site/header-nav')).body.data;
     const { status } = await json('/v1/site/header-nav', {
         method: 'PUT',
         headers: { Authorization: `Bearer ${nonOpToken}` },
-        body: JSON.stringify({ order: KNOWN, hidden: [] }),
+        body: JSON.stringify({ order: [...KNOWN].reverse(), hidden: ['help'] }),
     });
     assert(status === 403, `expected 403, got ${status}`);
+    const kept = await json('/v1/site/header-nav');
+    assert(sameJson(kept.body.data.order, before.order) && kept.body.data.hidden.length === 0, `the refused order was stored: ${JSON.stringify(kept.body.data)}`);
 });
 
 // ─── Save round-trip ───

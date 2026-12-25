@@ -293,6 +293,8 @@ await test('Non-member reads workspace → 403', async () => {
 await test('Non-member meta write → 403', async () => {
   const { status } = await writeMemory(u2.ownerToken, `organism.${orgId}.meta.goals.x`, { id: 'x', title: 'nope', status: 'open' });
   assert(status === 403, `expected 403, got ${status}`);
+  const kept = await json(`/v1/memory/organism.${orgId}.meta.goals.x?soft=1`, { headers: bearer(u1.ownerToken) });
+  assert(kept.status === 200 && kept.body.data.exists === false, 'the refused goal was stored');
 });
 
 await test('Member 2 joins the organism', async () => {
@@ -304,6 +306,8 @@ await test('Member 2 joins the organism', async () => {
 await test('Member (non-admin) meta write → 403', async () => {
   const { status, body } = await writeMemory(u2.ownerToken, `organism.${orgId}.meta.goals.m`, { id: 'm', title: 'member goal', status: 'open' });
   assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body)}`);
+  const kept = await json(`/v1/memory/organism.${orgId}.meta.goals.m?soft=1`, { headers: bearer(u2.ownerToken) });
+  assert(kept.status === 200 && kept.body.data.exists === false, 'the refused goal was stored');
 });
 
 await test('Member shared deliverable write → 2xx', async () => {

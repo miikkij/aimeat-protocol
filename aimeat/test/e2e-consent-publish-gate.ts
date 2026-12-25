@@ -148,6 +148,8 @@ await test('a public memory write by the agent is kept private and files a reque
     assert(w.body.data?.publish_request?.status === 'awaiting_owner',
         `the gate is off on this node: no waiting publish_request on a public write: ${short(w.body.data)}`);
     assert(w.body.data?.visibility === 'private', `the record was stored as ${w.body.data?.visibility}, not private`);
+    const kept = await json('/v1/memory/cpg.control', { headers: bearer(agentToken) });
+    assert(kept.body.data?.visibility === 'private' && kept.body.data.value?.note === 'control', `the stored record: ${short(kept.body.data)}`);
 });
 
 console.log('\nPhase 3 — the `*` consent is held, and nothing is opened');

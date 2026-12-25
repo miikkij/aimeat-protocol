@@ -383,11 +383,11 @@ await test('The first useful note appears for its owner and stays private to tha
 console.log('\nPhase 3: who may paste, and the portfolio without an agent');
 
 await test('An AGENT token cannot paste the mat on the person\'s behalf (403)', async () => {
-    // The mat doubles as evidence that a human has an AI and understands copy-paste. An agent
-    // posting it would prove neither, so the act is the owner's.
-    const { status } = await json('/v1/home/welcome-mat',
-        auth(agentToken, { method: 'POST', body: JSON.stringify({ paste: page('claude.ai') }) }));
+    // The mat is evidence that a human has an AI, so pasting it is the owner's act.
+    const before = JSON.stringify((await homeState(tokenAgentOwner)).mat);
+    const { status } = await json('/v1/home/welcome-mat', auth(agentToken, { method: 'POST', body: JSON.stringify({ paste: page('claude.ai') }) }));
     assert(status === 403, `an agent token must be refused, got ${status}`);
+    assert(JSON.stringify((await homeState(tokenAgentOwner)).mat) === before, 'the refused paste changed the mat');
 });
 
 await test('An AGENT token is refused the other owner-session routes of the home (403 each)', async () => {

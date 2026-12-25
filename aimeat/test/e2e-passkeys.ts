@@ -192,6 +192,10 @@ async function main() {
         });
         assert(r.status === 400, `expected 400, got ${r.status} ${JSON.stringify(r.body.error)}`);
         assert(r.body.error?.code === 'PASSKEY_CHALLENGE_EXPIRED', `expected PASSKEY_CHALLENGE_EXPIRED, got ${r.body.error?.code}`);
+        for (const token of [aliceToken, bobToken]) {
+            const kept = await json('/v1/ghii/passkeys', { headers: auth(token) });
+            assert(kept.body.data.count === 0, `a refused ceremony stored a passkey: ${kept.body.data.count}`);
+        }
     });
 
     await test('an answer to a challenge nobody asked for is refused', async () => {
@@ -203,6 +207,8 @@ async function main() {
         });
         assert(r.status === 400, `expected 400, got ${r.status}`);
         assert(r.body.error?.code === 'PASSKEY_INVALID', `expected PASSKEY_INVALID, got ${r.body.error?.code}`);
+        const kept = await json('/v1/ghii/passkeys', { headers: auth(aliceToken) });
+        assert(kept.body.data.count === 0, `a refused answer stored a passkey: ${kept.body.data.count}`);
     });
 
     await test('an answer from another origin is refused', async () => {
@@ -252,6 +258,8 @@ async function main() {
             body: JSON.stringify({ ceremony_id: opts.body.data.ceremony_id, response: answer }),
         });
         assert(again.status === 400, `the second is refused, got ${again.status}`);
+        const kept = await json('/v1/ghii/passkeys', { headers: auth(aliceToken) });
+        assert(kept.body.data.count === 2, `the phone and the spare, once each: ${kept.body.data.count}`);
         // Tidy: that second device is not part of the rest of the story, and its removal is what the
         // account-feed test later asserts a passkey_removed row for.
         const gone = await json(`/v1/ghii/passkeys/${encodeURIComponent(first.body.data.passkey.id)}`, { method: 'DELETE', headers: auth(aliceToken) });

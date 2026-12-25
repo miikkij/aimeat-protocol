@@ -707,12 +707,11 @@ await test('35. Any account opens a public board; a system board stays the opera
     assert(ownerStatus === 201, `expected 201 for a non-operator owner session, got ${ownerStatus}: ${JSON.stringify(ownerBody)}`);
     nonOpPublicBoardId = ownerBody.data.id;
 
-    const { status: systemStatus } = await json('/v1/boards', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${nonOpOwnerToken}` },
-        body: JSON.stringify({ name: 'Not the node', visibility: 'system' }),
-    });
+    const headers = { Authorization: `Bearer ${nonOpOwnerToken}` };
+    const { status: systemStatus } = await json('/v1/boards', { method: 'POST', headers, body: JSON.stringify({ name: 'Not the node', visibility: 'system' }) });
     assert(systemStatus === 403, `expected 403 for a system board from a non-operator, got ${systemStatus}`);
+    const boards = (await json('/v1/boards', { headers })).body.data.boards as any[];
+    assert(boards.some(b => b.id === agentBody.data.id) && boards.some(b => b.id === nonOpPublicBoardId) && !boards.some(b => b.name === 'Not the node'), 'the two public boards are listed, the system one is not');
 });
 
 await test('35b. The eleventh public board of one account is refused', async () => {

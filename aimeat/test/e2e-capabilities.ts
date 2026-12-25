@@ -621,15 +621,12 @@ await test('Cortex invoke from API returns BROWSER_ONLY', async () => {
 
 // Cleanup cortex
 await test('Deactivate and delete cortex', async () => {
-    await json(`/v1/cortex/${testCortexName}/deactivate`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${ownerToken}` },
-    });
-    const { status } = await json(`/v1/cortex/${testCortexName}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${ownerToken}` },
-    });
+    const headers = { 'Authorization': `Bearer ${ownerToken}` };
+    await json(`/v1/cortex/${testCortexName}/deactivate`, { method: 'POST', headers });
+    const { status } = await json(`/v1/cortex/${testCortexName}`, { method: 'DELETE', headers });
     assert(status === 200, `delete cortex status ${status}`);
+    const gone = await json(`/v1/cortex/${testCortexName}`, { headers });
+    assert(gone.status === 404, `the cortex is still there: ${gone.status}`);
 });
 
 // ─── Phase 7: Extension Install + Invoke via Capability ───

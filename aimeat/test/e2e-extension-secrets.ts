@@ -354,6 +354,8 @@ await test('DELETE rest-connector', async () => {
     method: 'DELETE', headers: { Authorization: `Bearer ${ownerToken}` },
   });
   assert(status === 200, `status ${status}`);
+  const gone = await json('/v1/extensions/rest-connector', { headers: { Authorization: `Bearer ${ownerToken}` } });
+  assert(gone.status === 404, `still there: ${gone.status}`);
 });
 
 console.log(`\n=== Results: ${passed} passed, ${failed} failed out of ${passed + failed} ===\n`);

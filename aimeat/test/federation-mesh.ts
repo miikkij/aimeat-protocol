@@ -774,11 +774,11 @@ await test('Wildcard auth consent grants access to any node', async () => {
 
 await test('Create auth consent for the requesting peer', async () => {
     const { status, body } = await json('/v1/consent', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${fedLoginToken}` },
+        method: 'POST', headers: { Authorization: `Bearer ${fedLoginToken}` },
         body: JSON.stringify({ data_pattern: '_identity', recipient: `node:${fakePeerNodeId}`, scope: 'auth', purpose: 'federation_login' }),
     });
     assert(status === 201, `consent status ${status}: ${JSON.stringify(body)}`);
+    assert((await authConsents()).some(c => c.scope === 'auth' && c.status === 'active' && c.recipient === `node:${fakePeerNodeId}`), 'the consent is not listed as active');
 });
 
 await test('With the auth consent, this node signs an attestation for the peer, for that peer alone', async () => {

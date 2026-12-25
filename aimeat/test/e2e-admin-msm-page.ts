@@ -216,11 +216,15 @@ await test('A bystander cannot delete a manifest somebody else registered', asyn
         method: 'DELETE', headers: auth(strangerToken),
     });
     assert(status === 403, `expected 403, got ${status}`);
+    const kept = await json(`/v1/admin/msm/${encodeURIComponent(FEED_B)}`, { headers: auth(operatorToken) });
+    assert(kept.status === 200, `the manifest is gone after a refused delete: ${kept.status}`);
 });
 
 await test('Nobody at all may delete one without a session', async () => {
     const { status } = await json(`/v1/msm/${encodeURIComponent(FEED_B)}`, { method: 'DELETE' });
     assert(status === 401, `expected 401, got ${status}`);
+    const kept = await json(`/v1/admin/msm/${encodeURIComponent(FEED_B)}`, { headers: auth(operatorToken) });
+    assert(kept.status === 200, `the manifest is gone after a refused delete: ${kept.status}`);
 });
 
 await test('A manifest whose shape is wrong is refused with the lines to fix', async () => {

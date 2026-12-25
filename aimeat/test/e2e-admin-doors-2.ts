@@ -580,26 +580,24 @@ console.log('\nSection D — seeding, redirects, translations, enable');
 // unchanged.
 await test('POST /v1/admin/seed-examples: the operator JWT gets past the gate', async () => {
     const { status, body } = await json('/v1/admin/seed-examples', op({ method: 'POST' }));
-    assert(status === 200 && Array.isArray(body.data?.unchanged),
-        `an operator JWT must open this door: ${status} ${JSON.stringify(body)}`);
+    assert(status === 200 && Array.isArray(body.data?.unchanged), `an operator JWT must open this door: ${status} ${JSON.stringify(body)}`);
+    assert((await json('/v1/packages/company-brain%3A%3Asystem')).body.data?.status === 'published', 'the seeded package is not published');
 });
 
 await test('...and the admin password alone opens it too, with no JWT at all', async () => {
-    const { status, body } = await json('/v1/admin/seed-examples', {
-        method: 'POST', headers: { 'X-Admin-Password': ADMIN_PW },
-    });
-    assert(status === 200 && Array.isArray(body.data?.unchanged),
-        `the admin password must open this door: ${status} ${JSON.stringify(body)}`);
+    const { status, body } = await json('/v1/admin/seed-examples', { method: 'POST', headers: { 'X-Admin-Password': ADMIN_PW } });
+    assert(status === 200 && Array.isArray(body.data?.unchanged), `the admin password must open this door: ${status} ${JSON.stringify(body)}`);
+    assert((await json('/v1/packages/company-brain%3A%3Asystem')).body.data?.status === 'published', 'the seeded package is not published');
 });
 
 await test('a second press inside the same minute answers 200 and publishes nothing unchanged', async () => {
     // The two presses above and the boot seed all ran within moments of each other.
+    const versions = async () => (await json('/v1/packages/company-brain%3A%3Asystem/versions')).body.data.versions.length;
+    const before = await versions();
     const { status, body } = await json('/v1/admin/seed-examples', op({ method: 'POST' }));
-    assert(status === 200, `expected 200, got ${status} ${JSON.stringify(body)}`);
-    assert(Array.isArray(body.data.unchanged) && body.data.unchanged.includes('company-brain'),
-        `company-brain already matches this build: ${JSON.stringify(body.data)}`);
-    assert(body.data.seeded.length === 0 && body.data.updated.length === 0,
-        `nothing changed, so nothing is published: ${JSON.stringify(body.data)}`);
+    assert(status === 200 && body.data.unchanged?.includes('company-brain'), `company-brain already matches this build: ${status} ${JSON.stringify(body)}`);
+    assert(body.data.seeded.length === 0 && body.data.updated.length === 0, `nothing changed, so nothing is published: ${JSON.stringify(body.data)}`);
+    assert(before >= 1 && await versions() === before, 'the second press published a version of company-brain');
 });
 
 await test('POST /v1/admin/seed-examples with neither a JWT nor the password → 401', async () => {

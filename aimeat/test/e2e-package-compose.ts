@@ -543,6 +543,8 @@ await test("Composing from another owner's app answers 404", async () => {
         body: JSON.stringify({ name: `${PKG}-stolen`, apps: [APP_A] }),
     });
     assert(status === 404, `expected 404, got ${status}`);
+    const mine = await json(`/v1/packages?author=${otherName}`, { headers: authed(otherToken) });
+    assert(mine.status === 200 && !JSON.stringify(mine.body.data).includes('-stolen'), 'the refused package was stored');
 });
 
 await test('Composing from an app that does not exist answers 404', async () => {

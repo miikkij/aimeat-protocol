@@ -207,8 +207,11 @@ await test('SECURITY: bulk delete, then write again with expected_version 0: the
         method: 'POST', headers: bearer(agentToken), body: JSON.stringify({ decision: 'approve' }),
     });
     assert(self.status === 403, `the agent approves its own request: ${self.status} ${short(self.body)}`);
+    assert(await requestState(id) === 'awaiting_owner', 'the refused approval settled the request');
     const d = await approve(id);
     assert(d.status === 409 && d.body.error?.code === 'OUTDATED', `the approval: ${d.status} ${short(d.body)}`);
+    assert(await requestState(id) === 'outdated', `the request after the refused approval: ${await requestState(id)}`);
+    assert((await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: bearer(agentToken) })).body.data?.visibility === 'private', 'the record was opened');
     const anon = await anonRead(key);
     expectRefusal(anon, 404, 'NOT_FOUND');
 });
@@ -357,6 +360,8 @@ await test('SECURITY: content written after the newest notice without asking aga
     assert(late.status === 200 && !late.body.data?.publish_request, `a private rewrite asks nothing: ${late.status} ${short(late.body.data)}`);
     const d = await approve(id);
     assert(d.status === 409 && d.body.error?.code === 'OUTDATED', `the approval: ${d.status} ${short(d.body)}`);
+    assert(await requestState(id) === 'outdated', `the request after the refused approval: ${await requestState(id)}`);
+    assert((await json(`/v1/memory/${encodeURIComponent(key)}`, { headers: bearer(agentToken) })).body.data?.visibility === 'private', 'the record was opened');
     const anon = await anonRead(key);
     expectRefusal(anon, 404, 'NOT_FOUND');
 });

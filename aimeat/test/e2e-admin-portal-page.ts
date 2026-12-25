@@ -173,21 +173,28 @@ await test('An ordinary member is refused the block catalogue', async () => {
     assert(status === 403, `expected 403, got ${status}`);
 });
 
+/** The front page in the other order: a layout the node stores when the operator sends it. */
+const reversed = async (): Promise<unknown> => ({ v: 1, blocks: (await json('/v1/site/layout/portal', { headers: auth(operatorToken) })).body.data.layout.blocks.reverse() });
+
 await test('An ordinary member cannot arrange the front page', async () => {
     const { status } = await json('/v1/site/layout/portal', {
         method: 'PUT',
         headers: auth(memberToken),
-        body: JSON.stringify({ v: 1, blocks: [] }),
+        body: JSON.stringify(await reversed()),
     });
     assert(status === 403, `expected 403, got ${status}`);
+    const kept = await json('/v1/site/layout/portal', { headers: auth(operatorToken) });
+    assert(kept.body.data.source === 'default' && kept.body.data.layout.blocks.length > 0, 'the refused layout was stored');
 });
 
 await test('Nobody at all may arrange it without a session', async () => {
     const { status } = await json('/v1/site/layout/portal', {
         method: 'PUT',
-        body: JSON.stringify({ v: 1, blocks: [] }),
+        body: JSON.stringify(await reversed()),
     });
     assert(status === 401, `expected 401, got ${status}`);
+    const kept = await json('/v1/site/layout/portal', { headers: auth(operatorToken) });
+    assert(kept.body.data.source === 'default' && kept.body.data.layout.blocks.length > 0, 'the refused layout was stored');
 });
 
 console.log(`\n${failed === 0 ? '✅' : '❌'} ${passed} passed, ${failed} failed\n`);

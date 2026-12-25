@@ -320,20 +320,20 @@ await test('2. View dispute thread', async () => {
 
 await test('3. Open duplicate dispute → 409', async () => {
     const tc = trackingCodes[0];
-    const { status } = await json(`/v1/work/${tc}/dispute`, {
-        method: 'POST', headers: { Authorization: `Bearer ${requesterToken}` },
-        body: JSON.stringify({ reason: 'duplicate attempt' }),
-    });
+    const headers = { Authorization: `Bearer ${requesterToken}` };
+    const { status } = await json(`/v1/work/${tc}/dispute`, { method: 'POST', headers, body: JSON.stringify({ reason: 'duplicate attempt' }) });
     assert(status === 409, `status ${status}`);
+    const kept = (await json(`/v1/work/${tc}/dispute`, { headers })).body.data;
+    assert(kept.dispute_id === disputeIds[0] && kept.reason === 'Output quality is unacceptable' && kept.messages.length === 1, `the dispute: ${JSON.stringify(kept)}`);
 });
 
 await test('4. Open dispute as non-requester → 403', async () => {
     const tc = trackingCodes[0];
-    const { status } = await json(`/v1/work/${tc}/dispute`, {
-        method: 'POST', headers: { Authorization: `Bearer ${providerToken}` },
-        body: JSON.stringify({ reason: 'I am the provider' }),
-    });
+    const headers = { Authorization: `Bearer ${requesterToken}` };
+    const { status } = await json(`/v1/work/${tc}/dispute`, { method: 'POST', headers: { Authorization: `Bearer ${providerToken}` }, body: JSON.stringify({ reason: 'I am the provider' }) });
     assert(status === 403, `status ${status}`);
+    const kept = (await json(`/v1/work/${tc}/dispute`, { headers })).body.data;
+    assert(kept.dispute_id === disputeIds[0] && kept.reason === 'Output quality is unacceptable' && kept.messages.length === 1, `the dispute: ${JSON.stringify(kept)}`);
 });
 
 // ─── Phase 2: Counter-Dispute ───

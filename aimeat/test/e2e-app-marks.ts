@@ -292,15 +292,19 @@ await test('A non-string author is refused', async () => {
 });
 
 await test('Owner B cannot reach A\'s app (404)', async () => {
+    const before = JSON.stringify((await listingRow(aToken)).manifest);
     const { status } = await json(`/v1/apps/${FILE}`, bAuthed({ method: 'PATCH', body: JSON.stringify({ author: 'Somebody Else' }) }));
     assert(status === 404, `status ${status}`);
     const { status: s2 } = await json(`/v1/apps/${FILE}`, bAuthed({ method: 'PATCH', body: JSON.stringify({ marks: { badge: false } }) }));
     assert(s2 === 404, `marks status ${s2}`);
+    assert(JSON.stringify((await listingRow(aToken)).manifest) === before, 'a refused PATCH changed the app');
 });
 
 await test('Unauthenticated PATCH is refused', async () => {
+    const before = JSON.stringify((await listingRow(aToken)).manifest);
     const { status } = await json(`/v1/apps/${FILE}`, { method: 'PATCH', body: JSON.stringify({ marks: { badge: false } }) });
     assert(status === 401, `status ${status}`);
+    assert(JSON.stringify((await listingRow(aToken)).manifest) === before, 'a refused PATCH changed the app');
 });
 
 console.log('\nPhase 4: an app that closes no tag is still a document');
@@ -521,12 +525,14 @@ console.log('\nCleanup');
 await test('Delete the app', async () => {
     const { status } = await json(`/v1/apps/${FILE}`, aAuthed({ method: 'DELETE' }));
     assert(status === 200, `delete status ${status}`);
+    assert((await fetch(`${BASE}/v1/apps/${ownerAName}/${FILE}`)).status === 404, 'the deleted app is still served');
 });
 
 await test('Delete the served-copy and lookalike apps', async () => {
     for (const [authed, file] of [[aAuthed, SERVED_FILE], [aAuthed, LOOKALIKE_FILE], [bAuthed, SERVED_FILE]] as const) {
         const { status } = await json(`/v1/apps/${file}`, authed({ method: 'DELETE' }));
         assert(status === 200, `delete ${file} status ${status}`);
+        assert((await fetch(`${BASE}/v1/apps/${authed === bAuthed ? ownerBName : ownerAName}/${file}`)).status === 404, `${file} is still served`);
     }
 });
 

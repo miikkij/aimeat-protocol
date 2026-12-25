@@ -188,6 +188,8 @@ await test('4b. a plain owner cannot read, resolve or delete the incident list',
     assert(resolve.status === 403, `a plain owner resolved an incident: ${resolve.status}`);
     const del = await json(`/v1/admin/security/incidents/${id}`, { method: 'DELETE', headers: auth(otherToken) });
     assert(del.status === 403, `a plain owner deleted an incident: ${del.status}`);
+    const kept = (await json('/v1/admin/security/incidents', { headers: auth(token) })).body.data.incidents.find((i: any) => i.id === id);
+    assert(kept?.status === mine.body.data.incidents[0].status && kept.status !== 'resolved', `the incident after the refusals: ${JSON.stringify(kept)}`);
     // The quarantine route serves the rejected upload's own bytes, so it needs the operator too.
     const q = await json(`/v1/admin/security/incidents/${id}/quarantine`, { headers: auth(otherToken) });
     assert(q.status === 403 && q.body?.error?.code === 'ACCESS_DENIED',

@@ -457,10 +457,10 @@ async function run(): Promise<void> {
 
     await test('a plain owner may not send a settlement in this node\'s name', async () => {
         const { status } = await A.json('/v1/federation/settle/outbound', {
-            method: 'POST', headers: auth(plainOwnerToken),
-            body: JSON.stringify({ target_node: FAKE_ID, gaii: 'x@y', amount: 1, tracking_code: `out-403-${stamp}` }),
+            method: 'POST', headers: auth(plainOwnerToken), body: JSON.stringify({ target_node: FAKE_ID, gaii: 'x@y', amount: 1, tracking_code: `out-403-${stamp}` }),
         });
         assert(status === 403, `a non-operator owner must be refused, got ${status}`);
+        assert(!seen.some(s => s.path === '/v1/federation/settle' && s.body?.gaii === 'x@y'), 'the refused settlement reached the peer');
     });
 
     // ─── Phase 5: Routing ───

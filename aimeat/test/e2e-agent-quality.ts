@@ -222,6 +222,8 @@ await test('6. Agent cannot rate its OWN deliverable -> 403', async () => {
         body: JSON.stringify({ stars: 5, context: 'creative' }),
     });
     assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body)}`);
+    const kept = await json(`/v1/agents/${agentName}/tasks/${doneTaskId}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(kept.body.data.task.rating?.stars === 4 && kept.body.data.task.rating.raterType === 'agent', `the rating after the refusal: ${JSON.stringify(kept.body.data.task.rating)}`);
 });
 
 await test('7. Cannot rate a non-done (open) task -> 409', async () => {

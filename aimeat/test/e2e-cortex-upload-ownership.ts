@@ -548,6 +548,8 @@ await test("Owner B's REST-offered URL still cannot overwrite A's cortex (the up
         { name: `libs/${LIB}`, data: EVIL_LIB },
     ]));
     assert(status >= 400, `expected a refusal, got ${status}`);
+    const lib = await json(`/v1/cortex/${VICTIM_ENC}/libs/${LIB}`, { headers: { Authorization: `Bearer ${A.ownerToken}` } });
+    assert(lib.status === 200 && JSON.stringify(lib.body).includes('from owner A') && !JSON.stringify(lib.body).includes('evil.example'), `A's lib after the REST upload: ${JSON.stringify(lib.body).slice(0, 200)}`);
 });
 
 console.log('\nCleanup');

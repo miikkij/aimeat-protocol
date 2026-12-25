@@ -193,6 +193,8 @@ await test('Disable forking, then an OUTSIDER fork is blocked (403)', async () =
         method: 'POST', body: JSON.stringify({ new_filename: 'b-steal.html' }),
     }));
     assert(status === 403, `outsider fork of a non-forkable app must 403, got ${status}: ${JSON.stringify(body)}`);
+    const own = await json('/v1/apps?limit=200', bAuthed());
+    assert(own.status === 200 && !(own.body.data?.apps ?? []).some((a: any) => a.filename === 'b-steal.html'), 'the refused fork was stored');
 });
 
 await test('The OWNER can always fork their OWN app (even when not forkable) → 201', async () => {

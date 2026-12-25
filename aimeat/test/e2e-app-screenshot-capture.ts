@@ -91,6 +91,8 @@ await test('Setup: two owners, one published app', async () => {
 await test('An unauthenticated capture is refused', async () => {
     const { status } = await json(`/v1/apps/${ownerAName}/${APP}/screenshot/capture`, { method: 'POST', body: '{}' });
     assert(status === 401, `unauthenticated capture is 401, got ${status}`);
+    const list = await json('/v1/apps?limit=200');
+    assert(list.body.data.apps.find((a: any) => a.filename === APP && a.owner === ownerAName)?.has_screenshot === false, 'the refused capture stored a picture');
 });
 
 await test('A second owner cannot capture the first owner\'s app', async () => {

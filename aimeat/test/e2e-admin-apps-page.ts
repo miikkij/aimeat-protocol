@@ -193,6 +193,8 @@ await test('The maker cannot take their own app down as an operator', async () =
         method: 'POST', headers: auth(makerToken), body: JSON.stringify({ hidden: true }),
     });
     assert(status === 403, `expected 403, got ${status}`);
+    const listed = await json('/v1/admin/apps', { headers: auth(operatorToken) });
+    assert((listed.body.data.apps as any[]).find(a => a.filename === APP)?.operator_hidden === false, 'the refused moderation hid the app');
 });
 
 await test('Nobody at all may delete an app without a session', async () => {

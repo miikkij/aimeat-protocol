@@ -314,6 +314,8 @@ await test('POST instance without auth → 401', async () => {
     method: 'POST', body: JSON.stringify({ id: 'noauth' }),
   });
   assert(status === 401, `expected 401, got ${status}`);
+  const list = await json('/v1/extensions/rest-connector/instances', { headers: ownerAuth() });
+  assert(list.status === 200 && !(list.body.data?.instances ?? []).some((i: { id: string }) => i.id === 'noauth'), 'the refused instance was stored');
 });
 
 console.log('Phase 2 — Create instance: the write');
@@ -740,6 +742,8 @@ await test('remove both extensions and both owners', async () => {
   for (const name of ['rest-connector', 'doors-solo']) {
     const { status } = await json(`/v1/extensions/${name}`, { method: 'DELETE', headers: ownerAuth() });
     assert(status === 200, `delete ${name}: ${status}`);
+    const gone = await json(`/v1/extensions/${name}`, { headers: ownerAuth() });
+    assert(gone.status === 404, `${name} is still there: ${gone.status}`);
   }
   await json(`/v1/owners/${encodeURIComponent(strangerName)}`, { method: 'DELETE', headers: strangerAuth() });
   const { status } = await json(`/v1/owners/${encodeURIComponent(ownerName)}`, { method: 'DELETE', headers: ownerAuth() });

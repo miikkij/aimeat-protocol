@@ -1,15 +1,16 @@
 {
-  "note": "Rule 2b rows of the registered E2E suites (scripts/check-test-readbacks.ts, pnpm check:test-readbacks): per suite, the count of writes asserted done with no later read, and of writes asserted refused with no later read, per write key. The list only shrinks: a count above it fails the gate, a count below it is lowered with --update. Every row was read by hand on 2026-12-15 (JUDGED). On 2026-12-25 the reader learned the proofs that stand further away, the rows on access, money, personal data and deletion were read again and closed where a read exists, and each row that is left got its class, read from the assertion on the call. A new row, or --seed, is the developer's decision. THE CLASSES. Writes: W-status, checked by its status alone, mostly a step the rest of the test stands on; W-answer, checked by what the answer says, with no separate read; W-run, a run, a sign-in or a session, whose answer is what it delivers; W-removal, a fixture taken away inside a test, or a removal whose effect the next call shows. Refusals, with no read after them: R-input, refused for its input before the store is reached; R-right, refused for who asks; R-404, the thing is not there or not the caller's; R-state, refused for the state of the thing; R-limit, a limit, a budget or a switched-off feature; R-sign-in, a refused sign-in, code or token; R-run, a refused run, which stores nothing of its own; R-other, refused with a text of its own. W-status, W-answer and R-right are where a missing read can still hide a defect: take those first.",
+  "note": "Rule 2b rows of the registered E2E suites (scripts/check-test-readbacks.ts, pnpm check:test-readbacks): per suite, the count of writes asserted done with no later read, and of writes asserted refused with no later read, per write key. The list only shrinks: a count above it fails the gate, a count below it is lowered with --update. Every row was read by hand on 2026-12-15 (JUDGED). On 2026-12-25 the reader learned the proofs that stand further away, the rows on access, money, personal data and deletion were read again and closed where a read exists, and each row that is left got its class, read from the assertion on the call. A new row, or --seed, is the developer's decision. THE LIST GREW ONCE, on 2026-12-25, because the reader sees more: 39 rows from the POSTs that end in a reading word and still write (an approval, a second factor, a key, a revoke), and 217 from the calls bound as { status } alone. Of the rows both brought, those on access, money, personal data and deletion were read by hand and closed where a read exists; the others are listed with their class. THE CLASSES. Writes: W-status, checked by its status alone, mostly a step the rest of the test stands on; W-answer, checked by what the answer says, with no separate read; W-run, a run, a sign-in or a session, whose answer is what it delivers; W-removal, a fixture taken away inside a test, or a removal whose effect the next call shows. Refusals, with no read after them: R-input, refused for its input before the store is reached; R-right, refused for who asks; R-404, the thing is not there or not the caller's; R-state, refused for the state of the thing; R-limit, a limit, a budget or a switched-off feature; R-sign-in, a refused sign-in, code or token; R-run, a refused run, which stores nothing of its own; R-other, refused with a text of its own. W-status, W-answer and R-right are where a missing read can still hide a defect: take those first.",
   "suites": {
     "ai": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ai/complete (4).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ai/complete (5).",
       "rows": {
-        "refusal-no-read :: POST /v1/ai/complete": 4
+        "refusal-no-read :: POST /v1/ai/complete": 5
       }
     },
     "api-full": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/memory, POST /v1/site/cache-invalidate, POST /v1/site/template.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/federation/peer/introduce; W-answer: POST /v1/memory, POST /v1/site/cache-invalidate, POST /v1/site/template.",
       "rows": {
+        "refusal-no-read :: POST /v1/federation/peer/introduce": 1,
         "write-no-readback :: POST /v1/memory": 1,
         "write-no-readback :: POST /v1/site/cache-invalidate": 1,
         "write-no-readback :: POST /v1/site/template": 1
@@ -49,28 +50,32 @@
       }
     },
     "e2e-account-security-gate": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-removal: DELETE /v1/ghii.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/mcp/authorize-consent; W-removal: DELETE /v1/ghii; W-run: POST /v1/ghii/totp/setup.",
       "rows": {
-        "write-no-readback :: DELETE /v1/ghii": 1
+        "refusal-no-read :: POST /v1/mcp/authorize-consent": 1,
+        "write-no-readback :: DELETE /v1/ghii": 1,
+        "write-no-readback :: POST /v1/ghii/totp/setup": 1
       }
     },
     "e2e-admin-doors": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/admin/email/send-group.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/admin/email/send-group, POST /v1/admin/extensions/available/{name}/actions.",
       "rows": {
-        "refusal-no-read :: POST /v1/admin/email/send-group": 1
+        "refusal-no-read :: POST /v1/admin/email/send-group": 1,
+        "refusal-no-read :: POST /v1/admin/extensions/available/{name}/actions": 1
       }
     },
     "e2e-admin-doors-2": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/admin/owners/{name}/enable; W-answer: POST /v1/admin/restore, POST /v1/admin/seed-examples; W-status: POST /v1/admin/seed-examples (2).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/admin/owners/{name}/enable, POST /v1/admin/roles/grant; W-answer: POST /v1/admin/restore.",
       "rows": {
         "refusal-no-read :: POST /v1/admin/owners/{name}/enable": 1,
-        "write-no-readback :: POST /v1/admin/restore": 1,
-        "write-no-readback :: POST /v1/admin/seed-examples": 1
+        "refusal-no-read :: POST /v1/admin/roles/grant": 1,
+        "write-no-readback :: POST /v1/admin/restore": 1
       }
     },
     "e2e-admin-features": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: PUT /v1/admin/config; W-status: PUT /v1/admin/ghii/{ghii} (2).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: PUT /v1/admin/ghii/{ghii}; W-answer: PUT /v1/admin/config; W-status: PUT /v1/admin/ghii/{ghii} (2).",
       "rows": {
+        "refusal-no-read :: PUT /v1/admin/ghii/{ghii}": 1,
         "write-no-readback :: PUT /v1/admin/config": 1,
         "write-no-readback :: PUT /v1/admin/ghii/{ghii}": 2
       }
@@ -82,9 +87,10 @@
       }
     },
     "e2e-admin-prompts-page": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/admin/prompts/{id}/reset, POST /v1/admin/prompts/reset-group/{group}.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/admin/prompts/reset-group/{group}; W-status: POST /v1/admin/prompts/{id}/reset.",
       "rows": {
-        "refusal-no-read :: POST /v1/admin/prompts/reset-group/{group}": 1
+        "refusal-no-read :: POST /v1/admin/prompts/reset-group/{group}": 1,
+        "write-no-readback :: POST /v1/admin/prompts/{id}/reset": 1
       }
     },
     "e2e-admin-realtime-page": {
@@ -106,9 +112,10 @@
       }
     },
     "e2e-agent-capabilities": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-state: POST /v1/agents/{name}/hello-test.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: PUT /v1/agents/{name}/capabilities; R-state: POST /v1/agents/{name}/hello-test.",
       "rows": {
-        "refusal-no-read :: POST /v1/agents/{name}/hello-test": 1
+        "refusal-no-read :: POST /v1/agents/{name}/hello-test": 1,
+        "refusal-no-read :: PUT /v1/agents/{name}/capabilities": 1
       }
     },
     "e2e-agent-connect-email": {
@@ -161,26 +168,42 @@
       }
     },
     "e2e-agent-onboarding": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/agents/{name}/onboarding/step/{stepId}; W-answer: PATCH /v1/agents/{name}/tags, PATCH /v1/agents/{name}/tasks/{id}, POST /v1/agents/{name}/onboarding/start, POST /v1/agents/{name}/onboarding/step/{stepId} (12).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/agents/{name}/onboarding/step/{stepId}; W-answer: PATCH /v1/agents/{name}/tags, PATCH /v1/agents/{name}/tasks/{id}, POST /v1/agents/{name}/onboarding/start, POST /v1/agents/{name}/onboarding/step/{stepId} (12); W-status: POST /v1/agents/{name}/messages, PUT /v1/agents/{name}/capabilities, PUT /v1/agents/{name}/webhook.",
       "rows": {
         "refusal-no-read :: POST /v1/agents/{name}/onboarding/step/{stepId}": 1,
         "write-no-readback :: PATCH /v1/agents/{name}/tags": 1,
         "write-no-readback :: PATCH /v1/agents/{name}/tasks/{id}": 1,
+        "write-no-readback :: POST /v1/agents/{name}/messages": 1,
         "write-no-readback :: POST /v1/agents/{name}/onboarding/start": 1,
-        "write-no-readback :: POST /v1/agents/{name}/onboarding/step/{stepId}": 12
+        "write-no-readback :: POST /v1/agents/{name}/onboarding/step/{stepId}": 12,
+        "write-no-readback :: PUT /v1/agents/{name}/capabilities": 1,
+        "write-no-readback :: PUT /v1/agents/{name}/webhook": 1
       }
     },
     "e2e-agent-quality": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/agents/{name}/tasks/{id}/rate; W-answer: POST /v1/agents/{name}/tasks/{id}/rate (4).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/agents/{name}/tasks/{id}/rate (2); R-state: POST /v1/agents/{name}/tasks/{id}/rate; W-answer: POST /v1/agents/{name}/tasks/{id}/rate (3).",
       "rows": {
-        "refusal-no-read :: POST /v1/agents/{name}/tasks/{id}/rate": 1,
-        "write-no-readback :: POST /v1/agents/{name}/tasks/{id}/rate": 4
+        "refusal-no-read :: POST /v1/agents/{name}/tasks/{id}/rate": 3,
+        "write-no-readback :: POST /v1/agents/{name}/tasks/{id}/rate": 3
       }
     },
     "e2e-agent-reapproval": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-run: POST /v1/agents/device-token.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-sign-in: POST /v1/agents/verify.",
       "rows": {
-        "write-no-readback :: POST /v1/agents/device-token": 1
+        "refusal-no-read :: POST /v1/agents/verify": 1
+      }
+    },
+    "e2e-agent-schedules": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/schedules.",
+      "rows": {
+        "refusal-no-read :: POST /v1/schedules": 1
+      }
+    },
+    "e2e-agent-services": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/actions, PUT /v1/agents/{name}/directives.",
+      "rows": {
+        "write-no-readback :: POST /v1/actions": 1,
+        "write-no-readback :: PUT /v1/agents/{name}/directives": 1
       }
     },
     "e2e-agent-stop": {
@@ -191,17 +214,26 @@
       }
     },
     "e2e-agent-tasks": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-state: DELETE /v1/agents/{name}/tasks/{id}; W-answer: POST /v1/agents/{name}/tasks (3), POST /v1/agents/{name}/tasks/{id}/propose-todos (2).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: PATCH /v1/agents/{name}/tasks/{id}/triage; R-state: DELETE /v1/agents/{name}/tasks/{id}, PATCH /v1/agents/{name}/tasks/{id}/todos/{todoId}; W-answer: POST /v1/agents/{name}/tasks (3), POST /v1/agents/{name}/tasks/{id}/propose-todos (2).",
       "rows": {
         "refusal-no-read :: DELETE /v1/agents/{name}/tasks/{id}": 1,
+        "refusal-no-read :: PATCH /v1/agents/{name}/tasks/{id}/todos/{todoId}": 1,
+        "refusal-no-read :: PATCH /v1/agents/{name}/tasks/{id}/triage": 1,
         "write-no-readback :: POST /v1/agents/{name}/tasks": 3,
         "write-no-readback :: POST /v1/agents/{name}/tasks/{id}/propose-todos": 2
       }
     },
     "e2e-agent-telemetry": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/agents/{name}/telemetry.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/agents/{name}/telemetry; R-input: POST /v1/agents/{name}/telemetry; W-answer: POST /v1/agents/{name}/telemetry.",
       "rows": {
+        "refusal-no-read :: POST /v1/agents/{name}/telemetry": 2,
         "write-no-readback :: POST /v1/agents/{name}/telemetry": 1
+      }
+    },
+    "e2e-agent-token-revocation": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-sign-in: POST /v1/ghii/login.",
+      "rows": {
+        "refusal-no-read :: POST /v1/ghii/login": 1
       }
     },
     "e2e-agent-v2": {
@@ -218,7 +250,7 @@
       }
     },
     "e2e-agent-v2-primitives": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: PATCH /v1/agents/{name}/mode; R-right: aimeat_memory_write; R-run: aimeat_invoke, POST /v1/invoke (3); W-answer: aimeat_memory_write; W-run: POST /v1/invoke; W-status: aimeat_agent_mode_set.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: aimeat_memory_write, PATCH /v1/agents/{name}/mode; R-run: aimeat_invoke, POST /v1/invoke (3); W-answer: aimeat_memory_write; W-run: POST /v1/invoke; W-status: aimeat_agent_mode_set.",
       "rows": {
         "refusal-no-read :: aimeat_invoke": 1,
         "refusal-no-read :: aimeat_memory_write": 1,
@@ -227,6 +259,13 @@
         "write-no-readback :: aimeat_agent_mode_set": 1,
         "write-no-readback :: aimeat_memory_write": 1,
         "write-no-readback :: POST /v1/invoke": 1
+      }
+    },
+    "e2e-agent-webhook": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/agents/{name}/webhook/test, PUT /v1/agents/{name}/webhook (2).",
+      "rows": {
+        "refusal-no-read :: POST /v1/agents/{name}/webhook/test": 1,
+        "refusal-no-read :: PUT /v1/agents/{name}/webhook": 2
       }
     },
     "e2e-ai-decide": {
@@ -266,10 +305,9 @@
       }
     },
     "e2e-ai-image": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ai/image (3); W-run: POST /v1/ai/image.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ai/image (6).",
       "rows": {
-        "refusal-no-read :: POST /v1/ai/image": 3,
-        "write-no-readback :: POST /v1/ai/image": 1
+        "refusal-no-read :: POST /v1/ai/image": 6
       }
     },
     "e2e-ai-input-reach": {
@@ -300,11 +338,9 @@
       }
     },
     "e2e-ai-provider-allowlist": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ai/providers/{id}/test; W-run: POST /v1/ai/providers/{id}/test; W-status: POST /v1/memory.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ai/providers/{id}/test (2).",
       "rows": {
-        "refusal-no-read :: POST /v1/ai/providers/{id}/test": 1,
-        "write-no-readback :: POST /v1/ai/providers/{id}/test": 1,
-        "write-no-readback :: POST /v1/memory": 1
+        "refusal-no-read :: POST /v1/ai/providers/{id}/test": 2
       }
     },
     "e2e-ai-provider-stub": {
@@ -314,9 +350,9 @@
       }
     },
     "e2e-ai-transcribe": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ai/transcribe (3).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ai/transcribe (4).",
       "rows": {
-        "refusal-no-read :: POST /v1/ai/transcribe": 3
+        "refusal-no-read :: POST /v1/ai/transcribe": 4
       }
     },
     "e2e-ai-visibility": {
@@ -387,6 +423,13 @@
         "write-no-readback :: PUT /v1/apps/{owner}/{filename}/dev-grants/{account}": 1
       }
     },
+    "e2e-app-draft": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: PUT /v1/apps/{owner}/{filename}/draft; R-sign-in: POST /v1/apps/{owner}/{filename}/draft/preview-token.",
+      "rows": {
+        "refusal-no-read :: POST /v1/apps/{owner}/{filename}/draft/preview-token": 1,
+        "refusal-no-read :: PUT /v1/apps/{owner}/{filename}/draft": 1
+      }
+    },
     "e2e-app-draft-edit": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/apps/{owner}/{filename}/draft/replace.",
       "rows": {
@@ -394,8 +437,10 @@
       }
     },
     "e2e-app-fork": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/apps/{owner}/{filename}/fork.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: PATCH /v1/apps/{filename}, POST /v1/app-store/purchase; W-answer: POST /v1/apps/{owner}/{filename}/fork.",
       "rows": {
+        "refusal-no-read :: PATCH /v1/apps/{filename}": 1,
+        "refusal-no-read :: POST /v1/app-store/purchase": 1,
         "write-no-readback :: POST /v1/apps/{owner}/{filename}/fork": 1
       }
     },
@@ -428,6 +473,18 @@
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-other: aimeat_app_manage.",
       "rows": {
         "refusal-no-read :: aimeat_app_manage": 1
+      }
+    },
+    "e2e-app-marks": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: PATCH /v1/apps/{filename} (2).",
+      "rows": {
+        "refusal-no-read :: PATCH /v1/apps/{filename}": 2
+      }
+    },
+    "e2e-app-members": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-run: POST /v1/agents/verify.",
+      "rows": {
+        "write-no-readback :: POST /v1/agents/verify": 1
       }
     },
     "e2e-app-news": {
@@ -581,11 +638,24 @@
         "write-no-readback :: POST /v1/flags/{flagId}/appeal": 1
       }
     },
+    "e2e-apps": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: PATCH /v1/apps/{filename} (3), POST /v1/apps.",
+      "rows": {
+        "refusal-no-read :: PATCH /v1/apps/{filename}": 3,
+        "refusal-no-read :: POST /v1/apps": 1
+      }
+    },
     "e2e-apps-backup": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/cortex, POST /v1/cortex/{name}/activate.",
       "rows": {
         "write-no-readback :: POST /v1/cortex": 1,
         "write-no-readback :: POST /v1/cortex/{name}/activate": 1
+      }
+    },
+    "e2e-attestations": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-sign-in: POST /v1/attestations.",
+      "rows": {
+        "refusal-no-read :: POST /v1/attestations": 1
       }
     },
     "e2e-audience-boards-skills": {
@@ -637,12 +707,24 @@
       }
     },
     "e2e-build-with-you": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/operator/notify-owner; R-input: POST /v1/operator/notify-owner; R-limit: POST /v1/admin/seed-examples, POST /v1/admin/setup/auth; W-status: POST /v1/admin/seed-examples.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/operator/notify-owner; R-input: POST /v1/operator/notify-owner; R-limit: POST /v1/admin/seed-examples, POST /v1/admin/setup/auth; W-answer: POST /v1/admin/seed-examples.",
       "rows": {
         "refusal-no-read :: POST /v1/admin/seed-examples": 1,
         "refusal-no-read :: POST /v1/admin/setup/auth": 1,
         "refusal-no-read :: POST /v1/operator/notify-owner": 2,
         "write-no-readback :: POST /v1/admin/seed-examples": 1
+      }
+    },
+    "e2e-bundled-extensions": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/admin/setup/register.",
+      "rows": {
+        "write-no-readback :: POST /v1/admin/setup/register": 1
+      }
+    },
+    "e2e-businesslauncher": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/packages/{groupId}/install.",
+      "rows": {
+        "refusal-no-read :: POST /v1/packages/{groupId}/install": 1
       }
     },
     "e2e-calibrator": {
@@ -653,14 +735,16 @@
       }
     },
     "e2e-capabilities": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/capabilities; R-run: POST /v1/capabilities/{id}/invoke (2); W-answer: POST /v1/capabilities (2), PUT /v1/admin/capabilities/{id}/override, PUT /v1/capabilities/{id} (2); W-status: POST /v1/cortex, POST /v1/extensions.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/admin/capabilities/aggregate, POST /v1/capabilities; R-run: POST /v1/capabilities/{id}/invoke (2); W-answer: POST /v1/capabilities (2), PUT /v1/admin/capabilities/{id}/override, PUT /v1/capabilities/{id} (2); W-status: POST /v1/cortex, POST /v1/extensions, POST /v1/extensions/{name}/activate, PUT /v1/admin/capabilities/{id}/override.",
       "rows": {
+        "refusal-no-read :: POST /v1/admin/capabilities/aggregate": 1,
         "refusal-no-read :: POST /v1/capabilities": 1,
         "refusal-no-read :: POST /v1/capabilities/{id}/invoke": 2,
         "write-no-readback :: POST /v1/capabilities": 2,
         "write-no-readback :: POST /v1/cortex": 1,
         "write-no-readback :: POST /v1/extensions": 1,
-        "write-no-readback :: PUT /v1/admin/capabilities/{id}/override": 1,
+        "write-no-readback :: POST /v1/extensions/{name}/activate": 1,
+        "write-no-readback :: PUT /v1/admin/capabilities/{id}/override": 2,
         "write-no-readback :: PUT /v1/capabilities/{id}": 2
       }
     },
@@ -695,6 +779,12 @@
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-other: POST /v1/chat/threads/{id}/turn (2).",
       "rows": {
         "refusal-no-read :: POST /v1/chat/threads/{id}/turn": 2
+      }
+    },
+    "e2e-chat-capabilities": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/agents/{name}/schedules.",
+      "rows": {
+        "refusal-no-read :: POST /v1/agents/{name}/schedules": 1
       }
     },
     "e2e-chat-connector-scopes": {
@@ -826,9 +916,10 @@
       }
     },
     "e2e-contract": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-run: POST /v1/agents/device-token.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-run: POST /v1/agents/device-token, POST /v1/agents/verify.",
       "rows": {
-        "write-no-readback :: POST /v1/agents/device-token": 1
+        "write-no-readback :: POST /v1/agents/device-token": 1,
+        "write-no-readback :: POST /v1/agents/verify": 1
       }
     },
     "e2e-core-jobs": {
@@ -891,7 +982,7 @@
       }
     },
     "e2e-disputes": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/work/{tc}/counter-dispute, POST /v1/work/{tc}/reject-partial.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/work/{tc}/counter-dispute.",
       "rows": {
         "write-no-readback :: POST /v1/work/{tc}/counter-dispute": 1
       }
@@ -976,11 +1067,13 @@
       }
     },
     "e2e-ext-operator-limits": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-run: POST /v1/ext/{extName}/{actionId} (3), POST /v1/ext/{extName}/{instanceId}/{actionId} (3); W-status: PUT /v1/admin/config (2).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: POST /v1/ext/{extName}/{actionId}, POST /v1/ext/{extName}/{instanceId}/{actionId}; W-run: POST /v1/ext/{extName}/{actionId} (3), POST /v1/ext/{extName}/{instanceId}/{actionId} (3); W-status: PUT /v1/admin/config.",
       "rows": {
+        "refusal-no-read :: POST /v1/ext/{extName}/{actionId}": 1,
+        "refusal-no-read :: POST /v1/ext/{extName}/{instanceId}/{actionId}": 1,
         "write-no-readback :: POST /v1/ext/{extName}/{actionId}": 3,
         "write-no-readback :: POST /v1/ext/{extName}/{instanceId}/{actionId}": 3,
-        "write-no-readback :: PUT /v1/admin/config": 2
+        "write-no-readback :: PUT /v1/admin/config": 1
       }
     },
     "e2e-ext-person-decision": {
@@ -1004,20 +1097,20 @@
       }
     },
     "e2e-extension-doors": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/extensions/{name}/instances; R-state: POST /v1/extensions; W-answer: POST /v1/extensions; W-status: POST /v1/agents.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/extensions/{name}/instances; R-right: POST /v1/extensions; R-state: POST /v1/extensions; W-answer: POST /v1/extensions; W-status: POST /v1/agents, POST /v1/extensions/{name}/activate.",
       "rows": {
-        "refusal-no-read :: POST /v1/extensions": 1,
+        "refusal-no-read :: POST /v1/extensions": 2,
         "refusal-no-read :: POST /v1/extensions/{name}/instances": 1,
         "write-no-readback :: POST /v1/agents": 1,
-        "write-no-readback :: POST /v1/extensions": 1
+        "write-no-readback :: POST /v1/extensions": 1,
+        "write-no-readback :: POST /v1/extensions/{name}/activate": 1
       }
     },
     "e2e-extension-fetch-base64": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: PUT /v1/extensions/{name}; R-run: POST /v1/ext/{extName}/{actionId} (2); W-run: POST /v1/ext/{extName}/{actionId}.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: PUT /v1/extensions/{name}; R-run: POST /v1/ext/{extName}/{actionId} (3).",
       "rows": {
-        "refusal-no-read :: POST /v1/ext/{extName}/{actionId}": 2,
-        "refusal-no-read :: PUT /v1/extensions/{name}": 1,
-        "write-no-readback :: POST /v1/ext/{extName}/{actionId}": 1
+        "refusal-no-read :: POST /v1/ext/{extName}/{actionId}": 3,
+        "refusal-no-read :: PUT /v1/extensions/{name}": 1
       }
     },
     "e2e-extension-fetch-gunzip": {
@@ -1037,17 +1130,11 @@
         "write-no-readback :: PUT /v1/extensions/{name}": 1
       }
     },
-    "e2e-extension-rows": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: PATCH /v1/extensions/{name}/config; R-input: PATCH /v1/extensions/{name}/config; W-run: POST /v1/ext/{extName}/{actionId}.",
-      "rows": {
-        "refusal-no-read :: PATCH /v1/extensions/{name}/config": 2,
-        "write-no-readback :: POST /v1/ext/{extName}/{actionId}": 1
-      }
-    },
     "e2e-extension-secrets": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/extensions.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/extensions; W-status: POST /v1/extensions/{name}/activate.",
       "rows": {
-        "write-no-readback :: POST /v1/extensions": 1
+        "write-no-readback :: POST /v1/extensions": 1,
+        "write-no-readback :: POST /v1/extensions/{name}/activate": 1
       }
     },
     "e2e-extension-workspace": {
@@ -1093,11 +1180,11 @@
       }
     },
     "e2e-federation": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/federation/replicate, POST /v1/federation/trust-advisory (2); R-right: POST /v1/federation/catalogue-sync, POST /v1/federation/replicate; R-sign-in: POST /v1/federation/key-exchange (2); R-state: POST /v1/federation/peers; W-answer: POST /v1/federation/heartbeat, POST /v1/federation/ping; W-run: POST /v1/federation/key-exchange.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/federation/peers, POST /v1/federation/replicate, POST /v1/federation/trust-advisory (2); R-right: POST /v1/federation/catalogue-sync, POST /v1/federation/replicate; R-sign-in: POST /v1/federation/key-exchange (2); R-state: POST /v1/federation/peers; W-answer: POST /v1/federation/heartbeat, POST /v1/federation/ping; W-run: POST /v1/federation/key-exchange.",
       "rows": {
         "refusal-no-read :: POST /v1/federation/catalogue-sync": 1,
         "refusal-no-read :: POST /v1/federation/key-exchange": 2,
-        "refusal-no-read :: POST /v1/federation/peers": 1,
+        "refusal-no-read :: POST /v1/federation/peers": 2,
         "refusal-no-read :: POST /v1/federation/replicate": 2,
         "refusal-no-read :: POST /v1/federation/trust-advisory": 2,
         "write-no-readback :: POST /v1/federation/heartbeat": 1,
@@ -1153,10 +1240,11 @@
       }
     },
     "e2e-federation-settlements-sync": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-limit: POST /v1/federation/settle/outbound; R-run: POST /v1/federation/route (7); W-run: POST /v1/federation/route.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-limit: POST /v1/federation/settle/outbound; R-right: POST /v1/federation/templates/sync; R-run: POST /v1/federation/route (7); W-run: POST /v1/federation/route.",
       "rows": {
         "refusal-no-read :: POST /v1/federation/route": 7,
         "refusal-no-read :: POST /v1/federation/settle/outbound": 1,
+        "refusal-no-read :: POST /v1/federation/templates/sync": 1,
         "write-no-readback :: POST /v1/federation/route": 1
       }
     },
@@ -1194,13 +1282,23 @@
         "refusal-no-read :: POST /v1/secret-shares/{id}/pickup-with-code": 2
       }
     },
+    "e2e-header-nav": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: PUT /v1/site/header-nav.",
+      "rows": {
+        "write-no-readback :: PUT /v1/site/header-nav": 1
+      }
+    },
     "e2e-hooks": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: PUT /v1/admin/hooks/{hookName}; R-right: POST /v1/boards/{boardId}/posts, POST /v1/federation/peer/request, POST /v1/work/request (2).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: PUT /v1/admin/hooks/{hookName} (2); R-right: POST /v1/boards/{boardId}/posts, POST /v1/federation/peer/request, POST /v1/work/request (2); W-status: POST /v1/actions (3), POST /v1/work/{tc}/deliver, POST /v1/work/request, PUT /v1/admin/hooks/{hookName} (3).",
       "rows": {
         "refusal-no-read :: POST /v1/boards/{boardId}/posts": 1,
         "refusal-no-read :: POST /v1/federation/peer/request": 1,
         "refusal-no-read :: POST /v1/work/request": 2,
-        "refusal-no-read :: PUT /v1/admin/hooks/{hookName}": 1
+        "refusal-no-read :: PUT /v1/admin/hooks/{hookName}": 2,
+        "write-no-readback :: POST /v1/actions": 3,
+        "write-no-readback :: POST /v1/work/{tc}/deliver": 1,
+        "write-no-readback :: POST /v1/work/request": 1,
+        "write-no-readback :: PUT /v1/admin/hooks/{hookName}": 3
       }
     },
     "e2e-input-validation": {
@@ -1210,14 +1308,14 @@
       }
     },
     "e2e-install-set-grants": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/admin/setup/register, POST /v1/install-sets/apply; R-right: POST /v1/ghii; R-sign-in: POST /v1/auth/refresh, POST /v1/ghii/login (4); W-run: POST /v1/ghii/login/saml/{connectionId}/acs.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/admin/setup/register, POST /v1/install-sets/apply; R-right: POST /v1/ghii; R-sign-in: POST /v1/auth/refresh, POST /v1/ghii/login (4), POST /v1/ghii/login/saml/{connectionId}/acs.",
       "rows": {
         "refusal-no-read :: POST /v1/admin/setup/register": 1,
         "refusal-no-read :: POST /v1/auth/refresh": 1,
         "refusal-no-read :: POST /v1/ghii": 1,
         "refusal-no-read :: POST /v1/ghii/login": 4,
-        "refusal-no-read :: POST /v1/install-sets/apply": 1,
-        "write-no-readback :: POST /v1/ghii/login/saml/{connectionId}/acs": 1
+        "refusal-no-read :: POST /v1/ghii/login/saml/{connectionId}/acs": 1,
+        "refusal-no-read :: POST /v1/install-sets/apply": 1
       }
     },
     "e2e-install-sets": {
@@ -1234,16 +1332,17 @@
       }
     },
     "e2e-interactive-messages": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/messages/requests/{contactId}/accept.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/messages/requests/{contactId}/accept; R-input: POST /v1/messages.",
       "rows": {
+        "refusal-no-read :: POST /v1/messages": 1,
         "refusal-no-read :: POST /v1/messages/requests/{contactId}/accept": 1
       }
     },
     "e2e-invitations": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-state: POST /v1/organisms/{id}/invitations/code; W-answer: POST /v1/organisms/{id}/invitations/code/{invId}/cancel.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-sign-in: POST /v1/ghii/login; R-state: POST /v1/organisms/{id}/invitations/code.",
       "rows": {
-        "refusal-no-read :: POST /v1/organisms/{id}/invitations/code": 1,
-        "write-no-readback :: POST /v1/organisms/{id}/invitations/code/{invId}/cancel": 1
+        "refusal-no-read :: POST /v1/ghii/login": 1,
+        "refusal-no-read :: POST /v1/organisms/{id}/invitations/code": 1
       }
     },
     "e2e-invoke-routes": {
@@ -1255,11 +1354,16 @@
       }
     },
     "e2e-knowledge": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/knowledge/import; W-answer: POST /v1/organisms/{id}/join; W-status: POST /v1/consent.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/knowledge/import; W-status: POST /v1/consent.",
       "rows": {
         "refusal-no-read :: POST /v1/knowledge/import": 1,
-        "write-no-readback :: POST /v1/consent": 1,
-        "write-no-readback :: POST /v1/organisms/{id}/join": 1
+        "write-no-readback :: POST /v1/consent": 1
+      }
+    },
+    "e2e-ledger": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/agents/{name}/telemetry (3).",
+      "rows": {
+        "write-no-readback :: POST /v1/agents/{name}/telemetry": 3
       }
     },
     "e2e-libs": {
@@ -1289,14 +1393,14 @@
       }
     },
     "e2e-login-attach-email": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/ghii, POST /v1/ghii/register-web; R-sign-in: POST /v1/ghii/login (2), POST /v1/ghii/login/attach-email (3), POST /v1/ghii/verify-email; W-answer: POST /v1/ghii; W-run: POST /v1/ghii/login, POST /v1/ghii/login/attach-email; W-status: POST /v1/ghii.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/ghii, POST /v1/ghii/register-web; R-sign-in: POST /v1/ghii/login (3), POST /v1/ghii/login/attach-email (4), POST /v1/ghii/verify-email; W-answer: POST /v1/ghii; W-run: POST /v1/ghii/login, POST /v1/ghii/login/attach-email; W-status: POST /v1/ghii (2).",
       "rows": {
         "refusal-no-read :: POST /v1/ghii": 1,
-        "refusal-no-read :: POST /v1/ghii/login": 2,
-        "refusal-no-read :: POST /v1/ghii/login/attach-email": 3,
+        "refusal-no-read :: POST /v1/ghii/login": 3,
+        "refusal-no-read :: POST /v1/ghii/login/attach-email": 4,
         "refusal-no-read :: POST /v1/ghii/register-web": 1,
         "refusal-no-read :: POST /v1/ghii/verify-email": 1,
-        "write-no-readback :: POST /v1/ghii": 2,
+        "write-no-readback :: POST /v1/ghii": 3,
         "write-no-readback :: POST /v1/ghii/login": 1,
         "write-no-readback :: POST /v1/ghii/login/attach-email": 1
       }
@@ -1325,9 +1429,11 @@
       }
     },
     "e2e-mcp": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/memory.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/mcp/authorize-consent, POST /v1/memory; W-removal: POST /v1/mcp/token/revoke.",
       "rows": {
-        "refusal-no-read :: POST /v1/memory": 1
+        "refusal-no-read :: POST /v1/mcp/authorize-consent": 1,
+        "refusal-no-read :: POST /v1/memory": 1,
+        "write-no-readback :: POST /v1/mcp/token/revoke": 1
       }
     },
     "e2e-mcp-admin-tools": {
@@ -1415,10 +1521,11 @@
       }
     },
     "e2e-mcp-extensions": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: aimeat_cortex_install; W-removal: aimeat_cortex_delete.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: aimeat_cortex_install; W-removal: aimeat_cortex_delete; W-status: POST /v1/agents.",
       "rows": {
         "write-no-readback :: aimeat_cortex_delete": 1,
-        "write-no-readback :: aimeat_cortex_install": 1
+        "write-no-readback :: aimeat_cortex_install": 1,
+        "write-no-readback :: POST /v1/agents": 1
       }
     },
     "e2e-mcp-extensions-apps": {
@@ -1428,6 +1535,12 @@
         "refusal-no-read :: aimeat_extension_install": 1,
         "refusal-no-read :: aimeat_extension_invoke": 2,
         "write-no-readback :: aimeat_extension_invoke": 1
+      }
+    },
+    "e2e-mcp-flags": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/agents.",
+      "rows": {
+        "write-no-readback :: POST /v1/agents": 1
       }
     },
     "e2e-mcp-gateway-egress": {
@@ -1451,6 +1564,15 @@
         "write-no-readback :: aimeat_memory_write": 1
       }
     },
+    "e2e-mcp-oauth-loopback": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/mcp/register (5); R-right: POST /v1/mcp/authorize-consent; W-answer: POST /v1/mcp/authorize-consent, POST /v1/mcp/register.",
+      "rows": {
+        "refusal-no-read :: POST /v1/mcp/authorize-consent": 1,
+        "refusal-no-read :: POST /v1/mcp/register": 5,
+        "write-no-readback :: POST /v1/mcp/authorize-consent": 1,
+        "write-no-readback :: POST /v1/mcp/register": 1
+      }
+    },
     "e2e-mcp-operator-site-tools": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-other: aimeat_seo_announce; W-answer: aimeat_seo_announce.",
       "rows": {
@@ -1468,8 +1590,9 @@
       }
     },
     "e2e-mcp-organisms": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/organisms/{id}/agents, POST /v1/organisms/{id}/workspace-access/grant.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/agents, POST /v1/organisms/{id}/agents, POST /v1/organisms/{id}/workspace-access/grant.",
       "rows": {
+        "write-no-readback :: POST /v1/agents": 1,
         "write-no-readback :: POST /v1/organisms/{id}/agents": 1,
         "write-no-readback :: POST /v1/organisms/{id}/workspace-access/grant": 1
       }
@@ -1495,19 +1618,28 @@
         "refusal-no-read :: aimeat_package_update": 1
       }
     },
+    "e2e-mcp-prompts": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/agents.",
+      "rows": {
+        "write-no-readback :: POST /v1/agents": 1
+      }
+    },
     "e2e-mcp-proxy": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-run: aimeat_app_tool_invoke, aimeat_capabilities_invoke, POST /v1/apps/{owner}/{filename}/webmcp/tools/{tool} (3), POST /v1/capabilities/{id}/invoke (5), POST /v1/commerce/checkout-sessions/{id}/complete, POST /v1/mcp-servers/{id}/call (8); W-answer: POST /v1/publish-requests/{id}/decision; W-removal: DELETE /v1/mcp-servers/{id}/grants/{grantee}; W-run: POST /v1/capabilities/{id}/invoke, POST /v1/commerce/checkout-sessions/{id}/complete, POST /v1/mcp-servers/{id}/call (5); W-status: POST /v1/memory.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/mcp-servers; R-right: POST /v1/mcp-servers/{id}/authorize; R-run: aimeat_app_tool_invoke, aimeat_capabilities_invoke, POST /v1/apps/{owner}/{filename}/webmcp/tools/{tool} (3), POST /v1/capabilities/{id}/invoke (6), POST /v1/commerce/checkout-sessions/{id}/complete, POST /v1/mcp-servers/{id}/call (11); R-state: POST /v1/mcp-servers; W-answer: POST /v1/publish-requests/{id}/decision; W-removal: DELETE /v1/mcp-servers/{id}/grants/{grantee}; W-run: POST /v1/capabilities/{id}/invoke, POST /v1/commerce/checkout-sessions/{id}/complete, POST /v1/mcp-servers/{id}/call (8); W-status: POST /v1/mcp-servers, POST /v1/memory.",
       "rows": {
         "refusal-no-read :: aimeat_app_tool_invoke": 1,
         "refusal-no-read :: aimeat_capabilities_invoke": 1,
         "refusal-no-read :: POST /v1/apps/{owner}/{filename}/webmcp/tools/{tool}": 3,
-        "refusal-no-read :: POST /v1/capabilities/{id}/invoke": 5,
+        "refusal-no-read :: POST /v1/capabilities/{id}/invoke": 6,
         "refusal-no-read :: POST /v1/commerce/checkout-sessions/{id}/complete": 1,
-        "refusal-no-read :: POST /v1/mcp-servers/{id}/call": 8,
+        "refusal-no-read :: POST /v1/mcp-servers": 2,
+        "refusal-no-read :: POST /v1/mcp-servers/{id}/authorize": 1,
+        "refusal-no-read :: POST /v1/mcp-servers/{id}/call": 11,
         "write-no-readback :: DELETE /v1/mcp-servers/{id}/grants/{grantee}": 1,
         "write-no-readback :: POST /v1/capabilities/{id}/invoke": 1,
         "write-no-readback :: POST /v1/commerce/checkout-sessions/{id}/complete": 1,
-        "write-no-readback :: POST /v1/mcp-servers/{id}/call": 5,
+        "write-no-readback :: POST /v1/mcp-servers": 1,
+        "write-no-readback :: POST /v1/mcp-servers/{id}/call": 8,
         "write-no-readback :: POST /v1/memory": 1,
         "write-no-readback :: POST /v1/publish-requests/{id}/decision": 1
       }
@@ -1558,6 +1690,12 @@
       "rows": {
         "write-no-readback :: aimeat_v2_push_set": 1,
         "write-no-readback :: aimeat_v2_task_create": 1
+      }
+    },
+    "e2e-mcp-wallet-extended": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-status: POST /v1/agents.",
+      "rows": {
+        "write-no-readback :: POST /v1/agents": 1
       }
     },
     "e2e-mcp-workspace-server": {
@@ -1614,9 +1752,12 @@
       }
     },
     "e2e-memory-full": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/memory (2).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: DELETE /v1/memory/{key}; R-input: POST /v1/memory/bulk-delete; R-right: POST /v1/memory; W-answer: POST /v1/memory (2); W-status: POST /v1/memory.",
       "rows": {
-        "write-no-readback :: POST /v1/memory": 2
+        "refusal-no-read :: DELETE /v1/memory/{key}": 1,
+        "refusal-no-read :: POST /v1/memory": 1,
+        "refusal-no-read :: POST /v1/memory/bulk-delete": 1,
+        "write-no-readback :: POST /v1/memory": 3
       }
     },
     "e2e-memory-tab-summary": {
@@ -1626,16 +1767,17 @@
       }
     },
     "e2e-message-transcript": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/messages/{id}/attachments/{attId}/transcribe; W-answer: POST /v1/messages/{id}/attachments/{attId}/transcribe.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/messages/{id}/attachments/{attId}/transcribe; R-input: POST /v1/messages/{id}/attachments/{attId}/transcribe; W-answer: POST /v1/messages/{id}/attachments/{attId}/transcribe; W-status: POST /v1/storage.",
       "rows": {
-        "refusal-no-read :: POST /v1/messages/{id}/attachments/{attId}/transcribe": 1,
-        "write-no-readback :: POST /v1/messages/{id}/attachments/{attId}/transcribe": 1
+        "refusal-no-read :: POST /v1/messages/{id}/attachments/{attId}/transcribe": 2,
+        "write-no-readback :: POST /v1/messages/{id}/attachments/{attId}/transcribe": 1,
+        "write-no-readback :: POST /v1/storage": 1
       }
     },
     "e2e-messages": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/messages; W-answer: POST /v1/messages.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/messages; R-input: POST /v1/messages; W-answer: POST /v1/messages.",
       "rows": {
-        "refusal-no-read :: POST /v1/messages": 1,
+        "refusal-no-read :: POST /v1/messages": 2,
         "write-no-readback :: POST /v1/messages": 1
       }
     },
@@ -1647,7 +1789,7 @@
       }
     },
     "e2e-nextgen-route-refusals": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: DELETE /v1/companies/{id}/einvoice-account, DELETE /v1/companies/{id}/signatories/{sid}, DELETE /v1/companies/{id}/signatories/proposal, DELETE /v1/finance/reminders/{invoiceId}, DELETE /v1/set-installs/{setId}, DELETE /v1/teams/ai-tools/invitations/{program}, PATCH /v1/companies/{id}/signatories/{sid}, POST /v1/agent-stop, POST /v1/agent-stop/start, POST /v1/ai-onboarding, POST /v1/companies/{id}/ai-act/remind, POST /v1/companies/{id}/signatories/confirm, POST /v1/companies/{id}/signatories/proposal, POST /v1/companies/{id}/statement, POST /v1/finance/invoices/{id}/mail, POST /v1/handover/topics/{topic}/decide, POST /v1/mandates, POST /v1/mandates/{id}/present, POST /v1/mandates/{id}/sign, POST /v1/mandates/{id}/withdraw, POST /v1/mandates/proposals, POST /v1/set-installs/{setId}/clear-examples, POST /v1/teams/{id}/ai-tools, PUT /v1/finance/reminders/{invoiceId}.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: DELETE /v1/set-installs/{setId}, DELETE /v1/teams/ai-tools/invitations/{program}, POST /v1/agent-stop, POST /v1/agent-stop/start, POST /v1/ai-onboarding, POST /v1/handover/topics/{topic}/decide, POST /v1/mandates, POST /v1/mandates/{id}/present, POST /v1/mandates/{id}/sign, POST /v1/mandates/{id}/withdraw, POST /v1/mandates/proposals, POST /v1/set-installs/{setId}/clear-examples, POST /v1/teams/{id}/ai-tools.",
       "rows": {
         "refusal-no-read :: DELETE /v1/set-installs/{setId}": 1,
         "refusal-no-read :: DELETE /v1/teams/ai-tools/invitations/{program}": 1,
@@ -1671,9 +1813,16 @@
       }
     },
     "e2e-notifications": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/notifications (3); R-right: POST /v1/notifications.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/notifications.",
       "rows": {
         "refusal-no-read :: POST /v1/notifications": 1
+      }
+    },
+    "e2e-oauth-consent-refusals": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/mcp/authorize-consent; R-right: POST /v1/mcp/authorize-consent; W-answer: POST /v1/mcp/authorize-consent.",
+      "rows": {
+        "refusal-no-read :: POST /v1/mcp/authorize-consent": 2,
+        "write-no-readback :: POST /v1/mcp/authorize-consent": 1
       }
     },
     "e2e-oidc-link-domains": {
@@ -1767,16 +1916,13 @@
       }
     },
     "e2e-owner-export": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-run: PUT /v1/ai/providers/{id}, PUT /v1/ai/providers/{id}/key; W-status: PATCH /v1/personal/anchor/{nodeId}/notifications, POST /v1/boards/{boardId}/posts, POST /v1/boards/{boardId}/subscribe, POST /v1/chat-instances, POST /v1/flags (2), POST /v1/memory, POST /v1/personal/anchor, POST /v1/personal/push/subscribe, POST /v1/work/{tc}/dispute.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-run: PUT /v1/ai/providers/{id}, PUT /v1/ai/providers/{id}/key; W-status: POST /v1/boards/{boardId}/posts, POST /v1/boards/{boardId}/subscribe, POST /v1/chat-instances, POST /v1/flags (2), POST /v1/memory, POST /v1/work/{tc}/dispute.",
       "rows": {
-        "write-no-readback :: PATCH /v1/personal/anchor/{nodeId}/notifications": 1,
         "write-no-readback :: POST /v1/boards/{boardId}/posts": 1,
         "write-no-readback :: POST /v1/boards/{boardId}/subscribe": 1,
         "write-no-readback :: POST /v1/chat-instances": 1,
         "write-no-readback :: POST /v1/flags": 2,
         "write-no-readback :: POST /v1/memory": 1,
-        "write-no-readback :: POST /v1/personal/anchor": 1,
-        "write-no-readback :: POST /v1/personal/push/subscribe": 1,
         "write-no-readback :: POST /v1/work/{tc}/dispute": 1,
         "write-no-readback :: PUT /v1/ai/providers/{id}": 1,
         "write-no-readback :: PUT /v1/ai/providers/{id}/key": 1
@@ -1790,9 +1936,11 @@
       }
     },
     "e2e-owner-usage": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-removal: DELETE /v1/owners/{name}.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-removal: DELETE /v1/owners/{name}; W-status: POST /v1/agents, POST /v1/memory.",
       "rows": {
-        "write-no-readback :: DELETE /v1/owners/{name}": 1
+        "write-no-readback :: DELETE /v1/owners/{name}": 1,
+        "write-no-readback :: POST /v1/agents": 1,
+        "write-no-readback :: POST /v1/memory": 1
       }
     },
     "e2e-pacing-two-values": {
@@ -1821,8 +1969,10 @@
       }
     },
     "e2e-package-compose": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/instances/{id}/update; W-status: PUT /v1/datamap/apps/{owner}/{filename}.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/packages/compose; R-right: POST /v1/instances/{id}/update (2); W-answer: POST /v1/instances/{id}/update; W-status: PUT /v1/datamap/apps/{owner}/{filename}.",
       "rows": {
+        "refusal-no-read :: POST /v1/instances/{id}/update": 2,
+        "refusal-no-read :: POST /v1/packages/compose": 1,
         "write-no-readback :: POST /v1/instances/{id}/update": 1,
         "write-no-readback :: PUT /v1/datamap/apps/{owner}/{filename}": 1
       }
@@ -1881,9 +2031,17 @@
       }
     },
     "e2e-packages": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/packages/import; W-answer: PATCH /v1/packages/{groupId}/status, PATCH /v1/templates/{id}, POST /v1/packages/{groupId}/install, POST /v1/templates/{id}/discussion (2), POST /v1/templates/{id}/reject, POST /v1/templates/{id}/review (2).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: PATCH /v1/packages/{groupId}/versions/{version}, PATCH /v1/templates/{id}/featured, POST /v1/instances/{id}/apply-migration (2), POST /v1/packages (4), POST /v1/templates (2), POST /v1/templates/{id}/reject, POST /v1/templates/{id}/review; R-right: POST /v1/packages, POST /v1/packages/{groupId}/install, POST /v1/packages/import; W-answer: PATCH /v1/packages/{groupId}/status, PATCH /v1/templates/{id}, POST /v1/packages/{groupId}/install, POST /v1/templates/{id}/discussion (2), POST /v1/templates/{id}/reject, POST /v1/templates/{id}/review (2).",
       "rows": {
+        "refusal-no-read :: PATCH /v1/packages/{groupId}/versions/{version}": 1,
+        "refusal-no-read :: PATCH /v1/templates/{id}/featured": 1,
+        "refusal-no-read :: POST /v1/instances/{id}/apply-migration": 2,
+        "refusal-no-read :: POST /v1/packages": 5,
+        "refusal-no-read :: POST /v1/packages/{groupId}/install": 1,
         "refusal-no-read :: POST /v1/packages/import": 1,
+        "refusal-no-read :: POST /v1/templates": 2,
+        "refusal-no-read :: POST /v1/templates/{id}/reject": 1,
+        "refusal-no-read :: POST /v1/templates/{id}/review": 1,
         "write-no-readback :: PATCH /v1/packages/{groupId}/status": 1,
         "write-no-readback :: PATCH /v1/templates/{id}": 1,
         "write-no-readback :: POST /v1/packages/{groupId}/install": 1,
@@ -1893,17 +2051,17 @@
       }
     },
     "e2e-passkeys": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-run: POST /v1/ghii/passkeys/register/options.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-sign-in: POST /v1/ghii/login/passkey/verify (2); W-removal: DELETE /v1/owners/{name}.",
       "rows": {
-        "write-no-readback :: POST /v1/ghii/passkeys/register/options": 1
+        "refusal-no-read :: POST /v1/ghii/login/passkey/verify": 2,
+        "write-no-readback :: DELETE /v1/owners/{name}": 1
       }
     },
     "e2e-phase0": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/memory; W-run: POST /v1/ghii/login, POST /v1/ghii/totp/setup; W-status: POST /v1/memory.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/memory; W-run: POST /v1/ghii/login; W-status: POST /v1/memory.",
       "rows": {
         "refusal-no-read :: POST /v1/memory": 1,
         "write-no-readback :: POST /v1/ghii/login": 1,
-        "write-no-readback :: POST /v1/ghii/totp/setup": 1,
         "write-no-readback :: POST /v1/memory": 1
       }
     },
@@ -1928,19 +2086,19 @@
       }
     },
     "e2e-profile-tabs": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: DELETE /v1/push/subscribe; R-right: POST /v1/push/subscribe; W-answer: POST /v1/push/subscribe; W-status: POST /v1/work/request.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/push/subscribe; W-answer: POST /v1/push/subscribe; W-status: POST /v1/agents/{name}/onboarding/start.",
       "rows": {
-        "refusal-no-read :: DELETE /v1/push/subscribe": 1,
         "refusal-no-read :: POST /v1/push/subscribe": 1,
+        "write-no-readback :: POST /v1/agents/{name}/onboarding/start": 1,
         "write-no-readback :: POST /v1/push/subscribe": 1
       }
     },
     "e2e-projects": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/memory; R-right: POST /v1/organisms/{id}/publish; W-answer: POST /v1/organisms/{id}/approvals (4); W-status: POST /v1/memory (3), POST /v1/organisms/{id}/admins, POST /v1/organisms/{id}/join, POST /v1/organisms/{id}/publish (2).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/memory; R-right: POST /v1/organisms/{id}/publish; W-answer: POST /v1/organisms/{id}/approvals (4); W-status: POST /v1/memory (4), POST /v1/organisms/{id}/admins, POST /v1/organisms/{id}/join, POST /v1/organisms/{id}/publish (2).",
       "rows": {
         "refusal-no-read :: POST /v1/memory": 1,
         "refusal-no-read :: POST /v1/organisms/{id}/publish": 1,
-        "write-no-readback :: POST /v1/memory": 3,
+        "write-no-readback :: POST /v1/memory": 4,
         "write-no-readback :: POST /v1/organisms/{id}/admins": 1,
         "write-no-readback :: POST /v1/organisms/{id}/approvals": 4,
         "write-no-readback :: POST /v1/organisms/{id}/join": 1,
@@ -2001,6 +2159,12 @@
         "write-no-readback :: POST /v1/ws/ticket": 1
       }
     },
+    "e2e-receivers-lifecycle": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/receive/{owner}/{name}.",
+      "rows": {
+        "refusal-no-read :: POST /v1/receive/{owner}/{name}": 1
+      }
+    },
     "e2e-refinery": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-other: aimeat_refinery_run.",
       "rows": {
@@ -2045,15 +2209,22 @@
       }
     },
     "e2e-registration-invites": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/registration-invites; W-answer: POST /v1/registration-invites (4).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/registration-invites (2); W-answer: POST /v1/registration-invites (4).",
       "rows": {
-        "refusal-no-read :: POST /v1/registration-invites": 1,
+        "refusal-no-read :: POST /v1/registration-invites": 2,
         "write-no-readback :: POST /v1/registration-invites": 4
       }
     },
-    "e2e-remake-home": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/home/ai-client (2), POST /v1/home/welcome-mat (4).",
+    "e2e-remake-funnel": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: PUT /v1/home/ui-track.",
       "rows": {
+        "refusal-no-read :: PUT /v1/home/ui-track": 1
+      }
+    },
+    "e2e-remake-home": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-state: POST /v1/home/first-agent; W-answer: POST /v1/home/ai-client (2), POST /v1/home/welcome-mat (4).",
+      "rows": {
+        "refusal-no-read :: POST /v1/home/first-agent": 1,
         "write-no-readback :: POST /v1/home/ai-client": 2,
         "write-no-readback :: POST /v1/home/welcome-mat": 4
       }
@@ -2079,9 +2250,8 @@
       }
     },
     "e2e-security": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/memory, POST /v1/push/subscribe, POST /v1/work (2), POST /v1/work/request (2); R-right: POST /v1/agents/{gaii}/export; W-status: POST /v1/memory.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/memory, POST /v1/push/subscribe, POST /v1/work (2), POST /v1/work/request (2); W-status: POST /v1/memory.",
       "rows": {
-        "refusal-no-read :: POST /v1/agents/{gaii}/export": 1,
         "refusal-no-read :: POST /v1/memory": 1,
         "refusal-no-read :: POST /v1/push/subscribe": 1,
         "refusal-no-read :: POST /v1/work": 2,
@@ -2103,18 +2273,18 @@
       }
     },
     "e2e-setup-code": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/setup/init; W-run: POST /v1/ghii/login.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/setup/init; R-state: POST /v1/admin/setup/register; W-run: POST /v1/ghii/login (2).",
       "rows": {
+        "refusal-no-read :: POST /v1/admin/setup/register": 1,
         "refusal-no-read :: POST /v1/setup/init": 1,
-        "write-no-readback :: POST /v1/ghii/login": 1
+        "write-no-readback :: POST /v1/ghii/login": 2
       }
     },
     "e2e-sharing-groups": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: DELETE /v1/groups/{id}/members/{identifier}; R-input: POST /v1/groups; W-answer: PATCH /v1/groups/{id}.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: DELETE /v1/groups/{id}/members/{identifier}; R-input: POST /v1/groups.",
       "rows": {
         "refusal-no-read :: DELETE /v1/groups/{id}/members/{identifier}": 1,
-        "refusal-no-read :: POST /v1/groups": 1,
-        "write-no-readback :: PATCH /v1/groups/{id}": 1
+        "refusal-no-read :: POST /v1/groups": 1
       }
     },
     "e2e-sign-in-policy": {
@@ -2130,8 +2300,9 @@
       }
     },
     "e2e-skills": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: PATCH /v1/skills/{name}, POST /v1/skills (2).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/skills (3); W-answer: PATCH /v1/skills/{name}, POST /v1/skills (2).",
       "rows": {
+        "refusal-no-read :: POST /v1/skills": 3,
         "write-no-readback :: PATCH /v1/skills/{name}": 1,
         "write-no-readback :: POST /v1/skills": 2
       }
@@ -2145,11 +2316,11 @@
       }
     },
     "e2e-storage-visibility": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/storage, POST /v1/storage/upload/init (2), PUT /v1/storage/upload/{id}/{chunk} (2); R-right: PUT /v1/storage/upload/{id}/{chunk}; W-answer: POST /v1/storage (2).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/storage (3), POST /v1/storage/upload/init (2), PUT /v1/storage/upload/{id}/{chunk} (2); W-answer: POST /v1/storage (2).",
       "rows": {
-        "refusal-no-read :: POST /v1/storage": 1,
+        "refusal-no-read :: POST /v1/storage": 3,
         "refusal-no-read :: POST /v1/storage/upload/init": 2,
-        "refusal-no-read :: PUT /v1/storage/upload/{id}/{chunk}": 3,
+        "refusal-no-read :: PUT /v1/storage/upload/{id}/{chunk}": 2,
         "write-no-readback :: POST /v1/storage": 2
       }
     },
@@ -2165,6 +2336,13 @@
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/commerce/subscriptions/{ext}/{plan}/cancel; R-right: POST /v1/commerce/subscriptions/{ext}/{plan}/cancel.",
       "rows": {
         "refusal-no-read :: POST /v1/commerce/subscriptions/{ext}/{plan}/cancel": 2
+      }
+    },
+    "e2e-surface-layout": {
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-404: POST /v1/site/layout/{surface}/restore; R-input: POST /v1/site/layout-import.",
+      "rows": {
+        "refusal-no-read :: POST /v1/site/layout-import": 1,
+        "refusal-no-read :: POST /v1/site/layout/{surface}/restore": 1
       }
     },
     "e2e-task-start": {
@@ -2193,7 +2371,7 @@
       }
     },
     "e2e-totp-lifecycle": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-sign-in: DELETE /v1/admin/owners/{name}/totp (2), POST /v1/ghii/login (6); W-removal: DELETE /v1/owners/{name}.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-sign-in: DELETE /v1/admin/owners/{name}/totp (2), POST /v1/ghii/login (4); W-removal: DELETE /v1/owners/{name}.",
       "rows": {
         "refusal-no-read :: DELETE /v1/admin/owners/{name}/totp": 2,
         "refusal-no-read :: POST /v1/ghii/login": 4,
@@ -2251,7 +2429,7 @@
       }
     },
     "e2e-workflows": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-removal: DELETE /v1/ai/providers/{id}, DELETE /v1/memory/{key}, DELETE /v1/openrouter/settings, DELETE /v1/workflows/{id}; W-run: PUT /v1/ai/providers/{id}, PUT /v1/ai/providers/{id}/key; W-status: PATCH /v1/agents/{name}/scopes, POST /v1/agents, POST /v1/agents/{name}/tasks, POST /v1/agents/{name}/tasks/{id}/complete, POST /v1/memory, POST /v1/workflows/{id}/run, POST /v1/workflows/{id}/runs/{runId}/cancel, POST /v1/workflows/{id}/runs/{runId}/run-as-owner, PUT /v1/agents/{name}/offers, PUT /v1/openrouter/settings, PUT /v1/workflows/{id}.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-removal: DELETE /v1/ai/providers/{id}, DELETE /v1/memory/{key}, DELETE /v1/openrouter/settings, DELETE /v1/workflows/{id}; W-run: PUT /v1/ai/providers/{id}, PUT /v1/ai/providers/{id}/key; W-status: PATCH /v1/agents/{name}/scopes, POST /v1/agents, POST /v1/agents/{name}/tasks, POST /v1/agents/{name}/tasks/{id}/complete, POST /v1/memory, POST /v1/workflows/{id}/run, POST /v1/workflows/{id}/runs/{runId}/cancel, POST /v1/workflows/{id}/runs/{runId}/run-as-owner, PUT /v1/agents/{name}/offers (2), PUT /v1/openrouter/settings, PUT /v1/workflows/{id}.",
       "rows": {
         "write-no-readback :: DELETE /v1/ai/providers/{id}": 1,
         "write-no-readback :: DELETE /v1/memory/{key}": 1,
@@ -2265,7 +2443,7 @@
         "write-no-readback :: POST /v1/workflows/{id}/run": 1,
         "write-no-readback :: POST /v1/workflows/{id}/runs/{runId}/cancel": 1,
         "write-no-readback :: POST /v1/workflows/{id}/runs/{runId}/run-as-owner": 1,
-        "write-no-readback :: PUT /v1/agents/{name}/offers": 1,
+        "write-no-readback :: PUT /v1/agents/{name}/offers": 2,
         "write-no-readback :: PUT /v1/ai/providers/{id}": 1,
         "write-no-readback :: PUT /v1/ai/providers/{id}/key": 1,
         "write-no-readback :: PUT /v1/openrouter/settings": 1,
@@ -2340,10 +2518,11 @@
       }
     },
     "federation-mesh": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/memory/pull, POST /v1/memory/push-home.",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/memory/pull, POST /v1/memory/push-home; R-right: POST /v1/memory/pull, POST /v1/memory/push-home; W-run: POST /v1/ghii/totp/verify.",
       "rows": {
-        "refusal-no-read :: POST /v1/memory/pull": 1,
-        "refusal-no-read :: POST /v1/memory/push-home": 1
+        "refusal-no-read :: POST /v1/memory/pull": 2,
+        "refusal-no-read :: POST /v1/memory/push-home": 2,
+        "write-no-readback :: POST /v1/ghii/totp/verify": 1
       }
     },
     "federation-messages": {
@@ -2360,9 +2539,12 @@
       }
     },
     "openrouter": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/openrouter/complete (2).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-input: POST /v1/openrouter/complete (2); R-right: DELETE /v1/openrouter/settings, POST /v1/openrouter/test, PUT /v1/openrouter/settings.",
       "rows": {
-        "refusal-no-read :: POST /v1/openrouter/complete": 2
+        "refusal-no-read :: DELETE /v1/openrouter/settings": 1,
+        "refusal-no-read :: POST /v1/openrouter/complete": 2,
+        "refusal-no-read :: POST /v1/openrouter/test": 1,
+        "refusal-no-read :: PUT /v1/openrouter/settings": 1
       }
     }
   }

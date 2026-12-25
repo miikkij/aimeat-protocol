@@ -289,18 +289,26 @@ await test('A fetch with its own deadline throws FETCH_TIMEOUT, which the script
     assert(patient.status === 200 && patient.body.data.slow === 'answered', `a deadline the address meets changes nothing: ${JSON.stringify(patient.body?.data ?? patient.body?.error)}`);
 });
 
+/** What reached the far side since the last reset. */
+const reached: string[] = [];
+far.on('request', (q: http.IncomingMessage) => { reached.push(q.url ?? ''); });
+
 await test('Hosts: an unlisted host is refused before anything is sent', async () => {
+    reached.length = 0;
     const r = await invoke(EXT, 'fetch_unlisted', A.token);
     // HOLE: 200 before this change, because network: was ignored.
     expectRefusal(r, 500, 'EXTENSION_ERROR');
     assert(/not one of the hosts this extension declared/.test(JSON.stringify(r.body)), `reason: ${JSON.stringify(r.body?.error)}`);
+    assert(reached.length === 0, `the refused call was sent: ${reached.join(' ')}`);
 });
 
 await test('Hosts: a redirect from a listed host to an unlisted one is refused on the hop', async () => {
+    reached.length = 0;
     const r = await invoke(EXT, 'fetch_hop', A.token);
     // HOLE: 200 before this change; the hop was followed to 127.0.0.1.
     expectRefusal(r, 500, 'EXTENSION_ERROR');
     assert(/redirect named it/.test(JSON.stringify(r.body)), `reason: ${JSON.stringify(r.body?.error)}`);
+    assert(reached.length === 1 && reached[0] === '/hop', `the hop was followed: ${reached.join(' ')}`);
 });
 
 await test('Hosts: a URL in place of a hostname, and hosts without network, are refused at install', async () => {
@@ -430,9 +438,11 @@ await test('Host field: installed with no value, the extension reaches nothing a
     assert(inst.status === 201, `install ${inst.status}: ${JSON.stringify(inst.body?.error)}`);
     const act = await json(`/v1/extensions/${EXT_H}/activate`, { method: 'POST', headers: auth(A.token) });
     assert(act.status === 200, `activate ${act.status}`);
+    reached.length = 0;
     const r = await invoke(EXT_H, 'fetch_listed', A.token);
     expectRefusal(r, 500, 'EXTENSION_ERROR');
     assert(/has not set the host field FAR_HOST/.test(r.body.error.message), `expected the not-set refusal, got: ${r.body.error.message}`);
+    assert(reached.length === 0, `the refused call was sent: ${reached.join(' ')}`);
 });
 
 await test('Host field: another owner cannot set it, and a URL in place of a host is refused', async () => {
@@ -440,8 +450,10 @@ await test('Host field: another owner cannot set it, and a URL in place of a hos
     assert(other.status === 404, `other owner: expected 404, got ${other.status}`);
     const url = await setHost(A.token, 'https://localhost');
     assert(url.status === 400 && /FAR_HOST is a host field/.test(JSON.stringify(url.body)), `url: ${url.status} ${JSON.stringify(url.body?.error)}`);
+    reached.length = 0;
     const still = await invoke(EXT_H, 'fetch_listed', A.token);
     expectRefusal(still, 500, 'EXTENSION_ERROR');
+    assert(reached.length === 0, `the refused call was sent: ${reached.join(' ')}`);
 });
 
 await test('Host field: the owner sets it, and ctx.fetch reaches that host and no other', async () => {

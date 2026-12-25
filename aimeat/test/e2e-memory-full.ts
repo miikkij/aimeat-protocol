@@ -1282,20 +1282,18 @@ await test('PATCH rejects a scalar patch (400) so a stray body cannot wipe a sha
 });
 
 await test('PATCH rejects an array patch (400) for the same reason', async () => {
-    const { status } = await json(`/v1/memory/${encodeURIComponent(PK)}`, {
-        method: 'PATCH',
-        headers: { Authorization: `Bearer ${agentToken}` },
-        body: JSON.stringify({ patch: [1, 2] }),
-    });
+    const headers = { Authorization: `Bearer ${agentToken}` };
+    const { status } = await json(`/v1/memory/${encodeURIComponent(PK)}`, { method: 'PATCH', headers, body: JSON.stringify({ patch: [1, 2] }) });
     assert(status === 400, `expected 400, got ${status}`);
+    const kept = (await json(`/v1/memory/${encodeURIComponent(PK)}`, { headers })).body.data.value;
+    assert(!Array.isArray(kept) && kept?.status?.fetch === 'done', `the refused patch wiped the record: ${JSON.stringify(kept)}`);
 });
 
 await test('PATCH without auth returns 401', async () => {
-    const { status } = await json(`/v1/memory/${encodeURIComponent(PK)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ patch: { x: 1 } }),
-    });
+    const { status } = await json(`/v1/memory/${encodeURIComponent(PK)}`, { method: 'PATCH', body: JSON.stringify({ patch: { x: 1 } }) });
     assert(status === 401, `expected 401, got ${status}`);
+    const kept = (await json(`/v1/memory/${encodeURIComponent(PK)}`, { headers: { Authorization: `Bearer ${agentToken}` } })).body.data.value;
+    assert(kept.status.fetch === 'done' && kept.x === undefined, `stored: ${JSON.stringify(kept)}`);
 });
 
 await test('PATCH does not over-refuse: an ordinary key, an ordinary agent', async () => {

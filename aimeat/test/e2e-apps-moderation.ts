@@ -126,6 +126,9 @@ await test('POST moderate with non-operator token → 403', async () => {
         body: JSON.stringify({ hidden: true }),
     }));
     assert(status === 403, `expected 403, got ${status}`);
+    const listed = await json('/v1/admin/apps', opAuthed());
+    const kept = (listed.body.data?.apps ?? []).find((a: any) => a.filename === FILENAME && a.owner === victimName);
+    assert(kept?.operator_hidden === false, 'the refused moderation hid the app');
 });
 
 console.log('\nPhase 2: Hide removes from every public surface');
@@ -259,6 +262,9 @@ console.log('\nPhase 5: Operator hard delete');
 await test('Non-operator cannot hard-delete (403)', async () => {
     const { status } = await json(`/v1/admin/apps/${victimName}/${FILENAME}`, victimAuthed({ method: 'DELETE' }));
     assert(status === 403, `expected 403, got ${status}`);
+    const listed = await json('/v1/admin/apps', opAuthed());
+    const kept = (listed.body.data?.apps ?? []).find((a: any) => a.filename === FILENAME && a.owner === victimName);
+    assert(kept?.operator_hidden === false, 'the refused delete removed the app');
 });
 
 await test('Operator hard-deletes the app (200)', async () => {

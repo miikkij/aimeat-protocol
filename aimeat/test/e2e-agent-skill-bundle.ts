@@ -383,6 +383,8 @@ await test('18. The agent itself cannot send the notice (403)', async () => {
         headers: { Authorization: `Bearer ${agentToken}` },
     });
     assert(status === 403, `expected 403, got ${status}`);
+    const log = await json(`/v1/agents/${agentName}/messages`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(JSON.stringify(log.body.data).split('/skill-bundle?runtime=').length === 2, 'only the notice of the owner is in the log');
 });
 
 await test('19. Owner B cannot reach Owner A\'s agent with the notice (404)', async () => {
@@ -399,6 +401,8 @@ await test('20. Agent B cannot send Agent A the notice (403)', async () => {
         headers: { Authorization: `Bearer ${otherAgentToken}` },
     });
     assert(status === 403, `expected 403, got ${status}`);
+    const log = await json(`/v1/agents/${agentName}/messages`, { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(JSON.stringify(log.body.data).split('/skill-bundle?runtime=').length === 2, 'only the notice of the owner is in the log');
 });
 
 // ─── Cleanup ───

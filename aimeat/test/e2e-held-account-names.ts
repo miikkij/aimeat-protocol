@@ -382,6 +382,8 @@ async function heldIncidents(token: string, name: string): Promise<any[]> {
             method: 'POST', body: JSON.stringify({ name: carolName, resolution: 'holder' }),
         });
         assert(anon.status === 401, `nobody deciding a name: expected 401, got ${anon.status}`);
+        const kept = await heldIncidents(op.token, carolName);
+        assert(kept.length === 1 && kept[0].status === 'open' && kept[0].names.find((n: any) => n.name === carolName).status === 'open', `carol after the refusals: ${JSON.stringify(kept)}`);
     });
 
     await test('2d. the incident cannot be closed or deleted while a name is undecided, and a bad decision is refused', async () => {

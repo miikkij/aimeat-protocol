@@ -14,19 +14,20 @@
  *   gate keeps a new row out, so that work is not undone one test at a time.
  *
  *   WHAT IS A ROW. scripts/lib/tool-result-coverage.ts reads each suite's syntax tree in its Rule 2b mode.
- *   A write is a REST route that is not a GET and not a POST that only reads (READ_ONLY_POST), a suite
- *   helper that names one, or a catalog MCP tool not annotated read-only and not called for one of its
- *   reads (READ_ACTION, WRITES_WITH). A write in a test named `Setup…`, `Seed…`, `Fixture: …`, `Cleanup…` or
- *   `Teardown…` is a fixture and never a row. A row is counted per suite, kind and write key, never per
+ *   A write is a REST route that is not a GET and not a POST that only reads (READ_ONLY_POST without
+ *   WRITES_ALL_THE_SAME: an approval ends in `verify` and still stores one), a suite helper that names
+ *   one, or a catalog MCP tool not annotated read-only and not called for one of its reads (READ_ACTION,
+ *   WRITES_WITH). A write in a test named `Setup…`, `Seed…`, `Fixture: …`, `Cleanup…` or `Teardown…`
+ *   is a fixture and never a row. A row is counted per suite, kind and write key, never per
  *   line, so moving a test changes nothing.
  *
  *   WHAT TAKES A ROW OFF. Any read in the same test or the next one; further away, a proof linked by
  *   resource: a read of the same name, a later write refused by the state, an id the next call works with
  *   (scripts/lib/readback-links.ts names every form). --proofs lists each such proof with its line.
  *
- *   WHAT IT CANNOT SEE. A few POSTs whose path ends in a reading word do write (`/v1/agents/verify`,
- *   `/v1/ghii/totp/verify`, `/v1/admin/security/incidents/{id}/resolve`, `/v1/mcp/register`), and
- *   READ_ONLY_POST takes them as reads.
+ *   WHAT IT CANNOT SEE. A write that no assertion speaks of, and a read whose cond would pass on any
+ *   answer (`body.data !== undefined`): the reader asks for a read, a person judges what it proves. A new
+ *   POST whose path ends in a reading word is taken as a read until WRITES_ALL_THE_SAME names it.
  *
  *   WHAT FAILS (--strict, the gate):
  *     - a suite, kind and key with more rows than the list holds (a NEW row: read the result back);
@@ -35,7 +36,7 @@
  *   --seed rewrites the whole list from today's rows. It forgives every row, so it is a decision for the
  *   developer and never maintenance.
  * @structure
- *   - READ_ONLY_POST: the POST paths that only read
+ *   - READ_ONLY_POST, WRITES_ALL_THE_SAME: the POST paths that only read, and those that look so and write
  *   - readbackRows(): every row of every registered suite
  *   - compare(): the rows against the list
  *   - main(): --strict exits 1; --update lowers the list; --seed rewrites it
@@ -45,6 +46,8 @@
  *   cd aimeat && pnpm check:test-readbacks --update  # lower the list after rows were fixed
  *   cd aimeat && pnpm check:test-readbacks --proofs  # each proof further away than the next test, to read by hand
  * @version-history
+ *   v1.2.0 — 2026-12-25 — Two widenings: WRITES_ALL_THE_SAME (approvals, second factors, keys, revokes), and a call
+ *     bound as `{ status }` is a row. They added 39 and 217 rows; the note of the list says so.
  *   v1.1.0 — 2026-12-25 — The reader sees a proof further away than the next test, linked by resource; more POSTs and
  *     tool actions that only read; --proofs. The list fell from 1833 rows, and each reason names its rows' classes.
  *   v1.0.1 — 2026-12-16 — A helper's name goes into its pattern through utils/regex-literal, which
@@ -75,6 +78,13 @@ const SKIP = new Set(['e2e-cli-mcp-parity']);
 
 /** A POST that only reads: a search, a check, a preview, a JSON-RPC call, a token poll. */
 export const READ_ONLY_POST = /\/(?:search|query|lookup|check|preview|validate|evaluate|estimate|quote|plan|dry-run|resolve|catalog\/request|resources\/read|token|introspect|verify|count|stats|mcp)(?:\/|$)|\/v1\/mcp$|\/a2a|^\/v1\/(?:federation\/(?:memory\/list|genesis-memory-read|test)|memory\/(?:list-remote|bundle)|connections\/\{id\}\/read\/\{resource\}|apps\/backup\/inspect|admin\/apps\/watermark\/decode)$/;
+/** Paths that hold one of those words and still store something: an approval, a second factor, a key, a revoke, a sign-in. */
+export const WRITES_ALL_THE_SAME = new RegExp('^/v1/(?:' + [
+    'agents/verify', 'agents/\\{name\\}/identities/verify', 'mcp/(?:register|token/revoke|authorize-consent)',
+    'ghii/(?:totp/verify|email/verify|passkeys/register/verify|login/passkey/verify|verify/(?:finish|eudiw|eudiw/callback))',
+    'admin/security/incidents/\\{id\\}/resolve', 'apps/\\{owner\\}/\\{filename\\}/(?:parties/verify|domains/\\{domain\\}/check)',
+    'tracked-responses/\\{id\\}/evaluate',
+].join('|') + ')$');
 /** An action of a multi-action tool that only reads, and the other inputs that make a write tool a read. */
 const READ_ACTION = /\baction\s*:\s*['"](?:list|get|read|show|status|versions|buyers|reminders|state|catalogue|templates|explorer)['"]/;
 /** The first step of propose-then-confirm: the input is written out in the call and holds no token, so nothing is applied. */
@@ -96,7 +106,8 @@ export type RowKind = 'write-no-readback' | 'refusal-no-read';
 export interface Row { suite: string; line: number; key: string; kind: RowKind }
 interface ListFile { note: string; suites: Record<string, { reason: string; rows: Record<string, number> }> }
 
-const isWriteRoute = (k: string): boolean => !k.startsWith('GET ') && !(k.startsWith('POST ') && READ_ONLY_POST.test(k.slice(5)));
+const readsOnlyPost = (path: string): boolean => READ_ONLY_POST.test(path) && !WRITES_ALL_THE_SAME.test(path);
+export const isWriteRoute = (k: string): boolean => !k.startsWith('GET ') && !(k.startsWith('POST ') && readsOnlyPost(k.slice(5)));
 const rowId = (r: Pick<Row, 'kind' | 'key'>): string => `${r.kind} :: ${r.key}`;
 
 /** Every row of every registered suite (see the header). `onProof` gets each write a linked proof took off, for --proofs. */
@@ -192,6 +203,9 @@ const NOTE = 'Rule 2b rows of the registered E2E suites (scripts/check-test-read
     + 'above it fails the gate, a count below it is lowered with --update. Every row was read by hand on 2026-12-15 (JUDGED). On 2026-12-25 the '
     + 'reader learned the proofs that stand further away, the rows on access, money, personal data and deletion were read again and closed where '
     + 'a read exists, and each row that is left got its class, read from the assertion on the call. A new row, or --seed, is the developer\'s decision. '
+    + 'THE LIST GREW ONCE, on 2026-12-25, because the reader sees more: 39 rows from the POSTs that end in a reading word and still write (an '
+    + 'approval, a second factor, a key, a revoke), and 217 from the calls bound as { status } alone. Of the rows both brought, those on access, '
+    + 'money, personal data and deletion were read by hand and closed where a read exists; the others are listed with their class. '
     + 'THE CLASSES. Writes: W-status, checked by its status alone, mostly a step the rest of the test stands on; W-answer, checked by what the '
     + 'answer says, with no separate read; W-run, a run, a sign-in or a session, whose answer is what it delivers; W-removal, a fixture taken '
     + 'away inside a test, or a removal whose effect the next call shows. Refusals, with no read after them: R-input, refused for its input '

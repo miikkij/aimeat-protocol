@@ -365,11 +365,11 @@ await test('Setting a screenshot with no image data is rejected (400)', async ()
 });
 
 await test("A different non-operator owner cannot set another owner's screenshot (403)", async () => {
-    const { status } = await json(`/v1/apps/${ownerName}/${FILENAME}/screenshot`, bAuthed({
-        method: 'POST',
-        body: JSON.stringify({ screenshot: PNG_1x1 }),
-    }));
+    const shot = async () => Buffer.from(await (await fetch(`${BASE}/v1/apps/${ownerName}/${FILENAME}/screenshot`)).arrayBuffer()).toString('base64');
+    const before = await shot(), other = Buffer.concat([Buffer.from(PNG_1x1, 'base64'), Buffer.from('b')]).toString('base64');
+    const { status } = await json(`/v1/apps/${ownerName}/${FILENAME}/screenshot`, bAuthed({ method: 'POST', body: JSON.stringify({ screenshot: other }) }));
     assert(status === 403, `expected 403, got ${status}`);
+    assert(before.length > 0 && await shot() === before, 'the refused picture was stored');
 });
 
 // ── Phase 7: description required on a NEW app; carried forward on update ──

@@ -114,9 +114,10 @@ await test('A DIFFERENT owner cannot approve this device request', async () => {
         body: JSON.stringify({ user_code: userCode, action: 'approve', scopes: ['*'], owner_token: strangerToken }),
     });
     assert(r.status === 403, `a stranger approved an agent against another account: ${r.status} ${JSON.stringify(r.body)}`);
-    // The read-back is the poll two tests below: it must hand out the scopes the OWNER chose
-    // (memory:*), never the `*` this stranger asked for. Polling here would spend the RFC 8628 rate
-    // limit the grace tests are measuring.
+    // The request still waits. The poll two tests below hands out the scopes the OWNER chose (memory:*);
+    // polling here would spend the RFC 8628 rate limit the grace tests are measuring.
+    const info = await json(`/v1/agents/verify/info/${userCode}`);
+    assert(info.status === 200 && info.body.data?.status === 'pending', `the request after the stranger: ${JSON.stringify(info.body.data)}`);
 });
 
 await test('An approval with NO owner token is refused', async () => {
@@ -128,6 +129,8 @@ await test('An approval with NO owner token is refused', async () => {
         body: JSON.stringify({ user_code: userCode, action: 'approve', scopes: ['*'] }),
     });
     expectRefusal(r, 400, 'INVALID_INPUT');
+    const info = await json(`/v1/agents/verify/info/${userCode}`);
+    assert(info.status === 200 && info.body.data?.status === 'pending', `the request after the refusal: ${JSON.stringify(info.body.data)}`);
 });
 
 await test('Owner approves via /v1/agents/verify', async () => {
@@ -136,6 +139,8 @@ await test('Owner approves via /v1/agents/verify', async () => {
         body: JSON.stringify({ user_code: userCode, action: 'approve', scopes: ['memory:*'], owner_token: ownerToken }),
     });
     assert(r.status === 200 && r.body.ok === true, `verify ${r.status}: ${JSON.stringify(r.body.error)}`);
+    const info = await json(`/v1/agents/verify/info/${userCode}`);
+    assert(info.body.data?.status === 'approved', `the request after the approval: ${JSON.stringify(info.body.data)}`);
 });
 
 await test('First poll returns flat OAuth-style credentials', async () => {

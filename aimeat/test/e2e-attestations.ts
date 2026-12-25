@@ -131,6 +131,8 @@ await test('4. Non-party cannot sign', async () => {
     method: 'POST', headers: authed(C.token), body: JSON.stringify({ signature }),
   });
   assert(status === 403, `expected 403, got ${status}`);
+  const kept = (await json(`/v1/attestations/${attId}`, { headers: authed(A.token) })).body.data.attestation;
+  assert(kept.state === 'open' && Object.keys(kept.signatures).length === 0, `a signature was stored: ${JSON.stringify(kept.signatures)}`);
 });
 
 await test('5. A signs with a valid signature (still open)', async () => {
@@ -150,6 +152,8 @@ await test('6. A cannot sign twice', async () => {
     method: 'POST', headers: authed(A.token), body: JSON.stringify({ signature }),
   });
   assert(status === 409, `expected 409, got ${status}`);
+  const kept = (await json(`/v1/attestations/${attId}`, { headers: authed(A.token) })).body.data.attestation;
+  assert(kept.state === 'open' && Object.keys(kept.signatures).join() === A.ghii, `only the first signature of A: ${JSON.stringify(kept.signatures)}`);
 });
 
 await test('7. A wrong signature is rejected', async () => {
@@ -158,6 +162,8 @@ await test('7. A wrong signature is rejected', async () => {
     method: 'POST', headers: authed(B.token), body: JSON.stringify({ signature }),
   });
   assert(status === 422, `expected 422, got ${status}`);
+  const kept = (await json(`/v1/attestations/${attId}`, { headers: authed(A.token) })).body.data.attestation;
+  assert(kept.state === 'open' && Object.keys(kept.signatures).join() === A.ghii, `the wrong signature was stored: ${JSON.stringify(kept.signatures)}`);
 });
 
 await test('8. B signs — attestation completes', async () => {
