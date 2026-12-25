@@ -6,6 +6,8 @@
  *   without notifications:send gets 403), mark-read, the inline-actions security invariant (a
  *   client-supplied actions field is rejected), and the DM reply action end-to-end.
  * @version-history
+ *   2026-12-25 — The refusals of an agent without the permission use an agent of the same owner that holds
+ *     memory:read and memory:write, not the shared anonymous session, which a production node does not have.
  *   2026-12-15 — Rule 2b: the owner's list holds both of test 35's agent notices with their links,
  *     and no notice from the refused action injection.
  *   2026-11-15 — 34b (audit M108): B's clear-all with no ids empties B's bell and leaves A's notification listed.
@@ -30,22 +32,7 @@
  */
 // Run: cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=notifications
 
-const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
-
-let passed = 0, failed = 0;
-async function test(name: string, fn: () => Promise<void>) {
-    try { await fn(); passed++; console.log(`  ✅ ${name}`); }
-    catch (err: any) { failed++; console.error(`  ❌ ${name}: ${err.message}`); }
-}
-function assert(cond: boolean, msg: string) { if (!cond) throw new Error(msg); }
-
-async function json(path: string, opts: RequestInit = {}) {
-    const res = await fetch(`${BASE}${path}`, { ...opts, headers: { 'Content-Type': 'application/json', ...opts.headers } });
-    const ct = res.headers.get('content-type') ?? '';
-    const body = ct.includes('json') ? await res.json() as any : { _raw: await res.text() };
-    return { status: res.status, body };
-}
 
 import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
@@ -53,6 +40,8 @@ import { createStorage, type StorageProvider } from '../src/storage/storage-fact
 import type { Storage } from '../src/storage/interface.js';
 import { serverSqlitePath, serverDbUrl } from './helpers/server-db.js';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { connectAgentByDevice } from './helpers/agent-device.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 async function sign(privB64: string, msg: string): Promise<string> {
     return Buffer.from(await ed.signAsync(new TextEncoder().encode(msg), Buffer.from(privB64, 'base64'))).toString('base64');
@@ -70,8 +59,13 @@ const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
 console.log('\n=== AIMEAT Notifications (self-notify) E2E ===\n');
 
 let A: Awaited<ReturnType<typeof setupOwner>>;
+/** An agent of A's own that reads and writes A's memory and holds no notification or push permission. */
+let plainAgentToken = '';
 
-await test('Setup owner A', async () => { A = await setupOwner('a'); });
+await test('Setup owner A and an agent of theirs without the notification permissions', async () => {
+    A = await setupOwner('a');
+    plainAgentToken = (await connectAgentByDevice(BASE, { owner: A.name, ownerToken: A.token, name: 'notifplain', scopes: ['memory:read', 'memory:write'] })).token;
+});
 
 await test('1. Owner creates a notification with a deep link', async () => {
     const r = await json('/v1/notifications', {
@@ -107,10 +101,11 @@ await test('4. Validation: absolute-URL link → 400 (same-node paths only)', as
 });
 
 await test('5. Agent token WITHOUT notifications:send scope → 403', async () => {
-    const anon = await json('/v1/auth/anonymous', { method: 'POST', body: '{}' });
-    assert(anon.status === 200, `anonymous token ${anon.status} (AIMEAT_ANONYMOUS_MODE must be on in the test env)`);
-    const r = await json('/v1/notifications', { method: 'POST', headers: auth(anon.body.data.token), body: JSON.stringify({ title: 'sneaky' }) });
+    const r = await json('/v1/notifications', { method: 'POST', headers: auth(plainAgentToken), body: JSON.stringify({ title: 'sneaky' }) });
     assert(r.status === 403, `expected 403 SCOPE_DENIED, got ${r.status}: ${JSON.stringify(r.body.error)}`);
+    expectRefusal(r, 403, 'SCOPE_DENIED');
+    const list = await json('/v1/notifications?limit=200', { headers: auth(A.token) });
+    assert(list.status === 200 && !(list.body.data.notifications as any[]).some(n => String(n.title).includes('sneaky')), 'the refused notification reached the owner');
 });
 
 await test('6. Unauthenticated → 401', async () => {
@@ -316,9 +311,11 @@ await test('16. Settings: defaults when nothing was written; PUT keeps what was 
     assert(s.groups.workflows.push === false && s.senders['app:x/y.html'].muted === true, 'decisions kept');
     assert(s.quiet.tz === 'Europe/Helsinki' && s.quiet.breakthrough.length === 1 && s.quiet.breakthrough[0] === 'messages', `quiet normalised: ${JSON.stringify(s.quiet)}`);
     assert(s.throttleMinutes === 120 && s.emailDigest.enabled === true && s.lastDigestAt === null && s.evil === undefined, `clamped and cleaned: ${JSON.stringify(s)}`);
-    const anon = await json('/v1/auth/anonymous', { method: 'POST', body: '{}' });
-    const denied = await json('/v1/notifications/settings', { method: 'PUT', headers: auth(anon.body.data.token), body: JSON.stringify({ settings: {} }) });
-    assert(denied.status === 403 || denied.status === 401, `an agent cannot write the owner's settings: ${denied.status}`);
+    const denied = await json('/v1/notifications/settings', { method: 'PUT', headers: auth(plainAgentToken), body: JSON.stringify({ settings: {} }) });
+    assert(denied.status === 403, `an agent cannot write the owner's settings: ${denied.status}`);
+    expectRefusal(denied, 403, 'ACCESS_DENIED');
+    const kept = await json('/v1/notifications/settings', { headers: auth(A.token) });
+    assert(kept.body.data.settings.throttleMinutes === 120 && kept.body.data.settings.groups.workflows.push === false, `the refused write changed the settings: ${JSON.stringify(kept.body.data.settings)}`);
 });
 
 await test('17. A muted group drops the notification before it is written', async () => {
@@ -357,9 +354,9 @@ await test('19. A delivered message carries the words to say it in the reader\'s
 await test('20. Devices: the owner\'s push subscriptions list is theirs and empty here', async () => {
     const r = await json('/v1/push/subscriptions', { headers: auth(A.token) });
     assert(r.status === 200 && r.body.data.total === 0 && Array.isArray(r.body.data.subscriptions), `devices: ${r.status} ${JSON.stringify(r.body.data)}`);
-    const anon = await json('/v1/auth/anonymous', { method: 'POST', body: '{}' });
-    const denied = await json('/v1/push/subscriptions', { headers: auth(anon.body.data.token) });
+    const denied = await json('/v1/push/subscriptions', { headers: auth(plainAgentToken) });
     assert(denied.status === 403, `push:manage is needed: ${denied.status}`);
+    expectRefusal(denied, 403, 'SCOPE_DENIED');
 });
 
 
@@ -380,9 +377,9 @@ await test('21. Settings carry the email choices: workflowEnd defaults on, nudge
 await test('22. The mail log is the owner\'s own, empty on a node that sends no mail; an agent gets nothing', async () => {
     const r = await json('/v1/notifications/mail', { headers: auth(A.token) });
     assert(r.status === 200 && Array.isArray(r.body.data.entries) && r.body.data.total === r.body.data.entries.length, `mail log: ${r.status} ${JSON.stringify(r.body.data)}`);
-    const anon = await json('/v1/auth/anonymous', { method: 'POST', body: '{}' });
-    const denied = await json('/v1/notifications/mail', { headers: auth(anon.body.data.token) });
-    assert(denied.status === 403 || denied.status === 401, `owner only: ${denied.status}`);
+    const denied = await json('/v1/notifications/mail', { headers: auth(plainAgentToken) });
+    assert(denied.status === 403, `owner only: ${denied.status}`);
+    expectRefusal(denied, 403, 'ACCESS_DENIED');
 });
 
 await test('23. The email chat prompt is served with the owner\'s name', async () => {
@@ -659,5 +656,4 @@ await test('35. An agent\'s notice without a link opens that agent; a link of it
     assert(list.some(n => n.title === `${name}: Report ready` && n.link === '/v1/profile?tab=memory'), 'the owner reads the notice with its own link');
 });
 
-console.log(`\n${passed} passed, ${failed} failed\n`);
-if (failed > 0) process.exit(1);
+finish();
