@@ -191,6 +191,6 @@ describe('codeReach', () => {
   });
 
   it('runs no node suite for the Python package', () => {
-    expect(codeReach(repo, ['python/aimeat-crewai/src/aimeat_crewai/daemon.py'])).toEqual({ full: null, suites: [], weight: {} });
+    expect(codeReach(repo, ['python/aimeat-crewai/src/aimeat_crewai/daemon.py'])).toEqual({ full: null, suites: [], weight: {}, needs: [] });
   });
 });

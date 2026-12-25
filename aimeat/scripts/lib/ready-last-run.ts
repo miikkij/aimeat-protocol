@@ -18,6 +18,7 @@
  * @structure LastRun · writeLastRun() · ownChange() · againAfterRed()
  * @usage const again = againAfterRed({ stateDir, session, head, git });
  * @version-history
+ *   v2.1.0 — 2026-12-25 — ownChange also reads the change on disk, before a commit (suite-green.ts).
  *   v2.0.0 — 2026-12-25 — An early stop continues a refused run too, and a refused commit that git has
  *     removed; each was a new start, which ran everything again.
  *   v1.1.0 — 2026-12-25 — A rebase, and a run on the same commit, continue the refused run too.
@@ -33,7 +34,7 @@ export interface LastRun { head: string; red: RedRecord }
 /** `complete`: a stage that was red with nothing named is in `unrun`, so an empty record means all green. */
 interface StoredRun extends LastRun { complete?: boolean }
 
-type Git = (...args: string[]) => string;
+export type Git = (...args: string[]) => string;
 
 const lastRunFile = (stateDir: string, session: string): string => path.join(stateDir, 'last', `${session}.json`);
 
@@ -47,11 +48,12 @@ export function writeLastRun(stateDir: string, session: string, run: LastRun | n
 
 /**
  * The change `head` brings to main, by file: the lines it adds and removes, without the lines that say
- * where they are (a hunk's position and the blob ids move when main changes the same file).
+ * where they are (a hunk's position and the blob ids move when main changes the same file). `head` null
+ * is the change on disk, uncommitted edits of tracked files included.
  */
-export function ownChange(git: Git, head: string): Map<string, string> {
-    const base = git('merge-base', head, 'origin/main');
-    const diff = git('-c', 'core.quotepath=false', 'diff', '--no-color', '--no-ext-diff', '--no-renames', '--unified=0', base, head);
+export function ownChange(git: Git, head: string | null): Map<string, string> {
+    const base = git('merge-base', head ?? 'HEAD', 'origin/main').trim();
+    const diff = git('-c', 'core.quotepath=false', 'diff', '--no-color', '--no-ext-diff', '--no-renames', '--unified=0', base, ...(head ? [head] : []));
     const out = new Map<string, string>();
     for (const part of diff.split(/^diff --git /m).slice(1)) {
         const lines = part.split('\n');

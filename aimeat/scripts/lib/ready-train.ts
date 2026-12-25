@@ -39,6 +39,8 @@
  *   await ensureTrain(cfg);
  *   const verdicts = await runBatch(trainDeps(cfg), entries, batchId);
  * @version-history
+ *   v2.1.0 — 2026-12-25 — The fewest suites that prove the change (fewestSuites), not the list filled up to
+ *     fifty, and none the session saw green on the same code (scripts/lib/suite-green.ts). capSuites is gone.
  *   v2.0.0 — 2026-12-25 — After a red only what was red runs again, and what never ran: in a refused session's
  *     next run and in the batch's next round (scripts/lib/ready-left.ts, which holds the choice).
  *   v1.16.0 — 2026-12-25 — The unit stages and the sweeps answer whether main fails the same tests
@@ -98,6 +100,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { flakyLine, readRunResults } from './e2e-run-results.js';
+import { changeKey, greenSuites, withoutGreen } from './suite-green.js';
 import type { BatchDeps, Stage, StageResult } from './ready-batch.js';
 import { rebaseKeepingDerived, scriptRunners } from './ready-derived.js';
 import { trackUnrun, whatIsLeft, type Part, type RedRecord } from './ready-left.js';
@@ -122,11 +125,11 @@ const FIRST_PROBE_SUITES = 20;
 const BUILD_INPUTS = ['aimeat/src', 'aimeat/bin', 'aimeat/public/lib', 'aimeat/tsconfig.json', 'aimeat/package.json', 'aimeat/pnpm-lock.yaml', 'aimeat/scripts/clean-dist.mjs', 'aimeat/scripts/vendor-libs.mjs', 'aimeat/scripts/copy-dist-assets.mjs', 'aimeat/scripts/write-build-stamp.mjs'];
 
 /**
- * The most suites pnpm ready runs for a change: the rest wait for the nightly or `--full` (Jouni,
- * 2026-12-23). It was ten from 2026-11-29, and the nightly went red on suites that the change had
- * reached and the ten had left out.
+ * The most suites pnpm ready runs beside the change's own: the rest wait for CI's guard tier, the
+ * nightly or `--full`. fewestSuites() needs far fewer for most changes; it was fifty from 2026-12-23, and
+ * every change that reached more was filled up to the fifty (Jouni, 2026-12-25).
  */
-export const MAX_SUITES = 50;
+export const MAX_SUITES = 20;
 
 /**
  * Suites that take minutes each (measured in the 2026-11-28 sweep: e2e-connect-cli 15 to 29 min, the
@@ -139,25 +142,33 @@ const NAME_NOISE = new Set(['index', 'test', 'tests', 'aimeat', 'routes', 'route
 const nameTokens = (s: string): string[] => s.toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 4 && !NAME_NOISE.has(t));
 
 /**
- * At most `cap` of the reached suites: those that use the changed code most (`weight`, ready-reach.ts)
- * first, then those whose name shares the most words with the changed files' names, then a draw by
- * `seed` (the candidate's tree), so the alphabet decides nothing. The nightly runs the rest. `left` is
- * how many waited.
+ * The fewest of the reached suites that prove the change: one for each thing it needs proven (`needs`,
+ * CodeReach.needs), and no second one for the same thing (Jouni, 2026-12-25). Each step takes the suite
+ * that proves the most things still open; between equals the one that uses the change more (`weight`), then
+ * the one whose name shares more words with the changed files' names, then a draw by `seed` (the
+ * candidate's tree), so the alphabet decides nothing. A suite whose own file changed always runs. `cap` is
+ * the most, own ones beside. `left` is how many reached suites wait for CI and the nightly.
  */
-export function capSuites(reached: string[], changed: string[], opts: { weight?: Record<string, number>; seed?: string; cap?: number } = {}): { run: string[]; left: number } {
-    const { weight = {}, seed = '', cap = MAX_SUITES } = opts;
-    // A suite whose own file changed always runs, whatever the cap: it is the change's own test.
-    const own = reached.filter(s => changed.includes(`aimeat/test/${s}.ts`));
-    if (reached.length <= cap) return { run: [...reached].sort(), left: 0 };
+export function fewestSuites(reached: string[], changed: string[], o: { needs: string[][]; weight?: Record<string, number>; seed?: string; cap?: number }): { run: string[]; left: number } {
+    const { weight = {}, seed = '', cap = MAX_SUITES } = o;
+    const here = new Set(reached);
+    const run = new Set(reached.filter(s => changed.includes(`aimeat/test/${s}.ts`)));
+    const most = run.size + cap;
     // The words of the changed files' names and of their folders, so a change in src/services/join/
     // ranks e2e-app-join above a suite that only shares the alphabet's first letter.
     const words = new Set(changed.flatMap(f => f.split('/').flatMap(p => nameTokens(p.replace(/\.[^.]+$/, '')))));
     const shared = (s: string): number => nameTokens(s).filter(t => words.has(t)).length;
-    const byName = rankSuites(reached.filter(s => !own.includes(s)), shared, seed);
-    // A stable sort: equal weights keep the order by name words and draw.
-    const rest = byName.sort((a, b) => (weight[b] ?? 0) - (weight[a] ?? 0));
-    const run = [...own, ...rest.slice(0, Math.max(0, cap - own.length))].sort();
-    return { run, left: reached.length - run.length };
+    let open = o.needs.map(n => n.filter(s => here.has(s))).filter(n => n.length && !n.some(s => run.has(s)));
+    while (open.length && run.size < most) {
+        const proves = new Map<string, number>();
+        for (const n of open) for (const s of new Set(n)) proves.set(s, (proves.get(s) ?? 0) + 1);
+        // A stable sort: equal ones keep the order by name words and draw.
+        const best = rankSuites([...proves.keys()], shared, seed)
+            .sort((a, b) => proves.get(b)! - proves.get(a)! || (weight[b] ?? 0) - (weight[a] ?? 0))[0]!;
+        run.add(best);
+        open = open.filter(n => !n.includes(best));
+    }
+    return { run: [...run].sort(), left: reached.length - run.size };
 }
 
 /**
@@ -631,10 +642,12 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 else if (again.length) stages.push(unitStage(passed, { pg, only: again }));
             }
 
-            // The suites. For a session whose suites never ran: at most MAX_SUITES of those its change
-            // reaches, the ones that use it most; the nightly and --full run the rest, and CI runs the guard
-            // tier on both backends on main after the push. After a red: the red ones and the fix's own.
+            // The suites. For a session whose suites never ran: the fewest that prove its change, without
+            // those it saw green itself on the same code (scripts/lib/suite-green.ts); the nightly and --full
+            // run the rest, and CI runs the guard tier on both backends on main after the push. After a red:
+            // the red ones and the fix's own.
             const notes: string[] = [];
+            const proven = passed ? greenSuites(cfg.stateDir, changeKey(git)) : new Set<string>();
             const ownSuites = registeredSuites(aimeat).map(s => path.basename(s, '.ts')).filter(s => left.fix.includes(`aimeat/test/${s}.ts`));
             const suitesOf = (backend: 'postgres' | 'sqlite'): string[] => {
                 const first = never(backend) && backend === (postgres ? 'postgres' : 'sqlite') ? ownSuites : [];
@@ -645,11 +658,14 @@ export function trainDeps(cfg: TrainConfig): BatchDeps {
                 const files = left.files[backend];
                 // A suite whose own file changed is the change's own test, words included.
                 const slow = scope.suites.filter(s => NIGHTLY_ONLY_SUITES.has(s) && !files.includes(`aimeat/test/${s}.ts`));
-                const capped = capSuites(scope.suites.filter(s => !slow.includes(s)), files, { weight: scope.weight, seed: tree() });
+                const capped = fewestSuites(scope.suites.filter(s => !slow.includes(s)), files, { needs: scope.needs, weight: scope.weight, seed: tree() });
                 if (capped.left) notes.push(`${capped.left} more reached suite(s) wait for the nightly or --full`);
                 if (slow.length) notes.push(`the slow ${slow.join(', ')} wait for the nightly`);
                 const storage = scope.code.some(f => f.startsWith('aimeat/src/storage/'));
-                return [...new Set([...suitesByBackend(capped.run, { storage, postgres, red: [] })[backend], ...again])].sort();
+                const mine = suitesByBackend(capped.run, { storage, postgres, red: [] })[backend];
+                const open = withoutGreen(mine, proven, backend, storage);
+                if (open.length < mine.length) notes.push(`${mine.length - open.length} suite(s) were green on this same code already and do not run again`);
+                return [...new Set([...open, ...again])].sort();
             };
             const pgSuites = suitesOf('postgres');
             const sqliteSuites = suitesOf('sqlite');

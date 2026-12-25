@@ -92,9 +92,10 @@
  *   cd aimeat && pnpm ready --workers=6                        # the sweep's lanes by hand (1 to 16), when this run drives
  *
  *   HOW MUCH OF THE SWEEP. A candidate that reaches code runs its own unit files, at most UNIT_CAP
- *   others of those it reaches, the closest ones (scripts/lib/unit-use.ts; Jouni, 2026-12-24), and at most
- *   MAX_SUITES of the E2E suites it reaches, those that use the changed code most (vitest --changed,
- *   scripts/lib/ready-reach.ts, scripts/lib/ready-train.ts capSuites; Jouni, 2026-12-23); the full sweep
+ *   others of those it reaches, the closest ones (scripts/lib/unit-use.ts; Jouni, 2026-12-24), and the
+ *   fewest E2E suites that prove it: its own, and one for each changed function or route, at most
+ *   MAX_SUITES beside its own (scripts/lib/ready-reach.ts, scripts/lib/ready-train.ts fewestSuites; Jouni,
+ *   2026-12-25). A suite the session saw green on the same code does not run (suite-green.ts); the full sweep
  *   only with --full; the nightly runs everything (Jouni, 2026-11-24). A change of words only
  *   (locales, docs, comments, the prose inside strings) runs the suites that changed or quote the
  *   changed words, and none when no suite does (scripts/lib/ready-scope.ts; Jouni, 2026-11-22).
@@ -103,6 +104,8 @@
  *   changed since it was green on this machine, in this run or in a session's own
  *   (scripts/lib/unit-green.ts; Jouni, 2026-12-23). --fresh and --full skip none, and CI runs them all.
  * @version-history
+ *   v4.1.0 — 2026-12-25 — The first run is short too: one suite for each thing the change touches, none the
+ *     session saw green already, and ten unit files beside the change's own.
  *   v4.0.0 — 2026-12-25 — After a red only what was red runs again, also after a rebase, an early stop and
  *     another session's refusal. The run after a red ran every suite the fix reached, up to fifty.
  *   v3.9.0 — 2026-12-25 — A rebase keeps the green results of a refused run, and a test main fails too

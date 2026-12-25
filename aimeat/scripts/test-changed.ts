@@ -2,7 +2,7 @@
  * @file scripts/test-changed.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The unit files the change since a commit reaches: its own and at most 50 others, the
+ * @description The unit files the change since a commit reaches: its own and at most 10 others, the
  *   closest ones (scripts/lib/unit-use.ts), without those that are green on the same code already
  *   (scripts/lib/unit-green.ts). It is what a session runs beside `pnpm check:fast`,
  *   and what it saw green `pnpm ready` does not run again.

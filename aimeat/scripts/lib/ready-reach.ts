@@ -50,6 +50,7 @@
  * @structure FULL_SWEEP · storageMethodNames(repo, file) · changedToolNames(repo, file, base) · openapiChangedRoutes(repo, base) · registeredSuites(aimeat) · codeReach(repo, files)
  * @usage const reach = codeReach(repo, codeFiles);   // scripts/lib/ready-scope.ts readyScope()
  * @version-history
+ *   v1.10.0 — 2026-12-25 — The reach says what the change needs proven (needs), so one suite runs for each.
  *   v1.9.0 — 2026-12-23 — Every picked suite has a weight, and a sample is the heaviest of its group and
  *     then a draw; it was the first three of the alphabet every time. The share rule is held per changed
  *     function when the map knows the file, and a file on every request's path is looked up in the map too.
@@ -379,9 +380,14 @@ export interface CodeReach {
    * How much each suite uses the changed code. Every changed function (from the coverage map), route,
    * tool or file name adds one divided by the number of suites that use it, so the only suite that
    * calls a changed route weighs more than one of three hundred that go through a shared function.
-   * capSuites (ready-train.ts) runs the heaviest first.
+   * fewestSuites (ready-train.ts) takes the heavier of two that prove the same.
    */
   weight: Record<string, number>;
+  /**
+   * What the change needs proven: per changed function, route, tool, name or file, the suites that use
+   * it. fewestSuites (ready-train.ts) runs one suite for each and no second one for the same thing.
+   */
+  needs: string[][];
 }
 
 /**
@@ -589,19 +595,35 @@ export function codeReach(repo: string, files: string[], base = 'origin/main', s
   for (const parts of matchers) groups.push(weigh(callers(parts), matchers.length));
   const walkCallers = walks.map(reached => routesOf(reached)).map(routes => routes.map(parts => weigh(callers(parts), routes.length)));
   // Every weight is known before the first sample is taken.
+  const needs: string[][] = [...groups];
   for (const g of groups) take(g);
   for (const [i, reached] of walks.entries()) {
-    take([...new Set(walkCallers[i]!.flatMap(sample))]);
+    const called = [...new Set(walkCallers[i]!.flatMap(sample))];
+    take(called);
     // A suite that imports a reached source file, itself or through a helper.
     const importers = new Set([...reached].filter(f => f.startsWith(testDir)));
-    take(weigh(suiteFiles.filter(s => importers.has(path.normalize(s)) || [...helpersOf(s)].some(h => importers.has(path.normalize(h)))).map(s => path.basename(s, '.ts'))));
+    const importing = weigh(suiteFiles.filter(s => importers.has(path.normalize(s)) || [...helpersOf(s)].some(h => importers.has(path.normalize(h)))).map(s => path.basename(s, '.ts')));
+    take(importing);
+    // The importers lead to routes the change did not touch, so the whole file is one thing to prove.
+    needs.push([...new Set([...called, ...importing])]);
   }
   // The connector's own process: the guard-tier suites that start it (CONNECTOR_PROCESS_SUITES).
-  if (files.some(f => CONNECTOR_PROCESS.test(f))) take(weigh(CONNECTOR_PROCESS_SUITES.filter(s => registered.has(s))));
+  if (files.some(f => CONNECTOR_PROCESS.test(f))) {
+    const own = weigh(CONNECTOR_PROCESS_SUITES.filter(s => registered.has(s)));
+    take(own);
+    needs.push(own);
+  }
   // A boot change, or one on every request's path: a few suites prove the node still starts and serves.
-  if (everyRequest.size || files.some(f => BOOT.test(f))) for (const s of rankSuites([...registered], n => weights.get(n) ?? 0, seed).slice(0, COMMON_SAMPLE)) picked.add(s);
+  if (everyRequest.size || files.some(f => BOOT.test(f))) {
+    const boot = rankSuites([...registered], n => weights.get(n) ?? 0, seed).slice(0, COMMON_SAMPLE);
+    for (const s of boot) picked.add(s);
+    needs.push(boot);
+  }
   const suites = [...picked].sort();
-  return { full: null, suites, weight: Object.fromEntries(suites.map(s => [s, weights.get(s) ?? 0])) };
+  return {
+    full: null, suites, weight: Object.fromEntries(suites.map(s => [s, weights.get(s) ?? 0])),
+    needs: needs.map(n => n.filter(s => picked.has(s))).filter(n => n.length),
+  };
 }
 
 /** The package.json fields that change what the node runs with or how its tests start. */

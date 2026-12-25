@@ -3,10 +3,12 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description Which of the reached suites pnpm ready's batch runs and on which backend
- *   (scripts/lib/ready-train.ts capSuites, suitesByBackend), and how it hands them to the E2E runner
+ *   (scripts/lib/ready-train.ts fewestSuites, suitesByBackend), and how it hands them to the E2E runner
  *   (suiteArgs): a short list as `--test=` arguments, a long one as a `--tests-file=` the runner reads,
  *   because 758 `--test=` arguments made a command line Windows refused.
  * @version-history
+ *   v1.4.0 — 2026-12-25 — One suite for each thing the change touches, not a list filled up to fifty: the
+ *     tests of capSuites are the tests of fewestSuites (Jouni, 2026-12-25).
  *   v1.3.0 — 2026-12-23 — Fifty suites, ranked by their use of the changed code and not by the alphabet;
  *     PostgreSQL runs them, SQLite too only for a storage change.
  *   v1.0.0 — 2026-11-25 — Initial.
@@ -18,56 +20,56 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { trackUnrun, type RedRecord } from '../../scripts/lib/ready-left.js';
-import { capSuites, MAX_SUITES, suiteArgs, suitesByBackend } from '../../scripts/lib/ready-train.js';
+import { fewestSuites, MAX_SUITES, suiteArgs, suitesByBackend } from '../../scripts/lib/ready-train.js';
 
 const dir = mkdtempSync(path.join(tmpdir(), 'aimeat-ready-suites-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('how many reached suites a batch runs', () => {
-  it('runs every reached suite up to the cap', () => {
-    expect(capSuites(['e2e-b', 'e2e-a'], ['aimeat/src/x.ts'])).toEqual({ run: ['e2e-a', 'e2e-b'], left: 0 });
-  });
-
   const many = (stem: string) => Array.from({ length: 200 }, (_, i) => `e2e-${stem}-${String(i).padStart(3, '0')}`);
+  const src = ['aimeat/src/x.ts'];
 
-  it('runs fifty at most', () => {
-    expect(MAX_SUITES).toBe(50);
-    const r = capSuites(many('other'), ['aimeat/src/x.ts']);
-    expect(r.run).toHaveLength(50);
-    expect(r.left).toBe(150);
+  it('runs one suite for one changed function, however many reach it', () => {
+    const r = fewestSuites(many('other'), src, { needs: [many('other')] });
+    expect(r.run).toHaveLength(1);
+    expect(r.left).toBe(199);
   });
 
-  it('runs the suites that use the changed code most first, before those that only share its name', () => {
-    const reached = many('wallet').concat(['e2e-zebra', 'e2e-yak']);
-    const weight = Object.fromEntries(reached.map(s => [s, 0.01]));
-    weight['e2e-zebra'] = 0.5;
-    weight['e2e-yak'] = 0.02;
-    const r = capSuites(reached, ['aimeat/src/services/wallet/refunds.ts'], { weight });
-    expect(r.run).toEqual(expect.arrayContaining(['e2e-zebra', 'e2e-yak']));
+  it('runs no second suite for what one of them proves already', () => {
+    const r = fewestSuites(['e2e-a', 'e2e-b', 'e2e-c'], src, { needs: [['e2e-a', 'e2e-b'], ['e2e-b', 'e2e-c'], ['e2e-b']] });
+    expect(r).toEqual({ run: ['e2e-b'], left: 2 });
   });
 
-  it('takes the suites named like the change first when their use of it is equal', () => {
-    const reached = many('other').concat(['e2e-wallet-page', 'e2e-wallet-refunds']);
-    const r = capSuites(reached, ['aimeat/public/views/profile/wallet-tab.js']);
-    expect(r.run).toEqual(expect.arrayContaining(['e2e-wallet-page', 'e2e-wallet-refunds']));
-    expect(r.left).toBe(reached.length - MAX_SUITES);
+  it('proves every changed thing while the limit has room, and stops at the limit', () => {
+    const alone = many('other').map(s => [s]);
+    expect(fewestSuites(many('other'), src, { needs: alone.slice(0, 7) }).run).toEqual(many('other').slice(0, 7));
+    expect(fewestSuites(many('other'), src, { needs: alone }).run).toHaveLength(MAX_SUITES);
   });
 
-  it('does not let the alphabet decide between equal suites: the same tree draws the same ones, another tree others', () => {
-    const reached = many('other');
-    const draw = (seed: string) => capSuites(reached, ['aimeat/src/x.ts'], { seed }).run;
-    expect(draw('tree-1')).toEqual(draw('tree-1'));
-    expect(draw('tree-1')).not.toEqual(draw('tree-2'));
-    // The first fifty by name would all be under 050; a draw spreads over the whole list.
-    expect(draw('tree-1').filter(s => s > 'e2e-other-099').length).toBeGreaterThan(10);
+  it('takes the suite that uses the changed code most, before one that only shares its name', () => {
+    const reached = many('wallet').concat(['e2e-zebra']);
+    const weight = { ...Object.fromEntries(reached.map(s => [s, 0.01])), 'e2e-zebra': 0.5 };
+    expect(fewestSuites(reached, ['aimeat/src/services/wallet/refunds.ts'], { needs: [reached], weight }).run).toEqual(['e2e-zebra']);
   });
 
-  it('always runs a suite whose own file changed, whatever the others weigh', () => {
+  it('takes the suite named like the change when their use of it is equal', () => {
+    const reached = many('other').concat(['e2e-wallet-page']);
+    expect(fewestSuites(reached, ['aimeat/public/views/profile/wallet-tab.js'], { needs: [reached] }).run).toEqual(['e2e-wallet-page']);
+  });
+
+  it('does not let the alphabet decide between equal suites: the same tree draws the same one, other trees others', () => {
+    const draw = (seed: string) => fewestSuites(many('other'), src, { needs: [many('other')], seed }).run[0]!;
+    expect(draw('tree-1')).toBe(draw('tree-1'));
+    expect(new Set(Array.from({ length: 10 }, (_, i) => draw(`tree-${i}`))).size).toBeGreaterThan(3);
+  });
+
+  it('always runs a suite whose own file changed, beside the limit, and it proves what it reaches', () => {
     const reached = many('admin').concat(['e2e-app-join']);
-    const weight = Object.fromEntries(many('admin').map(s => [s, 1]));
-    const r = capSuites(reached, ['aimeat/src/services/organism/apps.ts', 'aimeat/test/e2e-app-join.ts'], { weight });
+    const own = [...src, 'aimeat/test/e2e-app-join.ts'];
+    expect(fewestSuites(reached, own, { needs: [reached] }).run).toEqual(['e2e-app-join']);
+    const r = fewestSuites(reached, own, { needs: many('admin').map(s => [s]) });
     expect(r.run).toContain('e2e-app-join');
-    expect(r.run).toHaveLength(MAX_SUITES);
+    expect(r.run).toHaveLength(MAX_SUITES + 1);
   });
 });
 

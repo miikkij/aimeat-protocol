@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-25 -- A green suite is recorded with the change it ran on, so pnpm ready does not run it again.
  *   2026-12-24 -- Add e2e-operator-profile.ts: an operator clears a person's profile content and never deletes the profile of an account that exists (security review, item 45.1).
  *   2026-12-24 -- Add e2e-push-signout.ts and e2e-realtime-participants.ts: a device after the sign-out, and what
  *     the maker of a realtime room decides about its participants (security review, items 32.1, 32.3 and 32.4).
@@ -967,6 +968,7 @@ import { runLane, type SuiteResult } from './run-e2e-lane.js';
 import { retryRed } from './run-e2e-retry.js';
 import { checkRunnerNodeFree, laneWeight, needsRunnerNode, parseShard, planLanesBalanced, shardOf, suiteSeconds } from './run-e2e-plan.js';
 import { flakyLine, writeRunResults } from '../scripts/lib/e2e-run-results.js';
+import { greenRecordHere, recordGreenSuites } from '../scripts/lib/suite-green.js';
 import { clearNodeLogs, nodeLogDir } from './helpers/runner-node-log.js';
 import { adminUrlOf, dropDatabases, listE2eDatabases, liveBases, runDatabasesOf } from '../scripts/lib/e2e-databases.js';
 
@@ -3895,6 +3897,8 @@ async function main() {
     // exact test for "this is the full sweep". If that ever becomes a copy, the check degrades to a
     // warning rather than to a false pass.
     reconcileSuiteList(suites !== ALL_SUITES);
+    // The change these suites run on; compared at the end, since a file can be edited meanwhile.
+    const ranOn = TARGET.external ? null : greenRecordHere(process.cwd());
     console.log(`\n${'='.repeat(50)}`);
     console.log(`  AIMEAT E2E Test Runner`);
     console.log(`  Server: ${TARGET.external ? BASE_URL + ' (external)' : `auto-start on :${TARGET.port}`}`);
@@ -4078,6 +4082,12 @@ async function main() {
             dbType: TARGET.dbType, shard: shard ? `${shard.index + 1}/${shard.count}` : null, wallMs,
             suites: results.map(r => ({ ...r, red: verdicts.get(r.name)!.red, note: verdicts.get(r.name)!.note })),
         });
+    }
+    // A green suite is not run again by pnpm ready on the same code (scripts/lib/suite-green.ts). One that
+    // skipped a test proved less than it could, so it is not recorded.
+    if (ranOn && greenRecordHere(process.cwd())?.key === ranOn.key) {
+        recordGreenSuites(ranOn.stateDir, ranOn.key, TARGET.dbType === 'sqlite' ? 'sqlite' : 'postgres',
+            results.filter(r => !verdicts.get(r.name)!.red && r.passed > 0 && r.skipped === 0).map(r => r.name));
     }
     // A shard of the nightly leaves the annotations to the job that merges the shards.
     if (process.env.GITHUB_ACTIONS === 'true' && process.env.AIMEAT_E2E_NO_ANNOTATIONS !== '1') {

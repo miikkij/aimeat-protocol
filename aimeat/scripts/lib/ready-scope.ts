@@ -33,6 +33,7 @@
  *   minimum a change reaches, and the nightly's full sweep finds the rest (Jouni, 2026-11-29).
  * @structure changedFiles() · isTextOnly() · sameCode() · htmlShape() · targetedSuites() · isWideText() · readyScope() (codeReach in ./ready-reach.ts)
  * @version-history
+ *   v2.4.0 — 2026-12-25 — The scope says what the change needs proven (needs).
  *   v2.3.0 — 2026-12-23 — The scope says how much each suite uses the change (weight).
  *   v2.2.0 — 2026-11-29 — A wide text change no longer runs the full SQLite sweep in pnpm ready;
  *     readyScope(only) looks at the files a session's new commits changed; package.json outside its
@@ -284,9 +285,11 @@ export function targetedSuites(repo: string, base: string, files: string[], text
 /**
  * `wide` says why a text change also runs the full SQLite sweep, or is null. `fullWhy` says why a code
  * change runs the whole sweep (ready-reach.ts), or is null. `weight` says how much each suite uses the
- * change (CodeReach.weight); a suite that quotes a changed text or changed itself counts one more.
+ * change (CodeReach.weight); a suite that quotes a changed text or changed itself counts one more. `needs`
+ * is what the change needs proven (CodeReach.needs); a suite that quotes a changed text is one of its own,
+ * since only that suite can go red for it.
  */
-export interface ReadyScope { full: boolean; code: string[]; suites: string[]; weight: Record<string, number>; wide: string | null; fullWhy?: string | null }
+export interface ReadyScope { full: boolean; code: string[]; suites: string[]; weight: Record<string, number>; needs: string[][]; wide: string | null; fullWhy?: string | null }
 
 /**
  * For code: the suites the changed code can reach (ready-reach.ts), or the whole sweep when a changed
@@ -303,10 +306,10 @@ export function readyScope(repo: string, base: string, only?: string[]): ReadySc
   const textSuites = targetedSuites(repo, base, files, removed.parts);
   if (code.length) {
     const reach = codeReach(repo, code, base);
-    if (reach.full) return { full: true, code, suites: [], weight: {}, wide: null, fullWhy: reach.full };
+    if (reach.full) return { full: true, code, suites: [], weight: {}, needs: [], wide: null, fullWhy: reach.full };
     const weight = { ...reach.weight };
     for (const s of textSuites) weight[s] = (weight[s] ?? 0) + 1;
-    return { full: false, code, suites: [...new Set([...reach.suites, ...textSuites])].sort(), weight, wide: null, fullWhy: null };
+    return { full: false, code, suites: [...new Set([...reach.suites, ...textSuites])].sort(), weight, needs: [...reach.needs, ...textSuites.map(s => [s])], wide: null, fullWhy: null };
   }
-  return { full: false, code: [], suites: textSuites, weight: Object.fromEntries(textSuites.map(s => [s, 1])), wide: isWideText(files, removed.count) };
+  return { full: false, code: [], suites: textSuites, weight: Object.fromEntries(textSuites.map(s => [s, 1])), needs: textSuites.map(s => [s]), wide: isWideText(files, removed.count) };
 }

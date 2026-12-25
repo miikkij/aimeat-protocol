@@ -20,6 +20,7 @@
  * @usage
  *   const { run, left } = closestUnitFiles({ aimeat, files, changed: changedFiles(aimeat, 'origin/main') });
  * @version-history
+ *   v1.2.0 — 2026-12-25 — Ten others at most, not fifty.
  *   v1.1.0 — 2026-12-25 — testsReaching: which test files one session's changes reach in a batch of several.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
@@ -27,8 +28,8 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-/** Unit files beside the change's own that run before the push (Jouni, 2026-12-24). */
-export const UNIT_CAP = 50;
+/** Unit files beside the change's own that run before the push; fifty until 2026-12-25 (Jouni). */
+export const UNIT_CAP = 10;
 
 const SOURCE = /\.(?:ts|mts|js|mjs)$/;
 const TEST = /\.test\.ts$/;
