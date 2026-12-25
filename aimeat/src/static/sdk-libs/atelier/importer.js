@@ -29,7 +29,7 @@ import { standIn } from './model-bind.js';
 import { i18n } from './i18n.js';
 import { num } from '../_core/format.js';
 import { readTable, MAX_BYTES, MAX_ROWS } from './importer-files.js';
-import { kindsOf, labelOf, fieldsOf, takesCards, guessKind, guessMap, settingsFor, readBy, fieldReport, plan, plannedText } from './importer-map.js';
+import { kindsOf, labelOf, fieldsOf, takesCards, guessKind, guessMap, settingsFor, readBy, fieldReport, plan, plannedText, neededMakes } from './importer-map.js';
 import { newRun, store, tryOut, undo } from './importer-run.js';
 import { tm } from './importer-i18n.js';
 
@@ -77,7 +77,7 @@ export function importer(spec) {
   if (conf.target) resolve(conf.target).appendChild(root);
 
   const start = function () {
-    return /** @type {any} */ ({ step: 'choose', table: null, kind: 0, map: {}, chosen: {}, plan: null, run: null, total: 0, done: 0, halt: false, pasted: '', undone: null });
+    return /** @type {any} */ ({ step: 'choose', table: null, kind: 0, map: {}, chosen: {}, plan: null, unnamed: 0, run: null, total: 0, done: 0, halt: false, pasted: '', undone: null });
   };
   let at = start();
   /** A newer file, or the end of the part, makes the answer of an older read worth nothing. */
@@ -289,6 +289,7 @@ export function importer(spec) {
     await Promise.all(reads(kind).map(function (c) { return c.state === 'ready' ? c : c.load(); }));
     if (mine !== turn || gone) return;
     at.plan = null;
+    at.unnamed = 0;
     at.tried = null;
     if (reads(kind).every(function (c) { return c.state === 'ready'; })) {
       at.plan = plan({ table: at.table, kind: kind, map: at.map, settings: settings });
@@ -308,16 +309,24 @@ export function importer(spec) {
     go('preview');
   }
 
-  /** The app's own save refuses rows the model takes, and counts what it would do. @param {Awaited<ReturnType<typeof tryOut>>} tried */
+  /** The app's own save refuses rows the model takes, and counts what it would do. @param {import('./importer-run.js').Trial} tried */
   function takeTrial(tried) {
-    const byLine = new Map(tried.failed.map(function (f) { return [f.line, f.message]; }));
-    at.plan.rows.forEach(function (/** @type {any} */ r) {
-      if (!byLine.has(r.line) || (r.state !== 'new' && r.state !== 'update')) return;
-      r.state = 'invalid';
-      r.reason = byLine.get(r.line);
-      at.plan.counts.invalid++;
+    const p = at.plan;
+    const says = new Map();
+    tried.skips.forEach(function (s) { says.set(s.line, ['skip', s.message || tm('isThere')]); });
+    tried.failed.forEach(function (f) { says.set(f.line, ['invalid', f.message]); });
+    let left = 0;
+    p.rows.forEach(function (/** @type {any} */ r) {
+      const said = says.get(r.line);
+      if (!said || (r.state !== 'new' && r.state !== 'update')) return;
+      r.state = said[0];
+      r.reason = said[1];
+      if (said[0] === 'skip') left++; else p.counts.invalid++;
     });
-    Object.assign(at.plan.counts, { new: tried.created, update: tried.updated, skip: at.plan.counts.skip + tried.skipped });
+    p.makes = neededMakes(kindNow().from, p.rows, p.makes);
+    // Skipped rows the save only counted still go to it, and the import counts them then.
+    at.unnamed = Math.max(0, tried.skipped - left);
+    Object.assign(p.counts, { new: tried.created, update: tried.updated, skip: p.counts.skip + left + at.unnamed });
   }
 
   /** @param {[string, number][]} list */
@@ -425,7 +434,7 @@ export function importer(spec) {
     });
     if (conf.onDone) {
       try {
-        conf.onDone({ kind: kindNow().from, created: run.created, updated: run.updated, skipped: run.skipped + mine.plan.counts.skip, invalid: mine.plan.counts.invalid, failed: run.failed.slice(), stopped: run.stopped });
+        conf.onDone({ kind: kindNow().from, created: run.created, updated: run.updated, skipped: run.skipped + mine.plan.counts.skip - mine.unnamed, invalid: mine.plan.counts.invalid, failed: run.failed.slice(), stopped: run.stopped });
       } catch (e) { console.error('[atelier] importer: onDone threw', e); }
     }
     if (mine === at && !gone) go('result');
@@ -445,7 +454,7 @@ export function importer(spec) {
     note.toggleAttribute('data-ak-warns', !!run.stopped && !at.undone);
     body.appendChild(note);
     if (!at.undone) {
-      counts([['created', run.created], ['updated', run.updated], ['skip', run.skipped + at.plan.counts.skip], ['invalid', at.plan.counts.invalid], ['failed', run.failed.length]]);
+      counts([['created', run.created], ['updated', run.updated], ['skip', run.skipped + at.plan.counts.skip - at.unnamed], ['invalid', at.plan.counts.invalid], ['failed', run.failed.length]]);
       reasons(tm('failedTitle'), run.failed.map(function (/** @type {any} */ f) { return { line: f.line, reason: f.message }; }), 'failed');
       if (run.rest.length) acts.appendChild(button('rest', tm('rest', { n: num(run.rest.length) }), function () { start_(run.rest, run); }, 'primary'));
     }

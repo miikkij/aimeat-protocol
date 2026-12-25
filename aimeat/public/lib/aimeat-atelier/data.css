@@ -13,6 +13,7 @@
  *   ak-input/ak-input--range/ak-check/ak-toggle · ak-table · ak-search
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.83.0 — 2026-12-25 — The heading of a column of numbers stands at the right, over its numbers.
  *   v0.83.0 — 2026-12-25 — On a narrow window the hint of a checkbox or a switch stands under its label:
  *     beside it the two shared one line, and the label broke into four.
  *   v0.78.0 — 2026-12-24 — .ak-search is as wide as its field: the clear button stood at the far edge of
@@ -185,7 +186,7 @@
   overflow-wrap: anywhere;
 }
 .ak-table tbody tr:last-child td { border-bottom: 0; }
-.ak-table__num { text-align: right; font-variant-numeric: tabular-nums; }
+.ak-table__num, .ak-table th.ak-table__num { text-align: right; font-variant-numeric: tabular-nums; }
 .ak-table__sort {
   border: 0;
   background: none;

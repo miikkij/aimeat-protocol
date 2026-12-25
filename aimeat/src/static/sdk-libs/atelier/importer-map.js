@@ -34,7 +34,8 @@ import { tm } from './importer-i18n.js';
  * @property {string[]} [make]  ref fields whose missing records the import makes
  * @property {Record<string, string>} [otherwise]  choice field → what it gets when the file's word is none of its choices
  * @property {(rec: any, row: Record<string, any>) => any} [prepare]  the record before it is checked; `row` is the file's own values by heading
- * @property {(recs: any[], by: any) => Promise<any>} [save]
+ * @property {(recs: any[], by: any) => Promise<any>} [save]  answers `{ created, updated, skipped, failed: [{ line, message }], undo }`;
+ *   with `dryRun: true` also `skips: [{ line, message? }]`, the rows it would leave out, which the preview then names
  * @property {boolean} [check]  ask `save` with `dryRun: true` for the preview
  * @property {number} [size]  how many records go to `save` in one call; all of them without it
  * @property {boolean} [vcard]  contact cards are this kind
@@ -412,15 +413,21 @@ export function plan(spec) {
   });
 
   const counts = { new: 0, update: 0, skip: 0, invalid: 0 };
-  const used = new Set();
-  rows.forEach(function (r) {
-    counts[r.state]++;
-    if (r.state === 'new' || r.state === 'update') Object.keys(r.names).forEach(function (n) { used.add(fields[n].to + '\n' + nameOnly(r.names[n])); });
-  });
+  rows.forEach(function (r) { counts[r.state]++; });
   return {
     rows: rows, counts: counts, missing: Array.from(missing.values()),
-    makes: Array.from(made).filter(function (m) { return used.has(m[0]); }).map(function (m) { return { field: m[1].field, label: m[1].label, name: m[1].name }; }),
+    makes: neededMakes(col, rows, Array.from(made.values()).map(function (m) { return { field: m.field, label: m.label, name: m.name }; })),
   };
+}
+
+/** Of the records an import would make first, those that a row that goes in points at. @param {any} col @param {PlannedRow[]} rows @param {Plan['makes']} list @returns {Plan['makes']} */
+export function neededMakes(col, rows, list) {
+  const at = function (/** @type {string} */ field, /** @type {string} */ name) { return col.fields[field].to + '\n' + nameOnly(name); };
+  const used = new Set();
+  rows.forEach(function (r) {
+    if (r.state === 'new' || r.state === 'update') Object.keys(r.names).forEach(function (n) { used.add(at(n, r.names[n])); });
+  });
+  return list.filter(function (m) { return used.has(at(m.field, m.name)); });
 }
 
 /** One field of a planned row as a person reads it; a record that is made first has its name already. @param {ImportKind} kind @param {PlannedRow} row @param {string} field @returns {string} */

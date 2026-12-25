@@ -466,6 +466,39 @@ describe('the flow', () => {
     f.destroy();
   });
 
+  it('shows the rows the app\'s own save would leave out, and counts each of them once', async () => {
+    const m = await model();
+    const h = host();
+    const done = vi.fn();
+    // Bob is left out by name, Carol only as a number: an older save names no rows.
+    const save = vi.fn(async (recs: any[], by: any) => {
+      const bob = recs.some((r) => r.name === 'Bob');
+      return { created: 1, updated: 0, skipped: bob ? 2 : 1, failed: [], ...(by.dryRun ? { skips: [{ line: 2, message: 'Same phone as Bobby.' }] } : {}) };
+    });
+    const f = ui.importer({ target: h, kinds: { from: m.person, save, check: true }, onDone: done });
+    await f.read('Full name\nBob\nCarol\nDan');
+    await press(h, 'next');
+    expect(counts(h)).toMatchObject({ new: '1', skip: '2' });
+    expect(find(h, 'data-ak-list', 'skipped').textContent).toContain('Same phone as Bobby.');
+    await press(h, 'go');
+    expect(save.mock.calls[1][0].map((r: any) => r.name)).toEqual(['Carol', 'Dan']);
+    expect(counts(h)).toMatchObject({ created: '1', skip: '2' });
+    expect(done.mock.calls[0][0]).toMatchObject({ created: 1, skipped: 2 });
+    f.destroy();
+  });
+
+  it('makes no company for a row the app\'s own save leaves out', async () => {
+    const m = await model();
+    const h = host();
+    const save = vi.fn(async (recs: any[], by: any) => ({ created: 1, updated: 0, skipped: by.dryRun ? 1 : 0, failed: [], skips: by.dryRun ? [{ line: 2 }] : [] }));
+    const f = ui.importer({ target: h, kinds: { from: m.person, make: ['company'], save, check: true } });
+    await f.read('Full name,Company\nBob,Newco\nCarol,Otherco');
+    await press(h, 'next');
+    expect(find(h, 'data-ak-list', 'makes').textContent).toContain('Otherco');
+    expect(find(h, 'data-ak-list', 'makes').textContent).not.toContain('Newco');
+    f.destroy();
+  });
+
   it('says how many are in when the connection goes, and stops when the part is destroyed', async () => {
     const m = await model();
     const h = host();

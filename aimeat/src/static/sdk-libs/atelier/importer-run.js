@@ -39,6 +39,13 @@ const FAILS_IN_A_ROW = 5;
  * @property {Map<string, string>} made a name to the id of the record made for it
  */
 
+/**
+ * @typedef {object} Trial  what the kind's own save says it would do
+ * @property {number} created @property {number} updated @property {number} skipped
+ * @property {{ line: number, message: string }[]} failed
+ * @property {{ line: number, message?: string }[]} skips  the rows behind `skipped`, when the save names them
+ */
+
 /** @returns {ImportRun} */
 export function newRun() {
   return { created: 0, updated: 0, skipped: 0, failed: [], stopped: null, why: '', rest: [], canUndo: false, log: [], undos: [], made: new Map() };
@@ -71,7 +78,7 @@ const given = (row) => (row.change ? Object.assign({}, row.change, { id: row.id 
 /** One call of the kind's own save, and its answer in one shape. @param {any} kind @param {any[]} recs @param {PlannedRow[]} rows @param {any} by */
 async function ask(kind, recs, rows, by) {
   const a = (await kind.save(recs, Object.assign({ lines: rows.map(function (r) { return r.line; }) }, by))) || {};
-  return { created: count(a.created), updated: count(a.updated), skipped: count(a.skipped), failed: a.failed || [], undo: typeof a.undo === 'function' ? a.undo : null };
+  return { created: count(a.created), updated: count(a.updated), skipped: count(a.skipped), failed: a.failed || [], skips: a.skips || [], undo: typeof a.undo === 'function' ? a.undo : null };
 }
 
 /** @param {any} kind @param {PlannedRow[]} rows @returns {PlannedRow[][]} */
@@ -84,15 +91,17 @@ function parts(kind, rows) {
 
 const goesIn = (/** @type {PlannedRow} */ r) => r.state === 'new' || r.state === 'update';
 
-/** What the kind's own save says it would do, with nothing stored. A record that would be made first is given by its name. @param {any} kind @param {PlannedRow[]} rows @param {string} twice */
+/** What the kind's own save says it would do, with nothing stored. A record that would be made first is given by its name. @param {any} kind @param {PlannedRow[]} rows @param {string} twice @returns {Promise<Trial>} */
 export async function tryOut(kind, rows, twice) {
-  const sum = { created: 0, updated: 0, skipped: 0, failed: /** @type {{ line: number, message: string }[]} */ ([]) };
+  /** @type {Trial} */
+  const sum = { created: 0, updated: 0, skipped: 0, failed: [], skips: [] };
   for (const some of parts(kind, rows.filter(goesIn))) {
     const a = await ask(kind, some.map(function (r) { return Object.assign({}, given(r), r.names); }), some, { dryRun: true, onDuplicate: twice, progress: function () { /* a trial has no bar */ } });
     sum.created += a.created;
     sum.updated += a.updated;
     sum.skipped += a.skipped;
     sum.failed.push(...a.failed);
+    sum.skips.push(...a.skips);
   }
   return sum;
 }
