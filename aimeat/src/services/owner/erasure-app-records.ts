@@ -2,8 +2,8 @@
  * @file src/services/owner/erasure-app-records.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What an account erasure removes of the person's apps: the apps themselves, the own spaces of
- *   apps that were never published, and the records in platform namespaces that are keyed by the app id
+ * @description What an account erasure removes of the person's apps: the apps themselves, the drafts and
+ *   the own spaces of apps that were never published, and the records in platform namespaces that are keyed by the app id
  *   `<name>/<filename>`, which the storage cascade never sees and the next holder of the name reuses.
  *   Moved out of services/owner/erasure.ts, which calls them from its apps, app_identities and
  *   app_builder_records steps, when that file passed the 800-line limit (code-files.md); the move changed
@@ -12,6 +12,8 @@
  *   eraseAppBuilderRecordsOf(storage, name, ghii)
  * @usage const n = await eraseAppBuilderRecordsOf(storage, name, ghii);
  * @version-history
+ *   2026-12-25 — eraseAppSpacesOf removes the drafts of apps that were never published too (security review
+ *     portion 60).
  *   2026-12-24 — Moved from services/owner/erasure.ts.
  */
 import type { AimeatConfig } from '../../config.js';
@@ -50,14 +52,22 @@ export async function eraseWholeAppsOf(
   return done.size;
 }
 
-/** Remove the own space of each app that still has an id (services/app-space/remove.ts), page by page of ids. */
-export async function eraseAppSpacesOf(storage: Storage, ghii: string): Promise<void> {
+/**
+ * What is left of the apps the apps step never names, the ones with a draft and no published version: the
+ * own space of each app that still has an id (services/app-space/remove.ts), page by page of ids, then the
+ * drafts. A draft left in the store was the next holder's to read, to go on with and to publish. How many
+ * drafts went.
+ */
+export async function eraseAppSpacesOf(storage: Storage, ghii: string): Promise<number> {
   for (let after: string | undefined; ;) {
     const ids = await storage.listAppIdsOfOwner(ghii, { limit: 200, ...(after ? { after } : {}) });
     for (const id of ids) await removeAppSpace(storage, id);
     if (ids.length < 200) break;
     after = ids[ids.length - 1];
   }
+  const drafts = await storage.listAppDraftFilenames(ghii);
+  for (const filename of drafts) await storage.deleteAppDraft(ghii, filename);
+  return drafts.length;
 }
 
 /** Remove them all; the answer is how many records went. */

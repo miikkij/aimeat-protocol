@@ -24,6 +24,7 @@
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
  *   v1.5.0 — 2026-12-25 — The `structure_locks` section: the locks on the person's own records (Core 6.6).
+ *   2026-12-25 — The `app_drafts` section (security review portion 60).
  *   v1.4.0 — 2026-12-25 — The `ecosystem_app_data` section: what the person's outside apps stored in their
  *     name (ecosystem-app-data.ts; security review, decisions of portions 53 and 54).
  *   v1.3.2 — 2026-12-23 — The verification history comes out through historyForExport(): without the value
@@ -348,6 +349,7 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
   // ── Published apps, outside-account connections (never the credential), the apps taken ──
   const extra = await exportExtraSections(storage, ghii, agentGaiis);
   yield ['published_apps', extra.published_apps];
+  yield ['app_drafts', extra.app_drafts];
   // ── The app spaces the person owns (app-spaces.ts): each app's own keys, files and rows, an
   // organism's app included. The keys and rows go inline with the memory lists; the ZIP job writes
   // them as NDJSON files and the files' bytes (build.ts), and account.json lists the files.

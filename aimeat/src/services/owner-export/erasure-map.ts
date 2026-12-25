@@ -24,6 +24,7 @@
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
  *   2026-12-25 — account_schema_locks: the structure locks on the person's own records (Core 6.6).
+ *   2026-12-25 — app_identities names app_drafts, the drafts that step deletes (security review portion 60).
  *   2026-12-25 — ecosystem_app_data: what the person's outside apps stored in their name (security review,
  *     decisions of portions 53 and 54).
  *   2026-12-25 — team_records: a team's own records only name the person.
@@ -113,7 +114,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   vault_device_keys: { out: 'Key material of the person\'s browsers for end-to-end shares.' },
   provider_clients: { out: 'A client registration carries a client secret.' },
   apps: { sections: ['published_apps'] },
-  app_identities: { sections: ['app_spaces'] },
+  app_identities: { sections: ['app_spaces', 'app_drafts'] },
   app_former_names: { out: 'The former address of an app that moved to another account is that app\'s history, kept for its new holder and its buyers.' },
   app_rows: { sections: ['app_rows_written'] },
   app_addresses: { out: 'The held address is the node\'s record that keeps an address from passing to the next holder of the name.' },

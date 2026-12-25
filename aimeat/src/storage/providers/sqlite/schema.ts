@@ -139,6 +139,7 @@ import { applySchemaTables4 } from './schema-tables-4.js';
 import { splitPushSubscriptionsPerDevice, relaxPushLastUsedAt, relaxInvitationsOrganismId, relaxProviderClientsInstance } from './schema-rebuilds.js';
 import { moveActionsAndWorkToFullIdentity } from './schema-identity-backfill.js';
 import { renameErasedRequestersInTasks } from './repos/work-texts.js';
+import { nameErasedInGallery } from './repos/gallery-names.js';
 import { settleOncePerTrackingCode, settleOutOncePerTrackingCode } from './schema-settlement-once.js';
 import { bindKnowledgeReviewsToSubject } from './schema-knowledge-reviews.js';
 import { backfillMemorySearchValues, fillMemorySearchIndexes } from './schema-memory-search.js';
@@ -902,6 +903,7 @@ export function initializeSchema(db: Database.Database): void {
   moveActionsAndWorkToFullIdentity(db);
   // Tasks made from the work of requesters erased before the erasure reached them (Postgres 0183).
   renameErasedRequestersInTasks(db);
+  nameErasedInGallery(db); // names left in the template gallery by earlier erasures (Postgres 0190)
   settleOncePerTrackingCode(db);
   // One debit row per outbound settlement (Postgres 0166).
   settleOutOncePerTrackingCode(db);

@@ -18,6 +18,7 @@
  *   fileBelongsToPart
  * @usage const sizes = await measureExport(storage, principals);
  * @version-history
+ *   2026-12-25 — The drafts waiting to be published count in `app_code` (security review portion 60).
  *   2026-12-25 — The outside apps' records and files are in the parts and their sizes (security review,
  *     decisions of portions 53 and 54).
  *   v1.1.0 — 2026-12-09 — The app spaces the person owns count in `memories` (keys and rows) and
@@ -103,6 +104,11 @@ export async function measureExport(storage: Storage, p: ExportPrincipals): Prom
         sizes.app_code.bytes += v.size;
       }
     }
+  }
+
+  for (const draft of await storage.listAppDrafts(p.ghii)) {
+    sizes.app_code.count += 1;
+    sizes.app_code.bytes += draft.size;
   }
 
   const files = await storage.listStorageFilesForOwners([...all, ...apps]);

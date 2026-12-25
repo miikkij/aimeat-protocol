@@ -14298,6 +14298,9 @@ paths:
 
         Since 2026-10-15 the export also includes `published_apps` (each app with its latest manifest
         fields and its version numbers; the bytes come from GET /v1/apps/{owner}/{filename}),
+        `app_drafts` (since 2026-12-25: each draft waiting to be published, `{ filename, name,
+        description, size, mime_type, updated_at }`; the page comes from
+        GET /v1/apps/{owner}/{filename}/draft and is in the ZIP export with the apps' code),
         `ai_provenance` (every provenance record of the account, the document as stored),
         `connections` (the outside-account connections, never the credential), `app_purchases` (the
         apps the person or their agents took, without the stored copy) and, on each agent,

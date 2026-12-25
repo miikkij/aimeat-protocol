@@ -14,6 +14,7 @@
  * @usage Implemented by SqliteStorage / MongoStorage; consumed by routes/apps.ts
  *   and mcp/apps.ts.
  * @version-history
+ *   2026-12-25 — listAppDrafts: an owner's drafts without the pages, for the data export (security review portion 60).
  *   2026-12-25 — deleteAppDraft keeps the stable id while a version or a draft holds it; createApp and the
  *     draft slot's writers take the app's write lock (security review portion 60, F-3153c657f7).
  *   2026-12-24 — listAppPublishes: when each app of one owner was published since a time, in one read,
@@ -99,6 +100,8 @@ export interface AppRepository {
      * callers must pass the viewer's own GHII.
      */
     listAppDraftFilenames(ownerGaii: string): Promise<string[]>;
+    /** Every draft of `ownerGaii` without the page itself, by file name: what the account's data export lists. */
+    listAppDrafts(ownerGaii: string): Promise<Array<Omit<AppDraftRecord, 'data'>>>;
     /**
      * Which of `candidates` name an app of this owner, published or held only as a draft, in one
      * read and without the payload. The owner is the bucket key (`ownerGaii`) or the account name

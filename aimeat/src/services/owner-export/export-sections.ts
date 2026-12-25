@@ -17,6 +17,8 @@
  *   const extra = await exportExtraSections(storage, ghii, agentGaiis);
  *   const messages = await exportAgentMessages(storage, agent.gaii);
  * @version-history
+ *   2026-12-25 — `app_drafts`: the drafts waiting to be published, which the account erasure deletes too
+ *     (security review portion 60).
  *   2026-12-25 — The apps taken are read page by page, without the copy each receipt keeps (security review
  *     portion 60, F-0346e883b7).
  *   2026-12-25 — connectionsOf is exported, for the outside apps' own connections (ecosystem-app-data.ts;
@@ -59,6 +61,14 @@ async function publishedApps(storage: Storage, owners: string[]) {
   return out;
 }
 
+/** The drafts waiting to be published. The page itself is GET /v1/apps/{owner}/{filename}/draft, and in the ZIP export. */
+export async function appDraftsOf(storage: Storage, ghii: string) {
+  return (await storage.listAppDrafts(ghii)).map(d => ({
+    filename: d.filename, name: d.manifest?.name ?? null, description: d.manifest?.description ?? null,
+    size: d.size, mime_type: d.mimeType, updated_at: d.updatedAt,
+  }));
+}
+
 /** Outside-account connections, without the credential. */
 export async function connectionsOf(storage: Storage, principals: string[]) {
   const out = [];
@@ -98,6 +108,7 @@ export async function exportExtraSections(storage: Storage, ghii: string | undef
   const all = ghii ? [ghii, ...agentGaiis] : agentGaiis;
   return {
     published_apps: await publishedApps(storage, all),
+    app_drafts: ghii ? await appDraftsOf(storage, ghii) : [],
     connections: await connectionsOf(storage, all),
     app_purchases: await appPurchases(storage, all),
   };

@@ -36,6 +36,8 @@
  *   v1.12.0 — 2026-12-25 — ClassificationAudit.reader joins the list, so an agent removed before the account
  *     is found and pseudonymised there too; each owner cascade had a statement of its own for the
  *     identities that still had a record (security review portion 58, F-f6a955a43e).
+ *   v1.13.0 — 2026-12-25 — The names on a gallery listing, its reviews and its discussions, and the owners an
+ *     app fork names, pseudonymised (security review portion 60, F-3169997f0c, F-7102cb10bc).
  *   v1.11.0 — 2026-12-25 — ERASED_ACCOUNT_CLEARED: the kept text of a post on a channel the person
  *     disconnected before the erasure.
  *   v1.10.0 — 2026-12-25 — ERASED_ACCOUNT_CLEARED: the text of a waiting post (security review, decisions
@@ -129,6 +131,21 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   { pg: 'Package', sqlite: 'packages', column: 'author', action: 'pseudonymise' },
   { pg: 'TemplateDiscussion', sqlite: 'template_discussions', column: 'authorGhii', action: 'pseudonymise' },
   { pg: 'TemplateReview', sqlite: 'template_reviews', column: 'authorGhii', action: 'pseudonymise' },
+  // The bare name beside it, and the gallery listing the person published: routes/templates.ts lets the
+  // account whose name is `publishedBy` edit and delete the listing (security review portion 60).
+  { pg: 'TemplateDiscussion', sqlite: 'template_discussions', column: 'authorName', action: 'pseudonymise' },
+  { pg: 'TemplateReview', sqlite: 'template_reviews', column: 'authorName', action: 'pseudonymise' },
+  { pg: 'TemplateListing', sqlite: 'template_listings', column: 'packageAuthor', action: 'pseudonymise' },
+  { pg: 'TemplateListing', sqlite: 'template_listings', column: 'publishedBy', action: 'pseudonymise' },
+  { pg: 'TemplateListing', sqlite: 'template_listings', column: 'publishedByGhii', action: 'pseudonymise' },
+  { pg: 'TemplateListing', sqlite: 'template_listings', column: 'proposedBy', action: 'pseudonymise' },
+  { pg: 'TemplateListing', sqlite: 'template_listings', column: 'reviewedBy', action: 'pseudonymise' },
+  // A fork's record stays for the app at its other end, without the name of the person who left.
+  { pg: 'AppFork', sqlite: 'app_forks', column: 'sourceOwnerGaii', action: 'pseudonymise' },
+  { pg: 'AppFork', sqlite: 'app_forks', column: 'sourceOwnerName', action: 'pseudonymise' },
+  { pg: 'AppFork', sqlite: 'app_forks', column: 'childOwnerGaii', action: 'pseudonymise' },
+  { pg: 'AppFork', sqlite: 'app_forks', column: 'childOwnerName', action: 'pseudonymise' },
+  { pg: 'AppFork', sqlite: 'app_forks', column: 'forkedByGaii', action: 'pseudonymise' },
   // An AIMEAT group outlives its owner: its members keep the packages distributed to them
   // (services/packages/distribution/), and only an operator changes the group after the erasure.
   { pg: 'PackageDistributionGroup', sqlite: 'package_distribution_groups', column: 'ownerRef', action: 'pseudonymise' },

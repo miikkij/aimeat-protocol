@@ -672,6 +672,12 @@ export const appMethods = {
     return rows.map(r => r.filename);
   },
 
+  async listAppDrafts(this: SqliteStorage, ownerGaii: string): Promise<Array<Omit<AppDraftRecord, 'data'>>> {
+    const rows = this.db.prepare('SELECT ownerGaii, ownerName, filename, manifest, mimeType, size, updatedAt FROM app_drafts WHERE ownerGaii = ? ORDER BY filename')
+      .all(ownerGaii) as Array<Omit<AppDraftRecord, 'data' | 'manifest'> & { manifest: string }>;
+    return rows.map(r => ({ ...r, manifest: normalizeAppManifestPacing(JSON.parse(r.manifest || '{}')) }));
+  },
+
   async appFilenamesAmong(this: SqliteStorage, owner: { ownerGaii: string } | { ownerName: string }, candidates: string[]): Promise<string[]> {
     const names = [...new Set(candidates)].filter(Boolean);
     if (names.length === 0) return [];

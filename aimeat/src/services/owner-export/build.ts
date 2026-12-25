@@ -19,6 +19,8 @@
  * @structure buildExport(deps, job, signal, onProgress, turn?, dir?) → ExportVolume[]
  * @usage const volumes = await buildExport(deps, job, controller.signal, p => ..., () => atTurn(...));
  * @version-history
+ *   2026-12-25 — The drafts waiting to be published: `apps/you/<file>/draft/<file>` with the code of the apps
+ *     (security review portion 60).
  *   2026-12-25 — The outside apps' memory records (`memories/outside-apps/<app>`) and files
  *     (`files/outside-apps/<app>/`), the removed apps included (ecosystem-app-data.ts; security review,
  *     decisions of portions 53 and 54).
@@ -220,6 +222,16 @@ async function writeParts(
           progress('app_code');
         }
       }
+    }
+    for (const filename of await storage.listAppDraftFilenames(job.ghii)) {
+      await turn();
+      await check();
+      const draft = await storage.getAppDraft(job.ghii, filename);
+      if (!draft) continue;
+      const data = Buffer.isBuffer(draft.data) ? draft.data : Buffer.from(draft.data);
+      await writer.add(`apps/you/${safePath(filename)}/draft/${safePath(filename)}`, data, { size: data.length, mimeType: draft.mimeType });
+      counted('app_code');
+      progress('app_code');
     }
   }
 

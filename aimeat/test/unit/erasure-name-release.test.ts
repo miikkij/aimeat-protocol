@@ -12,9 +12,12 @@
  *   - F-2eeac82ed3, the developer's decision of 2026-12-15: a name-bound clean-up step that fails does not
  *     stop the erasure (the designed use, kept), and the name stays reserved until the step runs again
  *     and succeeds; the operator sees an incident on the Security page whose "retry" runs it again. An
- *     erasure with every step done releases the name at once.
+ *     erasure with every step done releases the name at once;
+ *   - the draft of an app that was never published is gone, and another person's draft of the same file
+ *     name stays (security review portion 60).
  * @usage cd aimeat && pnpm exec vitest run test/unit/erasure-name-release.test.ts
  * @version-history
+ *   2026-12-25 — The draft of an app that was never published (security review portion 60).
  *   2026-12-15 — F-2eeac82ed3 decided: the `fails` mark is off, one assertion of the designed-use test
  *     changed (marked in place), and the release, the incident, the retry and its refusal are tested.
  *   2026-12-15 — Initial (F-1d2631d8c2, F-2eeac82ed3, the successor open item).
@@ -67,6 +70,22 @@ describe.each(names)('%s', (backend) => {
     expect(await s.getMemory(p.aliceGhii, 'notes.late')).toBeNull();
     expect(await s.getMemory(p.star, 'notes.late')).toBeNull();
     expect(await s.getMemory(p.aliceGhii, 'notes.before')).toBeNull();
+  });
+
+  it('ATTACK: the next holder of the name does not get a draft that was never published', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const draft = (name: string, filename: string) => s.saveAppDraft({
+      ownerGaii: `${name}@${NODE}`, ownerName: name, filename, manifest: { name: filename, tags: [] }, mimeType: 'text/html', size: 4, data: Buffer.from('<p/>'), updatedAt: now(),
+    } as never);
+    for (const [name, filename] of [[p.alice, 'one.html'], [p.alice, 'two.html'], [p.bob, 'one.html']]) await draft(name, filename);
+    const { deletionLog } = await eraseOwner(s, NODE, p.alice, config);
+    expect(await s.listAppDraftFilenames(p.aliceGhii)).toEqual([]);
+    expect(await s.getAppDraft(p.aliceGhii, 'one.html')).toBeNull();
+    expect(await s.getAppIdentityByApp(p.aliceGhii, 'one.html')).toBeNull();
+    expect(deletionLog.some(l => l.startsWith('app_drafts:2'))).toBe(true);
+    // USE KEPT: somebody else's draft of the same file name.
+    expect((await s.getAppDraft(p.bobGhii, 'one.html'))?.ownerName).toBe(p.bob);
   });
 
   it('the next holder of the name keeps what they write after the erasure', async () => {

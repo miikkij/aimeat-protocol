@@ -782,9 +782,9 @@ export async function eraseOwner(
     // The stable ids of this person's apps (storage AppIdentity). The apps step took the id of every
     // published app; a draft never published has an id and no app row, so the list above never names it.
     await step('app_identities', async () => {
-      await eraseAppSpacesOf(storage, ghii);
+      const drafts = await eraseAppSpacesOf(storage, ghii);
       const n = await storage.deleteAppIdentitiesByOwner(ghii);
-      return n ? `app_identities:${n}` : null;
+      return [drafts && `app_drafts:${drafts}`, n && `app_identities:${n}`].filter(Boolean).join(', ') || null;
     }, deletionLog, storage, failed);
 
     // The rows this person appended to any app's row space, in their own name or through their agents
