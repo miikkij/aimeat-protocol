@@ -466,12 +466,12 @@
       "digest": "sha256:308bc8350563d64bfd14e7f6"
     },
     "node:set-up-content-pipeline": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/lifecycle.ts"
       ],
-      "digest": "sha256:8207729db602f92e568bfecc"
+      "digest": "sha256:5c976e995cbf3208f23d68cd"
     },
     "node:configure-routing": {
       "reviewedOn": "2026-12-24",
@@ -627,7 +627,7 @@
       "digest": "sha256:c558aa39053f43ccdd22292f"
     },
     "node:aimeat-workflow-decisions": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-25",
       "watches": [
         "aimeat/src/models/workflow-schemas.ts",
         "aimeat/src/services/workflow/engine-human.ts",
@@ -637,7 +637,7 @@
         "aimeat/src/services/workflow/team-rules.ts",
         "aimeat/src/services/workflow/engine-readiness.ts"
       ],
-      "digest": "sha256:1b83f9c2bf75fe0e18a45176"
+      "digest": "sha256:18786c7b34bee13b7230a1c0"
     },
     "node:aimeat-bookkeeping": {
       "reviewedOn": "2026-12-24",
@@ -1011,7 +1011,7 @@
     },
     "node:set-up-content-pipeline": {
       "aimeat/src/models/workflow-schemas.ts": "fdb3bdcf7c0d4ee1",
-      "aimeat/src/services/workflow/lifecycle.ts": "3c0c655cf9fc3e6a"
+      "aimeat/src/services/workflow/lifecycle.ts": "b4bb2dbd6fdb2b80"
     },
     "node:configure-routing": {
       "aimeat/src/routes/ai.ts": "005be372f50bbd12",
@@ -1172,7 +1172,7 @@
     "node:aimeat-workflow-decisions": {
       "aimeat/src/models/workflow-schemas.ts": "fdb3bdcf7c0d4ee1",
       "aimeat/src/services/workflow/engine-human.ts": "74e240a65f765cec",
-      "aimeat/src/services/workflow/lifecycle.ts": "3c0c655cf9fc3e6a",
+      "aimeat/src/services/workflow/lifecycle.ts": "b4bb2dbd6fdb2b80",
       "aimeat/src/mcp/workflows.ts": "9820aaa303a5be78",
       "aimeat/src/services/workflow/team-doer.ts": "27e81202e42b0f64",
       "aimeat/src/services/workflow/team-rules.ts": "37440011fbb3469b",
