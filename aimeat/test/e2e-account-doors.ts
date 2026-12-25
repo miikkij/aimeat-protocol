@@ -31,6 +31,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-account-doors
  * @version-history
  *   2026-12-25 — Rule 2b: a refused origin list sends an origin of its own, and the owner reads that it is not stored.
+ *   2026-12-25 — Test 10: an account with no password is refused as an unknown name is (Core AUTH-06).
  *   2026-12-16 — Test 17: an imported trust score is capped at 50, not 65 (Lifecycle Central decision of
  *     2026-12-16; security review portion 19).
  *   2026-12-15 — Rule 2b: registered GHIIs read back from GET /v1/ghii/{ghii}, a login token used on
@@ -104,7 +105,7 @@ import * as ed from '@noble/ed25519';
 import { createHash, randomBytes } from 'node:crypto';
 import { authorizeParams, mcpPkce, tokenParams } from './helpers/mcp-oauth-pkce.js';
 import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
-import { assert, BASE, finish as finishSuite, json, test } from './helpers/harness.js';
+import { assert, BASE, expectRefusal, finish as finishSuite, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 async function signMsg(privateKeyB64: string, message: string): Promise<string> {
@@ -325,14 +326,14 @@ await test('9. Login with no username, and with no password, is refused', async 
         `no password: ${noPass.status} ${noPass.body.error?.code}`);
 });
 
-await test('10. An account with no password set cannot use the password door (NO_PASSWORD)', async () => {
-    // An account made through POST /v1/owners owns no password: that route stores a key and no hash.
-    // (A has a password now: it signs in with it, because the owner-key sign-in goes in 4.0.0.)
-    const name = `acctdoornopw${Date.now().toString(36)}`;
+await test('10. An account with no password set is refused as a wrong password is', async () => {
+    const name = `acctdoornopw${Date.now().toString(36)}`; // POST /v1/owners stores no password
     const reg = await json('/v1/owners', { method: 'POST', body: JSON.stringify({ name, public_key: 'placeholder' }) });
     assert(reg.status === 201, `POST /v1/owners ${reg.status}: ${JSON.stringify(reg.body?.error)}`);
-    const r = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: name, password: 'AcctDoor1234' }) });
-    assert(r.status === 400 && r.body.error?.code === 'NO_PASSWORD', `expected NO_PASSWORD, got ${r.status} ${r.body.error?.code}`);
+    const signIn = (username: string) => json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username, password: 'AcctDoor1234' }) });
+    const said = [await signIn(name), await signIn(`${name}x`)].map(r => `${r.status} ${r.body.error?.code} ${r.body.error?.message}`);
+    assert(said[0].startsWith('401 AUTH_REQUIRED ') && said[1] === said[0], `the account: ${said[0]}; an unknown name: ${said[1]}`); // was NO_PASSWORD, the hole of Core AUTH-06
+    expectRefusal(await json(`/v1/ghii/${encodeURIComponent(`${name}x@${NODE_ID}`)}`), 404); // the refused sign-in made no account
 });
 
 // ─── Phase 3 — export and import ───

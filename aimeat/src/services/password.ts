@@ -10,6 +10,7 @@ import { scrypt, randomBytes, timingSafeEqual } from 'node:crypto';
  * @version-history
  *   v1.0.0 -- 2026-03-01 -- Initial implementation with Node.js default scrypt params
  *   v2.0.0 -- 2026-05-21 -- Versioned hash format with stronger N=32768 params
+ *   v2.1.0 -- 2026-12-25 -- costOfComparison: the work of a comparison with no hash to compare (Core AUTH-06)
  */
 
 const SCRYPT_V2 = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
@@ -35,6 +36,16 @@ export async function verifyPassword(password: string, hash: string): Promise<bo
             if (err) reject(err);
             else resolve(timingSafeEqual(storedKey, derivedKey));
         });
+    });
+}
+
+/**
+ * The work of one comparison and no answer, for a refusal that has no hash to compare: the time then
+ * does not say so. `legacy` costs what a comparison with an old hash costs, half of a current one.
+ */
+export async function costOfComparison(password: string, legacy = false): Promise<void> {
+    await new Promise<void>((resolve, reject) => {
+        scrypt(password, randomBytes(16), 64, legacy ? {} : SCRYPT_V2, err => (err ? reject(err) : resolve()));
     });
 }
 

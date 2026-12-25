@@ -31,6 +31,7 @@
  * @usage
  *   res.json(success(config.nodeId, { node_id, ..., ...coreDiscoveryFields(config) }));
  * @version-history
+ *   v1.2.1 — 2026-12-25 — AUTH-06 leaves CORE_OPEN_REQUIREMENTS: a sign-in answers an unknown name and an account with no password as a wrong password (password-check.ts checkSignInPassword).
  *   v1.2.0 — 2026-12-03 — Core 2026-12: the edition stated is CORE_PROTOCOL_VERSION (2026-12), the
  *     Post-quantum profile is claimed, and `protocol_versions_accepted` lists 2026-11 (DISC-02).
  *   v1.1.3 — 2026-11-24 — FED-16 leaves CORE_OPEN_REQUIREMENTS: a sign-in check needs the peer's own permission (federation/auth-consent.ts).
@@ -60,7 +61,7 @@ export type CoreProfile = typeof CORE_PROFILES[number];
  * closed there, in the same change (test/unit/core-open-requirements.test.ts).
  */
 export const CORE_OPEN_REQUIREMENTS: Readonly<Partial<Record<CoreProfile, readonly string[]>>> = {
-  Base: ['ID-11', 'AUTH-06', 'DATA-06', 'HTTP-01', 'HTTP-02'],
+  Base: ['ID-11', 'DATA-06', 'HTTP-01', 'HTTP-02'],
   Pacing: ['PACE-05', 'PACE-11'],
 };
 

@@ -18,6 +18,7 @@
  *       free address: only the right code, or the holder's own session, is told (item 37.4).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=invite-code
  * @version-history
+ *   2026-12-25 — The new account, which has no password, answers a password sign-in as a wrong password (Core AUTH-06).
  *   2026-12-24 — An invitation to an address with an account does not say so to the holder of the link
  *     (security review, item 37.4; Jouni, 2026-12-24).
  *   v1.0.0 — 2026-12-02 — Initial (wish-kutsu-ilman-salasanaa-kutsulinkki-kirjaa-sis-n-kuten-valmis-).
@@ -196,7 +197,7 @@ async function run() {
         const members = await json(`/v1/organisms/${orgId}`, { headers: { Authorization: `Bearer ${session}` } });
         assert(members.status === 200, `the new member reads the organism: ${members.status}`);
         const pw = await json('/v1/ghii/login', { method: 'POST', body: JSON.stringify({ username: name, password: 'anything-at-all-1' }) });
-        expectRefusal(pw, 400, 'NO_PASSWORD');
+        expectRefusal(pw, 401, 'AUTH_REQUIRED');
     });
 
     await test('the address is verified: a sign-in link asked for it arrives', async () => {

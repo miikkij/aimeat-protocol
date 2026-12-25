@@ -6,6 +6,8 @@
  *   POST /v1/ghii/login (password + federated + TOTP), POST /v1/ghii/login/attach-email. Extracted
  *   from src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — POST /v1/ghii/login answers an unknown name, an unknown address and an account with no
+ *     password as a wrong password: 401 in the same time, no NO_PASSWORD (checkSignInPassword).
  *   2026-12-25 — The required two-step answer refuses an account whose home is another node before it makes
  *     a setup token (security review portion 53, C5).
  *   2026-12-24 — A registration keeps the address it gave, unproven, also when another account proved it,
@@ -115,7 +117,7 @@ import { emitChange } from '../../services/event-bus.js';
 import { validateOwnerName } from '../../utils/gaii.js';
 import { issueJWT } from '../../auth/jwt.js';
 import { hashPassword } from '../../services/password.js';
-import { checkPassword, checkSecondFactor } from '../../services/password-check.js';
+import { checkSignInPassword, checkSecondFactor } from '../../services/password-check.js';
 import { federationAuthPayload } from '../../services/federation/auth-payload.js';
 import { visitorSession } from '../../services/federation/home-attestation.js';
 import { passwordRelayAllowed } from '../../config/federation.js';
@@ -450,12 +452,10 @@ export function registerRegisterLoginRoutes(
             return;
         }
         if (identifier.kind === 'email') {
+            // An address of no account goes on as an empty name, which no account has, so its refusal
+            // takes the time of a wrong password (checkSignInPassword below).
             const resolved = await resolveOwnerByVerifiedEmail(storage, identifier.localName);
-            if (!resolved.ok) {
-                res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'Invalid username or password'));
-                return;
-            }
-            loginName = resolved.ownerName;
+            loginName = resolved.ok ? resolved.ownerName : '';
         }
 
         // --- Federated login: route auth request to the home node ---
@@ -674,19 +674,16 @@ export function registerRegisterLoginRoutes(
         }
 
         const ghii = `${loginName}@${config.nodeId}`;
-        const ghiiRecord = await storage.getGHII(ghii);
-        if (!ghiiRecord) {
-            res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'Invalid username or password'));
-            return;
-        }
 
         // The password, its lock and the hash upgrade: services/password-check.ts, the one check every
-        // route that takes a password calls.
-        const pw = await checkPassword(storage, config, ghiiRecord, password);
+        // route that takes a password calls. An unknown name and an account with no password are
+        // refused there as a wrong password is, in the same words and the same time (Core AUTH-06).
+        const pw = await checkSignInPassword(storage, config, await storage.getGHII(ghii), password);
         if (!pw.ok) {
             res.status(pw.status).json(error(config.nodeId, pw.code, pw.message));
             return;
         }
+        const ghiiRecord = pw.record;
 
         // `operators`: the password was right, and only now is the role read, so a non-operator gets
         // the answer `off` gives and nothing tells which accounts are operators.

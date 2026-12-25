@@ -4,6 +4,7 @@
 // @version-history
 //   2026-12-25 — Rule 2b: after a refused change the stored password signs in and the refused one does not.
 //   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
+//   2026-12-25 — A password sign-in to an account with no password answers as a wrong password (Core AUTH-06).
 //   2026-12-15 — Rule 2b: the password-login memory write and the re-created account's display name read back.
 //   2026-11-15 — Audit M159: with test mode on, the re-created account's predecessor agent JWT is 401.
 //   2026-10-16 — Phase 8 asserts the answer of the node's own mode instead of accepting either: with
@@ -406,7 +407,7 @@ await test('POST /v1/ghii/login — no-password account rejected', async () => {
         body: JSON.stringify({ username: noPwName, password: 'trylogin' }),
     });
     assert(data.ok === false, 'no-password account should reject login');
-    assert(data.error?.code === 'NO_PASSWORD', `expected NO_PASSWORD, got: ${data.error?.code}`);
+    assert(data._status === 401 && data.error?.code === 'AUTH_REQUIRED', `expected 401 AUTH_REQUIRED, got: ${data._status} ${data.error?.code}`);
 });
 
 await test('POST /v1/ghii/login — re-login without request_owner_key reuses the existing key', async () => {

@@ -19,7 +19,10 @@
  *   checkSecondFactor(): the TOTP lock, the TOTP code with replay protection, a backup code (spent
  *   when used), the failed-attempt count. An account without TOTP passes.
  *   Each answers `{ ok: true }` or a refusal the route sends as it is: status, code, message.
- * @structure CheckRefusal · checkPassword(storage, config, record, password) ·
+ *   checkSignInPassword(): checkPassword() for a sign-in, where an unknown name and an account with no
+ *   password are answered as a wrong password is, for the same amount of work.
+ * @structure CheckRefusal · checkSignInPassword(storage, config, record | null, password) ·
+ *   checkPassword(storage, config, record, password) ·
  *   checkSecondFactor(storage, config, record, codes) ·
  *   checkTotpManagementCode(storage, config, record, codes, wrongMessage) ·
  *   checkEnrolmentCode(storage, config, record, pendingSecret, code) ·
@@ -28,6 +31,8 @@
  *   const pw = await checkPassword(storage, config, ghiiRecord, password);
  *   if (!pw.ok) { res.status(pw.status).json(error(config.nodeId, pw.code, pw.message)); return; }
  * @version-history
+ *   2026-12-25 — checkSignInPassword: a sign-in said which names are accounts, by its time (no comparison
+ *     for an unknown name) and by NO_PASSWORD (Core AUTH-06).
  *   2026-12-25 — Wrong second-factor codes count with the lockout off too, on a count of their own: every
  *     route asks for a code after the password or another first factor, so only its holder can reach the
  *     count, and it slows guesses of the code (Jouni, 2026-12-25; security review, decisions of portions 53 and 54).
@@ -64,7 +69,7 @@
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage, GHIIRecord } from '../storage/interface.js';
-import { hashPassword, verifyPassword, isLegacyHash } from './password.js';
+import { hashPassword, verifyPassword, isLegacyHash, costOfComparison } from './password.js';
 import { validateTotpCode, validateBackupCode, totpConfigOf } from './totp.js';
 import { updateRecord, UNCHANGED } from './record-cas.js';
 import { spendOnce } from './ephemeral-claims.js';
@@ -198,8 +203,27 @@ const passwordLocked = (until: string): CheckRefusal => ({ ok: false, status: 42
   message: `Account temporarily locked due to too many failed login attempts. Try again after ${until}` });
 
 /**
+ * The password of a sign-in, where the caller has proved nothing yet. `rec` is what the lookup found,
+ * or nothing. An unknown name and an account with no password get the answer of a wrong password,
+ * after a comparison that costs the same, so neither the words nor the time say which names are
+ * accounts (Core AUTH-06). With the lockout on, a locked account still answers PASSWORD_LOCKED. A
+ * right password answers with the account's record.
+ */
+export async function checkSignInPassword(
+  storage: Storage, config: PasswordConfig, rec: GHIIRecord | null | undefined, password: string,
+): Promise<{ ok: true; record: GHIIRecord } | CheckRefusal> {
+  if (!rec?.passwordHash) {
+    await costOfComparison(password);
+    return WRONG;
+  }
+  const checked = await checkPassword(storage, config, rec, password);
+  return checked.ok ? { ok: true, record: rec } : checked;
+}
+
+/**
  * Check `password` against the account's hash, with the per-account lock. An account with no
- * password answers NO_PASSWORD (400), which a route that must not say so maps to its own answer.
+ * password answers NO_PASSWORD (400): for a route whose caller is known to hold the account. A
+ * sign-in calls checkSignInPassword.
  */
 export async function checkPassword(storage: Storage, config: PasswordConfig, rec: GHIIRecord, password: string): Promise<CheckResult> {
   if (!rec.passwordHash) {
@@ -233,6 +257,8 @@ export async function checkPassword(storage: Storage, config: PasswordConfig, re
       if (slot.lockedUntil) update.passwordLockedUntil = slot.lockedUntil;
       await storage.updateGHII(rec.ghii, update);
     }
+    // The old parameters cost half of the current ones: a second comparison makes the refusal cost the same.
+    if (isLegacyHash(rec.passwordHash)) await costOfComparison(password, true);
     return WRONG;
   }
 

@@ -25,6 +25,7 @@
  *     trusted package source (I18)
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-install-set-grants
  * @version-history
+ *   2026-12-25 — The password route answers an account with no password 401 AUTH_REQUIRED (Core AUTH-06).
  *   2026-12-21 — The served auth library's prelude says whether the node refuses sign-in from an app's
  *     address, with the setting on and off (auth/app-sign-in.js).
  *   2026-12-15 — Rule 2b: a registration refused from the isolated frame or under a reserved name is read
@@ -320,8 +321,8 @@ console.log('\nPhase 5 — No sign-in from an app');
 
 const login = (headers: Record<string, string>) => json('/v1/ghii/login', { method: 'POST', headers, body: JSON.stringify({ username: ACME, password: 'Wrong-pass-1234' }) });
 // The install set made this account with the sign-in link and no password, so a request the guard
-// lets through is answered by the password route itself: 400 NO_PASSWORD.
-const reachedRoute = (r: { status: number; body: any }) => r.status === 400 && r.body.error?.code === 'NO_PASSWORD';
+// lets through is answered by the password route itself: 401 AUTH_REQUIRED.
+const reachedRoute = (r: { status: number; body: any }) => r.status === 401 && r.body.error?.code === 'AUTH_REQUIRED';
 
 await test('A password sign-in with an app Origin is refused before the password is read', async () => {
     const r = await login({ Origin: `http://shop.${APP_HOST}` });

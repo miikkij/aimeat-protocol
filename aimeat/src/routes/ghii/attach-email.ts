@@ -10,6 +10,8 @@
  * @structure registerAttachEmailRoute(router, config, storage, emailService).
  * @usage registerAttachEmailRoute(router, config, storage, emailService);
  * @version-history
+ *   2026-12-25 — A missing account and one with no password are refused in the time of a wrong password
+ *     (checkSignInPassword).
  *   2026-12-24 — An address another account proved gets the answer of a free one, and its holder a notice,
  *     in place of 409 EMAIL_TAKEN (security review, item 37.4; Jouni, 2026-12-24).
  *   2026-12-15 — A deactivated account answers 403 ACCOUNT_DISABLED after the password, as the sign-in
@@ -31,7 +33,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { EmailService } from '../../services/email.js';
 import { success, error } from '../../middleware/envelope.js';
-import { checkPassword, checkSecondFactor } from '../../services/password-check.js';
+import { checkSignInPassword, checkSecondFactor } from '../../services/password-check.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import { loginTarpit } from '../../middleware/login-tarpit.js';
 import { registrationAddressHolder, startRegistrationAddress } from '../../services/email/verification-start.js';
@@ -83,20 +85,14 @@ export function registerAttachEmailRoute(
         }
 
         const ghii = `${loginName}@${config.nodeId}`;
-        const ghiiRecord = await storage.getGHII(ghii);
-        // Uniform failure for missing account / no password / wrong password — never reveal which.
-        if (!ghiiRecord || !ghiiRecord.passwordHash) {
-            res.status(401).json(error(config.nodeId, 'AUTH_REQUIRED', 'Invalid username or password'));
-            return;
-        }
-
-        // The password with the account's lock: the same check as the sign-in route
-        // (services/password-check.ts).
-        const pw = await checkPassword(storage, config, ghiiRecord, password);
+        // The password with the account's lock: the same check as the sign-in route, with one answer
+        // for a missing account, no password and a wrong password (services/password-check.ts).
+        const pw = await checkSignInPassword(storage, config, await storage.getGHII(ghii), password);
         if (!pw.ok) {
             res.status(pw.status).json(error(config.nodeId, pw.code, pw.message));
             return;
         }
+        const ghiiRecord = pw.record;
         // `operators`: the role is read after the password, and a non-operator gets the `off` answer.
         const owner = await storage.getOwner(ghiiRecord.ownerName);
         const notForThisAccount = passwordWayInRefusal(config, owner);

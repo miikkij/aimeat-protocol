@@ -44,7 +44,6 @@
         "refusal-no-read :: POST /v1/agents/{gaii}/export": 1,
         "refusal-no-read :: POST /v1/agents/import": 2,
         "refusal-no-read :: POST /v1/ghii": 1,
-        "refusal-no-read :: POST /v1/ghii/login": 3,
         "write-no-readback :: POST /v1/ghii": 1,
         "write-no-readback :: POST /v1/memory": 1
       }
