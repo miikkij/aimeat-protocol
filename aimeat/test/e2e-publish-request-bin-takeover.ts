@@ -218,6 +218,7 @@ await test('SECURITY: bulk delete, then PATCH the key back into existence: the a
     assert(re.status === 201 && re.body.data?.version === 1, `PATCH re-create at version 1: ${re.status} ${short(re.body)}`);
     const d = await approve(id);
     assert(d.status === 409 && d.body.error?.code === 'OUTDATED', `the approval: ${d.status} ${short(d.body)}`);
+    assert(await requestState(id) === 'outdated', `the request after the refused approval: ${await requestState(id)}`);
     const anon = await anonRead(key);
     expectRefusal(anon, 404, 'NOT_FOUND');
 });
@@ -232,6 +233,7 @@ await test('SECURITY: bulk delete, then PATCH without a version: the record goes
     assert(re.status === 201 && re.body.data?.version > 1, `PATCH goes on from the deleted record's version: ${re.status} ${short(re.body)}`);
     const d = await approve(id);
     assert(d.status === 409 && d.body.error?.code === 'OUTDATED', `the approval: ${d.status} ${short(d.body)}`);
+    assert(await requestState(id) === 'outdated', `the request after the refused approval: ${await requestState(id)}`);
     const anon = await anonRead(key);
     expectRefusal(anon, 404, 'NOT_FOUND');
 });
