@@ -18,6 +18,7 @@
  *   const ref = formatBlobRef(nodeStoreId('s3'), 'aimeat/files/1f0c…');
  *   const { storeId, objectKey } = parseBlobRef(row.blobRef)!;
  * @version-history
+ *   2026-12-25 — get() names the most it may read (security review portion 59, F-c0af0b437c).
  *   v1.2.0 — 2026-12-13 — signedWriteHeaders adds if-none-match: *, which a write address needs (review
  *     in portions, unit M2).
  *   v1.1.0 — 2026-10-31 — head() and signedUrl() on a store, SignedObjectOp, signedWriteHeaders and
@@ -73,10 +74,12 @@ export interface BlobStore {
   /** What a person reads in a message: `s3 bucket "x" at host` or `azure container "x" in account y`. */
   describe(): string;
   put(key: string, data: Buffer, contentType: string): Promise<void>;
-  /** The whole object, or null when there is none. */
-  get(key: string): Promise<Buffer | null>;
+  /** The whole object, or null when there is none. An object larger than `maxBytes` throws a
+   *  BlobStoreError with code TOO_LARGE, and no more than that is read: a store a person connected
+   *  answers what its server likes, so the caller says how large the object may be. */
+  get(key: string, maxBytes: number): Promise<Buffer | null>;
   /** `length` bytes from byte `start`; shorter at the end of the object, empty past it; null when
-   *  there is no object. */
+   *  there is no object. Never more than `length` bytes are held. */
   getRange(key: string, start: number, length: number): Promise<Buffer | null>;
   /** Removes the object. An object that is already gone is not an error. */
   delete(key: string): Promise<void>;

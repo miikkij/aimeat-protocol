@@ -27,6 +27,9 @@
  *   await relocateStorageFile(storage, owner, key, target);   // the move actions
  *   const up = await directUploadTarget(storage, owner, undefined, 'image/png', 3600);   // client PUTs to up.url
  * @version-history
+ *   2026-12-25 — A whole read from a store is bounded by the row's size or the node's per-file limit
+ *     (security review portion 59, F-c0af0b437c). A direct upload whose move to the database fails is
+ *     stored where its bytes are, and discardStorageObject keeps an object a row names (F-71637fb4d0).
  *   v1.6.0 — 2026-12-22 — fileGoesToDatabase: whether a write moves bytes to an object store, asked before
  *     it runs in a transaction (services/app-space/file-write.ts, security review portion 30).
  *   v1.5.0 — 2026-12-13 — replaceStorageFileContent: new content for a file, written only while the row
@@ -78,6 +81,9 @@ export interface FileStoreResolver {
   forRead(storeId: string): Promise<BlobStore | null>;
   /** The rule of the store a reference names; null when this node no longer has the store. */
   takesOf?(storeId: string): Promise<StoreTakes | null>;
+  /** The node's per-file limit in bytes (storageMaxFileSizeMb): a whole read takes this much, or the
+   *  size in the file's row when that is more. Absent, the row's size alone is the limit. */
+  maxFileBytes?(): number;
 }
 
 /** Whether a target takes this file; a target with no rule takes every file. */
@@ -176,7 +182,10 @@ export function wrapStorageWithFileStores(storage: Storage, resolver: FileStoreR
     const row = await get(ownerGaii, key);
     if (!row?.blobRef) return row;
     const { store, objectKey } = await locate(row);
-    const data = await store.get(objectKey);
+    // At most what the row says, or the node's per-file limit when that is more: a person may have put
+    // another object under the key in their own bucket, and a file over the limit (a direct upload)
+    // has its size in the row.
+    const data = await store.get(objectKey, Math.max(row.size, resolver.maxFileBytes?.() ?? 0));
     if (!data) {
       logger.warn('file store: a row names an object that is not in its store', { ownerGaii, key, blobRef: row.blobRef });
       return null;
@@ -249,9 +258,24 @@ export async function storedObjectFacts(storage: Storage, blobRef: string): Prom
   return store.head(ref.objectKey);
 }
 
-/** Remove an object a direct upload left that will not become a file (refused, or too large). */
+/**
+ * Remove an object a direct upload left that will not become a file (refused, too large, or not
+ * recorded). An object that a file's row names stays: an error after the row was written is not a
+ * reason to take the file's bytes. When the rows cannot be asked it stays too, and the daily sweep
+ * removes it if no row names it.
+ */
 export async function discardStorageObject(storage: Storage, blobRef: string, why: string): Promise<void> {
-  await rawOf(storage)?.discard(blobRef, why);
+  const raw = rawOf(storage);
+  if (!raw) return;
+  try {
+    if ((await storage.storageFileBlobRefsIn([blobRef])).length > 0) return;
+  } catch (err) {
+    logger.warn('file store: whether a file names an object could not be read, so the object stays for the daily sweep', {
+      blobRef, why, error: err instanceof Error ? err.message : String(err),
+    });
+    return;
+  }
+  await raw.discard(blobRef, why);
 }
 
 /**
@@ -280,10 +304,18 @@ export async function adoptStorageObject(storage: Storage, file: StorageFileReco
   if (previous?.blobRef && previous.blobRef !== blobRef) await raw.discard(previous.blobRef, 'replaced by a new upload');
   // The address was made before the size was known. A file the store does not take after all (a small
   // one, of a kind it is not for) moves to the database now, as it would have gone there through the node.
-  const takes = raw.resolver.takesOf ? await raw.resolver.takesOf(ref.storeId) : null;
-  if (takes && !storeTakesFile(takes, file.size, file.mimeType)) {
-    const out = await relocateStorageFile(storage, file.ownerGaii, file.key, null, opts);
-    if (out === 'moved') return { ...written, blobRef: undefined };
+  // The file is stored at this point, so an error of the move is no error of the upload: the bytes stay
+  // in the store, where the file reads them, and the daily tidy moves it (services/file-store/file-store-return.ts).
+  try {
+    const takes = raw.resolver.takesOf ? await raw.resolver.takesOf(ref.storeId) : null;
+    if (takes && !storeTakesFile(takes, file.size, file.mimeType)) {
+      const out = await relocateStorageFile(storage, file.ownerGaii, file.key, null, opts);
+      if (out === 'moved') return { ...written, blobRef: undefined };
+    }
+  } catch (err) {
+    logger.warn('file store: a file the store does not take could not be moved to the database; the daily tidy tries again', {
+      storeId: ref.storeId, owner: file.ownerGaii, key: file.key, error: err instanceof Error ? err.message : String(err),
+    });
   }
   return written;
 }

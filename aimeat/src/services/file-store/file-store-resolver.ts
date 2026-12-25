@@ -24,6 +24,8 @@
  *   writesToOwnStore · createFileStoreResolver · storeTargetOf · installFileStores
  * @usage installFileStores(storage, config);   // once, after createStorage and the config overrides
  * @version-history
+ *   2026-12-25 — The resolver names the node's per-file limit, which bounds a whole read from a store
+ *     (security review portion 59, F-c0af0b437c).
  *   v1.2.0 — 2026-11-08 — Every target carries its store's rule (`takes`, store-takes.ts); takesOf
  *     answers the rule of the store a reference names; writesToOwnStore asks the rule for the file's
  *     size and type (wish-a-file-store-says-what-it-is-for-so-small-files-stay-in-post).
@@ -170,6 +172,10 @@ export function createFileStoreResolver(ctx: FileStoreCtx): FileStoreResolver {
     },
     async takesOf(storeId): Promise<StoreTakes | null> {
       return (await storeTargetOf(ctx, storeId))?.takes ?? null;
+    },
+    maxFileBytes(): number {
+      const mb = ctx.config.storageMaxFileSizeMb;
+      return Number.isFinite(mb) ? mb * 1024 * 1024 : 0;
     },
   };
 }

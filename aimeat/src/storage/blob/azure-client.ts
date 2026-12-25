@@ -12,6 +12,8 @@
  * @structure azureSharedKey · azureBlobSas · parseAzureConnection · createAzureStore
  * @usage const store = createAzureStore({ kind: 'azure', accountName: 'acct', container: 'files', accountKey }, fetch);
  * @version-history
+ *   2026-12-25 — get() takes the most it may read, and getRange() holds no more than the range
+ *     (security review portion 59, F-c0af0b437c).
  *   v1.2.0 — 2026-12-13 — A write SAS grants create only ('c'), so it cannot overwrite the blob after the
  *     upload is complete (review in portions, unit M2).
  *   v1.1.0 — 2026-10-31 — head() and signedUrl(): a service SAS for one blob, so a large file is written
@@ -20,7 +22,7 @@
  */
 import { createHmac } from 'node:crypto';
 import { BlobStoreError, attachmentDisposition, type AzureSpec, type BlobFetch, type BlobListPage, type BlobStore } from './blob-types.js';
-import { bodyBuffer, bodyText, drain, failure, uriEncode, xmlValue, xmlValues } from './blob-http.js';
+import { bodyBuffer, bodyRange, bodyText, drain, failure, uriEncode, xmlValue, xmlValues } from './blob-http.js';
 
 const API_VERSION = '2021-08-06';
 
@@ -160,11 +162,11 @@ export function createAzureStore(spec: AzureSpec, send: BlobFetch): BlobStore {
       await drain(res);
     },
 
-    async get(key) {
+    async get(key, maxBytes) {
       const res = await request('GET', key);
       if (res.status === 404) { await drain(res); return null; }
       if (!res.ok) throw await failure(res, 'Reading an object', label);
-      return bodyBuffer(res, label);
+      return bodyBuffer(res, label, maxBytes);
     },
 
     async getRange(key, start, length) {
@@ -174,8 +176,7 @@ export function createAzureStore(spec: AzureSpec, send: BlobFetch): BlobStore {
       // 416: the range starts past the end of a blob that exists, which reads as no bytes.
       if (res.status === 416) { await drain(res); return Buffer.alloc(0); }
       if (!res.ok) throw await failure(res, 'Reading part of an object', label);
-      const buf = await bodyBuffer(res, label);
-      return res.status === 200 ? buf.subarray(start, start + length) : buf;
+      return bodyRange(res, label, start, length);
     },
 
     async delete(key) {

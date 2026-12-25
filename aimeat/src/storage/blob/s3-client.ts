@@ -12,6 +12,8 @@
  * @structure s3Target · s3SignatureFor · s3PresignedUrl · createS3Store
  * @usage const store = createS3Store({ kind: 's3', region: 'eu-north-1', bucket: 'b', … }, fetch);
  * @version-history
+ *   2026-12-25 — get() takes the most it may read, and getRange() holds no more than the range
+ *     (security review portion 59, F-c0af0b437c).
  *   v1.2.0 — 2026-12-13 — A presigned write address signs If-None-Match: * (writeOnce), so it writes an
  *     object once and cannot replace the bytes after the upload is complete (review in portions, M2).
  *   v1.1.0 — 2026-10-31 — head() and signedUrl() (a presigned GET or PUT), so a large file is written and
@@ -20,7 +22,7 @@
  */
 import { createHash, createHmac } from 'node:crypto';
 import { BlobStoreError, attachmentDisposition, type BlobFetch, type BlobListPage, type BlobStore, type S3Spec } from './blob-types.js';
-import { bodyBuffer, bodyText, drain, failure, uriEncode, xmlValue, xmlValues } from './blob-http.js';
+import { bodyBuffer, bodyRange, bodyText, drain, failure, uriEncode, xmlValue, xmlValues } from './blob-http.js';
 
 const EMPTY_SHA256 = createHash('sha256').update('').digest('hex');
 
@@ -146,11 +148,11 @@ export function createS3Store(spec: S3Spec, send: BlobFetch): BlobStore {
       await drain(res);
     },
 
-    async get(key) {
+    async get(key, maxBytes) {
       const res = await request('GET', key);
       if (res.status === 404) { await drain(res); return null; }
       if (!res.ok) throw await failure(res, 'Reading an object', label);
-      return bodyBuffer(res, label);
+      return bodyBuffer(res, label, maxBytes);
     },
 
     async getRange(key, start, length) {
@@ -160,9 +162,7 @@ export function createS3Store(spec: S3Spec, send: BlobFetch): BlobStore {
       // 416: the range starts past the end of an object that exists, which reads as no bytes.
       if (res.status === 416) { await drain(res); return Buffer.alloc(0); }
       if (!res.ok) throw await failure(res, 'Reading part of an object', label);
-      const buf = await bodyBuffer(res, label);
-      // A server that ignores Range answers 200 with the whole object.
-      return res.status === 200 ? buf.subarray(start, start + length) : buf;
+      return bodyRange(res, label, start, length);
     },
 
     async delete(key) {

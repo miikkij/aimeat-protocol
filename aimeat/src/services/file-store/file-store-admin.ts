@@ -9,6 +9,7 @@
  * @structure FileStoreResult · nodeFileStoreStatus · probeStore · testNodeFileStore · checkOf · moveFilesToNodeStore
  * @usage const status = await nodeFileStoreStatus({ storage, config });
  * @version-history
+ *   2026-12-25 — The test reads back at most the bytes it wrote (security review portion 59, F-c0af0b437c).
  *   v1.3.0 — 2026-11-08 — The status shows which files each store takes (`takes`), and a move to where a
  *     new file would go sends a file that store does not take to the database
  *     (wish-a-file-store-says-what-it-is-for-so-small-files-stay-in-post).
@@ -106,10 +107,10 @@ export async function probeStore(store: BlobStore, prefix: string): Promise<{ ok
     }
   };
   if (!(await run('write', async () => { await store.put(key, body, 'text/plain'); return true; }))) return { ok: false, steps };
-  await run('read', async () => (await store.get(key))?.equals(body) ?? false);
+  await run('read', async () => (await store.get(key, body.length))?.equals(body) ?? false);
   await run('read part', async () => (await store.getRange(key, 0, 6))?.equals(body.subarray(0, 6)) ?? false);
   await run('list', async () => (await store.list(prefix)).objects.some(o => o.key === key));
-  await run('remove', async () => { await store.delete(key); return (await store.get(key)) === null; });
+  await run('remove', async () => { await store.delete(key); return (await store.get(key, body.length)) === null; });
   return { ok: steps.every(s => s.ok), steps };
 }
 
