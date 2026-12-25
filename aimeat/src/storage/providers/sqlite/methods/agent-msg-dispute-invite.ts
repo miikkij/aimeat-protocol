@@ -9,6 +9,7 @@
  * @structure agentMessageMethods, disputeMethods, invitationMethods
  * @usage Object.assign(SqliteStorage.prototype, agentMessageMethods, disputeMethods, invitationMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — updateInvitationIf takes `unused` beside a status: acceptedBy IS NULL too (security review portion 61a, coherence C1).
  *   2026-12-25 — updateDispute reads the row it writes with no await between them (security review portion 58, coherence C6).
  *   2026-12-23 — lockDispute, listDisputesPage and the reading options of getDisputeAuditLog (security review portion 43).
  *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo, which reads a
@@ -330,7 +331,7 @@ export const invitationMethods = {
   async updateInvitationIf(this: SqliteStorage, id: string, when: InvitationCondition, updates: Partial<InvitationRecord>): Promise<InvitationRecord | null> {
     const { fields, values } = invitationColumns(updates);
     const claim = "status = 'accepted' AND type != 'code' AND acceptedBy IS NULL";
-    const [condition, value] = 'status' in when ? ['status = ?', when.status]
+    const [condition, value] = 'status' in when ? [when.unused ? 'status = ? AND acceptedBy IS NULL' : 'status = ?', when.status]
       : 'claimedAt' in when ? [`${claim} AND acceptedAt = ?`, when.claimedAt]
         : [`${claim} AND acceptedAt < ?`, when.claimedBefore];
     const row = this.db.prepare(`UPDATE invitations SET ${fields.join(', ')} WHERE id = ? AND ${condition} RETURNING *`)

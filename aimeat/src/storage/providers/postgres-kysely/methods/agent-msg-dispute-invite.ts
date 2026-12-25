@@ -8,6 +8,7 @@
  *   (mongodb methods/messaging.ts, work.ts, sessions.ts); mappers fold nullable columns back into the
  *   record shapes and jsonb columns (metadata / ruling / audit data / invite workspaces) round-trip.
  * @version-history
+ *   2026-12-25 — updateInvitationIf takes `unused` beside a status: acceptedBy IS NULL too (security review portion 61a, coherence C1).
  *   2026-12-23 — lockDispute (FOR UPDATE), listDisputesPage and the reading options of getDisputeAuditLog (security review portion 43).
  *   2026-12-23 — endInvitationsOf ends an invitation an accept holds too, and takes sentUpTo, which reads a
  *     renewed invitation's time from its renewal.
@@ -336,8 +337,10 @@ export const invitationMethods = {
   },
   async updateInvitationIf(this: PostgresKyselyStorage, id: string, when: InvitationCondition, updates: Partial<InvitationRecord>): Promise<InvitationRecord | null> {
     let q = this.db.updateTable('Invitation').set(invitationColumns(updates) as never).where('id', '=', id);
-    if ('status' in when) q = q.where('status', '=', when.status);
-    else {
+    if ('status' in when) {
+      q = q.where('status', '=', when.status);
+      if (when.unused) q = q.where('acceptedBy', 'is', null);
+    } else {
       q = q.where('status', '=', 'accepted').where('type', '!=', 'code').where('acceptedBy', 'is', null);
       q = 'claimedAt' in when
         ? q.where('acceptedAt', '=', new Date(when.claimedAt))

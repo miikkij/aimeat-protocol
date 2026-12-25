@@ -6,6 +6,9 @@
  *   email invitations, provisioned-code ("key") invitations, and the PUBLIC invitation token flow.
  *   Extracted from src/routes/organisms.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-25 — The code key cancel takes the key in one conditional write before it removes the account
+ *     (withdrawCodeKey): a first sign-in at the same moment that took it first keeps its account, and the
+ *     cancel answers 409 ALREADY_ACTIVATED (security review portion 61a, coherence C1).
  *   2026-12-25 — A code key's membership is stored only while the account it made stands (security review
  *     portion 58, C1).
  *   2026-12-25 — A grant to the workspace's creator is refused with details.reason workspace_creator, so a caller
@@ -183,7 +186,7 @@ import { requireRestScope } from '../../auth/rest-scope-gate.js';
 import { newPasswordRefusal } from '../../services/sign-in-policy.js';
 import { sendMail } from '../../services/mail-gate.js';
 import { mailRefusalStatus, takeInviteEmailOnNode } from '../../services/account/limits.js';
-import { accountMadeBy } from '../../services/key-credentials.js';
+import { accountMadeBy, withdrawCodeKey, restoreCodeKey } from '../../services/key-credentials.js';
 
 /**
  * Where a code key's mail may send its reader: an emailed invitation's return address (the node or an
@@ -849,29 +852,41 @@ export function registerOrganismWorkspaceAccessRoutes(router: Router, config: Ai
     // released when the account is erased: a later holder of the name is somebody else's account, and
     // cancelling the key closes it without touching that account (secaudit2026nov08 round 14).
     const keyAccount = inv.provisionedOwner ? await storage.getGHII(`${inv.provisionedOwner}@${config.nodeId}`) : null;
-    if (inv.provisionedOwner && keyAccount && accountMadeBy(keyAccount, inv)) {
-      const g = keyAccount;
-      if (g?.lastLoginAt) {
-        res.status(409).json(error(config.nodeId, 'ALREADY_ACTIVATED', 'This key has already been used — it can no longer be cancelled'));
-        return;
+    const ownAccount = !!inv.provisionedOwner && !!keyAccount && accountMadeBy(keyAccount, inv);
+    const used = () => res.status(409).json(error(config.nodeId, 'ALREADY_ACTIVATED', 'This key has already been used — it can no longer be cancelled'));
+    if (ownAccount && keyAccount?.lastLoginAt) { used(); return; }
+    // The key is taken before the account is removed, in the conditional write a first sign-in takes
+    // it with: a sign-in that took it first keeps its account and its password, and this cancel answers
+    // that the key was used (security review portion 61a, coherence C1).
+    if (!(await withdrawCodeKey(storage, invId, ownAccount))) {
+      const now = await storage.getInvitation(invId);
+      if (now?.acceptedBy) used();
+      else res.status(409).json(error(config.nodeId, 'INVALID_STATE', `Key is already ${now?.status ?? 'gone'}`));
+      return;
+    }
+    if (ownAccount && inv.provisionedOwner) {
+      try {
+        // Tear down the provisioned account: revoke ws grants, drop membership + roster, delete the account.
+        for (const g2 of inv.workspaces) {
+          const entry = await findWsEntry(id, g2.ws);
+          if (!entry) continue;
+          const createdBy = entry.createdBy ?? bareOwner(entry.ownerGaii);
+          await revokeWorkspaceRole(`${createdBy}@${config.nodeId}`, id, g2.ws, inv.provisionedOwner);
+        }
+        const m = await storage.getMembership(id, inv.provisionedOwner);
+        if (m) await storage.deleteMembership(m.id);
+        await storage.removeOrganismMemberName(id, inv.provisionedOwner);
+        // The one way an account is deleted (services/owner/erasure.ts): its memory, consents, sessions,
+        // grants and audit rows go with it, which the storage cascade alone does not reach (secaudit
+        // 2026-10, C7).
+        await eraseOwner(storage, config.nodeId, inv.provisionedOwner, config);
+      } catch (err) {
+        // The account still stands, so the key is pending again and the cancel can be asked again.
+        if (await storage.getGHII(`${inv.provisionedOwner}@${config.nodeId}`)) await restoreCodeKey(storage, invId);
+        throw err;
       }
-      // Tear down the provisioned account: revoke ws grants, drop membership + roster, delete the account.
-      for (const g2 of inv.workspaces) {
-        const entry = await findWsEntry(id, g2.ws);
-        if (!entry) continue;
-        const createdBy = entry.createdBy ?? bareOwner(entry.ownerGaii);
-        await revokeWorkspaceRole(`${createdBy}@${config.nodeId}`, id, g2.ws, inv.provisionedOwner);
-      }
-      const m = await storage.getMembership(id, inv.provisionedOwner);
-      if (m) await storage.deleteMembership(m.id);
-      await storage.removeOrganismMemberName(id, inv.provisionedOwner);
-      // The one way an account is deleted (services/owner/erasure.ts): its memory, consents, sessions,
-      // grants and audit rows go with it, which the storage cascade alone does not reach (secaudit
-      // 2026-10, C7).
-      await eraseOwner(storage, config.nodeId, inv.provisionedOwner, config);
       emitChange('ghii');
     }
-    await storage.updateInvitation(invId, { status: 'cancelled' });
     emitChange('organisms');
     res.json(success(config.nodeId, { status: 'cancelled' }));
   });

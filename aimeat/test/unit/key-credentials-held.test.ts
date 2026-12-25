@@ -10,6 +10,8 @@
  *   decision 14a of 2026-11-05).
  * @usage pnpm exec vitest run test/unit/key-credentials-held.test.ts
  * @version-history
+ *   2026-12-25 — The fake storage has updateInvitationIf, which the first sign-in takes the key with. No
+ *     assertion changed (security review portion 61a, coherence C1).
  *   v1.2.0 — 2026-11-08 — An address proven before the first sign-in gets no credentials mail; the
  *     developer approved changing this one assertion (secaudit2026nov08 round 14b).
  *   v1.1.0 — 2026-11-08 — A proof asked for before the first sign-in does not receive the held password
@@ -48,6 +50,13 @@ function fakeStorage(proven: boolean) {
     updateGHII: vi.fn(async (_id: string, u: Record<string, unknown>) => { Object.assign(ghii, u); return { ...ghii }; }),
     getCodeInvitationByProvisionedOwner: vi.fn(async (o: string) => (o === 'bob' ? { ...inv } : null)),
     updateInvitation: vi.fn(async (_id: string, u: Record<string, unknown>) => { Object.assign(inv, u); return { ...inv }; }),
+    // The first sign-in takes the key with a conditional write (coherence C1 of portion 61a): the
+    // fake holds the condition the providers hold.
+    updateInvitationIf: vi.fn(async (_id: string, when: { status?: string; unused?: true }, u: Record<string, unknown>) => {
+      if (when.status !== undefined && (inv.status ?? 'pending') !== when.status) return null;
+      if (when.unused && inv.acceptedBy) return null;
+      Object.assign(inv, u); return { ...inv };
+    }),
     getOrganism: vi.fn(async () => ({ id: 'org-1', name: 'Carol Club' })),
     setMemory: vi.fn(async (r: Record<string, unknown>) => { memory.set(`${r.ownerGaii} ${r.key}`, r); }),
     getMemory: vi.fn(async (ns: string, key: string) => memory.get(`${ns} ${key}`) ?? null),

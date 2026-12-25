@@ -26,7 +26,8 @@
  *   deleted unsent when the account's password changed since it was issued (the mailed password would
  *   no longer sign in), and it lapses after HELD_TTL_HOURS.
  * @structure IssuedKeyCredentials · NS_HELD · HELD_TTL_HOURS · pendingCodeInvitationOf · accountMadeBy ·
- *   keyCredentialsPending · notePreSignInAgentKey · issueFirstLoginKeyCredentials ·
+ *   keyCredentialsPending · notePreSignInAgentKey · takeCodeKey · giveBackCodeKey · withdrawCodeKey ·
+ *   restoreCodeKey · issueFirstLoginKeyCredentials ·
  *   owePendingKeyCredentials · takeOwedKeyCredentials · forgetKeyCredentials · sendHeldKeyCredentials
  *
  *   AN AGENT KEY FROM BEFORE THE FIRST SIGN-IN STOPS AT IT. A mailbox proof (POST /v1/ghii/verify-email,
@@ -38,6 +39,10 @@
  *   const cred = await issueFirstLoginKeyCredentials(storage, config, ghiiRecord); // null if N/A
  *   await sendHeldKeyCredentials(storage, config, ghii);                           // after the address is proven
  * @version-history
+ *   2026-12-25 — A first sign-in takes the key in one conditional write before it makes the password
+ *     (takeCodeKey), and gives it back when the password write fails; the cancel takes it with the same
+ *     condition (withdrawCodeKey, restoreCodeKey). Two first sign-ins at once made two passwords and
+ *     only the last one stayed (security review portion 61a, coherence C1).
  *   2026-12-25 — forgetKeyCredentials, for an erased account (security review portion 53, F-b5668af62a).
  *   v1.3.2 — 2026-12-21 — The agent-key note calls the code an invitation code, the word the language
  *     context settled on for the code that makes an account (an app's access code is another thing).
@@ -263,6 +268,45 @@ export async function keyCredentialsPending(storage: Storage, nodeId: string, us
 }
 
 /**
+ * Take a code key at its first sign-in: name the account on its invitation in one conditional write,
+ * which holds only while no account is named yet. Of several first sign-ins at once, and a cancel at
+ * the same moment (withdrawCodeKey), one takes it. The status stays as it was (see
+ * issueFirstLoginKeyCredentials). False when another took it first.
+ */
+async function takeCodeKey(storage: Storage, inv: InvitationRecord, ghii: GHIIRecord): Promise<boolean> {
+  const at = new Date().toISOString();
+  return !!(await storage.updateInvitationIf(inv.id, { status: inv.status, unused: true }, { acceptedAt: at, acceptedBy: ghii.username }));
+}
+
+/**
+ * Give a code key back after a first sign-in took it and failed before the password was written, so
+ * the next sign-in is the first one. Nothing else can change the row while it is taken: a cancel and
+ * another sign-in ask that no account is named.
+ */
+async function giveBackCodeKey(storage: Storage, inv: InvitationRecord): Promise<void> {
+  await storage.updateInvitationIf(inv.id, { status: inv.status }, { acceptedAt: null, acceptedBy: null })
+    .catch((err: Error) => logger.warn('A code key could not be given back after a failed first sign-in', { invitation: inv.id, error: err.message }));
+}
+
+/**
+ * Withdraw a code key nobody has signed in with: the cancel's one conditional write. A first sign-in
+ * that took the key holds it, so the cancel answers null and leaves the account alone (coherence C1).
+ * The caller has decided that the key is theirs to cancel. `accountStands` false: the account the key
+ * made is gone (a later holder of the name is somebody else), so nobody can sign in with it first, and
+ * a pending key is withdrawn whoever it names.
+ */
+export async function withdrawCodeKey(
+  storage: Pick<Storage, 'updateInvitationIf'>, invId: string, accountStands = true,
+): Promise<InvitationRecord | null> {
+  return await storage.updateInvitationIf(invId, accountStands ? { status: 'pending', unused: true } : { status: 'pending' }, { status: 'cancelled' });
+}
+
+/** Make a withdrawn code key pending again, when the cancel could not remove its account. */
+export async function restoreCodeKey(storage: Pick<Storage, 'updateInvitationIf'>, invId: string): Promise<void> {
+  await storage.updateInvitationIf(invId, { status: 'cancelled' }, { status: 'pending' });
+}
+
+/**
  * If `ghii` is a provisioned-code account signing in for the first time, rotate its bootstrap code to
  * a durable clean password, flip the invitation to accepted (so this happens once), and return the
  * issued credentials (not mailed now; held for an unproven address until the holder proves one).
@@ -281,20 +325,23 @@ export async function issueFirstLoginKeyCredentials(
     // lastLoginAt, the per-inviter quota counts pending keys, and the keys list filters on pending —
     // flipping status here would silently free a quota slot and drop the key from that list).
     if (!inv || inv.acceptedBy) return null;
+    // The once-only gate is taken before the password is made: of two first sign-ins at once, the one
+    // that takes it rotates the password, and the other answers nothing (coherence C1).
+    if (!(await takeCodeKey(storage, inv, ghii))) return null;
 
-    // An agent key a mailbox proof handed out while the code was the password stops first: when this
-    // throws, nothing below has changed and the next sign-in is the first one again.
-    const agentKeysEnded = await endPreSignInAgentKeys(storage, ghii);
-
-    // Issue the durable credential and rotate the password away from the dash-carrying code.
-    const password = generateReadablePassword();
-    const passwordHash = await hashPassword(password);
-    await storage.updateGHII(ghii.ghii, { passwordHash });
-
-    // Record activation on the invite (acceptedBy/acceptedAt only) — the once-only gate for this
-    // rotation, without touching status.
-    const now = new Date().toISOString();
-    await storage.updateInvitation(inv.id, { acceptedAt: now, acceptedBy: ghii.username });
+    // An agent key a mailbox proof handed out while the code was the password stops first, and the
+    // password is rotated away from the dash-carrying code. When either throws, the key is given back
+    // and the next sign-in is the first one again.
+    let password: string, passwordHash: string, agentKeysEnded: number;
+    try {
+      agentKeysEnded = await endPreSignInAgentKeys(storage, ghii);
+      password = generateReadablePassword();
+      passwordHash = await hashPassword(password);
+      await storage.updateGHII(ghii.ghii, { passwordHash });
+    } catch (err) {
+      await giveBackCodeKey(storage, inv);
+      throw err;
+    }
 
     // The credentials are in the login response. An address proven before this first sign-in gets no
     // mail: whoever knew the key could prove an address of their own on the account before the holder
@@ -331,12 +378,19 @@ export async function owePendingKeyCredentials(storage: Storage, ghii: GHIIRecor
   try {
     const inv = await pendingCodeInvitationOf(storage, ghii);
     if (!inv || inv.acceptedBy) return false;
-    // As at a password first sign-in (issueFirstLoginKeyCredentials): the agent keys first.
-    const agentKeysEnded = await endPreSignInAgentKeys(storage, ghii);
-    const passwordHash = await hashPassword(randomBytes(32).toString('base64url'));
-    await storage.updateGHII(ghii.ghii, { passwordHash });
+    // As at a password first sign-in (issueFirstLoginKeyCredentials): the key is taken first, then the
+    // agent keys end and the password is replaced, and a failure there gives the key back.
+    if (!(await takeCodeKey(storage, inv, ghii))) return false;
+    let agentKeysEnded: number, passwordHash: string;
+    try {
+      agentKeysEnded = await endPreSignInAgentKeys(storage, ghii);
+      passwordHash = await hashPassword(randomBytes(32).toString('base64url'));
+      await storage.updateGHII(ghii.ghii, { passwordHash });
+    } catch (err) {
+      await giveBackCodeKey(storage, inv);
+      throw err;
+    }
     const now = new Date().toISOString();
-    await storage.updateInvitation(inv.id, { acceptedAt: now, acceptedBy: ghii.username });
     const value: OwedRecord = { invitationId: inv.id, sessionId, passwordHash, back, ...(agentKeysEnded > 0 ? { agentKeysEnded } : {}) };
     await storage.setMemory({
       key: owedKey(ghii.ghii), ownerGaii: NS_HELD, value, visibility: 'private', tags: ['system'],

@@ -31,6 +31,8 @@
  *     releaseInvitationClaims and deleteUnusedRegistrationInvitations; countInvitationsByInviter
  *     takes organismId null for the invitations of no organism (security review portion 37).
  *   v1.6.1 — 2026-12-23 — endInvitationsOf ends one an accept holds too, and takes sentUpTo.
+ *   v1.7.0 — 2026-12-25 — InvitationCondition `{ status, unused: true }`: the status and no account named
+ *     yet, which takes a code key once at its first sign-in (security review portion 61a, coherence C1).
  */
 
 /** One selected workspace + the role the invitee should receive there. */
@@ -84,9 +86,10 @@ export interface InvitationRecord {
  * What must be true of an invitation when a conditional change runs. A CLAIM is a row an accept has
  * taken and not finished: status 'accepted', `acceptedAt` the moment it was taken, `acceptedBy` null.
  * `claimedAt` names one claim; `claimedBefore` any claim older than that moment, whose accept ended
- * without an answer.
+ * without an answer. `unused` beside a status asks also that no account is named yet (`acceptedBy` null):
+ * a code key keeps the status 'pending' after its first sign-in, and `acceptedBy` says it was used.
  */
-export type InvitationCondition = { status: InvitationRecord['status'] } | { claimedAt: string } | { claimedBefore: string };
+export type InvitationCondition = { status: InvitationRecord['status']; unused?: true } | { claimedAt: string } | { claimedBefore: string };
 
 export interface InvitationRepository {
   /** Persist a new email invitation (token stored as hash only). */
