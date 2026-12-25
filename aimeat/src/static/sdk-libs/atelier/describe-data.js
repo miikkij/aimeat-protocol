@@ -21,6 +21,15 @@ export const PARTS = {
     fork: "Copying it out means asking AIMEAT.iam.can(cap) after init and drawing both sides yourself.",
     file: "members.js",
   },
+  "actionBar": {
+    parts: ["root","said"],
+    slots: [],
+    variants: ["end","fill"],
+    tokens: [],
+    use: ["act"],
+    fork: "The buttons are the kit's own .ak-btn; a row of your own keeps their look with that class.",
+    file: "record-parts.js",
+  },
   "aiChat": {
     parts: ["root","title","sample","hint","notice","signIn","settings","chatNotice","log","empty","turn","who","question","aiLabel","body","meta","model","made","truncated","failure","form","field","label","input","bar","send","clear","reason","status"],
     slots: [],
@@ -47,6 +56,15 @@ export const PARTS = {
     use: ["wait","explain","act"],
     fork: "Copy .ak-ask* out of moments.css; you give up the eight kinds' words in three languages and the way out each kind finds on the page.",
     file: "moments.js",
+  },
+  "badge": {
+    parts: ["root"],
+    slots: [],
+    variants: [],
+    tokens: [],
+    use: ["status"],
+    fork: "Do not fork it for a colour: give the value a `tone` in the model; the look says what colour each tone is.",
+    file: "record-parts.js",
   },
   "board": {
     parts: ["root","tools","tool","world","ring","ringName","frame","head","title","kind","extra","actions","act","body","grip","empty","note"],
@@ -93,6 +111,15 @@ export const PARTS = {
     fork: "Copy .ak-checkgrid* out of workbench.css; the five state marks are inline SVG in this file.",
     file: "workbench.js",
   },
+  "checklist": {
+    parts: ["root","head","progress","list","item","box","text","add"],
+    slots: ["extra(record)"],
+    variants: ["dense","plain"],
+    tokens: ["--ak-checklist-gap"],
+    use: ["list","pick","status"],
+    fork: "Do not fork it for one more line: `fields.sub` names it, and the `extra` slot takes a node of yours.",
+    file: "model-steps.js",
+  },
   "choiceCards": {
     parts: ["root","grid","card","kicker","title","text","panel"],
     slots: ["text(item)"],
@@ -121,7 +148,7 @@ export const PARTS = {
     file: "decision.js",
   },
   "detail": {
-    parts: ["root","picture","title","facts","fact","label","value","actions"],
+    parts: ["root","picture","title","facts","fact","label","value","actions","related"],
     slots: ["title(record)","value(record, field)"],
     variants: ["plain"],
     tokens: ["--ak-detail-label","--ak-detail-picture"],
@@ -156,6 +183,15 @@ export const PARTS = {
     fork: "",
     file: "dropzone-upload.js",
   },
+  "facts": {
+    parts: ["root","fact","label","value"],
+    slots: ["value(record or item, field)"],
+    variants: ["plain"],
+    tokens: ["--ak-detail-label"],
+    use: ["view"],
+    fork: "Do not fork it to leave a line out: name the `fields`. One value drawn another way is the `value` slot.",
+    file: "record-parts.js",
+  },
   "figure": {
     parts: ["root","label","row","value","unit","delta","sub","aside"],
     slots: ["unit()","aside()"],
@@ -164,6 +200,15 @@ export const PARTS = {
     use: ["count"],
     fork: "One element, one number: build it yourself and call countUp(node, from, to).",
     file: "hero.js",
+  },
+  "filters": {
+    parts: ["root","search","menus","menu","chips"],
+    slots: [],
+    variants: ["dense","plain"],
+    tokens: ["--ak-filters-gap"],
+    use: ["search","pick"],
+    fork: "Do not fork it for one more filter: `view.narrow('mine', (rec) => …)` adds the app's own beside these. For chips of your own over the same view, call narrow() from them.",
+    file: "filters.js",
   },
   "fingerprint": {
     parts: ["root","head","title","meta","sealBox","seal","barcodeBox","barcode","stripe","topicBand","trust","trustLegend","tag","grids","gridCard","gridName","gridPick","grid","bubble","leaning","gridLeaning","card","tip","extra","empty"],
@@ -309,6 +354,15 @@ export const PARTS = {
     fork: "Build a list of buttons in a positioned box; you give up the growing entrance, the travelling highlight, the pick blink and the keyboard model.",
     file: "menu.js",
   },
+  "meter": {
+    parts: ["root","head","label","value","bar","fill","hint"],
+    slots: ["label","value","hint"],
+    variants: ["plain","dense"],
+    tokens: ["--ak-meter-size"],
+    use: ["status","count"],
+    fork: "Copy .ak-meter and .ak-meter__* out of model-parts.css; you keep the tokens and give up the spoken value.",
+    file: "record-parts.js",
+  },
   "personPicker": {
     parts: ["field","input","suggest","group","pick","invite","note","more"],
     slots: ["people(q)","exclude()","onPick(person)","onInput(text)"],
@@ -382,7 +436,7 @@ export const PARTS = {
     file: "hero.js",
   },
   "records": {
-    parts: ["root","tools","axis","list","row","picture","mark","body","title","person","when","note","extra","state","track","actions"],
+    parts: ["root","tools","bulk","axis","list","row","picture","mark","body","title","person","when","note","extra","state","track","actions"],
     slots: ["mark(record)","title(record)","person(record)","when(record)","note(record)","extra(record)","state(record)"],
     variants: ["dense","plain"],
     tokens: ["--ak-records-gap","--ak-records-pad-y","--ak-records-mark-size","--ak-records-title-size","--ak-records-card-min","--ak-records-picture","--ak-records-bar"],

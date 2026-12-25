@@ -20,7 +20,8 @@
  *   IT CAN TAKE THE APP'S DATA MODEL. With `from: model.loan` (AIMEAT.data.model()) the component reads,
  *   follows and stores the records itself: a place is a field's name and the model gives the label and
  *   the format, an action is the change it makes, 'edit' and 'remove' need no code, `add` puts the
- *   button that asks a new record above, and loading, failure and sign-in are drawn (model-bind.js).
+ *   button that asks a new record above, `bulk` lets a person choose several and act on them at once
+ *   (records-pick.js), and loading, failure and sign-in are drawn (model-bind.js).
  *
  *   AN ACTION IS A PROMISE. The row's buttons wait while `run(rec)` is pending, a failure is said in
  *   the row, and a record that left the app's items stays in place until its Undo has passed.
@@ -35,13 +36,15 @@
  *   AIMEAT.atelier.records({ target: box, from: AIMEAT.data.model().loan, add: true, onPick: 'open',
  *     fields: { title: 'name', person: 'who', end: 'due' },
  *     actions: [{ id: 'back', label: 'Returned', set: { state: 'back' } }, 'edit', 'remove'] });
- * @parts records root · tools · axis · list · row · picture · mark · body · title · person · when · note · extra · state · track · actions
+ * @parts records root · tools · bulk · axis · list · row · picture · mark · body · title · person · when · note · extra · state · track · actions
  * @slots records mark(record) · title(record) · person(record) · when(record) · note(record) · extra(record) · state(record)
  * @variants records dense · plain
  * @tokens records --ak-records-gap · --ak-records-pad-y · --ak-records-mark-size · --ak-records-title-size · --ak-records-card-min · --ak-records-picture · --ak-records-bar
  * @fork records Do not fork it for a layout or a look: set `layout`, `look` or a token. For content it does not have, fill the `extra` slot.
  * @use records list · view · act · status
  * @version-history
+ *   v0.80.0 — 2026-12-25 — `bulk`: several records chosen and acted on at once; `related` for the opened record.
+ *     A table whose words do not fit its width is drawn as rows; it broke the words before.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-rivikomponentti).
  */
 import { el, clear, resolve } from './dom.js';
@@ -51,8 +54,10 @@ import { t } from './i18n.js';
 import { partEl, slotInto, hasPart, applyVariant } from './parts-model.js';
 import { tr, actionFault } from './records-i18n.js';
 import { isCollection, boundFields, boundActions, standIn, follow } from './model-bind.js';
-import { editRecord } from './model-form.js';
 import { openRecord } from './detail.js';
+import { editRecord } from './model-form.js';
+import { addButton } from './fact-parts.js';
+import { bulkBar } from './records-pick.js';
 import { tb } from './model-i18n.js';
 import { textOf, valueOf, labelOf, whenOf, markOf, axisOf, dayOf, dayText, fieldUse } from './records-data.js';
 
@@ -63,6 +68,8 @@ const UNDO_MS = 8000;
 const UNDO_AGAIN_MS = 1500;
 /** Below this width a table's columns no longer hold their words, so it is drawn as rows. */
 const TABLE_MIN = 640;
+/** From this width a table stays a table, and its longest words break instead. */
+const TABLE_WIDE = 960;
 
 /**
  * One thing a person can do to a record.
@@ -104,6 +111,7 @@ function oneOf(v, allowed, what) {
  *   target?: string|Element, items?: any[],
  *   from?: any, where?: (rec: any) => boolean, sort?: string|((a: any, b: any) => number), limit?: number, with?: any[],
  *   add?: boolean|string|{ label?: string, title?: string, fields?: any[], values?: any, prepare?: any, onSaved?: (rec: any) => void },
+ *   bulk?: boolean|any[], related?: any[],
  *   id?: string|((rec: any) => string),
  *   data?: string,
  *   fields?: { title?: any, person?: any, note?: any, start?: any, end?: any, when?: any, state?: any,
@@ -123,6 +131,8 @@ function oneOf(v, allowed, what) {
  * }} spec  `from` is a collection of the data model, in place of `items`; `where`, `sort` ("due", "-due")
  *   and `limit` choose what is shown of it, and without `fields` the model's types place them. `with` lists
  *   further collections your own places read (`with: [model.loan]`), so a change there draws this again.
+ *   `bulk` gives each row a box and names the actions for all the chosen (true: the model's steps and
+ *   deleting). `related` is what the opened record lists under itself (detail.js).
  *   `id` is the field that identifies a record ('id'); `data` names the kind of record for
  *   uses(). A field is a name, a dotted path, `{ from, label, show }` or a function of the record;
  *   `fields.picture` also takes `load(value, rec)`, a URL or a promise of one, for a picture that
@@ -145,7 +155,7 @@ export function records(spec) {
     edit: function (/** @type {any} */ rec, /** @type {any} */ o) { editRecord(col, rec, o); },
     open: function (/** @type {any} */ rec, /** @type {any} */ o) {
       const acts = Array.isArray(given.actions) ? given.actions.filter(function (a) { return a !== 'open' && a.use !== 'open'; }) : given.actions;
-      openRecord(col, rec, { fields: o && o.fields, actions: o && o.actions ? o.actions : acts });
+      openRecord(col, rec, { fields: o && o.fields, actions: o && o.actions ? o.actions : acts, related: conf.related });
     },
   };
   /** The actions a row shows: 'edit' and 'remove' by name are in the opened record, when a press opens it. @returns {any} */
@@ -191,12 +201,11 @@ export function records(spec) {
   const list = partEl('ul', 'ak-records__list', 'list', { tabindex: '-1' });
   const root = partEl('div', 'ak-root ak-records', 'root', { 'data-ak-data': conf.data || null });
   if (col && conf.add) {
-    const add = conf.add === true ? {} : typeof conf.add === 'string' ? { label: conf.add } : conf.add;
-    root.appendChild(partEl('div', 'ak-records__tools', 'tools')).appendChild(el('button', {
-      type: 'button', class: 'ak-btn ak-btn--primary', 'data-ak-act': 'add', 'data-ak-noguard': true,
-      on: { click: function () { editRecord(col, null, Object.assign({ title: add.label }, add)); } },
-    }, add.label || tb('add')));
+    root.appendChild(partEl('div', 'ak-records__tools', 'tools')).appendChild(addButton(col, conf.add, { cls: 'ak-btn--primary' }));
   }
+  /** Choosing several at once, for the records of a collection. */
+  const bulk = col && conf.bulk ? bulkBar(col, { actions: conf.bulk, listed: function () { return items; }, changed: function () { paint(); } }) : null;
+  if (bulk) root.appendChild(bulk.el);
   root.appendChild(well);
   root.appendChild(live);
   const variant = applyVariant(root, conf, VARIANTS);
@@ -211,11 +220,18 @@ export function records(spec) {
   };
   const today = function () { return conf.today || /** @type {string} */ (dayOf(Date.now())); };
 
+  // What the table needs to keep its words whole, measured when it is drawn; and whether they may break.
+  let needs = 0;
+  let tight = false;
+  const crowded = function () {
+    return root.getAttribute('data-ak-layout') === 'table' && !tight && well.clientWidth > 0 && well.scrollWidth > well.clientWidth + 1;
+  };
+
   /** The layout on screen: the one asked for, or rows where a table does not fit. */
   function layoutNow() {
     const asked = oneOf(conf.layout, LAYOUTS, 'layout');
     const wide = root.clientWidth || 0;
-    return asked === 'table' && wide > 0 && wide < TABLE_MIN ? 'rows' : asked;
+    return asked === 'table' && wide > 0 && wide < Math.max(TABLE_MIN, needs) ? 'rows' : asked;
   }
 
   // ── One record ────────────────────────────────────────────────────────────────────────────────
@@ -367,6 +383,7 @@ export function records(spec) {
   function fill(row, rec, layout, axis) {
     const asTable = layout === 'table';
     const next = el('div');
+    if (bulk) next.appendChild(bulk.box(rec));
     if (conf.fields.picture != null) next.appendChild(pictureNode(rec));
     if (conf.mark !== false && conf.mark !== 'none') next.appendChild(markNode(rec));
     const words = wordNodes(rec, asTable);
@@ -405,14 +422,16 @@ export function records(spec) {
   /** The table's heading row and the column widths, from the places the app declared. */
   function headNode() {
     const f = conf.fields;
+    const least = tight ? 'minmax(7ch, 1fr)' : 'minmax(min-content, 1fr)';
     const cols = /** @type {[string, string|null, any][]} */ ([
+      ['max-content', tb('choose'), !!bulk],
       ['max-content', '', f.picture != null],
       ['max-content', tr('col.mark'), conf.mark !== false && conf.mark !== 'none'],
-      ['minmax(9ch, 1.6fr)', labelOf(f.title) || tr('col.title'), true],
-      ['minmax(7ch, 1fr)', labelOf(f.person) || tr('col.person'), f.person != null],
+      [tight ? 'minmax(9ch, 1.6fr)' : 'minmax(min-content, 1.6fr)', labelOf(f.title) || tr('col.title'), true],
+      [least, labelOf(f.person) || tr('col.person'), f.person != null],
       ['max-content', labelOf(f.when) || labelOf(f.end) || tr('col.when'), f.when || f.start || f.end],
     ]);
-    (f.more || []).forEach(function (field) { cols.push(['minmax(6ch, 1fr)', labelOf(field) || '', true]); });
+    (f.more || []).forEach(function (field) { cols.push([least, labelOf(field) || '', true]); });
     cols.push(['max-content', labelOf(f.state) || tr('col.state'), f.state != null || hasPart(conf, 'state')]);
     cols.push(['fit-content(40%)', tr('col.acts'), acts()]);
     const used = cols.filter(function (c) { return !!c[2]; });
@@ -449,6 +468,7 @@ export function records(spec) {
     if (!held && at && list.contains(at)) held = placeOf(/** @type {HTMLElement} */ (at));
 
     root.setAttribute('data-ak-layout', layout);
+    root.toggleAttribute('data-ak-tight', tight);
     if (conf.look) root.setAttribute('data-ak-look', conf.look); else root.removeAttribute('data-ak-look');
 
     if (emptyCard) { emptyCard.destroy(); emptyCard = null; }
@@ -483,6 +503,7 @@ export function records(spec) {
     // The button that adds stands only where a record can be stored.
     const tools = /** @type {HTMLElement|null} */ (root.querySelector(':scope > .ak-records__tools'));
     if (tools) tools.hidden = col.state !== 'ready';
+    if (bulk) bulk.prune();
     if (!recs.length && col) emptyCard = standIn(col, well, conf.empty);
     else if (!recs.length) {
       const e = conf.empty || {};
@@ -491,8 +512,16 @@ export function records(spec) {
         title: e.title || t('empty'), hint: e.title ? e.hint : e.hint || t('emptyHint'), action: e.action || null,
       });
     }
+    if (crowded()) {
+      if (root.clientWidth < TABLE_WIDE) needs = Math.min(well.scrollWidth + 2, TABLE_WIDE); else tight = true;
+      paint();
+      return;
+    }
     giveBack();
   }
+
+  /** Drawn again for other records or another place: what fits is measured anew. */
+  function repaint() { needs = 0; tight = false; paint(); }
 
   // ── The keyboard's place ──────────────────────────────────────────────────────────────────────
 
@@ -625,6 +654,11 @@ export function records(spec) {
     press(place.id, place.act, place.index);
     if (place.act === '') held = null;
   });
+  list.addEventListener('change', function (ev) {
+    const box = /** @type {HTMLInputElement} */ (ev.target);
+    const row = bulk && box.hasAttribute('data-ak-pick') && rowOf(box);
+    if (row) bulk.press(String(row.getAttribute('data-ak-id')), box.checked);
+  });
   list.addEventListener('keydown', function (ev) {
     if (/** @type {KeyboardEvent} */ (ev).key !== 'Escape') return;
     const place = placeOf(/** @type {HTMLElement} */ (ev.target));
@@ -637,12 +671,13 @@ export function records(spec) {
 
   // The width decides whether a table fits, and it is known only once the component is on the page.
   const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(function () {
-    if (root.getAttribute('data-ak-layout') !== layoutNow()) paint();
+    if (tight && root.clientWidth < TABLE_WIDE) repaint();
+    else if (crowded() || root.getAttribute('data-ak-layout') !== layoutNow()) paint();
   }) : null;
   if (watch) watch.observe(root);
 
   paint();
-  const unfollow = col ? follow(col, function () { items = chosen(); paint(); }, conf.with) : null;
+  const unfollow = col ? follow(col, function () { items = chosen(); repaint(); }, conf.with) : null;
 
   return {
     el: root,
@@ -664,7 +699,7 @@ export function records(spec) {
           if (m && (m.kind === 'failed' || (m.kind === 'ask' && gone(id)))) moment(id, null);
         });
       }
-      paint();
+      repaint();
     },
     /** Which fields of the record each place reads: what a change of the data model reaches. */
     uses() {

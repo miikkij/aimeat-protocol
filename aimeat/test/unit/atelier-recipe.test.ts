@@ -20,6 +20,7 @@
  *   variant table is held to atelier's.
  * @usage cd aimeat && pnpm exec vitest run test/unit/atelier-recipe.test.ts
  * @version-history
+ *   v1.4.0 — 2026-12-25 — The count reads ninety-two and ninety-three: filters, checklist and meter (kit 0.80.0).
  *   v1.3.0 — 2026-11-03 — A token name may carry capitals (fingerprint's --ak-fp-F … --ak-fp-K):
  *     the lowercase-only pattern read those six as one name, `--ak-fp-`. The count reads "seventy".
  *   v1.2.0 — 2026-10-03 — The token count reads "sixty" words too (sixty-one to sixty-eight): the
@@ -144,6 +145,8 @@ describe('the customisation section is held to describe-data.js', () => {
       'eighty-seven': 87, 'eighty-eight': 88, 'eighty-nine': 89,
       // The choice of days added two on 2026-12-24.
       'ninety': 90, 'ninety-one': 91,
+      // The filters, the checklist and the meter added one each on 2026-12-25.
+      'ninety-two': 92, 'ninety-three': 93,
     };
     const said = [...text.matchAll(/and ((?:thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:-[a-z]+)?) more/g)].map((m) => WORDS[m[1]]);
     expect(said.length).toBe(1);

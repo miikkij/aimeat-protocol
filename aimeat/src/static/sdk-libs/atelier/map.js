@@ -15,6 +15,8 @@
  *   AIMEAT.atelier.map({ target: host, data: { markers: [
  *     { label: 'Espoo office', lon: 24.66, lat: 60.21 } ] } });
  * @version-history
+ *   v0.80.0 — 2026-12-25 — Areas, an own mark in place of the pin, pins gathered by their number, further
+ *     base maps, a press on the map, and the view kept when new data comes. Each only when asked for.
  *   v0.34.0 — 2026-08-29 — Initial (the developer's words: a real map, like the apps already
  *     used — not an abstraction of one).
  */
@@ -43,15 +45,23 @@ function ensureLeaflet() {
 }
 
 const TONES = ['ok', 'warn', 'err'];
+/** Pins nearer than this to each other, in pixels, are gathered when the spec asks for it. */
+const GROUP_PX = 40;
 
 /**
  * The map.
  * @param {{
  *   target?: string|Element, title?: string, zoom?: number,
- *   data?: { markers?: Array<{ label?: string, lon: number, lat: number, tone?: string }>,
+ *   data?: { markers?: Array<{ label?: string, lon: number, lat: number, tone?: string, mark?: string }>,
+ *            areas?: Array<{ label?: string, tone?: string, points?: Array<{ lat: number, lon: number }>, lat?: number, lon?: number, radius?: number }>,
  *            center?: { lon: number, lat: number }, zoom?: number }|null,
- *   empty?: { title?: string, hint?: string }, onPick?: (marker: any) => void,
- * }} spec
+ *   empty?: { title?: string, hint?: string }, onPick?: (marker: any, all?: any[]) => void, popup?: boolean,
+ *   onPlace?: (place: { lat: number, lon: number }) => void, group?: boolean, keepView?: boolean,
+ *   layers?: Array<{ label: string, url: string, attribution: string, maxZoom?: number }>,
+ * }} spec  `mark` is a short text in place of the pin; an area is an outline (`points`) or a circle with a
+ *   `radius` in metres. `group` gathers pins that would lie on each other into one with their number,
+ *   `keepView` leaves the view where the person moved it when new data comes, `layers` are further base maps
+ *   to choose from, `popup: false` leaves the pin's bubble out, `onPick` also gets every pin gathered in one, and `onPlace` answers a press on the map
  * @returns {{ el: HTMLElement, set: (patch: { data: object|null }) => void, destroy: () => void }}
  */
 export function map(spec) {
@@ -63,7 +73,11 @@ export function map(spec) {
   const wait = skeleton({ target: stage, rows: 3 });
 
   let destroyed = false;
-  let world = null; // { leaflet, layer }
+  let world = null; // { leaflet, layer, pins }
+  /** The pins on the map, so that a new zoom can gather them again. */
+  let drawnPins = null;
+  let fitted = false;
+  let sizes = null;
   let pending = spec.data === undefined ? null : spec.data;
 
   ensureLeaflet().then(function (L) {
@@ -77,6 +91,19 @@ export function map(spec) {
     }).addTo(leaflet);
     const layer = L.layerGroup().addTo(leaflet);
     world = { L: L, leaflet: leaflet, layer: layer };
+    if (Array.isArray(spec.layers) && spec.layers.length) {
+      const base = {};
+      leaflet.eachLayer(function (l) { if (l instanceof L.TileLayer) base['OpenStreetMap'] = l; });
+      spec.layers.forEach(function (l) { base[l.label] = L.tileLayer(l.url, { attribution: l.attribution, maxZoom: l.maxZoom || 19 }); });
+      L.control.layers(base).addTo(leaflet);
+    }
+    if (spec.onPlace) leaflet.on('click', function (ev) { spec.onPlace({ lat: ev.latlng.lat, lon: ev.latlng.lng }); });
+    if (spec.group) leaflet.on('zoomend', function () { if (drawnPins) drawPins(drawnPins); });
+    // A map made in a part that was hidden or narrow has the wrong size until it is told.
+    if (typeof ResizeObserver === 'function') {
+      sizes = new ResizeObserver(function () { leaflet.invalidateSize({ pan: false }); });
+      sizes.observe(stage);
+    }
     render(pending);
   }).catch(function () {
     if (destroyed) return;
@@ -88,8 +115,13 @@ export function map(spec) {
     });
   });
 
-  function pinIcon(L, tone) {
+  function pinIcon(L, tone, mark) {
     const cls = TONES.indexOf(tone) >= 0 ? ' ak-map__pin--' + tone : '';
+    if (mark) {
+      // The app's own text goes in as text, never as markup.
+      const own = el('span', { class: 'ak-map__own' + (cls ? ' ak-map__own--' + tone : '') }, String(mark).slice(0, 4));
+      return L.divIcon({ className: 'ak-map__pinwrap ak-map__pinwrap--own', html: own.outerHTML, iconSize: [34, 34], iconAnchor: [17, 17], popupAnchor: [0, -16] });
+    }
     // The icon BOX is the touch target: 24px is WCAG 2.2's floor and the bench's rule.
     return L.divIcon({
       className: 'ak-map__pinwrap',
@@ -100,19 +132,69 @@ export function map(spec) {
     });
   }
 
+  /** Pins that would lie on each other at this zoom, gathered. @param {any[]} markers @returns {any[][]} */
+  function gathered(markers) {
+    if (!spec.group) return markers.map(function (m) { return [m]; });
+    /** @type {{ x: number, y: number, all: any[] }[]} */
+    const out = [];
+    markers.forEach(function (m) {
+      const p = world.leaflet.project([m.lat, m.lon], world.leaflet.getZoom());
+      const near = out.find(function (g) { return Math.hypot(g.x - p.x, g.y - p.y) < GROUP_PX; });
+      if (near) near.all.push(m); else out.push({ x: p.x, y: p.y, all: [m] });
+    });
+    return out.map(function (g) { return g.all; });
+  }
+
+  function drawPins(markers) {
+    drawnPins = markers;
+    const L = world.L;
+    world.pins = world.pins || L.layerGroup().addTo(world.layer);
+    world.pins.clearLayers();
+    gathered(markers).forEach(function (all) {
+      const m = all[0];
+      if (all.length > 1) {
+        const many = L.marker([m.lat, m.lon], { icon: pinIcon(L, null, String(all.length)), title: all.map(function (x) { return x.label; }).filter(Boolean).slice(0, 5).join(', ') });
+        many.on('click', function () {
+          const box = L.latLngBounds(all.map(function (x) { return [x.lat, x.lon]; }));
+          // Points at one and the same place never come apart, so the first is opened instead.
+          if (box.getNorthEast().equals(box.getSouthWest()) || world.leaflet.getZoom() >= 18) { if (spec.onPick) spec.onPick(m, all); } else world.leaflet.fitBounds(box, { padding: [36, 36] });
+        });
+        many.addTo(world.pins);
+        return;
+      }
+      const pin = L.marker([m.lat, m.lon], { icon: pinIcon(L, m.tone, m.mark), title: spec.popup === false ? m.label : undefined, alt: m.label });
+      if (m.label && spec.popup !== false) pin.bindPopup(el('span', {}, String(m.label)));
+      if (spec.onPick) pin.on('click', function () { spec.onPick(m, [m]); });
+      pin.addTo(world.pins);
+    });
+  }
+
+  function drawArea(a) {
+    const L = world.L;
+    const look = { className: 'ak-map__area' + (TONES.indexOf(a.tone) >= 0 ? ' ak-map__area--' + a.tone : '') };
+    const shape = Array.isArray(a.points) ? L.polygon(a.points.map(function (p) { return [p.lat, p.lon]; }), look) : L.circle([a.lat, a.lon], Object.assign({ radius: a.radius || 100 }, look));
+    if (a.label) shape.bindTooltip(el('span', {}, String(a.label)));
+    shape.addTo(world.layer);
+    return shape;
+  }
+
   function render(data) {
     if (!world) { pending = data; return; }
     const L = world.L;
     world.layer.clearLayers();
+    world.pins = null;
+    drawnPins = null;
+    const areas = ((data && Array.isArray(data.areas)) ? data.areas : []).map(drawArea);
     const markers = (data && Array.isArray(data.markers)) ? data.markers
       .filter(function (m) { return typeof m.lon === 'number' && typeof m.lat === 'number'; }) : [];
-    for (const m of markers) {
-      const pin = L.marker([m.lat, m.lon], { icon: pinIcon(L, m.tone) });
-      if (m.label) pin.bindPopup(String(m.label));
-      if (spec.onPick) pin.on('click', function () { spec.onPick(m); });
-      pin.addTo(world.layer);
-    }
-    if (markers.length > 1) {
+    // New data redraws the pins; the view the person has moved to stays, once there has been something to show.
+    if (spec.keepView && fitted) { drawPins(markers); return; }
+    fitted = markers.length > 0 || areas.length > 0;
+    if (areas.length) {
+      const all = L.latLngBounds(markers.map(function (m) { return [m.lat, m.lon]; }));
+      areas.forEach(function (a) { all.extend(a.getBounds()); });
+      world.leaflet.fitBounds(all, { padding: [36, 36] });
+    } else if (markers.length > 1) {
       world.leaflet.fitBounds(L.latLngBounds(markers.map(function (m) { return [m.lat, m.lon]; })), { padding: [36, 36] });
     } else if (markers.length === 1) {
       world.leaflet.setView([markers[0].lat, markers[0].lon], (data && data.zoom) || spec.zoom || 12);
@@ -121,6 +203,7 @@ export function map(spec) {
     } else {
       world.leaflet.setView([30, 10], 2);
     }
+    drawPins(markers);
   }
 
   return {
@@ -132,6 +215,7 @@ export function map(spec) {
     },
     destroy: function () {
       destroyed = true;
+      if (sizes) sizes.disconnect();
       if (world) world.leaflet.remove();
       root.remove();
       clear(stage);

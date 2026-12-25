@@ -39,6 +39,7 @@
  * @usage cd aimeat && pnpm exec tsx tools/build-atelier-parts.ts [--check]
  *   (or: pnpm build:atelier-parts / pnpm check:atelier-parts)
  * @version-history
+ *   v1.4.0 — 2026-12-25 — bound.js is read last: its one-line comments hid what the plain component takes.
  *   v1.3.0 — 2026-12-24 — A public member written as a method (`calendar(spec) { … }`) is in the reference too,
  *     and form(), calendar() and plan() also carry what they take with `from`.
  *   v1.2.0 — 2026-11-28 — readReference() and the second generated file: each component's call and
@@ -165,7 +166,8 @@ const unframe = (block: string): string => block.split(/\r?\n/)
  * comes with what a FormField is.
  */
 export function readReference(records: Record_[]): Reference[] {
-  const files = readdirSync(SRC).filter((f) => f.endsWith('.js') && f !== 'describe-data.js').sort();
+  // bound.js only passes a call on, so the component's own file is asked before it.
+  const files = readdirSync(SRC).filter((f) => f.endsWith('.js') && f !== 'describe-data.js').sort((a, b) => Number(a === 'bound.js') - Number(b === 'bound.js') || (a < b ? -1 : 1));
   const text = new Map(files.map((f) => [f, readFileSync(join(SRC, f), 'utf8')]));
   // Every function the kit's public object carries, with the components describe() knows first:
   // a builder calls app(), mosaic() and toast() as often as a component that declares parts.

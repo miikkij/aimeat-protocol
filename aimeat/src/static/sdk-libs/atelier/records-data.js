@@ -12,6 +12,7 @@
  *   textOf(loan, { from: ['whoName', 'home'] });          // "Matti Virtanen, B 14"
  *   markOf(loan, { mark: 'due', fields }, '2026-12-24');  // { text: '3', unit: 'days late', tone: 'err' }
  * @version-history
+ *   v0.80.0 — 2026-12-25 — A data model's end day is counted only while the record can still be late.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-rivikomponentti).
  */
 import { calendar, num } from '../_core/format.js';
@@ -135,12 +136,17 @@ export function whenOf(rec, fields) {
   return { label: null, value: dayText(s.start, !sameYear) + ' – ' + dayText(s.end) };
 }
 
+/** Whether the end day still means something: a data model's conditions say when a thing is late (model-bind.js). */
+function runs(rec, fields) { return !fields.end || typeof fields.end.runs !== 'function' || fields.end.runs(rec); }
+
 /** What the dates say about a record today: late, today, tomorrow, days left, or not begun. */
 function dueMark(rec, fields, today) {
   const s = spanOf(rec, fields);
   if (s.start && dayNo(s.start) > dayNo(today)) {
     return { text: dayText(s.start, false), unit: tr('starts') };
   }
+  // What is over is neither late nor due: its day is on the date line, and nothing is counted.
+  if (!runs(rec, fields)) return null;
   if (!s.end) return s.start ? { text: tr('noEnd'), word: true, tone: 'quiet' } : null;
   const n = dayNo(s.end) - dayNo(today);
   if (n === 0) return { text: tr('today'), word: true, tone: 'warn' };
@@ -215,7 +221,7 @@ export function axisOf(recs, fields, today) {
       const from = dayNo(first);
       // A span with no last day runs to the end of the axis; one that is late runs on to today.
       const to = s.end ? Math.max(from, dayNo(s.end)) + 1 : hi + 1;
-      const late = s.end && now >= to ? now + 1 : to;
+      const late = s.end && now >= to && runs(rec, fields) ? now + 1 : to;
       return { from: place(from), to: place(to), late: place(late), open: !s.end };
     },
     ticks: ticks,

@@ -103,9 +103,13 @@ describe('the Atelier specification in parts', () => {
     const { ATELIER_COMPONENTS } = await import('../../src/services/builder/atelier-prompt.js');
     const ids = ATELIER_COMPONENTS.map(c => c.id);
     const kit = await import('node:fs').then(fs => fs.readFileSync('src/static/sdk-libs/atelier/index.js', 'utf8'));
+    // statusBand and callout are exported by bound.js, which gives them `from` and draws with workbench.js.
+    const bound = await import('node:fs').then(fs => fs.readFileSync('src/static/sdk-libs/atelier/bound.js', 'utf8'));
     for (const id of ['sideNav', 'statusBand', 'checkGrid', 'choiceCards', 'settingsGroup', 'progressFigure', 'callout']) {
       expect(ids, id).toContain(id);
-      expect(kit, id).toMatch(new RegExp('\\b' + id + '\\b[^\\n]*from \'\\./workbench\\.js\''));
+      const viaBound = id === 'statusBand' || id === 'callout';
+      if (viaBound) expect(kit, id).toMatch(new RegExp('import \\{[^}]*\\b' + id + '\\b[^}]*\\} from \'\\./bound\\.js\''));
+      expect(viaBound ? bound : kit, id).toMatch(new RegExp('\\b' + id + '\\b[^\\n]*from \'\\./workbench\\.js\''));
     }
     for (const id of ['promptPanel', 'queueRow']) {
       expect(ids, id).toContain(id);

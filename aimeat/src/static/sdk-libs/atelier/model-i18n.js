@@ -1,13 +1,15 @@
 /**
  * @file atelier/model-i18n.js
- * @description The words of the parts that draw an app's data model (records and form with `from`,
- *   detail) in the kit's three languages. A host overrides any key under the `model.` prefix in
- *   i18n.use().
+ * @description The words of the parts that draw an app's data model (records, form, filters, figures
+ *   and the rest with `from`, and detail) in the kit's three languages. A host overrides any key
+ *   under the `model.` prefix in i18n.use().
  * @structure STRINGS (en/fi/es) · tb(key, vars) — host override first, then this dictionary
  * @usage
  *   import { tb } from './model-i18n.js';
  *   tb('add', { what: 'Loan' });
  * @version-history
+ *   v0.80.0 — 2026-12-25 — The words of the filters, the board, the stages, what waits, the week, the map
+ *     and the relation diagram.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { i18n, t as kitWord } from './i18n.js';
@@ -39,6 +41,32 @@ const STRINGS = {
     'daysSpan': '{from} – {to}, {n} days',
     'daysTaken': 'taken',
     'daysClear': 'Clear',
+    'noMatch': 'Nothing matches the search',
+    'showAll': 'Show all',
+    'search': 'Search',
+    'any': 'All',
+    'sortBy': 'Order',
+    'more': 'Filters',
+    'chosen': '{n} chosen',
+    'chooseAll': 'Choose all',
+    'choose': 'Choose',
+    'leave': 'Cancel',
+    'bulkDone': '{label}: {n}',
+    'bulkPart': '{n} of {total} changed. {why}',
+    'moved': 'Moved to: {to}',
+    'moveTo': 'Move to: {to}',
+    'stage': '{n} / {total}',
+    'nothingWaits': 'Nothing is waiting.',
+    'prev': 'Previous',
+    'next': 'Next',
+    'nowadays': 'Today',
+    'placeHere': 'Press the map at the place.',
+    'zoomIn': 'Closer',
+    'zoomOut': 'Farther',
+    'zoomAll': 'Show everything',
+    'points': '{n} places',
+    'since': 'compared with the one before',
+    'week': 'Week {n}',
   },
   fi: {
     'add': 'Lisää',
@@ -66,6 +94,32 @@ const STRINGS = {
     'daysSpan': '{from} – {to}, {n} päivää',
     'daysTaken': 'varattu',
     'daysClear': 'Tyhjennä',
+    'noMatch': 'Haulla ei löytynyt mitään',
+    'showAll': 'Näytä kaikki',
+    'search': 'Haku',
+    'any': 'Kaikki',
+    'sortBy': 'Järjestys',
+    'more': 'Suodattimet',
+    'chosen': '{n} valittu',
+    'chooseAll': 'Valitse kaikki',
+    'choose': 'Valitse',
+    'leave': 'Peruuta',
+    'bulkDone': '{label}: {n}',
+    'bulkPart': '{n}/{total} muutettu. {why}',
+    'moved': 'Siirretty: {to}',
+    'moveTo': 'Siirrä: {to}',
+    'stage': '{n} / {total}',
+    'nothingWaits': 'Mikään ei odota.',
+    'prev': 'Edellinen',
+    'next': 'Seuraava',
+    'nowadays': 'Tänään',
+    'placeHere': 'Paina paikkaa kartalla.',
+    'zoomIn': 'Lähennä',
+    'zoomOut': 'Loitonna',
+    'zoomAll': 'Näytä kaikki',
+    'points': '{n} paikkaa',
+    'since': 'edelliseen verrattuna',
+    'week': 'Viikko {n}',
   },
   es: {
     'add': 'Agregar',
@@ -93,6 +147,32 @@ const STRINGS = {
     'daysSpan': '{from} – {to}, {n} días',
     'daysTaken': 'ocupado',
     'daysClear': 'Borrar',
+    'noMatch': 'Nada coincide con la búsqueda',
+    'showAll': 'Mostrar todo',
+    'search': 'Buscar',
+    'any': 'Todos',
+    'sortBy': 'Orden',
+    'more': 'Filtros',
+    'chosen': '{n} elegidos',
+    'chooseAll': 'Elegir todos',
+    'choose': 'Elegir',
+    'leave': 'Cancelar',
+    'bulkDone': '{label}: {n}',
+    'bulkPart': 'Se cambiaron {n} de {total}. {why}',
+    'moved': 'Movido a: {to}',
+    'moveTo': 'Mover a: {to}',
+    'stage': '{n} / {total}',
+    'nothingWaits': 'No hay nada pendiente.',
+    'prev': 'Anterior',
+    'next': 'Siguiente',
+    'nowadays': 'Hoy',
+    'placeHere': 'Presiona el lugar en el mapa.',
+    'zoomIn': 'Acercar',
+    'zoomOut': 'Alejar',
+    'zoomAll': 'Mostrar todo',
+    'points': '{n} lugares',
+    'since': 'en comparación con el anterior',
+    'week': 'Semana {n}',
   },
 };
 

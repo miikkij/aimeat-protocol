@@ -1,0 +1,229 @@
+/*
+ * @file aimeat-atelier/model-parts.css
+ * @author Jouni Miikki
+ * SPDX-License-Identifier: MIT
+ * @description The parts that draw an app's data model: the filters, the bar against a limit, the row of
+ *   buttons, the stages and the checklist, what waits, the week with a row for each room, the map's
+ *   areas and gathered pins, the diagram's buttons and the choice of several records.
+ *
+ *   A narrow box is a CONTAINER query, as in records.css: a part adapts to where it stands.
+ * @structure the box of a bound part · meter · action bar · filters · stages · checklist · several at once ·
+ *   what waits · week · board · map · graph · a record's own lists
+ * @version-history
+ *   v0.80.0 — 2026-12-25 — Initial (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
+ */
+
+/* ── The box of a bound part ──────────────────────────────────────────────────────────────── */
+/* It takes no place of its own: the component inside stands in the page's layout. */
+.ak-bound { display: contents; }
+.ak-bound--stack { display: block; min-width: 0; width: 100%; }
+.ak-bound[data-ak-look] { display: block; background: var(--ak-bg); color: var(--ak-ink); }
+
+/* A chart is as wide as it reads well: its height follows its width. */
+.ak-figure-of { display: block; min-width: 0; width: 100%; max-width: var(--ak-chart-max); }
+.ak-figure-of__title { margin: 0 0 8px; font-weight: 650; }
+.ak-tone-fill--plain { background: var(--ak-accent); }
+
+/* ── Meter: a value against its limit ─────────────────────────────────────────────────────── */
+.ak-meter { display: grid; gap: 6px; min-width: 0; width: 100%; }
+.ak-meter__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+.ak-meter__label { font-size: var(--ak-text-body); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.ak-meter__value { font-variant-numeric: tabular-nums; color: var(--ak-ink-dim); margin-inline-start: auto; }
+.ak-meter__bar { display: block; height: var(--ak-meter-size); border-radius: 999px; background: color-mix(in oklab, var(--ak-ink) 12%, var(--ak-surface)); overflow: hidden; }
+.ak-meter__fill { display: block; width: var(--ak-fill, 0%); height: 100%; border-radius: inherit; transition: width calc(var(--ak-motion) * 1.6) var(--ak-ease); }
+.ak-meter__hint { margin: 0; font-size: var(--ak-text-fine); color: var(--ak-ink-dim); }
+.ak-meter[data-ak-variant='dense'] { --ak-meter-size: 6px; gap: 3px; }
+.ak-meter[data-ak-variant='dense'] .ak-meter__label { font-size: var(--ak-text-fine); }
+.ak-meter[data-ak-variant='plain'] .ak-meter__bar { border-radius: 0; }
+
+/* ── A record's buttons ───────────────────────────────────────────────────────────────────── */
+.ak-actionbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.ak-actionbar[data-ak-variant='end'] { justify-content: flex-end; }
+.ak-actionbar[data-ak-variant='fill'] > .ak-btn { flex: 1 1 10rem; justify-content: center; }
+.ak-actionbar__said { flex-basis: 100%; margin: 0; font-size: var(--ak-text-fine); color: var(--ak-err-text); }
+.ak-actionbar__said:empty { display: none; }
+
+/* ── Filters ──────────────────────────────────────────────────────────────────────────────── */
+.ak-filters { container-type: inline-size; display: grid; gap: var(--ak-filters-gap); min-width: 0; width: 100%; }
+.ak-filters > :empty, .ak-filters__line > :empty { display: none; }
+.ak-filters__line { display: grid; gap: var(--ak-filters-gap); min-width: 0; }
+.ak-filters__search { min-width: 0; }
+.ak-filters .ak-search:has(:placeholder-shown) .ak-search__clear { visibility: hidden; }
+.ak-filters__menus { display: flex; flex-wrap: wrap; gap: var(--ak-filters-gap); }
+.ak-filters__menu { display: grid; gap: 3px; flex: 0 1 13rem; min-width: 9rem; }
+.ak-filters__name { font-size: var(--ak-text-fine); color: var(--ak-ink-dim); }
+.ak-filters__select { width: 100%; }
+.ak-filters__chips { min-width: 0; }
+.ak-filters .ak-facets, .ak-filters .ak-facets__groups { gap: var(--ak-filters-gap); }
+/* How many are chosen is said when something is: until then every choice stands open on the page. */
+.ak-filters .ak-facets__summary:not(:has(.ak-facets__clear)) { display: none; }
+@container (min-width: 34rem) {
+  .ak-filters__line { display: flex; flex-wrap: wrap; align-items: end; gap: var(--ak-filters-gap) calc(var(--ak-filters-gap) * 2); }
+  .ak-filters__search { flex: 1 1 18rem; max-width: 48rem; }
+  /* Each menu stands on the search's own line and wraps by itself; a box round them became one narrow column. */
+  .ak-filters__menus { display: contents; }
+  .ak-filters .ak-facets__group { display: grid; grid-template-columns: minmax(5rem, 8rem) minmax(0, 1fr); align-items: baseline; gap: 6px 12px; }
+}
+.ak-filters[data-ak-variant='dense'] { --ak-filters-gap: 6px; }
+.ak-filters[data-ak-variant='dense'] .ak-filters__menu { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; flex-basis: 15rem; }
+@container (max-width: 480px) {
+  .ak-filters__menu { flex: 1 1 40%; min-width: 0; }
+}
+
+/* ── Stages: where one record is ──────────────────────────────────────────────────────────── */
+.ak-stages { container-type: inline-size; display: grid; gap: var(--ak-gap); min-width: 0; width: 100%; justify-items: start; }
+.ak-stages > .ak-steps { width: 100%; }
+/* The line starts where the words of the step before it end. */
+.ak-stages .ak-steps__step:first-child { flex: 0 0 auto; min-width: 0; }
+.ak-stages .ak-steps__step:not(:last-child) { padding-inline-end: 10px; }
+.ak-stages__short { display: none; width: 100%; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: baseline; }
+.ak-stages__short .ak-meter__bar { grid-column: 1 / -1; }
+.ak-stages__now { font-weight: 650; overflow-wrap: anywhere; }
+.ak-stages__count { font-variant-numeric: tabular-nums; color: var(--ak-ink-dim); font-size: var(--ak-text-fine); }
+.ak-stages[data-ak-variant='compact'] { gap: 8px; }
+.ak-stages[data-ak-variant='compact'] > .ak-steps { display: none; }
+.ak-stages[data-ak-variant='compact'] > .ak-stages__short { display: grid; }
+@container (max-width: 480px) {
+  .ak-stages > .ak-steps { display: none; }
+  .ak-stages > .ak-stages__short { display: grid; }
+}
+
+/* ── Checklist ────────────────────────────────────────────────────────────────────────────── */
+.ak-checklist { display: grid; gap: var(--ak-gap); min-width: 0; width: 100%; }
+.ak-checklist__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px 16px; }
+.ak-checklist__title { margin: 0; font-family: var(--ak-font-display); font-size: var(--ak-text-title, 1.2rem); }
+.ak-checklist__progress { display: grid; grid-template-columns: auto minmax(5rem, 9rem); align-items: center; gap: 10px; font-variant-numeric: tabular-nums; color: var(--ak-ink-dim); }
+.ak-checklist__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ak-checklist-gap); }
+.ak-checklist__item { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; border-top: var(--ak-line-w) solid var(--ak-line); }
+.ak-checklist__item:first-child { border-top: 0; }
+.ak-checklist__line { display: flex; align-items: center; gap: 12px; flex: 1 1 12rem; min-width: 0; min-height: var(--ak-touch); padding: 6px 0; cursor: pointer; }
+.ak-checklist__box { flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--ak-accent); cursor: pointer; }
+.ak-checklist__text { display: grid; gap: 1px; min-width: 0; }
+.ak-checklist__name { overflow-wrap: anywhere; }
+.ak-checklist__sub { font-size: var(--ak-text-fine); color: var(--ak-ink-dim); overflow-wrap: anywhere; }
+.ak-checklist__item.is-done .ak-checklist__name { color: var(--ak-ink-dim); text-decoration: line-through; text-decoration-thickness: 1px; }
+.ak-checklist__open { margin-block: 4px; }
+.ak-checklist__extra { padding-block: 4px; }
+.ak-checklist__extra:empty { display: none; }
+.ak-checklist__add { justify-self: start; }
+
+/* ── Several records at once ──────────────────────────────────────────────────────────────── */
+.ak-bulk { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: var(--ak-touch); margin-bottom: 8px; padding-inline: calc(var(--ak-pad) + var(--ak-line-w)); }
+.ak-bulk[hidden] { display: none; }
+.ak-bulk__all { display: inline-flex; align-items: center; gap: 12px; min-height: var(--ak-touch-min); cursor: pointer; font-size: var(--ak-text-fine); }
+.ak-bulk__acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ak-bulk__acts:empty { display: none; }
+.ak-records__pick { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; }
+/* The box is 22px, and its press area is the size of a finger. */
+.ak-records__pick::before { content: ''; position: absolute; inset: 50% auto auto 50%; width: var(--ak-touch-min); height: var(--ak-touch-min); transform: translate(-50%, -50%); }
+.ak-records__pick .ak-checklist__box { position: relative; }
+.ak-records[data-ak-layout='rows']:has(> .ak-bulk) .ak-records__well { grid-template-columns: [pick] max-content [picture] max-content [mark] max-content [body] minmax(0, 1fr) [acts] fit-content(46%) [end]; }
+.ak-records[data-ak-layout='rows'] .ak-records__pick { grid-column: pick; padding-inline-end: var(--ak-gap); }
+.ak-records[data-ak-layout='cards'] .ak-records__pick { align-self: flex-start; }
+.ak-records[data-ak-layout='timeline']:has(> .ak-bulk) .ak-records__well { grid-template-columns: [pick] max-content [body] minmax(8rem, 15rem) [track] minmax(0, 1fr) [acts] fit-content(34%) [end]; }
+.ak-records[data-ak-layout='timeline'] .ak-records__pick { grid-column: pick; grid-row: 1; padding-inline-end: var(--ak-gap); }
+
+/* ── What waits ───────────────────────────────────────────────────────────────────────────── */
+.ak-waits { display: grid; gap: calc(var(--ak-gap) * 1.5); min-width: 0; width: 100%; }
+.ak-waits__group { display: grid; gap: 8px; min-width: 0; }
+.ak-waits__title { margin: 0; font-family: var(--ak-font); display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: var(--ak-text-body); font-weight: 650; }
+.ak-waits__count { font-variant-numeric: tabular-nums; }
+
+/* ── Week ─────────────────────────────────────────────────────────────────────────────────── */
+.ak-week { display: grid; gap: var(--ak-gap); min-width: 0; width: 100%; }
+.ak-week__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ak-week__title { margin-inline: 8px; font-variant-numeric: tabular-nums; }
+.ak-week__add { margin-inline-start: auto; }
+.ak-week__body { min-width: 0; container-type: inline-size; }
+.ak-schedule__day--today > .ak-schedule__dayname, .ak-week__dayname--today { color: var(--ak-accent-text); }
+/* The row of what lasts the whole day is as high in every day as in the fullest one. */
+.ak-schedule__all { display: grid; align-content: start; gap: 3px; height: calc(var(--ak-schedule-all, 0) * 1.75rem + 6px); overflow: hidden; }
+.ak-schedule__hours { margin-top: calc(1.9rem + var(--ak-schedule-all, 0) * 1.75rem + min(var(--ak-schedule-all, 0), 1) * 6px); }
+.ak-schedule__whole, .ak-week__piece {
+  display: block; width: 100%; min-width: 0; padding: 3px 7px; border: 0; border-inline-start: 3px solid var(--ak-accent);
+  border-radius: calc(var(--ak-radius-sm) - 2px); background: color-mix(in oklab, var(--ak-accent) 16%, var(--ak-surface));
+  color: var(--ak-ink); font: inherit; font-size: var(--ak-text-fine); font-weight: 600; line-height: 1.25; text-align: start; cursor: pointer;
+}
+.ak-schedule__whole { height: 1.6rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ak-week__piece { min-height: 28px; }
+/* A word is hyphenated by the browser or ends in an ellipsis; it never breaks at a random letter. */
+.ak-week__piece, .ak-week__sub, .ak-week .ak-schedule__event--shared .ak-schedule__eventname { overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; hyphens: auto; }
+.ak-week__sub { display: block; font-weight: 400; }
+:is(.ak-schedule__whole, .ak-week__piece).ak-schedule__event--ok { border-color: var(--ak-ok); background: color-mix(in oklab, var(--ak-ok) 16%, var(--ak-surface)); }
+:is(.ak-schedule__whole, .ak-week__piece).ak-schedule__event--warn { border-color: var(--ak-warn); background: color-mix(in oklab, var(--ak-warn) 18%, var(--ak-surface)); }
+:is(.ak-schedule__whole, .ak-week__piece).ak-schedule__event--err { border-color: var(--ak-err); background: color-mix(in oklab, var(--ak-err) 16%, var(--ak-surface)); }
+:is(.ak-schedule__event, .ak-schedule__whole, .ak-week__piece).ak-schedule__event--quiet { border-color: var(--ak-ink-dim); background: var(--ak-surface-2); }
+/* The name comes first, then the second line, then the hours. A line the block has no height for wraps to a
+ * second column outside the block, so a line shows whole or not at all. */
+.ak-week .ak-schedule__event:not(.ak-schedule__event--tight) { flex-wrap: wrap; align-content: flex-start; column-gap: 40px; padding-inline: 5px 4px; }
+.ak-week .ak-schedule__event:not(.ak-schedule__event--tight) > * { width: 100%; flex-shrink: 0; }
+.ak-schedule__eventsub, .ak-week .ak-schedule__eventtime { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ak-schedule__eventsub { font-size: var(--ak-text-micro); color: var(--ak-ink); }
+.ak-schedule__well--open { cursor: cell; }
+.ak-week__rows { border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius-sm); background: var(--ak-surface); overflow: hidden; }
+.ak-week__row { display: grid; grid-template-columns: minmax(5rem, 9rem) repeat(var(--ak-week-days, 7), minmax(0, 1fr)); border-top: var(--ak-line-w) solid var(--ak-line); }
+.ak-week__row:first-child { border-top: 0; }
+.ak-week__row--head { background: var(--ak-surface-2); font-size: var(--ak-text-fine); font-weight: 650; color: var(--ak-ink-dim); }
+.ak-week__row--head > span, .ak-week__name { padding: 8px 10px; overflow-wrap: anywhere; }
+.ak-week__name { font-weight: 600; }
+.ak-week__cell { display: grid; align-content: start; gap: 4px; min-height: 3.25rem; padding: 4px; border-inline-start: var(--ak-line-w) solid var(--ak-line); }
+.ak-week__cell--today { background: color-mix(in oklab, var(--ak-accent) 6%, var(--ak-surface)); }
+.ak-week__hour { font-weight: 400; font-variant-numeric: tabular-nums; }
+/* On a phone the name of the row stands above its days, so the days get the whole width. */
+@container (max-width: 34rem) {
+  .ak-week__row { grid-template-columns: repeat(var(--ak-week-days, 7), minmax(0, 1fr)); }
+  .ak-week__name { grid-column: 1 / -1; padding-bottom: 2px; }
+  .ak-week__corner { display: none; }
+  .ak-week__name + .ak-week__cell, .ak-week__corner + .ak-week__dayname { border-inline-start: 0; }
+  .ak-week__cell { min-height: 2.5rem; }
+  .ak-week__piece { padding-inline: 5px 3px; }
+}
+
+/* ── Board ────────────────────────────────────────────────────────────────────────────────── */
+/* What the model says of a record is words of any length, so they stand under the title and not over it. */
+.ak-bound .ak-kanban__badge { position: static; }
+.ak-kanban__head--quiet { background: var(--ak-surface-2); }
+.ak-kanban__col { transition: opacity var(--ak-motion) var(--ak-ease); }
+/* The columns a lifted card may not go to. */
+.ak-kanban__col--no { opacity: 0.45; }
+.ak-kanban__col--no .ak-kanban__well { cursor: not-allowed; }
+/* On a touch screen a finger that starts on a card scrolls the page; the card moves by its buttons. */
+@media (pointer: coarse) { .ak-bound .ak-kanban__card { touch-action: auto; } }
+
+/* ── Map ──────────────────────────────────────────────────────────────────────────────────── */
+.ak-map__own {
+  display: grid; place-items: center; width: 34px; height: 34px; box-sizing: border-box; border-radius: 50%;
+  border: 2px solid var(--ak-surface); background: var(--ak-accent); color: var(--ak-accent-ink); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  font: 700 13px/1 var(--ak-font); font-variant-numeric: tabular-nums;
+}
+/* The tones are too light for white text in every palette, so the mark is the surface with a toned edge. */
+.ak-map__own--ok, .ak-map__own--warn, .ak-map__own--err { background: var(--ak-surface); color: var(--ak-ink); border-width: 4px; }
+.ak-map__own--ok { border-color: var(--ak-ok); }
+.ak-map__own--warn { border-color: var(--ak-warn); }
+.ak-map__own--err { border-color: var(--ak-err); }
+.ak-map__area { stroke: var(--ak-accent); fill: var(--ak-accent); stroke-width: 2; fill-opacity: 0.16; }
+.ak-map__area--ok { stroke: var(--ak-ok); fill: var(--ak-ok); }
+.ak-map__area--warn { stroke: var(--ak-warn); fill: var(--ak-warn); }
+.ak-map__area--err { stroke: var(--ak-err); fill: var(--ak-err); }
+.ak-map .leaflet-control-layers { background: var(--ak-surface); color: var(--ak-ink); border-color: var(--ak-line); border-radius: var(--ak-radius-sm); }
+.ak-map .leaflet-control-layers label { min-height: 24px; font-size: var(--ak-text-fine); }
+.ak-map .leaflet-tooltip { background: var(--ak-surface); color: var(--ak-ink); border-color: var(--ak-line); }
+.ak-mapadd { align-items: center; gap: 12px; flex-wrap: wrap; }
+.ak-mapadd__said { margin: 0; font-weight: 600; }
+.is-placing .ak-map__stage { cursor: crosshair; }
+
+/* ── Graph ────────────────────────────────────────────────────────────────────────────────── */
+.ak-graph { position: relative; }
+.ak-graph__tools { position: absolute; top: 10px; right: 10px; display: flex; gap: 4px; }
+.ak-graph__zoom {
+  width: var(--ak-touch-min); height: var(--ak-touch-min); padding: 0; border: var(--ak-line-w) solid var(--ak-line); border-radius: var(--ak-radius-sm);
+  background: var(--ak-surface); color: var(--ak-ink); font: inherit; font-family: var(--ak-font); font-size: 20px; font-weight: 700; line-height: 1; cursor: pointer;
+}
+.ak-graph__zoom:hover { background: var(--ak-surface-2); }
+
+/* ── A record's own lists ─────────────────────────────────────────────────────────────────── */
+.ak-detail__own { display: grid; gap: var(--ak-gap); min-width: 0; }
+.ak-detail__related { display: grid; gap: 8px; min-width: 0; padding-top: var(--ak-gap); border-top: var(--ak-line-w) solid var(--ak-line); }
+.ak-detail__relatedname { margin: 0; font-family: var(--ak-font); font-size: var(--ak-text-body); font-weight: 650; }
+
+@media (prefers-reduced-motion: reduce) { .ak-meter__fill, .ak-kanban__col { transition: none; } }

@@ -40,6 +40,9 @@
  *   fillable elements through slotInto, declare the lines — and describe() picks them up from
  *   the JSDoc on the next `pnpm build:atelier-parts`.
  * @version-history
+ *   v0.80.0 — 2026-12-25 — kanban: `mayMove` decides where a card may go, and the card in use keeps the
+ *     keyboard when set() draws the board again. schedule: days without a booking,
+ *     bookings without hours and a press on an empty place, each only when asked for.
  *   2026-12-23 — The schedule's default weekdays are in the kit's language.
  *   v0.71.0 — 2026-11-21 — kanban onOpen(card): a card opens on a click, Enter or Space, and is
  *     focusable with it, also on a board without onMove (appdev pitfall
@@ -71,7 +74,7 @@ import { flipFrom } from './flow-parts.js';
 import { scheduleLanes } from './planner-lanes.js';
 import { partEl, slotInto, applyVariant, partValue, fillPart } from './parts-model.js';
 
-const TONES = ['ok', 'warn', 'err', 'accent'];
+const TONES = ['ok', 'warn', 'err', 'accent', 'quiet'];
 
 /** The carried card's spring: it lands quickly and settles without a wobble. */
 const CARD_SPRING = { stiffness: 300, damping: 26 };
@@ -88,6 +91,7 @@ function emptyInto(root, spec) {
  *   data?: { columns: Array<{ id: string, label: string, tone?: string }>,
  *            cards: Array<{ id: string, column: string, title: string, sub?: string, badge?: string, tone?: string }> }|null,
  *   onMove?: (cardId: string, toColumnId: string) => void,
+ *   mayMove?: (card: any, toColumnId: string) => boolean,
  *   onOpen?: (card: object) => void,
  *   empty?: { title?: string, hint?: string },
  * }} spec
@@ -102,11 +106,17 @@ export function kanban(spec) {
   /** Which cards have already arrived on this board, so an entrance runs once per card and not
    *  once per rebuild. A card the app removes and sends back later enters again, which is right. */
   const arrived = new Set();
+  /** Whether a card may go to a column; without `mayMove` it may go to any. */
+  const may = (card, to) => !!card && card.column !== to && (!spec.mayMove || spec.mayMove(card, to));
+  /** While a card is held, the columns it cannot go to say so. */
+  const mark = (card) => root.querySelectorAll('.ak-kanban__col').forEach((col) => {
+    col.classList.toggle('ak-kanban__col--no', !!card && !!spec.mayMove && card.column !== col.getAttribute('data-col') && !may(card, col.getAttribute('data-col')));
+  });
 
   function moveCard(cardId, toColumn) {
     if (!current) return;
     const card = (current.cards || []).find((c) => c && c.id === cardId);
-    if (!card || card.column === toColumn) return;
+    if (!may(card, toColumn)) return;
     // FLIP: where the card stands before the board is rebuilt, so it can TRAVEL to its new
     // column instead of appearing there. Measured before the move, inverted after it.
     const was = root.querySelector(`[data-card="${cardId}"]`);
@@ -199,12 +209,16 @@ export function kanban(spec) {
           node.addEventListener('dragstart', (ev) => {
             if (ev.dataTransfer) { ev.dataTransfer.setData('text/plain', card.id); ev.dataTransfer.effectAllowed = 'move'; }
             node.classList.add('ak-kanban__card--lift');
+            mark(card);
           });
-          node.addEventListener('dragend', () => node.classList.remove('ak-kanban__card--lift'));
+          node.addEventListener('dragend', () => { node.classList.remove('ak-kanban__card--lift'); mark(null); });
           node.addEventListener('keydown', (ev) => {
             const dir = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0;
             if (!dir) return;
-            const next = columns[colIdx + dir];
+            // The arrow goes to the next column that takes the card.
+            let at = colIdx + dir;
+            while (columns[at] && !may(card, columns[at].id)) at += dir;
+            const next = columns[at];
             if (next) { ev.preventDefault(); moveCard(card.id, next.id); }
           });
         }
@@ -218,7 +232,14 @@ export function kanban(spec) {
   render(spec.data || null);
   return {
     el: root,
-    set: (patch) => { if (patch && 'data' in patch) render(patch.data || null); },
+    set: (patch) => {
+      if (!patch || !('data' in patch)) return;
+      // The saved move draws the board again, and the card in use keeps the keyboard.
+      const held = root.contains(document.activeElement) ? document.activeElement.closest('[data-card]') : null;
+      render(patch.data || null);
+      const again = held && root.querySelector('[data-card="' + CSS.escape(held.getAttribute('data-card')) + '"]');
+      if (again) /** @type {HTMLElement} */ (again).focus({ preventScroll: true });
+    },
     destroy: () => root.remove(),
   };
 }
@@ -321,13 +342,20 @@ function minutes(value) {
 /**
  * The week schedule: days as columns, bookings as blocks.
  * @param {{ target?: string|Element, title?: string,
- *   data?: { days?: string[], from?: string, to?: string,
+ *   data?: { days?: string[], from?: string, to?: string, grid?: boolean, today?: number,
+ *            allDay?: Array<{ day: number, label: string, tone?: string }>,
  *            events: Array<{ day: number, from: string, to: string, label: string, sub?: string, tone?: string }> }|null,
  *   empty?: { title?: string, hint?: string }, onPick?: (event: any) => void,
- * }} spec
+ *   onDay?: (day: number, time: string|null) => void,
+ * }} spec  `grid: true` draws the days also when nothing is booked, `allDay` are the bookings without hours,
+ *   `today` is the day to mark, and `onDay` answers a press on an empty place with its hour
  * @returns {{ el: HTMLElement, set: (patch: { data?: object|null }) => void, destroy: () => void }}
  */
 export function schedule(spec) {
+  /** A booking in words. The second line is part of `grid`: a schedule without it draws what it always drew. */
+  const said = (data, e) => (data.grid && e.sub ? e.label + ', ' + e.sub : e.label);
+  /** An hour as `data.clock` writes it, else as it was given. */
+  const at = (data, hour) => (typeof data.clock === 'function' ? data.clock(hour) : hour);
   const root = el('div', { class: 'ak-root ak-schedule', 'data-ak-part': 'root' });
   if (spec.target) resolve(spec.target).appendChild(root);
   let emptyCard = null;
@@ -340,27 +368,51 @@ export function schedule(spec) {
       .map((e) => ({ ...e, fromMin: minutes(e.from), toMin: minutes(e.to) }))
       .filter((e) => e && typeof e.day === 'number' && e.day >= 0 && e.day < days.length
         && e.fromMin !== null && e.toMin !== null && e.toMin > e.fromMin);
-    if (!events.length) { emptyCard = emptyInto(root, spec); return; }
-    const open = minutes(data.from) ?? Math.max(Math.floor(Math.min(...events.map((e) => e.fromMin)) / 60) * 60 - 60, 0);
-    const close = minutes(data.to) ?? Math.min(Math.ceil(Math.max(...events.map((e) => e.toMin)) / 60) * 60 + 60, 1440);
+    const allDay = (data && Array.isArray(data.allDay) ? data.allDay : []).filter((e) => e && e.day >= 0 && e.day < days.length);
+    if (!events.length && !allDay.length && !(data && data.grid)) { emptyCard = emptyInto(root, spec); return; }
+    let open = minutes(data.from) ?? (events.length ? Math.max(Math.floor(Math.min(...events.map((e) => e.fromMin)) / 60) * 60 - 60, 0) : 480);
+    let close = minutes(data.to) ?? (events.length ? Math.min(Math.ceil(Math.max(...events.map((e) => e.toMin)) / 60) * 60 + 60, 1440) : 1020);
+    // Of a grid that says its hours, a booking outside them still shows: the hours reach to it.
+    if (data.grid) for (const e of events) { open = Math.min(open, Math.floor(e.fromMin / 60) * 60); close = Math.max(close, Math.ceil(e.toMin / 60) * 60); }
     const span = Math.max(close - open, 60);
     const Y = (m) => Math.min(Math.max((m - open) / span, 0), 1) * 100;
 
     const grid = el('div', { class: 'ak-schedule__grid' });
+    const most = days.reduce((n, _d, i) => Math.max(n, allDay.filter((e) => e.day === i).length), 0);
+    if (most) grid.style.setProperty('--ak-schedule-all', String(most));
+    grid.style.setProperty('--ak-schedule-step', (6000 / span).toFixed(3) + '%');
     // Hour lines with their times, drawn once behind every column.
     const hours = el('div', { class: 'ak-schedule__hours' });
     for (let m = Math.ceil(open / 60) * 60; m <= close; m += 60) {
-      const line = el('span', { class: 'ak-schedule__hour', text: `${String(Math.floor(m / 60)).padStart(2, '0')}:00` });
+      const line = el('span', { class: 'ak-schedule__hour', text: at(data, `${String(Math.floor(m / 60)).padStart(2, '0')}:00`) });
       line.style.top = Y(m) + '%';
       hours.appendChild(line);
     }
     grid.appendChild(hours);
+    // An hour with am or pm is longer than the column the stylesheet gives.
+    if (data.clock && at(data, '12:00').length > 5) grid.style.gridTemplateColumns = '4.6rem repeat(auto-fit, minmax(0, 1fr))';
     days.forEach((label, di) => {
       const inDay = events.filter((e) => e.day === di);
       const col = el('div', { class: 'ak-schedule__day', role: 'group', 'aria-label': `${label} · ${inDay.length}` }, [
         el('span', { class: 'ak-schedule__dayname', text: label }),
       ]);
+      if (data.today === di) col.classList.add('ak-schedule__day--today');
+      if (most) {
+        col.appendChild(el('div', { class: 'ak-schedule__all' }, allDay.filter((e) => e.day === di).map((e) => el(spec.onPick ? 'button' : 'span', {
+          class: 'ak-schedule__whole ak-schedule__event--' + toneOf(e.tone, 'accent'), type: spec.onPick ? 'button' : undefined, title: said(data, e),
+          on: spec.onPick ? { click: () => spec.onPick(e) } : null,
+        }, said(data, e)))));
+      }
       const well = el('div', { class: 'ak-schedule__well' });
+      if (spec.onDay) {
+        well.classList.add('ak-schedule__well--open');
+        well.addEventListener('click', (ev) => {
+          if (ev.target !== well) return;
+          const box = well.getBoundingClientRect();
+          const at = Math.floor((open + ((ev.clientY - box.top) / Math.max(box.height, 1)) * span) / 30) * 30;
+          spec.onDay(di, String(Math.floor(at / 60)).padStart(2, '0') + ':' + String(at % 60).padStart(2, '0'));
+        });
+      }
       // Bookings that share hours stand beside each other, each at an equal share of the day.
       const places = scheduleLanes(inDay);
       inDay.forEach((e, i) => {
@@ -369,14 +421,15 @@ export function schedule(spec) {
           class: 'ak-schedule__event ak-schedule__event--' + toneOf(e.tone, 'accent')
             + (lanes > 1 ? ' ak-schedule__event--shared' : '') + (lanes > 2 ? ' ak-schedule__event--tight' : ''),
           type: spec.onPick ? 'button' : undefined,
-          title: `${e.label} · ${e.from}–${e.to}`,
+          title: `${said(data, e)} · ${at(data, e.from)}–${at(data, e.to)}`,
           // A third of a narrow day has no room for the name, so the name is also said aloud.
-          'aria-label': lanes > 2 ? `${e.label} · ${e.from}–${e.to}` : undefined,
+          'aria-label': lanes > 2 ? `${said(data, e)} · ${at(data, e.from)}–${at(data, e.to)}` : undefined,
         }, [
           el('span', { class: 'ak-schedule__eventname', text: e.label }),
+          data.grid && e.sub && lanes <= 2 ? el('span', { class: 'ak-schedule__eventsub', text: e.sub }) : null,
           // A short booking has room for its name only, and so has one that shares its hours
           // with two others; the title carries the hours anyway.
-          e.toMin - e.fromMin >= 75 && lanes <= 2 ? el('span', { class: 'ak-schedule__eventtime', text: `${e.from}–${e.to}` }) : null,
+          e.toMin - e.fromMin >= 75 && lanes <= 2 ? el('span', { class: 'ak-schedule__eventtime', text: `${at(data, e.from)}–${at(data, e.to)}` }) : null,
         ]);
         block.style.top = Y(e.fromMin) + '%';
         block.style.height = Math.max(Y(e.toMin) - Y(e.fromMin), 4) + '%';

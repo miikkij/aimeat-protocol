@@ -81,13 +81,13 @@ const DIRECTION_MARK = { up: '↑', down: '↓', flat: '–' };
 /**
  * The arrow-and-delta beside a number, as one part. Nothing at all when the tile declares
  * neither a direction nor a delta, so an ordinary KPI row is exactly what it was.
- * @param {HTMLElement} host @param {{ direction?: string, delta?: string }} d
+ * @param {HTMLElement} host @param {{ direction?: string, delta?: string, rise?: string }} d
  * @returns {HTMLElement|null}
  */
 function deltaPart(host, d) {
   const dir = DIRECTION_MARK[d.direction] ? d.direction : null;
   if (!dir && d.delta == null) return null;
-  const node = partEl('span', 'ak-statrow__delta', 'delta', dir ? { 'data-ak-direction': dir } : null);
+  const node = partEl('span', 'ak-statrow__delta', 'delta', dir ? { 'data-ak-direction': dir, 'data-ak-rise': d.rise || null } : null);
   if (dir) node.appendChild(el('span', { class: 'ak-statrow__arrow', 'aria-hidden': 'true', text: DIRECTION_MARK[dir] }));
   if (d.delta != null) node.appendChild(el('span', { class: 'ak-statrow__deltatext', text: String(d.delta) }));
   host.appendChild(node);
@@ -237,6 +237,7 @@ export function hero(spec) {
  * @property {string} [unit] - what the figure is measured in, set beside it in quiet type
  * @property {'up'|'down'|'flat'} [direction] - which way it went, as one glyph
  * @property {string} [delta] - how far it went, in the app's own words
+ * @property {'good'|'bad'|'plain'} [rise] - what growth means: good (as when left out), bad (costs, delays) or neither
  * @property {number[]} [trend] - a short history drawn as a sparkline under the number
  */
 

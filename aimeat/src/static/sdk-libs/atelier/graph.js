@@ -17,6 +17,7 @@
  *   pill is measured first, the layout insets by half of it, and each pill is then anchored
  *   inside the frame as a belt. The viewBox scales, so this holds at every rendered size.
  * @version-history
+ *   v0.80.0 — 2026-12-25 — `zoom` and a `frame` of its own for many nodes; Space opens a node as Enter does.
  *   v0.53.0 — 2026-09-05 — The pill is kept inside the frame: pillWidth() measures the label
  *     that is actually drawn, the layout insets by half the widest one, and a final clamp
  *     anchors each pill on both axes. A caller no longer needs a padding fudge of its own.
@@ -26,6 +27,7 @@
 import { el, clear, resolve, enter } from './dom.js';
 import { t } from './i18n.js';
 import { emptyState } from './state.js';
+import { graphView } from './graph-view.js';
 
 /**
  * @typedef {object} GraphNode
@@ -39,10 +41,11 @@ import { emptyState } from './state.js';
  * @typedef {object} GraphData
  * @property {GraphNode[]} nodes
  * @property {Array<{ from: string, to: string, label?: string }>} [edges]
+ * @property {{ width: number, height: number }} [frame]  a larger drawing, for many nodes (720 × 420)
  */
 
-const W = 720;
-const H = 420;
+/** The frame of a graph that names none. */
+const FRAME = { width: 720, height: 420 };
 const PAD = 46;
 /** The pill's own box, in viewBox units, and the breathing room kept outside it. */
 const PILL_H = 34;
@@ -83,9 +86,9 @@ function clamp(v, lo, hi) {
  * Every node a place: declared coordinates scale to the frame; the rest sit on a ring. The frame
  * is inset sideways by half the widest pill, and each pill is anchored inside the viewBox after
  * that, so neither a long label in the first column nor a ring point can leave the picture.
- * @param {GraphNode[]} nodes @param {Map<string, number>} widths
+ * @param {GraphNode[]} nodes @param {Map<string, number>} widths @param {number} W @param {number} H  the frame
  */
-function place(nodes, widths) {
+function place(nodes, widths, W, H) {
   const out = new Map();
   let widest = 0;
   for (const w of widths.values()) widest = Math.max(widest, w);
@@ -118,15 +121,18 @@ function place(nodes, widths) {
  * The graph.
  * @param {{
  *   target?: string|Element, data?: GraphData|null, title?: string,
- *   onPick?: (node: GraphNode) => void,
+ *   onPick?: (node: GraphNode) => void, zoom?: boolean,
  *   empty?: { title?: string, hint?: string },
- * }} spec
+ * }} spec  `zoom: true` gives the buttons that bring it closer, and it is then moved by hand (graph-view.js)
  * @returns {{ el: HTMLElement, set: (patch: { data: GraphData|null }) => void, destroy: () => void }}
  */
 export function graph(spec) {
   const root = el('figure', { class: 'ak-root ak-graph', role: 'img' });
   if (spec.target) resolve(spec.target).appendChild(root);
   let emptyCard = null;
+  /** @type {any} */
+  let hand = null;
+  let shown = false;
 
   /** @param {GraphData|null|undefined} data */
   function render(data) {
@@ -143,7 +149,9 @@ export function graph(spec) {
 
     const widths = new Map();
     for (const item of nodes) widths.set(item.id, pillWidth(item.label));
-    const at = place(nodes, widths);
+    const W = (data && data.frame && data.frame.width) || FRAME.width;
+    const H = (data && data.frame && data.frame.height) || FRAME.height;
+    const at = place(nodes, widths, W, H);
     const node = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'ak-graph__svg', 'aria-hidden': 'true' });
 
     for (const edge of edges) {
@@ -174,14 +182,17 @@ export function graph(spec) {
         g.setAttribute('tabindex', '0');
         g.addEventListener('click', () => spec.onPick(item));
         g.addEventListener('keydown', (ev) => {
-          if (/** @type {KeyboardEvent} */ (ev).key === 'Enter') spec.onPick(item);
+          const key = /** @type {KeyboardEvent} */ (ev).key;
+          if (key === 'Enter' || key === ' ') { ev.preventDefault(); spec.onPick(item); }
         });
       }
       node.appendChild(g);
     }
 
     root.appendChild(node);
-    enter(root);
+    if (spec.zoom) { if (!hand) hand = graphView(root); hand.hold(node, W, H); }
+    if (!shown || !spec.zoom) enter(root);
+    shown = true;
   }
 
   render(spec.data);

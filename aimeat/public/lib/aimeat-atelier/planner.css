@@ -9,6 +9,9 @@
  *   them; entrances are finite and reduced-motion drops them, like the rest of the kit.
  * @structure .ak-kanban · .ak-plan · .ak-schedule · reduced-motion
  * @version-history
+ *   v0.80.0 — 2026-12-25 — The week's lines stand at its hours whatever the first and the last hour are
+ *     (--ak-schedule-step, set by schedule()): they were a tenth of the day apart, and the names of the
+ *     hours began lower than the lines.
  *   v0.66.1 — 2026-10-10 — .ak-schedule__event--shared: a booking that shares its hours with
  *     others and stands beside them (atelier/planner-lanes.js). Nothing else changed.
  *   v0.38.0 — 2026-09-05 — The board reads its own tokens instead of the literals it carried:
@@ -169,8 +172,9 @@
   grid-template-columns: 3.4rem repeat(auto-fit, minmax(0, 1fr));
   gap: 6px;
   min-height: 20rem;
+  --ak-schedule-name: 1.9rem;
 }
-.ak-schedule__hours { position: relative; margin-top: 1.9rem; }
+.ak-schedule__hours { position: relative; margin-top: var(--ak-schedule-name); }
 .ak-schedule__hour {
   position: absolute;
   right: 4px;
@@ -186,6 +190,8 @@
   color: var(--ak-ink);
   text-align: center;
   padding-bottom: 6px;
+  box-sizing: border-box;
+  min-height: var(--ak-schedule-name);
 }
 .ak-schedule__well {
   position: relative;
@@ -196,7 +202,7 @@
       color-mix(in oklab, var(--ak-ink) 6%, transparent) 0,
       color-mix(in oklab, var(--ak-ink) 6%, transparent) 1px,
       transparent 1px,
-      transparent 10%),
+      transparent var(--ak-schedule-step, 10%)),
     color-mix(in oklab, var(--ak-ink) 3%, var(--ak-surface));
 }
 .ak-schedule__event {

@@ -74,7 +74,7 @@
   .ak-plan__span--ok { background: var(--color-base-300, #d7dce4) }
   .ak-plan__span--warn { background: var(--color-base-300, #d7dce4) }
   .ak-plan__span--err { background: var(--color-base-300, #d7dce4) }
-  .ak-schedule__well { background: repeating-linear-gradient(to bottom, transparent 0, transparent 1px, transparent 1px, transparent 10%), var(--ak-surface) }
+  .ak-schedule__well { background: repeating-linear-gradient(to bottom, transparent 0, transparent 1px, transparent 1px, transparent var(--ak-schedule-step, 10%)), var(--ak-surface) }
   .ak-schedule__event { background: var(--color-base-300, #d7dce4) }
   .ak-schedule__event--ok { background: var(--color-base-300, #d7dce4) }
   .ak-schedule__event--warn { background: var(--color-base-300, #d7dce4) }
@@ -82,6 +82,12 @@
   .ak-steps__step--done .ak-steps__dot { background: var(--color-base-300, #d7dce4) }
   .ak-table[data-ak-variant='lined'] td { border-inline-end: var(--ak-line-w) solid var(--ak-line) }
   :where(.ak-records[data-ak-look], [data-ak-look] .ak-records) { --ak-ok-text: var(--ak-ink); --ak-warn-text: var(--ak-ink); --ak-err-text: var(--ak-ink) }
+  .ak-meter__bar { background: var(--color-base-300, #d7dce4) }
+  .ak-schedule__whole, .ak-week__piece { background: var(--color-base-300, #d7dce4) }
+  :is(.ak-schedule__whole, .ak-week__piece).ak-schedule__event--ok { background: var(--color-base-300, #d7dce4) }
+  :is(.ak-schedule__whole, .ak-week__piece).ak-schedule__event--warn { background: var(--color-base-300, #d7dce4) }
+  :is(.ak-schedule__whole, .ak-week__piece).ak-schedule__event--err { background: var(--color-base-300, #d7dce4) }
+  .ak-week__cell--today { background: var(--ak-surface) }
   .ak-com-sample { border: 1px dashed var(--ak-line) }
   .ak-com__aside { background: var(--color-base-300, #d7dce4) }
   .ak-com-legal__row.is-missing { border-color: var(--ak-line) }

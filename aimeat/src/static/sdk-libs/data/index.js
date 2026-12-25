@@ -13,6 +13,7 @@
  * @usage <script src="/v1/libs/aimeat-auth.js"></script><script src="/v1/libs/aimeat-data.js"></script>
  *   await AIMEAT.data.set('key', { value }); await AIMEAT.data.get('key');
  * @version-history
+ *   v1.13.0 — 2026-12-25 — model(): conditions, moves, figures and a view several components share.
  *   v1.12.0 — 2026-12-25 — A field of model() takes `when` (_core/condition.js).
  *   v1.11.0 — 2026-12-24 — model(): the data model the page declares, as one live collection per kind of
  *     record, which the Atelier components take as `from` (model.js, model-fields.js, model-stores.js,

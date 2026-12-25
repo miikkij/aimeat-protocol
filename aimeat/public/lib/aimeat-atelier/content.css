@@ -12,6 +12,7 @@
  * @structure ak-list · ak-listdetail · ak-grid + ak-card · ak-mediacard · ak-timeline
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v1.3.0 — 2026-12-25 — The back button of a list with a detail stands on the line of its title.
  *   v1.2.0 — 2026-12-19 — The list drawn as a real <ul> or <ol> (`as`): no bullets and no indent,
  *     and a pickable <li> row gets the pointer and the hover a <button> row has.
  *   v1.1.0 — 2026-11-04 — The marker: <mark> wears --ak-mark and --ak-mark-ink, proven on every look.
@@ -134,7 +135,7 @@ ul.ak-list, ol.ak-list { list-style: none; margin: 0; padding: 0; }
   .ak-listdetail__detail { display: none; }
   .ak-listdetail--open .ak-listdetail__master { display: none; }
   .ak-listdetail--open .ak-listdetail__detail { display: block; }
-  .ak-listdetail--open .ak-listdetail__back { display: inline-flex; margin-bottom: 8px; }
+  .ak-listdetail--open .ak-listdetail__back { display: inline-flex; align-items: center; margin-bottom: 8px; }
 }
 
 /* ── Card grid ────────────────────────────────────────────────────────────────────────────── */

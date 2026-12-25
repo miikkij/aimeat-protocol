@@ -13,6 +13,7 @@
  *   A narrow box is a CONTAINER query: the component adapts to where it stands, not to the window.
  * @structure the root and its parts · the actions · rows · cards · timeline · table · narrow
  * @version-history
+ *   v0.80.0 — 2026-12-25 — A table keeps its words whole; `data-ak-tight` is the wide one whose words do not fit.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-rivikomponentti).
  */
 
@@ -170,6 +171,8 @@
 .ak-records[data-ak-layout='table'] .ak-records__figure { display: inline; font-size: var(--ak-text-body); }
 .ak-records[data-ak-layout='table'] .ak-records__unit { display: inline; margin: 0 0 0 5px; }
 .ak-records[data-ak-layout='table'] .ak-records__title { font-size: var(--ak-text-body); }
+.ak-records[data-ak-layout='table']:not([data-ak-tight]) .ak-records__row > * { overflow-wrap: break-word; }
+.ak-records[data-ak-layout='table']:not([data-ak-tight]) .ak-records__row > * :is(a, button, span) { overflow-wrap: inherit; }
 .ak-records[data-ak-layout='table'] .ak-records__title :is(.ak-records__note, .ak-records__extra) { font-weight: 400; font-size: var(--ak-text-fine); }
 /* The column's heading already says what the day or the value is. */
 .ak-records[data-ak-layout='table'] .ak-records__label:not(.ak-records__label--own) { display: none; }

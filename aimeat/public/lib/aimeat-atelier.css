@@ -56,6 +56,8 @@
  *   wearLook reads the page's look for a dialog, a menu or a toast. Inside an app frame the
  *   frame's own data-ak-look wins.
  * @version-history
+ *   v0.80.0 — 2026-12-25 — model-parts.css joins the imports, with three tokens in the contract: the
+ *     parts that draw an app's data model, and the small parts of one record.
  *   v0.79.0 — 2026-12-25 — parts.css: the toasts stand above the bottom bar while it is shown.
  *   v0.78.0 — 2026-12-24 — records.css joins the imports, with its seven tokens in the contract: the
  *     records component's rows, cards, timeline and table (wish-atelier-taso-2-rivikomponentti).
@@ -439,6 +441,7 @@
 @import url('./aimeat-atelier/custom.css');
 @import url('./aimeat-atelier/records.css');
 @import url('./aimeat-atelier/detail.css');
+@import url('./aimeat-atelier/model-parts.css');
 @import url('./aimeat-atelier/commercial.css');
 @import url('./aimeat-atelier/members.css');
 @import url('./aimeat-atelier/workspace.css');
@@ -700,6 +703,10 @@
   --ak-records-bar:        18px;                /* a record's bar on the timeline            */
   --ak-detail-label:       11rem;               /* the column of the labels                  */
   --ak-detail-picture:     18rem;               /* the tallest a record's picture is         */
+  --ak-chart-max:         46rem;
+  --ak-meter-size:         10px;                /* the bar of a value against its limit     */
+  --ak-filters-gap:        10px;                /* between the menus of the filters         */
+  --ak-checklist-gap:      0px;                 /* between two lines of a checklist         */
   --ak-days-width:         26rem;               /* the widest a choice of days is            */
   --ak-days-size:          2.75rem;             /* the height of a day to press              */
   --ak-card-min:          11rem;                /* the grid's narrowest card                 */

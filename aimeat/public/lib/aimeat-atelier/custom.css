@@ -173,6 +173,10 @@
 }
 .ak-statrow__delta[data-ak-direction='up'] { color: var(--ak-stat-up); }
 .ak-statrow__delta[data-ak-direction='down'] { color: var(--ak-stat-down); }
+/* Growth that is bad news (costs) takes the other colour, and growth that is neither takes none. */
+.ak-statrow__delta[data-ak-rise='bad'][data-ak-direction='up'] { color: var(--ak-stat-down); }
+.ak-statrow__delta[data-ak-rise='bad'][data-ak-direction='down'] { color: var(--ak-stat-up); }
+.ak-statrow__delta[data-ak-rise='plain'] { color: var(--ak-ink-dim); }
 .ak-statrow__aside { font-size: var(--ak-text-fine); color: var(--ak-ink-dim); }
 .ak-statrow[data-ak-variant='compact'] { --ak-stat-min: 7rem; --ak-stat-pad: 10px; --ak-stat-figure-size: var(--ak-text-body); }
 .ak-statrow[data-ak-variant='trend'] { --ak-stat-min: 11rem; }

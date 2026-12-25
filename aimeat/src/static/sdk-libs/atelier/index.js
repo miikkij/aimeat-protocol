@@ -57,6 +57,11 @@
  *   <script src="/v1/libs/aimeat-atelier.js"></script>
  *   const a = AIMEAT.atelier.app({ title: 'Errands', onReady(session) { render(a); } });
  * @version-history
+ *   v0.80.0 — 2026-12-25 — THE DATA MODEL REACHES EVERY COMPONENT (bound.js). With `from`: chart, statRow,
+ *     statusBand, callout, listDetail, kanban, steps, queue, notices, schedule, map and graph, beside the
+ *     records, form, calendar and plan that had it. New: filters, badge, meter, facts, actionBar and
+ *     checklist, and `bulk` in records. The model says conditions and moves once, and every one of these
+ *     reads them (wish-atelier-taso-2-loputkin-komponentit-lukevat-tietomallia-1-9-).
  *   v0.79.0 — 2026-12-25 — A form field's `when` (form.js, model-form.js), also in the data model; the
  *     toasts stand above the bottom bar.
  *   v0.78.0 — 2026-12-24 — records (records.js): the app's own records with their actions in the row,
@@ -487,36 +492,35 @@ import { settle, keyedRows, viewSwap } from './arrive.js';
 import { i18n } from './i18n.js';
 import { flapify, ransom, vu, typeout, dealIn } from './scenics.js';
 import { app, section, tabs, bottomNav } from './shell.js';
-import { sideNav, statusBand, checkGrid, choiceCards, settingsGroup, progressFigure, callout } from './workbench.js';
+import { sideNav, checkGrid, choiceCards, settingsGroup, progressFigure } from './workbench.js';
 import { promptPanel, queueRow, parseAnswer } from './workbench-parts.js';
 import { margins, marginsOf, MARGINS } from './margins.js';
 import { ornament, ornamentSet, ornamentParams, ORNAMENT_IDS, ORNAMENT_SET_IDS } from './ornament.js';
-import { hero, statRow, figure, rating } from './hero.js';
+import { hero, figure, rating } from './hero.js';
 import { aide } from './aide.js';
 import { delegate, agentActivity } from './agentic.js';
 import { emptyState, skeleton } from './state.js';
-import { list, listDetail } from './list.js';
+import { list } from './list.js';
 import { records } from './records.js';
 import { cardGrid, mediaCard } from './grid.js';
-import { form as plainForm } from './form.js';
-import { boundForm, editRecord, formDialog } from './model-form.js';
+import { editRecord, formDialog } from './model-form.js';
 import { detail, openRecord } from './detail.js';
-import { isCollection } from './model-bind.js';
-import { boundCalendar, boundPlan } from './model-dates.js';
+import {
+  form, calendar, plan, schedule, kanban, steps, statRow, chart, statusBand, callout, queue, notices, map, graph, listDetail,
+} from './bound.js';
+import { filters } from './filters.js';
+import { badge, meter, facts, actionBar } from './record-parts.js';
+import { checklist } from './model-steps.js';
 import { table, searchBar } from './table.js';
 import { timeline } from './timeline.js';
-import { chart } from './chart.js';
 import { dialog, confirm, prompt, sheet } from './dialog.js';
 import { reveal, drawer } from './disclose.js';
 import { matrix } from './matrix.js';
-import { graph } from './graph.js';
 import { waveform } from './waveform.js';
 import { scene3d } from './scene3d.js';
-import { health, queue, gauge } from './ops.js';
-import { kanban, plan as plainPlan, schedule, steps } from './planner.js';
+import { health, gauge } from './ops.js';
 import { konsole } from './konsole.js';
 import { atlas } from './atlas.js';
-import { map } from './map.js';
 import { mosaic, appRef } from './mosaic.js';
 import {
   legalLinks, readinessChip, legalPageFrame, auditTrail, recordEvent, feedbackForm,
@@ -551,9 +555,9 @@ import { toggle, segmented, slider, switchMotion, rangeMotion } from './controls
 import { menu, contextMenu, popover, tooltip } from './menu.js';
 import { island, stateButton } from './island.js';
 import { carousel, lightbox } from './motion-parts.js';
-import { calendar as plainCalendar, priceTable } from './anime-parts.js';
+import { priceTable } from './anime-parts.js';
 import { thread, checkout } from './lenis-parts.js';
-import { sortable, notices, facets, flipFrom } from './flow-parts.js';
+import { sortable, facets, flipFrom } from './flow-parts.js';
 import { cart } from './cart.js';
 import { director, storyRail } from './lenis-director.js';
 import { parallax, readingRail } from './lenis-more.js';
@@ -577,7 +581,7 @@ const atelier = {
    * match the newest entry in the /lib/aimeat-atelier.css version history; e2e-libs.ts fails
    * when the two drift, because a version string that never moves is worse than none.
    */
-  version: '0.79.0',
+  version: '0.80.0',
 
   /**
    * WHAT YOU MAY CHANGE IN THIS COMPONENT WITHOUT FORKING IT. Answers with the component's
@@ -740,13 +744,10 @@ const atelier = {
   //    pass on the ambient layer) ──
   fx, fxPlay,
 
-  // ── Data ──
-  /** The declared form; with `from`, a record of the app's data model, which it stores itself (model-form.js). */
-  form(spec) { return isCollection(spec && spec.from) ? boundForm(spec) : plainForm(spec); },
-  /** The month grid and the time axis; with `from`, the records of the app's data model on their days (model-dates.js). */
-  calendar(spec) { return isCollection(spec && spec.from) ? boundCalendar(spec, plainCalendar) : plainCalendar(spec); },
-  plan(spec) { return isCollection(spec && spec.from) ? boundPlan(spec, plainPlan) : plainPlan(spec); },
-  table, searchBar,
+  // ── Data (form, calendar, plan and thirteen more take the app's data model as `from`, bound.js) ──
+  form, calendar, plan, table, searchBar,
+  // ── The small parts of one record, and what narrows a collection for every part that shows it ──
+  badge, meter, facts, actionBar, checklist, filters,
 
   // ── Designed states ──
   emptyState, skeleton,

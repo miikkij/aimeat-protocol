@@ -24,6 +24,7 @@
  *           { id: 'in', label: 'Income', kind: 'bar', values: [1200, 1400] },
  *           { id: 'cash', label: 'Cash', kind: 'line', values: [300, 900] } ] } });
  * @version-history
+ *   v0.80.0 — 2026-12-25 — `data.room`: the room a horizontal chart keeps at the left for its names.
  *   v0.70.0 — 2026-11-21 — A horizontal chart is as wide as a vertical one and takes 36 units of
  *     height per category (at least 120); it drew into a fixed 300 × 560 box, very tall in a wide column.
  *   v0.55.0 — 2026-09-28 — The lines draw themselves when the chart comes into view, with the area
@@ -131,7 +132,7 @@ export function chart(spec) {
     // A horizontal chart keeps the vertical one's width and takes the height its rows need: it
     // swapped the two into a 300 × 560 box, which a wide column scaled up to a very tall chart.
     const pad = horizontal
-      ? { top: 14, right: 20, bottom: 16, left: 86 }
+      ? { top: 14, right: 20, bottom: 16, left: data.room || 86 }
       : PAD;
     const width = W;
     const height = horizontal ? Math.max(H_ROWS_MIN, pad.top + pad.bottom + labels.length * H_ROW) : H;

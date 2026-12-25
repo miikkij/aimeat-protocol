@@ -33,6 +33,7 @@
  * @fork listDetail Do not fork the container: mark your detail's own heading .ak-listdetail__title and the picked row's words travel into it. Its `variant` and `parts` are the list's, handed to the master pane.
  * @use listDetail list · open
  * @version-history
+ *   v0.80.0 — 2026-12-25 — A row whose badge changed only its tone is drawn again.
  *   v0.77.0 — 2026-12-21 — listDetail.set({ items }) keeps the open detail pane also when its item did
  *     not change (compared by the new `detailKey(item)` or by the item's fields). An app that repaints
  *     on every live event sent the same row again, and the pane was drawn anew: the reader lost their
@@ -224,7 +225,7 @@ export function list(spec) {
         // third line is a worse failure than one repaint too many.
         const changed = (spec.parts && entry.item !== item)
           || entry.item.title !== item.title || entry.item.sub !== item.sub
-          || entry.item.meta !== item.meta || entry.item.badge !== item.badge;
+          || entry.item.meta !== item.meta || entry.item.badge !== item.badge || entry.item.badgeTone !== item.badgeTone;
         if (changed) {
           fillRow(entry.row, item, spec);
           entry.row.classList.remove('ak-list__row--changed');

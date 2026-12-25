@@ -7,17 +7,63 @@
  *   { state: 'back' }            the value is this one
  *   { state: ['out', 'late'] }   one of these
  *   { insured: true }            on, or filled in; false is off, or empty
+ *   { due: { before: 'today' } } a day before or `after` another: a date, 'today', 'today+7' or 'now'
+ *   { stock: { under: 5 } }      a number `under`, `over`, at least (`min`) or at most (`max`) this
+ *   { state: { not: 'back' } }   anything else, an empty field too
+ *   { stock: { under: { field: 'limit' } } }   compared with another field of the same record
  *   { a: …, b: … }               all of them
  *   (values) => boolean          the app's own answer; a data model takes the object form only
- * @structure isFilled(v) · holds(when, values) · hiddenAmong(fields, valuesWithout)
+ * @structure isFilled(v) · dayWord(word) · holds(when, values) · hiddenAmong(fields, valuesWithout)
  * @usage if (!holds(field.when, values)) skip(field);
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Days and numbers compared (before, after, under, over, min, max) and `not`, for
+ *     the conditions a data model names.
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-puuttuvat-lomakkeen-ja-valikon-asiat).
  */
 
 /** Whether a value says something: 0 does; an off switch, an empty text and an empty list do not. @param {any} v */
 export function isFilled(v) {
   return !(v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && !v.length));
+}
+
+const two = (/** @type {number} */ n) => String(n).padStart(2, '0');
+const dayText = (/** @type {Date} */ d) => d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+
+/** 'today', 'today+7' or 'today-1' as YYYY-MM-DD on this device; anything else as it is. @param {any} word */
+export function dayWord(word) {
+  const m = /^today([+-]\d{1,5})?$/.exec(String(word));
+  if (!m) return word;
+  const d = new Date();
+  d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() + Number(m[1] || 0));
+  return dayText(d);
+}
+
+/** Whether day or moment `a` comes before `b`: two moments to the second, anything else by the day. @param {any} a @param {any} b */
+function earlier(a, b) {
+  const at = b === 'now' ? new Date().toISOString() : String(dayWord(b));
+  const day = function (/** @type {string} */ v) { return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : dayText(new Date(v)); };
+  const own = String(a);
+  if (own.length > 10 && at.length > 10) return new Date(own).getTime() < new Date(at).getTime();
+  return day(own) < day(at);
+}
+
+/** One field against `{ before, after, under, over, min, max, not }`. @param {any} r @param {any} v @param {Record<string, any>} values */
+function within(r, v, values) {
+  return Object.keys(r).every(function (how) {
+    const to = r[how] && typeof r[how] === 'object' && !Array.isArray(r[how]) ? values[r[how].field] : r[how];
+    if (how === 'not') return ![].concat(to).some(function (w) { return String(w) === String(v == null ? '' : v); });
+    if (v === undefined || v === null || v === '' || to === undefined || to === null || to === '') return false;
+    if (how === 'before') return earlier(v, to);
+    if (how === 'after') return to === 'now' ? !earlier(v, to) : earlier(dayWord(to), v);
+    const n = Number(v);
+    const m = Number(to);
+    if (how === 'under') return n < m;
+    if (how === 'over') return n > m;
+    if (how === 'min') return n >= m;
+    if (how === 'max') return n <= m;
+    return false;
+  });
 }
 
 /** @param {any} when @param {Record<string, any>} values @returns {boolean} */
@@ -28,6 +74,7 @@ export function holds(when, values) {
     const wanted = when[name];
     const v = values[name];
     if (typeof wanted === 'boolean') return isFilled(v) === wanted;
+    if (wanted && typeof wanted === 'object' && !Array.isArray(wanted)) return within(wanted, v, values);
     if (!isFilled(v)) return false;
     // A control holds a number or a choice as text, so the two are compared as text.
     const held = (Array.isArray(v) ? v : [v]).map(String);

@@ -15,10 +15,11 @@
  * @structure spanOf(rec, fields) · boundCalendar(spec, draw) · boundPlan(spec, draw)
  * @usage calendar(spec) { return isCollection(spec.from) ? boundCalendar(spec, plainCalendar) : plainCalendar(spec); }
  * @version-history
+ *   v0.80.0 — 2026-12-25 — `tone` also names the conditions and fields of the model that give a day its colour.
  *   v0.78.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { calendar as dateText } from '../_core/format.js';
-import { boundFields, follow } from './model-bind.js';
+import { boundFields, follow, toneBy } from './model-bind.js';
 import { textOf, valueOf, dayOf, dayNo } from './records-data.js';
 import { openRecord } from './detail.js';
 import { records } from './records.js';
@@ -43,12 +44,11 @@ export function spanOf(rec, fields) {
 function reader(spec) {
   const col = spec.from;
   const fields = boundFields(col, spec.fields);
-  // The marks of a record are a function of it (`tone`), never a place that shows a text.
-  const toneOf = function (/** @type {any} */ rec) { return typeof spec.tone === 'function' ? spec.tone(rec) : spec.tone || 'accent'; };
   return {
     col: col,
     name: function (/** @type {any} */ rec) { return [textOf(rec, fields.title), textOf(rec, fields.person)].filter(Boolean).join(', ') || col.label; },
-    tone: toneOf,
+    // A function of the record, one tone, or the conditions and fields of the model that decide it.
+    tone: toneBy(col, spec.tone || function () { return ''; }),
     /** @returns {{ rec: any, from: string, to: string }[]} */
     rows: function () {
       return col.items({ where: spec.where, sort: spec.sort }).map(function (/** @type {any} */ rec) {

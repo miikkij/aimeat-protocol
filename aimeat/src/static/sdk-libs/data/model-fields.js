@@ -30,7 +30,8 @@ import { holds } from '../_core/condition.js';
  * @property {string} label
  * @property {boolean} required
  * @property {boolean} readonly  set by the app's code: shown, never asked
- * @property {{ value: string, label: string }[]} [options]  a choice's values
+ * @property {{ value: string, label: string, tone?: string, off?: boolean }[]} [options]  a choice's values; `tone` is the
+ *   colour its badge takes, `off` an end outside the ordinary order, such as "Cancelled"
  * @property {string} [to]  the kind a ref points at
  * @property {string} [was]  the field's earlier name
  * @property {string} [currency]  a money field's ISO 4217 code
@@ -42,12 +43,12 @@ import { holds } from '../_core/condition.js';
  */
 
 const WORDS = {
-  en: { yes: 'Yes', no: 'No', required: 'Fill in this field.', choice: 'Choose one of the options.', number: 'Write a number.', date: 'Give a date.', gone: 'This record was deleted elsewhere, so the change was not saved.', inUse: 'Other records still use this, so it cannot be deleted.' },
-  fi: { yes: 'Kyllä', no: 'Ei', required: 'Täytä tämä kenttä.', choice: 'Valitse jokin vaihtoehdoista.', number: 'Kirjoita luku.', date: 'Anna päivämäärä.', gone: 'Tämä tieto on poistettu muualla, joten muutosta ei tallennettu.', inUse: 'Muut tiedot käyttävät tätä vielä, joten sitä ei voi poistaa.' },
-  es: { yes: 'Sí', no: 'No', required: 'Completa este campo.', choice: 'Elige una de las opciones.', number: 'Escribe un número.', date: 'Indica una fecha.', gone: 'Este registro se eliminó en otro lugar, así que el cambio no se guardó.', inUse: 'Otros registros todavía usan este, así que no se puede eliminar.' },
+  en: { yes: 'Yes', no: 'No', required: 'Fill in this field.', choice: 'Choose one of the options.', number: 'Write a number.', date: 'Give a date.', unset: 'Not given', other: 'Other', gone: 'This record was deleted elsewhere, so the change was not saved.', inUse: 'Other records still use this, so it cannot be deleted.' },
+  fi: { yes: 'Kyllä', no: 'Ei', required: 'Täytä tämä kenttä.', choice: 'Valitse jokin vaihtoehdoista.', number: 'Kirjoita luku.', date: 'Anna päivämäärä.', unset: 'Ei annettu', other: 'Muut', gone: 'Tämä tieto on poistettu muualla, joten muutosta ei tallennettu.', inUse: 'Muut tiedot käyttävät tätä vielä, joten sitä ei voi poistaa.' },
+  es: { yes: 'Sí', no: 'No', required: 'Completa este campo.', choice: 'Elige una de las opciones.', number: 'Escribe un número.', date: 'Indica una fecha.', unset: 'Sin dato', other: 'Otros', gone: 'Este registro se eliminó en otro lugar, así que el cambio no se guardó.', inUse: 'Otros registros todavía usan este, así que no se puede eliminar.' },
 };
 
-/** @param {'yes'|'no'|'required'|'choice'|'number'|'date'|'gone'|'inUse'} key @returns {string} */
+/** @param {'yes'|'no'|'required'|'choice'|'number'|'date'|'unset'|'other'|'gone'|'inUse'} key @returns {string} */
 export const say = (key) => (/** @type {any} */ (WORDS)[pageLang()] || WORDS.en)[key];
 
 const isObject = (/** @type {any} */ v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -77,7 +78,12 @@ function fieldOf(name, f) {
   if (f.type === 'choice') {
     out.options = Array.isArray(f.options)
       ? f.options.map(function (/** @type {string} */ v) { return { value: v, label: v }; })
-      : Object.keys(f.options || {}).map(function (v) { return { value: v, label: words(f.options[v]) }; });
+      : Object.keys(f.options || {}).map(function (v) {
+        // A value is its label, or `{ label, tone, off }`; a label is one text or one per language.
+        const o = f.options[v];
+        return isObject(o) && o.label !== undefined
+          ? Object.assign({ value: v, label: words(o.label) }, o.tone ? { tone: o.tone } : {}, o.off ? { off: true } : {}) : { value: v, label: words(o) };
+      });
   }
   if (f.type === 'money') out.currency = f.currency || 'EUR';
   if (f.to) out.to = f.to;
@@ -162,12 +168,15 @@ export function applyPatch(target, patch) {
   return out;
 }
 
+/** A time that a person gave holds no seconds, so none are written. */
+const TO_THE_MINUTE = { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+
 /** One value as a person reads it. A ref is the collection's to name, not this function's. @param {ModelField} f @param {any} v @returns {string} */
 export function plainText(f, v) {
   if (blank(v)) return '';
   switch (f.type) {
     case 'date': return calendar(v);
-    case 'datetime': return dateTime(v);
+    case 'datetime': return dateTime(v, TO_THE_MINUTE);
     case 'money': return typeof v === 'number' ? money(v, f.currency) : String(v);
     case 'number': return typeof v === 'number' ? num(v) + (f.unit ? ' ' + f.unit : '') : String(v);
     case 'yesno': return say(v ? 'yes' : 'no');

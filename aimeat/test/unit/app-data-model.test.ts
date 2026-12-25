@@ -5,6 +5,7 @@
  * @description The data model an app declares in its page: what is refused, what a change is called,
  *   and which component and code line a change reaches (services/app/data-model*.ts).
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Conditions, the steps of a choice, and the components that read them.
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -209,5 +210,47 @@ describe('the scan', () => {
         for (const junk of ['a'.repeat(900_000), '.f({'.repeat(200_000), '{a,'.repeat(250_000), 'a = '.repeat(200_000), '/'.repeat(400_000), '`${'.repeat(250_000)]) {
             expect(modelReport(null, page(block(), junk))!.kinds.loan!.fields).toBe(4);
         }
+    });
+});
+
+
+describe('conditions, steps and the components that read them', () => {
+    const state = { type: 'choice', label: 'State', options: { out: 'Lent', back: { label: 'Returned', tone: 'ok' } }, moves: [{ label: 'Returned', from: 'out', to: 'back' }] };
+    const late = { late: { label: 'Late', tone: 'err', when: { state: 'out', due: { before: 'today' } } } };
+    const kind = (over: Record<string, unknown> = {}, fields: Record<string, unknown> = {}) => ({ ...loan, conditions: late, ...over, fields: { ...loan.fields, state, ...fields } });
+    const error = (k: unknown) => { const o = parseAppModel(page(block({ loan: k }))); return o && 'error' in o ? o.error : ''; };
+
+    it('are read, and a wrong one is named', () => {
+        const read = modelOf(block({ loan: kind() })).kinds.loan!;
+        expect([Object.keys(read.conditions!), read.fields.state!.moves!.length, read.fields.state!.options]).toEqual([['late'], 1, ['out', 'back']]);
+        expect(error(kind({ conditions: { late: { label: 'Late', when: { due: { under: 3 } } } } }))).toContain('.when.due.under');
+        expect(error(kind({ conditions: { late: { label: 'Late', when: { ends: { before: 'today' } } } } }))).toContain('"ends"');
+        expect(error(kind({ conditions: { late: { label: 'Late', when: { due: { before: 'soon' } } } } }))).toContain('.when.due.before');
+        expect(error(kind({}, { state: { ...state, moves: [{ label: 'x', from: 'out', to: 'gone' }] } }))).toContain('.moves[0].to');
+        expect(error(kind({}, { who: { type: 'text', label: 'x', moves: state.moves } }))).toContain('.moves');
+    });
+    it('are named when they change', () => {
+        const next = kind({ conditions: { late: { ...late.late, when: { state: 'out', due: { before: 'today+2' } } } } }, { state: { ...state, moves: [{ label: 'Returned', from: 'out', to: 'back' }, { label: 'Again', from: 'back', to: 'out' }] } });
+        const changes = diffModels(modelOf(block({ loan: kind() })), modelOf(block({ loan: next })));
+        expect(changes.map((c) => c.change).sort()).toEqual(['condition', 'moves']);
+    });
+    it('are found where a component names them, each variable in its own function', () => {
+        const other = { ...loan, title: 'what', fields: { what: { type: 'text', label: 'What' }, paid: { type: 'yesno', label: 'Paid' } } };
+        const code = `const { loan, cost } = AIMEAT.data.model();
+const views = {
+  a(m) { const seen = loan.view(); AIMEAT.atelier.filters({ from: seen, fields: ['who'], conditions: ['late'] }); AIMEAT.atelier.kanban({ target: m, from: seen, by: 'state' }); },
+  b(m) { const seen = cost.view(); AIMEAT.atelier.records({ target: m, from: seen, fields: { title: 'what', state: 'paid' } }); },
+};
+AIMEAT.atelier.statRow({ tiles: [{ from: loan, where: 'late' }, { from: cost, where: { paid: true } }] });
+AIMEAT.atelier.chart({ from: loan, by: 'when' });`;
+        const both = modelOf({ ...block(), kinds: { loan: kind(), cost: other } });
+        const use = modelUse(page({ ...block(), kinds: { loan: kind(), cost: other } }, code), both);
+        const of = (name: string) => use.components.filter((c) => c.component === name).map((c) => c.kind);
+        expect([of('filters'), of('kanban'), of('records'), of('statRow')]).toEqual([['loan'], ['loan'], ['cost'], ['loan', 'cost']]);
+        const chained = modelUse(page(block(), 'const { loan } = window.model = AIMEAT.data.model(); AIMEAT.atelier.records({ from: loan });'), modelOf(block()));
+        expect(chained.components.map((c) => [c.component, c.kind])).toEqual([['records', 'loan']]);
+        const report = modelReport(null, page({ ...block(), kinds: { loan: kind(), cost: other } }, code))!;
+        expect(report.problems).toHaveLength(1);
+        expect(JSON.stringify(report.problems)).toContain('when');
     });
 });

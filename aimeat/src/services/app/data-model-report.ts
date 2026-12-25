@@ -14,6 +14,7 @@
  *   const report = modelReport(previousHtml, nextHtml);
  *   res.json(success(nodeId, { ...modelResponse(staged) }));
  * @version-history
+ *   v1.1.0 — 2026-12-25 — A changed condition or step of a choice says which components it reaches.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { parseAppModel, diffModels, type AppModel, type ModelChange, type ModelField, type ModelKind, type ModelText } from './data-model.js';
@@ -70,7 +71,7 @@ function reachOf(change: ModelChange, use: ModelUse): ModelReach {
         return at.length ? [says(c, at)] : [];
     });
     // A field that is new or only said in other words is read by no line that would now be wrong.
-    const reads = field && !['added', 'label', 'required', 'when'].includes(change.change) ? use.readsOf(field) : [];
+    const reads = field && !['added', 'label', 'required', 'when', 'moves', 'condition'].includes(change.change) ? use.readsOf(field) : [];
     return { components, code: reads.slice(0, LINES_SHOWN), ...(reads.length > LINES_SHOWN ? { more_code_lines: reads.length - LINES_SHOWN } : {}) };
 }
 

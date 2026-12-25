@@ -14,10 +14,13 @@
  *
  *   The block's shape is checked by services/app/data-model.ts; the example here is read by it in
  *   test/unit/atelier-data-model-prompt.test.ts, so the two cannot part.
+ *   Every example call is read against the example block by the same test.
  * @structure ATELIER_MODEL_EXAMPLE · ATELIER_DATA_MODEL_SECTION · ATELIER_DATA_MODEL_LINE (in "Data, in
  *   short") · ATELIER_RECORD_COMPONENTS (the catalogue's entries)
  * @usage body += ATELIER_DATA_MODEL_SECTION;   // part `patterns` (atelier-layers.ts)
  * @version-history
+ *   v1.2.0 — 2026-12-25 — The conditions and the steps of a kind, and the views that read the block: figures,
+ *     charts, filters, the board, the week, the map, the queue and the small parts of one record.
  *   v1.1.0 — 2026-12-25 — `when` of a field.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
@@ -34,6 +37,36 @@ export const ATELIER_RECORD_COMPONENTS: ReadonlyArray<{ id: string; summary: str
     summary: 'One record of the data model with every field that has a value, its picture and its actions. `openRecord(model.loan, rec)` is the same in a dialog, and `onPick: \'open\'` of records opens it. `editRecord(model.loan, rec)` opens the form of one record, `editRecord(model.loan, null)` that of a new one. `formDialog({ title, fields, run })` asks what a step of the app\'s own needs and runs it.',
     example: "AIMEAT.atelier.detail({ target: a.main, from: model.loan, id: id, actions: ['edit', 'remove'] });",
   },
+  {
+    id: 'filters',
+    summary: 'Search, filters and order over a kind of the data model. The choices, their counts and the menus come from the fields and the records; what the person picks narrows the shared `view()`, so the rows, the figures, the chart and the board under it change together. Write no filtering of your own.',
+    example: "var seen = model.loan.view(); AIMEAT.atelier.filters({ target: a.main, from: seen, fields: ['state', 'who'], conditions: ['late'], sort: ['due', 'thing'] });",
+  },
+  {
+    id: 'checklist',
+    summary: 'Things ticked off one by one, with how many are done. A press on the box stores it at once, and a second press takes it back.',
+    example: "AIMEAT.atelier.checklist({ target: a.main, from: model.chore, title: 'This week', fields: { done: 'done', sub: 'who' }, sort: 'due', add: true });",
+  },
+  {
+    id: 'meter',
+    summary: 'How much of a limit is used, as a bar and in words ("420 € / 500 €"): a budget, places taken, a share done.',
+    example: "AIMEAT.atelier.meter({ target: a.main, label: 'Budget', from: model.cost, sum: 'price', of: 5000, limit: true });",
+  },
+  {
+    id: 'badge',
+    summary: 'A status in one word with its tone. With `from` and `id` it says what the model says of that record; a badge in a row of `records` is its `state` place and needs no call.',
+    example: "AIMEAT.atelier.badge({ target: head, from: model.loan, id: id, show: ['late', 'state'] });",
+  },
+  {
+    id: 'facts',
+    summary: 'Names and values under each other: the fields of one record that hold something, or lines of your own as `items`.',
+    example: "AIMEAT.atelier.facts({ target: box, from: model.loan, id: id, fields: ['who', 'due'] });",
+  },
+  {
+    id: 'actionBar',
+    summary: 'The buttons of one record in a row, with their question, their waiting, their refusal and Undo.',
+    example: "AIMEAT.atelier.actionBar({ target: box, from: model.loan, id: id, actions: ['moves', 'edit', 'remove'] });",
+  },
 ];
 
 /** The block of the example, which the unit test gives to the node's own check. */
@@ -43,12 +76,14 @@ export const ATELIER_MODEL_EXAMPLE = `{ "app": "lent-items",
   "kinds": {
     "loan": { "label": { "en": "Loan", "fi": "Laina" }, "store": "mine", "title": "thing", "personal": true, "domains": [],
       "why": { "en": "Each person keeps their own loans, so that nobody else sees them", "fi": "Jokainen säilyttää omat lainansa, joten muut eivät näe niitä" },
+      "conditions": { "late": { "label": { "en": "Late", "fi": "Myöhässä" }, "tone": "err", "when": { "state": "out", "due": { "before": "today" } } } },
       "fields": {
         "thing": { "type": "text", "label": { "en": "Thing", "fi": "Tavara" }, "required": true },
         "who": { "type": "text", "label": { "en": "Borrower", "fi": "Lainaaja" }, "required": true },
         "due": { "type": "date", "label": { "en": "Due back", "fi": "Palautuspäivä" } },
         "state": { "type": "choice", "label": { "en": "State", "fi": "Tila" }, "readonly": true,
-          "options": { "out": { "en": "Lent", "fi": "Lainassa" }, "back": { "en": "Returned", "fi": "Palautettu" } } }
+          "options": { "out": { "en": "Lent", "fi": "Lainassa" }, "back": { "label": { "en": "Returned", "fi": "Palautettu" }, "tone": "ok" } },
+          "moves": [{ "id": "back", "label": { "en": "Returned", "fi": "Palautettu" }, "from": "out", "to": "back" }] }
       } } } }`;
 
 export const ATELIER_DATA_MODEL_SECTION = '## The data model comes before the code\n\n'
@@ -62,6 +97,8 @@ export const ATELIER_DATA_MODEL_SECTION = '## The data model comes before the co
   + '`person`, `picture` (load aimeat-storage.js), `email`, `url`, `phone`, `list`, `ref` (with `to`, another kind; it is shown by that record\'s name and asked as a choice of them). `required` and `readonly` (only code or an action sets it) are the two flags. '
   + '**A field that applies only sometimes** says `"when": { "state": "back" }`: the value of another field, a list of values, or `true` for filled in. The forms then show it only while that holds, ask it only then even when it is `required`, and store it empty otherwise, so write no code that shows and hides fields. '
   + 'Every record has an `id`; do not declare one. A label is one text, or one per language.\n'
+  + '- **A state that has a name** (late, waiting, full) is said once, in the kind: `"conditions": { "late": { "label": "Late", "tone": "err", "when": { "state": "out", "due": { "before": "today" } } } }`. Every component then takes it by that name: `where: \'late\'`, `where: \'!late\'` for the others, `state: [\'late\', \'state\']` for a badge that shows the first that applies, a filter, a figure, a notice. In `when` a field has a value, a list of values, `true` or `false` for filled in or empty, `{ "before": "today" }` or `after` a day (`today`, `today+7`, `now`, a date), `under`, `over`, `min` or `max` a number or `{ "field": "limit" }` of the same record, or `{ "not": "back" }`. One that reads another kind is code: `model.item.condition(\'lent\', { label: t(\'lent\'), when: function (i) { return isLent(i); } })`.\n'
+  + '- **The steps of a choice** stand beside its options: `"moves": [{ "id": "back", "label": "Returned", "from": "out", "to": "back", "ask": ["note"], "set": { "returned": "today" } }]`. The action `\'moves\'` is then the right buttons on every record, the board lets a card go only there, and the stages follow. `ask` names fields asked on the way, `set` stores what else the step changes, `tone` is `main`, `quiet` or `danger`. An option may be `{ "label": "Cancelled", "tone": "quiet", "off": true }`: `tone` (`ok`, `warn`, `err`, `accent`, `quiet`) colours it everywhere, and `off` marks an end outside the way. A field may have a `"default"`.\n'
   + '- **`personal`** says whether the records are about people, and `domains` which regulated area they are in (`employment`, `health`, `children`, or `[]`).\n\n'
   + '**The page then has almost no code:**\n\n'
   + '```js\nvar model = AIMEAT.data.model();\n'
@@ -70,6 +107,24 @@ export const ATELIER_DATA_MODEL_SECTION = '## The data model comes before the co
   + '  actions: [{ id: \'back\', label: t(\'returned\'), set: { state: \'back\' } }, \'edit\', \'remove\'] });\n```\n\n'
   + 'That is the list with its days counted, the form that adds and changes a loan, the record view, the deletion that asks first, Undo, the loading, empty, failed and signed-out states, and live updates (load aimeat-live.js). '
   + '`AIMEAT.atelier.form({ target: box, from: model.loan, fields: [\'thing\', \'due\'] })` puts the form on the page instead of in a dialog.\n\n'
+  + '**Every other view reads the same block.** Give a component `from` and name fields; write no counting, summing, grouping, filtering, sorting or drawing again of your own:\n'
+  + '\n'
+  + '```js\n'
+  + 'var seen = model.loan.view();      // one narrowed set, shared by all that take it\n'
+  + 'AIMEAT.atelier.filters({ target: top, from: seen, fields: [\'state\', \'who\'], conditions: [\'late\'], sort: [\'due\', \'thing\'] });\n'
+  + 'AIMEAT.atelier.statRow({ target: top, from: seen, tiles: [{ where: \'late\' }, { label: t(\'out\'), where: { state: \'out\' }, of: true }] });\n'
+  + 'AIMEAT.atelier.chart({ target: top, title: t(\'byPerson\'), from: seen, by: \'who\', split: \'state\' });\n'
+  + 'AIMEAT.atelier.queue({ target: now, from: model.loan, where: \'late\', actions: [\'moves\'], onPick: \'open\' });\n'
+  + 'AIMEAT.atelier.kanban({ target: board, from: seen, by: \'state\', fields: { sub: \'who\', badge: \'late\' }, add: true });\n'
+  + '```\n'
+  + '\n'
+  + '- **How it stands**: `statRow` tiles count the records of `where`, or take `sum`, `avg`, `least` or `most` of a field, `of` a limit, and `over: \'day\'` for this month against the last one (`rise: \'bad\'` when growth is bad news, as with costs); a tile may have a `from` of its own. `chart` groups `by` a field, by time with `step: \'month\'` and `last: 6`, in series with `split` or `series`; `kind` is `bar`, `line`, `area`, `donut`, `funnel`, `treemap`, `calendar` or `scatter`. `statusBand` says it in a sentence, `callout` stands only while a record meets its `where`, `meter` is a share of a limit.\n'
+  + '- **What waits for the person**: `queue` and `notices` take one kind or a list, `from: [{ from: model.loan, where: \'late\', actions: [\'moves\'] }, …]`.\n'
+  + '- **One record**: `listDetail` puts the list and the opened record side by side, with `related: [{ from: model.loan, by: \'item\', title: t(\'loans\') }]` for the records that point at it; `detail`, `facts`, `badge`, `actionBar` and `steps` (where it is on its way) take `from` and `id`.\n'
+  + '- **Many at once**: `bulk: true` on `records` lets the person choose several and act on all of them. `layout: \'table\'` is the table. `checklist` ticks off a `yesno` field.\n'
+  + '- **Time and place**: `schedule` is the week by the hour, and with `by: \'room\'` a row for each room; `map` pins the records that hold `lat` and `lon` as numbers, and `add` places a new one with a press; `graph` draws the records and the refs between them, and a kind that only connects two others is `{ from: model.loan, between: [\'item\', \'who\'] }`.\n'
+  + '- **In code of your own** the same answers are `model.loan.amount({ where: \'late\' })`, `model.loan.tally({ by: \'day\', step: \'month\', sum: \'price\' }).groups` and `model.loan.sign(rec)` (the word and the tone of a record). The section `kit-<name>` of this specification has every option of each.\n'
+  + '\n'
   + '- **With `onPick: \'open\'` a row shows only the actions of your own**, and the opened record has all of them, `edit` and `remove` too.\n'
   + '- **Compose before you make.** One kind is usually several calls with a `where` each (open, returned, mine). For a summary, read `model.loan.items({ where, sort })` and draw again in `model.loan.on(function () { … })`; `model.loan.text(rec, \'due\')` is a field as a person reads it, `model.loan.save({ id: id, due: day })` changes one field and `model.loan.remove(id)` deletes. '
   + 'A date field takes `\'today\'` and a datetime field `\'now\'`, in `set`, in `values` and in `save`; `model.today()` is the day to compare with (`l.due < model.today()`), and everything is drawn again when a new day begins. '

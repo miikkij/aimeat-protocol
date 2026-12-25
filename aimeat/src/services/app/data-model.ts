@@ -26,6 +26,9 @@
  *   const out = parseAppModel(html);
  *   if (out && 'error' in out) refuse(out.error);
  * @version-history
+ *   v1.3.0 — 2026-12-25 — `conditions` of a kind (a name for the records that meet something, with its
+ *     words and tone) and `moves` of a choice (which value follows which, and what is asked on the way);
+ *     `when` compares days and numbers too.
  *   v1.2.0 — 2026-12-25 — `when` of a field: the values of other fields it applies with.
  *   v1.1.0 — 2026-12-24 — `why` of a kind takes one text per language, as the labels do.
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
@@ -65,9 +68,34 @@ export interface ModelField {
     was?: string;
     /** The field applies only while these fields of the kind hold these values: a value, a list of them, true for filled in. */
     when?: Record<string, ModelWhen>;
+    /** The steps between the values of a `choice`. */
+    moves?: ModelMove[];
 }
 
-export type ModelWhen = string | number | boolean | (string | number)[];
+/** A comparison: a day `before` or `after`, a number `under`, `over`, `min` or `max`, or anything but `not`. */
+export type ModelRange = Partial<Record<typeof RANGE_WORDS[number], string | number | (string | number)[] | { field: string }>>;
+export type ModelWhen = string | number | boolean | (string | number)[] | ModelRange;
+
+export const RANGE_WORDS = ['before', 'after', 'under', 'over', 'min', 'max', 'not'] as const;
+export const MODEL_TONES = ['ok', 'warn', 'err', 'accent', 'quiet'] as const;
+
+/** A name for the records that meet something: "late", "waits for an answer". */
+export interface ModelCondition {
+    label: ModelText;
+    tone?: typeof MODEL_TONES[number];
+    when: Record<string, ModelWhen>;
+}
+
+/** One step of a `choice`: a button that sets this value, offered while the record holds one of `from`. */
+export interface ModelMove {
+    label: ModelText;
+    from?: string[];
+    to: string;
+    /** Fields asked before the step is taken, and other fields it stores. */
+    ask?: string[];
+    set?: string[];
+    when?: string | Record<string, ModelWhen>;
+}
 
 export interface ModelKind {
     label: ModelText;
@@ -80,6 +108,7 @@ export interface ModelKind {
     domains?: string[];
     /** The field that names a record. */
     title: string;
+    conditions?: Record<string, ModelCondition>;
     fields: Record<string, ModelField>;
 }
 
@@ -97,6 +126,8 @@ export interface AppModel {
 const MAX_BLOCK_BYTES = 64 * 1024;
 const MAX_KINDS = 30;
 const MAX_FIELDS = 80;
+const MAX_CONDITIONS = 40;
+const MAX_MOVES = 60;
 const APP_RE = /^[a-z0-9][a-z0-9-]{0,59}$/;
 const NAME_RE = /^[a-z][A-Za-z0-9_]{0,39}$/;
 /** Words a collection or a record already uses for itself, so no kind or field may take them. */
@@ -150,12 +181,41 @@ function fieldOf(at: string, raw: unknown, kinds: Set<string>): ModelField | str
     return out;
 }
 
-/** The condition of a field, checked against the other fields of its kind; its problem as a text, or null. */
-function whenProblem(at: string, own: string, raw: unknown, fields: Record<string, ModelField>): string | null {
+/** One comparison of a condition; its problem as a text, or null. */
+function rangeProblem(at: string, raw: Json, field: ModelField, fields: Record<string, ModelField>): string | null {
+    const words = Object.keys(raw);
+    const wrong = words.find((w) => !oneOf(RANGE_WORDS, w));
+    if (!words.length || wrong) return `${at} compares with ${RANGE_WORDS.join(', ')}${wrong ? `, not "${wrong}"` : ''}`;
+    for (const word of words) {
+        const to = raw[word];
+        if (isObject(to)) {
+            if (typeof to.field !== 'string' || !Object.hasOwn(fields, to.field)) return `${at}.${word}.field names another field of the kind`;
+        } else if (word === 'before' || word === 'after') {
+            if (field.type !== 'date' && field.type !== 'datetime') return `${at}.${word} is for a date field`;
+            if (typeof to !== 'string' || !/^(now|today([+-]\d{1,5})?|\d{4}-\d{2}-\d{2}.{0,20})$/.test(to)) return `${at}.${word} is a day: "today", "today+7", "now" or "2026-12-31"`;
+        } else if (word === 'not') {
+            const list: unknown[] = Array.isArray(to) ? to : [to];
+            if (!list.length || list.some((v) => typeof v !== 'string' && typeof v !== 'number')) return `${at}.not is a value or a list of them`;
+            const other = field.options && list.find((v) => !field.options!.includes(String(v)));
+            if (other !== undefined) return `${at}.not says "${String(other)}", which is not one of ${field.options!.join(', ')}`;
+        } else if (typeof to !== 'number' || (field.type !== 'number' && field.type !== 'money')) {
+            return `${at}.${word} is a number, for a number or money field`;
+        }
+    }
+    return null;
+}
+
+/** The condition of a field, or with no `own` one of the kind's, checked against the fields; its problem as a text, or null. */
+function whenProblem(at: string, own: string | null, raw: unknown, fields: Record<string, ModelField>): string | null {
     if (!isObject(raw) || !Object.keys(raw).length) return `${at}.when names another field and its value, such as { "state": "back" }`;
     for (const [name, want] of Object.entries(raw)) {
         const other = Object.hasOwn(fields, name) && name !== own ? fields[name] : undefined;
-        if (!other) return `${at}.when names "${name}", which is not another field of the kind`;
+        if (!other) return `${at}.when names "${name}", which is not ${own === null ? 'a' : 'another'} field of the kind`;
+        if (isObject(want)) {
+            const problem = rangeProblem(`${at}.when.${name}`, want, other, fields);
+            if (problem) return problem;
+            continue;
+        }
         const list: unknown[] = Array.isArray(want) ? want : [want];
         if (typeof want === 'boolean') continue;
         if (!list.length || list.some((v) => typeof v !== 'string' && typeof v !== 'number') || other.type === 'yesno') {
@@ -165,6 +225,57 @@ function whenProblem(at: string, own: string, raw: unknown, fields: Record<strin
         if (wrong !== undefined) return `${at}.when.${name} says "${String(wrong)}", which is not one of ${other.options!.join(', ')}`;
     }
     return null;
+}
+
+/** The named conditions of a kind, checked; or the problem as a text. */
+function conditionsOf(at: string, raw: unknown, fields: Record<string, ModelField>): Record<string, ModelCondition> | string {
+    if (!isObject(raw) || Object.keys(raw).length > MAX_CONDITIONS) return `${at}.conditions names at most ${MAX_CONDITIONS} conditions: { "late": { "label": "Late", "tone": "err", "when": { "due": { "before": "today" } } } }`;
+    const out: Record<string, ModelCondition> = {};
+    for (const [id, c] of Object.entries(raw)) {
+        const here = `${at}.conditions.${id}`;
+        if (!NAME_RE.test(id)) return `${at}.conditions."${id}" is not a usable name: a small letter first, then letters, digits or _`;
+        if (Object.hasOwn(fields, id)) return `${here} has the name of a field; give one of them another`;
+        if (!isObject(c)) return `${here} is an object with label and when`;
+        const label = textOf(c.label);
+        if (!label) return `${here}.label is what a person reads when it holds, such as "Late"`;
+        if (c.tone !== undefined && !oneOf(MODEL_TONES, c.tone)) return `${here}.tone is one of ${MODEL_TONES.join(', ')}`;
+        const problem = whenProblem(here, null, c.when, fields);
+        if (problem) return problem;
+        out[id] = { label, ...(c.tone ? { tone: c.tone } : {}), when: c.when as Record<string, ModelWhen> };
+    }
+    return out;
+}
+
+/** The steps of a choice, checked; or the problem as a text. */
+function movesOf(at: string, raw: unknown, field: ModelField, fields: Record<string, ModelField>, conditions: Record<string, ModelCondition>): ModelMove[] | string {
+    if (field.type !== 'choice' || !Array.isArray(raw) || !raw.length || raw.length > MAX_MOVES) return `${at}.moves lists the steps of a choice: [{ "label": "Return", "from": "out", "to": "back" }]`;
+    const options = field.options ?? [];
+    const out: ModelMove[] = [];
+    for (const [i, m] of raw.entries()) {
+        const here = `${at}.moves[${i}]`;
+        if (!isObject(m)) return `${here} is an object with label and to`;
+        const label = textOf(m.label);
+        if (!label) return `${here}.label is the word on its button`;
+        if (typeof m.to !== 'string' || !options.includes(m.to)) return `${here}.to is one of ${options.join(', ')}`;
+        const from = m.from === undefined ? undefined : Array.isArray(m.from) ? m.from : [m.from];
+        if (from && (!from.length || from.some((v) => !options.includes(v as string)))) return `${here}.from is one of ${options.join(', ')}, or a list of them`;
+        const ask = m.ask === undefined ? undefined : Array.isArray(m.ask) ? m.ask.map((a) => (isObject(a) ? a.name : a)) : [null];
+        const lost = ask?.find((a) => typeof a !== 'string' || !Object.hasOwn(fields, a));
+        if (lost !== undefined) return `${here}.ask lists fields of the kind${typeof lost === 'string' ? `, and "${lost}" is not one` : ''}`;
+        const set = m.set === undefined ? undefined : isObject(m.set) ? Object.keys(m.set) : [''];
+        const unset = set?.find((s) => !Object.hasOwn(fields, s));
+        if (unset !== undefined) return `${here}.set gives values to fields of the kind${unset ? `, and "${unset}" is not one` : ''}`;
+        if (typeof m.when === 'string' && !Object.hasOwn(conditions, m.when.replace(/^!/, ''))) return `${here}.when names "${m.when}", which is not a condition of the kind`;
+        if (m.when !== undefined && typeof m.when !== 'string') {
+            const problem = whenProblem(here, null, m.when, fields);
+            if (problem) return problem;
+        }
+        out.push({
+            label, to: m.to, ...(from ? { from: from as string[] } : {}), ...(ask ? { ask: ask as string[] } : {}), ...(set ? { set } : {}),
+            ...(m.when !== undefined ? { when: m.when as ModelMove['when'] } : {}),
+        });
+    }
+    return out;
 }
 
 function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | string {
@@ -193,12 +304,21 @@ function kindOf(name: string, raw: unknown, kinds: Set<string>): ModelKind | str
         fields[f]!.when = when as Record<string, ModelWhen>;
     }
     for (const [f, d] of Object.entries(fields)) if (d.was && fields[d.was]) return `${at}.fields.${f}.was names "${d.was}", which is still a field`;
+    const conditions = raw.conditions === undefined ? undefined : conditionsOf(at, raw.conditions, fields);
+    if (typeof conditions === 'string') return conditions;
+    for (const f of names) {
+        const steps = (raw.fields[f] as Json).moves;
+        if (steps === undefined) continue;
+        const moves = movesOf(`${at}.fields.${f}`, steps, fields[f]!, fields, conditions ?? {});
+        if (typeof moves === 'string') return moves;
+        fields[f]!.moves = moves;
+    }
     const title = raw.title === undefined ? names[0]! : raw.title;
     if (typeof title !== 'string' || !fields[title]) return `${at}.title names the field that names a record, one of ${names.join(', ')}`;
     if (raw.personal !== undefined && typeof raw.personal !== 'boolean') return `${at}.personal is true when the records are about people, else false`;
     if (raw.domains !== undefined && !(Array.isArray(raw.domains) && raw.domains.every((d) => typeof d === 'string'))) return `${at}.domains is a list, [] when none applies`;
     return {
-        label, store: raw.store, why, title, fields,
+        label, store: raw.store, why, title, fields, ...(conditions ? { conditions } : {}),
         ...(raw.personal !== undefined ? { personal: raw.personal } : {}), ...(raw.domains ? { domains: raw.domains as string[] } : {}),
     };
 }
@@ -238,9 +358,9 @@ export function parseAppModel(html: string): { model: AppModel } | { error: stri
 }
 
 export interface ModelChange {
-    /** `loan.due`, or `loan` for a whole kind. */
+    /** `loan.due`, `loan.?late` for a named condition, or `loan` for a whole kind. */
     what: string;
-    change: 'added' | 'removed' | 'renamed' | 'type' | 'required' | 'options' | 'when' | 'label' | 'store';
+    change: 'added' | 'removed' | 'renamed' | 'type' | 'required' | 'options' | 'when' | 'moves' | 'condition' | 'label' | 'store';
     /** The old and the new value where the change has one. */
     from?: string;
     to?: string;
@@ -253,7 +373,20 @@ function diffField(what: string, a: ModelField, b: ModelField, out: ModelChange[
     if (!!a.required !== !!b.required) out.push({ what, change: 'required', from: String(!!a.required), to: String(!!b.required) });
     if (!same(a.options, b.options) && a.type === b.type) out.push({ what, change: 'options', from: (a.options ?? []).join(', '), to: (b.options ?? []).join(', ') });
     if (!same(a.when, b.when)) out.push({ what, change: 'when', from: JSON.stringify(a.when ?? null), to: JSON.stringify(b.when ?? null) });
+    if (!same(a.moves, b.moves)) out.push({ what, change: 'moves', from: stepsText(a.moves), to: stepsText(b.moves) });
     if (!same(a.label, b.label)) out.push({ what, change: 'label' });
+}
+
+const stepsText = (moves: ModelMove[] | undefined): string => (moves ?? []).map((m) => `${m.from?.join('|') ?? '*'} → ${m.to}`).join(', ');
+
+/** The named conditions, each as `kind.?name`, so that it is not taken for a field. */
+function diffConditions(kind: string, a: ModelKind, b: ModelKind, out: ModelChange[]): void {
+    const was = a.conditions ?? {};
+    const now = b.conditions ?? {};
+    for (const id of new Set([...Object.keys(was), ...Object.keys(now)])) {
+        if (same(was[id], now[id])) continue;
+        out.push({ what: `${kind}.?${id}`, change: 'condition', ...(was[id] ? { from: JSON.stringify(was[id].when) } : {}), ...(now[id] ? { to: JSON.stringify(now[id].when) } : {}) });
+    }
 }
 
 /** What the new model changes, in the order a builder deals with it: what went away first. */
@@ -280,6 +413,7 @@ export function diffModels(before: AppModel | null, after: AppModel | null): Mod
             if (old.fields[name]) diffField(`${kind}.${name}`, old.fields[name]!, f, out);
             else if (!f.was || !moved.has(f.was)) out.push({ what: `${kind}.${name}`, change: 'added' });
         }
+        diffConditions(kind, old, now, out);
     }
     return out;
 }

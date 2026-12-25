@@ -21,12 +21,14 @@
  *   AIMEAT.live, when aimeat-live is on the page, and the records are read again. Nothing polls.
  *   A PICTURE GOES WITH ITS RECORD. One that no record shows any more is deleted after the Undo has
  *   passed (model-pictures.js).
- * @structure Collection (items, get, text, check, rule, form, on, load, save, run, link, usedBy, remove, removeUnused, upload) · appModel(data, opts) → { <kind>: Collection, kinds, app, loaded, today(), workspace(), reload() }
+ * @structure Collection (items, get, text, sign, moves, tally, amount, view, condition, check, rule, form, on, load, save, run, link, usedBy, remove, removeUnused, upload) · appModel(data, opts) → { <kind>: Collection, kinds, app, loaded, today(), workspace(), reload() }
  * @usage
  *   const { loan } = AIMEAT.data.model();
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.1.0 — 2026-12-25 — Conditions by name, the moves of a choice, figures (tally, amount) and a view that
+ *     several components share (model-asks.js, model-tally.js, model-view.js).
  *   v1.0.0 — 2026-12-24 — Initial (wish-atelier-taso-2-tietomalli-ensin-komponentit-siihen-kytkettyn).
  */
 import { id as newId } from '../_core/id.js';
@@ -34,6 +36,9 @@ import { onAccountChange } from '../_core/account-change.js';
 import { readModelBlock, words, fieldsOf, toView, patchBetween, applyPatch, plainText, problemOf, orderOf, dayNow, datedValues, say } from './model-fields.js';
 import { ruleContext, nameOnly, inOwnWords } from './model-rules.js';
 import { pictureCare } from './model-pictures.js';
+import { conditionsOf, whereOf, signOf, movesOf } from './model-asks.js';
+import { tallyOf, amountOf } from './model-tally.js';
+import { viewOf } from './model-view.js';
 import { StoreWaits, mineStore, publicStore, teamPlace, teamStore, appStore } from './model-stores.js';
 
 /** How soon a live event may cause the next read of the same collection. */
@@ -67,6 +72,8 @@ export class Collection {
     this.asks = null;
     /** @type {any[]|null} what form() said every form of this kind asks */
     this.formFields = null;
+    /** @type {Record<string, any>} conditions the app gave in code */
+    this.given = {};
     /** @type {Promise<Collection>|null} */
     this.reading = null;
     this.again = false;
@@ -82,16 +89,18 @@ export class Collection {
   get title() { return this.raw.title || Object.keys(this.raw.fields)[0]; }
 
   /**
-   * The records. `where` keeps those it answers true for; `sort` is a field's name, "-name", or a
-   * compare function. Without `sort` they come in the order they were made.
-   * @param {{ where?: (rec: any) => boolean, sort?: string|((a: any, b: any) => number) }} [opts]
+   * The records. `where` is a function that answers true for those to keep, the name of a condition
+   * ('late', '!late' for the rest), fields and values ({ state: 'out' }), or a list of these; `sort` is a
+   * field's name, "-name", or a compare function. Without `sort` they come in the order they were made.
+   * @param {{ where?: any, sort?: string|((a: any, b: any) => number) }} [opts]
    * @returns {any[]}
    */
   items(opts) {
     const o = opts || {};
     const fields = this.fields;
     let out = Array.from(this.stored.values()).map(function (r) { return toView(r, fields); });
-    if (o.where) out = out.filter(o.where);
+    const where = whereOf(this, o.where);
+    if (where) out = out.filter(where);
     return o.sort ? orderOf(out, fields, o.sort, (rec, name) => this.text(rec, name)) : out;
   }
 
@@ -118,6 +127,33 @@ export class Collection {
     }
     return plainText(fieldsOf({ [field]: raw })[field], v);
   }
+
+  /** The conditions of this kind, in the page's language: `{ id, label, tone, when }`. */
+  get conditions() { return conditionsOf(this); }
+
+  /**
+   * A condition the block cannot say, such as one that reads another kind. Used by its name like the others.
+   * @param {string} id @param {{ label: any, tone?: string, when: any }} def
+   */
+  condition(id, def) { this.given[id] = def; return this; }
+
+  /** Whether a record meets a condition. @param {any} rec @param {any} where  as items() takes it */
+  is(rec, where) { const fn = whereOf(this, where); return !!rec && (!fn || !!fn(rec)); }
+
+  /** What a record's badge says and its tone: the first of these conditions and fields that applies. @param {any} rec @param {string|string[]} [names] */
+  sign(rec, names) { return signOf(this, rec, names); }
+
+  /** The steps the `moves` of a choice field declare; with a record, those it can take now. @param {any} [rec] */
+  moves(rec) { return movesOf(this, rec); }
+
+  /** The records in groups with a figure each. @param {import('./model-tally.js').TallyOptions} opts */
+  tally(opts) { return tallyOf(this, opts); }
+
+  /** One figure: how many, or the `sum`, `avg`, `least` or `most` of a field, of the records `where` keeps. @param {any} [opts] */
+  amount(opts) { return amountOf(this, this.items({ where: opts && opts.where }), opts); }
+
+  /** A part of the records that several components share as their `from`; a filter narrows all of them. */
+  view() { return viewOf(this); }
 
   /** Values with "today" in a date field and "now" in a datetime field written out, as save() stores them. @param {any} values */
   dated(values) { return datedValues(this.fields, values); }
