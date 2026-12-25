@@ -1217,13 +1217,13 @@ await test('cleanup — sockets closed, rooms gone, owners deleted', async () =>
     for (const s of openSockets) s.close();
     if (fakePeer) await new Promise<void>(resolve => { fakePeer!.close(() => resolve()); });
     const rooms = await json('/v1/admin/realtime', { headers: authA() });
-    for (const r of rooms.body.data.rooms ?? []) {
-        await json(`/v1/realtime/rooms/${r.id}`, { method: 'DELETE', headers: authA() });
-    }
+    for (const r of rooms.body.data.rooms) await json(`/v1/realtime/rooms/${r.id}`, { method: 'DELETE', headers: authA() });
+    const left = await json('/v1/admin/realtime', { headers: authA() });
+    assert(left.status === 200 && left.body.data.rooms.length === 0, `rooms left: ${JSON.stringify(left.body.data ?? left.body.error).slice(0, 300)}`);
     for (const o of [ownerB, ownerA]) {
-        await json(`/v1/owners/${o.name}`, { method: 'DELETE', headers: { Authorization: `Bearer ${o.token}` } });
+        const del = await json(`/v1/owners/${o.name}`, { method: 'DELETE', headers: { Authorization: `Bearer ${o.token}` } });
+        assert(del.status === 200, `owner ${o.name} deleted: ${del.status} ${JSON.stringify(del.body?.error)}`);
     }
-    assert(true, 'cleanup ran');
 });
 
 // ─── Summary ───

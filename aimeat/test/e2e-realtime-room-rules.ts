@@ -232,7 +232,9 @@ await test('An upgrade is answered whatever its Host says, 400 when its path is 
     assert(badHost.startsWith('HTTP/1.1 401'), `a Host that is no host: ${badHost.slice(0, 80) || 'no answer'}`);
     const badPath = await rawUpgrade('//[', 'localhost');
     assert(badPath.startsWith('HTTP/1.1 400'), `a path that is no address: ${badPath.slice(0, 80) || 'no answer'}`);
-    assert((await rooms()).length >= 0, 'the node answers');
+    const id = await made(bob.token, { is_public: true });
+    assert((await rooms()).some(r => r.id === id), 'the node makes a room after them, and lists it');
+    assert((await closeRoom(bob.token, id)).status === 200, 'its creator closes it');
 });
 
 // ── What an open stream goes on hearing ─────────────────────────────────────

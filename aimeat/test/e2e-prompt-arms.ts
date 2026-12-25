@@ -25,6 +25,7 @@
  *     test/run-e2e-ci.ts --test=prompt-arms
  *
  * @version-history
+ *   2026-12-25 — The package list is asserted and every package is read.
  *   v1.1.0 — 2026-09-08 — anonymous/share?format=text asserts nosniff, which the node sets globally.
  *   v1.0.0 — 2026-09-08 — Initial suite
  */
@@ -321,14 +322,14 @@ await test('GET /v1/portal/prompts lists what there is, and each id resolves', a
   assert(list.status === 200, `status ${list.status}`);
   const packages = list.body.data?.packages ?? [];
   assert(list.body.data?.total === packages.length, `total ${list.body.data?.total} vs ${packages.length}`);
-  if (packages.length === 0) {
-    console.log('    (the builders group is empty on this node — the 404 above is the whole arm)');
-    return;
+  // The builders group is seeded (services/prompt-defaults/app-builders.ts), so a fresh node has it.
+  assert(packages.some((p: any) => p.id === 'app-builder-general'), `the seeded packages are listed: ${JSON.stringify(packages.map((p: any) => p.id))}`);
+  for (const { id } of packages) {
+    const one = await json(`/v1/portal/prompts/${encodeURIComponent(id)}`);
+    assert(one.status === 200, `${id}: status ${one.status}`);
+    assert(typeof one.body.data?.prompt === 'string' && one.body.data.prompt.length > 0, `${id} carries a prompt`);
+    assert(!one.body.data.prompt.includes('{{node_url}}'), `${id}: no unresolved {{node_url}}`);
   }
-  const one = await json(`/v1/portal/prompts/${encodeURIComponent(packages[0].id)}`);
-  assert(one.status === 200, `${packages[0].id}: status ${one.status}`);
-  assert(typeof one.body.data?.prompt === 'string', 'the package carries a prompt');
-  assert(!one.body.data.prompt.includes('{{node_url}}'), 'no unresolved {{node_url}}');
 });
 
 // ─── Phase 7: the openclaw tier ───
@@ -378,12 +379,18 @@ await test('the authed prompt doors refuse a caller with no token (401)', async 
   }
 });
 
-await test('and a token with the WRONG scope still gets through: no prompt door is scoped', async () => {
-  // The brief asked for a 403 from an agent lacking the needed scope. There is none to have: every
-  // door in routes/prompts.ts is requireAuth() or optionalAuth(), and not one calls requireScope.
-  // So the second refusal is another 401, and this is the positive half that says why — an agent
-  // holding only catalogue:read reads all five. Pinned deliberately: these are operating
-  // instructions rather than data, and if a scope gate is ever added this line is where it shows up.
+await test('the build prompt about one agent asks memory:read, because it describes a record of that agent', async () => {
+  const path = '/v1/prompts/build-app/agent/promptarmsbot';
+  const refused = await json(path, { headers: { Authorization: `Bearer ${narrowToken}` } });
+  assert(refused.status === 403 && refused.body.error?.code === 'SCOPE_DENIED', `a catalogue:read agent: ${refused.status} ${JSON.stringify(refused.body.error)}`);
+  const served = await json(path, { headers: ownerAuth() });
+  assert(served.status === 200 && served.body.data.agent.name === 'promptarmsbot', `the owner: ${served.status} ${JSON.stringify(served.body.error)}`);
+});
+
+await test('and a token with the WRONG scope still reads the prompts that describe no record', async () => {
+  // Every route in routes/prompts.ts is requireAuth() or optionalAuth(), and none calls requireScope:
+  // these are operating instructions rather than data. An agent holding only catalogue:read reads
+  // all five, and a scope check added to one of them shows up here.
   const narrow = { Authorization: `Bearer ${narrowToken}` };
   for (const path of ['/v1/agents/me/handbook/surface/agent', '/v1/agents/me/handbook/offerings',
     '/v1/agents/me/handbook/memory', '/v1/prompts/draft-offer', '/v1/prompts/agent-connect']) {

@@ -365,7 +365,7 @@ const sentFor = (provider: FakeAiProvider, marker: string) => provider.requestsF
                 method: 'POST', headers: auth(alice.token),
                 body: JSON.stringify({ key: 'aifn.rate-offer', visibility: 'private', value: { spec: 'aimeat.ai-function/v1', name: 'rate-offer', current: '9.9.9', versions: [] } }),
             });
-            assert(forged.status < 500, `the write answered ${forged.status}`);
+            assert(forged.status === 201, `the write answered ${err(forged)}`);
             const get = await json(`/v1/capabilities/${encodeURIComponent(id)}`, { headers: auth(alice.token) });
             assert(get.body.data.function?.current === '1.1.0', `the function is unchanged: ${get.body.data.function?.current}`);
         });

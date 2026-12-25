@@ -1014,15 +1014,8 @@ await test('Node-side cross-check — stats report one active tunnel connection'
   // The first REAL owner registered on a fresh node gets the operator role
   // (src/routes/owners.ts skips the seeded "anonymous" owner when counting),
   // and the canonical harness resets the DB per suite — so this owner can read
-  // the operator-only stats route. If the suite runs against a node with
-  // pre-existing owners, operator is unavailable: skip the cross-check rather
-  // than fail on privilege (the invariant is already asserted via /local/status
-  // above, and asserted node-side in e2e-connect-tunnel).
+  // the operator-only stats route.
   const r = await json(BASE, '/v1/connect/tunnel/stats', { headers: { Authorization: `Bearer ${account.ownerToken}` } });
-  if (r.status === 403) {
-    console.log('     (cross-check skipped: owner lacks operator role in this environment)');
-    return;
-  }
   assert(r.status === 200, `stats status ${r.status}: ${JSON.stringify(r.body)}`);
   assert(r.body.data.stats.activeConnections === 1, `activeConnections: ${r.body.data.stats.activeConnections}`);
 });

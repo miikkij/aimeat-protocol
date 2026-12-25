@@ -13,6 +13,7 @@
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *     test/run-e2e-ci.ts --test=e2e-chat
  * @version-history
+ *   2026-12-25 — The chat on a node without a chat agent is held to its own answer.
  *   v1.6.1 -- 2026-12-15 -- Rule 2b: the conversation is read after the refused blank turn and holds no turn.
  *   v1.6.0 -- 2026-10-12 -- "Status names WHO PAYS" stores the owner's key on a provider of their own
  *     (PUT /v1/ai/providers/:id and /key, routed first for text) instead of PUT /v1/openrouter/settings,
@@ -33,6 +34,7 @@
  */
 
 import { registerOwner as registerWithPassword } from './helpers/owner-login.js';
+import { expectHiddenFromOther } from './helpers/harness.js';
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
@@ -121,15 +123,12 @@ await test('Status names WHO PAYS for a turn, as the gate would decide it', asyn
     await json('/v1/ai/routing', aAuthed({ method: 'PUT', body: JSON.stringify({ routing: { defaults: { text: [] }, rules: { onlyTested: true } } }) }));
 });
 
-await test('A turn carries attached files as KEYS, and drops what is not one', async () => {
-    // The bytes take the presigned road into the person's own storage; what travels with the turn is
-    // a key — for a picture and for a file alike. What is asserted here is the DOOR: the request is accepted, the stream opens, and a
-    // non-string in the list never reaches the service.
-    //
-    // The record half is asserted only on a node that HAS an agent. Without one, runChatTurn refuses
-    // before it writes anything — deliberately, so a node with no agent does not accumulate
-    // conversations nobody can answer — and asserting a record here would be asserting the absence
-    // of the feature this suite runs without.
+await test('A turn with attachments on a node without an agent says so in the stream, and writes nothing', async () => {
+    // runChatTurn refuses before it writes anything, so a node with no agent does not collect
+    // conversations nobody can answer. What a turn does with its attachment keys on a node that has
+    // an agent, and that it drops what is not a key, is in e2e-chat-agent.
+    const status = await json('/v1/chat/status', aAuthed());
+    assert(status.body.data.enabled === false, 'this suite runs on a node with no chat agent');
     const created = await json('/v1/chat/threads', aAuthed({ method: 'POST', body: JSON.stringify({ title: 'pictures' }) }));
     const id = created.body.data.thread.id;
 
@@ -139,20 +138,11 @@ await test('A turn carries attached files as KEYS, and drops what is not one', a
         body: JSON.stringify({ text: 'what is this?', attachments: ['chat-files/nope.csv', 42, ''] }),
     });
     assert(res.status === 200, `the stream opens with 200, got ${res.status}`);
-    await res.body?.cancel();
-
-    const status = await json('/v1/chat/status', aAuthed());
-    if (!status.body.data.enabled) {
-        console.log('     ↳ no agent on this node: the door was asserted, the record was not');
-        return;
-    }
+    const stream = await res.text();
+    assert(stream.includes('This node has no chat agent configured.'), `the stream names the reason, got ${stream.slice(0, 300)}`);
 
     const read = await json(`/v1/chat/threads/${id}`, aAuthed());
-    const mine = (read.body.data.thread.turns as any[]).find(t => t.role === 'user');
-    assert(!!mine, 'the message is in the conversation');
-    assert(Array.isArray(mine.attachments) && mine.attachments.length === 1,
-        `only the string key survives the filter, got ${JSON.stringify(mine.attachments)}`);
-    assert(mine.attachments[0] === 'chat-files/nope.csv', `the key is kept as given, got ${mine.attachments[0]}`);
+    assert(read.status === 200 && read.body.data.thread.turns.length === 0, `the conversation holds no turn: ${read.status} ${JSON.stringify(read.body)}`);
 });
 
 await test('Status counts the DEVICES that can be reached, which is what the phone nudge reads', async () => {
@@ -231,8 +221,7 @@ await test('The owner can narrow the chat agent from the same place as any other
 });
 
 await test('A second owner cannot read the first owner\'s conversation', async () => {
-    const { status } = await json(`/v1/chat/threads/${threadId}`, bAuthed());
-    assert(status === 404, `another owner gets 404, got ${status}`);
+    expectHiddenFromOther(await json(`/v1/chat/threads/${threadId}`, bAuthed()), 'another owner reads the conversation');
 });
 
 await test('A second owner\'s list does not contain it', async () => {

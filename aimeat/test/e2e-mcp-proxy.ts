@@ -34,6 +34,7 @@
  *     test/run-e2e-ci.ts --test=mcp-proxy
  *
  * @version-history
+ *   2026-12-25 — A one-hop chain is held to the public tool catalogue, where every answer but 508 passed.
  *   2026-12-24 — Security review, item 50.5a: an agent holding operator:admin sets every value of
  *     mcp.capability_use_approval and removes a saved value; both were asserted PERSON_REQUIRED.
  *   2026-12-15 — Rule 2b: the refused personal PATCH of the house server is read back on the operator's
@@ -564,9 +565,9 @@ await test('a chain through too many servers is refused, and a short one goes th
   const longBody = await long.json() as any;
   assert(long.status === 508, `expected 508, got ${long.status}`);
   assert(longBody.error?.data?.reason === 'TOO_MANY_HOPS', `reason ${JSON.stringify(longBody.error)}`);
-  // One hop that is not this node is an ordinary request, answered by whatever answers it today.
+  // One hop that is not this node is an ordinary request: the public catalogue (mcp/unauthenticated-answer.ts).
   const short = await send('some-peer');
-  assert(short.status !== 508, `a one-hop chain was refused as a loop`);
+  assert(short.status === 200 && (await short.text()).includes('"aimeat_memory_list"'), `a one-hop chain is answered as any other request, got ${short.status}`);
 });
 
 await test("this node's own address is refused at attach, and nothing is stored", async () => {

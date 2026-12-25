@@ -25,6 +25,7 @@
  *   const s = await openSession(BASE, agent.token);
  *   const r = await callTool(s, 'aimeat_memory_list', {});      // { isError, offered, data, text }
  * @version-history
+ *   2026-12-25 — A session can name the path it opens (McpSession.path).
  *   2026-12-24 — openSession takes the User-Agent, by which the node tells the AI programs apart.
  *   2026-12-15 — With AIMEAT_E2E_TOOL_SURFACE=cli, callTool runs the tool's CLI dispatch handler instead
  *     (test/helpers/cli-surface.ts), so the MCP suites run against the third surface unchanged.
@@ -58,8 +59,8 @@ export interface McpAgent {
     scopes: string[];
 }
 
-/** One session on /v1/mcp: the bearer token and the session id the initialize answer set. `userAgent` is what names the AI program to the node. */
-export interface McpSession { base: string; token: string; sessionId?: string; label: string; userAgent?: string }
+/** One session on /v1/mcp, or on `path`: the bearer token and the session id the initialize answer set. `userAgent` is what names the AI program to the node. */
+export interface McpSession { base: string; token: string; sessionId?: string; label: string; userAgent?: string; path?: string }
 
 async function postJson(base: string, path: string, body: unknown, token?: string): Promise<{ status: number; body: any }> {
     for (let attempt = 0; ; attempt++) {
@@ -106,7 +107,7 @@ let rpcId = 0;
 /** One JSON-RPC request on the session. Answers the JSON-RPC message whose id matches. */
 export async function mcpRpc(session: McpSession, method: string, params: Record<string, unknown> = {}): Promise<any> {
     const id = ++rpcId;
-    const res = await fetch(`${session.base}/v1/mcp`, {
+    const res = await fetch(`${session.base}${session.path ?? '/v1/mcp'}`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',

@@ -36,6 +36,7 @@
  *   cd aimeat && node --import tsx test/e2e-chat-agent.ts
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=chat-agent
  * @version-history
+ *   2026-12-25 — The kept attachments are compared with what was sent.
  *   2026-12-22 -- The set starts at 28020: its fourth port was 28303, the node of e2e-email-graph.
  *   2026-11-07 -- An agent that dies mid-turn ends it with CHAT_AGENT_STOPPED in the person's words. The broken-binary turn asserts CHAT_AGENT_DOWN in the person's words and the reason under the status's `technical`; it asserted the process's English line, which the change takes out of the conversation (Jouni, 2026-11-07: the setup matched the old behaviour, not a defect).
  *   2026-11-02 -- A SILENT turn (no words, no tool call) is told and saved as chatTurn.noAnswer (crew60).
@@ -493,13 +494,13 @@ async function run(): Promise<void> {
     });
 
     await test('a picture goes as bytes and a CSV goes as text, in the same turn', async () => {
-        await turn(threadId, { text: 'and these?', attachments: ['chat-files/shot.png', 'chat-files/rows.csv'] });
-        const params = peerRequests('session/prompt').at(-1)!.params;
-        const blocks: any[] = params.prompt;
+        await turn(threadId, { text: 'and these?', attachments: ['chat-files/shot.png', 42, '', 'chat-files/rows.csv'] });
+        const kept = ((await readThread(threadId)).turns as any[]).filter((t) => t.role === 'user').at(-1)?.attachments;
+        assert(JSON.stringify(kept) === '["chat-files/shot.png","chat-files/rows.csv"]', `the turn keeps the two keys and drops what is not a key: ${JSON.stringify(kept)}`);
+        const blocks: any[] = peerRequests('session/prompt').at(-1)!.params.prompt;
         const image = blocks.find((b) => b.type === 'image');
         assert(!!image, `the picture is an ACP image block, got ${blocks.map((b) => b.type).join(',')}`);
-        assert(image.mimeType === 'image/png', `carrying its type, got ${image.mimeType}`);
-        assert(image.data === PNG_B64, 'and the exact bytes that were uploaded, not a link the model cannot fetch');
+        assert(image.mimeType === 'image/png' && image.data === PNG_B64, `with its type and the exact bytes that were uploaded, not a link the model cannot fetch: ${image.mimeType}`);
         const prompt = lastPromptText();
         assert(prompt.includes('Attached file: chat-files/rows.csv'), 'the CSV is quoted under its own name');
         assert(prompt.includes('nimi,summa'), 'with its content');

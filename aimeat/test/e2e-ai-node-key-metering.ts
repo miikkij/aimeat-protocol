@@ -144,7 +144,7 @@ async function appGrant(user: string, authorName: string, author: string, filena
     method: 'POST', headers: auth(author),
     body: JSON.stringify({ filename, content: Buffer.from(html).toString('base64'), name: `Metering ${filename}`, description: 'metering e2e probe', category: 'utility', visibility: 'public' }),
   });
-  assert(pub.status === 201 || pub.status === 200 || pub.status === 409, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
+  assert(pub.status === 201 || pub.status === 200, `publish ${pub.status}: ${JSON.stringify(pub.body?.error)}`);
   const verifier = randomBytes(32).toString('base64url');
   const challenge = createHash('sha256').update(verifier).digest('base64url');
   const q = new URLSearchParams({ app: `${authorName}/${filename}`, response_type: 'code', scope: 'ai:use',

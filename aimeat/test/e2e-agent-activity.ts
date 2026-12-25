@@ -280,7 +280,7 @@ await test('4. GET /activity?days=7 filters to last 7 days', async () => {
 // days back is planted straight into storage: ?days=7 must leave it out and ?days=30 must return it.
 await test('4a. GET /activity?days=7 omits a 10-day-old history row that ?days=30 returns', async () => {
     const provider = (process.env.AIMEAT_DB ?? 'sqlite') as StorageProvider;
-    if (provider !== 'sqlite' && provider !== 'postgres-kysely') { console.log(`     (skipped: the ${provider} backend lives inside the server)`); return; }
+    assert(provider === 'sqlite' || provider === 'postgres-kysely', `no direct storage for the ${provider} backend`);
     const old = new Date(Date.now() - 10 * 86_400_000).toISOString().split('T')[0];
     const storage: Storage = await createStorage({ provider, sqlitePath: serverSqlitePath(), dbUrl: serverDbUrl() });
     try {

@@ -20,18 +20,19 @@
  *     mistral/voxtral-mini-latest, gpt-4o-transcribe; embeddings text-embedding-3-small,
  *     mistral/mistral-embed; skipped modes openai/sora-2, gpt-realtime, omni-moderation-latest,
  *     mistral/mistral-ocr-latest, babbage-002; codestral/codestral-latest; vertex_ai/claude-3-5-haiku.
- *   The last block runs on the full snapshots when the scratchpad that holds them is present.
  * @usage pnpm test -- ai-catalog-normalize
  * @version-history
+ *   v1.0.1 — 2026-12-25 — The block that read full snapshots from one machine's scratch folder is gone:
+ *     it ran nowhere else.
  *   v1.0.0 — 2026-09-28 — Initial (V4 of the System 2 plan).
  */
 import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   fromModelsDev, fromOpenRouter, fromLiteLLM, liteLlmRef, mergeSources, applyLifecycle, recordSize, groupByType,
 } from '../../src/services/ai/catalog/normalize.js';
-import { CATALOG_TYPES, type CatalogModel } from '../../src/services/ai/catalog/types.js';
+import type { CatalogModel } from '../../src/services/ai/catalog/types.js';
 
 const FIXTURES = fileURLToPath(new URL('../fixtures/ai-catalog/', import.meta.url));
 const fixture = (name: string): unknown => JSON.parse(readFileSync(FIXTURES + name, 'utf8'));
@@ -337,25 +338,5 @@ describe('storage helpers', () => {
     expect(groups.openrouter).toHaveLength(10);
     const size = recordSize(groups.anthropic ?? []);
     expect(size).toBe(JSON.stringify({ type: 'anthropic', models: groups.anthropic, updatedAt: T }).length);
-  });
-});
-
-const SNAP = 'C:/Users/mail/AppData/Local/Temp/claude/e--dev-GitHub-aimeat-protocol/ff67c2f1-c6fc-49b3-8b63-4f0abb07504b/scratchpad/catalog-src/';
-const SNAP_FILES = ['models-dev.json', 'openrouter-models.json', 'litellm.json'];
-
-describe('the full snapshots of 2026-09-28', () => {
-  it.skipIf(!SNAP_FILES.every((f) => existsSync(SNAP + f)))('every type fits in one record', () => {
-    const load = (f: string): unknown => JSON.parse(readFileSync(SNAP + f, 'utf8'));
-    const modelsDev = fromModelsDev(load('models-dev.json'), T);
-    const openRouter = fromOpenRouter(load('openrouter-models.json'), T);
-    const liteLlm = fromLiteLLM(load('litellm.json'), T);
-    console.log(`sources: models.dev ${modelsDev.length}, openrouter ${openRouter.length}, litellm ${liteLlm.length}`);
-    const groups = groupByType(mergeSources({ modelsDev, openRouter, liteLlm }));
-    for (const type of CATALOG_TYPES) {
-      const models = groups[type] ?? [];
-      const bytes = recordSize(models);
-      console.log(`${type}: ${models.length} models, record ${bytes} bytes (${(bytes / 1024).toFixed(1)} kB)`);
-      expect(bytes).toBeLessThan(1024 * 1024);
-    }
   });
 });

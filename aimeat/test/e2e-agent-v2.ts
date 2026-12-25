@@ -19,6 +19,7 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2
  * @version-history
+ *   2026-12-25 — The owner's edit reaches the concierge's own runtime and is published; it was refused, and the test passed.
  *   2026-12-20 — The fake daemon says crew_def, as crewaimeat does, so its agents read a crew runtime;
  *     publishing to an agent no computer has held is refused CREW_RUNTIME_ABSENT.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -532,17 +533,16 @@ async function run() {
 
     await test('pressing again does not duplicate or clobber a definition the owner has edited', async () => {
         const gaii = `concierge#${a.owner}@${NODE_ID}`;
-        // The owner changes what their agent is, the ordinary way — through publish, whose runtime
-        // check the daemon answers.
-        dA.onInvoke = async (capability: string) => (capability === 'crew.validate'
-            ? { ok: true, result: { errors: [] } }
-            : { ok: false, result: { code: 'NO_HANDLER' } });
+        // The owner's edit goes through publish, which the concierge's own crew runtime checks, so it is connected here.
+        const minted = await json('/v1/agents/v2/token', { method: 'POST', body: JSON.stringify({ grant_type: KEY_GRANT, assertion: await signAssertion(gaii, keysByAgent.get('concierge')!) }) });
+        const own = await openDaemon(minted.body.access_token);
+        own.onInvoke = async () => ({ ok: true, result: { errors: [] } });
         const edited = await json(`/v1/agents/concierge/crew/publish`, {
             method: 'POST', headers: authA,
             body: JSON.stringify({ doc: { agents: [{ role: 'Mine', goal: 'g', backstory: 'b', allow_delegation: false }], tasks: [{ id: 't', description: 'd', expected_output: 'e', agent: 'Mine' }], process: 'sequential', tags: ['mine'], readme_md: '# Mine' } }),
         });
-        // Whether the edit landed depends on the daemon answering validate; if it did not, the
-        // point of this test is unchanged — the press must not overwrite whatever is there.
+        own.close();
+        assert(edited.status === 200, `the owner's edit is published: ${edited.status} ${JSON.stringify(edited.body?.error)}`);
         const before = await json(`/v1/memory/${encodeURIComponent(gaii)}/crews.registry.concierge`, { headers: authA });
         const beforeEnv = before.body.data.value ?? before.body.data.memory?.value;
 
@@ -555,7 +555,7 @@ async function run() {
             `the press must not write a new revision, was ${beforeEnv.revision} now ${afterEnv.revision}`);
         assert(sameJson(afterEnv.doc, beforeEnv.doc),
             'and must not change the document');
-        assert(edited.status === 200 || edited.status >= 400, 'publish either worked or was refused; either way the press left it alone');
+        assert(afterEnv.doc.agents[0].role === 'Mine', `the owner's own text is the definition, got ${afterEnv.doc.agents[0].role}`);
     });
 
     await test('an agent created by any other path gets no definition invented for it', async () => {

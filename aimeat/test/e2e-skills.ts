@@ -5,6 +5,7 @@
  *   consumer read), cross-owner visibility, MCP aimeat_skill_* tools, and the presigned
  *   skill-directory ZIP upload including traversal/symlink rejection.
  * @version-history
+ *   2026-12-25 — The operator tests assert without a condition in front of them.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: published skills, a refused publish, the agent's links and the operator agent
  *     configuration after an apply and after refused calls are read back.
@@ -1007,16 +1008,11 @@ console.log('\nPhase 5 -- Node scope');
 
 // A node-scope skill lands in EVERY member's library, which makes it loadable instructions for every
 // agent on the node. Whether owner A is the operator is a property of the account, and it is read
-// from the account: GET /v1/owners/:name discloses `roles` to the owner themselves. It used to be
-// derived from the publish response — the very thing under test — so the 403 branch never ran once.
-let ownerAIsOperator = false;
-
-await test('26b. Read owner A\'s roles from the account, not from the response under test', async () => {
+// from the account: GET /v1/owners/:name discloses `roles` to the owner themselves.
+await test('26b. Owner A, the first account of a clean node, reads the operator role on their own card', async () => {
     const { status, body } = await json(`/v1/owners/${ownerName}`, { headers: { Authorization: `Bearer ${ownerToken}` } });
     assert(status === 200, `owner card status ${status}`);
-    assert(Array.isArray(body.data?.roles), `the owner sees their own roles: ${JSON.stringify(body.data)}`);
-    ownerAIsOperator = body.data.roles.includes('operator');
-    console.log(`    (owner A ${ownerAIsOperator ? 'IS' : 'is NOT'} the node operator)`);
+    assert(Array.isArray(body.data?.roles) && body.data.roles.includes('operator'), `the operator role is on the card: ${JSON.stringify(body.data)}`);
 });
 
 await test('27. A non-operator CANNOT publish a node-scope skill → 403', async () => {
@@ -1041,8 +1037,7 @@ await test('27a. The operator CAN, and it lands in every member\'s library', asy
         headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ skill_md: md, scope: 'node' }),
     });
-    assert(status === (ownerAIsOperator ? 201 : 403), `operator=${ownerAIsOperator} expected ${ownerAIsOperator ? 201 : 403}, got ${status}: ${JSON.stringify(body)}`);
-    if (!ownerAIsOperator) return;
+    assert(status === 201, `the operator's publish expected 201, got ${status}: ${JSON.stringify(body)}`);
     assert(body.data.skill.ref === 'node:node-runbook', `ref ${body.data.skill.ref}`);
     const lib = await json('/v1/skills', { headers: { Authorization: `Bearer ${otherOwnerToken}` } });
     const names = lib.body.data.library.node.map((s: any) => s.name);
@@ -1050,7 +1045,6 @@ await test('27a. The operator CAN, and it lands in every member\'s library', asy
 });
 
 await test('27a2. A non-operator cannot DELETE a node-scope skill either → 403', async () => {
-    if (!ownerAIsOperator) { console.log('    (skipped: no node-scope skill exists to delete)'); return; }
     const del = await json('/v1/skills/node-runbook?scope=node', {
         method: 'DELETE', headers: { Authorization: `Bearer ${otherOwnerToken}` },
     });
@@ -1064,21 +1058,17 @@ await test('27a2. A non-operator cannot DELETE a node-scope skill either → 403
 // ─── Phase 5b: Agent Skills discovery index (/.well-known/agent-skills, RFC v0.2.0) ───
 console.log('\nPhase 5b -- Agent Skills discovery index');
 
-// Whether owner A turned out to be the node operator (fresh test DB) — set in 27b,
-// gates the presence assertions that need a public node-scope skill to exist.
-let discoveryIsOperator = false;
 const DISCOVERY_MD = SKILL_MD.replace('research-briefs', 'discovery-pub');
 const DISCOVERY_SCHEMA = 'https://schemas.agentskills.io/discovery/0.2.0/schema.json';
 
 await test('27b. index.json serves $schema + RFC-shaped entries; public node skill listed with matching sha256', async () => {
-    // Publish a PUBLIC node-scope skill (201 only when owner A is the operator).
+    // Publish a PUBLIC node-scope skill, as the operator.
     const pub = await json('/v1/skills', {
         method: 'POST',
         headers: { Authorization: `Bearer ${ownerToken}` },
         body: JSON.stringify({ skill_md: DISCOVERY_MD, scope: 'node', visibility: 'public' }),
     });
-    discoveryIsOperator = ownerAIsOperator;
-    assert(pub.status === (ownerAIsOperator ? 201 : 403), `operator=${ownerAIsOperator} expected ${ownerAIsOperator ? 201 : 403}, got ${pub.status}`);
+    assert(pub.status === 201, `the operator's publish expected 201, got ${pub.status}: ${JSON.stringify(pub.body)}`);
 
     // The index is anonymous — no Authorization header.
     const res = await rawFetch('/.well-known/agent-skills/index.json');
@@ -1099,14 +1089,12 @@ await test('27b. index.json serves $schema + RFC-shaped entries; public node ski
         `seeded aimeat-node-guide missing from index: ${JSON.stringify(idx.skills.map((s: any) => s.name))}`);
     // Members-visibility builtin seeds must NOT leak into the public index.
     assert(!idx.skills.some((s: any) => s.name === 'manage-my-agents'), 'members-only builtin skill leaked into the index');
-    if (discoveryIsOperator) {
-        const entry = idx.skills.find((s: any) => s.name === 'discovery-pub');
-        assert(entry, `discovery-pub missing from index: ${JSON.stringify(idx.skills.map((s: any) => s.name))}`);
-        const expected = `sha256:${createHash('sha256').update(DISCOVERY_MD, 'utf8').digest('hex')}`;
-        assert(entry.digest === expected, `digest ${entry.digest} != ${expected}`);
-        // The members-visibility node skill from test 27 must NOT leak into the public index.
-        assert(!idx.skills.some((s: any) => s.name === 'node-runbook'), 'members-only node skill leaked into the index');
-    }
+    const entry = idx.skills.find((s: any) => s.name === 'discovery-pub');
+    assert(entry, `discovery-pub missing from index: ${JSON.stringify(idx.skills.map((s: any) => s.name))}`);
+    const expected = `sha256:${createHash('sha256').update(DISCOVERY_MD, 'utf8').digest('hex')}`;
+    assert(entry.digest === expected, `digest ${entry.digest} != ${expected}`);
+    // The members-visibility node skill from test 27a must NOT leak into the public index.
+    assert(!idx.skills.some((s: any) => s.name === 'node-runbook'), 'members-only node skill leaked into the index');
 });
 
 await test('27b2. seeded aimeat-node-guide serves anonymously and its bytes hash to the index digest', async () => {
@@ -1164,16 +1152,14 @@ await test('27b3. seeded aimeat-app-builder-atelier is public and serves the pav
 });
 
 await test('27c. SKILL.md URL serves the digested bytes anonymously; members-only + unknown skills 404', async () => {
-    if (discoveryIsOperator) {
-        const res = await rawFetch('/.well-known/agent-skills/discovery-pub/SKILL.md');
-        assert(res.status === 200, `status ${res.status}`);
-        assert((res.headers.get('content-type') ?? '').includes('markdown'), `content-type ${res.headers.get('content-type')}`);
-        const body = await res.text();
-        assert(body === DISCOVERY_MD, 'served SKILL.md differs from the published content');
-        // members-only node skill (test 27) is not served anonymously
-        const hidden = await rawFetch('/.well-known/agent-skills/node-runbook/SKILL.md');
-        assert(hidden.status === 404, `members-only skill status ${hidden.status}, expected 404`);
-    }
+    const res = await rawFetch('/.well-known/agent-skills/discovery-pub/SKILL.md');
+    assert(res.status === 200, `status ${res.status}`);
+    assert((res.headers.get('content-type') ?? '').includes('markdown'), `content-type ${res.headers.get('content-type')}`);
+    const body = await res.text();
+    assert(body === DISCOVERY_MD, 'served SKILL.md differs from the published content');
+    // members-only node skill (test 27a) is not served anonymously
+    const hidden = await rawFetch('/.well-known/agent-skills/node-runbook/SKILL.md');
+    assert(hidden.status === 404, `members-only skill status ${hidden.status}, expected 404`);
     const missing = await rawFetch('/.well-known/agent-skills/no-such-skill/SKILL.md');
     assert(missing.status === 404, `unknown skill status ${missing.status}, expected 404`);
     const badName = await rawFetch('/.well-known/agent-skills/Not--Valid/SKILL.md');

@@ -169,7 +169,6 @@ await test('PUT /v1/openrouter/settings — a key on its own names NO model: the
     method: 'PUT', headers: { Authorization: `Bearer ${ownerToken}` },
     body: JSON.stringify({ apiKey: 'sk-or-test-key-only' }),
   });
-  assert(put.status !== 503, `encryption must be configured on the test node, got 503: ${JSON.stringify(put.body)}`);
   assert(put.status === 200, `expected 200, got ${put.status}: ${JSON.stringify(put.body)}`);
   const got = await json('/v1/openrouter/settings', { headers: { Authorization: `Bearer ${ownerToken}` } });
   assert(got.body.data?.hasApiKey === true, 'the key is stored');
@@ -212,8 +211,6 @@ await test('PUT /v1/openrouter/settings — save API key and preferences; 410 GO
   // .env.test.postgres-kysely and defaulted again in test/run-e2e-server.ts, so an ENCRYPTION_NOT_
   // CONFIGURED answer means the node is broken. This used to return early and take twelve tests with
   // it, which is how a suite disables itself without anyone noticing.
-  assert(status !== 503, `encryption must be configured on the test node, got 503: ${JSON.stringify(body)}`);
-
   assert(status === 200, `expected 200, got ${status}: ${JSON.stringify(body)}`);
   assert(body.ok === true, `body.ok: ${JSON.stringify(body)}`);
   assert(body.data?.saved === true, `data.saved: ${JSON.stringify(body.data)}`);
@@ -443,8 +440,8 @@ await test('GET /v1/openrouter/models?modality=bogus — falls back to chat, nev
     headers: { Authorization: `Bearer ${ownerToken}` },
   });
   if (legacyGone) { assertGone({ status, body, headers }, 'GET /v1/openrouter/models'); return; }
-  assert(status !== 500, `unexpected 500: ${JSON.stringify(body)}`);
-  if (status === 200) assert(body.data?.modality === 'chat', `modality: ${body.data?.modality}`);
+  // The list itself needs OpenRouter, which this node may not reach: then 502, and never 500.
+  assert(status === 502 || (status === 200 && body.data?.modality === 'chat'), `modality=bogus: ${status} ${JSON.stringify(body).slice(0, 300)}`);
 });
 
 // ─── Cleanup ───

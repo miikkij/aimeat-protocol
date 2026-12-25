@@ -2,6 +2,7 @@
  * @file e2e-mcp-prompts.ts
  * @description E2E tests for MCP prompts module — 1 tool: get managed system prompt by tier.
  * @version-history
+ *   2026-12-25 — Every listed prompt is asserted, where an absent one passed.
  *   v1.0.0 — 2026-03-21 — Initial creation
  */
 
@@ -228,39 +229,23 @@ await test('2. aimeat_handbook_get returns error for nonexistent tier', async ()
     assert(body.result?.isError === true, 'returns isError for nonexistent tier');
 });
 
-await test('3. aimeat_handbook_get attempts to fetch tier1 prompt (may or may not exist in test env)', async () => {
-    const { body } = await mcpRpc('tools/call', {
-        name: 'aimeat_handbook_get',
-        arguments: { tier: 'tier1' },
-    }, 102);
-    // The result is either a prompt record or an isError — both are valid depending on test data
-    assert(body.result !== undefined, 'has result');
-    assert(body.result.content !== undefined, 'has content');
-    assert(body.result.content.length > 0, 'content is not empty');
-    // Either isError (prompt not found) or a valid prompt with id field
-    const text = body.result.content[0].text;
-    if (!body.result.isError) {
-        const prompt = JSON.parse(text);
-        assert(typeof prompt.id === 'string', `prompt has id: ${prompt.id}`);
-        assert(typeof prompt.content === 'string', `prompt has content`);
-    }
+/** A tier's prompt record; every node seeds the tiers at boot, so an error is a failure. */
+async function tierPrompt(tier: string, id: number): Promise<{ id: string; content: string }> {
+    const { body } = await mcpRpc('tools/call', { name: 'aimeat_handbook_get', arguments: { tier } }, id);
+    assert(body.result?.isError !== true && !!body.result?.content?.[0]?.text, `${tier}: ${JSON.stringify(body.error ?? body.result).slice(0, 300)}`);
+    return JSON.parse(body.result.content[0].text);
+}
+
+await test('3. aimeat_handbook_get fetches the tier1 prompt with its text', async () => {
+    const prompt = await tierPrompt('tier1', 102);
+    assert(prompt.id === 'tier-1', `prompt id: ${prompt.id}`);
+    assert(typeof prompt.content === 'string' && prompt.content.length > 200, `prompt content: ${String(prompt.content).slice(0, 80)}`);
 });
 
-await test('4. aimeat_handbook_get handles both "tier1" and "tier-1" notation', async () => {
-    const { body: b1 } = await mcpRpc('tools/call', {
-        name: 'aimeat_handbook_get',
-        arguments: { tier: 'tier1' },
-    }, 103);
-    const { body: b2 } = await mcpRpc('tools/call', {
-        name: 'aimeat_handbook_get',
-        arguments: { tier: 'tier-1' },
-    }, 104);
-    // Both should produce the same outcome (both found or both not found)
-    assert(b1.result !== undefined, 'tier1 has result');
-    assert(b2.result !== undefined, 'tier-1 has result');
-    const isError1 = b1.result.isError === true;
-    const isError2 = b2.result.isError === true;
-    assert(isError1 === isError2, `tier1 and tier-1 should have same error status: ${isError1} vs ${isError2}`);
+await test('4. aimeat_handbook_get answers "tier1" and "tier-1" with the same prompt', async () => {
+    const short = await tierPrompt('tier1', 103);
+    const dashed = await tierPrompt('tier-1', 104);
+    assert(short.id === dashed.id && short.content === dashed.content, `tier1 gave ${short.id}, tier-1 gave ${dashed.id}`);
 });
 
 // The server instructions send every agent to this tool first, with no arguments. Until 2026-09-18

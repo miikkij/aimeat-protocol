@@ -2,6 +2,7 @@
  * @file e2e-mcp-catalogue.ts
  * @description E2E tests for MCP catalogue module — 3 tools: agent directory, public boards, people directory.
  * @version-history
+ *   2026-12-25 — The catalogue tools are held to their content.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-10-20 — Phase 4 asks the opt-in question both doors now ask: aimeat_catalogue_directory
  *     answers from the same DirectoryService as GET /v1/catalogue/directory, so the two list the same
@@ -373,48 +374,24 @@ await test('8. aimeat_catalogue_boards excludes private boards', async () => {
 // ─── Phase 4: People Directory ───
 console.log('\nPhase 4 — People Directory');
 
-await test('9. aimeat_catalogue_directory returns an array', async () => {
-    const { body } = await mcpRpc('tools/call', {
-        name: 'aimeat_catalogue_directory',
-        arguments: {},
-    }, 300);
-    assert(body.result?.content?.[0]?.text !== undefined, 'has content');
-    const entries = JSON.parse(body.result.content[0].text);
-    assert(Array.isArray(entries), 'result is array');
-});
+/** The addresses the tool lists for these filters. */
+async function toolDirectory(args: Record<string, string>, id: number): Promise<string[]> {
+    const { body } = await mcpRpc('tools/call', { name: 'aimeat_catalogue_directory', arguments: args }, id);
+    assert(body.result?.isError !== true && body.result?.content?.[0]?.text !== undefined, `directory ${JSON.stringify(args)}: ${JSON.stringify(body).slice(0, 300)}`);
+    return (JSON.parse(body.result.content[0].text) as Array<{ ghii: string }>).map(e => e.ghii);
+}
 
-await test('10. aimeat_catalogue_directory with city filter returns array', async () => {
-    const { body } = await mcpRpc('tools/call', {
-        name: 'aimeat_catalogue_directory',
-        arguments: { city: 'Helsinki' },
-    }, 301);
-    const entries = JSON.parse(body.result.content[0].text);
-    assert(Array.isArray(entries), 'result is array');
-    // All returned entries should have Helsinki in city
-    for (const e of entries) {
-        assert(
-            e.city?.toLowerCase().includes('helsinki'),
-            `entry city should include Helsinki, got: ${e.city}`,
-        );
-    }
-});
-
-await test('11. aimeat_catalogue_directory with interest filter returns array', async () => {
-    const { body } = await mcpRpc('tools/call', {
-        name: 'aimeat_catalogue_directory',
-        arguments: { interest: 'music' },
-    }, 302);
-    const entries = JSON.parse(body.result.content[0].text);
-    assert(Array.isArray(entries), 'result is array');
+await test('9. aimeat_catalogue_directory lists nobody before anybody consented', async () => {
+    const people = await toolDirectory({}, 300);
+    assert(people.length === 0, `nobody consented yet, got ${JSON.stringify(people)}`);
 });
 
 // ONE LISTING, ONE OPT-IN. The people directory has two doors: GET /v1/catalogue/directory and this
 // tool. The REST door answers from the DirectoryService, which lists a person only while they hold
 // an active `federation` consent. The tool had a listing of its own over listGHIIs, which asked only
 // whether a bare `profile.location` record was public, so it published people the REST door kept out
-// (secaudit 2026-10). The two tests below assert that the doors now answer the same people, with a
-// control who has everything but the consent. Tests 9 to 11 above assert only that the answer is an
-// array, which is what a broken filter returns too.
+// (secaudit 2026-10). The tests below assert that both now answer the same people, with a control who
+// has everything but the consent, and that each filter keeps B in and leaves B out.
 let dirOwnerB = '';
 let dirOwnerBGhii = '';
 const dirOwnerAGhii = () => `${ownerName}@${NODE_ID}`;
@@ -493,6 +470,18 @@ await test('13. Both doors list the owner who granted a federation consent', asy
     const mcpPeople = entries.map(e => e.ghii).sort();
     assert(sameJson(restPeople, mcpPeople),
         `the two doors list different people: REST ${JSON.stringify(restPeople)} vs MCP ${JSON.stringify(mcpPeople)}`);
+});
+
+await test('10. aimeat_catalogue_directory with a city filter lists B for B\'s city and not for another', async () => {
+    assert((await toolDirectory({ city: 'Helsinki' }, 301)).includes(dirOwnerBGhii), 'B lives in Helsinki and is not listed there');
+    const elsewhere = await toolDirectory({ city: 'Oulu' }, 305);
+    assert(elsewhere.length === 0, `nobody lives in Oulu, got ${JSON.stringify(elsewhere)}`);
+});
+
+await test('11. aimeat_catalogue_directory with an interest filter lists B for B\'s interest and not for another', async () => {
+    assert((await toolDirectory({ interest: 'music' }, 302)).includes(dirOwnerBGhii), 'B named music and is not listed for it');
+    const others = await toolDirectory({ interest: 'chess' }, 306);
+    assert(others.length === 0, `nobody named chess, got ${JSON.stringify(others)}`);
 });
 
 await test('14. CONTROL: an owner who never consented is in neither door, public profile or not', async () => {

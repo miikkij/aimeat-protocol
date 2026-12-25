@@ -15,12 +15,14 @@
  *
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-v2-primitives
  * @version-history
+ *   2026-12-25 — The compact surface's tools are listed over MCP and counted.
  *   2026-12-15 — Rule 2b: an invoke refused for an undeclared parameter stores no key.
  *   v1.0.0 — 2026-09-01 — Initial, with the feature.
  */
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { ownerSignIn } from './helpers/owner-login.js';
+import { mcpRpc, toolNames, type McpSession } from './helpers/mcp-session.js';
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
 const BASE = process.env.E2E_BASE ?? 'http://localhost:40251';
@@ -292,11 +294,13 @@ async function run() {
 
     // ── 6. The compact surface is actually compact ───────────────────────────
     await test('the primitives surface is under fifteen tools', async () => {
-        const r = await json('/v1/prompts/handbook/primitives').catch(() => ({ status: 0, body: null }));
-        // The handbook is a nicety; the number is the criterion, and it is asserted in the unit
-        // suite against the surface table itself (test/unit/mcp-surfaces.test.ts). Here we only
-        // check the surface is reachable as a role at all.
-        assert(r.status === 200 || r.status === 404, `the handbook route should exist or not, not error: ${r.status}`);
+        // The table behind the surface is held in test/unit/mcp-surfaces.test.ts; this is what a
+        // connected agent is offered.
+        const session: McpSession = { base: BASE, token: writer.token, label: 'primitives', path: '/v2/mcp/primitives' };
+        await mcpRpc(session, 'initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'primitives', version: '1.0.0' } });
+        const names = await toolNames(session);
+        assert(names.includes('aimeat_discover') && names.includes('aimeat_invoke'), `the two primitives are offered: ${JSON.stringify(names)}`);
+        assert(names.length < 15, `${names.length} tools on the compact surface: ${JSON.stringify(names)}`);
     });
 }
 

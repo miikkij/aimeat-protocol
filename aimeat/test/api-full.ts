@@ -5,6 +5,7 @@
  *   broad happy-path sweep across the core API surface.
  * @usage cd aimeat && pnpm exec tsx test/api-full.ts
  * @version-history
+ *   2026-12-25 — The system board, the wait after maintenance and the expired entry are asserted, where a missing one passed.
  *   v1.3.4 — 2026-12-15 — Rule 2b: reads after the chunked upload, the site import and its refusal, the portal key refusal and delete, the device token, and both config PUTs.
  *   v1.3.3 — 2026-11-15 — Audit M241: a third owner and its agent are denied a ghii: consent named
  *     for owner2. Audit L001: the read-only branch of the field-type test asserts READONLY_CONFIG.
@@ -1180,11 +1181,9 @@ await test('Maintenance — toggle on and off', async () => {
     assert(offBody.ok === true, `disable: ${JSON.stringify(offBody.error)}`);
     assert(offBody.data?.enabled === false, 'disabled');
 
-    // Endpoint should work again
-    const { status: memStatus2 } = await json('/v1/memory/test', {
-        headers: { Authorization: `Bearer ${agentToken}` },
-    });
-    assert(memStatus2 !== 503, `should not be 503 after disabling maintenance, got ${memStatus2}`);
+    // Endpoint works again: the agent has no such record, and the route itself says so.
+    const back = await json('/v1/memory/test', { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(back.status === 404 && back.body.error?.code === 'NOT_FOUND', `memory answers again after maintenance: ${back.status} ${JSON.stringify(back.body.error)}`);
 });
 
 // Whatever the test above asserted, the node leaves maintenance before the next test: a failure
@@ -1207,17 +1206,14 @@ await test('Memory TTL expiry', async () => {
     });
     assert(wBody.ok === true, `write ttl entry: ${JSON.stringify(wBody.error)}`);
 
+    const read = () => json('/v1/memory/ttl_test', { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert((await read()).body.data?.value === 'expires_soon', 'the entry reads before its time is up');
+
     // Wait for TTL to expire
     await new Promise(r => setTimeout(r, 4000));
 
-    // Read — should be gone
-    const { body: rBody } = await json(`/v1/memory/ttl_test`, {
-        headers: { Authorization: `Bearer ${agentToken}` },
-    });
-    // After TTL expiry, reading returns a fresh empty auto-created record (upsert on read)
-    assert(rBody.ok === false || rBody.data === null || rBody.data?.value === null ||
-           (typeof rBody.data?.value === 'object' && Object.keys(rBody.data.value).length === 0),
-           'TTL entry should be expired or reset to empty');
+    const gone = await read();
+    assert(gone.status === 404 && gone.body.error?.code === 'NOT_FOUND', `an expired entry reads as missing: ${gone.status} ${JSON.stringify(gone.body)}`);
 });
 
 await test('Chunked upload lifecycle', async () => {
@@ -1753,19 +1749,17 @@ await test('System board — operator can create', async () => {
     assert(body.data?.visibility === 'system', 'visibility is system');
 });
 
+// The suite's own owner is the operator, so the refusals are asked by another owner's agent.
+let plainAgentToken = '';
 await test('System board — agent cannot create system board', async () => {
-    if (isOperator) {
-        // When owner is operator, agent inherits operator role and CAN create system boards
-        console.log('    ⏩ Skipped (agent owner is operator)');
-        passed++;
-        return;
-    }
-    const { status } = await json('/v1/boards', {
+    const plainOwner = await registerOwner(BASE, `sysplain${Date.now()}`);
+    plainAgentToken = (await agentWithToken(plainOwner.token, { name: 'sysplain', owner: plainOwner.name, capabilities: ['social'], scopes: ['*'] })).token;
+    const { status, body } = await json('/v1/boards', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${agentToken}` },
+        headers: { Authorization: `Bearer ${plainAgentToken}` },
         body: JSON.stringify({ name: 'agent-sys', description: 'Should fail', visibility: 'system' }),
     });
-    assert(status === 403, `expected 403, got ${status}`);
+    assert(status === 403 && body.error?.code === 'ACCESS_DENIED', `expected 403 ACCESS_DENIED, got ${status} ${body.error?.code}`);
 });
 
 await test('System board — operator can post (free)', async () => {
@@ -1786,24 +1780,20 @@ await test('System board — operator can post (free)', async () => {
 });
 
 await test('System board — agent cannot post', async () => {
-    if (isOperator) {
-        // When owner is operator, agent inherits operator role and CAN post to system boards
-        console.log('    ⏩ Skipped (agent owner is operator)');
-        passed++;
-        return;
-    }
     const { body: listBody } = await json('/v1/boards', {
         headers: { Authorization: `Bearer ${ownerToken}` },
     });
     const sysBoard = listBody.data?.boards?.find((b: any) => b.name === 'announcements');
     assert(sysBoard, 'found announcements board');
 
-    const { status } = await json(`/v1/boards/${sysBoard.id}/posts`, {
+    const { status, body } = await json(`/v1/boards/${sysBoard.id}/posts`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${agentToken}` },
+        headers: { Authorization: `Bearer ${plainAgentToken}` },
         body: JSON.stringify({ title: 'Nope', body: 'Should fail' }),
     });
-    assert(status === 403, `expected 403, got ${status}`);
+    assert(status === 403 && body.error?.code === 'ACCESS_DENIED', `expected 403 ACCESS_DENIED, got ${status} ${body.error?.code}`);
+    const { body: posts } = await json(`/v1/boards/${sysBoard.id}/posts`, { headers: { Authorization: `Bearer ${ownerToken}` } });
+    assert(!JSON.stringify(posts.data).includes('Nope'), 'the refused post is on the board');
 });
 
 await test('System board — publicly readable (no auth)', async () => {
