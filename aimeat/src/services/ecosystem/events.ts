@@ -156,6 +156,16 @@ export async function removeSubscriptions(storage: Storage, nodeId: string, owne
   return removed;
 }
 
+/** Delete an account's subscription record with the account: the next holder of the name starts with none. */
+export async function eraseSubscriptionsOf(storage: Storage, nodeId: string, owner: string): Promise<boolean> {
+  const system = systemGhiiFor(nodeId);
+  const key = ownerSubscriptionsKey(owner);
+  const deleted = await storage.deleteMemory(system, key, system);
+  // Out of the bin too, where the deleted list would stay readable under the account's name.
+  await storage.purgeBinnedMemory(system, [key]);
+  return deleted;
+}
+
 // ── outbound emit (best-effort tunnel) ──
 function matchPasses(match: Record<string, string> | undefined, payload: Record<string, unknown>): boolean {
   if (!match) return true;

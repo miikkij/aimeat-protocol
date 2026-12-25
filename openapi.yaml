@@ -12321,6 +12321,10 @@ paths:
             signed its `proof` with that key, false when it only named the key. `own_tick_scopes`
             lists the requested scopes outside every wildcard (receivers:manage, the read-as-owner
             scopes and the rest): the owner grants each one by naming it in the approval's `scopes`.
+            `earlier_data` is there when an app of this name was removed and what it stored is still
+            here, which the new app can read once approved: `records` and `files` count it,
+            `removed_at` says when that app was removed, and `same_key` says whether this request
+            carries that app's key (both only for a removal the node has a note of).
         '403':
           description: Owner role required.
   /v1/ecosystem-apps/{userCode}/approve:
@@ -12365,17 +12369,30 @@ paths:
                   type: array
                   items: { $ref: '#/components/schemas/EcoDataAreaGrant' }
                   description: The areas the owner approves; without it, the areas the app asked for. A `memory` area is left out either way.
+                earlier_data:
+                  type: string
+                  enum: [keep, delete]
+                  default: keep
+                  description: |
+                    What happens to the records and files a removed app of the same name left (see
+                    `earlier_data` in GET /v1/ecosystem-apps/pending). `delete` deletes them for good
+                    before the new app gets access; `keep` lets the new app read them.
       responses:
         '200':
-          description: Approved (returns geai, existing_app and held_back_scopes) or denied.
+          description: |
+            Approved (returns geai, existing_app and held_back_scopes) or denied. An approval under the
+            name of a removed app that left data also returns `earlier_data` with `records`, `files` and
+            `deleted` (true when this approval deleted them; false when the new app can read them).
         '400':
-          description: Invalid action or scopes exceed the node ceiling.
+          description: Invalid action or `earlier_data`, or scopes exceed the node ceiling.
         '403':
           description: Owner role required, or request belongs to another owner.
         '404':
           description: Authorization request not found.
         '409':
-          description: Request already processed.
+          description: |
+            Request already processed; or `APP_CONNECTED`, when `earlier_data` is `delete` and the app is
+            connected now, so its data is not an earlier app's.
         '410':
           description: Request expired.
   /v1/ecosystem-apps:
@@ -12587,8 +12604,8 @@ paths:
       summary: List the memory an ecosystem app wrote (owner)
       description: |
         Lists the memory entries an ecosystem app (GEAI) has written into its own `eco:` namespace
-        for this owner. Owner-scoped: the owner must have connected the app (404 otherwise). Returns
-        the newest entries first (capped at 200).
+        for this owner. Owner-scoped: the app is connected, or it was removed and what it stored is still
+        here (404 otherwise). Returns the newest entries first (capped at 200).
       tags: [Ecosystem Apps]
       security:
         - BearerAuth: []
@@ -12908,12 +12925,16 @@ paths:
         automation recipe, its `eco-capability` schedules, and any pending (awaiting-approval) advisories.
         Its Agent v2 rows go by the rule an agent's delete follows: its push targets, the tasks
         assigned to it and the turns sent to it are deleted, and an open task it asked for is cancelled.
+        The accounts it connected end (the provider is told where it has a revoke address), and its
+        provider clients, event subscriptions and the grants others made to it are deleted; `removed`
+        counts the first three.
         The owner's DEPOSITED refined data (the app's `eco:` writes into the owner's Memory, e.g.
-        `feedback.stats.*`) is PRESERVED (peer sovereignty). Re-onboarding the app later starts over
-        from scratch (a brand-new record). The incoming webhooks the app made, and those whose API key it
+        `feedback.stats.*`) is PRESERVED (peer sovereignty), and `data_kept` counts it. Re-onboarding
+        the app later makes a new record, and that app can read what was preserved: the approval says so
+        and offers to delete it (`earlier_data`). The incoming webhooks the app made, and those whose API key it
         changed and so holds, are the owner's and keep working; `receivers_kept` names them (`why`
         is `made` or `key`) and the owner gets a notice when there are any.
-        Returns `{ deleted: true, app, geai, receivers_kept }`.
+        Returns `{ deleted: true, app, geai, removed, data_kept, receivers_kept }`.
         The owner, or the owner's own agent holding `account:security`; never an app grant or an
         ecosystem app. Also `aimeat_ecosystem_app_revoke`.
       tags: [Ecosystem Apps]
@@ -12927,7 +12948,7 @@ paths:
           description: The app name of the GEAI to disconnect.
       responses:
         '200':
-          description: "Deleted. Response data is `{ deleted: true, app, geai, receivers_kept: { count, receivers: [{ name, display_name, state, why }] } }`."
+          description: "Deleted. Response data is `{ deleted: true, app, geai, removed: { connections, provider_clients, subscriptions }, data_kept: { records, files }, receivers_kept: { count, receivers: [{ name, display_name, state, why }] } }`."
         '403':
           description: Neither the owner nor the owner's agent holding account:security.
         '404':
@@ -14198,7 +14219,7 @@ paths:
         `ghii_consent_audit`, `boards_owned`, `actions_published`, `agent_defaults`, `memory_history`
         (credential records masked), `memory_totals`, `memory_hands`, `value_signals`, `value_daily`,
         `data_daily`, `ai_usage_daily`, `content_labels`, `classification_audit`, `publish_history`,
-        `connection_delegations`, `ecosystem_apps`, `ecosystem_recipes`, `cortexes_installed`,
+        `connection_delegations`, `ecosystem_apps`, `ecosystem_recipes`, `ecosystem_subscriptions`, `cortexes_installed`,
         `oauth_approvals`, `mailbox_items`, and on each agent `directives`, `activity`,
         `webhook_deliveries` and `onboarding`; `scheduled_jobs` holds every schedule whose
         scope or maker is the account, with `held_instruction` (who changed it, when, and the instruction

@@ -22,6 +22,9 @@
  *     eco-capability schedules/pending advisories cleaned up; deposited data preserved)
  * @usage app.use(ecosystemAppsRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-25 — GET /pending and the approval say what a removed app of the same name left
+ *     (`earlier_data`), and the approval deletes it when the owner asks (services/ecosystem/earlier-data.ts).
+ *     GET /:app/data reads it too (security review portion 54).
  *   2026-12-25 — A hello is checked for the type and size of each field, names an account that exists, and
  *     waits in a list that one sender cannot fill for the others (services/ecosystem/hello-request.ts;
  *     security review portion 54).
@@ -124,6 +127,7 @@ import { approvableDataAreas } from '../services/ecosystem/access.js';
 import { approvingPat, patStillLive, endEcosystemAppApproval } from '../services/owner/pat-approvals.js';
 import { endEcosystemAppCredentials } from '../services/agent/credential-cut.js';
 import { helloMayWait, helloRefusal } from '../services/ecosystem/hello-request.js';
+import { clearRemovalNote, earlierDataChoice, earlierDataOf, EARLIER_DATA_CHOICES, REMOVED_NOTE_KEY } from '../services/ecosystem/earlier-data.js';
 import { limitCallerKey } from '../middleware/rate-limit.js';
 import { serialByKey } from '../utils/serial-by-key.js';
 import { patApprovalHooks } from './agents/pat-approval-hooks.js';
@@ -379,10 +383,15 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
     const ownerGhii = `${req.auth!.owner}@${config.nodeId}`;
     const proven = await Promise.all(pending.map(r => connected.get(r.app) === r.publicKey
       ? returnProven(storage, ownerGhii, r.userCode, buildGEAI(r.app, r.ownerName, config.nodeId)) : Promise.resolve(undefined)));
+    // An app that is not connected now can carry the name of one the owner removed, and then it reads
+    // what that one stored: the owner is told before the approval (services/ecosystem/earlier-data.ts).
+    const earlier = await Promise.all(pending.map(r => connected.has(r.app) ? null
+      : earlierDataOf(storage, buildGEAI(r.app, r.ownerName, config.nodeId), r.publicKey)));
     res.json(success(config.nodeId, {
       requests: pending.map((r, i) => ({
         ...reconnectView(connected.get(r.app), r.publicKey),
         ...(proven[i] !== undefined ? { key_proven: proven[i] } : {}),
+        ...(earlier[i] ? { earlier_data: earlier[i] } : {}),
         user_code: r.userCode,
         app: r.app,
         display_name: r.displayName,
@@ -436,6 +445,11 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'action must be "approve" or "deny"'));
       return;
     }
+    const earlierChoice = earlierDataChoice(req.body.earlier_data);
+    if (!earlierChoice) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `earlier_data must be one of: ${EARLIER_DATA_CHOICES.join(', ')}`));
+      return;
+    }
 
     // Compatibility gate: a submitted-but-failed manifest blocks approval (the app must fix + re-hello).
     if (request.validationResult && !request.validationResult.ok) {
@@ -475,6 +489,17 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       res.status(401).json(error(config.nodeId, 'UNAUTHORIZED', 'The access token this session runs on is revoked or expired'));
       return;
     }
+
+    // An app that is connected now has no earlier data: what is there is its own.
+    if (existing && earlierChoice === 'delete') {
+      res.status(409).json(error(config.nodeId, 'APP_CONNECTED',
+        `"${request.app}" is connected now, so what it stored is not an earlier app's. Remove the app first, or approve without earlier_data.`));
+      return;
+    }
+    // What a removed app of this name left: deleted before the new app has a record, when the owner said
+    // so. The storage deletes nothing while a record exists.
+    const earlierData = existing ? null : await earlierDataOf(storage, geai, appPublicKey);
+    const earlierDeleted = !!earlierData && earlierChoice === 'delete' && await storage.deleteRemovedEcosystemAppData(geai);
 
     if (existing) {
       // A new key is a new holder: the owner approved replacing the key of a working connection (the
@@ -518,6 +543,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
         lastSeen: now,
         approvedByPat: viaPat,
       });
+      if (earlierData && !earlierDeleted) await clearRemovalNote(storage, geai);
     }
 
     const sessionId = generateSessionId();
@@ -575,6 +601,8 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
       existing_app: !!existing,
       // The words outside every wildcard the app asked for and did not get: name them in `scopes` to grant them.
       held_back_scopes: heldBack,
+      // What a removed app of this name had left: the new app reads it, or it was deleted here.
+      ...(earlierData ? { earlier_data: { ...earlierData, deleted: earlierDeleted } } : {}),
     }));
     emitChange('ecosystem-apps');
   });
@@ -599,20 +627,19 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
     const app = req.params.app as string;
     const owner = req.auth!.owner;
 
-    // You can only list data for an app you actually connected.
-    const record = await storage.getEcosystemAppByOwnerAndApp(owner, app);
-    if (!record) {
+    // Data of an app you connected, or of one you removed that left something behind.
+    const geai = buildGEAI(app, owner, config.nodeId);
+    if (!await storage.getEcosystemAppByOwnerAndApp(owner, app) && !await earlierDataOf(storage, geai, undefined)) {
       res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Ecosystem app "${app}" not found under owner "${owner}"`));
       return;
     }
 
-    const geai = buildGEAI(app, owner, config.nodeId);
     const prefix = req.query.prefix as string | undefined;
     const visibility = req.query.visibility as string | undefined;
 
     // What this reader may see, with credential records masked: the one presentation of a memory
     // value (TARGET-082). Hidden records are not counted in `total` either.
-    const records = await presentMemories(readerFor({ storage, config }, req.auth), await storage.listMemory(geai, { prefix, visibility }));
+    const records = await presentMemories(readerFor({ storage, config }, req.auth), (await storage.listMemory(geai, { prefix, visibility })).filter(r => r.key !== REMOVED_NOTE_KEY));
     // Newest first by updatedAt (fall back to createdAt), then cap to a sane limit.
     records.sort((a, b) => {
       const ta = new Date(a.updatedAt ?? a.createdAt ?? 0).getTime();
@@ -790,7 +817,7 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
 
 
   // ── DELETE /v1/ecosystem-apps/:app — owner HARD-DELETES a GEAI binding ──
-  // "When I delete, it deletes — I never see it again; reconnecting starts over from scratch."
+  // The app leaves the list for good; what goes with it is REMOVAL_TAKES in services/ecosystem/owner-apps.ts.
   // We (1) tell the app FIRST so its side drops the binding, (2) remove the principal row so the
   // card vanishes from the list (no lingering 'revoked' ghost), and (3) clean up the app-owned
   // automation config (recipe + eco-capability schedules + pending advisories). The owner's

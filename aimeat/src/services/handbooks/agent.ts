@@ -312,8 +312,8 @@ mandate opens nothing on this server: the agent's own permissions decide here as
 
 **Outside apps that read your owner's data.** \`aimeat_ecosystem_app_list\` lists the programs outside
 this node your owner connected (a help desk, a CRM), with what each may do and when it last called;
-\`aimeat_ecosystem_app_revoke\` removes one when the person says so: its sign-ins end at once, and
-what it already wrote stays. Both need account:security, which your owner gives you on its own.
+\`aimeat_ecosystem_app_revoke\` removes one when the person says so: its sign-ins and the accounts it
+connected end at once. What it stored stays, and an app approved under the same name later can read it. Both need account:security, which your owner gives you on its own.
 
 **An agent the operator set up.** In \`aimeat_agents_list\`, an agent with \`set_by_operator\` belongs to
 an outside service the operator of this node switched on for your owner's account (\`agents.operator_services\`):

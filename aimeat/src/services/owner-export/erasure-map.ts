@@ -23,6 +23,8 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-25 — ecosystem_subscriptions, the event subscriptions of the person's ecosystem apps (security
+ *     review portion 54, C5).
  *   2026-12-25 — sign_in_records stays out of the export: sealed credentials, and the count of wrong
  *     passwords and codes (F-b5668af62a).
  *   2026-12-24 — chat_tool_copy says until when the chat tool keeps its copy.
@@ -79,6 +81,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   content_risk: { out: 'The marks are the risk register of the place the person wrote into, kept by that place; the person\'s own writing is in their memory records.' },
   content_names: { out: 'The fingerprint of a workspace document and the content settings of a workspace or an organism are that place\'s records; they only name who made them.' },
   operator_service_lines: { sections: ['operator_service_lines'] },
+  ecosystem_subscriptions: { sections: ['ecosystem_subscriptions'] },
   consents: { sections: ['ghii_consents_granted'] },
   organism_groups: { out: 'An organism\'s groups are the organism\'s; the person\'s memberships are in organism_memberships.' },
   memberships: { sections: ['organism_memberships'] },

@@ -227,8 +227,13 @@ Authorization: Bearer <your GEAI token>
 - `GET /v1/ecosystem-apps`: the owner lists their connected apps.
 - `DELETE /v1/ecosystem-apps/:app`: the owner disconnects an app. The node first tells the app with a
   `binding.revoked` event, then ends every credential the app holds and deletes the connection, with
-  the app's automation recipe, its scheduled capability jobs and its pending advisories. What the app
-  deposited stays.
+  the accounts the app connected, its provider clients, its event subscriptions, its automation recipe,
+  its scheduled capability jobs and its pending advisories (`removed` counts the first three). What the
+  app deposited stays with the owner, and `data_kept` counts it.
+- When the owner removed an app and another hello uses its name, the pending row has `earlier_data`:
+  how many records and files the earlier app left, when it was removed, and whether the request carries
+  the earlier key (`same_key`). The new app can read that data once approved. The owner can delete it
+  with the approval (`earlier_data: "delete"`), so do not count on it after a new hello.
 
 Then: hold a tunnel (the `/v1/connect/tunnel` upgrade accepts the `ecosystem` role), read and write
 within the granted scopes, and exchange events.

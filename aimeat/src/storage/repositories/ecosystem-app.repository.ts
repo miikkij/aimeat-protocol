@@ -8,6 +8,8 @@
  * @structure EcosystemAppRepository — EcosystemApp CRUD + EcoAuth handshake methods
  * @usage Part of the composed `Storage` interface (storage/interface.ts).
  * @version-history
+ *   2026-12-25 — deleteRemovedEcosystemAppData: what a removed app left, when its owner says so (security
+ *     review portion 54).
  *   2026-12-22 — takeAgentOffAutomationRecipes: a removed agent leaves its owner's recipes in one statement,
  *     so an owner's save of the same recipe at that moment is kept (security review portion 31).
  *   2026-11-04 — setEcosystemAppScopesIf and swapEcosystemAppCapabilityApprovals are required: both
@@ -36,6 +38,12 @@ export interface EcosystemAppRepository {
    */
   swapEcosystemAppCapabilityApprovals(geai: string, expected: EcoCapabilityApproval[], next: EcoCapabilityApproval[]): Promise<boolean>;
   deleteEcosystemApp(geai: string): Promise<boolean>;
+  /**
+   * Delete everything a REMOVED app left under its own identity, as deleteAgent deletes an agent's: the
+   * removal keeps it on purpose, and the owner chose to delete it. False, and nothing deleted, while an
+   * app record of this identity exists.
+   */
+  deleteRemovedEcosystemAppData(geai: string): Promise<boolean>;
 
   // ── "Hello integration" handshake (mirror of the device-auth repository) ──
   createEcoAuth(req: EcoAuthorizationRecord): Promise<void>;

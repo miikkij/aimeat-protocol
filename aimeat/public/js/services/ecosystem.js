@@ -8,6 +8,7 @@
  * @structure listEcosystemApps · listAppData · listPending · approve · revoke · listSubscriptions · subscribe · unsubscribe · getAutomationRecipe · putAutomationRecipe · deleteAutomationRecipe · listPendingAdvisories · approveAdvisory · rejectAdvisory
  * @usage import { listEcosystemApps, approve } from '/js/services/ecosystem.js';
  * @version-history
+ *   2026-12-25 — approve passes `earlier_data` (security review portion 54).
  *   2026-12-25 — approveAdvisory and rejectAdvisory send the digest of the text the owner read (security review portion 54).
  *   v1.0.0 — 2026-06-14 — Created for the Ecosystem apps profile tab (chunk 6).
  *   v1.1.0 — 2026-06-15 — Add listAppData() — the memory an app wrote (GET /v1/ecosystem-apps/:app/data).
@@ -44,9 +45,10 @@ export async function listPending() {
   return data?.data?.requests || [];
 }
 
-/** Approve or deny a pending request by its user code, selecting scopes (and optional data areas). */
-export async function approve(userCode, { action, scopes, data_areas } = /** @type {{ action?: string, scopes?: any, data_areas?: any }} */ ({})) {
-  return apiPost(`/v1/ecosystem-apps/${encodeURIComponent(userCode)}/approve`, { action, scopes, data_areas });
+/** Approve or deny a pending request by its user code, selecting scopes (and optional data areas).
+ *  `earlier_data: 'delete'` first deletes what a removed app of the same name left. */
+export async function approve(userCode, { action, scopes, data_areas, earlier_data } = /** @type {{ action?: string, scopes?: any, data_areas?: any, earlier_data?: string }} */ ({})) {
+  return apiPost(`/v1/ecosystem-apps/${encodeURIComponent(userCode)}/approve`, { action, scopes, data_areas, earlier_data });
 }
 
 /**

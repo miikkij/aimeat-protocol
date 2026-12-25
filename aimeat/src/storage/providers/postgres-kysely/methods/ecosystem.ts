@@ -8,7 +8,8 @@
  *   Prisma implementation. jsonb columns (dataAreas/capabilities/automation/setup/validationResult/
  *   appCredentials/trigger/agents) go through the `jsonb()` helper on write and cast back on read.
  * @version-history
- *   2026-12-25 — cleanupExpiredEcoAuth takes every request past its time, answered or not (security review portion 54).
+ *   2026-12-25 — cleanupExpiredEcoAuth takes every request past its time, answered or not;
+ *     deleteRemovedEcosystemAppData (security review portion 54).
  *   2026-12-22 — takeAgentOffAutomationRecipes (security review portion 31). Parity with the SQLite repo.
  *   v1.3.0 — 2026-12-13 — approvedByPat on create, update and read: the access token whose session gave
  *     the approval (migration 0163).
@@ -22,6 +23,7 @@ import type { EcosystemAppRecord, EcoAuthorizationRecord, EcoAutomationRecipe, E
 import type { EcosystemApp, EcoAuth, EcoAutomationRecipe as EcoAutomationRecipeTable } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, dbError, scopeListIs } from '../helpers.js';
+import { cascadeDeleteIdentityData } from './identity-erasure.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | undefined => (t == null ? undefined : iso(t));
@@ -147,6 +149,16 @@ export const ecosystemMethods = {
   async deleteEcosystemApp(this: PostgresKyselyStorage, geai: string): Promise<boolean> {
     const r = await this.db.deleteFrom('EcosystemApp').where('geai', '=', geai).executeTakeFirst();
     return Number(r.numDeletedRows ?? 0) > 0;
+  },
+  async deleteRemovedEcosystemAppData(this: PostgresKyselyStorage, geai: string): Promise<boolean> {
+    if (!geai.startsWith('eco:')) return false;
+    try {
+      return await this.transaction(async () => {
+        if (await this.db.selectFrom('EcosystemApp').select('geai').where('geai', '=', geai).executeTakeFirst()) return false;
+        await cascadeDeleteIdentityData(this.db, geai);
+        return true;
+      }, { againOnDeadlock: true });
+    } catch (err) { throw dbError('deleteRemovedEcosystemAppData', err); }
   },
 
   // ── "Hello integration" handshake (EcoAuth — the eco twin of device-auth) ──

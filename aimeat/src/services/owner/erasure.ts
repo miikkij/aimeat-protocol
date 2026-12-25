@@ -35,6 +35,8 @@
  *   2026-12-24 — The steps after the commit leave what the next holder of the name has: the open
  *     connections close at the commit, and the home computers, the AI jobs and what waits in the outbox go
  *     up to a line (security review, item 51.4b).
+ *   2026-12-25 — Step ecosystem_subscriptions: the account's event subscriptions, a record of system@<node>
+ *     keyed by the account name (security review portion 54, C5).
  *   2026-12-25 — Step sign_in_records: what the sign-in keeps under the node's own names (F-b5668af62a).
  *   2026-12-24 — The step chat_tool_copy: goose's copy goes when its process ends (goose/process-store.ts); no change here.
  *   2026-12-24 — Step service_records also takes the records of an account on a node whose id is a single
@@ -365,10 +367,11 @@ import { eraseUnsignedRequestsOf } from '../docsign/erasure.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { nodeContext } from '../node/context.js';
 import { homeLinksOf } from '../home-link/registry.js';
-import { emitAccountErased, emitChange } from '../event-bus.js';
+import { emitChange } from '../event-bus.js';
 import { eraseFromMatters } from '../matters/store.js';
 import { removeDomainsOfOwner } from '../app-domains/remove-all.js';
 import { forgetPerson } from '../operator-services/ledger.js';
+import { eraseSubscriptionsOf } from '../ecosystem/events.js';
 import { announceOperatorServices } from '../operator-services/events.js';
 import { forgetAccountInGroups } from '../organism/groups-erasure.js';
 import { departingIdentities, movePlaceContent, scrubPlaceWriter } from '../workspace/place-held.js';
@@ -391,6 +394,7 @@ import { removeMcpGrantsOfOwner } from '../mcp-client/grants.js';
 import { forgetPendingErasure, readPendingErasure, reportReservedName, reserveErasedName } from './erasure-pending.js';
 import { forgetAgentsInNodeRecords } from './erasure-agent-records.js';
 import { forgetAccountInSharedRecords } from './erasure-shared-records.js';
+import { closeOpenConnections } from './erasure-connections.js';
 import { step } from './erasure-step.js';
 import { lineAfterCommit, sweepAfterCommit } from './erasure-sweeps.js';
 import { forgetPersonInIncidents } from '../incident/erasure.js';
@@ -404,31 +408,6 @@ export interface OwnerErasureResult {
   deletionLog: string[];
   /** The clean-up steps that failed, when there were some: the name stays reserved (erasure-pending.ts). */
   nameReservedFor?: string[];
-}
-
-/**
- * Live connections, as deactivation closes them (owner-lifecycle.ts), at the commit: they are closed by
- * the account name, and later the name may be somebody else's. Outside the transaction, because closing a
- * socket is not a storage write and cannot roll back. Both also tell the node's other processes.
- *
- * A tunnel socket verified its bearer only at upgrade, and it stays keyed by a GAII the released name
- * produces again: the next account of the name with an agent of the same name had its deliveries pushed to
- * the erased person's connector (secaudit2026nov08b round 15, eraseOwner/tunnel-sockets-not-detached). The
- * open MCP sessions of the account's agents the same way: a 2025-era session forwards notifications by the
- * GAII string. A service does not import src/mcp/, so the session registry hears the event
- * (mcp/session-registry.ts; round 15, eraseOwner/mcp-sessions-not-closed).
- */
-function closeOpenConnections(nodeId: string, name: string): void {
-  try {
-    nodeContext().tunnel?.closeForOwner(name, 'erased');
-  } catch (err) {
-    logger.warn('eraseOwner: tunnel close failed', { owner: name, error: String(err) });
-  }
-  try {
-    emitAccountErased(nodeId, name);
-  } catch (err) {
-    logger.warn('eraseOwner: the MCP sessions of the erased account were not told to close', { owner: name, error: String(err) });
-  }
 }
 
 /**
@@ -614,6 +593,8 @@ export async function eraseOwner(
       const n = await forgetPerson(storage, nodeId, name, logPseudonym);
       return n ? `operator_service_lines:${n}` : null;
     }, deletionLog, storage, failed);
+    // What the person's ecosystem apps are told about, a record of system@<node> keyed by the account name.
+    await step('ecosystem_subscriptions', async () => (await eraseSubscriptionsOf(storage, nodeId, name) ? 'ecosystem_subscriptions' : null), deletionLog, storage, failed);
 
     await step('consents', async () => {
       const consents = await storage.listConsents(ghii, {});

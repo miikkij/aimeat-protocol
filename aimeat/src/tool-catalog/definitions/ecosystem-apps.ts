@@ -12,6 +12,7 @@
  * @structure ecosystemAppTools
  * @usage imported by tool-catalog/definitions.ts
  * @version-history
+ *   2026-12-25 — The removal's description says what ends with the app and what stays (security review portion 54).
  *   2026-12-24 — The list carries `data_map`, what each app says it keeps and sends elsewhere.
  *   v1.0.0 — 2026-11-19 — Initial: an AI could not say which outside apps read the owner's data, nor
  *     remove one (feature audit 2026-11-19, 4.4 item 2).
@@ -32,7 +33,7 @@ export const ecosystemAppTools = [
     },
     {
         name: 'aimeat_ecosystem_app_revoke',
-        description: 'Remove one outside application (ecosystem app) from your owner\'s account, when the person tells you to. The app is told first, every sign-in it holds ends at once, and its record, its automation rule, its schedules and its waiting advisories are deleted. What it already wrote into your owner\'s data stays, and so do the incoming webhooks it made, which keep working: the answer names them in `receivers_kept`; say so to the person. Connecting the app again starts from the beginning. Refusals: NOT_FOUND (no such app on this account). Needs account:security.',
+        description: 'Remove one outside application (ecosystem app) from your owner\'s account, when the person tells you to. The app is told first, every sign-in it holds ends at once, and the accounts it connected, its event subscriptions, its record, its automation rule, its schedules and its waiting advisories are deleted (`removed` counts them). What it stored stays (`data_kept`), and an app the person approves under the same name later can read it: say so to the person. The incoming webhooks it made stay too and keep working: the answer names them in `receivers_kept`; say so to the person. Connecting the app again needs a new approval, which offers to delete what was stored. Refusals: NOT_FOUND (no such app on this account). Needs account:security.',
         caller: 'agent',
         visibility: agentEverywhere,
         annotations: { title: 'Remove an Outside App', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },

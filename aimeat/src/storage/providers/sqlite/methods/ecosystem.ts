@@ -8,6 +8,7 @@
  * @structure ecosystemMethods
  * @usage Object.assign(SqliteStorage.prototype, ecosystemMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — deleteRemovedEcosystemAppData (security review portion 54).
  *   2026-12-22 — takeAgentOffAutomationRecipes (security review portion 31).
  *   v1.2.0 — 2026-10-22 — swapEcosystemAppCapabilityApprovals (mirrors Postgres migration 0112).
  *   v1.1.0 — 2026-10-18 — setEcosystemAppScopesIf: the scope list written only if it still equals the list read (check:atomic-writes, boot migrations).
@@ -54,6 +55,13 @@ export const ecosystemMethods = {
   },
   async deleteEcosystemApp(this: SqliteStorage, geai: string): Promise<boolean> {
     return ecosystemAppRepo.deleteEcosystemApp(this.db, geai);
+  },
+  async deleteRemovedEcosystemAppData(this: SqliteStorage, geai: string): Promise<boolean> {
+    return this.db.transaction(() => {
+      if (!geai.startsWith('eco:') || ecosystemAppRepo.getEcosystemApp(this.db, geai)) return false;
+      this.cascadeDeleteAgentData(geai);
+      return true;
+    }).immediate();
   },
   async createEcoAuth(this: SqliteStorage, req: EcoAuthorizationRecord): Promise<void> {
     return ecosystemAppRepo.createEcoAuth(this.db, req);

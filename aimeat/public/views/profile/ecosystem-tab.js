@@ -12,6 +12,7 @@
  * @structure EcosystemTab(default) — loadData, pending poll, connect panel, app cards, revoke modal
  * @usage Registered as a TABS entry in views/profile.js (id 'ecosystem').
  * @version-history
+ *   2026-12-25 -- An approval can delete what a removed app of the same name left (security review portion 54).
  *   2026-12-24 -- An app that stated its data map (`data_map` of the list) shows it, with what it sends elsewhere.
  *   v3.30.0 -- 2026-11-27 -- The connected apps' list has a head row, and a row's end says "Open" or
  *     "Close" with the chevron (List RowOpen) instead of the mark alone.
@@ -210,6 +211,7 @@ export default function EcosystemTab({ onStats, showToast }) {
   const [presetByCode, setPresetByCode] = useState({}); // userCode → preset
   const [ticksByCode, setTicksByCode] = useState({});   // userCode → one tick per requested data area
   const [wordsByCode, setWordsByCode] = useState({});   // userCode → { own-tick word: ticked }
+  const [clearByCode, setClearByCode] = useState({});   // userCode → delete what a removed app of the name left
   const [revokeApp, setRevokeApp] = useState(null);   // app pending typed-name revoke
   const [revokeInput, setRevokeInput] = useState('');
   const [subForm, setSubForm] = useState({});         // app → { event }
@@ -279,7 +281,8 @@ export default function EcosystemTab({ onStats, showToast }) {
     try {
       // data_areas from the owner's ticks, always as a list: a body without one grants the app's own.
       // scopes: the access level, plus each word outside every level only when the owner ticked it.
-      await approve(userCode, { action: 'approve', scopes: chosenScopes(ECO_PRESETS[preset], request, wordsByCode[userCode]), data_areas: chosenAreas(request, ticksByCode[userCode]) });
+      await approve(userCode, { action: 'approve', scopes: chosenScopes(ECO_PRESETS[preset], request, wordsByCode[userCode]), data_areas: chosenAreas(request, ticksByCode[userCode]),
+        ...(request?.earlier_data && clearByCode[userCode] ? { earlier_data: 'delete' } : {}) });
       showToast?.(t('profile.ecosystem.approved'), 'success');
       await loadData();
     } catch (err) { swallowed('ecosystem-tab', err); showToast?.(t('profile.ecosystem.approveError'), 'error'); }
@@ -365,7 +368,8 @@ export default function EcosystemTab({ onStats, showToast }) {
                   <${EcoPendingAccess} request=${r} ticks=${ticksByCode[r.user_code]}
                     onTick=${(i, v) => setTicksByCode(m => { const next = [...(m[r.user_code] || initialTicks(r))]; next[i] = v; return { ...m, [r.user_code]: next }; })}
                     wordTicks=${wordsByCode[r.user_code]}
-                    onWordTick=${(w, v) => setWordsByCode(m => ({ ...m, [r.user_code]: { ...(m[r.user_code] || {}), [w]: v } }))} />
+                    onWordTick=${(w, v) => setWordsByCode(m => ({ ...m, [r.user_code]: { ...(m[r.user_code] || {}), [w]: v } }))}
+                    clearEarlier=${clearByCode[r.user_code]} onClearEarlier=${(v) => setClearByCode(m => ({ ...m, [r.user_code]: v }))} />
                 <//>
                 <${Doors}>
                   <${HelpLabel} term="ecosystem.grantLevel" label=${t('profile.ecosystem.grantLevel')}><${Label}>${t('profile.ecosystem.grantLevel')}<//><//>

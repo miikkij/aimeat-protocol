@@ -24,6 +24,8 @@
  * @structure cascadeSections(deps, who, reader, boards) · historyPages · handPages · valuePages · auditPages
  * @usage for await (const [key, value] of cascadeSections(deps, who, reader, boards)) yield [key, value];
  * @version-history
+ *   2026-12-25 — ecosystem_subscriptions: what the person's ecosystem apps are told about (security review
+ *     portion 54, C5).
  *   v1.0.0 — 2026-12-13 — Initial (decision 4 of the M4 security review: the cascade's tables).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -31,6 +33,7 @@ import type { BoardPostRecord, BoardRecord, MemoryRecord, Storage } from '../../
 import type { ContentReader } from '../classification/reader.js';
 import { presentMemories } from '../classification/present-memory.js';
 import { getPendingConsentAudit } from '../consent/audit-buffer.js';
+import { listSubscriptions } from '../ecosystem/events.js';
 import { ExportList } from './export-list.js';
 import type { WhoExports } from './erased-store-tables.js';
 
@@ -205,6 +208,7 @@ export async function* cascadeSections(
   yield ['connection_delegations', history.delegations];
   yield ['ecosystem_apps', await storage.getEcosystemAppsByOwner(who.name)];
   yield ['ecosystem_recipes', await storage.listAutomationRecipesByOwner(who.name)];
+  yield ['ecosystem_subscriptions', await listSubscriptions(storage, deps.config.nodeId, who.ghii)];
   const cortexes = [];
   for (const by of [who.ghii, who.name]) {
     for (const c of await storage.listCortexExtensions({ installedBy: by, lean: true })) {

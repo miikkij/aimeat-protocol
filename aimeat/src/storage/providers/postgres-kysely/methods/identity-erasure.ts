@@ -36,6 +36,8 @@
  *   v1.1.0 — 2026-09-26 — deleteAccountCredentialsDb: what deleteOwnerCascade deleted inline for the
  *     app grants, the personal access tokens and the session rows, with `before` for the operator's
  *     decision on a held name.
+ *   2026-12-25 — deleteEcosystemAppsDb: an account deletion also takes what the apps the person removed
+ *     earlier left (security review portion 54).
  *   v1.0.0 — 2026-09-26 — cascadeDeleteIdentityData and deleteInstalledCortexesDb moved out of
  *     owner-cascade.ts; deleteInstalledCortexesDb takes `names`, for the operator's decision on a
  *     held name. deleteEcosystemAppsDb is what deleteOwnerCascade did for the ecosystem apps inline.
@@ -303,14 +305,37 @@ export async function deleteInstalledCortexesDb(
 }
 
 /**
+ * The identities `eco:<app>#<owner>@<node>` that hold something and have no app record: the apps the
+ * owner removed, whose stored data stays on purpose. The name of a deleted account is released, so what
+ * is left under it would pass to an app of the next holder. The pattern holds the `#` before the full
+ * address, so a name that ends alike is not reached.
+ */
+async function removedAppIdentitiesDb(db: Db, owner: string): Promise<string[]> {
+  const ghiis = await db.selectFrom('Ghii').select('ghii').where('ownerName', '=', owner).execute();
+  const out = new Set<string>();
+  for (const suffix of partyIdentities(owner, ghiis.map(g => g.ghii)).suffixPatterns) {
+    const like = `eco:${suffix}`;
+    const rows = await db.selectFrom('Memory').select('ownerGaii as id').distinct().where('ownerGaii', 'like', like)
+      .union(db.selectFrom('StorageFile').select('ownerGaii as id').distinct().where('ownerGaii', 'like', like))
+      .union(db.selectFrom('Secret').select('ownerGaii as id').distinct().where('ownerGaii', 'like', like))
+      .union(db.selectFrom('Connection').select('principal as id').distinct().where('principal', 'like', like))
+      .union(db.selectFrom('ProviderClient').select('principal as id').distinct().where('principal', 'like', like).$castTo<{ id: string }>())
+      .execute();
+    for (const r of rows) out.add(r.id);
+  }
+  return [...out];
+}
+
+/**
  * The ecosystem apps an account connected go as its agents go: what each one holds under its own
  * identity (`eco:<app>#<owner>@<node>`), then its record with the key pinned at its first connection,
  * then the automation recipes set for it. Every credential of an app stops with its record
  * (auth/middleware.ts ecosystemAppGone). The work and the ledger lines that name an app are settled
  * by the caller, beside the account's.
  *
- * `everyRecipe` deletes every recipe of the owner, apps never connected included, as the account
- * deletion does; without it only the recipes of these apps go. Returns the number of records deleted.
+ * `everyRecipe` deletes every recipe of the owner, apps never connected included, and what the apps
+ * they removed left, as the account deletion does; without it only these apps go. Returns the number
+ * of records deleted.
  */
 export async function deleteEcosystemAppsDb(
   db: Db, owner: string, geais: string[], opts: { everyRecipe?: boolean } = {},
@@ -321,6 +346,7 @@ export async function deleteEcosystemAppsDb(
     : [];
   for (const a of apps) await cascadeDeleteIdentityData(db, a.geai);
   if (apps.length) await db.deleteFrom('EcosystemApp').where('owner', '=', owner).where('geai', 'in', apps.map(a => a.geai)).execute();
+  if (opts.everyRecipe) for (const geai of await removedAppIdentitiesDb(db, owner)) await cascadeDeleteIdentityData(db, geai);
   if (opts.everyRecipe) await db.deleteFrom('EcoAutomationRecipe').where('owner', '=', owner).execute();
   else if (apps.length) await db.deleteFrom('EcoAutomationRecipe').where('owner', '=', owner).where('app', 'in', apps.map(a => a.app)).execute();
   return apps.length;

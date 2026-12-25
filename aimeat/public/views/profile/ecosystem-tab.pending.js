@@ -18,10 +18,16 @@
  *   access level carries (`own_tick_scopes` of the request: receivers:manage, the read-as-owner
  *   words and the rest) is shown in plain words, unticked; the approval sends only the ones the owner
  *   ticks (ecosystem-tab.helpers.js chosenScopes), the way the agent permission editor treats them.
- * @structure EcoPendingAccess({ request, ticks, onTick, wordTicks, onWordTick })
+ *
+ *   EARLIER DATA. An app the owner removed left what it stored, and the next app of that name reads it.
+ *   The row says so (`earlier_data`) with a tick, off at first, that deletes it with the approval.
+ * @structure EcoPendingAccess({ request, ticks, onTick, wordTicks, onWordTick, clearEarlier, onClearEarlier })
  * @usage html`<${EcoPendingAccess} request=${r} ticks=${ticks[r.user_code]} onTick=${(i, on) => ...}
- *   wordTicks=${words[r.user_code]} onWordTick=${(word, on) => ...} />`
+ *   wordTicks=${words[r.user_code]} onWordTick=${(word, on) => ...}
+ *   clearEarlier=${clears[r.user_code]} onClearEarlier=${(on) => ...} />`
  * @version-history
+ *   2026-12-25 — What a removed app of the same name left is named, with a tick that deletes it (security
+ *     review portion 54).
  *   v1.2.0 — 2026-11-08 — The words outside every access level, unticked, one tick each
  *     (secaudit2026nov08 round 14, older item O5).
  *   v1.1.0 — 2026-10-27 — A same-key reconnect that did not prove it holds the pinned key
@@ -49,9 +55,11 @@ const wordLabel = (word) => { const [domain, perm] = String(word).split(':'); re
 /**
  * The data areas with their ticks, and the reconnect and key-change markers.
  * @param {{ request: any, ticks?: boolean[], onTick: (index: number, on: boolean) => void,
- *   wordTicks?: Record<string, boolean>, onWordTick?: (word: string, on: boolean) => void }} props
+ *   wordTicks?: Record<string, boolean>, onWordTick?: (word: string, on: boolean) => void,
+ *   clearEarlier?: boolean, onClearEarlier?: (on: boolean) => void }} props
  */
-export function EcoPendingAccess({ request, ticks, onTick, wordTicks, onWordTick }) {
+export function EcoPendingAccess({ request, ticks, onTick, wordTicks, onWordTick, clearEarlier, onClearEarlier }) {
+  const earlier = request?.earlier_data;
   const areas = request?.requested_data_areas || [];
   const on = Array.isArray(ticks) ? ticks : initialTicks(request);
   const words = request?.own_tick_scopes || [];
@@ -75,6 +83,13 @@ export function EcoPendingAccess({ request, ticks, onTick, wordTicks, onWordTick
           ${t('profile.ecosystem.keyChangedHint', { app: request.display_name || request.app })}
           ${' '}<${Code}>${request.pinned_key_fingerprint}<//> → <${Code}>${request.key_fingerprint}<//>
         <//>`}
+      ${earlier && html`
+        <span><${Mark} kind="status" tone=${earlier.same_key === true ? 'attention' : 'danger'}>${t('profile.ecosystem.earlierMark')}<//></span>
+        <${Hint}>
+          ${t('profile.ecosystem.earlierHint', { records: earlier.records, files: earlier.files })}
+          ${earlier.same_key === undefined ? '' : ` ${t(earlier.same_key ? 'profile.ecosystem.earlierSameKey' : 'profile.ecosystem.earlierOtherKey')}`}
+        <//>
+        <${Check} checked=${!!clearEarlier} onChange=${(v) => onClearEarlier?.(v)}>${t('profile.ecosystem.earlierDelete')}<//>`}
       ${areas.length > 0
         ? html`
           <div>
