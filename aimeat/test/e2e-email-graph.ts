@@ -22,6 +22,8 @@
  * @usage
  *   cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=email-graph
  * @version-history
+ *   v1.1.1 — 2026-12-26 — A registration's mail is waited for, with a token that is slow on purpose.
+ *     The suite read it at the answer, which comes after 500 ms also when the mail has not left.
  *   v1.1.0 — 2026-12-22 — The group mail skips a deactivated account and counts it (security review
  *     portion 37, F-8826c79972).
  *   v1.0.0 — 2026-12-09 — Initial, with the Microsoft Graph mail transport.
@@ -39,6 +41,7 @@ import { seedPassword } from './helpers/seed-password.js';
 import { parseMail } from './helpers/fake-smtp.js';
 import { startFakeEntraGraph, type FakeEntraGraph } from './helpers/fake-entra-graph.js';
 import { test, assert, json as request, finish } from './helpers/harness.js';
+import { EVEN_ANSWER_MS } from '../src/utils/even-answer.js';
 
 const PORT = Number(process.env.E2E_EMAIL_GRAPH_PORT ?? 28303);
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -112,6 +115,17 @@ function lastSendTo(address: string) {
     return s ? { send: s, mail: parseMail(s.mime, [address]) } : null;
 }
 
+/** The same message once Graph has it: a registration can answer before its mail has left. */
+async function waitForSendTo(address: string, timeoutMs = 15_000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+        const got = lastSendTo(address);
+        if (got) return got;
+        await sleep(100);
+    }
+    throw new Error(`no message for ${address} reached Graph in ${timeoutMs} ms; sends: ${fake!.sends.length}; log: ${nodeLog.slice(-800)}`);
+}
+
 async function testMail(token: string, to: string) {
     return json('/v1/admin/email/test', { method: 'POST', headers: bearer(token), body: JSON.stringify({ to }) });
 }
@@ -129,10 +143,13 @@ async function run(): Promise<void> {
     console.log('Phase 1 — mail goes through Graph, with a token the node fetched and kept');
 
     await test('the first registration\'s verification code arrives through Graph, from the mailbox', async () => {
+        // The registration answers after EVEN_ANSWER_MS (src/utils/even-answer.ts) whether the mail has
+        // left or not. A token that takes longer than that makes every run read a mail sent later.
+        fake!.tokenDelayMs = 2 * EVEN_ANSWER_MS;
         const reg = await json('/v1/ghii/register-web', { method: 'POST', body: JSON.stringify({ username: opName, display_name: 'Graph Operator', email: opEmail }) });
         assert(reg.status === 201, `register-web: ${reg.status} ${short(reg.body)}`);
-        const got = lastSendTo(opEmail);
-        assert(got !== null, `no message reached Graph for the new account; sends: ${fake!.sends.length}; log: ${nodeLog.slice(-800)}`);
+        const got = await waitForSendTo(opEmail);
+        fake!.tokenDelayMs = 0;
         assert(got.send.mailbox === MAILBOX, `sent as ${got.send.mailbox}`);
         assert(got.send.contentType === 'text/plain', `Content-Type ${got.send.contentType}`);
         assert(/\b\d{6}\b/.test(got.mail.text), `no six-digit code in the message: ${got.mail.text.slice(0, 300)}`);
@@ -219,7 +236,7 @@ async function run(): Promise<void> {
             method: 'POST', body: JSON.stringify({ username: name, display_name: name, password: OWNER_PASSWORD, email: address }),
         });
         assert(reg.status === 201, `register ${reg.status}: ${short(reg.body)}`);
-        const code = /\b\d{6}\b/.exec(lastSendTo(address)?.mail.text ?? '')?.[0];
+        const code = /\b\d{6}\b/.exec((await waitForSendTo(address)).mail.text)?.[0];
         const ok = await json('/v1/ghii/verify-email', { method: 'POST', body: JSON.stringify({ verification_id: reg.body.data.verification_id, code }) });
         assert(ok.status === 200, `verify ${ok.status}: ${short(ok.body)}`);
         return address;

@@ -10,7 +10,7 @@
  *   It checks what Entra and Graph check: the client secret, or the client assertion's signature
  *   against the uploaded certificate, its thumbprint, audience, issuer and expiry; the bearer token on
  *   every send. It records what arrived (the token forms, each message's MIME decoded) and can be told
- *   to answer differently: a queue of Graph answers, a token refused, a token revoked.
+ *   to answer differently: a queue of Graph answers, a token refused, a token revoked, a slow token.
  * @structure startFakeEntraGraph({ clientSecret?, certificate? }) -> FakeEntraGraph
  * @usage
  *   const fake = await startFakeEntraGraph({ clientSecret: 's3cret' });
@@ -18,6 +18,7 @@
  *   fake.graphAnswers.push({ status: 403, body: { error: { code: 'ErrorAccessDenied', message: 'Access is denied.' } } });
  *   await fake.close();
  * @version-history
+ *   v1.2.0 — 2026-12-26 — tokenDelayMs: the token endpoint answers late, as a slow Entra does.
  *   v1.1.0 — 2026-12-10 — The client assertion is checked as Entra documents it: alg PS256 with the
  *     x5t#S256 thumbprint, the signature verified with PSS padding.
  *   v1.0.0 — 2026-12-09 — Initial.
@@ -47,6 +48,8 @@ export interface FakeEntraGraph {
     graphAnswers: Array<{ status: number; body?: unknown }>;
     /** When set, the token endpoint answers this instead of issuing a token. */
     tokenRefusal: { status: number; body: unknown } | null;
+    /** Milliseconds the token endpoint waits before it answers, as a slow Entra does. */
+    tokenDelayMs: number;
     /** Seconds a token lives. */
     expiresIn: number;
     close(): Promise<void>;
@@ -75,7 +78,7 @@ const refusal = (code: number, error: string, text: string) => ({
 export async function startFakeEntraGraph(opts: { clientSecret?: string; certificate?: X509Certificate } = {}): Promise<FakeEntraGraph> {
     let seq = 0;
     const fake: Omit<FakeEntraGraph, 'url' | 'close'> = {
-        tokenRequests: [], sends: [], issued: [], revoked: new Set(), graphAnswers: [], tokenRefusal: null, expiresIn: 3599,
+        tokenRequests: [], sends: [], issued: [], revoked: new Set(), graphAnswers: [], tokenRefusal: null, tokenDelayMs: 0, expiresIn: 3599,
     };
     let origin = '';
 
@@ -106,6 +109,7 @@ export async function startFakeEntraGraph(opts: { clientSecret?: string; certifi
             const tenant = decodeURIComponent(token[1]!);
             const form = new URLSearchParams(body);
             fake.tokenRequests.push({ tenant, form });
+            if (fake.tokenDelayMs) await new Promise(r => setTimeout(r, fake.tokenDelayMs));
             if (fake.tokenRefusal) return json(res, fake.tokenRefusal.status, fake.tokenRefusal.body);
             if (form.get('grant_type') !== 'client_credentials') return json(res, 400, refusal(900144, 'invalid_request', 'grant_type'));
             const clientId = form.get('client_id') ?? '';
