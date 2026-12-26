@@ -7,6 +7,8 @@
  *   repository in a temporary folder, over two runs.
  * @version-history
  *   v1.0.0 — 2026-12-25 — Initial.
+ *   v1.0.1 — 2026-12-26 — The script may take three minutes: on a machine at full load its start alone took 18 s,
+ *     and the 60 s limit killed a correct run. A killed run now says so.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -60,7 +62,11 @@ describe('the order of the candidates', () => {
     });
 });
 
-describe('the script over two runs', { timeout: 90_000 }, () => {
+/** The limit for one start of the script: it stops a hang, it does not measure speed. */
+const SCRIPT_LIMIT_MS = 180_000;
+
+// Three runs of the script, and the git commands between them.
+describe('the script over two runs', { timeout: 4 * SCRIPT_LIMIT_MS }, () => {
     let root = '';
     let aimeat = '';
     const git = (...a: string[]): string => execFileSync('git', ['-c', 'user.name=alice', '-c', 'user.email=alice@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', '-c', 'core.hooksPath=', ...a], { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim();
@@ -71,8 +77,8 @@ describe('the script over two runs', { timeout: 90_000 }, () => {
         const suites = ['e2e-notes', 'e2e-other'].map(name => ({ name, passed: 1, failed: 0, skipped: 0, total: 1, time: '1', exitCode: 0, lane: 0, cycleMs: 1, anonymous: 'on', red: red.includes(name), note: '' }));
         write('out/results/results-postgres-kysely-1.json', JSON.stringify({ dbType: 'postgres-kysely', shard: '1/1', wallMs: 1, suites }));
         const script = fileURLToPath(new URL('../../scripts/e2e-suspects.ts', import.meta.url));
-        const r = spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), script, '--dir=out/results', '--shards=1', '--state=out/state.json', '--state-out=out/state.json', '--out=out/suspects.md'], { cwd: aimeat, encoding: 'utf8', timeout: 60_000 });
-        expect(r.status, r.stderr).toBe(0);
+        const r = spawnSync(process.execPath, ['--import', import.meta.resolve('tsx'), script, '--dir=out/results', '--shards=1', '--state=out/state.json', '--state-out=out/state.json', '--out=out/suspects.md'], { cwd: aimeat, encoding: 'utf8', timeout: SCRIPT_LIMIT_MS });
+        expect(r.status, r.error?.message ?? r.stderr).toBe(0);
         return readFileSync(join(aimeat, 'out/suspects.md'), 'utf8');
     };
 
