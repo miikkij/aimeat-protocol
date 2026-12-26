@@ -52,8 +52,12 @@
  *   stopped one stays recorded as `stopped`, so the adoption does not take it back, and is not trusted.
  *   The node sends no command: the machine acts only on a hash it computed for its own commands.
  *
- *   KNOWN RESIDUAL. Adoption reads file times. An archive that keeps the times of its files, older
- *   than that release and than this machine's first start, is adopted as an existing install would be.
+ *   FILE TIMES. Adoption reads a config file's age as the latest of its ctime, mtime and birth time.
+ *   An archive that keeps the mtimes of its files (tar, zip) or a `touch` sets mtime only; ctime is
+ *   the time the file arrived on this machine, so an unpacked folder is as new as its arrival and is
+ *   not adopted (security review U7, decision item 2; F-df4db3d1d1). The residual this closes: until
+ *   then an archive with mtimes older than that release and than this machine's first start was
+ *   adopted as an existing install would be.
  *
  *   THE NODE'S WORD NEEDS THIS MACHINE'S CREDENTIAL (security review U7, decision item 1; F-305a37f2d7,
  *   F-bc236e4794). A received folder can carry a credential its maker wrote for a node the maker runs,
@@ -71,9 +75,13 @@
  * @structure HeldCommands · TrustHow · commandTrustFile · commandHash · isTrustedCommand · trustEntryOf ·
  *   recordOwnerDecision · trustWrittenCommands · adoptExistingCommands · heldBackCommands · heldNotices ·
  *   CredentialKind · CREDENTIAL_ADOPTION_CUTOFF · credentialHash · recordOwnCredential ·
- *   isRecordedCredential · adoptExistingCredentials
+ *   isRecordedCredential · adoptExistingCredentials · FileTimes · useFileTimesReader
  * @usage adoptExistingCommands(home); const { config, held } = heldBackCommands(perAgent, home);
  * @version-history
+ *   v2.6.0 -- 2026-12-26 -- adoptExistingCommands reads a config file's age as the latest of ctime,
+ *     mtime and birth time, as the credential adoption does, with one injectable reader of file times
+ *     for both (useFileTimesReader, a `stat` parameter); an archive that keeps old mtimes is no longer
+ *     adopted (security review U7, decision item 2; F-df4db3d1d1).
  *   v2.5.0 -- 2026-12-26 -- The record keeps a hash of each credential this connector wrote
  *     (credentialHash, recordOwnCredential, isRecordedCredential) and adopts once the credentials an
  *     install had (adoptExistingCredentials, by the latest of ctime, mtime and birth time); readTrust
@@ -317,17 +325,46 @@ function configFilesOf(home: string): string[] {
   return out;
 }
 
+/** The file times an adoption reads. birthtimeMs is 0 on a file system that keeps none. */
+export interface FileTimes { ctimeMs: number; mtimeMs: number; birthtimeMs?: number }
+
+let fileTimesReader: (path: string) => FileTimes = (path) => statSync(path);
+
+/**
+ * The reader of file times both adoptions use when their caller passes none; null restores
+ * statSync. For tests only: a test can set mtime (utimesSync) and not ctime, so a test of an
+ * existing install's start (loadAllAgents) gives a reader that reads its files as old.
+ */
+export function useFileTimesReader(reader: ((path: string) => FileTimes) | null): void {
+  fileTimesReader = reader ?? ((path) => statSync(path));
+}
+
+/**
+ * A file's age as an adoption reads it: the latest of ctime, mtime and birth time. An archive tool
+ * (tar, zip) or `touch` sets mtime; ctime is the time the file arrived on this machine and nothing
+ * but the system sets it (security review U7, decision item 2; F-df4db3d1d1).
+ */
+function fileAgeMs(path: string, read: (path: string) => FileTimes): number {
+  const t = read(path);
+  return Math.max(t.ctimeMs, t.mtimeMs, t.birthtimeMs || 0);
+}
+
 /**
  * The once-only adoption: the first start after this update writes `firstRunAt`, and every command
  * of this home whose config file is older than that, and older than `cutoff` (the release time of
  * the first version that keeps a record, adoption-cutoff.ts), is trusted, so an install keeps
- * running what it ran. A file written later (a folder cloned after the update, or after that
+ * running what it ran. A file's age is the latest of its ctime, mtime and birth time (fileAgeMs), so
+ * a folder unpacked from an archive that keeps old mtimes is as new as its arrival. A file written
+ * later (a folder cloned after the update, or after that
  * release on a fresh install) is not adopted. A record that exists
  * but cannot be read, or has no firstRunAt, adopts nothing and gets no firstRunAt: its commands are
  * held until `aimeat connect` takes each one into use. Never throws: a home that cannot be read
- * adopts nothing, and its commands do not run.
+ * adopts nothing, and its commands do not run. `stat` is for tests.
  */
-export function adoptExistingCommands(home: string, env: NodeJS.ProcessEnv = process.env, dir: string = process.cwd(), cutoff: string | null = ADOPTION_CUTOFF): void {
+export function adoptExistingCommands(
+  home: string, env: NodeJS.ProcessEnv = process.env, dir: string = process.cwd(), cutoff: string | null = ADOPTION_CUTOFF,
+  stat: (path: string) => FileTimes = fileTimesReader,
+): void {
   try {
     const file = commandTrustFile(env);
     const found = readTrust(file);
@@ -343,7 +380,7 @@ export function adoptExistingCommands(home: string, env: NodeJS.ProcessEnv = pro
     const before = Number.isNaN(cut) ? Date.parse(record.firstRunAt!) : Math.min(Date.parse(record.firstRunAt!), cut);
     let changed = !found?.firstRunAt;
     for (const path of configFilesOf(home)) {
-      if (statSync(path).mtimeMs >= before) continue;
+      if (fileAgeMs(path, stat) >= before) continue;
       let c: ReturnType<typeof commandsOf>;
       try { c = commandsOf(parse(readFileSync(path, 'utf-8')) as AimeatPerAgentConfig); } catch (err) {
         logger.warn('connector: a config file could not be read for adoption; its commands do not run', { path, error: String(err) });
@@ -478,9 +515,6 @@ export function isRecordedCredential(kind: CredentialKind, secret: string, env: 
   return Object.prototype.hasOwnProperty.call(credentials, credentialHash(kind, secret));
 }
 
-/** The file times the adoption reads. birthtimeMs is 0 on a file system that keeps none. */
-export interface CredentialFileTimes { ctimeMs: number; mtimeMs: number; birthtimeMs?: number }
-
 /** The secret of one credential file, as the connector reads it to serve the agent; null when it holds none. */
 function credentialSecretOf(kind: CredentialKind, path: string): string | null {
   const text = readFileSync(path, 'utf-8');
@@ -499,7 +533,7 @@ function credentialSecretOf(kind: CredentialKind, path: string): string | null {
  */
 export function adoptExistingCredentials(
   home: string, env: NodeJS.ProcessEnv = process.env,
-  opts: { cutoff?: string | null; stat?: (path: string) => CredentialFileTimes } = {},
+  opts: { cutoff?: string | null; stat?: (path: string) => FileTimes } = {},
 ): void {
   const file = commandTrustFile(env);
   try {
@@ -516,7 +550,7 @@ export function adoptExistingCredentials(
     const cut = cutoff ? Date.parse(cutoff) : NaN;
     const since = Date.parse(record.credentialsSince);
     const before = Number.isNaN(cut) ? since : Math.min(since, cut);
-    const stat = opts.stat ?? ((p: string) => statSync(p));
+    const stat = opts.stat ?? fileTimesReader;
     const credentials = { ...(record.credentials ?? {}) };
     for (const [dir, ext, kind] of [['tokens', '.token', 'token'], ['keys', '.key', 'key']] as const) {
       const folder = join(home, dir);
@@ -525,8 +559,7 @@ export function adoptExistingCredentials(
         if (!name.endsWith(ext)) continue;
         const path = join(folder, name);
         try {
-          const t = stat(path);
-          if (Math.max(t.ctimeMs, t.mtimeMs, t.birthtimeMs || 0) >= before) continue;
+          if (fileAgeMs(path, stat) >= before) continue;
           const secret = credentialSecretOf(kind, path);
           if (!secret) continue;
           const hash = credentialHash(kind, secret);

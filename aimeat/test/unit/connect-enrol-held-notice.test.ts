@@ -10,6 +10,9 @@
  *   commands names each one in the log (secaudit2026oct26, mtime-cutoff-not-bound-to-update).
  * @usage cd aimeat && pnpm exec vitest run test/unit/connect-enrol-held-notice.test.ts
  * @version-history
+ *   v1.0.3 -- 2026-12-26 -- Setup only: the adoption case reads the config's mtime as its arrival
+ *     (test/helpers/file-times.ts), since adoption now reads ctime too and a test cannot set it; the
+ *     assertions are unchanged (security review U7, decision item 2; F-df4db3d1d1).
  *   v1.0.2 -- 2026-12-26 -- Setup only: the receiving identity holds a key this machine wrote, and the
  *     receiver names its agent. An offer carried by a credential this machine did not write no longer
  *     takes a held command into use (connect-own-credential.test.ts); the assertions are unchanged
@@ -100,7 +103,9 @@ describe('an enrolment the owner approved takes a held command into use, and say
     rmSync(trustFile);
     vi.resetModules();
     const { logger } = await import('../../src/utils/logger.js');
-    const { adoptExistingCommands, heldBackCommands } = await import('../../src/cli/connect/command-trust.js');
+    const { adoptExistingCommands, heldBackCommands, useFileTimesReader } = await import('../../src/cli/connect/command-trust.js');
+    // An existing install's file arrived when it was written; a test cannot set ctime (setup).
+    useFileTimesReader((await import('../helpers/file-times.js')).mtimeAsArrival);
     const cfg = join(home, 'agents', 'alice', 'concierge', 'config.yaml');
     // Before any release that keeps a trust record (ADOPTION_CUTOFF), as an install from before that
     // release is (secaudit2026oct26 round 8c, connector-04: the date moved, the assertions did not).

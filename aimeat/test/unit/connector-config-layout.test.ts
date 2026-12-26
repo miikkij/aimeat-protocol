@@ -18,6 +18,9 @@
  *
  * @usage cd aimeat && pnpm exec vitest run test/unit/connector-config-layout.test.ts
  * @version-history
+ *   v1.0.4 -- 2026-12-26 -- Setup only: loadModule reads a file's mtime as its arrival
+ *     (test/helpers/file-times.ts), since adoption now reads ctime too and a test cannot set it; the
+ *     assertions are unchanged (security review U7, decision item 2; F-df4db3d1d1).
  *   v1.0.3 -- 2026-10-30 -- The old-layout file is dated before any release that keeps a trust record;
  *     the assertions are unchanged (secaudit2026oct26 round 8c, connector-04).
  *   v1.0.2 -- 2026-10-25 -- Each case has its own record of trusted commands, so its start is the first
@@ -30,6 +33,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdirSync, writeFileSync, rmSync, existsSync, readFileSync, utimesSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { stringify as yamlStringify, parse as yamlParse } from 'yaml';
+import { mtimeAsArrival } from '../helpers/file-times.js';
 
 const NODE = 'aimeat-local-001-dev';
 let home = '';
@@ -67,6 +71,9 @@ function oldLayoutHome(owners: string[], extra: Record<string, unknown> = {}): v
 async function loadModule(): Promise<ConfigModule> {
     process.env.AIMEAT_HOME = home;
     vi.resetModules();
+    // An old-layout file arrived when it was written; a test cannot set ctime (setup). Set on the
+    // module instance config.js imports after the reset.
+    (await import('../../src/cli/connect/command-trust.js')).useFileTimesReader(mtimeAsArrival);
     return import('../../src/cli/connect/config.js');
 }
 

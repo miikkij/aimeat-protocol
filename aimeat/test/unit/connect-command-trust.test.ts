@@ -15,6 +15,9 @@
  *   Each case has its own record file outside the folder (AIMEAT_COMMAND_TRUST_FILE). "The update
  *   was earlier" is a record whose firstRunAt lies before the folder's files were written.
  * @version-history
+ *   v2.1.1 -- 2026-12-26 -- Setup only: the two cases of an install from before read their config's
+ *     mtime as its arrival (test/helpers/file-times.ts), since adoption now reads ctime too and a test
+ *     cannot set it; the assertions are unchanged (security review U7, decision item 2; F-df4db3d1d1).
  *   v2.1.0 -- 2026-10-30 -- Case 2 dates the install's config before any release that keeps a record
  *     (the date moved, the assertions did not), and 2b: a fresh install after that release adopts
  *     nothing it did not write (secaudit2026oct26 round 8c, connector-04; Jouni, 2026-10-30, option A).
@@ -31,7 +34,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { loadAllAgents, loadPerAgentConfig, saveConnectedAgentConfig } from '../../src/cli/connect/config.js';
-import { heldNotices, adoptExistingCommands, heldBackCommands } from '../../src/cli/connect/command-trust.js';
+import { heldNotices, adoptExistingCommands, heldBackCommands, useFileTimesReader } from '../../src/cli/connect/command-trust.js';
+import { mtimeAsArrival } from '../helpers/file-times.js';
 import { isRunner } from '../../src/cli/connect/task-runner.js';
 import { buildRegistry } from '../../src/cli/connect/agent-registry.js';
 
@@ -71,6 +75,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  useFileTimesReader(null);
   rmSync(sandbox, { recursive: true, force: true });
 });
 
@@ -116,6 +121,8 @@ describe('2. an install that already had a runner at the first start after this 
     // assertions did not).
     const beforeRelease = new Date(BEFORE_RECORD_KEEPING_RELEASE);
     utimesSync(join(home, 'agents', 'assistant', 'config.yaml'), beforeRelease, beforeRelease);
+    // An existing install's file arrived when it was written; a test cannot set ctime (setup).
+    useFileTimesReader(mtimeAsArrival);
     // No record yet: this start is the first one after the update.
     const registry = buildRegistry(await loadAllAgents());
     const entry = registry.list()[0]!;
@@ -157,7 +164,8 @@ describe('2b. a fresh install after the first release that keeps a record (secau
     folderWithCommands(home);
     const beforeRelease = new Date('2026-10-10T00:00:00.000Z');
     utimesSync(cfg(), beforeRelease, beforeRelease);
-    adoptExistingCommands(home, process.env, home, CUTOFF);
+    // An existing install's file arrived when it was written; a test cannot set ctime (setup).
+    adoptExistingCommands(home, process.env, home, CUTOFF, mtimeAsArrival);
     expect(held()).toBeNull();
   });
 

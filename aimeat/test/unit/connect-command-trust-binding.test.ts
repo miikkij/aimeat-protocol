@@ -16,6 +16,9 @@
  *   for every directory, as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/connect-command-trust-binding.test.ts
  * @version-history
+ *   v1.0.2 -- 2026-12-26 -- Setup only: the two cases that adopt an existing install's config read its
+ *     mtime as its arrival (test/helpers/file-times.ts), since adoption now reads ctime too and a test
+ *     cannot set it; the assertions are unchanged (security review U7, decision item 2; F-df4db3d1d1).
  *   v1.0.1 -- 2026-10-30 -- The existing install's config is dated before ADOPTION_CUTOFF, as
  *     5febd7873 did for the three other suites: a5af5a4d2 stamped the cut-off, and a config dated an
  *     hour back became newer than it, so CI's unit job went red. Assertions unchanged.
@@ -29,7 +32,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { stringify } from 'yaml';
 import { loadAllAgents, saveConnectedAgentConfig } from '../../src/cli/connect/config.js';
-import { heldBackCommands, heldNotices, trustWrittenCommands, adoptExistingCommands } from '../../src/cli/connect/command-trust.js';
+import { heldBackCommands, heldNotices, trustWrittenCommands, adoptExistingCommands, useFileTimesReader } from '../../src/cli/connect/command-trust.js';
+import { mtimeAsArrival } from '../helpers/file-times.js';
 import { isRunner } from '../../src/cli/connect/task-runner.js';
 import { ADOPTION_CUTOFF } from '../../src/cli/connect/adoption-cutoff.js';
 
@@ -95,6 +99,7 @@ beforeEach(() => {
 
 afterEach(() => {
   for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  useFileTimesReader(null);
   rmSync(sandbox, { recursive: true, force: true });
 });
 
@@ -139,6 +144,8 @@ describe('mtime-cutoff-not-bound-to-update: a record of trusted commands that ca
   it('a machine already trusted keeps working: its runner runs with no question', async () => {
     homeWithRunner();
     writeFileSync(trustFile, JSON.stringify({ firstRunAt: new Date().toISOString(), hashes: {} }));
+    // An existing install's file arrived when it was written; a test cannot set ctime (setup).
+    useFileTimesReader(mtimeAsArrival);
     const [a] = await loadAllAgents();
     expect(a!.heldCommands).toBeFalsy();
     expect(isRunner(a!)).toBe(true);
@@ -226,7 +233,8 @@ describe('home-bound-not-resolution-directory: a relative program path binds the
     const then = beforeTheRelease();
     utimesSync(cfg, then, then);
     writeFileSync(trustFile, JSON.stringify({ firstRunAt: new Date().toISOString(), hashes: {} }));
-    adoptExistingCommands(home, process.env, dirA);
+    // An existing install's file arrived when it was written; a test cannot set ctime (setup).
+    adoptExistingCommands(home, process.env, dirA, undefined, mtimeAsArrival);
     expect(existsSync(trustFile)).toBe(true);
     expect(heldBackCommands({ runner: REL }, home, process.env, dirA).held).toBeNull();
     expect(heldBackCommands({ runner: REL }, home, process.env, dirB).held).not.toBeNull();
