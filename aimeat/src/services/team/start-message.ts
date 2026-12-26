@@ -18,6 +18,7 @@
  *   they do.
  * @structure pickExample · sendStartMessages · setWeeklyStart · runWeeklyStartMessages
  * @version-history
+ *   v1.2.1 — 2026-12-26 — The weekly sending finds the teams by their stored record, not by the organism's type.
  *   v1.2.0 — 2026-12-26 — The example is never one held or hidden from the receiver's AI; an agent that turns
  *     the weekly sending on waits for a lead as for one sending; a deactivated lead's sending waits
  *     (security review portion 80, F-d26ad3ff99, F-24f403bf06, F-20ed89d5c1).
@@ -47,7 +48,7 @@ import { provenOwnerAddress } from '../owner/mail-address.js';
 import { teamAgentGate } from './action-gate.js';
 import { forAiOf, identityOf, isOpenMatter, sameAccount, teamMatters, type TeamMatter, type TeamMatters } from './matters-read.js';
 import { ProposalRefusal, teamOfCaller, teamProposalPath } from './proposals.js';
-import { readTeamRecord, readTeamRecordWithVersion, teamDisplayName, writeTeamRecord, TEAM_ORGANISM_TYPES, type TeamRecord } from './record.js';
+import { readTeamRecord, readTeamRecordWithVersion, teamDisplayName, teamOrganisms, writeTeamRecord, type TeamRecord } from './record.js';
 import { giveWeekBack, sentThisWeek, startRecordOf, takeWeek, START_WEEK_MS } from './start-store.js';
 import { startMail, startMessageText, type StartExample, type StartExampleKind, type StartFacts } from './start-text.js';
 import { TOOLS_QUESTION_PAGE } from './tools-question.js';
@@ -307,20 +308,13 @@ async function sendWeek(deps: Deps, organism: OrganismRecord, now: number): Prom
 /** The weekly sending of every team that has it on. Never throws per team. */
 export async function runWeeklyStartMessages(storage: Storage, config: AimeatConfig, now = Date.now()): Promise<{ teams: number; sent: number }> {
   let teams = 0, sent = 0;
-  const PAGE = 200;
-  for (const type of TEAM_ORGANISM_TYPES) {
-    for (let page = 1; ; page++) {
-      const list = await storage.listOrganisms({ type, archived: 'exclude', page, perPage: PAGE });
-      for (const organism of list) {
-        try {
-          const n = await sendWeek({ storage, config }, organism, now);
-          if (n === null) continue;
-          teams++; sent += n;
-        } catch (err) {
-          logger.warn('team: the weekly start messages failed for one team', { orgId: organism.id, error: String(err) });
-        }
-      }
-      if (list.length < PAGE) break;
+  for await (const organism of teamOrganisms(storage, 'exclude')) {
+    try {
+      const n = await sendWeek({ storage, config }, organism, now);
+      if (n === null) continue;
+      teams++; sent += n;
+    } catch (err) {
+      logger.warn('team: the weekly start messages failed for one team', { orgId: organism.id, error: String(err) });
     }
   }
   return { teams, sent };

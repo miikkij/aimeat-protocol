@@ -13,6 +13,7 @@
  * @structure weekOf · teamWeekRecords · runTeamWeeklyReports
  * @usage registered as the core job team-weekly (services/core-jobs.ts), Fridays at 14:05.
  * @version-history
+ *   v1.4.2 — 2026-12-26 — The teams are found by their stored record, not by the organism's type.
  *   v1.4.1 — 2026-12-26 — A decision that an AI of the lead does not get is counted and not named: the lead's AI
  *     reads their notices (security review portion 80, F-385172974b).
  *   v1.4.0 — 2026-12-24 — teamWeekRecords counts what came from the members' work this week (proposals.ts).
@@ -27,7 +28,7 @@ import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
 import { notify } from '../notify.js';
 import { organismOwners } from '../place/owners.js';
-import { readTeamRecord, TEAM_ORGANISM_TYPES, type TeamRecord } from './record.js';
+import { readTeamRecord, teamOrganisms, type TeamRecord } from './record.js';
 import { FROM_WORK_PREFIX } from './proposals-store.js';
 import { isOpenMatter, nameableTo } from './matters-read.js';
 
@@ -91,45 +92,38 @@ export async function teamAiWeek(storage: Storage, orgId: string, now: number): 
 
 export async function runTeamWeeklyReports(storage: Storage, config: AimeatConfig, now = Date.now()): Promise<{ teams: number; reported: number }> {
     let teams = 0, reported = 0;
-    const PAGE = 200;
-    for (const type of TEAM_ORGANISM_TYPES) {
-        for (let page = 1; ; page++) {
-            const list = await storage.listOrganisms({ type, archived: 'exclude', page, perPage: PAGE });
-            for (const organism of list) {
-                teams++;
-                try {
-                    const team = await readTeamRecord(storage, organism.id);
-                    if (!team) continue;
-                    const w = await weekOf(storage, organism, team, now);
-                    // What AI made in the team's workspaces this week and what happened to it: the
-                    // team's sums from the value signals, never per member (services/value/).
-                    const ai = await teamAiWeek(storage, organism.id, now);
-                    if (!w.decided.length && !w.open && !w.waiting && !ai.made) continue;
-                    for (const lead of organismOwners(organism)) {
-                        // The titles this lead may read, and an AI of theirs too, because it reads their
-                        // notices: any other decision is counted, never named.
-                        const shown = await nameableTo({ storage, config }, lead, w.decided);
-                        const titles = shown.map(r => r.value as Record<string, unknown>)
-                            .map(v => String(v.title ?? v.decision ?? '')).filter(Boolean).slice(0, 5);
-                        const vars = {
-                            decided: w.decided.length, decisions: titles.join('; ') || '-',
-                            open: w.open, waiting: w.waiting, ai: w.aiConnected, members: w.members,
-                            aiMade: ai.made, aiCorrected: ai.corrected, aiRejected: ai.rejected, aiUsed: ai.used,
-                        };
-                        await notify(storage, `${lead}@${config.nodeId}`, {
-                            type: 'team_weekly',
-                            title: `The week in the team: ${w.decided.length} decisions, ${w.waiting} waiting`,
-                            body: `Decided: ${vars.decisions}. Open: ${w.open}. Waiting for a person: ${w.waiting}. Own AI connected: ${w.aiConnected} of ${w.members}. AI made ${ai.made}: ${ai.corrected} corrected, ${ai.rejected} deleted, ${ai.used} opened by someone else.`,
-                            link: `/v1/profile?tab=organisms&org=${encodeURIComponent(organism.id)}`,
-                            i18n: { key: 'team_weekly', vars, orgVars: { org: organism.id } },
-                        });
-                    }
-                    reported++;
-                } catch (err) {
-                    logger.warn('team: the weekly report failed for one team', { orgId: organism.id, error: String(err) });
-                }
+    for await (const organism of teamOrganisms(storage, 'exclude')) {
+        teams++;
+        try {
+            const team = await readTeamRecord(storage, organism.id);
+            if (!team) continue;
+            const w = await weekOf(storage, organism, team, now);
+            // What AI made in the team's workspaces this week and what happened to it: the
+            // team's sums from the value signals, never per member (services/value/).
+            const ai = await teamAiWeek(storage, organism.id, now);
+            if (!w.decided.length && !w.open && !w.waiting && !ai.made) continue;
+            for (const lead of organismOwners(organism)) {
+                // The titles this lead may read, and an AI of theirs too, because it reads their
+                // notices: any other decision is counted, never named.
+                const shown = await nameableTo({ storage, config }, lead, w.decided);
+                const titles = shown.map(r => r.value as Record<string, unknown>)
+                    .map(v => String(v.title ?? v.decision ?? '')).filter(Boolean).slice(0, 5);
+                const vars = {
+                    decided: w.decided.length, decisions: titles.join('; ') || '-',
+                    open: w.open, waiting: w.waiting, ai: w.aiConnected, members: w.members,
+                    aiMade: ai.made, aiCorrected: ai.corrected, aiRejected: ai.rejected, aiUsed: ai.used,
+                };
+                await notify(storage, `${lead}@${config.nodeId}`, {
+                    type: 'team_weekly',
+                    title: `The week in the team: ${w.decided.length} decisions, ${w.waiting} waiting`,
+                    body: `Decided: ${vars.decisions}. Open: ${w.open}. Waiting for a person: ${w.waiting}. Own AI connected: ${w.aiConnected} of ${w.members}. AI made ${ai.made}: ${ai.corrected} corrected, ${ai.rejected} deleted, ${ai.used} opened by someone else.`,
+                    link: `/v1/profile?tab=organisms&org=${encodeURIComponent(organism.id)}`,
+                    i18n: { key: 'team_weekly', vars, orgVars: { org: organism.id } },
+                });
             }
-            if (list.length < PAGE) break;
+            reported++;
+        } catch (err) {
+            logger.warn('team: the weekly report failed for one team', { orgId: organism.id, error: String(err) });
         }
     }
     return { teams, reported };

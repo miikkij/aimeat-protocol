@@ -9,6 +9,7 @@
  *   (services/team/start-message.ts, weekly-report.ts, matters-read.ts).
  * @usage pnpm exec vitest run test/unit/team-words-for-ai.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The weekly jobs find a team by its record, whatever its organism's type says.
  *   v1.0.0 — 2026-12-26 — Initial (secaudit-80b).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -141,6 +142,20 @@ describe('the weekly sending', () => {
     expect(await runWeeklyStartMessages(w.storage, w.config)).toEqual({ teams: 0, sent: 0 });
     await w.storage.updateOwner('alice', { disabledAt: null });
     expect(await runWeeklyStartMessages(w.storage, w.config)).toEqual({ teams: 1, sent: 2 });
+  });
+});
+
+describe('a team whose organism type was changed', () => {
+  it('gets its weekly start messages and its weekly report, and an organism without a team record gets neither', async () => {
+    await world({});
+    await w.byHand(team, 'carol', 'decisions', { id: 'a', title: 'Priced monthly', decision: 'x' });
+    await setWeeklyStart(w.deps, w.as('alice'), team, true);
+    await w.storage.updateOrganism(team, { type: 'project' });
+    const at = new Date().toISOString();
+    await w.storage.createOrganism({ ...(await w.storage.getOrganism(team))!, id: 'org-choir', name: 'Choir', type: 'project', createdAt: at, updatedAt: at });
+    expect(await runWeeklyStartMessages(w.storage, w.config)).toEqual({ teams: 1, sent: 2 });
+    expect(await runTeamWeeklyReports(w.storage, w.config)).toEqual({ teams: 1, reported: 1 });
+    expect(await w.notices('alice', 'team_weekly')).toHaveLength(1);
   });
 });
 
