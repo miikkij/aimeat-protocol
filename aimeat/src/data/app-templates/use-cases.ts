@@ -11,6 +11,9 @@
  * @structure USECASE_REALTIME_SOCIAL · USECASE_MARKETPLACE · USECASE_HOMEPAGE (re-exported from
  *   use-cases-homepage.ts) · USECASE_APP_IAM
  * @version-history
+ *   v2.0.2 — 2026-12-26 — USECASE_REALTIME_SOCIAL makes its room with show_accounts and shows each line and each
+ *     person under the account the server names, by peer id, not the nick a client chose (security review
+ *     portion 69, F-8c5905cc5e).
  *   v2.0.1 - 2026-12-23 - Approved wording of the failure, no-result and refusal texts.
  *   v2.0.0 — 2026-11-19 — The four templates are on the Atelier shell since the Classic track was
  *     retired: kit components instead of Classic class markup, the session from the shell instead of a
@@ -63,13 +66,19 @@ entry: index.html
   <script src="/v1/libs/aimeat-atelier.js"></script>
   <script>
     // Realtime protocol (server-defined): connect ws with ?room=&ticket=&nick=, send { type:'chat',
-    // payload }, receive { type:'chat', sender, payload } broadcast to all (incl. sender). Presence
-    // via { type:'joined', peers:[{nick}] } + { type:'participant', action:'join'|'leave', name }.
+    // payload }, receive { type:'chat', peerId, sender, account, payload } broadcast to all (incl.
+    // sender). Presence via { type:'joined', peerId, account, peers:[{ peerId, nick, account }] },
+    // { type:'peer-joined', peerId, account } and { type:'peer-left', peerId }.
+    // WHO SAID IT: the nick is whatever a client puts in its URL, so anybody could talk as "alice".
+    // The room is made with show_accounts: true, and then the server names each line's and each
+    // person's account; show that, never the nick.
     var K = AIMEAT.atelier, i18n = K.i18n, t = i18n.t;
     var FEED_KEY = '{{app}}.feed.';     // durable history (loaded after sign-in: memory search needs auth)
     var ROOM = '{{app}}-lobby';
     var session = null, ws = null, me = null;
-    var online = {};                    // name -> true
+    var online = {};                    // peerId -> the account's name
+    // The name the server attests (its account, alice@node -> alice); a frame without one keeps the nick in brackets.
+    function whoOf(d) { return d.account ? String(d.account).replace(/@.*$/, '') : '(' + (d.nick || d.sender || '?') + ')'; }
     var messages = [];                  // the thread's rows: { id, who, label, text, at, mine }
     var people = null, talk = null;     // the two kit components on the screen
 
@@ -113,7 +122,9 @@ entry: index.html
     });
 
     function crewData() {
-      var names = Object.keys(online);
+      // One row per person, also when they have the room open in two tabs.
+      var names = Object.keys(online).map(function (id) { return online[id]; })
+        .filter(function (n, i, all) { return all.indexOf(n) === i; });
       return { people: names.map(function (n) { return { id: n, label: n }; }), live: names.length };
     }
 
@@ -155,7 +166,7 @@ entry: index.html
     async function joinLive() {
       loadHistory();   // durable history (needs auth)
       try {
-        var room = (await session.fetch('/v1/realtime/rooms', { method: 'POST', body: JSON.stringify({ name: ROOM }) })).data;
+        var room = (await session.fetch('/v1/realtime/rooms', { method: 'POST', body: JSON.stringify({ name: ROOM, show_accounts: true }) })).data;
         // ws_url already has ?room=ID. A browser WebSocket can't set headers, and a JWT in the URL ends up
         // in proxy logs, so trade it for a single-use 60-second ticket and pass that + nick as query.
         var ticket = (await session.fetch('/v1/ws/ticket', { method: 'POST', body: JSON.stringify({ socket: 'realtime' }) })).data.ticket;
@@ -167,9 +178,10 @@ entry: index.html
       }
       ws.onmessage = function (e) {
         var d = JSON.parse(e.data);
-        if (d.type === 'joined') { (d.peers || []).forEach(function (p) { online[p.nick] = true; }); online[me] = true; renderPresence(); }
-        else if (d.type === 'participant') { if (d.action === 'join') online[d.name] = true; else if (d.action === 'leave') delete online[d.name]; renderPresence(); }
-        else if (d.type === 'chat') { addMessage(d.sender, d.payload); }   // server echoes to all incl. sender
+        if (d.type === 'joined') { (d.peers || []).forEach(function (p) { online[p.peerId] = whoOf(p); }); online[d.peerId] = me; renderPresence(); }
+        else if (d.type === 'peer-joined') { online[d.peerId] = whoOf(d); renderPresence(); }
+        else if (d.type === 'peer-left') { delete online[d.peerId]; renderPresence(); }
+        else if (d.type === 'chat') { addMessage(whoOf(d), d.payload); }   // server echoes to all incl. sender
       };
       ws.onclose = function () {
         online = {}; renderPresence();

@@ -11,6 +11,9 @@
  *   COMP_MERMAID_DIAGRAM · COMP_THREE_SCENE · COMP_P5_SKETCH · COMP_PIXI_STAGE · COMP_PHASER_ARCADE ·
  *   COMP_FLOW_EDITOR · COMP_PAID_ONCE
  * @version-history
+ *   v1.6.3 — 2026-12-26 — COMP_PHASER_ARCADE's leaderboard names the account whose key holds each score
+ *     (r.owner_gaii), not the `by` a player wrote; COMP_LEAFLET_MAP gives bindPopup an element with the
+ *     label as text, because a string there is HTML (security review portion 69, F-c3bbf57e89, F-695fb1e0db).
  *   v1.6.2 — 2026-12-21 — COMP_THREE_SCENE and COMP_THREE_WORLD_SCENE catch a renderer that has no
  *     WebGL context and write a message into the container instead (mountScene answers null).
  *   v1.6.1 — 2026-12-11 — COMP_P5_SKETCH is on p5 2 (/lib/p5@2.min.js, an async setup, no
@@ -314,8 +317,12 @@ function mountMap(container, points) {
     maxZoom: 19,
   }).addTo(m);
   // Leaflet wants [lat, lon] — most data is (lon, lat); a marker in the ocean means you swapped them.
+  // A STRING given to bindPopup is HTML: a label another account wrote would run as script in your app.
+  // Give it an element with the label as text; build markup of your own with textContent the same way.
   var markers = (points || []).map(function (p) {
-    return L.marker([p.lat, p.lon]).addTo(m).bindPopup(p.label || '');
+    var text = document.createElement('div');
+    text.textContent = p.label || '';
+    return L.marker([p.lat, p.lon]).addTo(m).bindPopup(text);
   });
   if (markers.length > 1) m.fitBounds(L.latLngBounds(points.map(function (p) { return [p.lat, p.lon]; })), { padding: [30, 30] });
   else if (markers.length === 1) m.setView([points[0].lat, points[0].lon], 12);
@@ -403,7 +410,10 @@ async function saveHighScore(score) { // one public key per player -> a leaderbo
 async function leaderboard() { // every player's public score: discover(), because search() reads only your own keys
   if (!AIMEAT.auth.getSession()) return null; // listing needs a signed-in visitor
   var rows = await AIMEAT.data.discover('{{app}}.highscore', { limit: 200 });
-  return rows.map(function (r) { return r.value; }).sort(function (a, b) { return (b.score || 0) - (a.score || 0); }).slice(0, 10);
+  // The name on the board is the account whose key holds the score (r.owner_gaii, which the server
+  // attests), never the "by" a player wrote into their own value: anybody can write any name there.
+  return rows.map(function (r) { return Object.assign({}, r.value, { by: String(r.owner_gaii).replace(/@.*$/, ''), owner: r.owner_gaii, mine: r.mine }); })
+    .sort(function (a, b) { return (b.score || 0) - (a.score || 0); }).slice(0, 10);
 }`;
 
 export const COMP_FLOW_EDITOR = `// flow-editor — an editable drag-and-drop flow/mindmap (aimeat-flow cortex; engine stays internal).
