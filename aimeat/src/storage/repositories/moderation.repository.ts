@@ -10,6 +10,8 @@
  *     appeal ops (createAppeal/getAppealByFlagId/...)
  *
  * @version-history
+ *   v1.3.0 — 2026-12-26 — listFlagsFiledBy and listFlagsOnContentOf: every flag of one account, for the
+ *     data export (security review portion 72, F-baa78e5a19).
  *   v1.2.0 — 2026-12-25 — updateFlag and updateAppeal take `ifStatus`: a decision written only on the
  *     status it read (security review portion 61a, coherence C2).
  *   v1.1.0 — 2026-11-19 — eraseModerationParty: what an account erasure does to flags and appeals.
@@ -29,6 +31,13 @@ export interface ModerationRepository {
    */
   updateFlag(id: string, updates: Partial<FlagRecord>, ifStatus?: FlagRecord['status']): Promise<FlagRecord | null>;
   listFlags(opts?: { status?: string; targetType?: string; page?: number; perPage?: number }): Promise<FlagRecord[]>;
+  /** Every flag these identities, or an agent or outside app of the person among them, filed. Newest first, no page. */
+  listFlagsFiledBy(identities: string[]): Promise<FlagRecord[]>;
+  /**
+   * Every flag on the content of the person these identities name (storage/erased-logs.ts): their memory
+   * records, board posts, actions, apps and AI statements, their agents and themself. Newest first, no page.
+   */
+  listFlagsOnContentOf(identities: string[]): Promise<FlagRecord[]>;
   createAppeal(record: AppealRecord): Promise<AppealRecord>;
   getAppeal(id: string): Promise<AppealRecord | null>;
   getAppealByFlagId(flagId: string): Promise<AppealRecord | null>;

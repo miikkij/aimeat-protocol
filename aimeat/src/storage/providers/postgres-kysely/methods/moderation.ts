@@ -7,12 +7,14 @@
  *   against the same tables. Covers flag CRUD + per-target summary aggregation, the appeal ledger, and
  *   the match lifecycle (create/get/list/update + expiry cleanup + per-profile cleanup).
  * @version-history
+ *   v1.2.0 — 2026-12-26 — listFlagsFiledBy and listFlagsOnContentOf; eraseModerationParty takes the flags on
+ *     board posts, actions and apps too (security review portion 72, F-baa78e5a19).
  *   2026-12-25 — updateFlag and updateAppeal take `ifStatus`, a condition in the UPDATE (security review portion 61a, coherence C2).
  *   v1.1.0 — 2026-11-19 — eraseModerationParty: an account erasure removes the flags on the person's
  *     content with their appeals and the person's appeals, and renames their reviews.
  *   v1.0.0 — 2026-07-15 — Phase 5: moderation (flags/appeals/matches) on Postgres+Kysely.
  */
-import { sql, type Selectable } from 'kysely';
+import { sql, type RawBuilder, type Selectable } from 'kysely';
 import { moderationTargets } from '../../../erased-logs.js';
 import type { AppealRecord, FlagRecord, FlagSummary } from '../../../interface.js';
 import type { Appeal, Flag } from '../db-types.js';
@@ -33,6 +35,22 @@ function toAppeal(r: Selectable<Appeal>): AppealRecord {
     id: r.id, flagId: r.flagId, appealedBy: r.appealedBy, reason: r.reason, status: r.status as AppealRecord['status'],
     reviewedBy: r.reviewedBy ?? undefined, reviewNote: r.reviewNote ?? undefined, createdAt: iso(r.createdAt), reviewedAt: isoU(r.reviewedAt),
   };
+}
+
+/** Whether the identity in an expression is one of the account's, by moderationTargets (../../../erased-logs.ts). */
+function theirsOf(identities: string[]): (expr: RawBuilder<unknown>) => RawBuilder<boolean> {
+  const { exact, suffixes } = moderationTargets(identities);
+  return expr => sql<boolean>`(${expr} = ANY(${exact}::text[])
+    OR EXISTS (SELECT 1 FROM unnest(${suffixes}::text[]) AS s(v) WHERE right(${expr}, char_length(s.v)) = s.v))`;
+}
+
+/** A flag's target is content of the account. `post("boardId", "postId")`, from the statement's WITH, is its board posts. */
+function onContent(theirs: (expr: RawBuilder<unknown>) => RawBuilder<boolean>): RawBuilder<boolean> {
+  return sql<boolean>`(${theirs(sql`split_part("targetId", '::', 1)`)}
+    OR ("targetType" = 'app' AND ${theirs(sql`split_part("targetId", '/', 1)`)})
+    OR ("targetType" = 'board_post' AND ("targetId" IN (SELECT "postId" FROM post) OR "targetId" IN (SELECT "boardId" || '::' || "postId" FROM post)))
+    OR ("targetType" = 'action' AND "targetId" IN (SELECT "actionId" FROM "Action" WHERE ${theirs(sql`"providerGaii"`)})
+        AND "targetId" NOT IN (SELECT "actionId" FROM "Action" WHERE NOT ${theirs(sql`"providerGaii"`)})))`;
 }
 
 export const moderationMethods = {
@@ -87,6 +105,19 @@ export const moderationMethods = {
     const rows = await q.orderBy('createdAt', 'desc').limit(perPage).offset((page - 1) * perPage).execute();
     return rows.map(toFlag);
   },
+  async listFlagsFiledBy(this: PostgresKyselyStorage, identities: string[]): Promise<FlagRecord[]> {
+    const rows = await this.db.selectFrom('Flag').selectAll().where(theirsOf(identities)(sql`"flaggedBy"`)).orderBy('createdAt', 'desc').execute();
+    return rows.map(toFlag);
+  },
+  async listFlagsOnContentOf(this: PostgresKyselyStorage, identities: string[]): Promise<FlagRecord[]> {
+    const theirs = theirsOf(identities);
+    const { rows } = await sql<Selectable<Flag>>`
+      WITH post("boardId", "postId") AS (SELECT "boardId", "postId" FROM "BoardPost" WHERE ${theirs(sql`"authorGaii"`)})
+      SELECT * FROM "Flag" WHERE ${onContent(theirs)}
+         OR ("targetType" = 'ai_provenance' AND "targetId" IN (SELECT "id" FROM "AiProvenance" WHERE ${theirs(sql`"ownerGhii"`)}))
+       ORDER BY "createdAt" DESC`.execute(this.db);
+    return rows.map(toFlag);
+  },
 
   // ── Appeals ──
   async createAppeal(this: PostgresKyselyStorage, r: AppealRecord): Promise<AppealRecord> {
@@ -126,17 +157,18 @@ export const moderationMethods = {
   // An account erasure (../../../erased-logs.ts says what each step is for). The twin is
   // sqlite/methods/moderation.ts eraseModerationParty.
   async eraseModerationParty(this: PostgresKyselyStorage, identities: string[], pseudonym: string): Promise<{ flagsRemoved: number; appealsRemoved: number; reviewsRenamed: number }> {
-    const { exact, prefixes } = moderationTargets(identities);
     let flagsRemoved = 0, appealsRemoved = 0, reviewsRenamed = 0;
-    const flagIds = new Set<string>();
-    if (exact.length) {
-      for (const r of await this.db.selectFrom('Flag').select('id').where('targetId', 'in', exact).execute()) flagIds.add(r.id);
-    }
-    for (const p of prefixes) {
-      for (const r of await sql<{ id: string }>`SELECT id FROM "Flag" WHERE "targetId" LIKE ${p} ESCAPE '\\'`.execute(this.db).then(x => x.rows)) flagIds.add(r.id);
-    }
-    if (flagIds.size) {
-      const ids = [...flagIds];
+    // Read before the cascade deletes the posts and the actions the targets name. The posts are the ones
+    // it takes: the person's, every post of a board they own, and the replies under any of them.
+    const theirs = theirsOf(identities);
+    const { rows: gone } = await sql<{ id: string }>`
+      WITH RECURSIVE post("boardId", "postId") AS (
+        SELECT "boardId", "postId" FROM "BoardPost" WHERE ${theirs(sql`"authorGaii"`)}
+           OR "boardId" IN (SELECT "boardId" FROM "Board" WHERE ${theirs(sql`"ownerGaii"`)})
+        UNION SELECT p."boardId", p."postId" FROM "BoardPost" p JOIN post t ON p."boardId" = t."boardId" AND p."replyTo" = t."postId")
+      SELECT "id" FROM "Flag" WHERE ${onContent(theirs)}`.execute(this.db);
+    if (gone.length) {
+      const ids = gone.map(r => r.id);
       appealsRemoved += Number((await this.db.deleteFrom('Appeal').where('flagId', 'in', ids).executeTakeFirst()).numDeletedRows ?? 0);
       flagsRemoved += Number((await this.db.deleteFrom('Flag').where('id', 'in', ids).executeTakeFirst()).numDeletedRows ?? 0);
     }

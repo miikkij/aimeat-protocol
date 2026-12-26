@@ -16,6 +16,9 @@
  * @structure renamer(person, pseudonym) -> { names, incident, record } · RESERVED_NAME_TYPE
  * @usage const next = renamer({ name, ghii }, pseudonym).incident(value);
  * @version-history
+ *   v1.3.0 — 2026-12-26 — The lists of accounts are split once instead of matched by a pattern that read the
+ *     whole list for each account (F-ddc5b42ad9). A refused upload keeps its code and no name of a file in
+ *     the archive (F-b62b4dcc14; security review portion 72).
  *   v1.2.2 — 2026-12-23 — Who asked for a peer whose key was not proven (peer/incidents.ts).
  *   v1.2.1 — 2026-12-24 — The name and the pseudonym are escaped before they go into a pattern (CodeQL js/regex-injection).
  *   v1.2.0 — 2026-12-23 — The account of an extension's address (`alice/weather/forecast`) and of an app whose
@@ -52,8 +55,10 @@ const NAMED_IN = [
   ['linked by ', '; held by '], // knowledge/link-owner-keep.ts
   ['under its current key by ', ' \\('], // packages/sale/package-grant-key-migration.ts
   ['Asked by ', '\\. A copied key'], // peer/incidents.ts
-  ['write it, and (?:[^\\s,]+, )*', '(?:, [^\\s,]+)*(?: and \\d+ more)? wrote there as members'], // workspace/operations/write-role-hold.ts
 ];
+/** What stands before and after the list of members in the sentence of workspace/operations/write-role-hold.ts. */
+const MEMBERS_BEFORE = 'write it, and ';
+const MEMBERS_AFTER = ' wrote there as members';
 /** What stands after the account at the start of a line of one start step's record (app/tools-key.ts). In an
  *  incident and in the other steps' records such a line can start with the name somebody gave a thing. */
 const RECORD_LINE_AFTER = ': .+ -> ';
@@ -66,6 +71,32 @@ const OTHER_THING = ['extension', 'cortex', 'schedule', 'address', 'workflow', '
 
 /** The text as a pattern that matches only that text. */
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * A list of accounts in a text (`alice, bob and 2 more`) with one of them replaced; any other text comes
+ * back as it is. It splits the text once: a pattern that reads the whole list on both sides of each
+ * account takes time in the square of the length, and the text can be as long as an archive entry's name.
+ */
+function inAccountList(s: string, name: string, pseudonym: string): string {
+  if (!s.includes(name)) return s;
+  const more = / and \d+ more$/.exec(s)?.[0] ?? '';
+  const accounts = s.slice(0, s.length - more.length).split(', ');
+  if (!accounts.every(a => /^[^\s,]+$/.test(a))) return s;
+  return accounts.map(a => (a === name ? pseudonym : a)).join(', ') + more;
+}
+
+/** The sentences that list the members who wrote in a space, with one of them replaced. Read once, from the start. */
+function inMemberSentences(s: string, name: string, pseudonym: string): string {
+  const parts = s.split(MEMBERS_AFTER);
+  const last = parts.pop() ?? '';
+  if (parts.length === 0) return s;
+  return [...parts.map(part => {
+    const at = part.lastIndexOf(MEMBERS_BEFORE);
+    if (at === -1 || /\w/.test(part.charAt(at - 1))) return part;
+    const from = at + MEMBERS_BEFORE.length;
+    return part.slice(0, from) + inAccountList(part.slice(from), name, pseudonym);
+  }), last].join(MEMBERS_AFTER);
+}
 
 /** The replacements for one person: `names` tells whether a value is them, `incident` rewrites one. */
 export function renamer(person: { name: string; ghii: string }, pseudonym: string) {
@@ -91,10 +122,10 @@ export function renamer(person: { name: string; ghii: string }, pseudonym: strin
   const text = (s: string, bare: boolean): string => {
     const swapped = s.replace(full, pseudonym);
     if (!bare) return swapped;
-    return swapped.replace(quoted, pseudonym).replace(beforeSlash, `${pseudonym}/`).replace(afterHash, pseudonym).replace(inSentence, pseudonym);
+    const sentences = swapped.replace(quoted, pseudonym).replace(beforeSlash, `${pseudonym}/`).replace(afterHash, pseudonym).replace(inSentence, pseudonym);
+    return inMemberSentences(sentences, person.name, pseudonym);
   };
-  const inList = new RegExp(`(?<=^(?:[^\\s,]+, )*)${name}(?=(?:, [^\\s,]+)*(?: and \\d+ more)?$)`, 'g');
-  const list = (v: unknown): unknown => (Array.isArray(v) ? v.map(list) : typeof v === 'string' ? text(v, true).replace(inList, pseudonym) : walk(v, true));
+  const list = (v: unknown): unknown => (Array.isArray(v) ? v.map(list) : typeof v === 'string' ? inAccountList(text(v, true), person.name, pseudonym) : walk(v, true));
   const field = (k: string, v: unknown, bare: boolean, ids: boolean): unknown => {
     if (bare && v === person.name && ACCOUNT_FIELDS.has(k)) return pseudonym;
     return bare && ACCOUNT_LISTS.has(k) ? list(v) : walk(v, bare && (ids || !CASE_FIELDS.has(k)), ids);
@@ -114,6 +145,9 @@ export function renamer(person: { name: string; ghii: string }, pseudonym: strin
       ...next,
       // The caller's display name of the account, which can differ from the account name.
       ...(names(value.actor) && value.actor_name ? { actor_name: pseudonym } : {}),
+      // The sentence of a refused upload can carry the name of a file in the person's archive, which is theirs
+      // like the archive itself. The code says which check refused it, whether or not a file was kept.
+      ...(value.type === 'zip_import' && names(value.actor) ? { detail: `The upload was refused by the safety check ${value.code}.` } : {}),
       ...(next.names ? { names: next.names.map(n => (n.name === person.name ? { ...n, name: pseudonym } : n)) } : {}),
       ...(next.entries ? { entries: next.entries.map((e, i) => (isPlaceOf(value.entries?.[i], person.name) ? { ...e, id: `${e.id.slice(0, -person.name.length)}${pseudonym}` } : e)) } : {}),
       // The report of the person's own stop of their agents names the account in the page's values.

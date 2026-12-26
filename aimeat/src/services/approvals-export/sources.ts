@@ -29,6 +29,8 @@
  * @structure CollectAsk · Collected · CollectStopped · collectApprovalRows
  * @usage const { rows, stopped } = await collectApprovalRows(deps, { reach: 'own', ownerGhii, span, maxRows });
  * @version-history
+ *   v1.2.3 — 2026-12-26 — A decision-log row has a verdict only when the approval gate wrote it; one somebody
+ *     wrote into the log is `recorded`, with the time its record has (security review portion 72, F-b74534863d).
  *   2026-12-25 — The reviewed decisions are paged on (createdAt, id), so a page boundary inside one
  *     millisecond skips no review (security review portion 61a, F-3ab503a057).
  *   2026-12-25 — The workflow definitions are read in pages by the last row read (security review portion 59,
@@ -46,7 +48,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, PendingApprovalRecord } from '../../storage/interface.js';
 import { localAccountName, ownerGhiiOf } from '../../utils/gaii.js';
 import { isTeamGateAction } from '../team/action-gate.js';
-import { readDecisionArchive } from '../workspace/operations/decision-archive.js';
+import { decisionRowsMarkedSince, gateWroteDecision, readDecisionArchive, type ArchivedDecision } from '../workspace/operations/decision-archive.js';
 import { DEF_LIST_PREFIX } from '../workflow/store.js';
 import { readTrail } from '../place-trail.js';
 import { holderAnswerRows, teamAnswerRows } from './workflow-answers.js';
@@ -156,27 +158,33 @@ async function decisionLogRows(deps: Deps, organismId: string, span: Span, out: 
   const prefix = `organism.${organismId}.meta.decisions.`;
   const keys = await deps.storage.listMemoryKeysByPrefix(prefix);
   const live = keys.length ? (await deps.storage.listAllMemory({ prefix, limit: keys.length })).items : [];
-  const add = (r: { id: string; ts: string; by: string; summary: string; refs: string[] }, archived: boolean): void => {
+  const old = await readDecisionArchive(deps.storage, organismId);
+  if (!live.length && !old.length) return;
+  const since = await decisionRowsMarkedSince(deps.storage, deps.config.nodeId);
+  const add = (r: ArchivedDecision & { by: string }, archived: boolean): void => {
     if (!inSpan(r.ts, span) || (ownerGhii && !ofAccount(r.by, ownerGhii))) return;
-    const read = readDecisionSummary(r.summary);
+    // The log is a space people and agents write their own decisions into too. Only a row the gate wrote
+    // has a verdict here; another one is stated as recorded, whatever its sentence says.
+    const byGate = gateWroteDecision(r, since);
+    const read = byGate ? readDecisionSummary(r.summary) : { verdict: 'recorded', kind: 'decision' };
     out.rows.push({
       at: r.ts, source: 'organism-decision-log', verdict: read.verdict, kind: read.kind,
       decided_by: r.by, decided_by_kind: kindOfIdentity(r.by), asked_by: '', asked_at: '',
       place: organismId, ref: r.id, subject: text(r.refs.map(x => text(x, 200)).join(' '), 1000),
-      ground: 'organism decision log', reason: '', from_archive: archived ? 'yes' : '',
+      ground: byGate ? 'organism decision log' : 'organism decision log; a record its members can write', reason: '', from_archive: archived ? 'yes' : '',
     });
   };
   for (const rec of live) {
-    const v = rec.value as { ts?: unknown; summary?: unknown; refs?: unknown } | null;
+    const v = rec.value as { summary?: unknown; refs?: unknown } | null;
     if (!v || typeof v !== 'object') continue;
     add({
-      id: rec.key.slice(prefix.length), ts: typeof v.ts === 'string' && v.ts ? v.ts : rec.createdAt,
-      // The record's keeper is who wrote it, whatever the value says.
+      // The record's own times and keeper say when it was written and by whom, whatever the value says.
+      id: rec.key.slice(prefix.length), ts: rec.createdAt, changedAt: rec.updatedAt,
       by: rec.ownerGaii, summary: text(v.summary, 500),
       refs: Array.isArray(v.refs) ? v.refs.filter((x): x is string => typeof x === 'string') : [],
     }, false);
   }
-  for (const r of await readDecisionArchive(deps.storage, organismId)) add(r, true);
+  for (const r of old) add(r, true);
 }
 
 /**

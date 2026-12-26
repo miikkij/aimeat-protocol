@@ -16,15 +16,18 @@
  * @structure ExportedApp · appIdentitiesOf(storage, name, ghii) · ecosystemAppEntries(deps, input) · appFolders(apps)
  * @usage yield ['ecosystem_app_data', new ExportList(() => ecosystemAppEntries(…))];   // account-sections.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — `flags_filed` on each entry, as an agent's entry has it (security review portion
+ *     72, F-baa78e5a19).
  *   v1.0.0 — 2026-12-25 — Initial (security review, decisions of portions 53 and 54).
  */
-import type { BoardPostRecord, Storage } from '../../../storage/interface.js';
+import type { BoardPostRecord, FlagRecord, Storage } from '../../../storage/interface.js';
 import { parseGaiiLoose } from '../../../utils/gaii.js';
 import type { ContentReader } from '../../classification/reader.js';
 import { REMOVED_NOTE_KEY } from '../../ecosystem/earlier-data.js';
 import { historyPages } from './erased-store-cascade.js';
 import { connectionsOf } from './export-sections.js';
 import { ExportList } from './export-list.js';
+import { flagView } from './erased-store-tables.js';
 
 export interface ExportedApp {
   /** The app's short name (`drum-news`). */
@@ -54,6 +57,8 @@ export interface AppEntriesInput {
   reader: ContentReader;
   /** Every board post on the node by board, read once by account-sections.ts. */
   postsByBoard: Map<string, BoardPostRecord[]>;
+  /** Every flag the person, their agents and their apps filed, read once by account-sections.ts. */
+  flagsFiled: FlagRecord[];
   /** One namespace's memory records; absent when the caller writes them elsewhere (the ZIP job). */
   memories?: (geai: string) => AsyncIterable<unknown>;
 }
@@ -72,6 +77,7 @@ export async function* ecosystemAppEntries(storage: Storage, input: AppEntriesIn
       storage_files: (await storage.listStorageFiles(a.geai))
         .map(f => ({ key: f.key, mime_type: f.mimeType, size: f.size, visibility: f.visibility, created_at: f.createdAt })),
       board_posts: posts.map(p => ({ board_id: p.boardId, post_id: p.id, title: p.title, body: p.body, category: p.category, tags: p.tags, reactions: p.reactions, reply_to: p.replyTo, created_at: p.createdAt })),
+      flags_filed: input.flagsFiled.filter(f => f.flaggedBy === a.geai).map(flagView),
       boards_owned: await storage.listBoards({ ownerGaii: a.geai }),
       actions_published: await storage.listActionsByProvider(a.geai),
       consents_granted: (await storage.listConsents(a.geai))

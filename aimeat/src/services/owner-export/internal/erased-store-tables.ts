@@ -20,9 +20,12 @@
  *
  *   SIZE. The usage history and the app rows grow with the account, so each is an ExportList read in
  *   pages of 500 by its keyset; the JSON route streams it and account.json writes it a line at a time.
- * @structure tableSections(deps, who) · usagePages · appRowPages · WhoExports
- * @usage for await (const [key, value] of tableSections(deps, who)) yield [key, value];
+ * @structure WhoExports · flagView(flag) · tableSections(storage, who, flagsAgainst)
+ * @usage for await (const [key, value] of tableSections(storage, who, flagsAgainst)) yield [key, value];
  * @version-history
+ *   2026-12-26 — flags_against_content holds the flags on the person's board posts, actions, apps and AI
+ *     statements too, and none is left out by the size of the node's list (security review portion 72,
+ *     F-baa78e5a19).
  *   2026-12-26 — Section cultivar_parts: the person's Cultivar parts, which the erasure step of the same name
  *     takes (security review portion 71).
  *   2026-12-26 — A permission for an extension names its areas (services/extension/person-permission.ts).
@@ -74,16 +77,6 @@ const identitiesOf = (who: WhoExports): string[] => [who.ghii, who.name, ...who.
 /** A flag on the person's content, as the export gives it: never who filed it (decision 5). */
 export function flagView(f: FlagRecord) {
   return { id: f.id, target_type: f.targetType, target_id: f.targetId, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt };
-}
-
-/**
- * The flags on the person's own content: a memory record under one of their identities
- * (`<identity>::<key>`) or the person themself, the targets the erasure's moderation step removes
- * (storage/erased-logs.ts moderationTargets). A flag on an agent is in that agent's `flags_against`.
- */
-export function flagsOnContent(allFlags: FlagRecord[], who: WhoExports): FlagRecord[] {
-  const ids = identitiesOf(who);
-  return allFlags.filter(f => f.targetId === who.ghii || ids.some(id => f.targetId.startsWith(`${id}::`)));
 }
 
 /** The appeals the person or their agents made on the flags against their content and agents. */
@@ -147,7 +140,6 @@ async function agentV2PushConfigs(storage: Storage, owner: string) {
   }));
 }
 
-/** The extensions the person or an agent of theirs installed: the facts, not the code or the settings. */
 /** An instance's settings with every encrypted value shown as the mask and the secret-key marker dropped. */
 function maskedConfig(config: Record<string, unknown> | undefined): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -158,6 +150,7 @@ function maskedConfig(config: Record<string, unknown> | undefined): Record<strin
   return out;
 }
 
+/** The extensions the person or an agent of theirs installed: the facts, not the code or the settings. */
 async function extensionsInstalled(storage: Storage, who: WhoExports) {
   const ids = new Set(identitiesOf(who));
   return (await storage.listExtensions({ lean: true })).filter(e => ids.has(e.installedBy)).map(e => ({
@@ -207,11 +200,12 @@ async function* appRowPages(storage: Storage, ghii: string) {
 }
 
 /**
- * The table-backed sections, in a fixed order. `allFlags` is the node's flag list account-sections.ts
- * has read already; the appeals cover the flags on the person's content and on their agents.
+ * The table-backed sections, in a fixed order. `flagsAgainst` is every flag on the person's content and
+ * agents (storage.listFlagsOnContentOf), which account-sections.ts has read already. A flag on an agent
+ * is in that agent's `flags_against`, every other one here; the appeals cover both.
  */
 export async function* tableSections(
-  storage: Storage, who: WhoExports, allFlags: FlagRecord[],
+  storage: Storage, who: WhoExports, flagsAgainst: FlagRecord[],
 ): AsyncGenerator<[string, unknown]> {
   const consents = await storage.listConsents(who.ghii, {});
   yield ['ghii_consents_granted', consents.map(c => ({
@@ -221,11 +215,9 @@ export async function* tableSections(
     ...(c.purpose === PERSON_PERMISSION_PURPOSE ? { areas: c.metadata?.areas ?? [] } : {}),
   }))];
 
-  const onContent = flagsOnContent(allFlags, who);
-  yield ['flags_against_content', onContent.map(flagView)];
   const agentSet = new Set(who.agents);
-  const onAgents = allFlags.filter(f => f.targetType === 'agent' && agentSet.has(f.targetId));
-  yield ['appeals', await appeals(storage, [...onContent, ...onAgents], who)];
+  yield ['flags_against_content', flagsAgainst.filter(f => !(f.targetType === 'agent' && agentSet.has(f.targetId))).map(flagView)];
+  yield ['appeals', await appeals(storage, flagsAgainst, who)];
 
   yield ['organism_join_requests', (await allPages(p => storage.listJoinRequestsOfAccount([who.name, who.ghii], p))).map(r => ({
     id: r.id, organism_id: r.organismId, message: r.message ?? null, status: r.status, created_at: r.createdAt, reviewed_at: r.reviewedAt ?? null,

@@ -11,6 +11,8 @@
  * @structure consentMethods
  * @usage Object.assign(SqliteStorage.prototype, consentMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — An audit entry whose id is stored already stays one row and is no error, so a repeated
+ *     write of the buffer ends (security review portion 72).
  *   2026-12-25 — updateConsent reads the row it writes with no await between them, and keeps a field sent
  *     as undefined, as on PostgreSQL (security review portion 58, coherence C6).
  *   v1.4.0 — 2026-12-26 — consentAuditUse: the read count and the last read of several consents.
@@ -166,7 +168,7 @@ export const consentMethods = {
   async addConsentAuditEntry(this: SqliteStorage, entry: ConsentAuditEntry): Promise<ConsentAuditEntry> {
     this.db.prepare(
       `INSERT INTO consent_audit (id, consentId, ownerGaii, accessorGaii, memoryKey, action, timestamp, allowed)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`
     ).run(
       entry.id, entry.consentId, entry.ownerGaii, entry.accessorGaii,
       entry.memoryKey, entry.action, entry.timestamp,

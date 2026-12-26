@@ -25,6 +25,8 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
+ *   2026-12-26 -- markDecisionRowsOnce, last: from when the approval gate's decision rows have their own key
+ *     (services/workspace/operations/decision-archive.ts; security review portion 72, F-b74534863d).
  *   2026-12-26 -- The two steps of the 4.0.0 gate words get scopeStepsBegan, as the third one does (security
  *     review portion 66, F-72d073e6fb).
  *   2026-12-26 -- closeVersionsOfNarrowedSkillsOnce, last: the older versions of a skill that was made
@@ -259,6 +261,7 @@ import { REMOVED_AGENT_GRANTS_KEY, clearRemovedAgentGrantsOnce } from '../servic
 import { dropTemplatePolicyOnce } from '../services/workspace/operations/template-policy-drop.js';
 import { CLOSED_APP_MAPS_KEY, closeMapsOfClosedAppsOnce } from '../services/data-map/close-maps-once.js';
 import { CLOSED_SKILL_VERSIONS_KEY, closeVersionsOfNarrowedSkillsOnce } from '../services/skill/versions-close-once.js';
+import { markDecisionRowsOnce } from '../services/workspace/operations/decision-archive.js';
 import { tellSignatoriesShownOnce } from '../services/company-verification/signatory-lookup.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
@@ -598,5 +601,10 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // A skill that was made private before 2026-12-26 left the copies of its older versions open
   // (services/skill/versions-close-once.ts). Awaited, so no memory read meets such a copy first.
   await closing.run({ key: CLOSED_SKILL_VERSIONS_KEY, what: 'close the older versions of skills that were made private', run: () => closeVersionsOfNarrowedSkillsOnce(storage, config) });
+  // From this time the approval gate's decision rows have a key only the node writes; the rows from before
+  // keep their verdict in the approvals export (services/workspace/operations/decision-archive.ts).
+  // Awaited, so no decision written while the node serves is taken for one from before.
+  await markDecisionRowsOnce(storage, config)
+    .catch(err => logger.error('Failed to record from when the approval gate writes its own decision keys; the next boot tries again', { error: String(err) }));
   await closing.settle();
 }

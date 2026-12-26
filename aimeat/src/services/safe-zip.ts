@@ -15,6 +15,8 @@
  * @structure ZipSecurityError; SafeZipLimits; safeUnzip(buffer, limits) -> Map<string, Buffer>
  * @usage import { safeUnzip, ZipSecurityError } from '../services/safe-zip.js';
  * @version-history
+ *   v1.3.0 -- 2026-12-26 -- A message shows at most 200 characters of an entry's name; `entry` still has
+ *     the whole name (security review portion 72, F-ddc5b42ad9).
  *   v1.2.0 -- 2026-12-14 -- Entries are read through inflate-step.ts openEntryStream: a deflated entry
  *     inflates in steps of up to 1 MB, not yauzl's 16 KB, and a refused entry's inflate stops. The
  *     caps and their errors are unchanged (doc-mxmqjs3ohnif).
@@ -72,6 +74,13 @@ export function isUnsafeName(name: string): boolean {
   return parts.some(p => p === '..') || name.includes('../') || name.startsWith('../');
 }
 
+/** How much of an entry's name a message shows. A ZIP name can have 65 535 characters, and the message goes
+ *  into the answer and into a security incident that is kept. 200 holds the paths a backup or a package has. */
+const SHOWN_NAME_CHARS = 200;
+const shownName = (name: string): string => (name.length > SHOWN_NAME_CHARS
+  ? `${name.slice(0, SHOWN_NAME_CHARS).replace(/[\uD800-\uDBFF]$/, '')}…` // no half of a character at the cut
+  : name);
+
 /**
  * Safely read a ZIP into a name → Buffer map, enforcing the limits + (optional) format allowlist.
  * Throws ZipSecurityError on the FIRST violation — the file is then hostile/malformed and must not
@@ -96,10 +105,11 @@ export function safeUnzip(buffer: Buffer, limits: SafeZipLimits): Promise<Map<st
         const name = entry.fileName;
         if (/\/$/.test(name)) { zipfile.readEntry(); return; }   // directory entry — skip
         if (++fileCount > limits.maxFiles) { fail(new ZipSecurityError('TOO_MANY_FILES', `Archive has more than ${limits.maxFiles} files`)); return; }
-        if (isUnsafeName(name)) { fail(new ZipSecurityError('PATH_TRAVERSAL', `Unsafe entry name: ${name}`, name)); return; }
-        if (isSymlinkEntry(entry)) { fail(new ZipSecurityError('SYMLINK', `Symlink entries are not allowed: ${name}`, name)); return; }
-        if (limits.allowName && !limits.allowName(name)) { fail(new ZipSecurityError('BAD_FORMAT', `Unexpected entry for this format: ${name}`, name)); return; }
-        if (entry.uncompressedSize > limits.maxFileBytes) { fail(new ZipSecurityError('FILE_TOO_LARGE', `Entry ${name} exceeds the per-file size cap`, name)); return; }
+        const shown = shownName(name);
+        if (isUnsafeName(name)) { fail(new ZipSecurityError('PATH_TRAVERSAL', `Unsafe entry name: ${shown}`, name)); return; }
+        if (isSymlinkEntry(entry)) { fail(new ZipSecurityError('SYMLINK', `Symlink entries are not allowed: ${shown}`, name)); return; }
+        if (limits.allowName && !limits.allowName(name)) { fail(new ZipSecurityError('BAD_FORMAT', `Unexpected entry for this format: ${shown}`, name)); return; }
+        if (entry.uncompressedSize > limits.maxFileBytes) { fail(new ZipSecurityError('FILE_TOO_LARGE', `Entry ${shown} exceeds the per-file size cap`, name)); return; }
 
         // Deflated entries inflate in steps of up to 1 MB; destroying the stream stops the inflate (inflate-step.ts).
         openEntryStream(zipfile, entry, (e, stream) => {
@@ -109,7 +119,7 @@ export function safeUnzip(buffer: Buffer, limits: SafeZipLimits): Promise<Map<st
           stream.on('data', (c: Buffer) => {
             entryBytes += c.length;
             total += c.length;
-            if (entryBytes > limits.maxFileBytes) { stream.destroy(); fail(new ZipSecurityError('FILE_TOO_LARGE', `Entry ${name} exceeds the per-file size cap`, name)); return; }
+            if (entryBytes > limits.maxFileBytes) { stream.destroy(); fail(new ZipSecurityError('FILE_TOO_LARGE', `Entry ${shown} exceeds the per-file size cap`, name)); return; }
             if (total > maxDecompressed) { stream.destroy(); fail(new ZipSecurityError(total > limits.maxTotalBytes ? 'TOTAL_TOO_LARGE' : 'RATIO_EXCEEDED', 'Decompressed size / ratio exceeded (possible zip bomb)', name)); return; }
             chunks.push(c);
           });

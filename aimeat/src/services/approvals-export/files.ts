@@ -23,6 +23,8 @@
  * @structure ExportMeta · ExportFile · BuiltExport · csvCell · csvOf · summaryLines · buildExportFiles · sha256Hex
  * @usage const built = await buildExportFiles(rows, meta, createT(meta.lang));
  * @version-history
+ *   v1.2.1 — 2026-12-26 — An organism's name is one line of text in the summary, whatever it holds: a line
+ *     break or a Markdown sign in it adds no paragraph, heading or link (security review portion 72, F-9e11be1869).
  *   v1.1.1 — 2026-12-23 — The CSV cell rule moved to utils/csv-cell.ts, which every export uses. No
  *     behaviour change.
  *   v1.2.0 — 2026-12-23 — ExportMeta.answersFrom: the summary says from which time the workflow answers are complete.
@@ -85,6 +87,11 @@ const fileOf = (name: string, data: Buffer | string): ExportFile => {
   return { name, data: bytes, sha256: sha256Hex(bytes), bytes: bytes.length };
 };
 
+/** A name a person chose, on one line: a line break in it starts no line of the summary the node signs. */
+const onOneLine = (name: string): string => name.replace(/[\s\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+/** The same name as text in Markdown: each sign that Markdown acts on is a sign of the name. */
+const asMarkdownText = (name: string): string => name.replace(/[\\`*_[\]<>#|~]/g, '\\$&');
+
 /** The summary as lines both formats print: what the export holds, what it leaves out, how to check it. */
 export function summaryLines(meta: ExportMeta, rows: number, bySource: Record<string, number>, t: TFunction): SummaryLine[] {
   const k = (key: string, vars?: Record<string, string | number>): string => t(`approvalsExport.${key}`, vars);
@@ -95,7 +102,7 @@ export function summaryLines(meta: ExportMeta, rows: number, bySource: Record<st
   const out: SummaryLine[] = [
     { kind: 'title', text: k('title') },
     text(k('madeBy', { node: meta.node, made: meta.madeAt })),
-    text(meta.narrowedTo ? k('reach.nodeOrganism', { who: meta.narrowedTo, node: meta.subject }) : k(`reach.${meta.reach}`, { who: meta.subject })),
+    text(meta.narrowedTo ? k('reach.nodeOrganism', { who: onOneLine(meta.narrowedTo), node: onOneLine(meta.subject) }) : k(`reach.${meta.reach}`, { who: onOneLine(meta.subject) })),
     text(span),
     text(k('rows', { rows })),
     { kind: 'section', text: k('filesTitle') },
@@ -134,7 +141,10 @@ export async function buildExportFiles(rows: readonly ApprovalRow[], meta: Expor
     files.push(fileOf(`${source}.csv`, csvOf(own)));
   }
   const lines = summaryLines(meta, rows.length, bySource, t);
-  files.push(fileOf('summary.md', summaryMarkdown(lines)));
+  const named: ExportMeta = {
+    ...meta, subject: asMarkdownText(meta.subject), ...(meta.narrowedTo ? { narrowedTo: asMarkdownText(meta.narrowedTo) } : {}),
+  };
+  files.push(fileOf('summary.md', summaryMarkdown(summaryLines(named, rows.length, bySource, t))));
   files.push(fileOf('summary.pdf', await renderSummaryPdf(lines, meta.job)));
   const checksums = fileOf('checksums.txt', files.map(f => `${f.sha256}  ${f.name}`).join('\n') + '\n');
   files.push(checksums);

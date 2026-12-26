@@ -23,6 +23,8 @@
  * @usage
  *   for await (const [key, value] of ownerExportSections(deps, { name, owner, reader, memories: true, provenance: true })) …
  * @version-history
+ *   v1.5.1 — 2026-12-26 — The flags are the account's own, read by storage: the newest 20 of the node were
+ *     read, and an older flag of the person was missing (security review portion 72, F-baa78e5a19).
  *   v1.5.0 — 2026-12-25 — The `structure_locks` section: the locks on the person's own records (Core 6.6).
  *   2026-12-25 — The `app_drafts` section (security review portion 60).
  *   v1.4.0 — 2026-12-25 — The `ecosystem_app_data` section: what the person's outside apps stored in their
@@ -50,7 +52,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, WorkRecord, MemoryRecord, OwnerRecord } from '../../storage/interface.js';
 import { calculateTrustScore } from '../trust.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
-import { getPendingConsentAudit } from '../consent/audit-buffer.js';
+import { storedAndPendingConsentAudit } from '../consent/audit-buffer.js';
 import { presentMemories } from '../classification/present-memory.js';
 import type { ContentReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
@@ -229,7 +231,9 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
   const allBoards = await storage.listBoards();
   const postsByBoard = new Map<string, Awaited<ReturnType<typeof storage.listPosts>>>();
   for (const board of allBoards) postsByBoard.set(board.id, await storage.listPosts(board.id, { limit: 10000 }));
-  const allFlags = await storage.listFlags();
+  const identities = [name, ...(ghii ? [ghii] : []), ...agentGaiis];
+  const flagsFiled = await storage.listFlagsFiledBy(identities);
+  const flagsAgainst = await storage.listFlagsOnContentOf(identities);
 
   const agentEntry = async (agent: (typeof agents)[number]) => {
     const providerWork = await storage.listWorkByProvider(agent.gaii);
@@ -246,12 +250,8 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
       }
     }
     const consentsGranted = await storage.listConsents(agent.gaii);
-    // Entries are buffered for up to a minute before they are stored (consent-audit-buffer.ts), so the
-    // pending queue is merged in the way GET /v1/consent/audit does (2026-09-08, e2e-owner-export).
-    const consentAudit = [
-      ...getPendingConsentAudit(agent.gaii).sort((a, b) => (a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0)),
-      ...await storage.listConsentAudit(agent.gaii),
-    ];
+    // With the entries that wait in the write buffer, as GET /v1/consent/audit has them (e2e-owner-export).
+    const consentAudit = await storedAndPendingConsentAudit(storage, [agent.gaii]);
     const files = await storage.listStorageFiles(agent.gaii);
     const subscriptions = await storage.listSubscriptionsByAgent(agent.gaii);
     return {
@@ -269,10 +269,10 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
       board_posts: boardPosts,
       consents_granted: consentsGranted.map(c => ({ id: c.id, data_pattern: c.dataPattern, recipient: c.recipient, purpose: c.purpose, scope: c.scope, expires: c.expires, status: c.status, granted_at: c.grantedAt, revoked_at: c.revokedAt })),
       consent_audit: consentAudit.map(a => ({ consent_id: a.consentId, accessor_gaii: a.accessorGaii, memory_key: a.memoryKey, action: a.action, allowed: a.allowed, timestamp: a.timestamp })),
-      flags_filed: allFlags.filter(f => f.flaggedBy === agent.gaii).map(f => ({ id: f.id, target_type: f.targetType, target_id: f.targetId, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt })),
+      flags_filed: flagsFiled.filter(f => f.flaggedBy === agent.gaii).map(f => ({ id: f.id, target_type: f.targetType, target_id: f.targetId, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt })),
       // Never who filed the flag: the reason, description, status and time are the person's to know,
       // the reporter is not (decision 5 of the M4 security review, 2026-12-13).
-      flags_against: allFlags.filter(f => f.targetType === 'agent' && f.targetId === agent.gaii).map(f => ({ id: f.id, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt })),
+      flags_against: flagsAgainst.filter(f => f.targetType === 'agent' && f.targetId === agent.gaii).map(f => ({ id: f.id, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt })),
       storage_files: files.map(f => ({ key: f.key, mime_type: f.mimeType, size: f.size, visibility: f.visibility, created_at: f.createdAt })),
       board_subscriptions: subscriptions.map(s => ({ board_id: s.boardId, callback_url: s.callbackUrl, filters: s.filters, created_at: s.createdAt })),
       messages: await exportAgentMessages(storage, agent.gaii),
@@ -343,7 +343,7 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
   yield ['chat_instances', chats.map(c => ({ id: c.id, platform: c.platform, app_name: c.appName, ghii: c.ghii, is_anonymous: c.isAnonymous, created_at: c.createdAt, last_seen: c.lastSeen }))];
 
   // POST /v1/flags stamps flaggedBy with the bare account name on an owner session, so both are read.
-  yield ['ghii_flags_filed', ghii ? allFlags.filter(f => f.flaggedBy === ghii || f.flaggedBy === name)
+  yield ['ghii_flags_filed', ghii ? flagsFiled.filter(f => f.flaggedBy === ghii || f.flaggedBy === name)
     .map(f => ({ id: f.id, target_type: f.targetType, target_id: f.targetId, reason: f.reason, description: f.description, status: f.status, created_at: f.createdAt })) : []];
 
   // ── Published apps, outside-account connections (never the credential), the apps taken ──
@@ -380,13 +380,13 @@ export async function* ownerExportSections(deps: SectionDeps, input: SectionInpu
   if (ghii) {
     const who = { name, ghii, agents: agentGaiis };
     yield* recordSections(deps, who);
-    yield* tableSections(storage, who, allFlags);
+    yield* tableSections(storage, who, flagsAgainst);
     yield* cascadeSections(deps, who, reader, { all: allBoards, postsByBoard });
     // What the person's outside apps stored under their own identities, the removed ones included
     // (ecosystem-app-data.ts). The ZIP job writes their memory records as NDJSON files (build.ts).
     const apps = await appIdentitiesOf(storage, name, ghii);
     yield ['ecosystem_app_data', new ExportList(() => ecosystemAppEntries(storage, {
-      apps, reader, postsByBoard,
+      apps, reader, postsByBoard, flagsFiled,
       ...(input.memories ? { memories: geai => memoryPages(storage, reader, geai, organismKey, NODE_NOTES) } : {}),
     }))];
   }

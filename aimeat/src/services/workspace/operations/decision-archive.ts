@@ -19,15 +19,28 @@
  *   month) is deleted at the next trim of that organism's log, which is the only moment the archive
  *   grows. An organism whose log never reaches its cap has no archive.
  *
- *   WHO MAY WRITE IT. Only this service: `meta.decisions-archive` is no declared space, so the
- *   organism namespace rule gives a member's own write of that key to the creator and admins only.
- * @structure ArchivedDecision · archivePrefix · archiveTrimmedDecisions · readDecisionArchive · dropExpiredArchive
+ *   WHO MAY WRITE IT. Only this service: no memory route writes, deletes or restores a key under
+ *   `meta.decisions-archive.` (utils/reserved-keys.ts isDecisionRecordKey).
+ *
+ *   WHICH ROWS THE GATE WROTE. `meta.decisions` is also a space the project shape declares, so people and
+ *   agents write decisions of their own there. The gate's rows are `meta.decisions.gate-<uuid>`, which no
+ *   memory route writes, and gateWroteDecision() knows them by that. Until 2026-12-26 the gate's rows had a bare
+ *   uuid, as a hand-written row can: markDecisionRowsOnce() records once per node when that ended, and a
+ *   row made and last changed before that time counts as the gate's, as it did.
+ * @structure ArchivedDecision · archivePrefix · decisionLogPrefix · gateDecisionId · gateWroteDecision ·
+ *   DECISION_ROWS_STEP_KEY · markDecisionRowsOnce · decisionRowsMarkedSince · archiveTrimmedDecisions ·
+ *   readDecisionArchive · dropExpiredArchive
  * @usage await archiveTrimmedDecisions(storage, organismId, rowsAboutToBeDeleted);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The gate's rows have a key only the node writes, and a row is archived with its
+ *     whole id and the times its record has, not the time its value states (security review portion 72,
+ *     F-b74534863d).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 19: the approvals export).
  */
 import type { Storage, MemoryRecord } from '../../../storage/interface.js';
+import type { AimeatConfig } from '../../../config.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
+import { claimOnceOnlyStep, firstTriedAt } from '../../once-only-step.js';
 
 /** The most rows one archive record holds; the next row of that month and writer goes to the next part. */
 export const ROWS_PER_RECORD = 2000;
@@ -38,9 +51,12 @@ const MAX_PARTS = 500;
 
 /** A decision-log row as the archive keeps it; who wrote it is the archive record's owner. */
 export interface ArchivedDecision {
-  /** The uuid of the log key the row had. */
+  /** What the row's key had after `meta.decisions.`: `gate-<uuid>` for the gate's own (a bare uuid before 2026-12-26). */
   id: string;
+  /** When the row was made. */
   ts: string;
+  /** When it was last changed, when that is another time. */
+  changedAt?: string;
   summary: string;
   refs: string[];
 }
@@ -48,6 +64,46 @@ export interface ArchivedDecision {
 interface ArchiveValue { month: string; rows: ArchivedDecision[] }
 
 export const archivePrefix = (organismId: string): string => `organism.${organismId}.meta.decisions-archive.`;
+export const decisionLogPrefix = (organismId: string): string => `organism.${organismId}.meta.decisions.`;
+
+/** The id of a decision row the gate writes, from a uuid. */
+export const gateDecisionId = (uuid: string): string => `gate-${uuid}`;
+const GATE_ROW = /^gate-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+
+/** The record under `system@<nodeId>` that holds the time from which the gate's rows have their own key. */
+export const DECISION_ROWS_STEP_KEY = 'migrations.gate-decision-rows';
+
+/** Record, once per node, from when the gate's decision rows have their own key. */
+export async function markDecisionRowsOnce(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>): Promise<{ ran: boolean }> {
+  const claim = await claimOnceOnlyStep(storage, `system@${config.nodeId}`, DECISION_ROWS_STEP_KEY);
+  if (!claim) return { ran: false };
+  try {
+    await claim.finish({ at: claim.ruleSince });
+  } catch (err) {
+    await claim.release();
+    throw err;
+  }
+  return { ran: true };
+}
+
+/** The time markDecisionRowsOnce recorded, or when it was first tried; null on a node where it never was. */
+export async function decisionRowsMarkedSince(storage: Storage, nodeId: string): Promise<string | null> {
+  const owner = `system@${nodeId}`;
+  const at = ((await storage.getMemory(owner, DECISION_ROWS_STEP_KEY))?.value as { at?: unknown } | undefined)?.at;
+  return typeof at === 'string' ? at : firstTriedAt(storage, owner, DECISION_ROWS_STEP_KEY);
+}
+
+/**
+ * Did the approval gate write this decision row? Its own key says so. A row without that key counts when
+ * it was made and last changed before `since` (decisionRowsMarkedSince): nothing told the gate's rows from
+ * others then. A row changed later was changed by somebody else, because the gate changes none.
+ */
+export function gateWroteDecision(row: Pick<ArchivedDecision, 'id' | 'ts' | 'changedAt'>, since: string | null): boolean {
+  if (GATE_ROW.test(row.id) || since === null) return true;
+  const cutoff = Date.parse(since);
+  return Date.parse(row.ts) < cutoff && Date.parse(row.changedAt ?? row.ts) < cutoff;
+}
+
 const partKey = (organismId: string, month: string, part: number): string =>
   `${archivePrefix(organismId)}${month}${part > 1 ? `-p${part}` : ''}`;
 
@@ -58,16 +114,18 @@ const asArchive = (v: unknown): ArchiveValue => {
 };
 
 /** A log record as an archive row, or null for a value that is no decision row. */
-function rowOf(rec: MemoryRecord): { month: string; row: ArchivedDecision } | null {
-  const v = rec.value as { ts?: unknown; summary?: unknown; refs?: unknown } | null;
+function rowOf(organismId: string, rec: MemoryRecord): { month: string; row: ArchivedDecision } | null {
+  const v = rec.value as { summary?: unknown; refs?: unknown } | null;
   if (!v || typeof v !== 'object') return null;
-  const ts = typeof v.ts === 'string' && v.ts ? v.ts : rec.createdAt;
+  // The record's own times: the value of a hand-written row can state any time.
+  const ts = rec.createdAt;
   const month = ts.slice(0, 7);
   if (!MONTH.test(month)) return null;
   return {
     month,
     row: {
-      id: rec.key.slice(rec.key.lastIndexOf('.') + 1), ts,
+      id: rec.key.slice(decisionLogPrefix(organismId).length), ts,
+      ...(rec.updatedAt && rec.updatedAt !== ts ? { changedAt: rec.updatedAt } : {}),
       summary: typeof v.summary === 'string' ? v.summary.slice(0, 500) : '',
       refs: Array.isArray(v.refs) ? v.refs.filter((r): r is string => typeof r === 'string').slice(0, 50).map(r => r.slice(0, 200)) : [],
     },
@@ -81,7 +139,7 @@ function rowOf(rec: MemoryRecord): { month: string; row: ArchivedDecision } | nu
 export async function archiveTrimmedDecisions(storage: Storage, organismId: string, removed: readonly MemoryRecord[]): Promise<number> {
   const groups = new Map<string, { owner: string; month: string; rows: ArchivedDecision[] }>();
   for (const rec of removed) {
-    const r = rowOf(rec);
+    const r = rowOf(organismId, rec);
     if (!r) continue;
     const id = `${rec.ownerGaii}\n${r.month}`;
     const g = groups.get(id) ?? { owner: rec.ownerGaii, month: r.month, rows: [] };
@@ -126,7 +184,7 @@ export async function readDecisionArchive(storage: Storage, organismId: string):
   for (const rec of items) {
     for (const row of asArchive(rec.value).rows) {
       if (row && typeof row.id === 'string' && typeof row.ts === 'string') {
-        out.push({ id: row.id, ts: row.ts, summary: String(row.summary ?? ''), refs: Array.isArray(row.refs) ? row.refs : [], by: rec.ownerGaii });
+        out.push({ id: row.id, ts: row.ts, ...(typeof row.changedAt === 'string' ? { changedAt: row.changedAt } : {}), summary: String(row.summary ?? ''), refs: Array.isArray(row.refs) ? row.refs : [], by: rec.ownerGaii });
       }
     }
   }

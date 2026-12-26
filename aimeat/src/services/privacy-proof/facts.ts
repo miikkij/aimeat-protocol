@@ -34,6 +34,9 @@
  * @structure PrivacyFacts · NodePrivacyFacts · periodOf · ownerFacts · nodeFacts
  * @usage const facts = await ownerFacts({ storage, config }, ownerGhii, { from: '2026-11-01', to: '2026-11-30' });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — `classification_since`: since when the classification of the account's content
+ *     has been on without a break, because the confidential count covers no day before it (security
+ *     review portion 72, F-03084b4f5b).
  *   v1.1.0 — 2026-12-06 — The hosting and the node's file stores are read from the processor list's
  *     source (compliance/derived.ts nodeHosting, nodeStorePlaces, storePlaceWords), not a copy here.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
@@ -50,6 +53,7 @@ import { ownerFileStoreView, ownerIdentities } from '../file-store/owner-file-st
 import { readNodeStores } from '../file-store/node-file-stores.js';
 import { readOwnerStores } from '../file-store/owner-file-store.js';
 import { envStoreTarget, nodeHosting, nodeStorePlaces, storePlaceWords } from '../compliance/derived.js';
+import { classificationSince } from './internal/classification-since.js';
 
 export const PRIVACY_PROOF_SPEC = 'aimeat.privacy-proof/v1';
 /** The label whose rank is the threshold of "confidential", and the rank used when the policy has no such label. */
@@ -112,6 +116,13 @@ export interface PrivacyFacts {
      * activePolicies). While it is off no call gets a rank, so the count above has nothing to count.
      */
     classification_on: boolean;
+    /**
+     * Since when it has been on without a break, as far as the node's records show
+     * (internal/classification-since.ts); null when it is off, or when no record says it was ever off. A
+     * call before that time has no rank, so the count says nothing about it. Absent from a proof signed
+     * before 2026-12-26.
+     */
+    classification_since?: string | null;
     /** Calls the account's agents reported about their own model: the node did not make them. */
     reported_by_agents: number;
   };
@@ -225,10 +236,13 @@ export async function ownerFacts(
     ownerIdentities(ctx, account),
     nodeHosting(ctx),
   ]);
-  const [records, fileTotals, policies] = await Promise.all([
+  const kept = keptFrom(config, now);
+  const coversFrom = period.from < kept ? kept : period.from;
+  const [records, fileTotals, policies, classifiedSince] = await Promise.all([
     storage.countMemory(identities, { excludeExpired: true }),
     storage.sumStorageBytesForOwners(identities),
     activePolicies({ storage, config }, [ownerGhii]),
+    classificationSince({ storage, config }, ownerGhii, coversFrom, now),
   ]);
 
   // The files, by where they are kept.
@@ -260,7 +274,6 @@ export async function ownerFacts(
     services.set(key, cur);
   }
   const sums = sumRegions(rows);
-  const kept = keptFrom(config, now);
 
   return {
     spec: PRIVACY_PROOF_SPEC,
@@ -280,12 +293,13 @@ export async function ownerFacts(
       confidential_outside: sums.confidential,
       confidential_label: threshold.label,
       classification_on: policies.has(ownerGhii),
+      classification_since: classifiedSince,
       reported_by_agents: rows.filter(r => r.reported).reduce((n, r) => n + r.calls, 0),
     },
     recording: {
       region_since: firstRegionDay(everRows),
       kept_days: config.usageHotDays,
-      covers_from: period.from < kept ? kept : period.from,
+      covers_from: coversFrom,
     },
   };
 }

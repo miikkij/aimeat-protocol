@@ -27,6 +27,8 @@
  * @usage
  *   const out = await writePolicy(deps, actor, 'owner', null, { enabled: true });
  * @version-history
+ *   v1.11.0 — 2026-12-26 — A stored level says since when its switch has been on (policy.ts levelOnSince;
+ *     security review portion 72, F-03084b4f5b).
  *   v1.10.0 — 2026-12-24 — An agent holding classification:decide loosens a policy and accepts or rejects a
  *     proposal alone; one without it is answered with the permission ask, SCOPE_DENIED (security review,
  *     item 50.5d; Jouni, 2026-12-24).
@@ -78,7 +80,7 @@ import { levelScope, recordAutoException } from './exceptions.js';
 import { ruleAuthorOf, withRuleAuthors } from './rule-authors.js';
 import { loosenings, mergePolicy, PolicyError, validateLayer, validateNodePolicy, type PolicyLayer } from './levels.js';
 import {
-  policyHome, readLevel, readNodePolicy, type PolicyChange, type PolicyLevel, type StoredLevel,
+  levelOnSince, policyHome, readLevel, readNodePolicy, switchedOn, type PolicyChange, type PolicyLevel, type StoredLevel,
 } from './policy.js';
 
 const HISTORY = 50;
@@ -150,8 +152,10 @@ async function mayWrite(deps: ClassificationDeps, actor: LabelActor, level: Poli
 async function store(
   storage: Storage, level: PolicyLevel, owner: string, key: string, value: StoredLevel<unknown>, at: string, base: MemoryRecord | null,
 ): Promise<boolean> {
+  // Every write of a level passes here, so the time its switch has been on since is kept here too.
+  const kept: StoredLevel<unknown> = switchedOn(value.policy) ? { ...value, onSince: levelOnSince(base) ?? at } : value;
   const record: MemoryRecord = {
-    key, ownerGaii: owner, value, visibility: 'private', tags: ['classification-policy'], ttlHours: null,
+    key, ownerGaii: owner, value: kept, visibility: 'private', tags: ['classification-policy'], ttlHours: null,
     version: base ? base.version + 1 : 1, createdAt: base?.createdAt ?? at, updatedAt: at,
   };
   const written = base ? await storage.setMemoryIfVersion(record, base.version) : await storage.createMemoryIfAbsent(record);

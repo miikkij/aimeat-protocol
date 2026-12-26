@@ -11,6 +11,8 @@
  * @structure usePrivacyFacts({ federated }) · secWhere(ctx, num) · whereCount(w) · periodDays(days)
  * @usage const where = usePrivacyFacts({ federated }); … ${secWhere(ctx, '05')}
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The confidential count says since when it counts, when classification has been on
+ *     only for a part of the period (security review portion 72, F-03084b4f5b).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
  */
 import { h } from 'preact';
@@ -93,6 +95,15 @@ function serviceLines(f) {
   })}${regionMark(s.region)}<//>`);
 }
 
+/** What the confidential count covers: nothing while classification is off, or only the days since it went on
+ *  (the same choice and the same words as the proof, services/privacy-proof/words.ts). */
+function confWords(f) {
+  const c = f.calls;
+  if (!c.classification_on) return doc('conf.off', { date: date(f.as_of) });
+  if (c.classification_since && c.classification_since > `${f.recording.covers_from}T00:00:00.000Z`) return doc('conf.since', { date: date(c.classification_since) });
+  return w('confSub', { label: c.confidential_label[getLocale()] || c.confidential_label.en });
+}
+
 export function secWhere(ctx, num2) {
   const wh = ctx.where;
   const f = wh.facts;
@@ -117,8 +128,7 @@ export function secWhere(ctx, num2) {
             v: outside ? w('vOutside', { us: num(r.us), any: num(r.any), none: num(r.none) }) : w('vOutsideNone'), sub: w('outsideSub') },
           { k: w('kConf'), warn: f.calls.confidential_outside > 0,
             v: f.calls.confidential_outside ? w('vConf', { n: num(f.calls.confidential_outside) }) : w('vConfNone'),
-            sub: f.calls.classification_on ? w('confSub', { label: f.calls.confidential_label[getLocale()] || f.calls.confidential_label.en })
-              : doc('conf.off', { date: date(f.as_of) }) },
+            sub: confWords(f) },
           f.calls.reported_by_agents > 0 && { k: w('kAgents'), v: w('vAgents', { n: num(f.calls.reported_by_agents) }), sub: w('agentsSub') },
         ]} />
         ${f.recording.region_since && f.recording.region_since > f.period.from

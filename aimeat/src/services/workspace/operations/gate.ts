@@ -11,6 +11,8 @@
  * @structure createOrganismGate(config, storage) · OrganismGate · BatchPublishItemResult
  * @usage const H = createOrganismGate(config, storage); await H.writeDecision(organismId, by, summary, refs);
  * @version-history
+ *   2026-12-26 — A row of the decision log is `meta.decisions.gate-<uuid>`, which no memory route writes, so the
+ *     approvals export tells it from a decision somebody wrote there (security review portion 72, F-b74534863d).
  *   2026-12-26 — Two publishes of one record at the same moment: publishDraft and publishDraftsBatch store what
  *     they decided only while the record they read is still the stored one, and decide again when it is not. A
  *     draft goes at the version that was read. A single publish opens a document's files after it is stored,
@@ -204,7 +206,7 @@ import { contentRiskAfterWrite } from '../../content/risk-intake.js';
 import { binGoneRiskEntries, carryRiskEntries, copyRiskEntry, type HolderChange } from '../../content/risk-holder.js';
 import { checkPublished, publishRiskEntries, type DraftPublish } from '../../content/risk-publish.js';
 import { draftBindingOfRecord, readDraftBinding, sameDraftBinding, type DraftBinding } from '../../place/draft-binding.js';
-import { archiveTrimmedDecisions, dropExpiredArchive } from './decision-archive.js';
+import { archiveTrimmedDecisions, decisionLogPrefix, dropExpiredArchive, gateDecisionId } from './decision-archive.js';
 import {
   draftToPublish, firstPublishViolations, isFirstOfAnother, lostResult, publishBatchUntilStored, publishUntilStored, storePublishes,
   type BatchAttempt, type BatchPublishItemResult, type LostPublish, type PublishRow,
@@ -245,13 +247,13 @@ export function createOrganismGate(config: AimeatConfig, storage: Storage) {
 
   // Append a signed-by-convention decision-log entry (the audit/Prove trail), then bound the log so it
   // can't grow without limit. Every gate action (publish/batch-publish/auto-approve/gate-approval) writes
-  // one of these `meta.decisions.<uuid>` rows; left uncapped a busy app (e.g. a CRM publishing hundreds of
-  // records a day) fills the organism owner's memory quota with immortal audit rows that a record delete
-  // never touches. We keep the most recent `organismDecisionLogCap` entries per organism (0 = unlimited).
+  // one of these `meta.decisions.gate-<uuid>` rows, a key no memory route writes; left uncapped a busy app
+  // (e.g. a CRM publishing hundreds of records a day) fills the organism owner's memory quota with audit
+  // rows that a record delete never touches. We keep the most recent `organismDecisionLogCap` entries per organism (0 = unlimited).
   const writeDecision = async (organismId: string, by: string, summary: string, refs: string[]): Promise<void> => {
-    const did = uuidv4();
+    const did = gateDecisionId(uuidv4());
     const now = new Date().toISOString();
-    const prefix = `organism.${organismId}.meta.decisions.`;
+    const prefix = decisionLogPrefix(organismId);
     await storage.setMemory({
       key: `${prefix}${did}`,
       ownerGaii: by,

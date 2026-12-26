@@ -24,6 +24,8 @@
  * @structure cascadeSections(deps, who, reader, boards) · historyPages · handPages · valuePages · auditPages
  * @usage for await (const [key, value] of cascadeSections(deps, who, reader, boards)) yield [key, value];
  * @version-history
+ *   2026-12-26 — ghii_consent_audit has an entry once also while it is being written (security review
+ *     portion 72).
  *   2026-12-25 — content_labels has both labels of a key that a file and a record share, also at the end of a
  *     page (security review portion 59, F-4dfe377b3f).
  *   2026-12-25 — publish_history has the person's posts, with their text, on a channel they disconnected.
@@ -41,7 +43,7 @@ import type { AimeatConfig } from '../../../config.js';
 import type { BoardPostRecord, BoardRecord, ContentLabelKind, MemoryRecord, Storage } from '../../../storage/interface.js';
 import type { ContentReader } from '../../classification/reader.js';
 import { presentMemories } from '../../classification/present-memory.js';
-import { getPendingConsentAudit } from '../../consent/audit-buffer.js';
+import { storedAndPendingConsentAudit } from '../../consent/audit-buffer.js';
 import { listSubscriptions } from '../../ecosystem/events.js';
 import { ExportList } from './export-list.js';
 import type { WhoExports } from './erased-store-tables.js';
@@ -198,7 +200,7 @@ export async function* cascadeSections(
   }
   yield ['ghii_board_posts', posts];
   yield ['ghii_board_subscriptions', (await storage.listSubscriptionsByAgent(who.ghii)).map(s => ({ board_id: s.boardId, callback_url: s.callbackUrl, filters: s.filters, created_at: s.createdAt }))];
-  yield ['ghii_consent_audit', [...getPendingConsentAudit(who.ghii), ...await storage.listConsentAudit(who.ghii)].map(a => ({
+  yield ['ghii_consent_audit', (await storedAndPendingConsentAudit(storage, [who.ghii])).map(a => ({
     consent_id: a.consentId, accessor_gaii: a.accessorGaii, memory_key: a.memoryKey, action: a.action, allowed: a.allowed, timestamp: a.timestamp,
   }))];
 

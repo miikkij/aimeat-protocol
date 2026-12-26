@@ -23,6 +23,7 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-26 — app_former_names says that its step removes the rows (security review portion 72, coherence).
  *   2026-12-26 — agent_enrolment_grants is a cascade table too, for the ones an operator opened (security
  *     review portion 73).
  *   2026-12-26 — cultivar_parts: the person's Cultivar parts, which the erasure step of the same name takes
@@ -123,7 +124,7 @@ export const ERASURE_STEPS_IN_EXPORT: Readonly<Record<string, ErasureStepInExpor
   provider_clients: { out: 'A client registration carries a client secret.' },
   apps: { sections: ['published_apps'] },
   app_identities: { sections: ['app_spaces', 'app_drafts'] },
-  app_former_names: { out: 'The former address of an app that moved to another account is that app\'s history, kept for its new holder and its buyers.' },
+  app_former_names: { out: 'The former address of an app that moved to another account is that app\'s history. The step removes it, because it names the person.' },
   app_rows: { sections: ['app_rows_written'] },
   app_addresses: { out: 'The held address is the node\'s record that keeps an address from passing to the next holder of the name.' },
   site_change_log: { out: 'The node\'s change log of its sites, kept for everybody under a pseudonym.' },

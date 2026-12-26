@@ -22,6 +22,8 @@
  * @structure ProofDocument · proofDocument
  * @usage const doc = proofDocument(payload, { locale: 'fi', signature: { verified: true, url } });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The confidential section says from when classification has been on, when that is
+ *     later than the figures' first day (security review portion 72, F-03084b4f5b).
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12 feature 2, the privacy proof).
  */
 import { createT, type Locale } from '../../i18n.js';
@@ -96,13 +98,17 @@ export function proofDocument(
   ];
   if (c.reported_by_agents > 0) calls.push(fill('calls.agents', { n: n(c.reported_by_agents) }));
 
+  const r = facts.recording;
+  // The count covers no day before the classification was on, so a later start than the figures' first
+  // day is said. A proof signed before the fact was kept has no `classification_since` and says nothing.
+  const partly = c.classification_on && c.classification_since && c.classification_since > `${r.covers_from}T00:00:00.000Z` ? c.classification_since : null;
   const confidential = [
     fill('conf.count', { label: c.confidential_label[opts.locale], n: n(c.confidential_outside) }),
     ...(c.classification_on ? [] : [fill('conf.off', { date: day(facts.as_of) })]),
+    ...(partly ? [fill('conf.since', { date: day(partly) })] : []),
     fill('conf.scope'),
   ];
 
-  const r = facts.recording;
   const made = facts.made_at ?? facts.as_of;
   const cover = [
     ...(r.region_since && r.region_since > facts.period.from ? [fill('cover.since', { date: day(r.region_since) })] : []),

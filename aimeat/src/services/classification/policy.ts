@@ -29,10 +29,12 @@
  *   that still does not pass is ignored with a logged warning, keeping only an owner's or organism's
  *   own switch, so a bad record never throws in a reader and never turns classification off.
  * @structure OWNER_POLICY_KEY · NODE_POLICY_KEY · organismPolicyKey() · policyHome() · scopeOwner() ·
- *   ownerOfScope() · scopeOrganism() · StoredLevel · ReadLevel · readLevel() · readNodePolicy() ·
- *   classificationActiveFor() · policyFor()
+ *   ownerOfScope() · scopeOrganism() · StoredLevel · ReadLevel · switchedOn() · levelOnSince() ·
+ *   readLevel() · readNodePolicy() · classificationActiveFor() · policyFor()
  * @usage if (await classificationActiveFor(storage, config, scope)) { const p = await policyFor(...); }
  * @version-history
+ *   v1.4.0 — 2026-12-26 — A stored level keeps since when its switch has been on (onSince, levelOnSince),
+ *     which the privacy proof says (security review portion 72, F-03084b4f5b).
  *   v1.3.0 — 2026-10-18 — readNodePolicy: a node with no stored policy whose start found it new reads
  *     the default labels with the default audience caps of decision 10.1 (plan doc-mvdipuyqraas, L5.1).
  *   v1.2.0 — 2026-09-29 — TARGET-082 review. Personal content of an owner's agents and ecosystem apps
@@ -106,6 +108,8 @@ export interface StoredLevel<P> {
   policy: P | null;
   history: PolicyChange[];
   proposal: { policy: P; by: string; at: string; humanSaid: string | null; loosens: string[] } | null;
+  /** Since when the level's own switch has been on without a break; absent while it is off (levelOnSince). */
+  onSince?: string;
 }
 
 /** A level as read: the stored record, checked, and what checking it against the node dropped. */
@@ -114,6 +118,22 @@ export interface ReadLevel<P> extends StoredLevel<P> {
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
+/** Whether a stored policy has its level's own switch on. */
+export const switchedOn = (policy: unknown): boolean => isObj(policy) && policy.enabled === true;
+
+/**
+ * Since when the switch of a stored level has been on without a break, or null while it is off. A
+ * record written before the time was kept says when it last changed, and it was on from then at the
+ * latest: what it held before that change is not known, so it is never read as always on.
+ */
+export function levelOnSince(record: { value: unknown; updatedAt: string } | null | undefined): string | null {
+  const v = record?.value;
+  if (!record || !isObj(v) || !switchedOn('policy' in v ? v.policy : v)) return null;
+  if (typeof v.onSince === 'string') return v.onSince;
+  const last = (Array.isArray(v.history) ? v.history as PolicyChange[] : []).filter(c => c.action === 'set' || c.action === 'accept').at(-1);
+  return last?.at ?? record.updatedAt;
+}
 
 /** The record of one level as it is stored. A V1 owner record ({ enabled }) reads as a layer with its switch. */
 async function readStored(storage: Storage, nodeId: string, level: PolicyLevel, subject: string): Promise<StoredLevel<unknown>> {

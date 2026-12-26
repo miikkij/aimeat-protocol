@@ -21,12 +21,16 @@
  * @structure
  *   - bufferConsentAudit(entry)      -- enqueue an entry (no DB write, never throws)
  *   - flushConsentAudit()            -- write the queued entries to storage
+ *   - storedAndPendingConsentAudit(s, holders, opts) -- the trail: the entries not stored yet and the rows
  *   - initConsentAuditBuffer(storage)-- wire storage + start the flush interval
  *   - shutdownConsentAuditBuffer()   -- stop the interval + final flush (graceful exit)
  *   - holdConsentAuditForErasure(a)  -- an account erasure: drop its rows, keep none until released
  * @usage
  *   import { bufferConsentAudit } from './audit-buffer.js';
  * @version-history
+ *   2026-12-26 -- An entry stays readable while it is being written: the batch left the queue before it was
+ *     stored, so the trail and the export did not show it in that time. One function merges it with the
+ *     stored rows for every reader (security review portion 72).
  *   2026-12-26 -- The header names the allowed read that is kept (ctx.person).
  *   2026-12-13 -- A full queue drops denials only, the newest of the accessor with the most denials
  *     waiting, and never a grant or a revoke. It dropped the oldest entries of every owner, so one
@@ -59,6 +63,10 @@ let flushTimer: ReturnType<typeof setInterval> | null = null;
 let soonTimer: ReturnType<typeof setTimeout> | null = null;
 let flushing = false;
 let queue: ConsentAuditEntry[] = [];
+/** The entries of the flush that runs now and are not stored yet: each leaves when the storage has it. A
+ *  reader sees them too, or an entry is in no answer while it is being written. */
+// process-local: this process's own flush; another process reads the entry when it is stored.
+const writing = new Set<ConsentAuditEntry>();
 let dropped = 0;
 /** How many denials each accessor has waiting in `queue`; rebuilt by recount() when the queue is replaced. */
 // process-local: counts this process's own queue only; a second process counts and drops its own.
@@ -132,21 +140,40 @@ export function pendingConsentAuditCount(): number {
 }
 
 /**
- * Not-yet-flushed entries for an owner, matching the same filters as listConsentAudit. The
- * audit endpoint merges these with the persisted rows so a just-made denial/mutation is
- * visible immediately rather than after the next flush.
+ * Not-yet-stored entries for an owner, those being written now included, matching the same filters as
+ * listConsentAudit. A reader of the trail asks storedAndPendingConsentAudit, which merges these with the
+ * stored rows so a just-made denial or mutation is visible at once rather than after the next flush.
  */
 export function getPendingConsentAudit(
   ownerGaii: string,
   opts?: { days?: number; consentId?: string; accessorGaii?: string },
 ): ConsentAuditEntry[] {
   const cutoff = opts?.days ? Date.now() - opts.days * 86400000 : null;
-  return queue.filter(e =>
+  const asked = (e: ConsentAuditEntry): boolean =>
     e.ownerGaii === ownerGaii &&
     (!opts?.consentId || e.consentId === opts.consentId) &&
     (!opts?.accessorGaii || e.accessorGaii === opts.accessorGaii) &&
-    (cutoff === null || new Date(e.timestamp).getTime() >= cutoff),
-  );
+    (cutoff === null || new Date(e.timestamp).getTime() >= cutoff);
+  return [...[...writing].filter(asked), ...queue.filter(asked)];
+}
+
+/**
+ * The audit trail of one or several identities, newest first: the entries not stored yet ahead of the
+ * stored rows, which one query reads whatever the number of identities. The waiting entries are taken
+ * BEFORE the storage is read, so an entry that is stored between the two is in at least one of them, and
+ * one that is in both is shown once.
+ */
+export async function storedAndPendingConsentAudit(
+  storage: Pick<Storage, 'listConsentAudit'>,
+  holders: readonly string[],
+  opts: { days?: number; consentId?: string; accessorGaii?: string } = {},
+): Promise<ConsentAuditEntry[]> {
+  const pending = holders.flatMap(h => getPendingConsentAudit(h, opts))
+    .sort((a, b) => (a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0));
+  const stored = await storage.listConsentAudit(holders.length === 1 ? holders[0]! : holders, opts);
+  if (pending.length === 0) return stored;
+  const ids = new Set(stored.map(e => e.id));
+  return [...pending.filter(e => !ids.has(e.id)), ...stored];
 }
 
 /**
@@ -160,6 +187,7 @@ export async function flushConsentAudit(): Promise<void> {
   const storage = storageRef;
   const batch = queue;
   queue = [];
+  for (const entry of batch) writing.add(entry);
   recount();
 
   const failed: ConsentAuditEntry[] = [];
@@ -168,6 +196,7 @@ export async function flushConsentAudit(): Promise<void> {
       for (const entry of batch) {
         try {
           await storage.addConsentAuditEntry(entry);
+          writing.delete(entry);
         } catch (err) {
           failed.push(entry);
           if (failed.length === 1) logger.warn('consent-audit flush: write failed, will retry next window', { error: String(err) });
@@ -175,6 +204,8 @@ export async function flushConsentAudit(): Promise<void> {
       }
     })());
   } finally {
+    // No await between the two lines, so a failed entry is in one of the two at every moment.
+    writing.clear();
     if (failed.length > 0) { queue.unshift(...failed); recount(); }
     flushing = false;
     // What arrived during this flush goes soon too; a failed write waits for the interval.

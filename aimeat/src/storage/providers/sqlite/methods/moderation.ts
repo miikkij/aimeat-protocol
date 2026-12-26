@@ -8,6 +8,8 @@
  * @structure moderationMethods
  * @usage Object.assign(SqliteStorage.prototype, moderationMethods) in ../index.ts
  * @version-history
+ *   v1.2.0 — 2026-12-26 — listFlagsFiledBy and listFlagsOnContentOf; eraseModerationParty takes the flags on
+ *     board posts, actions and apps too (security review portion 72, F-baa78e5a19).
  *   2026-12-25 — updateFlag and updateAppeal take `ifStatus`, asked in the same read (security review portion 61a, coherence C2).
  *   2026-12-25 — updateFlag and updateAppeal read the row they write with no await between them (security
  *     review portion 58, coherence C6).
@@ -21,6 +23,28 @@
 import type { FlagRecord, FlagSummary, AppealRecord } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
 import { moderationTargets } from '../../../erased-logs.js';
+
+/** The parameters of `theirs`: the identities of one account, by moderationTargets (../../../erased-logs.ts). */
+function whoParams(identities: string[]): { exact: string; suffixes: string } {
+  const { exact, suffixes } = moderationTargets(identities);
+  return { exact: JSON.stringify(exact), suffixes: JSON.stringify(suffixes) };
+}
+
+/** Whether the identity in `expr` is one of the account's. */
+const theirs = (expr: string): string =>
+  `(${expr} IN (SELECT value FROM json_each(@exact))
+    OR EXISTS (SELECT 1 FROM json_each(@suffixes) s WHERE substr(${expr}, -length(s.value)) = s.value))`;
+
+/** `targetId` before the first `separator`, or all of it when it has none. */
+const targetBefore = (separator: string): string =>
+  `substr(targetId, 1, CASE instr(targetId, '${separator}') WHEN 0 THEN length(targetId) ELSE instr(targetId, '${separator}') - 1 END)`;
+
+/** A flag's target is content of the account. `post(boardId, id)`, from the statement's WITH, is its board posts. */
+const onContent = `(${theirs(targetBefore('::'))}
+    OR (targetType = 'app' AND ${theirs(targetBefore('/'))})
+    OR (targetType = 'board_post' AND (targetId IN (SELECT id FROM post) OR targetId IN (SELECT boardId || '::' || id FROM post)))
+    OR (targetType = 'action' AND targetId IN (SELECT id FROM actions WHERE ${theirs('providerGaii')})
+        AND targetId NOT IN (SELECT id FROM actions WHERE NOT ${theirs('providerGaii')})))`;
 
 export const moderationMethods = {
 
@@ -107,6 +131,22 @@ export const moderationMethods = {
     params.push(perPage, (page - 1) * perPage);
 
     const rows = this.db.prepare(sql).all(...params) as Record<string, unknown>[];
+    return rows.map(r => this.deserializeFlag(r));
+  },
+
+  async listFlagsFiledBy(this: SqliteStorage, identities: string[]): Promise<FlagRecord[]> {
+    const rows = this.db.prepare(`SELECT * FROM flags WHERE ${theirs('flaggedBy')} ORDER BY createdAt DESC`)
+      .all(whoParams(identities)) as Record<string, unknown>[];
+    return rows.map(r => this.deserializeFlag(r));
+  },
+
+  async listFlagsOnContentOf(this: SqliteStorage, identities: string[]): Promise<FlagRecord[]> {
+    const rows = this.db.prepare(
+      `WITH post(boardId, id) AS (SELECT boardId, id FROM board_posts WHERE ${theirs('authorGaii')})
+       SELECT * FROM flags WHERE ${onContent}
+          OR (targetType = 'ai_provenance' AND targetId IN (SELECT id FROM ai_provenance WHERE ${theirs('ownerGhii')}))
+       ORDER BY createdAt DESC`,
+    ).all(whoParams(identities)) as Record<string, unknown>[];
     return rows.map(r => this.deserializeFlag(r));
   },
 
@@ -203,16 +243,17 @@ export const moderationMethods = {
   // An account erasure (../../../erased-logs.ts says what each step is for). The twin is
   // postgres-kysely/methods/moderation.ts eraseModerationParty.
   async eraseModerationParty(this: SqliteStorage, identities: string[], pseudonym: string): Promise<{ flagsRemoved: number; appealsRemoved: number; reviewsRenamed: number }> {
-    const { exact, prefixes } = moderationTargets(identities);
     let flagsRemoved = 0, appealsRemoved = 0, reviewsRenamed = 0;
-    const flagIds = new Set<string>();
-    for (const id of exact) {
-      for (const r of this.db.prepare('SELECT id FROM flags WHERE targetId = ?').all(id) as Array<{ id: string }>) flagIds.add(r.id);
-    }
-    for (const p of prefixes) {
-      for (const r of this.db.prepare("SELECT id FROM flags WHERE targetId LIKE ? ESCAPE '\\'").all(p) as Array<{ id: string }>) flagIds.add(r.id);
-    }
-    for (const flagId of flagIds) {
+    // Read before the cascade deletes the posts and the actions the targets name. The posts are the ones
+    // it takes: the person's, every post of a board they own, and the replies under any of them.
+    const gone = this.db.prepare(
+      `WITH RECURSIVE post(boardId, id) AS (
+         SELECT boardId, id FROM board_posts WHERE ${theirs('authorGaii')}
+            OR boardId IN (SELECT id FROM boards WHERE ${theirs('ownerGaii')})
+         UNION SELECT p.boardId, p.id FROM board_posts p JOIN post t ON p.boardId = t.boardId AND p.replyTo = t.id)
+       SELECT id FROM flags WHERE ${onContent}`,
+    ).all(whoParams(identities)) as Array<{ id: string }>;
+    for (const { id: flagId } of gone) {
       appealsRemoved += this.db.prepare('DELETE FROM appeals WHERE flagId = ?').run(flagId).changes;
       flagsRemoved += this.db.prepare('DELETE FROM flags WHERE id = ?').run(flagId).changes;
     }

@@ -28,6 +28,8 @@
  * @version-history
  *   v1.3.3 — 2026-12-26 — consentRecordFor answers 'missing' for a consent the caller has no relation
  *     to (known-to.ts).
+ *   v1.3.3 — 2026-12-26 — consentAuditOf asks audit-buffer.ts for the trail, which has an entry once also
+ *     while it is being written (security review portion 72).
  *   v1.3.2 — 2026-12-23 — consentHolderOf writes the owner's feed line for an agent admitted on
  *     consent:read-as-owner (security review portion 38, F-910faa33af).
  *   v1.3.1 — 2026-12-06 — consentRecordFor reads a role grant filed under an organism for the
@@ -42,7 +44,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { ConsentRecord, ConsentAuditEntry } from '../../storage/types/auth.js';
-import { getPendingConsentAudit } from './audit-buffer.js';
+import { storedAndPendingConsentAudit } from './audit-buffer.js';
 import type { CallerContext } from '../caller-context.js';
 import { accountHoldsConsent, listAccountConsents, managesPlaceConsent } from './write.js';
 import { operatorOverride } from '../operator/override.js';
@@ -110,8 +112,5 @@ export async function consentRecordFor(
 export async function consentAuditOf(
     storage: Storage, holders: readonly string[], opts: { days?: number; consentId?: string; accessorGaii?: string } = {},
 ): Promise<ConsentAuditEntry[]> {
-    const pending = holders.flatMap(h => getPendingConsentAudit(h, opts))
-        .sort((a, b) => (a.timestamp < b.timestamp ? 1 : a.timestamp > b.timestamp ? -1 : 0));
-    const stored = await storage.listConsentAudit(holders.length === 1 ? holders[0] : holders, opts);
-    return [...pending, ...stored];
+    return storedAndPendingConsentAudit(storage, holders, opts);
 }

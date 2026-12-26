@@ -7,6 +7,9 @@
  *   recipient/pattern matchers (services/consent + pattern-utils + gaii) so access decisions are
  *   identical across backends. Translated 1:1 from the Prisma implementation.
  * @version-history
+ *   2026-12-26 — An audit entry keeps its own id, as on SQLite: the row got another one, so a reader could
+ *     not tell a waiting entry from its stored row, and a repeated write made a second row. An id that is
+ *     stored already stays one row (security review portion 72).
  *   v1.5.0 — 2026-12-26 — consentAuditUse: the read count and the last read of several consents.
  *   v1.4.0 — 2026-11-19 — listConsentAudit takes several identities, read in one IN query (feature
  *     audit 2026-11-19, 1.4).
@@ -134,9 +137,9 @@ export const consentMethods = {
   },
   async addConsentAuditEntry(this: PostgresKyselyStorage, entry: ConsentAuditEntry): Promise<ConsentAuditEntry> {
     await this.db.insertInto('ConsentAudit').values({
-      consentId: entry.consentId, ownerGaii: entry.ownerGaii, accessorGaii: entry.accessorGaii, memoryKey: entry.memoryKey,
+      id: entry.id, consentId: entry.consentId, ownerGaii: entry.ownerGaii, accessorGaii: entry.accessorGaii, memoryKey: entry.memoryKey,
       action: entry.action, timestamp: new Date(entry.timestamp), allowed: entry.allowed,
-    }).execute();
+    }).onConflict(oc => oc.column('id').doNothing()).execute();
     return entry;
   },
   async pruneConsentAudit(this: PostgresKyselyStorage, beforeIso: string): Promise<number> {
