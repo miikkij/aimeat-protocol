@@ -17,6 +17,7 @@
  *   holdArchive(backupCache, token, { zip, ownerGhii, expires });
  *   const parsed = await oneAtATime(ownerGhii, () => parseAppsBackup(zip));
  * @version-history
+ *   2026-12-26 — A held archive is measured by byteLength, which only a Buffer has (code scanning #1971, #1972).
  *   2026-12-26 — Initial (security review portion 63, F-24094596f3). The route held up to 20 unpacked
  *     archives of any account, with no bound on their bytes.
  */
@@ -41,12 +42,12 @@ export function holdArchive(
 ): void {
   dropExpired(held, opts.now);
   for (const [t, a] of held) if (a.ownerGhii === archive.ownerGhii) held.delete(t);
-  let total = archive.zip.length;
-  for (const a of held.values()) total += a.zip.length;
-  for (const [t, a] of [...held].sort(([, a], [, b]) => b.zip.length - a.zip.length)) {
+  let total = archive.zip.byteLength;
+  for (const a of held.values()) total += a.zip.byteLength;
+  for (const [t, a] of [...held].sort(([, a], [, b]) => b.zip.byteLength - a.zip.byteLength)) {
     if (total <= (opts.maxBytes ?? MAX_HELD_BYTES)) break;
     held.delete(t);
-    total -= a.zip.length;
+    total -= a.zip.byteLength;
   }
   held.set(token, archive);
 }

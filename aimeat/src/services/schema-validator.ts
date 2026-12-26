@@ -8,7 +8,9 @@
  *   also checked against the workspace manifest's write guards (services/write-guards.ts)
  *   here, so one call site covers the REST, MCP and publish surfaces alike.
  * @version-history
- *   2026-12-26 — Each schema is compiled in a validator of its own (compileAlone), so a $id is a name in
+ *   2026-12-26 — The validator that stops at the first violation and the one that lists every violation
+ *     are each made in a function of their own, so no reader takes one for the other (code scanning #1973).
+ *   2026-12-26 — Each schema is compiled in a validator of its own (compileForEvery), so a $id is a name in
  *     its own schema only and a schema that left the cache is released (security review portion 65).
  *     schemaCompileError(): the compile half of validateSchemaItself, which a cortex manifest reads.
  *   2026-12-25 — validateMemoryWrite takes the namespace the record is stored in, whose account's own
@@ -94,13 +96,32 @@ interface Validator {
   addFormat: (name: string, format: { type: 'string'; validate: (value: string) => boolean }) => void;
 }
 
+/** What a new validator of either kind is told about the schema it compiles. */
+const VALIDATOR_BASE = { verbose: true, code: { regExp: schemaRegExp } };
+
 /**
- * A validator of the library. `allErrors` lists every violation; without it the validator stops at the
- * first one, so its cost does not grow with the number of things wrong in the value. See
- * getFirstErrorValidator for why the untrusted door asks that one first.
+ * A validator that lists every violation. It and firstViolationValidator are made in two functions,
+ * with the option written in each: one function that took the option as a parameter made the two
+ * validators one thing to a reader and to CodeQL (code scanning #1897, #1973).
  */
-function newValidator(opts: { allErrors: boolean; validateSchema?: boolean }): Validator {
-  const v = new AjvClass({ ...opts, verbose: true, code: { regExp: schemaRegExp } }) as Validator;
+function everyViolationValidator(validateSchema = true): Validator {
+  const v = new AjvClass({ ...VALIDATOR_BASE, allErrors: true, validateSchema }) as Validator;
+  addOwnVocabulary(v);
+  return v;
+}
+
+/**
+ * A validator that stops at the first violation, so its cost does not grow with the number of things
+ * wrong in the value. See getFirstErrorValidator for why a value somebody else chose meets it first.
+ */
+function firstViolationValidator(validateSchema = true): Validator {
+  const v = new AjvClass({ ...VALIDATOR_BASE, allErrors: false, validateSchema }) as Validator;
+  addOwnVocabulary(v);
+  return v;
+}
+
+/** The formats and keywords every validator here knows beside the library's own. */
+function addOwnVocabulary(v: Validator): void {
   addFormats(v);
   // "x-default" is a UI annotation (e.g. "currentUser" pre-fills the signed-in identity in
   // workspace record forms). Register it as a no-op keyword so strict-mode compile accepts it.
@@ -108,14 +129,19 @@ function newValidator(opts: { allErrors: boolean; validateSchema?: boolean }): V
   // The formats and keywords the served aimeat-validate library checks in the browser, so a schema
   // an app's form uses can lock a workspace space unchanged (input-formats.ts).
   registerInputFormats(v);
-  return v;
 }
 
 // Whether a schema is a valid draft-07 schema, asked of one validator per kind for the whole process:
 // that check keeps nothing of the schema it is asked about, and compiling the draft-07 schema itself
 // takes longer than compiling most schemas.
-const schemaCheck = { all: newValidator({ allErrors: true }), first: newValidator({ allErrors: false }) };
+const everySchemaError = everyViolationValidator();
+const firstSchemaError = firstViolationValidator();
 const DRAFT_07: readonly unknown[] = [undefined, 'http://json-schema.org/draft-07/schema', 'http://json-schema.org/draft-07/schema#'];
+
+/** A schema that names another `$schema` is checked where it is compiled, so nothing of it is kept. */
+function isDraft07(schema: Record<string, unknown>): boolean {
+  return !!schema && typeof schema === 'object' && DRAFT_07.includes(schema.$schema);
+}
 
 /**
  * Compile one schema in a validator of its own. The library keeps every schema it compiles, and what it
@@ -124,11 +150,17 @@ const DRAFT_07: readonly unknown[] = [undefined, 'http://json-schema.org/draft-0
  * everybody (the next schema with it did not compile), a `$ref` could reach another account's schema,
  * and the memory of every schema ever checked stayed. What this returns holds its own schema only.
  */
-function compileAlone(schema: Record<string, unknown>, kind: 'all' | 'first'): ValidateFunction {
-  // A schema that names another `$schema` is checked where it is compiled, so nothing of it is kept.
-  const draft07 = !!schema && typeof schema === 'object' && DRAFT_07.includes(schema.$schema);
-  if (draft07) schemaCheck[kind].validateSchema(schema, true);
-  return newValidator({ allErrors: kind === 'all', validateSchema: !draft07 }).compile(schema);
+function compileForEvery(schema: Record<string, unknown>): ValidateFunction {
+  const draft07 = isDraft07(schema);
+  if (draft07) everySchemaError.validateSchema(schema, true);
+  return everyViolationValidator(!draft07).compile(schema);
+}
+
+/** compileForEvery for the validator that stops at the first violation. */
+function compileForFirst(schema: Record<string, unknown>): ValidateFunction {
+  const draft07 = isDraft07(schema);
+  if (draft07) firstSchemaError.validateSchema(schema, true);
+  return firstViolationValidator(!draft07).compile(schema);
 }
 
 // Compiled validator cache — key = JSON.stringify(schema). Bounded as an LRU (memory audit
@@ -163,7 +195,7 @@ function getValidator(schema: Record<string, unknown>): ValidateFunction {
     validatorCache.set(key, hit);
     return hit;
   }
-  const compiled = compileAlone(schema, 'all');
+  const compiled = compileForEvery(schema);
   makeRoom(validatorCache);
   validatorCache.set(key, compiled);
   return compiled;
@@ -188,7 +220,7 @@ function getFirstErrorValidator(schema: Record<string, unknown>): ValidateFuncti
     firstErrorCache.set(key, hit);
     return hit;
   }
-  const compiled = compileAlone(schema, 'first');
+  const compiled = compileForFirst(schema);
   makeRoom(firstErrorCache);
   firstErrorCache.set(key, compiled);
   return compiled;
@@ -512,7 +544,7 @@ export function exceedsMaxDepth(value: unknown, max: number): boolean {
  */
 export function schemaCompileError(schema: Record<string, unknown>): string | null {
   try {
-    compileAlone(schema, 'all');
+    compileForEvery(schema);
   } catch (err: unknown) {
     return (err as Error).message;
   }
