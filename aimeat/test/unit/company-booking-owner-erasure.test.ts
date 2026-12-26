@@ -19,10 +19,13 @@ import { putContact } from '../../src/services/company-public/booking-store.js';
 import { bookingCaller } from '../../src/services/company-public/booking.js';
 import { companyStatementDisclosure, issueCompanyStatement } from '../../src/services/company-verification/statement.js';
 import { appendRows } from '../../src/services/workspace-rows/row-service.js';
-import { grantWorkspaceRole } from '../../src/services/workspace/roles.js';
+import { grantWorkspaceRole } from '../../src/services/place/roles.js';
 import { generateKeyPair } from '../../src/auth/keypair.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { NODE, now, people, twoProviders } from './erasure-test-kit.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('company-booking-owner-erasure');
 
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 const config = { ...loadConfig({ checkSettings: false }).config, nodeId: NODE };

@@ -642,7 +642,6 @@
       "reads": {
         "listStorageFilesForOwners": 1,
         "listMemoryForOwners": 1,
-        "getMemory": 1,
         "getStorageFileMeta": 1
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 review), checked: the builder's memory previews pass presentMemories and its images pass reader.show; the published page, its enabled gate, sizes and the config merge are the owner's published page and settings. 2026-10-03: the two reads added for `enable` on the upload read the same portfolio config record (PORTFOLIO_CONFIG_KEY), to switch the page on unless the owner switched it off. 2026-10-18: the switch and the config merge moved to services/portfolio/config.ts."
@@ -4222,15 +4221,8 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: portfolio.config records."
     },
-    "src/services/portfolio/memory-gate.ts": {
-      "reads": {
-        "getMemory": 1
-      },
-      "why": "Reviewed 2026-10-27 (secaudit2026oct26), the node's own read: the owner's portfolio.config records under each of the owner's identities, read to tell whether a memory write would make the served welcome page public; only the switch and who may open the page are compared, and nothing is shown to the writer."
-    },
     "src/services/portfolio/published.ts": {
       "reads": {
-        "getMemory": 1,
         "getStorageFile": 1
       },
       "why": "Reviewed 2026-11-12, moved from src/routes/portfolio.ts by extraction (resolvePublishedPortfolio): the owner's own portfolio config record (portfolio.config) and the owner's own published page file, read under the owner's own identities to serve that owner's welcome page and to tell who may open it. The page is the owner's published page; its `access` decides who reads it."

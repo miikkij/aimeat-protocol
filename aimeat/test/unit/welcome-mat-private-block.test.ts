@@ -9,11 +9,33 @@
  *   v1.1.0 — 2026-12-26 — A comment is read as a browser reads it.
  *   v1.0.0 — 2026-12-26 — Initial (security review, unit 9).
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseWelcomeMat, takeProfileBlock } from '../../src/services/welcome/mat-parse.js';
 
 const ANSWERS = '{"age":"42"}';
 const page = (close: string) => `<html><body><h1>Hi</h1><script type="application/json" id="aimeat-profile">${ANSWERS}${close}<p>after</p></body></html>`;
+
+/** How many characters the searches of `work` go over: from where each one starts to where it ends. */
+function charactersRead(work: () => void): number {
+  let read = 0;
+  const exec = RegExp.prototype.exec, indexOf = String.prototype.indexOf;
+  vi.spyOn(RegExp.prototype, 'exec').mockImplementation(function (this: RegExp, s: string) {
+    const from = this.global ? this.lastIndex : 0;
+    const m = exec.call(this, s);
+    read += (m ? m.index + m[0].length : s.length) - from;
+    return m;
+  });
+  vi.spyOn(String.prototype, 'indexOf').mockImplementation(function (this: string, what: string, from = 0) {
+    const i = indexOf.call(this, what, from);
+    read += (i < 0 ? this.length : i) - from;
+    return i;
+  });
+  work();
+  vi.restoreAllMocks();
+  return read;
+}
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 describe('the private block of a welcome page', () => {
   it('is taken out whichever end tag a browser accepts', () => {
@@ -63,9 +85,10 @@ describe('the private block of a welcome page', () => {
   });
 
   it('reads a page of openers that nothing closes in one pass', () => {
-    const t0 = performance.now();
-    for (const opener of ['<!--', '<script>', '<!-->', '<script id="aimeat-profile">x</scrip', '<!-- --!']) takeProfileBlock(opener.repeat(60_000));
-    expect(performance.now() - t0).toBeLessThan(5_000);
+    for (const opener of ['<!--', '<script>', '<!-->', '<script id="aimeat-profile">x</scrip', '<!-- --!']) {
+      const openers = opener.repeat(2_000);
+      expect(charactersRead(() => { takeProfileBlock(openers); }), opener).toBeLessThan(10 * openers.length);
+    }
   });
 
   it('leaves every other script as it stands', () => {

@@ -109,7 +109,7 @@ import { loadOwnerAgents } from '../db/owner-identity.js';
 import { offeredPending } from '../operator-services/pending.js';
 import { riskForRead, withRisk } from '../content/risk-read.js';
 import { withOutsideRisk } from './waiting-risk.js';
-import { organismOwners } from '../organism/ownership.js';
+import { organismOwners } from '../place/owners.js';
 import { mayManageSiblingTasks } from '../agent/task-rules.js';
 import type { ContentRisk } from '../content/risk-types.js';
 import { signInRiskItems } from '../agent/sign-in-text.js';

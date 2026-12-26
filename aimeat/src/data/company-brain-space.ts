@@ -14,7 +14,7 @@
 export const BRAIN_SPACE = `    // Which workspace is this company's brain. Written into the app's script by
     // packages/build-company-brain-pkg.mjs, where app-brain.html has its APP-BRAIN-SPACE line.
 
-    // ── finding, or making, the space the knowledge lives in ────────────────
+    // ── finding, or making, the space that holds the knowledge ────────────────
     async function open(co) {
       company = co;
       $('co-name').textContent = co.name;

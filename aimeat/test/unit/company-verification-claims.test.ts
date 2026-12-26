@@ -118,6 +118,7 @@ describe('one business id in its two valid forms', () => {
 
   it('two companies that wrote it differently are two companies with one id', async () => {
     await confirmed(company, 'Erin Example');
+    await addAccount(f.storage, 'mallory', '2026-01-01T00:00:00.000Z');
     await confirmed(await make(`mallory@${NODE}`, 'Erin Oy', '112038-9'), 'Mallory Impostor');
     for (const asked of [ID, '112038-9']) {
       const v = await cardView(f.deps, asked);
@@ -134,9 +135,11 @@ describe('one business id in its two valid forms', () => {
 
   it('the kept company of an erased account is not a second company with the id', async () => {
     await confirmed(company, 'Erin Example');
-    const gone = await make(erasedPartyPseudonym(), 'Erin Oy', ID);
+    // Stored as an erasure leaves it: nobody can create a company for an account that is gone.
+    const gone: CompanyRecord = { ...company, id: 'co-of-an-erased-account', slug: 'erin-oy-before', ownerGhii: erasedPartyPseudonym() };
+    await f.storage.createCompany(gone);
     expect(await cardView(f.deps, ID)).toMatchObject({ found: true, companies: 1, company_name: 'Erin Oy' });
-    expect(gone.status).toBe('active');
+    expect((await f.storage.getCompany(gone.id))?.status).toBe('active');
   });
 });
 

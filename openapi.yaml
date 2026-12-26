@@ -119493,7 +119493,7 @@ paths:
                                       together: { type: integer }
                                       can_sign: { type: boolean }
                                   account_checked: { type: boolean, enum: [false], description: The node has not checked that the account belongs to the company. }
-                                  account_note: { type: string, description: The same in words, for whoever reads the statement. }
+                                  account_note: { type: string, description: "The same in words, for whoever reads the statement." }
                                   signatories:
                                     type: array
                                     description: Only with include_signatories true.

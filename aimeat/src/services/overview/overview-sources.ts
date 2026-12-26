@@ -43,7 +43,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AgentRecord } from '../../storage/types/identity.js';
 import type { OrganismRecord } from '../../storage/types/organisms-federation.js';
 import { decideWorkspaceRead, managesByMembership } from '../access-guard.js';
-import { organismsAdmitting } from '../organism/agent-access.js';
+import { organismsAdmitting } from '../place/agent-access.js';
 import { isGEAI } from '../../utils/gaii.js';
 import { queryUsageRollupLive } from '../usage/usage-read.js';
 import { ownPublicManifests } from '../../commerce/app-tool-catalog.js';

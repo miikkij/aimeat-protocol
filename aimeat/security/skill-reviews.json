@@ -246,11 +246,11 @@
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
-      "reviewedOn": "2026-12-14",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/mcp/portfolio.ts"
       ],
-      "digest": "sha256:0ff5d3cb955eaa0ab5c4af3a"
+      "digest": "sha256:0eec2055ff9eb6760015b9eb"
     },
     "node:aimeat-activating-a-person": {
       "reviewedOn": "2026-09-19",
@@ -612,7 +612,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:5ffa9671c082a50603b30c1b",
+      "digest": "sha256:ebd3b291de4b32617548e2e7",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -791,7 +791,7 @@
         "aimeat/.dependency-cruiser.cjs",
         ".claude/skills/security-audit/AIMEAT-PURPOSE.md"
       ],
-      "digest": "sha256:d3023ee8ad42982b9b3acb8a",
+      "digest": "sha256:c7ed81b1cf1649f581403b80",
       "note": "Written 2026-12-12 for the review in portions. It names the one-home helpers a unit's code should use and the gates that hold them; when one of those helpers changes its role, the skill's list of shared homes is re-read."
     },
     "project:aimeat-pages-links": {
@@ -900,7 +900,7 @@
       "aimeat/src/services/model-recommendation.ts": "6fcabd4bfc91255b"
     },
     "node:aimeat-welcome-pages": {
-      "aimeat/src/mcp/portfolio.ts": "3403294822bea465"
+      "aimeat/src/mcp/portfolio.ts": "e20cb37faaad9528"
     },
     "node:aimeat-activating-a-person": {},
     "node:aimeat-offering-choices": {
@@ -1157,9 +1157,9 @@
       "aimeat/src/services/memory/bin.ts": "e61228aafc313ba5",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "819f96611afc5fc7",
+      "aimeat/src/services/owner/erasure.ts": "e392bc8c867ab484",
       "aimeat/src/services/owner/erasure-organisms.ts": "cafc095fda6786ae",
-      "aimeat/src/services/owner/erasure-sweeps.ts": "19f20000fe66ff12",
+      "aimeat/src/services/owner/erasure-sweeps.ts": "11d13fbd85258c0e",
       "aimeat/src/services/archive.ts": "58b5e3c98b31000f",
       "aimeat/src/mcp/organisms.ts": "9bd64de25ad97331"
     },
@@ -1363,7 +1363,7 @@
       "aimeat/test/unit/publish-history-retention.test.ts": "180987fed9a6b3c7"
     },
     "project:aimeat-coherence-review": {
-      "aimeat/src/services/caller-context.ts": "1673acdb0dc27cad",
+      "aimeat/src/services/caller-context.ts": "48cd9a7620557606",
       "aimeat/src/utils/gaii.ts": "412cc12b68705855",
       "aimeat/src/services/record-cas.ts": "329b9c92255af1a4",
       "aimeat/src/utils/scope-coverage.ts": "97b539208a91fec2",

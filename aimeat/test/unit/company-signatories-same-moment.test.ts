@@ -22,6 +22,9 @@ import { confirmSignatories, linkSignatoryAccount, releaseSignatoryAccount, remo
 import { companySigningFor } from '../../src/services/docsign/company-signing.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { NODE, now, people, twoProviders } from './erasure-test-kit.js';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
+
+requirePostgresWhenAsked('company-signatories-same-moment');
 
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 const config = { ...loadConfig({ checkSettings: false }).config, nodeId: NODE };
