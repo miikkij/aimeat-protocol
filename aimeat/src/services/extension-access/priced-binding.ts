@@ -40,9 +40,8 @@
  *     when it has a money price: a free tool with pacing is paced on the raw route too.
  *   v1.2.0 — 2026-10-17 — Each binding says whether it has a money price and its pacing amount, so the
  *     paywall asks for a contract only for a money price and paces a free tool. v1.1.0 meant that, and
- *     the paywall answered every offered tool with 402: Heidi could not acknowledge a test in the
- *     Kehitysputki app, whose free tools carry only a pacing amount (Jouni: a free app tool
- *     needs no contract).
+ *     the paywall answered every offered tool with 402, so a member could not use an app whose
+ *     free tools carry only a pacing amount. A free app tool needs no contract (Jouni, 2026-10-17).
  *   v1.3.0 — 2026-12-16 — Each binding carries the tool's `lockedInput`, so the raw route that settles
  *     a contract on it runs the action with the input that product fixes (paywall.ts 3.5). The cached
  *     list is dropped by the memory write that changes a manifest, not only by its 60 s TTL.

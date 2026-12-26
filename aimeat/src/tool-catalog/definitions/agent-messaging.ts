@@ -48,7 +48,7 @@
  *   2026-11-10 — aimeat_notify's `link` says to give one for a place to open, and that the default is the
  *     agent's own card on the Agents page.
  *   2026-11-03 — aimeat_dm_send, _send_as_owner, _ask and _broadcast say what the node part of an address is
- *     (the node id, never its web address) and where to read it; an agent had sent to heidileskinen@aimeat.io.
+ *     (the node id, never its web address) and where to read it; an agent had sent to alice@aimeat.io.
  *   2026-11-02 — aimeat_home_feed: what the person's home lists as having happened (GET /v1/home/feed), on all three surfaces.
  *   2026-10-31 — aimeat_overview: the account's overview (GET /v1/overview), on all three surfaces.
  *   2026-10-31 — aimeat_agent_propose takes `schedule` (v31 K47); aimeat_notify takes `email` (v31 K46).
@@ -135,7 +135,7 @@ import { agentV2Tools } from './agent-v2.js';
 import { agentHelloTools } from './agent-hello.js';
 
 /** The address shapes a message tool takes, and what the node part is. An agent wrote this node's web
- *  host where the node id goes (`heidileskinen@aimeat.io`) because "owner@node" did not say which. */
+ *  host where the node id goes (`alice@aimeat.io`) because "owner@node" did not say which. */
 const RECIPIENT_ADDRESS = 'owner@node-id, agent#owner@node-id, or eco:app#owner@node-id. The node-id is the node\'s id (lowercase words joined by hyphens, no dots, such as aimeat-fi-001-genesis), never its web address: for this node it is the part after @ in your own identity, and aimeat_contact_list gives each contact\'s full address.';
 
 export const agentMessagingTools = [

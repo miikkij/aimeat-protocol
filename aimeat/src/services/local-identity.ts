@@ -34,10 +34,10 @@
  *   2026-12-25 — A name an unfinished erasure keeps reserved is no account: its owner record only holds
  *     the name (services/owner/erasure-pending.ts; security review, item E2).
  *   v1.1.0 — 2026-11-03 — nodePartRefusal: the direct-message send path asks whether the node part of
- *     an address is a node id at all. A DM to `heidileskinen@aimeat.io` (this node's web host, not its
+ *     an address is a node id at all. A DM to `alice@aimeat.io` (this node's web host, not its
  *     id) was accepted as a message for a node called `aimeat.io`, answered `queued`, and retried for
  *     the seven days of the retry window with no peer to send it to, while the person it was meant
- *     for sat on this node under `heidileskinen@aimeat-finland-001-genesis`.
+ *     for sat on this node under `alice@aimeat-finland-001-genesis`.
  */
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';

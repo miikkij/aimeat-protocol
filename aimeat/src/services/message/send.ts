@@ -48,7 +48,7 @@
  *     helper's answer (services/help/thread-reply.ts noteThreadReply); `helpHandled` skips that check.
  *   v1.13.0 — 2026-11-03 — An address whose node part is not a node id is refused RECIPIENT_NOT_FOUND
  *     before anything is counted, read or written (local-identity.ts nodePartRefusal). A DM to
- *     `heidileskinen@aimeat.io` was answered `queued` for a node that cannot exist; the reason now
+ *     `alice@aimeat.io` was answered `queued` for a node that cannot exist; the reason now
  *     names the address on this node when the name is here. An address on a well-formed node id this
  *     node has not met is still handed to federation (e2e-agent-dm test 30).
  *   v1.12.0 — 2026-10-27 — A named conversation id is bound to the sender (message-thread-binding.ts):

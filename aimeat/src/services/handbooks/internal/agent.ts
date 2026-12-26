@@ -145,7 +145,7 @@
  *   v1.64.0 -- 2026-11-07 -- Data coming in from a program: aimeat_receiver (propose, create, the key
  *     once, a CSM shape with aimeat_csm), never an access token or an agent for a program.
  *   v1.63.0 -- 2026-11-03 -- Messages: a direct message's address is name@node-id, the node id from your
- *     own identity and never the web address (an agent had sent to heidileskinen@aimeat.io).
+ *     own identity and never the web address (an agent had sent to alice@aimeat.io).
  *   v1.62.0 -- 2026-11-02 -- Discover: "what data have I shared and who reads it" is aimeat_dataproduct
  *     "shared", stopping a party aimeat_party "stop", rebuilding "run" (WP11).
  *   v1.61.0 -- 2026-11-01 -- Discover: a data product's Markdown description, `i18n`, licence and

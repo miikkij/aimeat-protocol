@@ -10,7 +10,7 @@
  *   storage:write permission" (2026-10-17). She could do nothing with that: the refusal named a
  *   permission word, no address and no step, and spoke of "the owner" while she was the owner. The
  *   tool for sending was not on the agent's list at all, so it said the node had no such function.
- *   The developer: "MITÄ VITTUA JOKU HEIDI TAJUAA SEMMOISESTA MITÄÄN".
+ *   A person without the system's vocabulary can act on an address, not on a permission word.
  *
  *   WHAT IT GIVES. One address per (agent, permissions): /v1/allow?agent=<name>&need=<words>, the
  *   SPA page (views/agent-allow.js) that asks the person one question in their language with Allow

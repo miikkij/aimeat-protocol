@@ -369,7 +369,7 @@ await test('10. To support@operators it reaches the group thread, and the operat
 });
 
 await test('11. To a web host where the node id goes, it is refused with the address on this node, and nothing goes out', async () => {
-    // 2026-11-03: this tool sent `heidileskinen@aimeat.io` and answered `queued` for a node that
+    // 2026-11-03: this tool sent `alice@aimeat.io` and answered `queued` for a node that
     // cannot exist. The refusal now gives the address the person has here.
     const client = await connectMcp(sendbot.gaii, sendbot.key);
     const { ok, body } = await client.call('aimeat_dm_send_as_owner', { to: `${bobName}@aimeat.io`, body: 'web host as node' });

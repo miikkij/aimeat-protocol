@@ -519,10 +519,10 @@ await test('30. A recipient on another node is still handed to federation, not r
     assert(body.data.message.status !== 'delivered', `a queued send must not claim delivery, got ${body.data.message.status}`);
 });
 
-// 2026-11-03: an agent sent its owner's message to `heidileskinen@aimeat.io`, the node's web host where
+// 2026-11-03: an agent sent its owner's message to `alice@aimeat.io`, the node's web host where
 // the node id goes. It was answered `queued` for a node called `aimeat.io`, which no node can be (a node
 // id has no dots), and it would have been retried for the seven days of the retry window while the
-// person sat on this node under `heidileskinen@<node id>`.
+// person sat on this node under `alice@<node id>`.
 await test('31. An address with a web host for its node is 404, names the address on this node, and writes nothing', async () => {
     const wrong = `${bobName}@aimeat.io`;
     const { status, body } = await json('/v1/messages', {
