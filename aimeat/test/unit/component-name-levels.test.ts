@@ -60,8 +60,13 @@ async function each(run: (a: { storage: Storage; at: string; op: string; ann: st
         await run({ storage, at: name, op: `op${s}`, ann: `ann${s}`, bea: `bea${s}`, cid: `cid${s}`, n: `weather${s}` });
     }
 }
-/** Installs through the placement, as every install does, and answers the stored name. */
+/**
+ * Installs through the placement, as every install does, and answers the stored name. The clock moves
+ * on before each: who took a name first is read in milliseconds, and two installs of a test fit in one.
+ */
 async function install(storage: Storage, by: Installer, name: string): Promise<string> {
+    const before = Date.now();
+    while (Date.now() <= before) await new Promise(r => setTimeout(r, 1));
     const rec = ext(name, by.owner);
     const place = await placeExtensionInstall(storage, by, rec);
     if (!place.existing) await storage.createExtension(rec);
