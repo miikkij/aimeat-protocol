@@ -16,6 +16,9 @@
  *   Self-spawns its own node with the app origin provisioned.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-access
  * @version-history
+ *   v1.3.1 — 2026-12-26 — ownerOnlyTests: the public records the app keeps (its description for AIs, its config, its
+ *     data map), its member list, its sales and its icon tell a stranger nothing, and a screenshot address
+ *     handed out before the closing shows nothing after it.
  *   v1.3.0 — 2026-12-26 — ownerOnlyTests: the setting `owner`, on the reads, the tools, the space, the lists,
  *     the app origin and over MCP.
  *   2026-12-16 — One assertion follows decision 2026-12-17 (the listing follows the app's audience): an
@@ -52,6 +55,8 @@ async function json(path: string, opts: RequestInit = {}) {
 }
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+/** A one-pixel PNG, for the screenshot. */
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 function cleanupDb() {
     for (const f of [DB_PATH, DB_PATH + '-wal', DB_PATH + '-shm']) {
@@ -103,7 +108,17 @@ interface Person { name: string; token: string }
 async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operator: Person, stamp: number) {
     const file = `diary${stamp}.html`, plain = `plain${stamp}.html`, sub = `diary${stamp}`;
     const BODY = 'CAROLS DIARY BODY', TITLE = `Diary ${stamp}`, app = `${carol.name}/${file}`, at = `/v1/apps/${app}`, ext = `diaryx${stamp}`;
-    let appId = '', dayGrant = '';
+    let appId = '', dayGrant = '', shotUrl = '';
+    // The records an app keeps in its owner's public memory, beside its page. The data map is not one of
+    // them after a closing: its record becomes private and stays so, under a key without `.html`.
+    const recordAt = (key: string) => `/v1/memory/${encodeURIComponent(`${carol.name}@${NODE_ID}`)}/${encodeURIComponent(`apps.${key}`)}`;
+    const records = ['tools', 'agentface', 'config'].map(k => recordAt(`${file}.${k}`));
+    // What a caller asks about an app beside reading it. An unrelated account gets the missing app's answer to each.
+    const asides: Array<[string, string, unknown?]> = [['GET', 'members/me'], ['GET', 'members'], ['GET', 'members/plan'], ['GET', 'members/audit'], ['POST', 'members/requests', { note: 'let me in' }],
+        ['POST', 'members', { account: 'x', role: 'reader' }], ['GET', 'dev-grants'], ['GET', 'parties'], ['GET', 'compliance'], ['GET', 'sale-check'], ['GET', 'purchases'],
+        ['GET', 'purchases/pp_none'], ['POST', 'purchases/pp_none/use', {}], ['POST', 'purchases/pp_none/complete', { extra: 1 }], ['POST', 'membership/guest/complete', {}], ['POST', 'icon', { icon: 'x' }]];
+    const aside = ([method, path, body]: [string, string, unknown?], who: Person | null, name = file) => json(`/v1/apps/${carol.name}/${name}/${path}`,
+        { method, headers: who ? auth(who.token) : {}, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     let carolAgent: McpSession, daveAgent: McpSession;
     const get = (path: string, who: Person | null, headers: Record<string, string> = {}) => json(path, { headers: { ...(who ? auth(who.token) : {}), ...headers } });
     const settings = async (body: Record<string, unknown>) => {
@@ -123,6 +138,7 @@ async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operato
     const layoutOf = async (who: Person, filename = file) => (await get(`/v1/apps/${carol.name}/${filename}/ui`, who)).body.data?.source;
     // The lists and searches that answer a stranger, and what each says about the app.
     const lists = [`/v1/apps?limit=200`, `/v1/apps?q=${encodeURIComponent(TITLE)}`, `/v1/discover?scope=public&q=${encodeURIComponent(TITLE)}`, '/sitemap-index.xml',
+        `/v1/memory/discover?q=${encodeURIComponent(file)}`,
         `/v1/exchange/offerings?ext=${encodeURIComponent(`apptool:${app}`)}`, `/v1/capabilities?search=${encodeURIComponent(file)}`];
     // The scan that makes the capability rows, now and not at its next round, so a row exists before the closing.
     const scan = async () => {
@@ -156,7 +172,7 @@ async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operato
         assert(/^app_/.test(appId), `the app's stable id: ${appId}`);
 
         const map = await json(`/v1/datamap/apps/${app}`, { method: 'PUT', headers: auth(carol.token), body: JSON.stringify({
-            spec: 'aimeat.datamap/2', what: 'A diary.', usedFor: 'Reading.', form: 'static', arrangement: 'The app space.', machinery: [], leaves: [], held: [], elsewhere: [],
+            spec: 'aimeat.datamap/2', what: `The map of ${TITLE}.`, usedFor: 'Reading.', form: 'static', arrangement: 'The app space.', machinery: [], leaves: [], held: [], elsewhere: [],
             space: { parts: [{ kind: 'keys', prefix: 'days.', audience: 'public' }] } }) });
         assert(map.status === 200, `data map ${map.status}: ${JSON.stringify(map.body.error)}`);
         const day = await json(`/v1/apps/${appId}/space/keys/${encodeURIComponent('days.one')}`, { method: 'PUT', headers: auth(carol.token), body: JSON.stringify({ value: { text: 'one' }, side: 'live' }) });
@@ -169,6 +185,12 @@ async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operato
                     inputSchema: { type: 'object', properties: { q: { type: 'string' } } }, outputSchema: { type: 'object', properties: { echo: {} } } },
             ] } }) });
         assert(tools.status === 201, `tools ${tools.status}: ${JSON.stringify(tools.body.error)}`);
+        const face = await json(`${at}/agent-face`, { method: 'PUT', headers: auth(carol.token), body: JSON.stringify({ markdown: `# ${TITLE}\n\nWhat an AI reads about it.` }) });
+        assert(face.status === 200 || face.status === 201, `agent face ${face.status}: ${JSON.stringify(face.body.error)}`);
+        const conf = await json('/v1/memory', { method: 'POST', headers: auth(carol.token), body: JSON.stringify({ key: `apps.${file}.config`, visibility: 'public', value: { spec: 'aimeat.app-config/1', values: { heading: TITLE } } }) });
+        assert(conf.status === 201, `config ${conf.status}: ${JSON.stringify(conf.body.error)}`);
+        const shot = await json(`${at}/screenshot`, { method: 'POST', headers: auth(carol.token), body: JSON.stringify({ screenshot: PNG, screenshot_mime_type: 'image/png' }) });
+        assert(shot.status === 200 || shot.status === 201, `screenshot ${shot.status}: ${JSON.stringify(shot.body.error)}`);
         const dev = await json(`${at}/dev-grants/${erin.name}`, { method: 'PUT', headers: auth(carol.token), body: JSON.stringify({ level: 'drafter' }) });
         assert(dev.status === 200, `dev grant ${dev.status}: ${JSON.stringify(dev.body.error)}`);
 
@@ -178,6 +200,8 @@ async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operato
         await scan();
         for (const path of reads()) assert((await get(path, dave)).status === 200, `a stranger reads the open app at ${path}: ${(await get(path, dave)).status}`);
         for (const path of lists) assert(namesIt((await get(path, dave)).body), `${path} names the open app`);
+        for (const path of records) assert((await get(path, dave)).status === 200, `a stranger reads the open app's record ${path}: ${(await get(path, dave)).status}`);
+        assert((await aside(['GET', 'members/me'], dave)).status === 200, 'a stranger asks where they stand in the open app');
         const tool = await callTheTool(dave);
         assert(tool.status === 200, `a stranger calls the open app's tool: ${tool.status} ${JSON.stringify(tool.body.error)}`);
         const got = await callTool(daveAgent, 'aimeat_app_get', { owner: carol.name, filename: file });
@@ -193,6 +217,10 @@ async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operato
         assert(day.status === 200, `dave opens it while accounts may: ${day.status}`);
         dayGrant = new URL(day.body.data.url).searchParams.get('access') ?? '';
         assert(dayGrant !== '', 'the address carries a grant');
+        // And the address of the screenshot, as the list gives it to an account the app opens for.
+        shotUrl = String((await row(dave))?.manifest?.screenshot_url ?? (await row(dave))?.screenshot_url ?? '');
+        assert(/[?&]shot=/.test(shotUrl), `the listed screenshot address: ${shotUrl}`);
+        assert((await get(shotUrl, null)).status === 200, 'the listed address shows the picture');
         const set = await callTool(carolAgent, 'aimeat_app_manage', { action: 'settings', filename: file, open_to: 'owner' });
         assert(!set.isError, `set owner: ${set.text.slice(0, 300)}`);
         assert(/no such app/.test(set.text), `the note: ${set.text.slice(0, 500)}`);
@@ -213,6 +241,12 @@ async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operato
         assert(namesIt((await callTool(carolAgent, 'aimeat_app_list', { own: true, limit: 200 })).data), 'the agent\'s list of its owner\'s apps');
         const tool = await callTheTool(carol);
         assert(tool.status === 200, `the owner calls the tool: ${tool.status} ${JSON.stringify(tool.body.error)}`);
+
+        for (const path of records) assert((await get(path, carol)).status === 200, `the owner reads ${path}: ${(await get(path, carol)).status}`);
+        assert((await aside(['GET', 'members/me'], carol)).body.data?.isOwner === true, 'the owner on the member list');
+        assert((await aside(['GET', 'members'], { name: 'agent', token: carolAgent.token })).status === 200, 'the owner\'s agent reads the member list');
+        const ownShot = String((await row(carol))?.manifest?.screenshot_url ?? (await row(carol))?.screenshot_url ?? '');
+        assert((await get(ownShot, null)).status === 200, `the owner's own list shows the picture: ${ownShot}`);
 
         const open = await openAs(carol);
         assert(open.status === 200, `the owner opens it: ${open.status} ${JSON.stringify(open.body.error)}`);
@@ -252,6 +286,19 @@ async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operato
         assert(!namesIt((await callTool(daveAgent, 'aimeat_app_list', { search: TITLE })).data), 'aimeat_app_list');
     });
 
+    await test('FAILURE: the records, the member list, the sales and the icon of the app tell another account nothing of it', async () => {
+        for (const path of [...records, recordAt(`${sub}.datamap`)]) for (const who of [dave, null]) assert((await get(path, who)).status === 404, `${path} for ${who ? 'another account' : 'a signed-out caller'}: ${(await get(path, who)).status}`);
+        for (const ask of asides) for (const who of [dave, null]) {
+            const [closed, none] = [await aside(ask, who), await aside(ask, who, 'no-such-app.html')];
+            const said = (r: typeof closed) => `${r.status} ${r.body.error?.code} ${String(r.body.error?.message).replace(file, 'F').replace('no-such-app.html', 'F')}`;
+            assert(said(closed) === said(none), `${ask[0]} ${ask[1]} for ${who ? 'another account' : 'a signed-out caller'}: ${said(closed)}, for a missing app: ${said(none)}`);
+        }
+        const roster = (await aside(['GET', 'members'], carol)).body.data;
+        assert(!JSON.stringify(roster.requests).includes(dave.name), `no request reached the owner: ${JSON.stringify(roster.requests)}`);
+        assert((await get(shotUrl, null)).status === 401, `the earlier screenshot address, signed out: ${(await get(shotUrl, null)).status}`);
+        expectHiddenFromOther(await get(shotUrl, dave), 'the earlier screenshot address');
+    });
+
     await test('FAILURE: a signed-out caller is asked to sign in, and an earlier grant of another account opens nothing', async () => {
         for (const path of [at, `${at}?mode=raw`, `${at}/versions`, `${at}/ui`, `/v1/apps/${appId}/space/keys/${encodeURIComponent('days.one')}`]) {
             expectRefusal(await get(path, null, { Accept: 'application/json' }), 401, 'SIGN_IN_REQUIRED');
@@ -266,6 +313,8 @@ async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operato
 
     await test('owner only: a person who may develop the app is told it is closed (403), and the operator reads it', async () => {
         expectRefusal(await get(at, erin), 403, 'ACCESS_DENIED');
+        assert((await aside(['GET', 'members/me'], erin)).status === 200, 'a builder still asks where they stand');
+        for (const path of records) assert((await get(path, operator)).status === 200, `the operator reads ${path}: ${(await get(path, operator)).status}`);
         const op = await get(at, operator);
         assert(op.status === 200 && String(op.body._raw).includes(BODY), `the operator: ${op.status} ${JSON.stringify(op.body.error)}`);
     });
@@ -287,6 +336,7 @@ async function ownerOnlyTests(carol: Person, dave: Person, erin: Person, operato
         }
         assert((await row(dave))?.open_to === 'anyone', 'the row is back');
         for (const path of lists) assert(namesIt((await get(path, dave)).body), `${path} names the app again`);
+        for (const path of records) assert((await get(path, dave)).status === 200, `${path} is back: ${(await get(path, dave)).status}`);
         assert((await callTheTool(dave)).status === 200, 'the tool is back');
         const page = await onOrigin(sub, '/');
         assert(page.status === 200 && page.body.includes(`${BODY} v2`), `the origin: ${page.status}`);

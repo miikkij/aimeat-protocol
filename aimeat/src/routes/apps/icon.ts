@@ -20,6 +20,7 @@
  * @structure registerAppIconRoutes() — GET and POST /v1/apps/:owner/:filename/icon
  * @usage registerAppIconRoutes(router, config, storage, appTarget, canonicalOwner); // from appsRouter
  * @version-history
+ *   2026-12-26 — POST answers a caller the app is kept from (stranger-gate.ts) as for a missing app.
  *   2026-12-26 — GET answers an app only its owner opens as a missing one, except to its owner and an operator.
  *   2026-12-16 — GET answers an app the operator hid as a missing one, except to its owner and an
  *     operator (hiddenFromReader, as the app read and the app origin decide it), sent `private` to
@@ -49,6 +50,7 @@ import type { Storage } from '../../storage/interface.js';
 import { requireAuth, requireScope, optionalAuth } from '../../auth/middleware.js';
 import { appIsOwnerOnly } from '../../services/app/access.js';
 import { hiddenFromReader, signInGateOf } from '../../services/app/read-gate.js';
+import { keptFromStranger } from '../../services/app/stranger-gate.js';
 import { unsafeAppFilename } from '../../utils/unsafe-app-filename.js';
 import { appReaderOf } from './open.js';
 import { success, error } from '../../middleware/envelope.js';
@@ -149,7 +151,11 @@ export function registerAppIconRoutes(
             });
             if (isOperator) return null;
             const t = await appTarget(req, 'presentation');
-            return t.ok ? null : { ok: false, status: t.status, code: t.code, message: t.message };
+            if (t.ok) return null;
+            // A caller the app is kept from gets the missing app's answer, as the screenshot gives it.
+            return await keptFromStranger(storage, app, app, appReaderOf(req, canonicalOwner, async () => isOperator))
+                ? { ok: false, status: 404, code: 'NOT_FOUND', message: `App "${filename}" not found for owner "${owner}"` }
+                : { ok: false, status: t.status, code: t.code, message: t.message };
         });
         if (!out.ok) {
             res.status(out.status).json(error(config.nodeId, out.code, out.message));

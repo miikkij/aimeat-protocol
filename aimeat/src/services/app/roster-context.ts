@@ -18,6 +18,7 @@
  * @structure RosterCaller · MembersCtx · rosterContext · rosterBucketOf · rosterAudit
  * @usage const c = await rosterContext(storage, config, caller, owner, filename); if (!c.ok) return c;
  * @version-history
+ *   2026-12-26 — An app only its owner opens is the missing app's 404 for a caller with no relation to it.
  *   2026-12-16 — The filename rule is app-ref.ts APP_FILENAME_RE, not a copy (security review portion 23, remark 2).
  *   2026-12-07 — The not-found answer names the app as sent (appNotFoundMessage; wish-app-name-without-html-close-it-for-good-every-input-a-covera).
  *   v1.1.0 — 2026-10-05 — Moved from routes/app-members-context.ts to a service that takes the caller
@@ -35,6 +36,9 @@ import { canManageRoster } from './member-rules.js';
 import { recordAppAudit, type AppAuditAction, type AppAuditEntry } from './audit.js';
 import { refuse, type AppOpRefusal, type AppOpCaller } from './op-outcome.js';
 import { APP_FILENAME_RE as FILENAME_RE, appNotFoundMessage } from './app-ref.js';
+import { appIsOwnerOnly } from './access.js';
+import { keptFromStranger } from './stranger-gate.js';
+import { operatorOverride } from '../operator/override.js';
 
 const OWNER_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/;
 
@@ -61,7 +65,7 @@ export interface MembersCtx {
 export const rosterBucketOf = (storage: Storage, config: AimeatConfig, owner: string): Promise<string> =>
   resolveGhii(storage, owner, config);
 
-/** The context, or the refusal: 400 INVALID_INPUT for a malformed name, 404 NOT_FOUND for an app that does not exist. */
+/** The context, or the refusal: 400 INVALID_INPUT for a malformed name, 404 NOT_FOUND for an app that does not exist or that only its owner opens. */
 export async function rosterContext(
   storage: Storage, config: AimeatConfig, caller: RosterCaller, owner: string, filename: string,
 ): Promise<MembersCtx | AppOpRefusal> {
@@ -71,13 +75,22 @@ export async function rosterContext(
   // The app must exist. Without this anybody could ask for access to a made-up app of any owner,
   // and the owner got a notification with working Approve and Decline buttons for nothing; and
   // every read of /me on a made-up filename wrote a visit record, which grew storage without end.
-  if (!(await storage.getApp(await rosterBucketOf(storage, config, owner), filename))) return refuse(404, 'NOT_FOUND', appNotFoundMessage(filename));
+  const missing = () => refuse(404, 'NOT_FOUND', appNotFoundMessage(filename));
+  const app = await storage.getApp(await rosterBucketOf(storage, config, owner), filename);
+  if (!app) return missing();
   // The caller's OWNER, so an agent acting for the app's owner administers as the owner does. The
   // full principal is kept beside it: the roster asks WHO the person is, and an audit line asks
   // which of their agents did the thing.
   const callerGaii = resolveIdentity(caller, config.nodeId);
   const callerAccount = accountOf(callerGaii);
   const isOwner = callerAccount === owner.toLowerCase();
+  // An app only its owner opens answers here as its read does: a member, a builder and an operator go
+  // on, and an account with no relation to it neither learns of it nor asks its owner for access. An
+  // app behind a code is not asked: a visitor who gave the code has no relation to it yet.
+  if (!isOwner && appIsOwnerOnly(app) && await keptFromStranger(storage, app, app, {
+    auth: caller, viewerOwner: async () => callerAccount,
+    operatorReads: () => operatorOverride(storage, config, caller, { ownerOf: app.ownerName, area: 'app', action: 'read', subject: `${filename} members` }),
+  })) return missing();
   const [plan, callerMember] = await Promise.all([
     getCarryPlan(storage, appId),
     isOwner ? Promise.resolve(null) : getMember(storage, appId, callerAccount),

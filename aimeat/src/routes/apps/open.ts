@@ -153,7 +153,7 @@ export async function screenshotGateRefused(
 ): Promise<boolean> {
   if (!screenshotFollowsAccess(config, app)) return false;
   res.setHeader('Cache-Control', 'private, max-age=3600');
-  if (await appShotGranted(req.query.shot, app.ownerName, app.filename)) return false;
+  if (await appShotGranted(req.query.shot, app.ownerName, app.filename, app)) return false;
   let operatorRead: boolean | undefined;
   const operatorReads = async (): Promise<boolean> => (operatorRead ??= await operatorOverride(
     storage, config, req.auth, { ownerOf: app.ownerName, area: 'app', action: 'read', subject: app.filename }));
@@ -179,7 +179,7 @@ export async function listedScreenshotUrl(
   if (!screenshotFollowsAccess(config, app)) return base;
   const may = viewer.isOwn || viewer.isOperator
     || (!app.operatorHidden && isNodeAccount(auth) && await mayOpenApp(storage, config, app, auth));
-  return may ? `${base}?shot=${encodeURIComponent(await generateAppShotToken(app.ownerName, app.filename))}` : null;
+  return may ? `${base}?shot=${encodeURIComponent(await generateAppShotToken(app.ownerName, app.filename, app.access))}` : null;
 }
 
 export function registerAppOpenRoutes(router: Router, config: AimeatConfig, storage: Storage, canonicalOwner: CanonicalOwner): void {

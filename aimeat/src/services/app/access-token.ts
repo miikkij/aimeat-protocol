@@ -40,7 +40,7 @@
  * @version-history
  *   2026-12-26 — A grant minted while only the app's owner opens it says so (`own`), and appAccessGranted
  *     refuses every other grant for such an app: one handed out while more people could open it ends when
- *     the owner closes the app.
+ *     the owner closes the app. The screenshot grant carries the same mark (appShotGranted).
  *   2026-12-16 — A grant minted for an app with an access code carries a keyed digest of that code
  *     (`cm`), and appAccessGranted, given the app as stored now, refuses it once the owner changed or
  *     removed the code; it opened the app for the rest of its hour (security review portion 23,
@@ -216,21 +216,27 @@ export async function appAccessGranted(token: unknown, ownerBare: string, filena
  */
 const SHOT_WINDOW_SECONDS = 3600;
 
-export async function generateAppShotToken(ownerBare: string, filename: string, nowMs: number = Date.now()): Promise<string> {
+/** `access` is the app's own when the grant is minted; for 'owner' the grant carries the mark `own`, as the app grant does. */
+export async function generateAppShotToken(ownerBare: string, filename: string, access?: string | null, nowMs: number = Date.now()): Promise<string> {
     const { privateKey } = getNodeCryptoKeys();
     const iat = Math.floor(nowMs / 1000 / SHOT_WINDOW_SECONDS) * SHOT_WINDOW_SECONDS;
-    return signFor('app-shot', new SignJWT({ typ: 'app-shot', filename })
+    return signFor('app-shot', new SignJWT({ typ: 'app-shot', filename, ...(access === 'owner' ? { own: true } : {}) })
         .setSubject(bare(ownerBare))
         .setIssuedAt(iat)
         .setExpirationTime(iat + 2 * SHOT_WINDOW_SECONDS), privateKey);
 }
 
-/** Does this token show this app's screenshot? Only a screenshot grant this node signed, unexpired, for this app. */
-export async function appShotGranted(token: unknown, ownerBare: string, filename: string): Promise<boolean> {
+/**
+ * Does this token show this app's screenshot? Only a screenshot grant this node signed, unexpired, for
+ * this app. When only the app's owner opens it (`current`, the app as stored now), only a grant minted
+ * since then: one handed out while more people could open the app shows nothing.
+ */
+export async function appShotGranted(token: unknown, ownerBare: string, filename: string, current?: GrantedApp): Promise<boolean> {
     if (typeof token !== 'string' || token === '' || token.length > 4096) return false;
     try {
         const { payload } = await verifyFor('app-shot', token, getNodeCryptoKeys(), {});
-        return payload.typ === 'app-shot' && payload.filename === filename && bare(String(payload.sub ?? '')) === bare(ownerBare);
+        return payload.typ === 'app-shot' && payload.filename === filename && bare(String(payload.sub ?? '')) === bare(ownerBare)
+            && ownerOnlyAccepts(payload.own, current);
     } catch (err) {
         // A token this node signed for another purpose shows nothing here, as a token of another type never did.
         if (err instanceof TokenPurposeError) return false;

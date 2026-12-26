@@ -36,10 +36,11 @@
  *   purchase with no end stays until the app or its author's account is removed
  *   (deleteProductPurchasesOfApp, eraseProductPurchasesOf).
  * @structure NS_PRODUCT_PURCHASE · ProductPurchase · PurchaseView · isProductPurchaseId ·
- *   appOfProductBuyer · openProductPurchase · completeProductPurchase · readProductPurchase ·
+ *   appOfProductBuyer · openProductPurchase · completeProductPurchase · hasProductPurchase · readProductPurchase ·
  *   useProductPurchase · purchasesForCall · listProductPurchases · endProductPurchasesByCharge ·
  *   sweepProductPurchases · deleteProductPurchasesOfApp · eraseProductPurchasesOf
  * @version-history
+ *   2026-12-26 — hasProductPurchase(), for the routes of an app closed to new sales.
  *   2026-12-25 — Imports sellerKeyMode from psp-secrets.ts, where it moved.
  *   2026-12-25 — The purchases are read by the last row of each page: a purchase deleted meanwhile left another
  *     one out, so a refund or a seller's erasure missed it (security review portion 59, F-bc9dc1a667).
@@ -370,6 +371,11 @@ async function findPurchase(storage: Storage, config: AimeatConfig, appId: strin
     if (old && equalAppId(old.appId, ref)) return old;
   }
   return null;
+}
+
+/** Whether the app has a purchase with this id. */
+export async function hasProductPurchase(storage: Storage, config: AimeatConfig, appId: string, id: string): Promise<boolean> {
+  return isProductPurchaseId(id) && await findPurchase(storage, config, appId, id) !== null;
 }
 
 /** Read one purchase of an app by its id. Unknown, or another app's: NOT_FOUND. */

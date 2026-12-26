@@ -18,6 +18,7 @@
  * @structure appMembershipRouter
  * @usage app.use(appMembershipRouter(config, storage)) in routes-loader, before the parameterized app routes
  * @version-history
+ *   2026-12-26 — Finishing a guest purchase names a closed app only for a purchase it holds (sale-app.ts).
  *   2026-12-22 — `guest.open` is false also when the server sends no mail or the seller's account is deactivated,
  *     and `me` says which subscription was bought with a test payment or waits (security review portion 34,
  *     F-a5ac4f0b14, F-902f326320, C4).
@@ -43,7 +44,7 @@ import { getCarryPlan, getMember, seatsTaken, accountOf } from '../../services/a
 import { appDisplayName } from '../../services/app/app-ref.js';
 import { listSubscriptions } from '../../commerce/subscriptions.js';
 import { membershipExt } from '../../commerce/membership-sale.js';
-import { openGuestPurchase, completeGuestPurchase, guestPurchaseRefusal } from '../../commerce/membership-guest.js';
+import { openGuestPurchase, completeGuestPurchase, guestPurchaseRefusal, hasGuestPurchase } from '../../commerce/membership-guest.js';
 import { saleAppOf } from './sale-app.js';
 
 const GuestSchema = z.object({
@@ -68,10 +69,12 @@ export function appMembershipRouter(config: AimeatConfig, storage: Storage): Rou
 
   /**
    * The app the route names, resolved (`club` → `club.html`), or the answer already sent. `newSale`:
-   * the route shows the roles for sale or opens a purchase, so an app the operator hid is not found
-   * (routes/apps/sale-app.ts).
+   * the route shows the roles for sale or opens a purchase, so an app closed to new sales is not found.
+   * Without it the route finishes the purchase its body names, and a closed app is found only by a
+   * purchase it holds (routes/apps/sale-app.ts).
    */
-  const appOf = (req: Request, res: Response, newSale = false) => saleAppOf(config, storage, req, res, { newSale });
+  const appOf = (req: Request, res: Response, newSale = false) => saleAppOf(config, storage, req, res,
+    newSale ? { newSale } : { holds: appId => hasGuestPurchase(storage, (req.body as { purchase?: unknown } | undefined)?.purchase, appId) });
 
   // A refusal of the checkout or of the payment provider (CommerceError, PaymentError) keeps its code and status.
   const fail = (res: Response, err: unknown): void => {

@@ -30,8 +30,9 @@
  *   purchase that will not be delivered (the price changed, the role is no longer sold) is refunded and
  *   the purchase marked failed (refuseAfterPaidPage).
  * @structure NS_PURCHASE · GuestPurchase · isGuestMembershipId · guestPurchaseRefusal · openGuestPurchase ·
- *   completeGuestPurchase · sweepGuestPurchases
+ *   hasGuestPurchase · completeGuestPurchase · sweepGuestPurchases
  * @version-history
+ *   2026-12-26 — hasGuestPurchase(), for the route of an app closed to new sales.
  *   2026-12-25 — Imports sellerKeyMode from psp-secrets.ts, where it moved.
  *   2026-12-25 — The sweep reads by the last row of each page (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told;
@@ -233,6 +234,13 @@ async function refusedAfterPaid(
       await updateRecord(storage, NS_PURCHASE, keyOf(p.id), parse, cur => (cur ? { ...cur, failure } : UNCHANGED), { tag: 'app-member' });
     },
   });
+}
+
+/** Whether the app has a guest purchase with this id. */
+export async function hasGuestPurchase(storage: Storage, id: unknown, appId: string): Promise<boolean> {
+  if (typeof id !== 'string' || !isGuestMembershipId(id)) return false;
+  const p = parse((await storage.getMemory(NS_PURCHASE, keyOf(id)))?.value);
+  return !!p && equalAppId(appId, p.appId);
 }
 
 /**

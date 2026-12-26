@@ -23,6 +23,7 @@
  * @structure appProductsRouter
  * @usage app.use(appProductsRouter(config, storage)) in routes-loader, before the parameterized app routes
  * @version-history
+ *   2026-12-26 — A route about one purchase names a closed app only for a purchase it holds (sale-app.ts).
  *   2026-12-16 — The app is looked up by routes/apps/sale-app.ts, shared with membership.ts; the product
  *     list and a new purchase of an app the operator hid answer 404 NOT_FOUND, and a purchase opened
  *     before the hide is completed, read and used as before (security review portion 22, C2, remark 2).
@@ -48,7 +49,7 @@ import { readAppProducts } from '../../services/app/products.js';
 import { saleAppOf } from './sale-app.js';
 import { shownProduct, setProductsOp, readSalesOp, readSaleCheckOp } from '../../services/app/product-ops.js';
 import { sendAppOp } from '../app-op-answer.js';
-import { openProductPurchase, completeProductPurchase, readProductPurchase, useProductPurchase } from '../../commerce/product-sale.js';
+import { openProductPurchase, completeProductPurchase, hasProductPurchase, readProductPurchase, useProductPurchase } from '../../commerce/product-sale.js';
 
 const BuySchema = z.object({
   product: z.string().min(1).max(40),
@@ -86,10 +87,12 @@ export function appProductsRouter(config: AimeatConfig, storage: Storage): Route
 
   /**
    * The app the route names, resolved (`club` → `club.html`), or the answer already sent. `newSale`:
-   * the route lists the products or opens a purchase, so an app the operator hid is not found
-   * (routes/apps/sale-app.ts).
+   * the route lists the products or opens a purchase, so an app closed to new sales is not found.
+   * Without it the route is about the purchase in its address, and a closed app is found only by a
+   * purchase it holds (routes/apps/sale-app.ts).
    */
-  const appOf = (req: Request, res: Response, newSale = false) => saleAppOf(config, storage, req, res, { newSale });
+  const appOf = (req: Request, res: Response, newSale = false) => saleAppOf(config, storage, req, res,
+    newSale ? { newSale } : { holds: appId => hasProductPurchase(storage, config, appId, String(req.params.id ?? '')) });
 
   // A refusal of the purchase or of the payment provider keeps its code and status.
   const fail = (res: Response, err: unknown): void => {
