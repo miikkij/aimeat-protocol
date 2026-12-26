@@ -6,6 +6,8 @@
  *   src/storage/types/apps.ts, which had passed the 800-line limit; re-exported from
  *   src/storage/interface.ts like every other types file.
  * @version-history
+ *   2026-12-26 — PackageFilter.withoutContent: a list reads no component content (security review
+ *     portion 63, F-a0f1331112).
  *   2026-12-21 — UpstreamRef.via: how a pull trusted its source (security review portion 29,
  *     F-e0c6806dad). The upstream is a JSON column on both providers, so nothing migrates.
  *   v1.5.0 — 2026-12-05 — PackageInstanceRecord.setInstall and dependencyInstances (migration 0145).
@@ -175,6 +177,8 @@ export interface PackageFilter {
    * it every version is a row of its own and `limit` counts versions.
    */
   latestPerGroup?: boolean;
+  /** For a list: the rows without their components' content (storage/package-list-projection.ts). */
+  withoutContent?: boolean;
   limit?: number;
   offset?: number;
 }

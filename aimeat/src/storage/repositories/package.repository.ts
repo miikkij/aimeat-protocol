@@ -8,6 +8,7 @@
  * @structure PackageRepository interface with CRUD, version queries, and archive
  * @usage import type { PackageRepository } from './package.repository.js';
  * @version-history
+ *   2026-12-26 — listVersions takes `withoutContent`, as PackageFilter does (security review portion 63).
  *   v1.1.0 — 2026-10-02 — countPackageGroups, for the per-author package quota.
  *   v1.0.0 — 2026-03-15 — initial implementation (Phase 1 storage layer)
  */
@@ -20,7 +21,8 @@ export interface PackageRepository {
   getPackageByGroupAndVersion(groupId: string, version: string): Promise<PackageRecord | null>;
   getLatestPublished(groupId: string): Promise<PackageRecord | null>;
   listPackages(filter: PackageFilter): Promise<{ packages: PackageRecord[]; total: number }>;
-  listVersions(groupId: string, limit?: number, offset?: number): Promise<{ versions: PackageRecord[]; total: number }>;
+  /** `withoutContent`: for a list, the rows without their components' content (storage/package-list-projection.ts). */
+  listVersions(groupId: string, limit?: number, offset?: number, opts?: { withoutContent?: boolean }): Promise<{ versions: PackageRecord[]; total: number }>;
   updatePackage(id: string, updates: Partial<PackageRecord>): Promise<PackageRecord | null>;
   archivePackage(id: string): Promise<boolean>;
   /** Archive every non-archived version of a package group. Returns how many rows changed. */

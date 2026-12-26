@@ -33,6 +33,8 @@
  * @usage
  *   const pkg = await entitledVersion(storage, groupId, nodeId, versionParam, nodeKey);
  * @version-history
+ *   2026-12-26 — The public rows of the repository's listing are read without component content
+ *     (F-a0f1331112, security review portion 63).
  *   2026-12-25 — A package the caller has no relation to answers as a missing one (package-read.ts
  *     knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-25 — The one-member group of a grant is made only while the account that gives it and the
@@ -586,7 +588,7 @@ export async function repositoryListing(
     const { packages } = opts.includePublic === false
         ? { packages: [] }
         // One row per package, at the version an install takes, so the limit counts packages.
-        : await storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, limit: 500 });
+        : await storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, withoutContent: true, limit: 500 });
     // The public groups already listed; an entitled group that is also public is not listed twice.
     const seen = new Set<string>();
     for (const p of packages) {

@@ -13,6 +13,11 @@
  *   - nodeDirectory(): the service this node runs, for a surface that is built without it
  *
  * @version-history
+ *   2026-12-26 — A profile record is used only at a level its reader may read: a public one for anyone, one
+ *     kept to signed-in accounts for them (accountReader), and no other. search() reads the matched
+ *     people's profile records and the matched organisms again, so a record or an organism made private
+ *     or deleted is out of the answer at once. A location field that is not text or a number is left out
+ *     (security review portion 63, F-94b3e404f4, F-32d4d91399, F-b578c66600).
  *   2026-10-20 — nodeDirectory(): the MCP tool aimeat_catalogue_directory reads this service instead
  *     of listing every GHII itself, so both doors ask the same federation-consent opt-in
  *     (secaudit 2026-10, mcp/catalogue.ts:aimeat_catalogue_directory:no-consent-opt-in).
@@ -30,7 +35,7 @@
  *     stored under the GHII) opts them in; only an agent's grant had counted.
  */
 import type { AimeatConfig } from '../config.js';
-import type { Storage } from '../storage/interface.js';
+import type { GHIIRecord, MemoryRecord, OrganismRecord, Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 
 export interface DirectoryEntry {
@@ -51,7 +56,17 @@ export interface DirectoryEntry {
   joinPolicy?: string;     // only set for organism entries
 }
 
-export interface DirectorySearchOpts {
+/** Who the answer is for. */
+export interface DirectoryReader {
+  /**
+   * The reader has an account on this node, so a profile record kept to signed-in accounts
+   * (visibility `members`, which is what a node open to signed-in people only stores a public one at,
+   * services/closed-node-level.ts) is shown too. Left out, only public records are.
+   */
+  accountReader?: boolean;
+}
+
+export interface DirectorySearchOpts extends DirectoryReader {
   type?: 'people' | 'organisms';
   city?: string;
   area?: string;
@@ -173,6 +188,132 @@ export function nodeDirectory(): DirectoryService | null {
     return nodeDirectoryService;
 }
 
+/** What an entry says about interests and place. */
+type EntryProfile = Pick<DirectoryEntry, 'interests' | 'city' | 'area' | 'country' | 'lat' | 'lon'>;
+
+/** A listed person as the storage holds them, with the agent whose profile records stand in for missing ones. */
+interface ListedPerson { ghii: GHIIRecord; agentGaii: string }
+
+/** A person's two profile records, each the person's own when they have one and else their agent's. */
+interface ProfileRecords { interests?: MemoryRecord; location?: MemoryRecord }
+
+/**
+ * One row of the index: the entry as a reader with an account here sees it, and as anyone else does.
+ * A person's row also has what search() reads again before it serves them, kept beside the entries
+ * because they are served and an agent's GAII is no part of them: the person, and the identity that
+ * holds the federation consent putting them here (their own GHII, or the agent's GAII).
+ */
+interface IndexedEntry { forAccounts: DirectoryEntry; forAnyone: DirectoryEntry; person?: ListedPerson; consentHolder?: string }
+
+const forReader = (row: IndexedEntry, reader: DirectoryReader): DirectoryEntry => (reader.accountReader ? row.forAccounts : row.forAnyone);
+
+/** How many keys one read asks for (the bind limit of a query is far above it). */
+const PROFILE_KEYS_PER_READ = 1000;
+
+const textOf = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+const numberOf = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
+const textsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((i): i is string => typeof i === 'string') : []);
+
+/**
+ * The place a stored location names. The fields are free JSON, so each is taken only when it has the
+ * type the entry declares. The locked schema for profile.*.location (profile-schemas.ts) documents the
+ * coordinates as `geo: [latitude, longitude]`, an organism's location has the same shape, and `lat`
+ * and `lon` are read as well.
+ */
+function placeOf(value: unknown): Omit<EntryProfile, 'interests'> {
+  if (typeof value !== 'object' || value === null) return {};
+  const loc = value as Record<string, unknown>;
+  const geo = Array.isArray(loc.geo) && typeof loc.geo[0] === 'number' && typeof loc.geo[1] === 'number' ? loc.geo as number[] : [];
+  return {
+    city: textOf(loc.city), area: textOf(loc.area), country: textOf(loc.country),
+    lat: numberOf(loc.lat) ?? geo[0], lon: numberOf(loc.lon) ?? geo[1],
+  };
+}
+
+/** The interests a stored record names: a list, or an object with the list under `items` or `interests`. */
+function interestsOf(value: unknown): string[] {
+  if (Array.isArray(value)) return textsOf(value);
+  if (typeof value !== 'object' || value === null) return [];
+  const val = value as Record<string, unknown>;
+  return Array.isArray(val.items) ? textsOf(val.items) : textsOf(val.interests);
+}
+
+/**
+ * The value of a profile record this reader may be shown, or undefined. Being listed is one choice
+ * (the federation consent) and the level of each record is another, and the consent does not raise it.
+ */
+function shownTo(record: MemoryRecord | undefined, reader: DirectoryReader): unknown {
+  if (!record) return undefined;
+  if (record.visibility === 'public') return record.value;
+  return record.visibility === 'members' && reader.accountReader === true ? record.value : undefined;
+}
+
+function personEntry(person: ListedPerson, records: ProfileRecords, reader: DirectoryReader): DirectoryEntry {
+  const { ghii } = person;
+  const profile: EntryProfile = { interests: interestsOf(shownTo(records.interests, reader)), ...placeOf(shownTo(records.location, reader)) };
+  return {
+    ghii: ghii.ghii,
+    displayName: ghii.displayName,
+    bio: ghii.bio,
+    avatar: ghii.avatar,
+    ...profile,
+    semantic: buildDirectorySemantic({ ...profile, existingSemantic: ghii.semantic as Record<string, unknown> | undefined }),
+  };
+}
+
+/** The index row of a listed person. */
+function personRow(person: ListedPerson, records: ProfileRecords, consentHolder: string): IndexedEntry {
+  return {
+    person, consentHolder,
+    forAccounts: personEntry(person, records, { accountReader: true }),
+    forAnyone: personEntry(person, records, {}),
+  };
+}
+
+/** The entry of an organism the directory lists; null for a private or an archived one. */
+function organismEntry(org: OrganismRecord): DirectoryEntry | null {
+  if (org.visibility === 'private' || org.archived) return null;
+  const interests = textsOf(org.interests);
+  return {
+    entryType: 'organism',
+    ghii: `organism:${org.id}`,  // synthetic GHII for organisms
+    displayName: org.name,
+    bio: org.description,
+    interests,
+    ...placeOf(org.location),
+    organismId: org.id,
+    memberCount: org.members.length,
+    joinPolicy: org.joinPolicy,
+    semantic: {
+      '@context': { schema: 'https://schema.org/' },
+      '@type': 'schema:Organization',
+      'schema:name': org.name,
+      'schema:description': org.description,
+      ...(interests.length > 0 ? { 'schema:knowsAbout': interests } : {}),
+    },
+  };
+}
+
+/** Does the entry pass every filter of the search. Text is compared whatever its letter case. */
+function matchesSearch(entry: DirectoryEntry, opts: DirectorySearchOpts): boolean {
+  if (opts.type === 'people' && entry.entryType === 'organism') return false;
+  if (opts.type === 'organisms' && entry.entryType !== 'organism') return false;
+  for (const field of ['city', 'area', 'country'] as const) {
+    const wanted = opts[field];
+    if (wanted && entry[field]?.toLowerCase() !== wanted.toLowerCase()) return false;
+  }
+  const has = (wanted: string[]) => entry.interests.some(i => wanted.includes(i.toLowerCase()));
+  if (opts.interest && !has([opts.interest.toLowerCase()])) return false;
+  // Several interests match when the entry has any of them.
+  if (opts.interests && opts.interests.length > 0 && !has(opts.interests.map(i => i.toLowerCase()))) return false;
+  // Geo filter, only when lat, lon and radiusKm are all given.
+  if (opts.lat !== undefined && opts.lon !== undefined && opts.radiusKm !== undefined) {
+    if (entry.lat === undefined || entry.lon === undefined) return false;
+    if (haversineKm(opts.lat, opts.lon, entry.lat, entry.lon) > opts.radiusKm) return false;
+  }
+  return true;
+}
+
 /** Haversine formula — distance between two lat/lon points in km */
 function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371; // Earth radius in km
@@ -185,14 +326,7 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
 }
 
 export class DirectoryService {
-  private index = new Map<string, DirectoryEntry>();
-  /**
-   * Per listed person, the identity that holds the federation consent putting them there: their own
-   * GHII when they granted it, or the agent's GAII. Kept beside the index rather than on the entry,
-   * because an entry is served to anyone and an agent's GAII is not part of it. search() re-reads
-   * these, so an index that has not been rebuilt yet cannot serve a person who withdrew.
-   */
-  private consentHolders = new Map<string, string>();
+  private index = new Map<string, IndexedEntry>();
   private lastUpdated = new Date().toISOString();
   private rebuildTimer: ReturnType<typeof setTimeout> | null = null;
   private static readonly DEBOUNCE_MS = 2000;  // 2s debounce for batch changes
@@ -238,8 +372,8 @@ export class DirectoryService {
       rssPrev = now;
     };
 
-    const newIndex = new Map<string, DirectoryEntry>();
-    const newHolders = new Map<string, string>();
+    const newIndex = new Map<string, IndexedEntry>();
+    const listed: Array<{ person: ListedPerson; consentHolder: string }> = [];
 
     const ghiis = await this.storage.listGHIIs();
     tracePhase('listGHIIs');
@@ -279,83 +413,14 @@ export class DirectoryService {
           }
         }
 
-        if (!hasFederationConsent) continue;
-
-        // Load profile data from memory
-        const username = ghii.username;
-        let interests: string[] = [];
-        let city: string | undefined;
-        let area: string | undefined;
-        let country: string | undefined;
-        let lat: number | undefined;
-        let lon: number | undefined;
-
-        // Try loading interests from memory -- check GHII first, then agent GAII
-        let interestsMemory = await this.storage.getMemory(ghii.ghii, `profile.${username}.interests`);
-        if (!interestsMemory?.value) {
-          interestsMemory = await this.storage.getMemory(consentAgentGaii, `profile.${username}.interests`);
-        }
-        if (interestsMemory?.value) {
-          if (Array.isArray(interestsMemory.value)) {
-            interests = interestsMemory.value as string[];
-          } else if (typeof interestsMemory.value === 'object' && interestsMemory.value !== null) {
-            const val = interestsMemory.value as Record<string, unknown>;
-            if (Array.isArray(val.items)) {
-              interests = val.items as string[];
-            } else if (Array.isArray(val.interests)) {
-              interests = val.interests as string[];
-            }
-          }
-        }
-
-        // Try loading location from memory -- check GHII first, then agent GAII
-        let locationMemory = await this.storage.getMemory(ghii.ghii, `profile.${username}.location`);
-        if (!locationMemory?.value) {
-          locationMemory = await this.storage.getMemory(consentAgentGaii, `profile.${username}.location`);
-        }
-        if (locationMemory?.value && typeof locationMemory.value === 'object' && locationMemory.value !== null) {
-          const loc = locationMemory.value as Record<string, unknown>;
-          if (typeof loc.city === 'string') city = loc.city;
-          if (typeof loc.area === 'string') area = loc.area;
-          if (typeof loc.country === 'string') country = loc.country;
-          if (typeof loc.lat === 'number') lat = loc.lat;
-          if (typeof loc.lon === 'number') lon = loc.lon;
-          // The locked schema for profile.*.location (profile-schemas.ts) documents the coordinates
-          // as `geo: [latitude, longitude]`, the shape the organism branch below already reads;
-          // until 2026-09-08 a person who filled the field in as documented was indexed with no
-          // coordinates and skipped by every radius query (e2e-directory-index).
-          if (Array.isArray(loc.geo) && typeof loc.geo[0] === 'number' && typeof loc.geo[1] === 'number') {
-            if (lat === undefined) lat = loc.geo[0];
-            if (lon === undefined) lon = loc.geo[1];
-          }
-        }
-
-        const entry: DirectoryEntry = {
-          ghii: ghii.ghii,
-          displayName: ghii.displayName,
-          bio: ghii.bio,
-          avatar: ghii.avatar,
-          interests,
-          city,
-          area,
-          country,
-          lat,
-          lon,
-          semantic: buildDirectorySemantic({
-            interests,
-            city,
-            area,
-            country,
-            existingSemantic: ghii.semantic as Record<string, unknown> | undefined,
-          }),
-        };
-
-        newIndex.set(ghii.ghii, entry);
-        newHolders.set(ghii.ghii, consentHolder);
+        if (hasFederationConsent) listed.push({ person: { ghii, agentGaii: consentAgentGaii }, consentHolder });
       } catch (err) {
         logger.warn('Failed to index GHII for directory', { ghii: ghii.ghii, error: String(err) });
       }
     }
+
+    const records = await this.profileRecordsOf(listed.map(l => l.person));
+    for (const { person, consentHolder } of listed) newIndex.set(person.ghii.ghii, personRow(person, records.get(person.ghii.ghii) ?? {}, consentHolder));
 
     // Index organisms (Phase 2.2 — directory unification). Archived organisms are read-only/retired —
     // never indexed into the public directory/catalogue/discover surfaces.
@@ -364,36 +429,11 @@ export class DirectoryService {
     tracePhase('listOrganisms');
     for (const org of organisms) {
       // Only index public and listed organisms
-      if (org.visibility === 'private') continue;
-
-      const entry: DirectoryEntry = {
-        entryType: 'organism',
-        ghii: `organism:${org.id}`,  // synthetic GHII for organisms
-        displayName: org.name,
-        bio: org.description,
-        interests: org.interests,
-        city: org.location?.city,
-        area: org.location?.area,
-        country: org.location?.country,
-        lat: org.location?.geo?.[0],
-        lon: org.location?.geo?.[1],
-        organismId: org.id,
-        memberCount: org.members.length,
-        joinPolicy: org.joinPolicy,
-        semantic: {
-          '@context': { schema: 'https://schema.org/' },
-          '@type': 'schema:Organization',
-          'schema:name': org.name,
-          'schema:description': org.description,
-          ...(org.interests.length > 0 ? { 'schema:knowsAbout': org.interests } : {}),
-        },
-      };
-
-      newIndex.set(`organism:${org.id}`, entry);
+      const entry = organismEntry(org);
+      if (entry) newIndex.set(entry.ghii, { forAccounts: entry, forAnyone: entry });
     }
 
     this.index = newIndex;
-    this.consentHolders = newHolders;
     this.lastUpdated = new Date().toISOString();
     tracePhase('organismLoop');
     logger.info('Directory index rebuilt', { entries: newIndex.size });
@@ -405,63 +445,14 @@ export class DirectoryService {
     const perPage = Math.min(100, Math.max(1, opts.perPage ?? 50));
 
     // Collect all entries that match filters
-    const matched: DirectoryEntry[] = [];
+    const matched = [...this.index.values()].filter(row => matchesSearch(forReader(row, opts), opts));
 
-    for (const entry of this.index.values()) {
-      // Filter by type (people vs organisms)
-      if (opts.type === 'people' && entry.entryType === 'organism') continue;
-      if (opts.type === 'organisms' && entry.entryType !== 'organism') continue;
-
-      // Filter by city (case-insensitive)
-      if (opts.city && (!entry.city || entry.city.toLowerCase() !== opts.city.toLowerCase())) {
-        continue;
-      }
-
-      // Filter by area (case-insensitive)
-      if (opts.area && (!entry.area || entry.area.toLowerCase() !== opts.area.toLowerCase())) {
-        continue;
-      }
-
-      // Filter by country (case-insensitive)
-      if (opts.country && (!entry.country || entry.country.toLowerCase() !== opts.country.toLowerCase())) {
-        continue;
-      }
-
-      // Filter by single interest (case-insensitive)
-      if (opts.interest) {
-        const lower = opts.interest.toLowerCase();
-        if (!entry.interests.some(i => i.toLowerCase() === lower)) {
-          continue;
-        }
-      }
-
-      // Filter by multiple interests (match ANY, case-insensitive)
-      if (opts.interests && opts.interests.length > 0) {
-        const lowerInterests = opts.interests.map(i => i.toLowerCase());
-        const hasMatch = entry.interests.some(i => lowerInterests.includes(i.toLowerCase()));
-        if (!hasMatch) {
-          continue;
-        }
-      }
-
-      // Geo filter — only if lat, lon, and radiusKm are all provided
-      if (opts.lat !== undefined && opts.lon !== undefined && opts.radiusKm !== undefined) {
-        if (entry.lat === undefined || entry.lon === undefined) {
-          continue;
-        }
-        const dist = haversineKm(opts.lat, opts.lon, entry.lat, entry.lon);
-        if (dist > opts.radiusKm) {
-          continue;
-        }
-      }
-
-      matched.push(entry);
-    }
-
-    // The index is a cache of a decision each person makes, so the decision is read again before
-    // anyone is served: a person whose federation consent was revoked or has run out is dropped
-    // here and taken out of the index, whether or not a rebuild has happened yet.
-    const live = await this.stillConsented(matched);
+    // The index is a cache of decisions people make, so each is read again before anyone is served,
+    // whether or not a rebuild has happened yet: the consent that lists a person, the level of their
+    // two profile records, and whether an organism is still listed. What no longer holds is taken out
+    // of the index, and an entry that lost a field is matched against the filters once more.
+    const live = (await this.asStoredNow(await this.stillConsented(matched)))
+      .map(row => forReader(row, opts)).filter(entry => matchesSearch(entry, opts));
 
     // Build facets from matched results
     const cityCounts = new Map<string, number>();
@@ -498,37 +489,68 @@ export class DirectoryService {
   }
 
   /**
-   * The people among `entries` whose federation consent is still active, in one query, with an
-   * organism entry kept as it is. A person who is no longer consented is removed from the index too,
+   * The people among `rows` whose federation consent is still active, in one query, with an
+   * organism's row kept as it is. A person who is no longer consented is removed from the index too,
    * so the stats and the next search agree with this answer.
    */
-  private async stillConsented(entries: DirectoryEntry[]): Promise<DirectoryEntry[]> {
-    const holders = new Map<string, string>();
-    for (const entry of entries) {
-      if (entry.entryType === 'organism') continue;
-      holders.set(entry.ghii, this.consentHolders.get(entry.ghii) ?? entry.ghii);
-    }
-    if (holders.size === 0) return entries;
-    const consents = await this.storage.listConsentsForAgents([...new Set(holders.values())], { status: 'active' });
-    const kept: DirectoryEntry[] = [];
-    for (const entry of entries) {
-      if (entry.entryType === 'organism') { kept.push(entry); continue; }
-      const holder = holders.get(entry.ghii)!;
-      if ((consents[holder] ?? []).some(isActiveFederationConsent)) { kept.push(entry); continue; }
-      this.index.delete(entry.ghii);
-      this.consentHolders.delete(entry.ghii);
-      logger.info('Directory entry dropped: the federation consent is no longer active', { ghii: entry.ghii });
-    }
-    return kept;
+  private async stillConsented(rows: IndexedEntry[]): Promise<IndexedEntry[]> {
+    const holders = new Set(rows.flatMap(r => (r.consentHolder ? [r.consentHolder] : [])));
+    if (holders.size === 0) return rows;
+    const consents = await this.storage.listConsentsForAgents([...holders], { status: 'active' });
+    return rows.filter(row => {
+      if (!row.consentHolder || (consents[row.consentHolder] ?? []).some(isActiveFederationConsent)) return true;
+      this.index.delete(row.forAnyone.ghii);
+      logger.info('Directory entry dropped: the federation consent is no longer active', { ghii: row.forAnyone.ghii });
+      return false;
+    });
   }
 
-  /** Get directory statistics */
-  getStats(): DirectoryStats {
+  /**
+   * `rows` with each person's profile records and each organism read again, and the index brought to
+   * the same state. An organism that is private, archived or gone is left out. The organisms are the
+   * ones the index holds, which is at most one page of listOrganisms.
+   */
+  private async asStoredNow(rows: IndexedEntry[]): Promise<IndexedEntry[]> {
+    const records = await this.profileRecordsOf(rows.flatMap(r => (r.person ? [r.person] : [])));
+    const now = await Promise.all(rows.map(async (row): Promise<IndexedEntry | null> => {
+      if (row.person) return personRow(row.person, records.get(row.person.ghii.ghii) ?? {}, row.consentHolder!);
+      const org = await this.storage.getOrganism(row.forAnyone.organismId!);
+      const entry = org && organismEntry(org);
+      return entry ? { forAccounts: entry, forAnyone: entry } : null;
+    }));
+    now.forEach((row, i) => {
+      const key = rows[i].forAnyone.ghii;
+      // Only a row the index still holds is replaced: a rebuild may have finished during the reads.
+      if (this.index.get(key) !== rows[i]) return;
+      if (row) this.index.set(key, row); else this.index.delete(key);
+    });
+    return now.filter((row): row is IndexedEntry => row !== null);
+  }
+
+  /**
+   * The interests and location records of these people, by GHII. The person's own record is used when
+   * it has a value, whatever its level, and the record of the agent that listed them only when the
+   * person has none: a level the person set is not undone by an older copy an agent holds.
+   */
+  private async profileRecordsOf(people: ListedPerson[]): Promise<Map<string, ProfileRecords>> {
+    const keyOf = (p: ListedPerson, what: keyof ProfileRecords) => `profile.${p.ghii.username}.${what}`;
+    const keys = [...new Set(people.flatMap(p => [keyOf(p, 'interests'), keyOf(p, 'location')]))];
+    const byHolder = new Map<string, MemoryRecord>();
+    for (let i = 0; i < keys.length; i += PROFILE_KEYS_PER_READ) {
+      for (const r of await this.storage.getMemoryByKeysAnyOwner(keys.slice(i, i + PROFILE_KEYS_PER_READ))) byHolder.set(`${r.ownerGaii} ${r.key}`, r);
+    }
+    const pick = (p: ListedPerson, what: keyof ProfileRecords) =>
+      [p.ghii.ghii, p.agentGaii].map(holder => byHolder.get(`${holder} ${keyOf(p, what)}`)).find(r => r?.value);
+    return new Map(people.map(p => [p.ghii.ghii, { interests: pick(p, 'interests'), location: pick(p, 'location') }]));
+  }
+
+  /** Get directory statistics, over what `reader` may be shown: public records only when left out. */
+  getStats(reader: DirectoryReader = {}): DirectoryStats {
     const interestCounts = new Map<string, number>();
     const cityCounts = new Map<string, number>();
     let totalOrganisms = 0;
 
-    for (const entry of this.index.values()) {
+    for (const entry of [...this.index.values()].map(row => forReader(row, reader))) {
       if (entry.entryType === 'organism') totalOrganisms++;
       for (const interest of entry.interests) {
         interestCounts.set(interest, (interestCounts.get(interest) ?? 0) + 1);

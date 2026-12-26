@@ -10,6 +10,7 @@
  *   import { registerCortexTools } from './cortex.js';
  *   registerCortexTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller);
  * @version-history
+ *   2026-12-26 — `used_by` names the apps the app list shows the caller (security review portion 63, CB1).
  *   2026-12-20 — aimeat_cortex_delete takes `force` and passes it to deleteCortex, which refuses
  *     CORTEX_IN_USE while published apps load the cortex.
  *   2026-12-19 — The upload address of an operator's agent takes a library for the node's shelf
@@ -184,8 +185,7 @@ export function registerCortexTools(
             });
             // Who loads each cortex, from the dependency map (the rows GET /v1/cortex carries too).
             const deps = await dependencyIndex(storage);
-            const viewerOwner = localAccountName(getAgentGaii());
-            const { visible } = await visibleAppRefs(storage, viewerOwner ? `${viewerOwner}@${config.nodeId}` : undefined);
+            const { visible } = await visibleAppRefs(storage, { auth: publishGate().caller.auth, operator: await operatorAnswer(), nodeId: config.nodeId });
             return {
                 content: [{
                     type: 'text' as const,

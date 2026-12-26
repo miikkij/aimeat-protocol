@@ -10,9 +10,11 @@
  *
  *   The insert holds the installing account (services/account/late-write.ts): one erased meanwhile stores
  *   nothing, and AccountGoneError is thrown to the caller, which frees the reserved name `ext.name`.
- * @structure createPlacedCortex(deps, installer, ext, accounts) → the record and its notice, or the refusal
+ * @structure createPlacedCortex(deps, installer, ext, accounts, mark?) → the record and its notice, or the refusal
  * @usage const made = await createPlacedCortex(deps, { owner, operator }, ext, accounts);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — `mark`: a cortex restored from an app backup keeps the backup's own (security
+ *     review portion 63).
  *   v1.1.0 — 2026-12-26 — The insert holds the installing account (security review portion 60).
  *   v1.0.0 — 2026-12-26 — Initial (consumer accounts phase 1, row 3).
  */
@@ -30,15 +32,19 @@ export type CreatedCortex =
   | { ok: true; record: CortexExtensionRecord; /** Set when it was placed again: where it is now. */ notice: string | null }
   | { ok: false; status: number; code: string; message: string };
 
-/** Insert `ext` under the name it has. Sets `ext.name` when it was placed again. */
+/**
+ * Insert `ext` under the name it has. Sets `ext.name` when it was placed again. `mark`: whether its parts
+ * take its visibility, which the node's setting decides for a new cortex and a backup for a restored one.
+ */
 export async function createPlacedCortex(
   deps: { storage: Storage; config: AimeatConfig }, installer: Installer, ext: CortexExtensionRecord, accounts: AccountsNow,
+  mark: { partsFollowVisibility?: boolean } = newCortexMark(deps.config),
 ): Promise<CreatedCortex> {
-  const { storage, config } = deps;
+  const { storage } = deps;
   let notice: string | null = null;
   for (let attempt = 0; attempt < PLACE_ATTEMPTS; attempt++) {
     try {
-      return { ok: true, record: await accounts.write(() => storage.createCortexExtension({ ...ext, ...newCortexMark(config) })), notice };
+      return { ok: true, record: await accounts.write(() => storage.createCortexExtension({ ...ext, ...mark })), notice };
     } catch (err) {
       if (!(err as Error).message?.includes('already exists')) throw err;
     }

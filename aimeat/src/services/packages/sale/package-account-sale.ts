@@ -35,6 +35,8 @@
  *   const out = await setAccountPrice({ storage, config }, { owner }, groupId, { price, state, preview });
  *   const rows = await listForSale(storage, { category: 'paneeli' });
  * @version-history
+ *   2026-12-26 — setAccountPrice reads the versions without component content (security review portion 63,
+ *     F-a0f1331112).
  *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
  *   2026-12-25 — The price, the sales and a refund of a package the caller has no relation to answer as on
  *     a missing one (package-read.ts knowsPackage; consumer accounts phase 1, row 7).
@@ -157,7 +159,8 @@ export async function setAccountPrice(
     input: { price?: unknown; state?: unknown; preview?: unknown },
 ): Promise<{ ok: true; sale: AccountSale } | Fail> {
     const { storage, config } = deps;
-    const { versions } = await storage.listVersions(groupId, 1000, 0);
+    // Without content: the visibility of every version and the parts of the newest one are asked here.
+    const { versions } = await storage.listVersions(groupId, 1000, 0, { withoutContent: true });
     const latest = versions[0];
     if (!latest || !(await knowsPackage(storage, latest, caller))) return fail(404, 'NOT_FOUND', `Package not found: ${groupId}`);
     if (latest.author !== caller.owner || caller.owner.includes('@')) {

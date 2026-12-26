@@ -58,6 +58,8 @@
  *   v1.8.1 — 2026-10-23 — getApp, getAppByOwnerName, getLatestVersionNumber and updateAppMeta read
  *     with LIMIT 1. executeTakeFirst() adds no LIMIT, so each read fetched every version row with its
  *     content: 503 versions and 1 041 MB for one app, which stalled aimeat.io at 06:56 that day.
+ *   2026-12-26 — Every manifest read (app, listing row, draft) goes through storedAppManifest: a field
+ *     that is not in its shape is left out, so one row cannot stop a list (security review portion 63).
  *   2026-11-20 — listApps and listAppsWithContent take `access`: the apps opened to one organism (its app wall).
  *   2026-11-04 — listAppVersionSummaries: the version list without the content; GET .../versions
  *     read every version's payload through listAppVersions (codebase analysis 2026-11-03, item A1).
@@ -75,7 +77,7 @@ import type {
 import type { App, AppDraft, AppFork } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb, lockAppWrites } from '../helpers.js';
-import { normalizeAppManifestPacing } from '../../../app-manifest-pacing.js';
+import { storedAppManifest } from '../../../app-manifest-shape.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | undefined => (t == null ? undefined : iso(t));
@@ -87,7 +89,7 @@ function toApp(r: Selectable<App>): AppRecord {
     ownerName: r.ownerName,
     filename: r.filename,
     versionNumber: r.versionNumber,
-    manifest: normalizeAppManifestPacing(r.manifest as unknown as AppManifest),
+    manifest: storedAppManifest(r.manifest),
     mimeType: r.mimeType,
     size: r.size,
     data: Buffer.from(r.data),
@@ -131,7 +133,7 @@ function toAppSummary(r: AppSummaryRow): AppSummaryRecord {
     ownerName: r.ownerName,
     filename: r.filename,
     versionNumber: r.versionNumber,
-    manifest: normalizeAppManifestPacing(r.manifest as unknown as AppManifest),
+    manifest: storedAppManifest(r.manifest),
     mimeType: r.mimeType,
     size: r.size,
     accessCode: r.accessCode ?? undefined,
@@ -157,7 +159,7 @@ function toDraft(r: Selectable<AppDraft>): AppDraftRecord {
     ownerGaii: r.ownerGaii,
     ownerName: r.ownerName,
     filename: r.filename,
-    manifest: normalizeAppManifestPacing(r.manifest as unknown as AppManifest),
+    manifest: storedAppManifest(r.manifest),
     mimeType: r.mimeType,
     size: r.size,
     data: Buffer.from(r.data),
@@ -201,7 +203,7 @@ async function finishAppListing<T extends AppSummaryRecord>(
     const has = (v: unknown) => typeof v === 'string' && v.toLowerCase().includes(query);
     apps = apps.filter(a => has(a.filename) || has(a.manifest.name) || has(a.manifest.description));
   }
-  // The rows were mapped through normalizeAppManifestPacing, so an old `priceMorsels` is `tollMorsels` here.
+  // The rows were mapped through storedAppManifest, so an old `priceMorsels` is `tollMorsels` here.
   if (opts?.freeOnly) apps = apps.filter(a => !a.manifest.tollMorsels);
   // Parked + operator-hidden apps are hidden from everyone EXCEPT their owner (viewerGhii). A scoped
   // ownerGaii query already returns only that owner's apps, so skip the filters there. adminView sees all.

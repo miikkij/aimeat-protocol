@@ -16,6 +16,8 @@
  *     the function GET /v1/catalogue/agents now applies too.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   2026-10-20 — Tools register with mcp.registerTool(name, { description, inputSchema, annotations }, handler), the form the MCP SDK v2 keeps (plan doc-mvguy322f9se, step 3). No behaviour change.
+ *   2026-12-26 — aimeat_catalogue_directory names its reader as an account of this node or not, so a
+ *     place kept to signed-in accounts is answered to those only (security review portion 63).
  *   2026-11-13 — aimeat_catalogue_directory filters by country and interests, as GET
  *     /v1/catalogue/directory does (structure programme 2026-11, unit 3b).
  *   2026-10-20 — SECURITY: aimeat_catalogue_directory refuses the shared anonymous principal by
@@ -46,6 +48,7 @@ import { presence } from '../services/presence.js';
 import { toolError } from './tool-error.js';
 import { isAnonymousPrincipal, ANONYMOUS_PRINCIPAL_REFUSAL } from '../auth/anonymous-principal.js';
 import { logger } from '../utils/logger.js';
+import { localAccountOf } from '../utils/gaii.js';
 import { listListedAgents, listPublicBoards, matchDirectoryAgents } from '../services/catalogue/catalogue-read.js';
 
 export function registerCatalogueTools(
@@ -144,7 +147,9 @@ export function registerCatalogueTools(
             if (!directory) return { ...toolError('FEATURE_DISABLED', 'This node runs no people directory.') };
 
             // country and interests are the filters GET /v1/catalogue/directory reads too (unit 3b).
-            const result = await directory.search({ type: 'people', city, interest, country, interests, perPage: 100 });
+            // A place or an interest its person keeps to signed-in accounts is for this node's accounts.
+            const accountReader = localAccountOf(getAgentGaii()) !== null;
+            const result = await directory.search({ type: 'people', city, interest, country, interests, perPage: 100, accountReader });
             const entries = result.entries.map(e => ({
                 ghii: e.ghii,
                 display_name: e.displayName,

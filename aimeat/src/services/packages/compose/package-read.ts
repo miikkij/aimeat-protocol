@@ -19,6 +19,8 @@
  *   import { getPackageFor } from './package-read.js';
  *   const pkg = await getPackageFor(storage, groupId, req.auth?.owner);
  * @version-history
+ *   2026-12-26 — listPackagesFor and listPackageVersionsFor read no component content
+ *     (storage/package-list-projection.ts; security review portion 63, F-a0f1331112).
  *   2026-12-25 — knowsPackage: the author-only acts answer a package the caller has no relation to as a
  *     missing one, and the version list of one counts 0 (consumer accounts phase 1, row 7).
  *   v1.3.2 — 2026-12-05 — listPackagesFor lists one row per package, at the version an install takes
@@ -167,6 +169,8 @@ export async function listPackagesFor(
         search: query.search,
         // One row per package, at the version an install takes; every version is GET .../versions.
         latestPerGroup: true,
+        // 200 packages with their content are up to 200 times packageMaxSizeMb; a list shows none of it.
+        withoutContent: true,
         limit: Math.min(200, Math.max(1, query.limit ?? 50)),
         offset: Math.max(0, query.offset ?? 0),
     };
@@ -206,7 +210,7 @@ export async function listPackageVersionsFor(
 ): Promise<{ versions: PackageRecord[]; total: number }> {
     const limit = Math.min(200, Math.max(1, paging.limit ?? 50));
     const offset = Math.max(0, paging.offset ?? 0);
-    const result = await storage.listVersions(groupId, limit, offset);
+    const result = await storage.listVersions(groupId, limit, offset, { withoutContent: true });
     const versions: PackageRecord[] = [];
     for (const v of result.versions) if (await packageVisibleTo(storage, v, caller)) versions.push(v);
     // A group none of whose versions the caller may see counts none, as a missing group does. The

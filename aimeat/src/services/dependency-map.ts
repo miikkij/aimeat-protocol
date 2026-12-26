@@ -21,6 +21,11 @@
  *   await refreshAppDependencies(storage, { ownerName, filename, versionNumber, mimeType, data, manifest });
  *   const { apps, cortexes } = await dependentsOf(storage, 'extension', 'prh-api');
  * @version-history
+ *   v1.10.0 — 2026-12-26 — One source gives at most MAX_ADDRESSES_PER_KIND rows of a kind, none longer
+ *     than a name can be, and an app the start scan cannot read no longer stops the scan (scan generation
+ *     8 reads every source once more). visibleAppRefs asks who the app is open to, as the app list does,
+ *     and usedBySummary names only the cortexes the caller says the reader may see (security review
+ *     portion 63).
  *   2026-12-25 — A name several accounts hold counts for its first holder (component/address.ts), and a
  *     plain name in an app counts for what it means in that app (component/app-name-context.ts).
  *   v1.9.0 — 2026-12-24 — A use counts under the record the address reaches. An app that loads a cortex
@@ -74,6 +79,9 @@ import type { AppManifest } from '../storage/interface.js';
 import type { DependencyEdge, DependencyFromKind, DependencyToKind } from '../storage/types/dependencies.js';
 import { logger } from '../utils/logger.js';
 import { getLibraryPacks } from '../data/library-packs.js';
+import { localAccountName } from '../utils/gaii.js';
+import { isNodeAccount, type AudienceAuth } from './audience.js';
+import { listingAudienceOf } from './app/catalogue-page.js';
 import { handRolledLibraries } from './app/hand-rolled.js';
 import { cortexMeantInPage, findCortex, findExtension, heldBy, namespacedName, splitComponentAddress } from './component/address.js';
 import { appNameContext } from './component/app-name-context.js';
@@ -91,10 +99,19 @@ export interface ExtractedDependencies { cortex: Dep[]; extensions: Dep[]; packs
  * stops seeing something that is not there (3: a pack's prerequisite is not the pack; 4: the
  * Cultivar parts a source holds a copy of; 5: a pack whose include line is an inline script, a
  * directory pinned to a full version, and the aimeat-rows pack; 6: the 'hand' edges; 7: the seven
- * rules of services/app/hand-rolled-more.ts), so the boot backfill re-reads every source scanned by
- * an older generation exactly once.
+ * rules of services/app/hand-rolled-more.ts; 8: at most MAX_ADDRESSES_PER_KIND rows of a kind), so the
+ * boot backfill re-reads every source scanned by an older generation exactly once.
  */
-export const SCAN_MARKER = 'scan:7';
+export const SCAN_MARKER = 'scan:8';
+
+/**
+ * How many different cortexes, extensions and Cultivar parts one source may add to the map, of each
+ * kind. A real app names tens. Every "used by" list reads the whole table, so one source must not be
+ * able to fill it, and one insert on PostgreSQL takes at most 65 535 values.
+ */
+const MAX_ADDRESSES_PER_KIND = 500;
+/** Longer than any installed name (`<owner>/<name>` is at most 193) or pinned version (EXT_VERSION_MAX_LENGTH). */
+const MAX_ADDRESS_LENGTH = 256;
 
 /**
  * A library pack is recognised by the path of its include line with the origin stripped:
@@ -158,6 +175,8 @@ export function extractDependencies(text: string, declaredCortex: string[] = [])
   const extensions = new Map<string, Dep>();
   const keep = (map: Map<string, Dep>, name: string, version: string | null, via: Dep['via']) => {
     const prev = map.get(name);
+    if (name.length > MAX_ADDRESS_LENGTH || (version ?? '').length > MAX_ADDRESS_LENGTH) return;
+    if (!prev && map.size >= MAX_ADDRESSES_PER_KIND) return;
     if (!prev || (prev.version === null && version !== null) || (prev.via === 'manifest' && via === 'source')) {
       map.set(name, { name, version: version ?? prev?.version ?? null, via });
     }
@@ -197,6 +216,7 @@ export function extractPartCopies(text: string): PartCopy[] {
   for (const b of blocksIn(text)) {
     const state: PartCopy['state'] = b.now === b.taken ? 'copy' : (b.why ? 'copy-changed' : 'copy-unexplained');
     const prev = parts.get(b.part);
+    if (!prev && (parts.size >= MAX_ADDRESSES_PER_KIND || b.part.length > MAX_ADDRESS_LENGTH)) continue;
     if (!prev || rank[state] > rank[prev.state]) parts.set(b.part, { name: b.part, taken: b.taken, state });
   }
   return [...parts.values()];
@@ -276,21 +296,27 @@ export async function backfillDependencyMap(storage: Storage): Promise<{ apps: n
   const { apps: list } = await storage.listApps({ limit: 10000, offset: 0, adminView: true });
   for (const a of list) {
     if (seen.has(`app:${appRef(a.ownerName, a.filename)}`)) continue;
-    const full = await storage.getAppByOwnerName(a.ownerName, a.filename);
-    if (!full) continue;
-    await refreshAppDependencies(storage, full);
-    apps++;
+    // One source that cannot be read or stored is logged and read again at the next start; the ones
+    // after it are read now, because the check before a cortex is deleted counts on their edges.
+    try {
+      const full = await storage.getAppByOwnerName(a.ownerName, a.filename);
+      if (!full) continue;
+      await refreshAppDependencies(storage, full);
+      apps++;
+    } catch (err) { logger.warn('Dependency map: an app was not read', { app: appRef(a.ownerName, a.filename), error: String(err) }); }
   }
   for (const c of await storage.listCortexExtensions({})) {
     if (seen.has(`cortex:${c.name}`)) continue;
-    const libs: Record<string, string> = {};
-    for (const comp of c.components) {
-      if (comp.type !== 'lib') continue;
-      const content = await storage.getCortexLibFile(c.name, comp.filename);
-      if (content !== null) libs[comp.filename] = content;
-    }
-    await refreshCortexDependencies(storage, c.name, c.version, libs);
-    cortexes++;
+    try {
+      const libs: Record<string, string> = {};
+      for (const comp of c.components) {
+        if (comp.type !== 'lib') continue;
+        const content = await storage.getCortexLibFile(c.name, comp.filename);
+        if (content !== null) libs[comp.filename] = content;
+      }
+      await refreshCortexDependencies(storage, c.name, c.version, libs);
+      cortexes++;
+    } catch (err) { logger.warn('Dependency map: a cortex was not read', { cortex: c.name, error: String(err) }); }
   }
   if (apps || cortexes) logger.info('Dependency map backfilled', { apps, cortexes });
   return { apps, cortexes };
@@ -451,14 +477,26 @@ export async function dependencyIndex(storage: Storage): Promise<{
   return { byCortex: group(byCortex), byExtension: group(byExtension), byPack: group(byPack), byApp, byHand: group(byHand) };
 }
 
+/** Who reads a "used by" list: their credential, and whether they are an operator of the node. */
+export interface MapReader { auth?: AudienceAuth | null; operator?: boolean }
+
 /**
  * The app refs a viewer may be told about: every listed app (not parked, not hidden by the
- * operator) plus the viewer's own, which is exactly what the app listing shows that viewer. A
- * dependant that is somebody's parked app is still counted, but its name is not handed out.
- * `viewerGhii` is the viewer's owner GHII (owner@node), the same key the listing takes.
+ * operator, open to an audience the viewer is in) plus the viewer's own, which is exactly what the app
+ * listing shows that viewer (services/app/catalogue-page.ts catalogueAppPage). A dependant the viewer
+ * is not shown is still counted, but its name is not handed out.
+ *
+ * `reader` is the credential and the operator answer, or, for a service that has only the account, the
+ * account's GHII (owner@node). Left out, the reader is a visitor with no sign-in.
  */
-export async function visibleAppRefs(storage: Storage, viewerGhii?: string): Promise<{ visible: Set<string> }> {
-  const { apps } = await storage.listApps({ limit: 10000, offset: 0, ...(viewerGhii ? { viewerGhii } : {}) });
+export async function visibleAppRefs(storage: Storage, reader?: string | (MapReader & { nodeId: string })): Promise<{ visible: Set<string> }> {
+  const auth = typeof reader === 'string' ? { sub: reader, owner: localAccountName(reader) } : reader?.auth;
+  const viewerGhii = typeof reader === 'string' ? reader : (reader && isNodeAccount(auth) ? `${auth!.owner}@${reader.nodeId}` : undefined);
+  const operator = typeof reader !== 'string' && reader?.operator === true;
+  const { apps } = await storage.listApps({
+    limit: 10000, offset: 0, ...(viewerGhii ? { viewerGhii } : {}),
+    ...(operator ? {} : { audience: await listingAudienceOf(storage, auth, viewerGhii) }),
+  });
   const visible = new Set<string>();
   for (const a of apps) visible.add(appRef(a.ownerName, a.filename));
   return { visible };
@@ -474,9 +512,13 @@ export function byHandSummary(d: Dependants | undefined, visible: Set<string>): 
   return { apps: d.apps.length, app_names: names.slice(0, 8) };
 }
 
-/** The shape every list row carries: counts over everyone, names only for what the viewer may see. */
-export function usedBySummary(d: Dependants | undefined, visible: Set<string>): { apps: number; cortexes: number; app_names: string[]; cortex_names: string[] } {
+/**
+ * The shape every list row carries: counts over everyone, names only for what the viewer may see.
+ * `cortexNames` are the cortexes the viewer may see (services/component/names-for-reader.ts). Only an
+ * extension has cortexes among its users, so a cortex or a library pack leaves it out.
+ */
+export function usedBySummary(d: Dependants | undefined, visible: Set<string>, cortexNames: ReadonlySet<string> = new Set()): { apps: number; cortexes: number; app_names: string[]; cortex_names: string[] } {
   if (!d) return { apps: 0, cortexes: 0, app_names: [], cortex_names: [] };
   const names = d.apps.filter(a => visible.has(appRef(a.owner, a.filename))).map(a => `${a.owner}/${a.filename}`);
-  return { apps: d.apps.length, cortexes: d.cortexes.length, app_names: names.slice(0, 8), cortex_names: d.cortexes.map(c => c.name).slice(0, 8) };
+  return { apps: d.apps.length, cortexes: d.cortexes.length, app_names: names.slice(0, 8), cortex_names: d.cortexes.map(c => c.name).filter(n => cortexNames.has(n)).slice(0, 8) };
 }

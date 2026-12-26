@@ -23,6 +23,8 @@
  *   import { buildOrganismOverview, buildWorkspaceOverview } from './overview.js';
  *   const md = await buildOrganismOverview(storage, config, { orgId, viewerGaii });
  * @version-history
+ *   2026-12-26 — A document's first heading is read by utils/markdown-heading.ts, in time in proportion
+ *     to the line; the answers are the same (security review portion 63, F-8e0cbc9f81).
  *   2026-12-23 — A document or record held from an AI reader for its content risk marks is listed by its
  *     id with `held` and no title (security review portion 41). listWorkspaces moved to workspace-list.ts.
  *   2026-12-15 — "N archived" counts archived records and documents as aimeat_workspace_read with
@@ -75,6 +77,7 @@
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { localAccountOf } from '../../utils/gaii.js';
+import { firstHeading } from '../../utils/markdown-heading.js';
 import { isMemoryBackedSpace } from '../place/meta-read.js';
 import { loadWorkspaceContent } from '../workspace/content.js';
 import type { ContentReader } from '../classification/reader.js';
@@ -279,15 +282,6 @@ export function entryTitle(value: unknown, fallbackId: string): string {
     return clip(firstHeading(value) || value.trim(), 80);
   }
   return fallbackId || '(untitled)';
-}
-
-function firstHeading(md: string): string | null {
-  for (const line of md.split('\n')) {
-    const m = line.match(/^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/);
-    if (m) return m[1].trim();
-    if (line.trim()) return line.trim();   // first non-empty line if no heading
-  }
-  return null;
 }
 
 function clip(s: string, max: number): string {

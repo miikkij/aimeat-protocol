@@ -12,6 +12,8 @@
  *   - Route groups: GHII users, notification templates, directory, push, genesis peering
  *
  * @version-history
+ *   2026-12-26 — The directory statistics count what a signed-in account may be shown, as the directory does
+ *     (services/directory.ts DirectoryReader; security review portion 63).
  *   2026-12-25 — PUT /v1/admin/ghii/:ghii/cors takes a bare owner name too, as aimeat_admin_cors_set promises on every surface.
  *   2026-12-24 — DELETE /v1/admin/ghii/:ghii refuses while the account exists (409 ACCOUNT_EXISTS), because the
  *     row holds the account's sign-in. GET /v1/admin/ghii/:ghii/profile and POST …/profile/clear: the operator
@@ -489,13 +491,13 @@ export function adminFeaturesRouter(
     // ── Directory Stats ─────────────────────────────────────
 
     router.get('/v1/admin/directory/stats', ...auth, handle(async (_req, res) => {
-        const stats = services.directoryService.getStats();
+        const stats = services.directoryService.getStats({ accountReader: true });
         res.json(success(config.nodeId, stats));
     }));
 
     router.post('/v1/admin/directory/rebuild', ...auth, handle(async (_req, res) => {
         await services.directoryService.rebuildIndex();
-        const stats = services.directoryService.getStats();
+        const stats = services.directoryService.getStats({ accountReader: true });
         res.json(success(config.nodeId, { rebuilt: true, stats }));
         emitChange('features');
     }));

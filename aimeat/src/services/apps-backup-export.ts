@@ -22,6 +22,8 @@
  *     absent for anyone), so a restore keeps it (security review portion 24, the owner's decision).
  *   2026-12-22 — A backup refused for a full storage names the download, which stores nothing (security
  *     review portion 34).
+ *   2026-12-26 — A cortex that was never switched on takes its library files along, so it can be
+ *     restored (security review portion 63).
  *   2026-12-25 — An extension stored as `<owner>/<name>` is in the backup, under its short name; it was
  *     left out.
  */
@@ -159,7 +161,11 @@ export async function exportAppsBackup(
     const folder = `extensions/${name}`;
     archive.append(JSON.stringify({ ...ext, name }, null, 2), { name: `${folder}/ext.json` });
     archive.append(ext.manifest ?? '', { name: `${folder}/manifest.yaml` });
-    const libNames = ext.activationArtifacts?.libFiles ?? [];
+    // The files the manifest names and the ones an activation recorded: a cortex never switched on has
+    // none of the latter, and without its files the restore refuses it.
+    const libNames = new Set([
+      ...(ext.activationArtifacts?.libFiles ?? []), ...ext.components.flatMap(c => (c.type === 'lib' ? [c.filename] : [])),
+    ]);
     for (const lib of libNames) {
       if (!SAFE_SEGMENT.test(lib)) continue;
       const content = await storage.getCortexLibFile(ext.name, lib);

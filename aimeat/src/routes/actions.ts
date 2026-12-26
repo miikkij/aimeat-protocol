@@ -12,6 +12,8 @@
  *   - ALLOWED_CATEGORIES: whitelist validated on publish/update
  *
  * @version-history
+ *   2026-12-26 — The trust score and the number of actions are asked in services/catalogue/action-publish.ts,
+ *     which POST /v1/catalogue asks too; no answer here changed (security review portion 63).
  *   2026-12-26 — Who sees an action is asked of services/cortex/action-reach.ts, as over MCP.
  *   2026-12-25 — GET /v1/actions answers a repeated `category` with 400 too. It answered 500 on PostgreSQL
  *     and an empty list on SQLite (security review portion 58).
@@ -38,7 +40,7 @@ import type { Storage, ActionRecord } from '../storage/interface.js';
 import { requireAuth, requireExternalPrincipal, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { singleQuery } from '../middleware/single-query.js';
-import { calculateTrustScore } from '../services/trust.js';
+import { actionPublishRefusal, pacingTrustRefusal } from '../services/catalogue/action-publish.js';
 import { ActionPublishSchema, ActionUpdateSchema, validateBody } from '../models/schemas.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity, mayActOnAgent } from '../utils/gaii.js';
@@ -76,24 +78,9 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
     const priced = actionPricingFromRequest(config, pricing ?? {});
     if ('code' in priced) { res.status(400).json(error(config.nodeId, priced.code, priced.message)); return; }
 
-    // Min trust enforcement for an action that earns pacing: the provider is credited the escrowed
-    // pacing amount on every accepted request, so the floor that guarded morsel-priced actions holds.
-    if (priced.pricing.tollMorsels > 0) {
-      const trust = await calculateTrustScore(gaii, storage);
-      if (trust.score < config.minTrustForPaidActions) {
-        res.status(403).json(error(config.nodeId, 'TRUST_TOO_LOW',
-          `Trust score ${trust.score} is below minimum ${config.minTrustForPaidActions} for an action with pacing`));
-        return;
-      }
-    }
-
-    // Action limit per agent
-    const existingActions = await storage.listActionsByProvider(gaii);
-    if (existingActions.length >= config.maxActionsPerAgent) {
-      res.status(413).json(error(config.nodeId, 'QUOTA_EXCEEDED',
-        `Maximum ${config.maxActionsPerAgent} actions per agent. Delete unused actions first.`));
-      return;
-    }
+    // The trust score an action with pacing asks, and the number of actions one provider may hold.
+    const refused = await actionPublishRefusal(storage, config, gaii, priced.pricing);
+    if (refused) { res.status(refused.status).json(error(config.nodeId, refused.code, refused.message)); return; }
 
     const now = new Date().toISOString();
 
@@ -246,14 +233,8 @@ export function actionsRouter(config: AimeatConfig, storage: Storage): Router {
       if ('code' in priced) { res.status(400).json(error(config.nodeId, priced.code, priced.message)); return; }
       nextPricing = priced.pricing;
     }
-    if (nextPricing && nextPricing.tollMorsels > 0) {
-      const trust = await calculateTrustScore(gaii, storage);
-      if (trust.score < config.minTrustForPaidActions) {
-        res.status(403).json(error(config.nodeId, 'TRUST_TOO_LOW',
-          `Trust score ${trust.score} is below minimum ${config.minTrustForPaidActions} for an action with pacing`));
-        return;
-      }
-    }
+    const refused = nextPricing ? await pacingTrustRefusal(storage, config, gaii, nextPricing) : null;
+    if (refused) { res.status(refused.status).json(error(config.nodeId, refused.code, refused.message)); return; }
 
     const updates: Partial<ActionRecord> = { updatedAt: new Date().toISOString() };
     if (display_name !== undefined) updates.displayName = display_name;

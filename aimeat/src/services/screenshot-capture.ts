@@ -21,6 +21,10 @@
  *   log line; runScreenshotCapturePass() one batch scan; captureAppScreenshot() one app, with its
  *   own per-owner throttle; renderAndStore() the shared render both paths use.
  * @version-history
+ *   v1.13.0 — 2026-12-26 — A picture is stored only while the app and its owner's account are the ones it
+ *     was started for (accountsNow), and the interval pass keeps a picture stored while it rendered.
+ *     runScreenshotCapturePass takes opts.launch in tests (security review portion 63, F-c45a895e58,
+ *     F-2520901d92).
  *   v1.12.0 — 2026-12-25 — A browser that starts only without its sandbox is used as before, and the
  *     operator gets one incident about it (headless/sandbox-notice.ts). withHeadlessContext takes the
  *     storage for that (security review, decisions of portions 53 and 54).
@@ -82,6 +86,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { logger } from '../utils/logger.js';
 import { emitChange } from './event-bus.js';
+import { accountsNow, AccountGoneError } from './account/late-write.js';
 import {
   HEADLESS_NO_NETWORK_ARGS, HEADLESS_CONTEXT_OPTIONS, guardHeadlessContext, serveDocumentOnce, type HeadlessRoutable,
 } from './headless/network.js';
@@ -283,15 +288,22 @@ interface RenderCtx { newPage(): Promise<RenderPage> }
  * error page. Sub-resources load through the context's guard (headless-network.ts): the node's own
  * from its loopback, public ones through safeFetch, private ones not at all.
  *
+ * A render takes seconds, so the store asks again what it rests on: the app and its owner's account are
+ * still the ones the render started for, or nothing is stored ('gone'); and with `onlyIfMissing` a
+ * picture stored meanwhile, which the owner may have uploaded, stays ('kept').
+ *
  * Throws on failure; each caller words its own answer.
  */
 async function renderAndStore(
-  ctx: RenderCtx, config: AimeatConfig, storage: Storage, app: TargetApp,
-): Promise<number> {
+  ctx: RenderCtx, config: AimeatConfig, storage: Storage, app: TargetApp, opts: { onlyIfMissing?: boolean } = {},
+): Promise<number | 'gone' | 'kept'> {
   const base = config.baseUrl.replace(/\/+$/, '');
+  const key = `apps/screenshots/${app.filename}`;
+  const account = await accountsNow(storage, app.ownerGaii);
+  const full = await storage.getAppByOwnerName(app.ownerName, app.filename);
+  if (full?.ownerGaii !== app.ownerGaii) return 'gone';
   const page = await ctx.newPage();
   try {
-    const full = await storage.getAppByOwnerName(app.ownerName, app.filename);
     // storage returns `data` as a Uint8Array; a plain Uint8Array's .toString('utf8') comma-joins the
     // byte values instead of decoding — wrap in Buffer.
     const html = full?.data ? Buffer.from(full.data).toString('utf8') : null;
@@ -302,16 +314,23 @@ async function renderAndStore(
     await page.goto(url, { waitUntil: 'load', timeout: PAGE_TIMEOUT });
     await page.waitForTimeout(Math.max(0, config.screenshotSettleMs));
     const jpeg = await page.screenshot({ type: 'jpeg', quality: 80 });
-    await storage.createStorageFile({
-      key: `apps/screenshots/${app.filename}`,
-      ownerGaii: app.ownerGaii,   // match the app row's bucket so the GET route finds it
-      visibility: 'public',
-      mimeType: 'image/jpeg',
-      size: jpeg.length,
-      data: jpeg,
-      createdAt: new Date().toISOString(),
+    return await account.write(async () => {
+      if ((await storage.getAppByOwnerName(app.ownerName, app.filename))?.ownerGaii !== app.ownerGaii) return 'gone';
+      if (opts.onlyIfMissing && await storage.getStorageFileMeta(app.ownerGaii, key)) return 'kept';
+      await storage.createStorageFile({
+        key,
+        ownerGaii: app.ownerGaii,   // match the app row's bucket so the GET route finds it
+        visibility: 'public',
+        mimeType: 'image/jpeg',
+        size: jpeg.length,
+        data: jpeg,
+        createdAt: new Date().toISOString(),
+      });
+      return jpeg.length;
     });
-    return jpeg.length;
+  } catch (err) {
+    if (err instanceof AccountGoneError) return 'gone';
+    throw err;
   } finally {
     await page.close();
   }
@@ -415,8 +434,10 @@ async function guardedContext<C>(
 }
 
 /** Launch, hand over a context, and always close. */
-async function withBrowser<T>(config: AimeatConfig, storage: Storage, fn: (ctx: RenderCtx) => Promise<T>): Promise<T | null> {
-  const browser = await launchBrowser(config, storage);
+async function withBrowser<T>(
+  config: AimeatConfig, storage: Storage, fn: (ctx: RenderCtx) => Promise<T>, launch: () => Promise<HeadlessBrowser | null> = () => launchBrowser(config, storage),
+): Promise<T | null> {
+  const browser = await launch();
   if (!browser) {
     offUntil = Date.now() + RETRY_AFTER_MS;
     return null;
@@ -430,9 +451,12 @@ async function withBrowser<T>(config: AimeatConfig, storage: Storage, fn: (ctx: 
 
 /**
  * One scan: capture + store a thumbnail for every published app that still has none. Returns the
- * number captured. Exported so a manual trigger / test can run a single pass on demand.
+ * number captured. Exported so a manual trigger / test can run a single pass on demand; opts.launch
+ * replaces the launcher in tests.
  */
-export async function runScreenshotCapturePass(config: AimeatConfig, storage: Storage): Promise<number> {
+export async function runScreenshotCapturePass(
+  config: AimeatConfig, storage: Storage, opts: { launch?: () => Promise<HeadlessBrowser | null> } = {},
+): Promise<number> {
   if (running || captureOff()) return 0;
   running = true;
   let captured = 0;
@@ -448,13 +472,12 @@ export async function runScreenshotCapturePass(config: AimeatConfig, storage: St
     await withBrowser(config, storage, async (ctx) => {
       for (const app of missing) {
         try {
-          await renderAndStore(ctx, config, storage, app);
-          captured++;
+          if (typeof await renderAndStore(ctx, config, storage, app, { onlyIfMissing: true }) === 'number') captured++;
         } catch (e) {
           logger.warn(`Screenshot auto-capture failed for ${app.ownerName}/${app.filename}: ${(e as Error).message}`);
         }
       }
-    });
+    }, opts.launch);
     if (captured > 0) {
       logger.info(`Screenshot auto-capture: ${captured}/${missing.length} app thumbnail(s) generated.`);
       emitChange('apps');
@@ -536,6 +559,12 @@ export async function captureAppScreenshot(
       return {
         ok: false, status: 503, code: 'NO_BROWSER',
         message: 'This node has no usable browser, so it cannot render app screenshots.',
+      };
+    }
+    if (typeof bytes !== 'number') {
+      return {
+        ok: false, status: 404, code: 'NOT_FOUND',
+        message: `The app "${app.filename}" was removed while its picture was taken, so no picture was stored.`,
       };
     }
     emitChange('apps');

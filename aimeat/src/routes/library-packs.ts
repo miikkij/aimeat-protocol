@@ -18,6 +18,8 @@
  *   communityPackDetail() · libraryPackIds()
  * @usage app.use(libraryPacksRouter(config, storage)) from routes-loader.
  * @version-history
+ *   2026-12-26 — The proofs are read by the keys of the listed packs, so other records under the same key
+ *     prefix cannot fill the read (security review portion 63, F-f460fe92db).
  *   2026-12-19 — GET /v1/library-packs/:id: the guide starts with when to use the library, when not
  *     and its smallest example; ?view=core answers the core of a long guide with one line per part,
  *     ?part=<id> one part (an unknown part is 404 with the parts named); guide_parts lists them.
@@ -52,7 +54,7 @@
 import { Router } from 'express';
 import { cortexLibPath } from '../services/component/address.js';
 import type { AimeatConfig } from '../config.js';
-import type { Storage, CortexExtensionRecord } from '../storage/interface.js';
+import type { Storage, CortexExtensionRecord, MemoryRecord } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { getLibraryPacks, getLibraryPackIndex, getLibraryPack, renderPackText } from '../data/library-packs.js';
 import { localAccountName } from '../utils/gaii.js';
@@ -160,8 +162,8 @@ function communityPackDetail(ext: CortexExtensionRecord, baseUrl: string, nodeSh
   };
 }
 
-/** Self-reported per-model proofs for community packs, keyed by pack id — one prefix read
- *  over the public `libpack.proofs.{packId}` records (attached via aimeat_appdev_proof_attach).
+/** Self-reported per-model proofs for community packs, keyed by pack id — one read of the public
+ *  `libpack.proofs.{packId}` records of these packs (attached via aimeat_appdev_proof_attach).
  *
  *  The ledger belongs to the pack's owner: attachContributionProof writes it under that owner's
  *  GHII and refuses anybody else (services/contribution-proofs.ts:137). This read has to ask the
@@ -173,13 +175,16 @@ async function loadCommunityProofs(storage: Storage, exts: CortexExtensionRecord
   const out = new Map<string, unknown[]>();
   const ownerByPack = new Map(exts.map(e => [e.name, e.installedBy]));
   try {
-    const { items } = await storage.listAllMemory({ prefix: PACK_PROOFS_PREFIX, visibility: 'public', limit: 500 });
+    const items: MemoryRecord[] = [];
+    const keys = [...ownerByPack.keys()].map(id => `${PACK_PROOFS_PREFIX}${id}`);
+    for (let i = 0; i < keys.length; i += 1000) items.push(...await storage.getMemoryByKeysAnyOwner(keys.slice(i, i + 1000)));
     for (const rec of items) {
       const packId = rec.key.slice(PACK_PROOFS_PREFIX.length);
       const packOwner = ownerByPack.get(packId);
-      if (!packOwner || localAccountName(rec.ownerGaii) !== packOwner) continue;
+      if (rec.visibility !== 'public' || rec.archived || !packOwner || localAccountName(rec.ownerGaii) !== packOwner) continue;
       const v = rec.value as { proofs?: unknown[] } | null;
-      if (Array.isArray(v?.proofs)) out.set(packId, v.proofs);
+      // The ledger is the owner's own record; one an agent of theirs holds counts when there is no other.
+      if (Array.isArray(v?.proofs) && (!out.has(packId) || !rec.ownerGaii.includes('#'))) out.set(packId, v.proofs);
     }
   } catch (err) { logger.warn('loadCommunityProofs: best-effort — packs serve without proofs', { error: String(err) }); }
   return out;

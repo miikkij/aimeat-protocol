@@ -14,6 +14,9 @@
  *     CLI's aimeat_catalogue_search reads the first of them, and it left out the caller's own.
  *   2026-12-25 — `category` given twice to GET /v1/catalogue and /v1/catalogue/actions answers 400 too. It
  *     answered 500 on PostgreSQL and an empty list on SQLite (security review portion 58).
+ *   2026-12-26 — POST /v1/catalogue asks the trust score, the number of actions per provider and the text
+ *     lengths of POST /v1/actions (services/catalogue/action-publish.ts), and GET /v1/catalogue/hash covers
+ *     the listed agents and the public boards only (security review portion 63, F-3d9ecfd8c4, F-42266da722).
  *   2026-12-25 — POST /v1/catalogue refuses price_morsels without asking the node's version.
  *   2026-12-25 — GET /v1/catalogue/agents answers last_seen null for an agent whose owner hides their
  *     presence from the caller, and the catalogue hash leaves that time out (services/presence.ts).
@@ -85,6 +88,7 @@ import { presence, presenceViewer } from '../services/presence.js';
 import { actionPricingFromRequest, presentActionPricing } from '../services/action-pacing.js';
 import { MORSEL_PRICE_FIELDS_REMOVED_IN } from '../config/pacing.js';
 import { readAvatarsOrEmpty } from '../services/agent/avatar.js';
+import { isNodeAccount } from '../services/audience.js';
 import { readerFor } from '../services/classification/reader.js';
 import { presentMemories } from '../services/classification/present-memory.js';
 import { logger } from '../utils/logger.js';
@@ -93,6 +97,7 @@ import { visiblePackages, viewerOf } from '../services/datapackage/visible.js';
 import { mountCatalogueDcat } from './catalogue-dcat.js';
 import { isPeerAction, peerActionSource } from '../services/federation/peer-actions.js';
 import { listedAgents, matchDirectoryAgents, publicBoards } from '../services/catalogue/catalogue-read.js';
+import { CataloguePublishSchema, actionPublishRefusal } from '../services/catalogue/action-publish.js';
 import {
   LIBRARY_REACHES, LIBRARY_KINDS, answerLibraryReach, reachCounts, knowledgeItemOf, freshnessOfFacts, matchesQuery,
   manifestTexts, datasetTexts, publicKnowledgeRowsOnNode, type LibraryReach, type LibraryKind,
@@ -247,8 +252,9 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
   // GET /v1/catalogue/hash — SHA-256 for change detection (§17.3 Tier 0)
   router.get('/v1/catalogue/hash', async (_req, res) => {
     const actions = await cachedActions();
-    const agents = await cachedAgents();
-    const boards = await cachedBoards();
+    // The answer is public, so it covers what the public directory lists.
+    const agents = listedAgents(await cachedAgents());
+    const boards = publicBoards(await cachedBoards());
 
     // Include updatedAt so edits are detected, not just additions. An agent whose owner hides their
     // presence does not change the hash when it is active: anybody may read the hash.
@@ -310,6 +316,8 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
       lon,
       page,
       perPage,
+      // A place or an interest its person keeps to signed-in accounts is for this node's accounts.
+      accountReader: isNodeAccount(req.auth),
     });
 
     res.json(success(config.nodeId, {
@@ -471,6 +479,13 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'display_name and description are required'));
       return;
     }
+    // The types and lengths of POST /v1/actions.
+    const fields = CataloguePublishSchema.safeParse(req.body);
+    if (!fields.success) {
+      const issue = fields.error.issues[0]!;
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `${issue.path.join('.')}: ${issue.message}`));
+      return;
+    }
     // The pacing amount per use is toll_morsels; the 3.x price_morsels is refused. A morsel is pacing,
     // not a price (ruling decision-morseli-on-tahdistus-ei-hinta-tarjouksen-kaksi-arvoa).
     if (price_morsels !== undefined) {
@@ -485,6 +500,10 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
     };
     const priced = actionPricingFromRequest(config, { toll_morsels: asWhole(toll_morsels) });
     if ('code' in priced) { res.status(400).json(error(config.nodeId, priced.code, priced.message)); return; }
+
+    // The two checks of POST /v1/actions: both routes make the same public action.
+    const refused = await actionPublishRefusal(storage, config, gaii, priced.pricing);
+    if (refused) { res.status(refused.status).json(error(config.nodeId, refused.code, refused.message)); return; }
 
     const id = randomUUID();
     const now = new Date().toISOString();

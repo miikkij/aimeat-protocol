@@ -11,6 +11,8 @@
  *   import { registerExtensionsTools } from './extensions.js';
  *   registerExtensionsTools(mcp, storage, config, getAgentGaii, emitResourceUpdated, emitResourceListChanged, scopes, caller, getToken);
  * @version-history
+ *   2026-12-26 — `used_by` names the apps the app list shows the caller and the cortexes they may see, as
+ *     GET /v1/extensions does (security review portion 63, CB1, F-70907eeaff).
  *   2026-12-26 — aimeat_extension_get answers each script once (`scripts`, named by each action's
  *     `script` in place of `script_content`), inside the answer limit; `script` and `offset` read one
  *     that did not fit (services/extension/source-answer.ts).
@@ -129,7 +131,6 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { enforcePaywall } from '../services/extension-access/paywall.js';
 import { createRefusalRecorder, refusalText } from '../services/extension-access/metered-response.js';
-import { localAccountName } from '../utils/gaii.js';
 import { invokeExtensionAction } from '../services/extension/invoke.js';
 import { capabilitiesOfRecord } from '../services/extension/capability-declaration.js';
 import { canManageExtensionAs, type ExtensionCaller } from '../services/extension-access/manage.js';
@@ -145,7 +146,8 @@ import { nodeContext } from '../services/node/context.js';
 import { logger } from '../utils/logger.js';
 import { generateUploadToken, buildUploadMeta } from '../services/upload/token.js';
 import { annotationsFor } from './annotations.js';
-import { dependencyIndex, usersOf, visibleAppRefs, usedBySummary } from '../services/dependency-map.js';
+import { dependencyIndex, usersOf, usedBySummary } from '../services/dependency-map.js';
+import { namesForReader } from '../services/component/names-for-reader.js';
 import { descriptionFor } from '../tool-catalog/shape.js';
 import { defineAppIam } from '../services/iam/define-app-iam.js';
 import { zodShapeFor } from '../tool-catalog/zod-shape.js';
@@ -181,12 +183,15 @@ export function registerExtensionsTools(
     const agentGaii = getAgentGaii();
     /** The session's caller object; tool bodies below name their own `caller` for the auth view. */
     const sessionCaller = caller;
-    /** The caller's owner GHII, the key the app listing decides visibility by. */
-    const viewerGhii = () => { const o = localAccountName(agentGaii); return o ? `${o}@${config.nodeId}` : undefined; };
-    /** The dependants of one extension, with the names of apps this caller may see. */
+    /** The apps and cortexes a `used_by` answer may name to this caller, as on GET /v1/extensions. */
+    const readerNames = async () => {
+        const session = sessionCaller();
+        return namesForReader(storage, config.nodeId, { auth: session.auth, operator: await session.operator() });
+    };
+    /** The dependants of one extension, with the names this caller may see. */
     const usedByFor = async (name: string) => {
-        const { visible } = await visibleAppRefs(storage, viewerGhii());
-        return usedBySummary(await usersOf(storage, 'extension', name), visible);
+        const { visible, cortexes } = await readerNames();
+        return usedBySummary(await usersOf(storage, 'extension', name), visible, cortexes);
     };
 
     /**
@@ -266,7 +271,7 @@ export function registerExtensionsTools(
             // Who uses each one, from the dependency map — the same rows GET /v1/extensions carries,
             // so an agent deciding whether to build or reuse reads what the page reads.
             const deps = await dependencyIndex(storage);
-            const { visible } = await visibleAppRefs(storage, viewerGhii());
+            const { visible, cortexes } = await readerNames();
             return {
                 content: [{
                     type: 'text' as const,
@@ -276,7 +281,7 @@ export function registerExtensionsTools(
                         description: ext.description,
                         author: ext.author,
                         installed_by: ext.installedBy,
-                        used_by: usedBySummary(deps.byExtension.get(ext.name), visible),
+                        used_by: usedBySummary(deps.byExtension.get(ext.name), visible, cortexes),
                         actions: ext.actions.map(a => ({
                             id: a.id,
                             method: a.method,

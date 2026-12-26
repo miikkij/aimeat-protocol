@@ -6,6 +6,8 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — `used_by` names the apps the app list shows the reader and the cortexes they may see;
+ *     the counts stay over everyone (security review portion 63, CB1, F-70907eeaff).
  *   2026-12-26 — GET :name takes `source`, `script` and `offset`: the source inside one tool answer,
  *     and one script of it in parts (services/extension/source-answer.ts).
  *   2026-12-26 — Every answer adds `stored_name`, the key the extension is kept under (component/address.ts).
@@ -112,7 +114,8 @@ import { getExtSecretKeys, maskSecretFields } from '../../services/extension/sec
 import { usesSecretsOf } from '../../services/extension/secret-uses.js';
 import { sharedVaultNames } from '../../services/extension/shared-vault-secrets.js';
 import { withoutFirstUseKeep } from '../../services/extension/first-use-keep.js';
-import { dependencyIndex, visibleAppRefs, usedBySummary } from '../../services/dependency-map.js';
+import { dependencyIndex, usedBySummary } from '../../services/dependency-map.js';
+import { namesForReader } from '../../services/component/names-for-reader.js';
 import {
   listVersions, isPinnableVersion, nextFreeVersion, keptVersionRefusal, versionExistsRefusal, extensionCodeOf,
   snapshotExtensionVersion,
@@ -175,9 +178,9 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       // every extension on each request (F-fdfde3c3bf; check:unbounded-lists holds it).
       const extensions = await storage.listExtensions({ lean: true });
       // Who calls each extension (apps and cortexes), from the dependency map: one read for the list.
-      // Names of parked or hidden apps go only to their owner; the counts go to everyone.
+      // An app or a cortex the reader may not see is not named; the counts go to everyone.
       const deps = await dependencyIndex(storage);
-      const { visible } = await visibleAppRefs(storage, req.auth?.owner ? `${req.auth.owner}@${config.nodeId}` : undefined);
+      const { visible, cortexes } = await namesForReader(storage, config.nodeId, { auth: req.auth, operator: await isOperatorCaller(storage, req.auth) });
       res.json(success(config.nodeId, {
         extensions: extensions.map(ext => ({
           // `name` as the manifest gives it, plus `owner`, `full_name` and `stored_name` (services/component/address.ts).
@@ -189,7 +192,7 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
           // The list said nothing about whose an extension is, so a page listing "your" extensions
           // showed every owner's with a stop button the server then refused.
           installedBy: ext.installedBy,
-          used_by: usedBySummary(deps.byExtension.get(ext.name), visible),
+          used_by: usedBySummary(deps.byExtension.get(ext.name), visible, cortexes),
           // The schedules the manifest declares (id, cron, action), so a list can say "runs on a
           // clock" without reading every extension's detail. Their last runs are the scheduler's.
           schedules: (Array.isArray(ext.config?.__schedules) ? ext.config.__schedules as Array<Record<string, unknown>> : [])

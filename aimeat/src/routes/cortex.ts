@@ -11,6 +11,7 @@
  *   update:true; cortexLibUrls() (services/cortex/lib-urls.ts): each lib's address.
  * @usage app.use(cortexRouter(config, storage)) in server.ts
  * @version-history
+ *   2026-12-26 — `used_by` names the apps the app list shows the caller (security review portion 63, CB1).
  *   2026-12-26 — GET /v1/cortex answers `owner`, `full_name` and `stored_name` on each row, as the detail does.
  *   2026-12-25 — GET /:name/libs/:libFile answers every failed read with one sentence, so the address does
  *     not say that a private cortex exists (consumer accounts phase 1, row 7).
@@ -137,14 +138,15 @@ export function cortexRouter(config: AimeatConfig, storage: Storage): Router {
     // return every owner's private cortexes, because nothing between the query string and storage
     // asked whose they were. The filter still narrows; canSeeCortex decides what it may narrow
     // over — public, the node's own bundled ones, the caller's own, and everything for an operator.
-    const extensions = await listVisibleCortexes(storage, await callerOf(req), config.nodeId, {
+    const caller = await callerOf(req);
+    const extensions = await listVisibleCortexes(storage, caller, config.nodeId, {
       status: status || undefined,
       namespace: namespace || undefined,
       visibility: visibility || undefined,
     });
     // Who loads each cortex, from the dependency map: one read for the whole list.
     const deps = await dependencyIndex(storage);
-    const { visible } = await visibleAppRefs(storage, `${req.auth!.owner}@${config.nodeId}`);
+    const { visible } = await visibleAppRefs(storage, { auth: req.auth, operator: caller.isOperator, nodeId: config.nodeId });
     // The libraries the operator put on the node's own shelf (services/cortex/library.ts).
     const onShelf = await nodeShelfNames(storage, extensions);
     const libraryOf = (e: (typeof extensions)[number]) => {

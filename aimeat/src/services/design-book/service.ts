@@ -34,6 +34,9 @@
  *   const book = new DesignBookService(storage, config);
  *   const out = await book.propose(callerGaii, raw, provenance);
  * @version-history
+ *   2026-12-26 — propose() refuses a part past the ceiling of one account, list() asks partShownTo, which
+ *     the public discovery asks too, and a limit that is not a number gives the default page (shelf.ts;
+ *     security review portion 63, F-b6e0e6c5a2 and L1).
  *   2026-12-15 — propose(), get(), list() and adopt() hand the caller's principal to kitReadable and
  *     kitPublishing, so an agent an organism does not admit reads, lists, takes and proposes no kit for
  *     that organism (security review M15, F-eb86ccc3b2).
@@ -127,7 +130,8 @@ import { getAppTemplateIndex } from '../../data/app-templates.js';
 import { buildDesignBookMap } from './map.js';
 import { DesignBookReasons } from './reasons.js';
 import { componentAsRead, componentBench, componentSnippet, type ComponentBenchRead, type ComponentBody } from './component.js';
-import { genreReaderOf, grownGenreAdmits, grownGenrePage, grownGenrePreviewGap, grownGenrePublishing, isGrownGenreBody, type GrownGenrePage, type GenreReader, type PreviewUnavailable } from './grown-genre.js';
+import { assertShelfRoom, genreShownTo, partShownTo, shelfReaderOf } from './shelf.js';
+import { genreReaderOf, grownGenrePage, grownGenrePreviewGap, grownGenrePublishing, isGrownGenreBody, type GrownGenrePage, type GenreReader, type PreviewUnavailable } from './grown-genre.js';
 import { componentPublishing, kitPublishing, proposeChecksFor } from './propose-checks.js';
 import { ornamentSnippet, type OrnamentBody } from './ornament.js';
 import { kitReach, kitReadable, kitSnippet, kitStatusOnPropose, kitVisibility, type KitBody } from './kit.js';
@@ -295,11 +299,16 @@ export class DesignBookService {
       updated_at: now,
       ...(prev?.published_at ? { published_at: prev.published_at } : (publishing?.earned ? { published_at: now } : {})),
     };
+    const value = JSON.stringify(part);
+    // The parts the node ships have no ceiling: only the node writes under its own identity.
+    if (ownerGhii !== this.bookOwner()) {
+      assertShelfRoom(await this.storage.listMemory(this.bookOwner(), { prefix: PART_KEY_PREFIX }), ownerGhii, partKey(input.id), value);
+    }
 
     // Titles and summaries are text people read in the gallery: stamped like every other write.
     const aiProvenanceId = await provenanceForWrite(this.storage, {
       principal: provenance.principal,
-      content: JSON.stringify(part),
+      content: value,
       declaredId: provenance.declaredId,
       declared: provenance.declared,
       pipeline: 'design-book.propose',
@@ -313,7 +322,7 @@ export class DesignBookService {
     await this.storage.setMemory({
       key: partKey(input.id),
       ownerGaii: this.bookOwner(),
-      value: JSON.stringify(part),
+      value,
       visibility: kitVisibility(part),
       tags: ['designbook', `kind:${part.kind}`, `status:${part.status}`],
       ttlHours: null,
@@ -366,7 +375,7 @@ export class DesignBookService {
     }
     // A genre that grew out of an app opened to some people only answers to those people.
     const genreReader = await genreReaderOf(this.storage, this.config, reader);
-    if (!(await this.genreShown(part, genreReader))) {
+    if (!(await genreShownTo(this.storage, this.config, part, genreReader))) {
       throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
     }
     const gap = await this.previewGap(part, genreReader);
@@ -406,9 +415,9 @@ export class DesignBookService {
     filters: { kind?: string; status?: string; q?: string; limit?: number } = {},
     { withFailing = false, reader = null }: { withFailing?: boolean; reader?: string | null } = {},
   ): Promise<PartSummaryRow[]> {
-    const limit = Math.min(Math.max(filters.limit ?? 50, 1), 200);
-    const readerOwner = reader === null ? null : await this.ownerOrNull(reader);
-    const genreReader = withFailing ? 'admitted' as const : await genreReaderOf(this.storage, this.config, reader);
+    // A limit that is not a number is no limit asked for, so the default page answers.
+    const limit = Math.min(Math.max(Number.isFinite(filters.limit) ? filters.limit! : 50, 1), 200);
+    const shelfReader = await shelfReaderOf(this.storage, this.config, reader);
     // Newest first, before the limit: the seeded shelf alone is past the default page, and
     // storage order differs per provider, so a part just proposed could fall off the first page.
     const items = (await this.storage.listMemory(this.bookOwner(), { prefix: PART_KEY_PREFIX, tags: ['designbook'] }))
@@ -431,10 +440,8 @@ export class DesignBookService {
         const hay = `${part.id} ${part.title} ${part.summary} ${part.tags.join(' ')}`.toLowerCase();
         if (!hay.includes(q)) continue;
       }
-      if (part.kind === 'component' && !withFailing && !componentBench(part.body).passes) continue;
-      if (!withFailing && !(await kitReadable(this.storage, this.config.nodeId, part, readerOwner, reader))) continue;
-      if (!(await this.genreShown(part, genreReader))) continue;
-      const gap = withFailing ? null : await this.previewGap(part, genreReader);
+      if (!withFailing && !(await partShownTo(this.storage, this.config, part, shelfReader))) continue;
+      const gap = withFailing ? null : await this.previewGap(part, shelfReader.genre);
       rows.push({
         id: part.id, kind: part.kind, title: part.title, summary: part.summary, tags: part.tags,
         status: part.status, proposed_by: part.proposed_by, updated_at: part.updated_at,
@@ -510,12 +517,6 @@ export class DesignBookService {
     return page ? { id: part.id, title: part.title, summary: part.summary, page } : null;
   }
 
-  /** False for a genre grown out of an app whose audience does not admit this reader; true for every other part. */
-  private async genreShown(part: DesignBookPart, reader: GenreReader): Promise<boolean> {
-    if (part.kind !== 'genre' || !isGrownGenreBody(part.body)) return true;
-    return grownGenreAdmits(this.storage, this.config, part.proposed_by_owner, part.body, reader);
-  }
-
   /** Why a grown genre's preview shows nothing for this reader; null for one that stands and every other part. */
   private async previewGap(part: DesignBookPart, reader: GenreReader): Promise<PreviewUnavailable | null> {
     if (part.kind !== 'genre' || !isGrownGenreBody(part.body)) return null;
@@ -546,7 +547,7 @@ export class DesignBookService {
     const part = this.parsePart(record);
     const ownerGhii = await this.ownerOf(callerGaii);
     if (!(await kitReadable(this.storage, this.config.nodeId, part, ownerGhii, callerGaii))
-      ||!(await this.genreShown(part, await genreReaderOf(this.storage, this.config, callerGaii)))) {
+      ||!(await genreShownTo(this.storage, this.config, part, await genreReaderOf(this.storage, this.config, callerGaii)))) {
       throw new DesignBookError('NOT_FOUND', `No Design Book part "${id}".`, 404);
     }
     if (part.status !== 'published' && part.status !== 'aging' && part.proposed_by_owner !== ownerGhii) {

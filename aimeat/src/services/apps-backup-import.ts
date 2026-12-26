@@ -13,6 +13,12 @@
  * @structure parseAppsBackup; inspectAppsBackup; restoreAppsBackup; types
  * @usage import { parseAppsBackup, restoreAppsBackup } from '../services/apps-backup-import.js';
  * @version-history
+ *   2026-12-26 — Security review portion 63. An archive entry is read once: an app or extension listed
+ *     twice, and a file two versions share, are refused; one restore takes an app or extension once.
+ *     A restored version's manifest is checked and its node-decided facts are decided here
+ *     (services/app/restored-manifest.ts), and its time is never in the future. A cortex is restored by
+ *     installCortex itself, with the name rules an install has. A restore that changed an app's live
+ *     version runs the follow-up steps of a publish that the live version needs (liveVersionChanged).
  *   2026-12-25 — A restored cortex keeps whether its parts take its visibility (services/cortex/parts.ts).
  *   2026-12-25 — A restored cortex counts against the account's own limit too (install/quotas.ts).
  *   2026-12-25 — An extension is restored under the name an install by the caller takes: a plain name
@@ -62,29 +68,37 @@
  *     its manifest with parseCortexManifest, in a namespace the caller owns, under the cortex ceiling
  *     and the lib size limit, with every lib it declares present.
  */
+import { setImmediate as nextTurn } from 'node:timers/promises';
 import type { Storage, AppManifest, AppRecord, CortexExtensionRecord } from '../storage/interface.js';
 import type { AimeatConfig } from '../config.js';
 import { safeUnzip, BACKUP_ZIP_LIMITS, type SafeZipLimits } from './safe-zip.js';
 import { APPS_BACKUP_VERSION } from './apps-backup-export.js';
-import { AccountGoneError, accountsNow, type AccountsNow } from './account/late-write.js';
+import { ACCOUNT_GONE, AccountGoneError, accountsNow, type AccountsNow } from './account/late-write.js';
 import { managedChangeRefusal } from './packages/install/package-managed.js';
-import { parseCortexManifest, validateNamespaceOwnership } from './cortex/manifest.js';
-import { cortexInstallRefusal } from './install/quotas.js';
-import { accountGoneRefusal, libsWithoutContent, missingLibsMessage } from './cortex/lifecycle.js';
+import { installCortex } from './cortex/lifecycle.js';
+import { placeCortexInstall, type Installer } from './component/address.js';
 import { managedIntakeForms } from './app/intake-forms.js';
 import { appFilenameCandidates } from './app/app-ref.js';
 import { firstStoreExposure } from './app/publish-gate.js';
-import { shelfRefusal, shelfAsked, libFileLimitKb, libFileSizeKb } from './cortex/library.js';
 import { carriedState } from './app/publish-carry.js';
 import { generateAccessCode } from './app/publish-exposure.js';
 import { parseAppAccessInput } from './app/access.js';
 import { settleOwnerOnlyRecords } from './app/owner-only-records.js';
 import { appAccessMembershipRefusal } from './app/settings.js';
-import { placeCortexInstall, settleReclaimed, type Installer } from './component/address.js';
-import { noteCortexHolderChange } from './cortex/holder-change.js';
+import { archivedManifest, pastTime, restoredManifest, restoreFactsOf } from './app/restored-manifest.js';
+import { onAppVersionPublished } from './internet-opening/opening-version.js';
+import { watchAppPublished } from './usage-watch/app-signal.js';
+import { refreshAppDependencies } from './dependency-map.js';
+import { emitAppVersion } from './event-bus.js';
+import { invalidateProtectionCache } from '../utils/app-protect.js';
 import { localAccountName } from '../utils/gaii.js';
+import { logger } from '../utils/logger.js';
 
 const APP_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const LIB_ENTRY = /^extensions\/([A-Za-z0-9][A-Za-z0-9._-]*)\/libs\/([A-Za-z0-9][A-Za-z0-9._-]*)$/;
+const MEDIA_TYPE = /^[A-Za-z0-9.+-]{1,60}\/[A-Za-z0-9.+-]{1,60}(;\s*charset=[A-Za-z0-9._-]{1,40})?$/;
+/** Far above any version line, and far enough below the column's 32-bit limit that the next publish fits. */
+const MAX_VERSION_NUMBER = 1_000_000_000;
 
 /** Format allowlist — any entry outside this layout rejects the whole ZIP. */
 function allowName(name: string): boolean {
@@ -130,7 +144,12 @@ export interface ParsedAppsBackup {
   extensions: ParsedBackupExtension[];
 }
 
-/** Unzip + validate the backup. Throws ZipSecurityError / Error — writes nothing. */
+/**
+ * Unzip + validate the backup. Throws ZipSecurityError / Error — writes nothing.
+ *
+ * Every entry is read once, so the work is bounded by the archive's own size: the list may name an app,
+ * an extension and a version's file one time each. Other requests get a turn between the entries.
+ */
 export async function parseAppsBackup(zip: Buffer): Promise<ParsedAppsBackup> {
   const files = await safeUnzip(zip, APPS_BACKUP_ZIP_LIMITS);
 
@@ -147,32 +166,43 @@ export async function parseAppsBackup(zip: Buffer): Promise<ParsedAppsBackup> {
     throw new Error(`Unsupported backup format version (expected ${APPS_BACKUP_VERSION})`);
   }
 
+  const listed = (list: unknown): Array<Record<string, unknown>> =>
+    (Array.isArray(list) ? list : []).filter((e): e is Record<string, unknown> => typeof e === 'object' && e !== null);
+
   const apps: ParsedBackupApp[] = [];
-  for (const entry of manifest.apps ?? []) {
+  const appNames = new Set<string>();
+  for (const entry of listed(manifest.apps)) {
+    await nextTurn();
     const filename = String(entry.filename ?? '');
     if (!APP_SEGMENT.test(filename)) throw new Error(`Invalid app filename in manifest: "${filename}"`);
+    if (appNames.has(filename)) throw new Error(`The app "${filename}" is in the backup's list more than once`);
+    appNames.add(filename);
     const folder = `apps/${filename}`;
     const appJsonBuf = files.get(`${folder}/app.json`);
     if (!appJsonBuf) throw new Error(`${folder}/app.json missing`);
     const appJson = JSON.parse(appJsonBuf.toString('utf8')) as {
-      filename?: string; name?: string; protected?: unknown; access?: unknown;
-      versions?: Array<{ version?: number; file?: string; mimeType?: string; size?: number; createdAt?: string; manifest?: AppManifest }>;
-    };
+      filename?: string; name?: string; protected?: unknown; access?: unknown; versions?: unknown;
+    } | null;
+    if (typeof appJson !== 'object' || appJson === null) throw new Error(`${folder}/app.json holds no app`);
 
     const versions: ParsedBackupVersion[] = [];
-    for (const v of appJson.versions ?? []) {
+    const versionFiles = new Set<string>();
+    for (const v of listed(appJson.versions)) {
       const num = Number(v.version);
-      if (!Number.isInteger(num) || num < 1) throw new Error(`Invalid version number in ${folder}/app.json`);
+      if (!Number.isInteger(num) || num < 1 || num > MAX_VERSION_NUMBER) throw new Error(`Invalid version number in ${folder}/app.json`);
       const file = String(v.file ?? '');
       if (!/^versions\/v\d+\.(html|bin)$/.test(file)) throw new Error(`Invalid version file reference in ${folder}/app.json`);
+      if (versionFiles.has(file)) throw new Error(`Two versions in ${folder}/app.json name the same file ${file}; each version has a file of its own`);
+      versionFiles.add(file);
       const data = files.get(`${folder}/${file}`);
       if (!data) throw new Error(`${folder}/${file} missing`);
       versions.push({
         version: num,
-        mimeType: typeof v.mimeType === 'string' ? v.mimeType : 'text/html',
+        mimeType: typeof v.mimeType === 'string' && MEDIA_TYPE.test(v.mimeType) ? v.mimeType
+          : file.endsWith('.html') ? 'text/html' : 'application/octet-stream',
         size: data.length,
-        createdAt: typeof v.createdAt === 'string' ? v.createdAt : new Date().toISOString(),
-        manifest: (v.manifest && typeof v.manifest === 'object') ? v.manifest : { name: filename, description: '', version: '1.0.0', category: 'tool', tags: [], authorDisplay: '', usesCortex: [] },
+        createdAt: pastTime(v.createdAt),
+        manifest: archivedManifest(v.manifest, filename),
         data,
       });
     }
@@ -186,21 +216,28 @@ export async function parseAppsBackup(zip: Buffer): Promise<ParsedAppsBackup> {
     });
   }
 
+  // The library files by extension, in one pass over the archive.
+  const libFiles = new Map<string, Array<[string, Buffer]>>();
+  for (const [path, buf] of files) {
+    const m = LIB_ENTRY.exec(path);
+    if (!m) continue;
+    const of = libFiles.get(m[1]!);
+    if (of) of.push([m[2]!, buf]); else libFiles.set(m[1]!, [[m[2]!, buf]]);
+  }
   const extensions: ParsedBackupExtension[] = [];
-  for (const entry of manifest.extensions ?? []) {
+  const extNames = new Set<string>();
+  for (const entry of listed(manifest.extensions)) {
+    await nextTurn();
     const name = String(entry.name ?? '');
     if (!APP_SEGMENT.test(name)) throw new Error(`Invalid extension name in manifest: "${name}"`);
+    if (extNames.has(name)) throw new Error(`The extension "${name}" is in the backup's list more than once`);
+    extNames.add(name);
     const folder = `extensions/${name}`;
     const extJsonBuf = files.get(`${folder}/ext.json`);
     if (!extJsonBuf) throw new Error(`${folder}/ext.json missing`);
-    const record = JSON.parse(extJsonBuf.toString('utf8')) as CortexExtensionRecord;
-    if (record.name !== name) throw new Error(`Extension name mismatch in ${folder}/ext.json`);
-    const libs = new Map<string, string>();
-    for (const [path, buf] of files) {
-      const m = path.match(/^extensions\/([A-Za-z0-9][A-Za-z0-9._-]*)\/libs\/([A-Za-z0-9][A-Za-z0-9._-]*)$/);
-      if (m && m[1] === name) libs.set(m[2], buf.toString('utf8'));
-    }
-    extensions.push({ record, libs });
+    const record = JSON.parse(extJsonBuf.toString('utf8')) as CortexExtensionRecord | null;
+    if (record?.name !== name) throw new Error(`Extension name mismatch in ${folder}/ext.json`);
+    extensions.push({ record, libs: new Map((libFiles.get(name) ?? []).map(([lib, buf]) => [lib, buf.toString('utf8')])) });
   }
 
   return {
@@ -322,37 +359,14 @@ async function uniqueCopyFilename(storage: Storage, ownerGhii: string, filename:
   throw new Error(`Could not find a free copy name for "${filename}"`);
 }
 
-/** The place of a copy: the first `<name>-restored` that neither the account nor a plain record has. */
-async function uniqueCopyExtPlace(storage: Storage, by: Installer, name: string): Promise<{ name: string; nameSince?: string }> {
+/** The plain name of a copy: the first `<name>-restored` that neither the account nor a plain record has. */
+async function uniqueCopyExtName(storage: Storage, by: Installer, name: string): Promise<string> {
   for (let i = 1; i < 100; i++) {
     const candidate = i === 1 ? `${name}-restored` : `${name}-restored-${i}`;
     if (await storage.getCortexExtension(candidate)) continue;
-    const place = await placeCortexInstall(storage, by, { name: candidate });
-    if (!place.existing) return place;
+    if (!(await placeCortexInstall(storage, by, { name: candidate })).existing) return candidate;
   }
   throw new Error(`Could not find a free copy name for extension "${name}"`);
-}
-
-/**
- * The manifest a restored version is stored with. The author is the caller. The search settings are
- * the live app's when the version stacks on one, as a publish carries them (services/app/publish.ts);
- * a new app keeps the owner's own search switches from the ZIP but no operator's approval, which only
- * the operator's review sets (routes/admin/seo.ts).
- */
-function restoredManifest(manifest: AppManifest, owner: string, live: AppRecord | null): AppManifest {
-  // A manifest from an edited or older archive may have no tags list, and every reader expects one.
-  const tags: unknown = manifest.tags;
-  const out: AppManifest = { ...manifest, tags: Array.isArray(tags) ? tags.filter((t): t is string => typeof t === 'string') : [], authorDisplay: owner };
-  if (live) {
-    if (live.manifest?.seo) out.seo = live.manifest.seo;
-    else delete out.seo;
-  } else if (out.seo) {
-    const ownersPart = { ...out.seo };
-    delete ownersPart.approvedBy;
-    delete ownersPart.approvedAt;
-    out.seo = ownersPart;
-  }
-  return out;
 }
 
 /**
@@ -411,62 +425,60 @@ async function appQuotaRefusal(
 }
 
 /**
- * The extension record a restore creates, built from the backup's manifest with the refusals
- * installCortex makes: the lib size limit, the cortex ceiling, a manifest that validates, a
- * namespace the caller owns (the backup's own owner name becomes the caller's), and every declared
- * lib present. Throws with the reason, which the restore reports per item.
+ * Install one extension of the backup under `name`, by the install itself (services/cortex/lifecycle.ts
+ * installCortex): the shelf, the sizes, the node's and the account's ceilings, the namespace, the place
+ * (`<owner>/<name>` when another account holds the plain name) and every rule about names are asked
+ * there and nowhere else, and the record is built from the manifest the ZIP carries, never from
+ * ext.json, which could name any namespace and any components (QA audit F10b-01). Of ext.json only the
+ * mark that says whether its parts take its visibility is read. It is installed inactive. Answers the
+ * name it is stored under; throws with the reason, which the restore reports.
  */
-async function restoredExtension(
-  storage: Storage,
-  config: AimeatConfig,
-  ext: ParsedBackupExtension,
-  name: string,
-  owner: string,
-  sourceOwner: string,
-  isOperator: boolean,
-): Promise<CortexExtensionRecord> {
-  const libs = Object.fromEntries(ext.libs);
-  const backupManifest = typeof ext.record.manifest === 'string' ? ext.record.manifest : '';
-  // The node's own shelf of libraries is the operator's to fill, in a restore as in an install
-  // (services/cortex/library.ts): a backup whose manifest asks for it is refused to anyone else,
-  // before anything is written, and only then does the shelf's larger file size apply.
-  const shelf = shelfRefusal(backupManifest, isOperator);
-  if (shelf) throw new Error(`${shelf.code}: ${shelf.message}`);
-  const fileLimitKb = libFileLimitKb(config, shelfAsked(backupManifest) === 'node');
-  for (const [lib, content] of ext.libs) {
-    if (libFileSizeKb(lib, content) > fileLimitKb) {
-      throw new Error(`QUOTA_EXCEEDED: The library "${lib}" is larger than this server allows (${fileLimitKb} KB).`);
+async function restoreExtension(
+  storage: Storage, config: AimeatConfig, ext: ParsedBackupExtension, name: string,
+  caller: { owner: string; ownerGhii: string; sourceOwner: string; isOperator: boolean; accounts: AccountsNow },
+): Promise<string> {
+  const out = await installCortex(
+    { storage, config },
+    { ownerName: caller.owner, gaii: caller.ownerGhii, isOperator: caller.isOperator },
+    {
+      manifest: ext.record.manifest, libs: Object.fromEntries(ext.libs), accounts: caller.accounts,
+      // A cortex backed up before the mark is that cortex again: its parts stay public (cortex/parts.ts).
+      restoreAs: { name, sourceOwner: caller.sourceOwner, partsFollowVisibility: ext.record.partsFollowVisibility === true },
+    },
+  );
+  if (out.ok) return out.value.record.name;
+  const { code, message, details } = out.refusal;
+  // The account was erased meanwhile: the whole restore ends, as for an app version.
+  if (code === ACCOUNT_GONE) throw new AccountGoneError();
+  const errors = (details as { errors?: unknown } | undefined)?.errors;
+  throw new Error(`${code}: ${message}${Array.isArray(errors) && errors.length ? ` (${errors.slice(0, 10).join('; ')})` : ''}`);
+}
+
+/**
+ * An app's live version changed by a restore: what a publish tells the rest of the node about a new
+ * version (services/app/publish.ts), after the versions are stored. The served copy kept for a
+ * protected app is dropped, the dependency map follows the live bytes, open pages and the operators of
+ * an app opened to the internet hear of the version, and the usage watch reads the page. None of it
+ * changes the restore's answer.
+ */
+async function liveVersionChanged(
+  storage: Storage, config: AimeatConfig, owner: string, ownerGhii: string, filename: string,
+): Promise<void> {
+  try {
+    invalidateProtectionCache(owner, filename);
+    const live = await storage.getApp(ownerGhii, filename);
+    if (!live) return;
+    await refreshAppDependencies(storage, live);
+    emitAppVersion(owner, filename, live.versionNumber);
+    await onAppVersionPublished({ storage, config }, {
+      ownerName: owner, filename, version: live.versionNumber, by: ownerGhii, intake: live.manifest.intake ?? [],
+    });
+    if (/html/i.test(live.mimeType)) {
+      watchAppPublished({ ownerGhii, callerGaii: ownerGhii, ownerName: owner, filename, html: Buffer.from(live.data).toString('utf8') });
     }
+  } catch (err) {
+    logger.warn('restoreAppsBackup: a follow-up step of the restored version failed', { filename, owner, error: String(err) });
   }
-  // The name is reserved with the count, so a second restore or install at once counts it (F-5b86eef8f8).
-  const ceiling = await cortexInstallRefusal({ storage, config }, true, { owner, isOperator }, { reserve: name });
-  if (ceiling) throw new Error(`${ceiling.code}: ${ceiling.message}`);
-
-  const manifest = typeof ext.record.manifest === 'string' ? ext.record.manifest : '';
-  const parsedManifest = parseCortexManifest(manifest, owner, ext.libs.size > 0 ? libs : undefined);
-  if (!parsedManifest.ok || !parsedManifest.extension) {
-    throw new Error(`INVALID_MANIFEST: The extension's manifest in the backup does not pass this server's checks: ${(parsedManifest.errors ?? []).join('; ')}`);
-  }
-  const fromManifest = parsedManifest.extension;
-  const namespace = fromManifest.namespace === sourceOwner ? owner : fromManifest.namespace;
-  if (!isOperator && !validateNamespaceOwnership(namespace, owner)) {
-    throw new Error(`NAMESPACE_DENIED: The extension belongs to "${namespace}", which is not yours. Restore it under your own name "${owner}" or "community".`);
-  }
-  const missing = libsWithoutContent(fromManifest.components, libs);
-  if (missing.length) throw new Error(`INVALID_MANIFEST: ${missingLibsMessage(missing)}`);
-
-  return {
-    ...fromManifest,
-    name,
-    namespace,
-    installedBy: owner,
-    // A cortex backed up before the mark is that cortex again: its parts stay public (cortex/parts.ts).
-    partsFollowVisibility: ext.record.partsFollowVisibility === true,
-    // Restored inactive: activation derives its artifacts in this node's context.
-    status: 'inactive',
-    activatedAt: undefined,
-    installedAt: new Date().toISOString(),
-  };
 }
 
 /**
@@ -501,6 +513,7 @@ export async function restoreAppsBackup(
   await restoreExtensions(storage, opts, summary, accounts);
 
   const byFilename = new Map(parsed.apps.map(a => [a.filename, a]));
+  const takenApps = new Set<string>();
 
   for (const asked of selections) {
     // `notes` selects the archive's `notes.html`, in the rule's order (services/app/app-ref.ts): the
@@ -509,6 +522,12 @@ export async function restoreAppsBackup(
     try {
       const app = byFilename.get(sel.filename);
       if (!app) { summary.errors.push({ item: sel.filename, message: 'Not present in the backup' }); continue; }
+      if (takenApps.has(sel.filename)) {
+        summary.errors.push({ item: sel.filename, message: 'Selected more than once; a restore takes each app once. Restore again to make another copy.' });
+        continue;
+      }
+      takenApps.add(sel.filename);
+      await nextTurn();
 
       let versions = app.versions;
       if (sel.versions && sel.versions.length > 0) {
@@ -531,10 +550,18 @@ export async function restoreAppsBackup(
         if (fresh?.notKept) summary.access_not_kept.push({ filename, access: app.access!, reason: fresh.notKept });
         let next = renumberFrom ?? 0;
         const named = new Set<string>();
+        const facts = await restoreFactsOf(storage, { owner, ownerGhii, filename });
         for (const v of versions) {
+          await nextTurn();
           const versionNumber = renumberFrom !== undefined ? ++next : v.version;
-          // Ownership transfers to the caller; the operator-owned parts of the manifest do not.
-          const manifest = restoredManifest(v.manifest, owner, live ?? null);
+          // Ownership transfers to the caller; the operator-owned parts of the manifest and the facts
+          // the node states itself do not come from the archive (services/app/restored-manifest.ts).
+          const { manifest, leftOut } = restoredManifest(facts, v, live ?? null);
+          for (const message of leftOut) {
+            if (named.has(message)) continue;
+            named.add(message);
+            summary.errors.push({ item: sel.filename, message });
+          }
           // The archive's intake-form list keeps only the forms the caller manages, the rule a publish
           // applies; each one left out is named once, and the app is restored (secaudit2026oct26).
           if (manifest.intake !== undefined) {
@@ -570,6 +597,7 @@ export async function restoreAppsBackup(
         // An app of this name that was deleted while open left its sale records public.
         if (app.access === 'owner') await settleOwnerOnlyRecords(storage, ownerGhii, { ownerName: owner, filename: sel.filename }, true);
         summary.apps_created.push(sel.filename);
+        await liveVersionChanged(storage, config, owner, ownerGhii, sel.filename);
         continue;
       }
 
@@ -596,12 +624,14 @@ export async function restoreAppsBackup(
           continue;
         }
         summary.apps_appended.push(sel.filename);
+        await liveVersionChanged(storage, config, owner, ownerGhii, sel.filename);
       } else if (mode === 'copy') {
         const quota = await appQuotaRefusal(storage, ownerGhii, config);
         if (quota) { summary.errors.push({ item: sel.filename, message: quota }); continue; }
         const copyName = await uniqueCopyFilename(storage, ownerGhii, sel.filename);
         await writeVersions(copyName);                      // keep original numbering under the new name
         summary.apps_copied.push({ from: sel.filename, to: copyName });
+        await liveVersionChanged(storage, config, owner, ownerGhii, copyName);
       } else {
         summary.errors.push({ item: sel.filename, message: `Unknown conflict mode "${String(mode)}"` });
       }
@@ -625,40 +655,28 @@ async function restoreExtensions(
   const { owner, ownerGhii, parsed, config } = opts;
   const by: Installer = { owner, operator: opts.isOperator === true };
   const extByName = new Map(parsed.extensions.map(x => [x.record.name, x]));
+  const takenExts = new Set<string>();
   for (const sel of opts.extensions ?? []) {
     try {
       const ext = extByName.get(sel.name);
       if (!ext) { summary.errors.push({ item: sel.name, message: 'Not present in the backup' }); continue; }
+      if (takenExts.has(sel.name)) {
+        summary.errors.push({ item: sel.name, message: 'Selected more than once; a restore takes each extension once. Restore again to make another copy.' });
+        continue;
+      }
+      takenExts.add(sel.name);
+      await nextTurn();
 
-      const writeExt = async (place: { name: string; nameSince?: string }) => {
-        // The record is rebuilt from the manifest the ZIP carries, with the checks installCortex
-        // makes, never taken from ext.json: a hand-made ext.json could name any namespace and any
-        // components, and skip the ceiling and the lib size limit (QA audit F10b-01).
-        const record = await restoredExtension(storage, config, ext, place.name, owner, parsed.source.owner, opts.isOperator === true);
-        if (place.nameSince) record.nameSince = place.nameSince;
-        try {
-          const stored = await accounts.write(() => storage.createCortexExtension(record));
-          // As installCortex: the apps that loaded a freed name's earlier library ask first, and a plain
-          // name its holder takes back is no longer released.
-          await noteCortexHolderChange({ storage, config }, stored, ownerGhii);
-          await settleReclaimed(storage, 'cortex', stored.name);
-          await accounts.write(async () => {
-            for (const [lib, content] of ext.libs) await storage.setCortexLibFile(place.name, lib, content);
-          });
-        } catch (e) {
-          await accountGoneRefusal(e, storage, place.name);   // frees the reserved name, and throws any other error
-          throw e;
-        }
-      };
+      // By its plain name: the install places it by the same rule as `place` here, and answers where.
+      const writeExt = (name: string) => restoreExtension(storage, config, ext, name,
+        { owner, ownerGhii, sourceOwner: parsed.source.owner, isOperator: by.operator === true, accounts });
 
       const place = await placeCortexInstall(storage, by, { name: sel.name });
       if (sel.conflict === 'copy' && (place.existing || await storage.getCortexExtension(sel.name))) {
-        const copy = await uniqueCopyExtPlace(storage, by, sel.name);
-        await writeExt(copy);
-        summary.extensions_copied.push({ from: sel.name, to: copy.name });
+        const copyName = await writeExt(await uniqueCopyExtName(storage, by, sel.name));
+        summary.extensions_copied.push({ from: sel.name, to: copyName });
       } else if (!place.existing) {
-        await writeExt(place);
-        summary.extensions_created.push(place.name);
+        summary.extensions_created.push(await writeExt(sel.name));
       } else {
         summary.extensions_skipped.push(sel.name);
       }

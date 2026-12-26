@@ -12,6 +12,10 @@
  * @structure PackagesTabService.overview(owner) → { instances, packages, templates, available }
  * @usage const p = await createPackagesTabService(storage).overview(owner);
  * @version-history
+ *   2026-12-26 — The newest listings are without the operator's review, but for the publisher's own
+ *     (packages/catalogue/gallery-view.ts; security review portion 63, F-914a3432f6).
+ *   2026-12-26 — The own and the public packages carry no component content (security review portion 63,
+ *     F-a0f1331112).
  *   v1.3.1 — 2026-12-05 — The own and the public lists are one row per package (latestPerGroup), the
  *     version an install takes; the page showed the oldest version of a package with several.
  *   v1.3.0 — 2026-10-31 — `forSale` (packages their authors sell to accounts), `purchases` (what the
@@ -27,7 +31,8 @@
  */
 import type { Storage } from '../../storage/interface.js';
 import { runInReadScope } from '../../storage/read-scope/read-scope.js';
-import { listForSale, purchasesOf, saleView } from '../packages/sale/package-account-sale.js';
+import { listingFor } from '../packages/catalogue/gallery-view.js';
+import { listForSale,purchasesOf, saleView } from '../packages/sale/package-account-sale.js';
 import { readAccountSale } from '../packages/sale/package-account-entitlement.js';
 
 export interface PackagesOverview {
@@ -67,10 +72,11 @@ export class PackagesTabService {
         // One row per package: the version an install takes. Every version was a row of its own, and
         // the page kept the last it read for a group, the oldest, so a copy on the newest version read
         // as having a newer one.
-        this.storage.listPackages({ author: owner, latestPerGroup: true, limit: 60, offset: 0 }),
+        // Both lists without component content (storage/package-list-projection.ts): the page shows none.
+        this.storage.listPackages({ author: owner, latestPerGroup: true, withoutContent: true, limit: 60, offset: 0 }),
         this.storage.listTemplateListings({ sort: 'newest', status: 'listed', limit: 20, offset: 0 }),
         // Mirrors GET /v1/packages with no author: public and published, every author.
-        this.storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, limit: 100, offset: 0 }),
+        this.storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, withoutContent: true, limit: 100, offset: 0 }),
       ]);
       const ownLive = pkg.packages.filter(p => p.status !== 'archived').slice(0, 50);
       // Packages their authors sell to accounts here, the caller's own purchases, and the sale of
@@ -84,7 +90,7 @@ export class PackagesTabService {
       return {
         instances: { instances: inst.instances, total: inst.total },
         packages: { packages: ownLive, total: ownLive.length },
-        templates: { templates: tpl.listings, total: tpl.total },
+        templates: { templates: tpl.listings.map(l => listingFor(l, { owner, operator: false })), total: tpl.total },
         available: { packages: pub.packages, total: pub.total },
         forSale: { packages: forSale.packages, total: forSale.total },
         purchases: { purchases },

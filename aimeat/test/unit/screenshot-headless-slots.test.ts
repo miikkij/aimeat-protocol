@@ -12,6 +12,7 @@
  *   none of the owner's hourly allowance.
  * @usage cd aimeat && pnpm exec vitest run test/unit/screenshot-headless-slots.test.ts
  * @version-history
+ *   v1.1.2 — 2026-12-26 — The stand-in storage has an account behind each app, which the store now asks for.
  *   v1.1.1 — 2026-12-14 — The deadline case asserts no millisecond bound; a render without one never returns.
  *   v1.1.0 — 2026-10-27 — The count is the setting apps.renders_at_once; 0 is no limit.
  *   v1.0.0 — 2026-10-27 — Initial (secaudit2026oct26).
@@ -31,6 +32,10 @@ const storage = {
     ownerName: owner, ownerGaii: `${owner}@n`, filename, versionNumber: 1, data: Buffer.from('<h1>x</h1>'), mimeType: 'text/html', manifest: {},
   }),
   createStorageFile: async (f: { key: string }) => { stored.push(f.key); return f; },
+  // The account of the app stands for the whole render (services/account/late-write.ts).
+  getOwner: async (name: string) => ({ name, createdAt: '2026-12-26T00:00:00.000Z' }),
+  getGHII: async (ghii: string) => ({ ghii, createdAt: '2026-12-26T00:00:00.000Z' }),
+  withAccounts: async (_names: string[], work: () => Promise<unknown>) => work(),
 } as unknown as Storage;
 
 /** A browser whose context never comes until `release` is called, then fails. */

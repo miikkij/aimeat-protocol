@@ -6,6 +6,8 @@
  *   Extracted from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage
  *   via prototype merge.
  * @version-history
+ *   2026-12-26 — listPackages and listVersions `withoutContent`: a list row carries no component
+ *     content (security review portion 63, F-a0f1331112).
  *   2026-12-25 — updatePackage and updateInstance read the row they write with no await between them
  *     (security review portion 58, coherence C6).
  *   v1.6.0 — 2026-12-05 — listPackages `latestPerGroup`: one row per group, the highest version.
@@ -24,6 +26,40 @@ import type {
   PackageRecord, PackageComponent, PackageFilter, PackageInstanceRecord, InstalledComponent, InstanceFilter,
 } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
+import { PACKAGE_LIST_LIMITS as LIMIT, BUNDLE_SPEC_TEXT, BUNDLE_LEFT_OUT, listedComponents } from '../../../package-list-projection.js';
+
+/**
+ * The columns of a content-free read (storage/package-list-projection.ts). `c` is one component. The rows
+ * to read are chosen by id first: SQLite computes the result columns before it sorts, and `SELECT *` in a
+ * sorted read carries the content of every candidate row.
+ */
+const LISTED_COLUMNS = `p.id, p.packageGroupId, p.name, p.author, p.authorGhii, p.version, p.visibility, p.status, p.upstream,
+  p.createdAt, p.updatedAt, substr(p.changelog, 1, ${LIMIT.text}) AS changelog, substr(p.description, 1, ${LIMIT.text}) AS description,
+  substr(p.category, 1, ${LIMIT.label}) AS category,
+  CASE WHEN length(p.tags) <= ${LIMIT.tags} THEN p.tags ELSE '[]' END AS tags,
+  CASE WHEN length(p.manifest) <= ${LIMIT.manifest} THEN p.manifest ELSE '' END AS manifest,
+  (SELECT json_group_array(json_object(
+      'id', substr(c.value ->> '$.id', 1, ${LIMIT.label}), 'type', c.value ->> '$.type',
+      'label', substr(c.value ->> '$.label', 1, ${LIMIT.label}), 'contentHash', c.value ->> '$.contentHash',
+      'dependencies', CASE WHEN length(c.value -> '$.dependencies') <= ${LIMIT.tags} THEN json(c.value -> '$.dependencies') ELSE json('[]') END,
+      'meta', CASE WHEN length(c.value -> '$.meta') <= ${LIMIT.meta} THEN json(c.value -> '$.meta')
+        WHEN c.value -> '$.meta' IS NOT NULL THEN json_object('app', json_object(
+          'name', substr(c.value ->> '$.meta.app.name', 1, ${LIMIT.label}), 'icon', substr(c.value ->> '$.meta.app.icon', 1, ${LIMIT.label}),
+          'version', substr(c.value ->> '$.meta.app.version', 1, ${LIMIT.label}))) END,
+      'content', CASE WHEN c.value ->> '$.type' <> 'memory' OR instr(c.value ->> '$.content', '${BUNDLE_SPEC_TEXT}') = 0 THEN ''
+        WHEN length(c.value ->> '$.content') <= ${LIMIT.bundle} THEN c.value ->> '$.content' ELSE '${BUNDLE_LEFT_OUT}' END
+    )) FROM json_each(p.components) c) AS components`;
+
+/** The rows `ids` selects, without component content, newest first by `order`. */
+function listedPackages(store: SqliteStorage, ids: string, params: unknown[], order: 'createdAt' | 'version'): PackageRecord[] {
+  const rows = store.db.prepare(
+    `SELECT ${LISTED_COLUMNS} FROM packages p WHERE p.id IN (${ids}) ORDER BY p.${order} DESC`
+  ).all(...params) as Record<string, unknown>[];
+  return rows.map(r => {
+    const p = store.deserializePackage(r);
+    return { ...p, components: listedComponents(p.components) };
+  });
+}
 
 export const packageMethods = {
 
@@ -115,6 +151,11 @@ export const packageMethods = {
     if (filter.latestPerGroup) {
       // The version an install takes (getLatestPublished: highest version), one row per group.
       const total = (this.db.prepare(`SELECT COUNT(DISTINCT packageGroupId) as c FROM packages ${where}`).get(...params) as { c: number }).c;
+      if (filter.withoutContent) {
+        return { packages: listedPackages(this,
+          `SELECT id FROM (SELECT id, createdAt, ROW_NUMBER() OVER (PARTITION BY packageGroupId ORDER BY version DESC, createdAt DESC) AS rn
+             FROM packages ${where}) WHERE rn = 1 ORDER BY createdAt DESC LIMIT ? OFFSET ?`, [...params, limit, offset], 'createdAt'), total };
+      }
       const rows = this.db.prepare(
         `SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY packageGroupId ORDER BY version DESC, createdAt DESC) AS rn
            FROM packages ${where}) WHERE rn = 1 ORDER BY createdAt DESC LIMIT ? OFFSET ?`
@@ -122,6 +163,10 @@ export const packageMethods = {
       return { packages: rows.map(r => this.deserializePackage(r)), total };
     }
     const total = (this.db.prepare(`SELECT COUNT(*) as c FROM packages ${where}`).get(...params) as { c: number }).c;
+    if (filter.withoutContent) {
+      return { packages: listedPackages(this,
+        `SELECT id FROM packages ${where} ORDER BY createdAt DESC LIMIT ? OFFSET ?`, [...params, limit, offset], 'createdAt'), total };
+    }
     const rows = this.db.prepare(
       `SELECT * FROM packages ${where} ORDER BY createdAt DESC LIMIT ? OFFSET ?`
     ).all(...params, limit, offset) as Record<string, unknown>[];
@@ -129,10 +174,14 @@ export const packageMethods = {
     return { packages: rows.map(r => this.deserializePackage(r)), total };
   },
 
-  async listVersions(this: SqliteStorage, groupId: string, limit?: number, offset?: number): Promise<{ versions: PackageRecord[]; total: number }> {
+  async listVersions(this: SqliteStorage, groupId: string, limit?: number, offset?: number, opts?: { withoutContent?: boolean }): Promise<{ versions: PackageRecord[]; total: number }> {
     const lim = limit ?? 50;
     const off = offset ?? 0;
     const total = (this.db.prepare('SELECT COUNT(*) as c FROM packages WHERE packageGroupId = ?').get(groupId) as { c: number }).c;
+    if (opts?.withoutContent) {
+      return { versions: listedPackages(this,
+        'SELECT id FROM packages WHERE packageGroupId = ? ORDER BY version DESC LIMIT ? OFFSET ?', [groupId, lim, off], 'version'), total };
+    }
     const rows = this.db.prepare(
       'SELECT * FROM packages WHERE packageGroupId = ? ORDER BY version DESC LIMIT ? OFFSET ?'
     ).all(groupId, lim, off) as Record<string, unknown>[];

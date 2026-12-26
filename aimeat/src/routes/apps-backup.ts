@@ -7,7 +7,7 @@
  *                                   ?to=storage keeps it as a private storage file and answers JSON
  *   POST /v1/apps/backup/inspect  — parse an uploaded backup, report contents/conflicts, write NOTHING
  *   POST /v1/apps/backup/restore  — selectively restore (per-app versions + conflict mode)
- *   Inspect caches the parsed backup under a short-lived token so restore does
+ *   Inspect holds the uploaded ZIP under a short-lived token so restore does
  *   not need a second upload; restore also accepts { zip_base64 } directly.
  *   Mirrors the organism import hardening: safeUnzip + ZIP_REJECTED (422) +
  *   security-incident quarantine. Export: the owner, or a principal holding app:write.
@@ -15,6 +15,9 @@
  *   account regardless of the backup's source owner.
  * @structure appsBackupRouter(config, storage) — mount BEFORE appsRouter.
  * @version-history
+ *   2026-12-26 — Inspect holds the uploaded archive, not its unpacked content: one per account, in a
+ *     bounded total; one archive is unpacked at a time; inspect and restore together take 30 calls a
+ *     minute from a caller (services/apps-backup-held.ts; security review portion 63, F-24094596f3).
  *   2026-12-25 — The inspection says under which name an extension is restored when its plain name belongs
  *     to another account (`stored_as`).
  *   2026-12-06 — The backup download is named through attachmentDisposition.
@@ -48,26 +51,17 @@ import { recordSecurityIncident } from '../services/security-incident.js';
 import { exportAppsBackup, exportAppsBackupToStorage } from '../services/apps-backup-export.js';
 import {
   parseAppsBackup, inspectAppsBackup, restoreAppsBackup,
-  type ParsedAppsBackup, type AppSelection, type ExtSelection,
+  type AppSelection, type ExtSelection,
 } from '../services/apps-backup-import.js';
+import { dropExpired, holdArchive, oneAtATime, type HeldArchive } from '../services/apps-backup-held.js';
+import { rateLimit } from '../middleware/rate-limit.js';
 import { randomBytes } from 'node:crypto';
 import { logger } from '../utils/logger.js';
 
-// Parsed-backup cache: inspect → token → restore without re-uploading the ZIP.
+// The uploaded archives: inspect → token → restore without re-uploading the ZIP. One per account, in a
+// bounded total (services/apps-backup-held.ts).
 const TOKEN_TTL_MS = 30 * 60 * 1000;
-const MAX_CACHED = 20;
-interface CachedBackup { parsed: ParsedAppsBackup; ownerGhii: string; expires: number }
-const backupCache = new Map<string, CachedBackup>();
-
-function pruneCache() {
-  const now = Date.now();
-  for (const [k, v] of backupCache) if (v.expires < now) backupCache.delete(k);
-  while (backupCache.size > MAX_CACHED) {
-    const oldest = backupCache.keys().next().value as string | undefined;
-    if (!oldest) break;
-    backupCache.delete(oldest);
-  }
-}
+const backupCache = new Map<string, HeldArchive>();
 
 export function appsBackupRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
@@ -79,6 +73,9 @@ export function appsBackupRouter(config: AimeatConfig, storage: Storage): Router
     const ownerGhii = await resolveGhii(storage, owner, config);
     return { owner, ownerGhii };
   };
+
+  // Each call may carry 128 MB and unpack 300 MB; before the body is read. One count for both.
+  const unpackLimit = rateLimit({ windowMs: 60_000, max: 30 });
 
   // Raw ZIP body for inspect (JSON bodies pass through the global parser instead)
   const zipBody = raw({ type: (r) => !/application\/json/i.test(r.headers['content-type'] || ''), limit: '128mb' });
@@ -151,7 +148,7 @@ export function appsBackupRouter(config: AimeatConfig, storage: Storage): Router
   });
 
   // ── POST /v1/apps/backup/inspect — parse + report, write nothing ──
-  router.post('/v1/apps/backup/inspect', requireAuth(), requireLocalSession(), requireRole('owner'), zipBody, async (req, res) => {
+  router.post('/v1/apps/backup/inspect', requireAuth(), requireLocalSession(), requireRole('owner'), unpackLimit, zipBody, async (req, res) => {
     const buf = readZipBody(req);
     if (!buf) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
@@ -160,11 +157,10 @@ export function appsBackupRouter(config: AimeatConfig, storage: Storage): Router
     }
     const { ownerGhii } = await canonicalOwner(req);
     try {
-      const parsed = await parseAppsBackup(buf);
-      const inspection = await inspectAppsBackup(storage, ownerGhii, parsed, await callerOf(req, config.nodeId, storage).operator());
-      pruneCache();
+      const isOperator = await callerOf(req, config.nodeId, storage).operator();
+      const inspection = await oneAtATime(ownerGhii, async () => inspectAppsBackup(storage, ownerGhii, await parseAppsBackup(buf), isOperator));
       const token = randomBytes(16).toString('hex');
-      backupCache.set(token, { parsed, ownerGhii, expires: Date.now() + TOKEN_TTL_MS });
+      holdArchive(backupCache, token, { zip: buf, ownerGhii, expires: Date.now() + TOKEN_TTL_MS });
       res.json(success(config.nodeId, {
         backup_token: token,
         expires_in_seconds: TOKEN_TTL_MS / 1000,
@@ -177,7 +173,7 @@ export function appsBackupRouter(config: AimeatConfig, storage: Storage): Router
   });
 
   // ── POST /v1/apps/backup/restore — selective restore ──
-  router.post('/v1/apps/backup/restore', requireAuth(), requireLocalSession(), requireRole('owner'), async (req, res) => {
+  router.post('/v1/apps/backup/restore', requireAuth(), requireLocalSession(), requireRole('owner'), unpackLimit, async (req, res) => {
     const body = (req.body ?? {}) as {
       backup_token?: string;
       zip_base64?: string;
@@ -186,25 +182,17 @@ export function appsBackupRouter(config: AimeatConfig, storage: Storage): Router
     };
     const { owner, ownerGhii } = await canonicalOwner(req);
 
-    let parsed: ParsedAppsBackup | null = null;
+    let zip: Buffer | null = null;
     if (typeof body.backup_token === 'string') {
-      pruneCache();
+      dropExpired(backupCache);
       const cached = backupCache.get(body.backup_token);
-      if (cached && cached.ownerGhii === ownerGhii) parsed = cached.parsed;
+      if (cached && cached.ownerGhii === ownerGhii) zip = cached.zip;
     }
-    if (!parsed && typeof body.zip_base64 === 'string' && body.zip_base64.length > 0) {
-      const buf = Buffer.from(body.zip_base64, 'base64');
-      try {
-        parsed = await parseAppsBackup(buf);
-      } catch (e) {
-        if (e instanceof ZipSecurityError) { await zipRejected(req, res, e, buf, 'apps_backup_restore'); return; }
-        res.status(400).json(error(config.nodeId, 'INVALID_BACKUP', (e as Error).message || 'Could not parse the backup'));
-        return;
-      }
-    }
-    if (!parsed) {
+    if (!zip && typeof body.zip_base64 === 'string' && body.zip_base64.length > 0) zip = Buffer.from(body.zip_base64, 'base64');
+    if (!zip) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
-        'Provide a valid backup_token from /v1/apps/backup/inspect (or zip_base64). Tokens expire after 30 minutes.'));
+        'Provide a valid backup_token from /v1/apps/backup/inspect (or zip_base64). A token ends after 30 minutes, when you inspect another backup, '
+        + 'and earlier when many large backups are open on this node; inspect the backup again for a new one.'));
       return;
     }
 
@@ -224,8 +212,19 @@ export function appsBackupRouter(config: AimeatConfig, storage: Storage): Router
     // The app quota, the cortex ceiling and the namespace rule apply as on a publish and an install
     // (QA audit F10b-01); the operator may restore an extension into any namespace, as they may install one.
     const isOperator = await callerOf(req, config.nodeId, storage).operator();
-    const summary = await restoreAppsBackup(storage, { owner, ownerGhii, parsed, selections, extensions: extSelections, config, isOperator });
-    res.json(success(config.nodeId, summary));
+    // Unpacked and restored in one turn, so the content is in memory once and only for that time.
+    const archive = zip;
+    const done = await oneAtATime(ownerGhii, async () => {
+      const parsed = await parseAppsBackup(archive).catch((e: Error) => e);
+      if (parsed instanceof Error) return parsed;
+      return restoreAppsBackup(storage, { owner, ownerGhii, parsed, selections, extensions: extSelections, config, isOperator });
+    });
+    if (done instanceof ZipSecurityError) { await zipRejected(req, res, done, archive, 'apps_backup_restore'); return; }
+    if (done instanceof Error) {
+      res.status(400).json(error(config.nodeId, 'INVALID_BACKUP', done.message || 'Could not parse the backup'));
+      return;
+    }
+    res.json(success(config.nodeId, done));
   });
 
   return router;

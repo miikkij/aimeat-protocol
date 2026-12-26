@@ -32,6 +32,8 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-26 — A create, an update and a delete refresh the directory (services/directory.ts), and a
+ *     location's city, area and country are text (security review portion 63, F-b578c66600, F-32d4d91399).
  *   2026-12-25 — An organism with its board and its creator's seat, and a join, are stored only while the
  *     person's account stands (security review portion 58, C1).
  *   2026-12-24 — A deleted team takes with it which apps it used (services/team/tools-store.ts).
@@ -111,6 +113,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, OrganismRecord, OrganismMembershipRecord, JoinRequestRecord } from '../../storage/interface.js';
 import { emitChange } from '../event-bus.js';
+import { notifyDirectoryChange } from '../directory.js';
 import { recordPublicActivity } from '../public-activity.js';
 import { recordAccountEvent } from '../account/events.js';
 import { accountsNow } from '../account/late-write.js';
@@ -195,6 +198,16 @@ const VISIBILITIES: OrganismRecord['visibility'][] = ['public', 'listed', 'priva
  *  creates a community). Update is strict; see updateOrganismRecord. */
 function pickEnum<T extends string>(allowed: T[], value: unknown, fallback: T): T {
   return allowed.includes(value as T) ? (value as T) : fallback;
+}
+
+/** The refusal of a location whose city, area or country is given and is not text; null when it may be stored. */
+function placeRefusal(location: unknown): OrganismRefusal | null {
+  if (typeof location !== 'object' || location === null) return null;
+  const wrong = (['city', 'area', 'country'] as const).find(f => {
+    const v = (location as Record<string, unknown>)[f];
+    return v !== undefined && v !== null && typeof v !== 'string';
+  });
+  return wrong ? refuse(400, 'INVALID_INPUT', `location.${wrong} must be a string`) : null;
 }
 
 export interface CreateOrganismInput {
@@ -321,6 +334,8 @@ export async function createOrganismRecord(
   // Refuse an unknown shape before anything is written.
   const { shape, error: shapeError } = resolveShape(input.shape);
   if (shapeError) return refuse(400, 'INVALID_INPUT', shapeError);
+  const badPlace = placeRefusal(input.location);
+  if (badPlace) return badPlace;
 
   const description = typeof input.description === 'string' ? input.description : '';
   // The type is the owner's own word (the presets are suggestions the UI translates); empty means
@@ -410,6 +425,7 @@ export async function createOrganismRecord(
   });
 
   emitChange('organisms');
+  notifyDirectoryChange();
   // Timeline and landing feed are best-effort: the organism exists either way, and neither is worth
   // failing the call for. Both used to hang off the REST route alone.
   void updateOrganismStructure(storage, config, id, { event: 'organism created', actor: creatorOwner })
@@ -499,6 +515,8 @@ export async function updateOrganismRecord(
     if (typeof input.location !== 'object' || input.location === null || Array.isArray(input.location)) {
       return refuse(400, 'INVALID_INPUT', 'location must be an object');
     }
+    const badPlace = placeRefusal(input.location);
+    if (badPlace) return badPlace;
     updates.location = input.location as OrganismRecord['location'];
   }
   if (input.interests !== undefined) {
@@ -595,6 +613,7 @@ export async function updateOrganismRecord(
   await followOrganismVisibility(storage, organism, updates.visibility);
   const readme = await getOrganismReadme(storage, organism.id);
   emitChange('organisms');
+  notifyDirectoryChange();
   const asked = await fileOrganismAsks(deps, input.publishGate, ask, roster, organism.id, organism.visibility, memberVisibilityOf(organism));
   const now = updated ?? { ...organism, ...updates };
   if (updates.name !== undefined || updates.description !== undefined) classifyContainerAfterWrite(deps, organismTarget(organism.id), now.name, now.description);
@@ -771,6 +790,7 @@ export async function deleteOrganismRecords(storage: Storage, nodeId: string, or
   // in memory, or is being written while the cascade runs, would come back after it, so the delete
   // is ordered against the audit's writes (services/classification/audit.ts).
   await removeWithClassificationAudit({ scope: `organism:${organismId}` }, () => storage.deleteOrganism(organismId));
+  notifyDirectoryChange();
   // What the organism holds under its own namespace outside the memory keys the cascade removes
   // (services/place/own-namespace.ts): the workspace role grants filed under it, and the files
   // its records referenced, which it took over when their uploader left or was erased. Neither has

@@ -7,10 +7,13 @@
  *   no filter the whole map as counts plus names, which is what an AI reads before building so it
  *   does not rebuild what exists. Rows come from services/dependency-map.ts, the same rows the
  *   extension, cortex and app lists carry, so no two surfaces can disagree.
- *   Parked or operator-hidden apps are counted for everyone and named only to their owner.
+ *   An app or a cortex the reader may not see is counted for everyone and not named to them.
  * @structure dependenciesRouter(config, storage) → Router
  * @usage app.use(dependenciesRouter(config, storage)) from the routes loader.
  * @version-history
+ *   2026-12-26 — The apps named are the ones the app list shows the reader, and a private cortex is
+ *     named to its owner and to an operator only; `cortexes_total` counts them all (security review
+ *     portion 63, CB1, F-8c9788387e).
  *   2026-12-24 — An app that names an extension or a cortex by its full address counts for the record it
  *     reaches (usersOf).
  *   2026-12-07 — ?app= takes the app's name without `.html` (wish-app-name-without-html-close-it-for-good-every-input-a-covera).
@@ -24,14 +27,15 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { success, error } from '../middleware/envelope.js';
 import { requireAuth, requireAnyScope } from '../auth/middleware.js';
-import { usersOf, requirementsOf, dependencyIndex, visibleAppRefs, usedBySummary, appRef } from '../services/dependency-map.js';
+import { usersOf, requirementsOf, dependencyIndex, usedBySummary, appRef } from '../services/dependency-map.js';
+import { namesForReader } from '../services/component/names-for-reader.js';
+import { isOperatorCaller } from '../services/operator/override.js';
 import { resolveOwnerAppRef } from '../services/app/app-ref.js';
 
 export function dependenciesRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
 
   router.get('/v1/dependencies', requireAuth(), requireAnyScope('memory:read', 'app:write', 'cortex:write'), async (req, res) => {
-    const viewer = req.auth!.owner;
     const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
     const extension = str(req.query.extension);
     const cortex = str(req.query.cortex);
@@ -40,7 +44,7 @@ export function dependenciesRouter(config: AimeatConfig, storage: Storage): Rout
     // same for either spelling.
     const askedApp = str(req.query.app);
     const app = askedApp ? await resolveOwnerAppRef(storage, askedApp) : undefined;
-    const { visible } = await visibleAppRefs(storage, `${viewer}@${config.nodeId}`);
+    const { visible, cortexes: seenCortexes } = await namesForReader(storage, config.nodeId, { auth: req.auth, operator: await isOperatorCaller(storage, req.auth) });
     const name = (a: { owner: string; filename: string }) => visible.has(appRef(a.owner, a.filename));
 
     if (extension || cortex || pack) {
@@ -50,7 +54,8 @@ export function dependenciesRouter(config: AimeatConfig, storage: Storage): Rout
         used_by: {
           apps: d.apps.filter(name),
           apps_total: d.apps.length,
-          cortexes: d.cortexes,
+          cortexes: d.cortexes.filter(c => seenCortexes.has(c.name)),
+          cortexes_total: d.cortexes.length,
         },
       }));
       return;
@@ -74,10 +79,12 @@ export function dependenciesRouter(config: AimeatConfig, storage: Storage): Rout
     // The whole map: what exists and who uses it, for whoever is about to build something.
     const idx = await dependencyIndex(storage);
     const rows = (m: Map<string, Awaited<ReturnType<typeof usersOf>>>) =>
-      [...m].map(([n, d]) => ({ name: n, ...usedBySummary(d, visible) })).sort((a, b) => b.apps - a.apps || a.name.localeCompare(b.name));
+      [...m].map(([n, d]) => ({ name: n, ...usedBySummary(d, visible, seenCortexes) })).sort((a, b) => b.apps - a.apps || a.name.localeCompare(b.name));
     res.json(success(config.nodeId, {
       extensions: rows(idx.byExtension),
-      cortexes: rows(idx.byCortex),
+      // A cortex the reader may not see has a row only when an app they are shown names it: that app's
+      // source says the name already.
+      cortexes: rows(new Map([...idx.byCortex].filter(([n, d]) => seenCortexes.has(n) || d.apps.some(name)))),
       packs: rows(idx.byPack),
       apps: [...idx.byApp].filter(([ref]) => visible.has(ref)).map(([ref, r]) => ({ app: ref, requires: r })),
     }, [

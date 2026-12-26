@@ -31,6 +31,8 @@
  *   (across all of them). The audit read and the invitation cancel are in routes/app-members-extra.ts.
  * @usage app.use(appMembersRouter(config, storage))
  * @version-history
+ *   v1.10.1 — 2026-12-26 — GET /v1/app-dev-grants?include_apps=true reads the members of the caller's own
+ *     apps, not of every app on the node (security review portion 63, F-a60aa96aaa).
  *   v1.10.0 — 2026-11-15 — The blanket invitation's notice opens the App development page (wish-ilmoitus-vie-jonnekin-ja-sen-tekstin-voi-kopioida).
  *   v1.9.1 — 2026-11-14 — notify() passes i18n so the notification is written in its recipient's
  *     language (notiftext.app_dev_grant_all_<rung>).
@@ -98,7 +100,7 @@ import { requireAuth, requireOwnerPrincipal, requireScope } from '../auth/middle
 import { requireScopeOrOwnApp } from '../auth/app-own-gate.js';
 import { success, error } from '../middleware/envelope.js';
 import { resolveIdentity } from '../utils/gaii.js';
-import { listAppRecords } from '../services/app/record-keys.js';
+import { listAppRecordsOfAuthor } from '../services/app/record-keys.js';
 import { accountOf, isLive } from '../services/app/members.js';
 import {
   APP_DEV_LEVEL_LIST, actsFor, levelName, parseDevLevel,
@@ -226,7 +228,7 @@ export function appMembersRouter(config: AimeatConfig, storage: Storage): Router
     const grants = await listBlanketGrants(storage, me);
     const perApp: Record<string, unknown[]> = {};
     if (req.query.include_apps === 'true') {
-      const rows = await listAppRecords(storage, 'app-member', 'appmember.');
+      const rows = await listAppRecordsOfAuthor(storage, 'app-member', 'appmember.', me);
       for (const { value } of rows.items) {
         const row = value as import('../services/app/members.js').AppMemberRecord;
         if (!row?.appId || accountOf(row.appId.split('/')[0]) !== me || typeof row.dev !== 'number' || !isLive(row)) continue;

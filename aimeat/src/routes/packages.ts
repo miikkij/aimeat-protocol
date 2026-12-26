@@ -21,6 +21,8 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-26 — The package list, the versions list and the Packages page carry no component content
+ *     (F-a0f1331112, security review portion 63).
  *   2026-12-25 — Propose, delete and archive answer a package the caller has no relation to as a missing
  *     one (knownHere; consumer accounts phase 1, row 7).
  *   2026-12-25 — A package proposed for the gallery is listed only while its author's account stands, 410
@@ -147,7 +149,7 @@ import { testMoneyHandlerActive } from '../utils/test-money-guard.js';
 import { isOperatorCaller } from '../services/operator/override.js';
 import { readRemoteTemplates } from '../services/federation/remote-templates.js';
 import { appRefCtxFor, normalizeAppRefInput } from '../services/app/app-ref-inputs.js';
-import { placesOfComponents } from '../services/install/set-examples.js';
+import { packageListRow, packageListRows } from '../services/packages/compose/package-list-rows.js';
 import { ownerLanguage } from '../services/install/set-texts.js';
 import { ownerSetInstalls } from '../services/install/set-view.js';
 
@@ -209,10 +211,7 @@ export function packagesRouter(
     // carries an install bundle. `sets`: the caller's own set installs as they stand now, with what
     // each made and what its removal would take (services/install/set-examples.ts, set-view.ts).
     const lang = await readerLanguage(req);
-    const withPlaces = (list: unknown[]) => (list as PackageRecord[]).map(p => {
-      const places = placesOfComponents(p.components, lang);
-      return places.length ? { ...p, places } : p;
-    });
+    const withPlaces = (list: unknown[]) => packageListRows(list as PackageRecord[], lang);
     res.json(success(config.nodeId, {
       ...data,
       packages: { ...data.packages, packages: withPlaces(data.packages.packages) },
@@ -441,12 +440,9 @@ export function packagesRouter(
       offset: wholeQuery(req.query.offset, 0),
     });
 
-    // `places` on a package whose install makes shared places and workspaces (services/install/set-examples.ts).
-    const lang = await readerLanguage(req);
-    res.json(success(config.nodeId, {
-      packages: result.packages.map(p => { const places = placesOfComponents(p.components, lang); return places.length ? { ...p, places } : p; }),
-      total: result.total,
-    }));
+    // No component content, and `places` on a package whose install makes shared places and workspaces
+    // (services/packages/compose/package-list-rows.ts).
+    res.json(success(config.nodeId, { packages: packageListRows(result.packages, await readerLanguage(req)), total: result.total }));
   });
 
   // POST /v1/packages — create package (first version)
@@ -628,7 +624,8 @@ export function packagesRouter(
       offset: wholeQuery(req.query.offset, 0),
     });
 
-    res.json(success(config.nodeId, { versions: result.versions, total: result.total }));
+    // No component content: one version's content is GET .../versions/:version.
+    res.json(success(config.nodeId, { versions: result.versions.map(packageListRow), total: result.total }));
   });
 
   // GET /v1/packages/:groupId/export — export as ZIP bundle

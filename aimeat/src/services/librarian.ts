@@ -16,6 +16,8 @@
  * @usage
  *   const { hits } = await librarianSearch(storage, config, { ownerName, fanOutOwner, viewerGaii, query });
  * @version-history
+ *   2026-12-26 — A document's first heading is read by utils/markdown-heading.ts, in time in proportion
+ *     to the line; the answers are the same (security review portion 63, F-8e0cbc9f81).
  *   2026-12-24 — The hits given to an operator service's agent are one line on the person's feed
  *     (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-23 — A record held from the reader for its content risk marks is no hit, unless the query is in
@@ -57,6 +59,7 @@ import type { AimeatConfig } from '../config.js';
 import { presentHits } from './classification/present-memory.js';
 import type { ContentReader } from './classification/reader.js';
 import { ownDoorRefusal } from '../utils/own-door-keys.js';
+import { firstHeading } from '../utils/markdown-heading.js';
 import { organismKeysCarried } from './group-shares-classification.js';
 import { ownerScopeView } from './owner/scope-read.js';
 import { noteServiceRead } from './operator-services/read-log.js';
@@ -130,15 +133,6 @@ export function titleOf(value: unknown, fallbackKey: string): string {
   // The key's own name, without the draft / latest / version ending a workspace record carries.
   const bare = fallbackKey.replace(/\.(draft|latest|version\.\d+)$/, '');
   return bare.split('.').pop() || fallbackKey;
-}
-
-function firstHeading(md: string): string | null {
-  for (const line of md.split('\n')) {
-    const m = line.match(/^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/);
-    if (m) return m[1].trim();
-    if (line.trim()) return line.trim();
-  }
-  return null;
 }
 
 function clip(s: string, max: number): string {

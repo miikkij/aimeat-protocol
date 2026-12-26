@@ -21,6 +21,8 @@
  *   const approvals = await describeApprovals({ storage, config }, { ...caller, sub }, organism, listed);
  *   const n = cleanApprovalNote(req.body?.note); if (!n.ok) → 400 INVALID_INPUT n.message
  * @version-history
+ *   2026-12-26 — A section's heading is read by utils/markdown-heading.ts, in time in proportion to the
+ *     line; the answers are the same (security review portion 63, F-8e0cbc9f81).
  *   2026-12-23 — An item held from an AI reader for its content risk marks is named by its id, with the
  *     number of changed lines and no title, heading or field name (security review portion 41).
  *   v1.2.0 — 2026-12-12 — An agent's structure change is described from what it stored when it was filed
@@ -44,6 +46,7 @@ import { AGENT_POLICY_ACTION_PREFIX } from '../../place/agent-policy.js';
 import { TEAM_GATE_ACTIONS } from '../../team/action-gate.js';
 import { isManifestChange, type ManifestChange } from '../../place/manifest-change.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
+import { headingText } from '../../../utils/markdown-heading.js';
 import { riskReaderOf } from '../../content/risk-read.js';
 import { heldRecords } from '../../content/risk-titles.js';
 
@@ -214,8 +217,8 @@ function sectionsOf(md: string): Map<string, string> {
     const flush = () => { out.set(heading, `${out.get(heading) ?? ''}${body.join('\n')}`); body = []; };
     for (const line of md.split('\n')) {
         if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-        const h = fenced ? null : /^#{1,6}\s+(.+?)\s*#*\s*$/.exec(line);
-        if (h) { flush(); heading = h[1]; continue; }
+        const h = fenced ? null : headingText(line);
+        if (h !== null) { flush(); heading = h; continue; }
         body.push(line.trimEnd());
     }
     flush();

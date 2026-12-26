@@ -7,6 +7,9 @@
  *   from the Prisma implementation against the same tables. deleteOrganism cascades to memberships /
  *   join-requests / reputation / board rows / all `organism.{id}.*` memory + versions + schema locks.
  * @version-history
+ *   2026-12-26 — listOrganisms' city and interest filters pass a stored value that is not text
+ *     (storage/organism-filter.ts; security review portion 63, F-32d4d91399).
+ *   2026-12-26 — updatePendingApproval writes the prompt too, as SQLite does (security review portion 62).
  *   2026-12-25 — changeOrganismAgents: agents on and off the agent list under the row's lock (security review
  *     portion 58, coherence C3).
  *   2026-12-25 — updatePendingApproval writes only while the row is what `expect` names (security review
@@ -58,6 +61,7 @@ import { lockBoardDb } from './board-threads.js';
 import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
 import { changedAgentList, type OrganismAgentChange, type OrganismAgentList } from '../../../organism-agent-list.js';
 import { membershipChanged } from '../../../membership-change.js';
+import { sameText } from '../../../organism-filter.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | undefined => (t == null ? undefined : iso(t));
@@ -148,8 +152,8 @@ export const organismMethods = {
     if (opts?.archived === 'exclude') q = q.where('archived', '=', false);
     else if (opts?.archived === 'only') q = q.where('archived', '=', true);
     let results = (await q.orderBy('createdAt', 'desc').execute()).map(toOrg);
-    if (opts?.city) results = results.filter(o => o.location?.city?.toLowerCase() === opts.city!.toLowerCase());
-    if (opts?.interest) results = results.filter(o => o.interests.some(i => i.toLowerCase() === opts.interest!.toLowerCase()));
+    if (opts?.city) results = results.filter(o => sameText(o.location?.city, opts.city!));
+    if (opts?.interest) results = results.filter(o => o.interests.some(i => sameText(i, opts.interest!)));
     if (opts?.member) results = results.filter(o => o.members.includes(opts.member!));
     return results.slice((page - 1) * perPage, (page - 1) * perPage + perPage);
   },
@@ -473,6 +477,7 @@ export const organismMethods = {
     if (updates.decidedAt !== undefined) data.decidedAt = updates.decidedAt ? new Date(updates.decidedAt) : null;
     if (updates.resolutionNote !== undefined) data.resolutionNote = updates.resolutionNote;
     if (updates.arguments !== undefined) data.arguments = jsonb(updates.arguments ?? null);
+    if (updates.prompt !== undefined) data.prompt = updates.prompt;
     if (updates.deadline !== undefined) data.deadline = updates.deadline ? new Date(updates.deadline) : null;
     data.updatedAt = updates.updatedAt ? new Date(updates.updatedAt) : new Date();
     let q = this.db.updateTable('PendingApproval').set(data as never).where('id', '=', id);

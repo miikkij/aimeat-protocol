@@ -21,6 +21,10 @@
  *   import { templatesRouter } from '../routes/templates.js';
  *   app.use(templatesRouter(config, storage));
  * @version-history
+ *   2026-12-26 — A listing that is not in the gallery answers its publisher and an operator only, with its
+ *     reviews and discussions, and the operator's review is shown to those two only
+ *     (services/packages/catalogue/gallery-view.ts). The create and the edit check the type and length of
+ *     every field they store (security review portion 63, F-914a3432f6).
  *   2026-12-25 — A listing is stored only while the account that lists it stands, 410 ACCOUNT_GONE
  *     (services/account/late-write.ts; security review portion 60).
  *   2026-12-24 — A filter given twice to the list answers 400 and names it; it answered 500 (Jouni, 2026-12-24).
@@ -49,8 +53,9 @@
  *     wish-identity-gate-sees-resolveghii.
  */
 
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import type { AimeatConfig } from '../config.js';
 import type { Storage, TemplateListingRecord, TemplateReview, TemplateDiscussion } from '../storage/interface.js';
 import { requireAuth, requireOperator, requireScope } from '../auth/middleware.js';
@@ -60,8 +65,27 @@ import { emitChange } from '../services/event-bus.js';
 import { accountsNow, AccountGoneError } from '../services/account/late-write.js';
 import { resolveGhii } from '../utils/ghii-resolver.js';
 import { isOperatorCaller, operatorOverride } from '../services/operator/override.js';
+import { listingFor, listingOpenTo, type ListingReader } from '../services/packages/catalogue/gallery-view.js';
+import { INPUT_LIMITS, boundedText, documentText, requiredText } from '../models/input-limits.js';
 
 const VALID_SORTS = ['rating', 'installs', 'newest'] as const;
+
+/** What a listing shows, as the create and the edit take it: every public gallery page reads these types. */
+const ListingFieldsSchema = z.object({
+  title: requiredText(INPUT_LIMITS.title).optional(),
+  description: boundedText(INPUT_LIMITS.text).optional(),
+  // Data URIs or addresses: the request body limit bounds one picture.
+  screenshots: z.array(documentText()).max(50).optional(),
+  category: boundedText(INPUT_LIMITS.name).optional(),
+  tags: z.array(boundedText(INPUT_LIMITS.name)).max(100).optional(),
+});
+
+/** The first field of a listing that has a wrong type or is too long, as one sentence, or null. */
+function firstProblem(parsed: z.ZodSafeParseResult<unknown>): string | null {
+  if (parsed.success) return null;
+  const { path, message } = parsed.error.issues[0]!;
+  return `${path.join('.') || 'The body'}: ${message}`;
+}
 
 /** A listing's life: pending_review, then listed or rejected, and a listed one can be suspended. */
 const VALID_STATUSES = ['listed', 'pending_review', 'rejected', 'suspended'] as const;
@@ -69,6 +93,11 @@ type ListingStatus = typeof VALID_STATUSES[number];
 
 export function templatesRouter(config: AimeatConfig, storage: Storage): Router {
   const router = Router();
+
+  /** The caller as a reader of the gallery: the account it acts for, and whether it passes the operator check. */
+  const readerOf = async (req: Request): Promise<ListingReader> => ({
+    ...(req.auth?.owner ? { owner: req.auth.owner } : {}), operator: await isOperatorCaller(storage, req.auth),
+  });
 
   // ── POST /v1/templates — Create listing ─────────────────────────────
   // A listing puts a package in the gallery, so it is a package write: packages:write, the author's own
@@ -101,6 +130,11 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
     }
     if (!description || typeof description !== 'string') {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'description is required'));
+      return;
+    }
+    const problem = firstProblem(ListingFieldsSchema.safeParse(req.body ?? {}));
+    if (problem) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', problem));
       return;
     }
 
@@ -200,7 +234,8 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
         status: (statusParam as ListingStatus | undefined) ?? 'listed',
       });
 
-      res.json(success(config.nodeId, { templates: result.listings, total: result.total }));
+      const reader = await readerOf(req);
+      res.json(success(config.nodeId, { templates: result.listings.map(l => listingFor(l, reader)), total: result.total }));
     } catch (err) {
       res.status(500).json(error(config.nodeId, 'INTERNAL', (err as Error).message));
     }
@@ -409,18 +444,19 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
 
     try {
       const listing = await storage.getTemplateListing(id);
-      if (!listing) {
+      const reader = await readerOf(req);
+      if (!listing || !listingOpenTo(listing, reader)) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Template listing not found'));
         return;
       }
 
-      const [reviewsResult, discussionsResult] = await Promise.all([
+      const [reviewsResult,discussionsResult] = await Promise.all([
         storage.getReviewsByListing(id, 10, 0),
         storage.getDiscussionsByListing(id, 20, 0),
       ]);
 
       res.json(success(config.nodeId, {
-        listing,
+        listing: listingFor(listing, reader),
         reviews: reviewsResult.reviews,
         discussions: discussionsResult.discussions,
       }));
@@ -448,6 +484,11 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
         return;
       }
 
+      const problem = firstProblem(ListingFieldsSchema.safeParse(req.body ?? {}));
+      if (problem) {
+        res.status(400).json(error(config.nodeId, 'INVALID_INPUT', problem));
+        return;
+      }
       const { title, description, screenshots, category, tags } = req.body ?? {};
       const updates: Partial<TemplateListingRecord> = {};
       if (title !== undefined) updates.title = title;
@@ -521,7 +562,7 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
     try {
       // Verify listing exists
       const listing = await storage.getTemplateListing(listingId);
-      if (!listing) {
+      if (!listing || !listingOpenTo(listing, await readerOf(req))) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Template listing not found'));
         return;
       }
@@ -569,6 +610,12 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
     const offset = Math.max(parseInt(req.query.offset as string, 10) || 0, 0);
 
     try {
+      // The reviews of a listing this reader may not see answer as those of an id that does not exist.
+      const listing = await storage.getTemplateListing(listingId);
+      if (!listing || !listingOpenTo(listing, await readerOf(req))) {
+        res.json(success(config.nodeId, { reviews: [], total: 0 }));
+        return;
+      }
       const result = await storage.getReviewsByListing(listingId, limit, offset);
       res.json(success(config.nodeId, { reviews: result.reviews, total: result.total }));
     } catch (err) {
@@ -601,7 +648,7 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
     try {
       // Verify listing exists
       const listing = await storage.getTemplateListing(listingId);
-      if (!listing) {
+      if (!listing || !listingOpenTo(listing, await readerOf(req))) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Template listing not found'));
         return;
       }
@@ -637,6 +684,11 @@ export function templatesRouter(config: AimeatConfig, storage: Storage): Router 
     const offset = Math.max(parseInt(req.query.offset as string, 10) || 0, 0);
 
     try {
+      const listing = await storage.getTemplateListing(listingId);
+      if (!listing || !listingOpenTo(listing, await readerOf(req))) {
+        res.json(success(config.nodeId, { discussions: [], total: 0 }));
+        return;
+      }
       const result = await storage.getDiscussionsByListing(listingId, limit, offset);
       res.json(success(config.nodeId, { discussions: result.discussions, total: result.total }));
     } catch (err) {

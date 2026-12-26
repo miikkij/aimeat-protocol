@@ -10,6 +10,8 @@
  *   Mongo backend), a unique-version clash surfaces as PACKAGE_EXISTS, and archivePackageGroup flips every
  *   still-live version to archived.
  * @version-history
+ *   2026-12-26 — listPackages and listVersions `withoutContent`: a list row carries no component
+ *     content (security review portion 63, F-a0f1331112).
  *   v1.5.0 — 2026-12-05 — listPackages `latestPerGroup`: one row per group, the highest version.
  *   v1.4.1 — 2026-12-05 — createInstance keeps the id the install chose (it let the column default
  *     make a new one, so the install's skills named an id no record had, as SQLite never did).
@@ -31,6 +33,7 @@ import type {
 import type { Package, PackageInstance } from '../db-types.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { jsonb } from '../helpers.js';
+import { PACKAGE_LIST_LIMITS as LIMIT, BUNDLE_SPEC_TEXT, BUNDLE_LEFT_OUT, listedComponents } from '../../../package-list-projection.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 
@@ -54,6 +57,38 @@ function toPackage(r: Selectable<Package>): PackageRecord {
     createdAt: iso(r.createdAt),
     updatedAt: iso(r.updatedAt),
   };
+}
+
+/**
+ * A read of package rows without component content (storage/package-list-projection.ts): the content stays
+ * in the database. `c` is one component, `n` its place in the package.
+ */
+function listedRows(store: PostgresKyselyStorage) {
+  return store.db.selectFrom('Package').select([
+    'id', 'packageGroupId', 'name', 'author', 'authorGhii', 'version', 'visibility', 'status', 'upstream', 'createdAt', 'updatedAt',
+    sql<string>`left("changelog", ${sql.lit(LIMIT.text)})`.as('changelog'),
+    sql<string>`left("description", ${sql.lit(LIMIT.text)})`.as('description'),
+    sql<string>`left("category", ${sql.lit(LIMIT.label)})`.as('category'),
+    sql<string[] | null>`CASE WHEN length(array_to_string("tags", ',')) <= ${sql.lit(LIMIT.tags)} THEN "tags" END`.as('tags'),
+    sql<string>`CASE WHEN length("manifest") <= ${sql.lit(LIMIT.manifest)} THEN "manifest" ELSE '' END`.as('manifest'),
+    sql<Package['components']>`(SELECT jsonb_agg(jsonb_build_object(
+        'id', left(c->>'id', ${sql.lit(LIMIT.label)}), 'type', c->>'type',
+        'label', left(c->>'label', ${sql.lit(LIMIT.label)}), 'contentHash', c->>'contentHash',
+        'dependencies', CASE WHEN length((c->'dependencies')::text) <= ${sql.lit(LIMIT.tags)} THEN c->'dependencies' ELSE '[]'::jsonb END,
+        'meta', CASE WHEN length((c->'meta')::text) <= ${sql.lit(LIMIT.meta)} THEN c->'meta'
+          WHEN c ? 'meta' THEN jsonb_build_object('app', jsonb_build_object(
+            'name', left(c#>>'{meta,app,name}', ${sql.lit(LIMIT.label)}), 'icon', left(c#>>'{meta,app,icon}', ${sql.lit(LIMIT.label)}),
+            'version', left(c#>>'{meta,app,version}', ${sql.lit(LIMIT.label)}))) END,
+        'content', CASE WHEN c->>'type' <> 'memory' OR position(${sql.lit(BUNDLE_SPEC_TEXT)} in c->>'content') = 0 THEN ''
+          WHEN length(c->>'content') <= ${sql.lit(LIMIT.bundle)} THEN c->>'content' ELSE ${sql.lit(BUNDLE_LEFT_OUT)} END
+      ) ORDER BY n)
+      FROM jsonb_array_elements(CASE WHEN jsonb_typeof("components") = 'array' THEN "components" ELSE '[]'::jsonb END) WITH ORDINALITY AS e(c, n))`.as('components'),
+  ]);
+}
+
+/** One row of listedRows as a record. */
+function toListed(r: Omit<Selectable<Package>, 'components'> & { components: unknown }): PackageRecord {
+  return { ...toPackage(r as Selectable<Package>), components: listedComponents(r.components) };
 }
 
 function toInstance(r: Selectable<PackageInstance>): PackageInstanceRecord {
@@ -130,6 +165,19 @@ export const packageMethods = {
     }
     const limit = filter.limit ?? 50;
     const offset = filter.offset ?? 0;
+    if (filter.withoutContent) {
+      // The page's ids first: the sort of a content-free list holds ids and dates, never content.
+      const ids = filter.latestPerGroup
+        ? this.db.selectFrom(q.select(['id', 'createdAt']).distinctOn('packageGroupId')
+          .orderBy('packageGroupId').orderBy('version', 'desc').orderBy('createdAt', 'desc').as('l')).select('l.id')
+          .orderBy('l.createdAt', 'desc').limit(limit).offset(offset)
+        : q.select('id').orderBy('createdAt', 'desc').limit(limit).offset(offset);
+      const [rows, totalRow] = await Promise.all([
+        listedRows(this).where('id', 'in', ids).orderBy('createdAt', 'desc').execute(),
+        q.select(filter.latestPerGroup ? sql<number>`count(distinct "packageGroupId")`.as('c') : sql<number>`count(*)`.as('c')).executeTakeFirst(),
+      ]);
+      return { packages: rows.map(toListed), total: Number(totalRow?.c ?? 0) };
+    }
     if (filter.latestPerGroup) {
       // The version an install takes (getLatestPublished: highest version), one row per group.
       const latest = q.selectAll().distinctOn('packageGroupId')
@@ -147,10 +195,17 @@ export const packageMethods = {
     return { packages: rows.map(toPackage), total: Number(totalRow?.c ?? 0) };
   },
 
-  async listVersions(this: PostgresKyselyStorage, groupId: string, limit?: number, offset?: number): Promise<{ versions: PackageRecord[]; total: number }> {
+  async listVersions(this: PostgresKyselyStorage, groupId: string, limit?: number, offset?: number, opts?: { withoutContent?: boolean }): Promise<{ versions: PackageRecord[]; total: number }> {
     const lim = limit ?? 50;
     const off = offset ?? 0;
     const q = this.db.selectFrom('Package').where('packageGroupId', '=', groupId);
+    if (opts?.withoutContent) {
+      const [listed, count] = await Promise.all([
+        listedRows(this).where('id', 'in', q.select('id').orderBy('version', 'desc').limit(lim).offset(off)).orderBy('version', 'desc').execute(),
+        q.select(sql<number>`count(*)`.as('c')).executeTakeFirst(),
+      ]);
+      return { versions: listed.map(toListed), total: Number(count?.c ?? 0) };
+    }
     const [rows, totalRow] = await Promise.all([
       q.selectAll().orderBy('version', 'desc').limit(lim).offset(off).execute(),
       q.select(sql<number>`count(*)`.as('c')).executeTakeFirst(),

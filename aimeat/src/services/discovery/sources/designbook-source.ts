@@ -7,11 +7,14 @@
  *   first-class `type: 'designbook'` entries, so "is there a proven arrangement for this"
  *   is answerable through the same discover door as everything else. The whole Book lives
  *   under the node's system identity (no token can act as it — the service's bench is the
- *   only door in), public by construction; own scope narrows to the caller's own proposals
+ *   only way in). Public scope shows what the Book's own list shows; own scope is the caller's own proposals
  *   by the proposer field, because the storage address is the system's.
  * @structure createDesignbookSource(storage, config) → DiscoverySource
  * @usage registry.register(createDesignbookSource(storage, config));
  * @version-history
+ *   2026-12-26 — The public scope shows each reader what the Book's own list shows them: the published shelf
+ *     without a session, no retired part, a narrow kit and a closed app's genre inside their reach only
+ *     (design-book/shelf.ts; security review portion 63, L1).
  *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   v1.2.1 — 2026-10-30 — Newest parts first before the limit: the seeded shelf (23 ornaments among
  *     it) is past one page, and Postgres storage order put a fresh proposal beyond it.
@@ -28,6 +31,8 @@ import { normalizeVisibility, toFullOwner } from '../normalize.js';
 import { systemGhiiFor } from '../../compliance/register.js';
 import { PART_KEY_PREFIX, PART_KEY_RE, type DesignBookPart } from '../../design-book/service.js';
 import { componentBench } from '../../design-book/component.js';
+import { partShownTo, shelfReaderOf } from '../../design-book/shelf.js';
+import { isAnonymousPrincipal } from '../../../auth/anonymous-principal.js';
 import { pickByPurpose } from '../purpose-match.js';
 
 export const DESIGNBOOK_SOURCE_ID = 'designbook';
@@ -60,28 +65,34 @@ export function createDesignbookSource(storage: Storage, config: AimeatConfig): 
         const part = storedPartOf(r);
         return { name: `${part?.title ?? ''} ${part?.id ?? ''}`, tags: part?.tags ?? [], lead: part?.summary ?? '' };
       };
-      // A component that no longer passes the bench cannot be taken, so no search offers it. An
-      // unreadable part stays listed by its address, as toEntry lists it.
-      const takeable = (r: MemoryRecord) => {
+      // The Book's own list decides who sees what (routes/designbook.ts, design-book/shelf.ts): the
+      // published shelf for a reader who is not signed in, every part but a retired one for a member.
+      const signedIn = !!ctx.caller.gaii && !isAnonymousPrincipal({ sub: ctx.caller.gaii });
+      const reader = await shelfReaderOf(storage, config, signedIn ? ctx.caller.gaii : null);
+      const inScope = (r: MemoryRecord) => {
         const part = storedPartOf(r);
-        return part?.kind !== 'component' || componentBench(part.body).passes;
+        if (ctx.scope === 'own') return !!ownerGhii && part?.proposed_by_owner === ownerGhii;
+        return signedIn ? part?.status !== 'retired' : part?.status === 'published';
+      };
+      // A component that no longer passes the bench cannot be taken, so no search offers it, to its
+      // proposer either. An unreadable part stays listed to a member by its address, as toEntry lists it.
+      const shown = async (r: MemoryRecord) => {
+        const part = storedPartOf(r);
+        if (!part) return true;
+        if (ctx.scope === 'own') return part.kind !== 'component' || componentBench(part.body).passes;
+        return partShownTo(storage, config, part as DesignBookPart, reader);
       };
       // Newest first before the limit, as the Book's own list does: the seeded shelf is past one page.
       const listed = records
         .sort((a, b) => String(b.updatedAt ?? '').localeCompare(String(a.updatedAt ?? '')))
-        .filter((r) => PART_KEY_RE.test(r.key))
-        .filter(takeable)
-        .filter((r) => {
-          if (ctx.scope === 'public') return true;
-          if (!ownerGhii) return false;
-          try {
-            const part = (typeof r.value === 'string' ? JSON.parse(r.value) : r.value) as Partial<DesignBookPart>;
-            return part.proposed_by_owner === ownerGhii;
-          // eslint-disable-next-line aimeat/no-silent-catch -- an unreadable part belongs to nobody's own scope
-          } catch { return false; }
-        });
-      return pickByPurpose(listed, ctx.filters.q, textOf, limit)
-        .map(({ item, score }) => ({ sourceId: DESIGNBOOK_SOURCE_ID, record: item, score }));
+        .filter((r) => PART_KEY_RE.test(r.key) && inScope(r));
+      // Asked in ranked order until the page is full, so a page benches no more components than it needs.
+      const hits: RawHit[] = [];
+      for (const { item, score } of pickByPurpose(listed, ctx.filters.q, textOf, listed.length)) {
+        if (hits.length >= limit) break;
+        if (await shown(item)) hits.push({ sourceId: DESIGNBOOK_SOURCE_ID, record: item, score });
+      }
+      return hits;
     },
 
     toEntry(raw: RawHit, ctx: DiscoveryContext): DiscoveryEntry {

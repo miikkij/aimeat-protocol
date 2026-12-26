@@ -20,6 +20,8 @@
  *   archiveRoleOf (the creator-or-admin rule); archiveRecordsBatchOp (many records of one space)
  * @usage import { archiveTarget, unarchiveTarget, isKeyArchived } from '../services/archive.js';
  * @version-history
+ *   2026-12-26 — An organism archived or brought back refreshes the people and organism directory
+ *     (services/directory.ts; security review portion 63, F-b578c66600).
  *   2026-12-25 — ownersUnder names every principal, also when another writer changes a row between two
  *     pages (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — archivedRecords: which records are archived, whoever holds the copies, for every write of
@@ -46,6 +48,7 @@ import type { AimeatConfig } from '../config.js';
 import { archiveWithinCeiling } from './memory/ceilings.js';
 import { isSameOwner } from '../utils/gaii.js';
 import { CAS_ATTEMPTS } from './record-cas.js';
+import { notifyDirectoryChange } from './directory.js';
 
 /** What level a target sits at. The level fixes the key prefix archived and the `archivedRoot` stamp. */
 export type ArchiveLevel = 'organism' | 'workspace' | 'space' | 'record';
@@ -140,6 +143,7 @@ export async function archiveTarget(storage: Storage, t: ArchiveTarget, actor: s
 
   if (t.level === 'organism') {
     await storage.updateOrganism(t.orgId, { archived: true, archivedAt: at, archivedBy: actor, updatedAt: at });
+    notifyDirectoryChange();
   } else if (t.level === 'workspace') {
     await setRegistryWorkspaceArchived(storage, t.orgId, t.ws!, true, actor, at);
   }
@@ -163,6 +167,7 @@ export async function unarchiveTarget(storage: Storage, t: ArchiveTarget, actor:
 
   if (t.level === 'organism') {
     await storage.updateOrganism(t.orgId, { archived: false, archivedAt: undefined, archivedBy: undefined, updatedAt: at });
+    notifyDirectoryChange();
   } else if (t.level === 'workspace') {
     await setRegistryWorkspaceArchived(storage, t.orgId, t.ws!, false, actor, at);
   }

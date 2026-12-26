@@ -44,6 +44,8 @@
  *   const out = await installCortex({ storage, config }, caller, { manifest, libs });
  *   if (!out.ok) { res.status(out.refusal.status).json(error(nodeId, out.refusal.code, out.refusal.message)); return; }
  * @version-history
+ *   2026-12-26 — installCortex takes `restoreAs`, so a cortex in an app backup is restored by the
+ *     install itself, with every name rule (security review portion 63).
  *   2026-12-26 — An installed cortex carries the mark cortex.private_parts gives (services/cortex/parts.ts).
  *     One whose plain name another install took meanwhile is placed once more (create-placed.ts). An
  *     uninstall takes the untouched seed records an operator's activation stored under the operator.
@@ -359,8 +361,15 @@ export async function installCortex(
     caller: Omit<CortexCaller, 'identity'>,
     /** `publishGate`: the door's caller. A manifest asking for `public` by one the node asks the owner
      *  about installs the cortex private (services/cortex/visibility.ts). `accounts`: the installing
-     *  account, read by a caller that did other work first (an upload reads its body). */
-    input: { manifest: unknown; libs?: unknown; publishGate?: DoorGate; accounts?: AccountsNow },
+     *  account, read by a caller that did other work first (an upload reads its body).
+     *  `restoreAs`: an app backup's restore (services/apps-backup-import.ts). The cortex is installed
+     *  under `name`, and a namespace that is the backup's own owner becomes the caller's; every rule
+     *  below then reads that name and that namespace. Whether its parts take its visibility is the
+     *  backup's answer, not this node's setting for a new cortex. */
+    input: {
+        manifest: unknown; libs?: unknown; publishGate?: DoorGate; accounts?: AccountsNow;
+        restoreAs?: { name: string; sourceOwner: string; partsFollowVisibility: boolean };
+    },
 ): Promise<CortexOutcome<CortexInstallResult>> {
     const { storage, config } = deps;
     const { manifest } = input;
@@ -413,6 +422,10 @@ export async function installCortex(
         });
     }
     const ext = result.extension;
+    if (input.restoreAs) {
+        ext.name = input.restoreAs.name;
+        if (ext.namespace === input.restoreAs.sourceOwner) ext.namespace = caller.ownerName;
+    }
 
     // The namespace comes out of the uploaded manifest, and lib files are served as JavaScript from
     // the apex origin, so claiming a namespace you do not own is squatting on someone else's front
@@ -480,7 +493,8 @@ export async function installCortex(
     // first: a collision now refuses with nothing written.
     let record: CortexExtensionRecord;
     try {
-        const made = await createPlacedCortex(deps, { owner: caller.ownerName, operator: caller.isOperator }, ext, accounts);
+        const made = await createPlacedCortex(deps, { owner: caller.ownerName, operator: caller.isOperator }, ext, accounts,
+            input.restoreAs && { partsFollowVisibility: input.restoreAs.partsFollowVisibility });
         if (!made.ok) return refuse(made.status, made.code, made.message);
         record = made.record;
         if (made.notice) (result.warnings ??= []).push(made.notice);

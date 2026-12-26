@@ -27,6 +27,8 @@
  * @structure CatalogueEntry · CatalogueSeller · catalogueListing(storage, peers) · catalogueEntryOf(storage, p)
  * @usage const entries = await catalogueListing(storage, peers);
  * @version-history
+ *   2026-12-26 — catalogueListing reads the packages without component content (security review portion
+ *     63, F-a0f1331112): anybody may ask for it, and it read up to 500 packages whole.
  *   v1.4.0 — 2026-12-11 — A private package on sale for money with a selling node is listed, with its
  *     `sellers` ({ node_id, url, public_key }), so a place buys it from Get apps
  *     (wish-sovelluskatalogi-b5-maksullinen-paketti-ostetaan-get-apps-n-).
@@ -134,7 +136,8 @@ async function priceOf(storage: Storage, groupId: string): Promise<CataloguePric
  * LIMIT counts packages and not versions.
  */
 export async function catalogueListing(storage: Storage, peers: Map<string, PeerInfo> = new Map()): Promise<CatalogueEntry[]> {
-    const { packages } = await storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, limit: LIMIT });
+    // Without component content: an entry shows the parts, and the install bundle stays readable.
+    const { packages } = await storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, withoutContent: true, limit: LIMIT });
     const out: CatalogueEntry[] = [];
     for (const p of packages) {
         // Only a package its author presented for the catalogue (B2): the reference packages a node seeds
@@ -143,7 +146,7 @@ export async function catalogueListing(storage: Storage, peers: Map<string, Peer
         out.push(await catalogueEntryOf(storage, p));
     }
     // A private package on sale for money, with a node that sells it: its listing, never its content.
-    const { packages: own } = await storage.listPackages({ status: 'published', visibility: 'private', latestPerGroup: true, limit: LIMIT });
+    const { packages: own } = await storage.listPackages({ status: 'published', visibility: 'private', latestPerGroup: true, withoutContent: true, limit: LIMIT });
     for (const p of own) {
         if (!catalogOf(p.manifest) || !(await priceOf(storage, p.packageGroupId))) continue;
         const sellers = await sellersOf(storage, peers, p.author);

@@ -14,6 +14,8 @@
  *   - classifyNote() — resolve model → build context → prompt → chokepoint → parse → suggestion
  * @usage const result = await classifyNote(storage, config, { gaii, ownerName, text });
  * @version-history
+ *   2026-12-26 — The placement context leaves out the organisms that do not admit the asking agent, as the
+ *     organism lists do (organismsAdmitting; security review portion 63, F-6bc6564273).
  *   2026-12-23 — An overview entry held from the reader has no title and is no example (structure/overview.ts).
  *   v1.4.0 — 2026-11-08 — classifyNote and distributeNote take `who` (the agent or outside app that
  *     asked), passed to resolveOwnerModel with the owner GHII as `gaii` (secaudit2026nov08 round 14).
@@ -33,6 +35,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { stripCodeblock } from '../llm-strip.js';
 import { collectWorkspaceSummary } from '../structure/overview.js';
+import { organismsAdmitting } from '../organism/agent-access.js';
 import type { ContentReader } from '../classification/reader.js';
 import { NotebookAiError, resolveOwnerModel, completeOwner } from './ai.js';
 import type { AiCallerContext } from '../ai/caller-context.js';
@@ -80,7 +83,8 @@ export async function buildPlacementContext(
   config: AimeatConfig,
   opts: { ownerName: string; viewerGaii: string; reader: ContentReader },
 ): Promise<PlacementOrganism[]> {
-  const orgItems = await storage.listOrganisms({ member: opts.ownerName, page: 1, perPage: MAX_ORGS });
+  // An organism that does not admit the asking agent is not one it files into, and its name is its own.
+  const orgItems = organismsAdmitting(await storage.listOrganisms({ member: opts.ownerName }), opts.viewerGaii).slice(0, MAX_ORGS);
   const organisms: PlacementOrganism[] = [];
 
   for (const org of orgItems) {

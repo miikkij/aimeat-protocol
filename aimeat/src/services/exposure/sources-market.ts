@@ -15,6 +15,7 @@
  * @structure packageSource · exchangeSource · agentSource
  * @usage import { packageSource } from './sources-market.js';
  * @version-history
+ *   2026-12-26 — The packages are read without their components' content (security review portion 63).
  *   v1.1.0 — 2026-11-01 — Each item carries `close` (and an offering or a need `title_parts`): the code
  *     and identifiers a page says the instruction and the title with in its language (WP9c).
  *   v1.0.0 — 2026-10-17 — Initial (plan doc-mvcn6c7e4e5q, V6.1).
@@ -34,7 +35,7 @@ export const packageSource: ExposureSource = {
   kind: 'package',
   async list(ctx, ownerName, ownerGhii) {
     // A package made by an operator is authored 'operator' and carries the maker's GHII.
-    const { packages } = await ctx.memo('packages', () => ctx.storage.listPackages({ limit: 10_000 }));
+    const { packages } = await ctx.memo('packages', () => ctx.storage.listPackages({ limit: 10_000, withoutContent: true }));
     const widest = new Map<string, { name: string; level: ExposureLevel; organism_id?: string }>();
     for (const p of packages) {
       if (p.author !== ownerName && p.authorGhii !== ownerGhii) continue;

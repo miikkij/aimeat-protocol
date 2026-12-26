@@ -8,6 +8,8 @@
  * @structure organismMethods
  * @usage Object.assign(SqliteStorage.prototype, organismMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — listOrganisms' city and interest filters pass a stored value that is not text
+ *     (storage/organism-filter.ts; security review portion 63, F-32d4d91399).
  *   2026-12-25 — updateJoinRequest and updatePendingApproval read the row they write with no await between
  *     them (security review portion 58, coherence C6). changeOrganismAgents: agents on and off the agent
  *     list as it is stored (C3).
@@ -52,6 +54,7 @@ import * as revisionRepo from '../repos/workspace-row-revisions.js';
 import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js';
 import { changedAgentList, type OrganismAgentChange, type OrganismAgentList } from '../../../organism-agent-list.js';
 import { membershipChanged } from '../../../membership-change.js';
+import { sameText } from '../../../organism-filter.js';
 
 /** A JSON value as the column gives it back: without its undefined fields, and null when there is none. */
 function asStored(value: unknown): unknown {
@@ -140,8 +143,8 @@ export const organismMethods = {
     if (opts?.archived === 'exclude') results = results.filter(o => !o.archived);
     else if (opts?.archived === 'only') results = results.filter(o => !!o.archived);
     if (opts?.type) results = results.filter(o => o.type === opts.type);
-    if (opts?.city) results = results.filter(o => o.location?.city?.toLowerCase() === opts.city!.toLowerCase());
-    if (opts?.interest) results = results.filter(o => o.interests.some(i => i.toLowerCase() === opts.interest!.toLowerCase()));
+    if (opts?.city) results = results.filter(o => sameText(o.location?.city, opts.city!));
+    if (opts?.interest) results = results.filter(o => o.interests.some(i => sameText(i, opts.interest!)));
     if (opts?.member) results = results.filter(o => o.members.includes(opts.member!));
     if (opts?.visibility) results = results.filter(o => o.visibility === opts.visibility);
 

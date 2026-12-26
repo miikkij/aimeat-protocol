@@ -24,6 +24,8 @@
  *   const out = await createPackageGroup({ storage, config }, caller, { name, components });
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-26 — The version pages a write walks carry no component content (F-a0f1331112, security review
+ *     portion 63).
  *   2026-12-25 — A version, a status and a group change of a package the caller has no relation to answer
  *     as on a missing one (package-read.ts knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-25 — A package version is stored only while its author's account stands, 410 ACCOUNT_GONE
@@ -268,7 +270,7 @@ export function wellFormed(raw: RawComponentInput[]): RawComponentInput[] {
  * group has, because the highest one is the version an install takes.
  */
 export async function nextPackageVersion(storage: Storage, groupId: string): Promise<string> {
-    const existing = await storage.listVersions(groupId, 100, 0);
+    const existing = await storage.listVersions(groupId, 100, 0, { withoutContent: true });
     return nextSeedVersion(generateVersion(), existing.versions.map(v => v.version));
 }
 
@@ -590,7 +592,7 @@ export async function updatePackageGroup(
     // Every version of the group, a page at a time: a visibility written to the newest 1000 only left the
     // older ones readable under the old one (F-8ae9d5a119). The update leaves the version order as it is.
     for (let offset = 0; ; offset += VERSION_PAGE) {
-        const page = await storage.listVersions(groupId, VERSION_PAGE, offset);
+        const page = await storage.listVersions(groupId, VERSION_PAGE, offset, { withoutContent: true });
         for (const ver of page.versions) await storage.updatePackage(ver.id, updates);
         if (page.versions.length < VERSION_PAGE) break;
     }

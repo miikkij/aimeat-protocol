@@ -685,6 +685,10 @@
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
+    "src/services/design-book/shelf.ts": {
+      "count": 1,
+      "reason": "2026-12-26: a stored part that is not readable JSON names no account, so the count of an account's parts leaves it out. The part itself is still answered with the worded 422 when it is read by its address."
+    },
     "src/services/design-book/reasons.ts": {
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."

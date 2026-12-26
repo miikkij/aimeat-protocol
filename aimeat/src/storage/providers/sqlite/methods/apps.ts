@@ -6,6 +6,8 @@
  *   from sqlite/index.ts to satisfy max-file-lines; bodies verbatim, bound to SqliteStorage via prototype
  *   merge.
  * @version-history
+ *   2026-12-26 — Every manifest read (app, listing row, draft) goes through storedAppManifest: a field
+ *     that is not in its shape is left out, so one row cannot stop a list (security review portion 63).
  *   2026-12-26 — findOperatorHiddenApps is findClosedApps: the apps only their owner opens too, with the reason.
  *   2026-12-25 — deleteAppDraft removes the stable id only when neither a version nor a draft is left, in one
  *     transaction (security review portion 60, F-3153c657f7).
@@ -67,7 +69,7 @@ import type {
 } from '../../../interface.js';
 import type { SqliteStorage } from '../index.js';
 import { SUMMARY_COLUMNS, runAppListing } from './apps-listing.js';
-import { normalizeAppManifestPacing } from '../../../app-manifest-pacing.js';
+import { storedAppManifest } from '../../../app-manifest-shape.js';
 
 export const appMethods = {
 
@@ -531,7 +533,7 @@ export const appMethods = {
       ownerName: row.ownerName as string,
       filename: row.filename as string,
       versionNumber: row.versionNumber as number,
-      manifest: normalizeAppManifestPacing(JSON.parse((row.manifest as string) || '{}')),
+      manifest: storedAppManifest(JSON.parse((row.manifest as string) || '{}')),
       mimeType: row.mimeType as string,
       size: row.size as number,
       createdAt: row.createdAt as string,
@@ -563,7 +565,7 @@ export const appMethods = {
       ownerName: row.ownerName as string,
       filename: row.filename as string,
       versionNumber: row.versionNumber as number,
-      manifest: normalizeAppManifestPacing(JSON.parse((row.manifest as string) || '{}')),
+      manifest: storedAppManifest(JSON.parse((row.manifest as string) || '{}')),
       mimeType: row.mimeType as string,
       size: row.size as number,
       data: row.data as Buffer,
@@ -642,7 +644,7 @@ export const appMethods = {
       ownerGaii: row.ownerGaii as string,
       ownerName: row.ownerName as string,
       filename: row.filename as string,
-      manifest: normalizeAppManifestPacing(JSON.parse((row.manifest as string) || '{}')),
+      manifest: storedAppManifest(JSON.parse((row.manifest as string) || '{}')),
       mimeType: row.mimeType as string,
       size: row.size as number,
       data: row.data as Buffer,

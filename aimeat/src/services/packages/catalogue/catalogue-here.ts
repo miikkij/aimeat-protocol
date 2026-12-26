@@ -19,6 +19,8 @@
  * @structure HereEntry · hereEntries(deps, owner)
  * @usage const here = await hereEntries({ storage }, owner);   // default-repository.ts catalogueFor
  * @version-history
+ *   2026-12-26 — The public packages are read without component content (security review portion 63,
+ *     F-a0f1331112); an install bundle stays readable, so places and the installed state are as before.
  *   v1.2.0 — 2026-12-23 — `places` are named in the language of the reader's account, as the install
  *     writes them (services/install/set-texts.ts).
  *   v1.1.0 — 2026-12-05 — `places` on an entry whose install makes shared places and workspaces
@@ -55,7 +57,7 @@ export interface HereEntry extends CatalogueEntry {
 /** This node's packages a person can get, with `owner`'s own state of each. */
 export async function hereEntries(deps: { storage: Storage }, owner: string): Promise<HereEntry[]> {
     const { storage } = deps;
-    const { packages } = await storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, limit: LIMIT });
+    const { packages } = await storage.listPackages({ status: 'published', visibility: 'public', latestPerGroup: true, withoutContent: true, limit: LIMIT });
     const rows: Array<{ pkg: typeof packages[number]; sale?: HereEntry['account_sale'] }> = packages
         .filter(p => p.author !== owner && !p.upstream)
         .map(pkg => ({ pkg }));
