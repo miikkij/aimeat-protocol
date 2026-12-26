@@ -2,6 +2,8 @@
  * @file test/unit/mcp-free-app-tools.test.ts
  * @description MCP app-tool price decisions preserve free calls, refusals and pinned contracts.
  * @version-history
+ *   2026-12-26 — The storage stub answers findClosedApps, which the invoke asks before it reads the manifest;
+ *     a tool of an app only its owner opens answers another account as an app without tools.
  *   2026-12-25 — The storage stub answers getExtension and listExtensions, which the invoke asks to resolve an
  *     extension's plain name for the app's owner (services/component/address.ts findBackingCapability).
  *   2026-11-20 — The storage stub answers appFilenamesAmong, which the invoke asks to resolve the app's name
@@ -50,6 +52,8 @@ function harness(fields: Record<string, unknown> = {}) {
     listDependencyEdges: vi.fn().mockResolvedValue([]),
     // No app is in operator custody here (services/app/transfer/custody-gate.ts).
     getAppIdentityByApp: vi.fn().mockResolvedValue(null),
+    // No app is closed to other accounts here (services/app/access.ts appClosureOf).
+    findClosedApps: vi.fn().mockResolvedValue([]),
     // The app reference lookup every Storage has (2026-11-20): the seller's app is sample.html.
     appFilenamesAmong: vi.fn().mockResolvedValue(['sample.html']) } as unknown as Storage;
   registerExchangeRunTools(mcp, storage, { nodeId: 'node.test' } as AimeatConfig, () => caller, () => 'session-token', scopes);
@@ -93,7 +97,16 @@ describe('unpriced app tools over node MCP', () => {
     expect(authoriseMeteredCall).not.toHaveBeenCalled(); expect(invokeCapability).not.toHaveBeenCalled();
   });
 
-  it.each(['inactive', 'refused_rate', 'refused_budget'] as const)('never falls through a %s entitlement to a free call', async kind => {
+  it('does not run a public tool of an app only its owner opens for another account', async () => {
+    const h = harness();
+    vi.mocked(h.storage.findClosedApps).mockResolvedValue(
+      [{ ownerName: 'seller', filename: 'sample.html', operatorHidden: false, ownerOnly: true }]);
+    const result = await h.call();
+    expect(result.isError).toBe(true); expect(result.content[0].text).toContain('APP_TOOLS_NOT_FOUND:');
+    expect(authoriseMeteredCall).not.toHaveBeenCalled(); expect(invokeCapability).not.toHaveBeenCalled();
+  });
+
+  it.each(['inactive','refused_rate', 'refused_budget'] as const)('never falls through a %s entitlement to a free call', async kind => {
     vi.mocked(authoriseMeteredCall).mockResolvedValue({ kind, entitlement: { state: 'revoked', contractRef: 'old', unit: 'morsels', budget: { capUnits: 1 } } } as MeteredOutcome);
     const result = await harness().call();
     expect(result.isError).toBe(true); expect(invokeCapability).not.toHaveBeenCalled();
