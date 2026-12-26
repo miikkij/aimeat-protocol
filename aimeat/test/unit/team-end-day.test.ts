@@ -7,10 +7,12 @@
  *   expiry.ts, erasure.ts, transfer.ts). On each storage provider: the day given for an address moves to
  *   the account at the accept, a day an older accept left under the address is found by the invitation,
  *   a team is swept whatever its organism's type is now, an erasure and an export know both forms of the
- *   key, and a change of a team's settings that was not stored is not reported as made. Beside each, the
- *   uses that stay as they were.
+ *   key, and a change of a team's settings that was not stored is not reported as made. A day counts for the
+ *   invitation or the membership it was given for only, and a day a lead changes during a round holds.
+ *   Beside each, the uses that stay as they were.
  * @usage cd aimeat && pnpm exec vitest run test/unit/team-end-day.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The day and what it was given for; an accept that broke off; a change during the round.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -24,7 +26,9 @@ import { generateKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import type { Storage, MemoryRecord } from '../../src/storage/interface.js';
 import { organismsRouter } from '../../src/routes/organisms.js';
-import { inviteEmailHash } from '../../src/services/invitations.js';
+import { cancelEmailInvitation, cancelNameInvitation, inviteEmailHash } from '../../src/services/invitations.js';
+import { createEmailInvitation } from '../../src/services/invitation/email.js';
+import { removeOrganismMember } from '../../src/services/organism/member-remove.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { teamSetupForCaller } from '../../src/services/team/for-caller.js';
@@ -260,6 +264,160 @@ describe.each(names)('the last day of a temporary member (%s)', (backend) => {
     await eraseOwner(s, NODE, p.alice, config);
     const { items: [row] } = await s.listAllMemory({ prefix: `organism.${later}.meta.team` });
     expect((row.value as { until?: object }).until ?? {}).toEqual({});
+  });
+
+  it('an invitation given with no last day has none: the day of the withdrawn one before it is gone', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const gina = `gina-${p.alice}`, email = `${gina}@example.test`, other = `dora-${p.alice}@example.test`;
+    const { id } = await newTeam(s, p, [{ email, until: day(3) }, { email: other, until: day(3) }, { account: p.alice, until: day(3) }]);
+    for (const i of await s.listInvitationsByOrganism(id, { status: 'pending' })) await cancelEmailInvitation(s, { organismId: id, invitationId: i.id });
+    await cancelNameInvitation(s, config, { organism: (await s.getOrganism(id))!, cancellerGhii: p.bob, inviteeRaw: p.alice });
+    const again = await setup(s, p, { organism_id: id, members: [{ email }, { email: other }, { account: p.alice }] });
+    expect(again.people.map(x => x.result)).toEqual(['invited', 'invited', 'invited']);
+    expect(await until(s, id), 'the leads read no day of theirs').toEqual({});
+    const [first] = again.people.map(x => x.accept_url ?? '');
+    expect(await acceptWithPassword(s, first, gina)).toBe(200);
+    await sweepTeamEnds(s, config, at(5));
+    expect(await active(s, id, gina), 'accepted: the permanent member stays').toBe(true);
+    expect((await s.listInvitationsByOrganism(id, { status: 'pending' })).map(i => i.email), 'by address, still open').toEqual([other]);
+    expect((await s.getMembership(id, p.alice))?.status, 'by account name, still open').toBe('invited');
+  }, 30_000);
+
+  it('an invitation made on the organism\'s own page after a withdrawn one has no last day either', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const { id } = await newTeam(s, p, [{ email: address(p), until: day(3) }]);
+    const [first] = await s.listInvitationsByOrganism(id, { status: 'pending' });
+    await cancelEmailInvitation(s, { organismId: id, invitationId: first.id });
+    await createEmailInvitation(s, config, { organism: (await s.getOrganism(id))!, inviterGhii: p.bob, email: address(p), orgRole: 'member' });
+    await sweepTeamEnds(s, config, at(5));
+    expect(await s.listInvitationsByOrganism(id, { status: 'pending' })).toHaveLength(1);
+    expect(await until(s, id)).toEqual({});
+  });
+
+  it('a person who was temporary once, left, and came back with no last day stays', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const gina = `gina-${p.alice}`;
+    const { id, accept } = await newTeam(s, p, [{ email: `${gina}@example.test`, until: day(3) }]);
+    expect(await acceptWithPassword(s, accept[0], gina)).toBe(200);
+    await removeOrganismMember(s, config, { organism: (await s.getOrganism(id))!, callerOwner: p.bob, targetRaw: gina });
+    await s.createMembership({ id: `m-${gina}`, organismId: id, ghii: gina, role: 'member', status: 'active', joinedAt: now() });
+    await s.addOrganismMemberName(id, gina);
+    await sweepTeamEnds(s, config, at(5));
+    expect(await active(s, id, gina)).toBe(true);
+    expect(await told(s, p, 'team_member_ended')).toHaveLength(0);
+  }, 30_000);
+
+  it('usage: a person invited again with a new last day has that one, also when it is the same date', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const gina = `gina-${p.alice}`, email = `${gina}@example.test`;
+    const { id } = await newTeam(s, p, [{ email, until: day(3) }]);
+    const [first] = await s.listInvitationsByOrganism(id, { status: 'pending' });
+    await cancelEmailInvitation(s, { organismId: id, invitationId: first.id });
+    const again = await setup(s, p, { organism_id: id, members: [{ email, until: day(3) }] });
+    expect(await acceptWithPassword(s, again.people[0].accept_url!, gina)).toBe(200);
+    await sweepTeamEnds(s, config, at(5));
+    expect(await active(s, id, gina)).toBe(false);
+  }, 30_000);
+
+  it('the day given with a new invitation is not the day of a permanent member who once joined by the same address', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const gina = `gina-${p.alice}`, email = `office-${p.alice}@example.test`;
+    const { id, accept } = await newTeam(s, p, [{ email }]);
+    expect(await acceptWithPassword(s, accept[0], gina)).toBe(200);
+    // Gina confirmed an address of her own; the office address is Alice's confirmed one now.
+    await s.updateGHII(`${gina}@${NODE}`, { emailHash: inviteEmailHash(`${gina}@example.test`), emailVerifiedAt: now() });
+    await s.updateGHII(p.aliceGhii, { emailHash: inviteEmailHash(email), emailVerifiedAt: now() });
+    const made = await setup(s, p, { organism_id: id, members: [{ email, until: day(3) }] });
+    expect(made.people[0]).toMatchObject({ result: 'invited', until: day(3) });
+    await sweepTeamEnds(s, config, at(5));
+    expect(await active(s, id, gina), 'the permanent member').toBe(true);
+    expect(await s.listInvitationsByOrganism(id, { status: 'pending' }), 'the invitation ends on its day').toHaveLength(0);
+  }, 30_000);
+
+  it('a day by address of a member who joined with it and has not confirmed it is theirs, and of the new invitation', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const gina = `gina-${p.alice}`, email = `${gina}@example.test`;
+    const { id, accept } = await newTeam(s, p, [{ email }]);
+    expect(await acceptWithPassword(s, accept[0], gina)).toBe(200);
+    await setup(s, p, { organism_id: id, members: [{ email, until: day(3) }] });
+    await sweepTeamEnds(s, config, at(5));
+    expect(await active(s, id, gina)).toBe(false);
+    expect(await s.listInvitationsByOrganism(id, { status: 'pending' })).toHaveLength(0);
+  }, 30_000);
+
+  it('an invitation whose accept broke off ends on the last day as an open one does', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const gina = `gina-${p.alice}`;
+    const { id, accept } = await newTeam(s, p, [{ email: `${gina}@example.test`, until: day(-1) }]);
+    const [open] = await s.listInvitationsByOrganism(id, { status: 'pending' });
+    // What an accept leaves when the process stops before it ends (services/invitation/use.ts isAbandonedClaim).
+    await s.updateInvitation(open.id, { status: 'accepted', acceptedAt: new Date(Date.now() - 3_600_000).toISOString(), acceptedBy: null });
+    await sweepTeamEnds(s, config);
+    expect(await told(s, p, 'team_invitation_ended')).toHaveLength(1);
+    expect(await acceptWithPassword(s, accept[0], gina), 'the link after the last day').not.toBe(200);
+    expect(await s.getMembership(id, gina)).toBeNull();
+  }, 30_000);
+
+  it('a later day a lead gives while the round runs holds, for an open invitation and for a member', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    await s.updateGHII(p.aliceGhii, { emailHash: inviteEmailHash(address(p)) });
+    const email = `gina-${p.alice}@example.test`;
+    const invited = await newTeam(s, p, [{ email, until: day(-1) }]);
+    const member = await newTeam(s, p);
+    await s.createMembership({ id: `m-${p.alice}`, organismId: member.id, ghii: p.alice, role: 'member', status: 'active', joinedAt: now() });
+    await s.addOrganismMemberName(member.id, p.alice);
+    await setup(s, p, { organism_id: member.id, members: [{ account: p.alice, until: day(-1) }] });
+    // The lead's change lands after the round has read the team and before it acts on the person: at its first
+    // read of the invitation or of the membership.
+    const t = s as unknown as Record<string, unknown>;
+    const landed = new Set<string>();
+    const during = async (id: string, person: object): Promise<void> => {
+      if (landed.has(id)) return;
+      landed.add(id);
+      await setup(s, p, { organism_id: id, members: [{ ...person, until: day(30) }] });
+    };
+    const getInvitation = s.getInvitation.bind(s), getMembership = s.getMembership.bind(s), byHash = s.getGHIIByEmailHash.bind(s);
+    t.getInvitation = async (i: string) => { await during(invited.id, { email }); return getInvitation(i); };
+    t.getGHIIByEmailHash = async (h: string) => { if (h === inviteEmailHash(email)) await during(invited.id, { email }); return byHash(h); };
+    t.getMembership = async (org: string, name: string) => { if (org === member.id && name === p.alice) await during(member.id, { account: p.alice }); return getMembership(org, name); };
+    try { await sweepTeamEnds(s, config); } finally { delete t.getInvitation; delete t.getGHIIByEmailHash; delete t.getMembership; }
+    expect(landed.size).toBe(2);
+    expect(await until(s, invited.id)).toEqual({ [`email:${inviteEmailHash(email)}`]: day(30) });
+    expect(await s.listInvitationsByOrganism(invited.id, { status: 'pending' })).toHaveLength(1);
+    expect(await until(s, member.id)).toEqual({ [`account:${p.alice}`]: day(30) });
+    expect(await active(s, member.id, p.alice)).toBe(true);
+    await sweepTeamEnds(s, config, at(32));
+    expect(await s.listInvitationsByOrganism(invited.id, { status: 'pending' }), 'the later day ends it').toHaveLength(0);
+    expect(await active(s, member.id, p.alice)).toBe(false);
+  }, 30_000);
+
+  it('a day from before it was tied to an invitation counts while one invitation can be meant, and the leads hear when more can', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const untied = (id: string) => updateTeamRecord(s, config, id, t => { delete t.untilFor; });
+    const invite = async (id: string) => createEmailInvitation(s, config, { organism: (await s.getOrganism(id))!, inviterGhii: p.bob, email: address(p), orgRole: 'member' });
+    const withdraw = async (id: string) => { for (const i of await s.listInvitationsByOrganism(id, { status: 'pending' })) await cancelEmailInvitation(s, { organismId: id, invitationId: i.id }); };
+    const open = async (id: string) => (await s.listInvitationsByOrganism(id, { status: 'pending' })).length;
+    const [one, two, tied] = [await newTeam(s, p, [{ email: address(p), until: day(3) }]), await newTeam(s, p, [{ email: address(p), until: day(3) }]), await newTeam(s, p, [{ email: address(p), until: day(3) }])];
+    for (const { id } of [one, two, tied]) await untied(id);
+    // Two invitations before the first round: nothing says which of them the day came with.
+    await withdraw(two.id); await invite(two.id);
+    await sweepTeamEnds(s, config, at(-10));
+    expect(await until(s, two.id)).toEqual({});
+    expect(await told(s, p, 'team_member_not_found')).toHaveLength(1);
+    // The round tied the day of the third team to its only invitation, so the next invitation has none.
+    await withdraw(tied.id); await invite(tied.id);
+    await sweepTeamEnds(s, config, at(5));
+    expect(await Promise.all([one, two, tied].map(x => open(x.id)))).toEqual([0, 1, 1]);
+    expect(await told(s, p, 'team_member_not_found')).toHaveLength(1);
   });
 
   it('a change of the settings that was not stored is not reported as made', async () => {

@@ -14,6 +14,7 @@
  * @structure TeamChanges · parseDependsOn · untilKeyOf · applyTeamChanges
  * @usage out.changes = await applyTeamChanges(deps, caller, organism, teamInput, dryRun);
  * @version-history
+ *   v1.4.1 — 2026-12-26 — A last day is tied to the invitation or the membership it was given for (end-day.ts).
  *   v1.4.0 — 2026-12-26 — Settings the record did not take are answered under `not_stored`, not as made; a
  *     person is removed by the address they joined with, confirmed or not (security review portion 80,
  *     F-a0dce41ca0, C2, C5).
@@ -157,8 +158,11 @@ export async function applyTeamChanges(deps: Deps, caller: Caller, organism: Org
             approvalGate = undefined;
         }
     }
-    // A last day given by address for a person who is in the team already is their account's (end-day.ts).
-    if (!dryRun) await settleGivenEndDays(storage, config, organism.id, [...(t.leads ?? []), ...(t.members ?? [])].flatMap(p => (p.until && p.email ? [inviteEmailHash(p.email)] : [])));
+    // Each last day of this call is tied to the invitation or the membership it was given for (end-day.ts).
+    if (!dryRun) {
+        await settleGivenEndDays(storage, config, organism.id, [...(t.leads ?? []), ...(t.members ?? [])]
+            .map(p => ({ account: p.account, emailHash: p.email ? inviteEmailHash(p.email) : null, day: p.until ?? null })));
+    }
     const gone = new Set<string>();
     for (const p of t.remove) changes.removed.push(await removeOne(deps, caller, (await storage.getOrganism(organism.id)) ?? organism, p, dryRun, gone));
     if (dryRun) return changes;

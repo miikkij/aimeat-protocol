@@ -29,6 +29,8 @@
  *   orgJson.people = …; orgJson.team = …  ←  await teamTransferOf(storage, config, org)
  *   const out = await restoreTeamAndPeople(deps, caller, { orgId, bundle, restored, options });
  * @version-history
+ *   v1.1.1 — 2026-12-26 — A last day is exported for the membership it was given for only, and an imported one is
+ *     tied to the invitation it came with (end-day.ts).
  *   v1.1.0 — 2026-12-26 — The export names a last day kept by the address of the invitation; the import takes
  *     a last day that is a day and says which one it could not read (security review portion 80, F-d4a9b777e2).
  *   v1.0.0 — 2026-11-15 — Initial (wish-tiimipaketti-viisi-syyt-valita-aimeat-nopeasti-k-ytt-n, T12).
@@ -39,7 +41,7 @@ import { organismOwners } from '../place/owners.js';
 import { localAccountOf } from '../../utils/gaii.js';
 import { createNameInvitation, InvitationError } from '../invitations.js';
 import { teamLang, type TeamLang } from '../../data/team-kit.js';
-import { accountEndKey, addressOfEndKey, holderOfAddress } from './end-day.js';
+import { accountEndKey, holderOfDay, tieEndDay } from './end-day.js';
 import { parseDay } from './expiry.js';
 import { readTeamRecord, updateTeamRecord, writeTeamRecord, TEAM_RECORD_TYPE, teamGateOn, type TeamRecord, type PendingLead } from './record.js';
 import { publishTeamSkill, grantsOf } from './setup.js';
@@ -63,15 +65,14 @@ export interface TransferPerson {
 export async function teamTransferOf(storage: Storage, config: AimeatConfig, org: OrganismRecord): Promise<{ people: ExportedPerson[]; team?: ExportedTeam }> {
     const leads = new Set(organismOwners(org));
     const team = await readTeamRecord(storage, org.id);
-    // A day may still be kept by the address the person was invited by (end-day.ts).
-    const byAddress = new Map<string, string>();
+    // A day may still be kept by the address the person was invited by, or be of a membership that ended (end-day.ts).
+    const days = new Map<string, string>();
     for (const [key, day] of Object.entries(team?.until ?? {})) {
-        const hash = addressOfEndKey(key);
-        const holder = hash ? await holderOfAddress(storage, org.id, hash) : null;
-        if (holder?.state === 'account') byAddress.set(holder.account, day);
+        const holder = await holderOfDay(storage, org.id, team!, key);
+        if (holder.state === 'account' && (key === accountEndKey(holder.account) || !days.has(holder.account))) days.set(holder.account, day);
     }
     const people: ExportedPerson[] = (await storage.listMembers(org.id)).filter(m => m.status === 'active').map(m => {
-        const until = team?.until?.[accountEndKey(m.ghii)] ?? byAddress.get(m.ghii);
+        const until = days.get(m.ghii);
         return {
             identity: `${m.ghii}@${config.nodeId}`,
             role: m.role === 'creator' ? 'creator' : m.role === 'admin' ? 'admin' : 'member',
@@ -207,7 +208,7 @@ export async function restoreTeamAndPeople(deps: Deps, caller: { owner: string; 
 
     const results: TransferPerson[] = [];
     const pending: PendingLead[] = [];
-    const until: Record<string, string> = {};
+    const until: Record<string, string> = {}, seats: Record<string, string> = {};
     const organism = await storage.getOrganism(args.orgId);
     for (const p of people) {
         const base = { identity: p.identity, role: p.role, lead: p.lead };
@@ -223,7 +224,7 @@ export async function restoreTeamAndPeople(deps: Deps, caller: { owner: string; 
                 organism, inviterGhii: caller.owner, inviteeRaw: account, role, ...(team ? { workspaces: grantsOf(team) } : {}),
             });
             if (team && p.lead) pending.push({ invitation: `name:${membership.id}`, who: account });
-            if (team && p.until) until[accountEndKey(account)] = p.until;
+            if (team && p.until) { until[accountEndKey(account)] = p.until; seats[accountEndKey(account)] = membership.id; }
             results.push({ ...base, result: 'invited' });
         } catch (err) {
             if (err instanceof InvitationError) {
@@ -236,6 +237,7 @@ export async function restoreTeamAndPeople(deps: Deps, caller: { owner: string; 
         const stored = await updateTeamRecord(storage, config, args.orgId, t => {
             t.leadsPending = [...t.leadsPending, ...pending];
             t.until = { ...(t.until ?? {}), ...until };
+            for (const [key, seat] of Object.entries(seats)) tieEndDay(t, key, { seat });
         });
         if (!stored) notes.push('Who becomes a lead and the last days could not be stored, because the team changed at the same moment: set them again on the team.');
     }

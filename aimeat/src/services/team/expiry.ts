@@ -13,11 +13,15 @@
  *     tells the leads.
  *   An invitation that still waits on a person's day ends with it. A day whose person is not found
  *   stays in the record and the leads are told once. A day given for an address becomes the member's
- *   own when they have joined (end-day.ts).
+ *   own when they have joined. A day given for an invitation or a membership that has ended is taken out
+ *   (end-day.ts). The stored record is read again just before a person is taken out, so a day a lead
+ *   changed during the round holds.
  *   Nothing is deleted: a removed person can be invited again and an archived team brought back.
  * @structure ENDING_NOTICE_DAYS · parseDay · sweepTeamEnds
  * @usage sweepTeamEnds(storage, config).catch(...)   // services: server-bootstrap/service-init.ts
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A day counts for the invitation or the membership it was given for only, and is read
+ *     again on the stored record before it takes effect (proof of security review portion 80).
  *   v1.1.0 — 2026-12-26 — The day of a member invited by email ends the membership of who joined, whatever
  *     happened to the address; an invitation still open on the day is withdrawn; a team is swept by its
  *     record, not by its organism's type (security review portion 80).
@@ -31,7 +35,7 @@ import { removeOrganismOwner } from '../organism/ownership.js';
 import { organismOwners } from '../place/owners.js';
 import { removeOrganismMember, MemberRemoveError } from '../organism/member-remove.js';
 import { organismArchiveOp } from '../organism/operations/archive-op.js';
-import { addressOfEndKey, dropEndDay, holderOfAddress, type AddressHolder, moveEndDay, withdrawOpenInvitations } from './end-day.js';
+import { accountEndKey, addressOfEndKey, type DayHolder, dropEndDay, endDayIsTied, holderOfDay, moveEndDay, sameEndDay, tieEndDay, withdrawEmailed, withdrawOpenInvitations } from './end-day.js';
 import { readTeamRecordWithVersion, teamOrganisms, writeTeamRecord, type TeamRecord } from './record.js';
 
 /** How many days before an end the leads are told. */
@@ -85,7 +89,7 @@ async function endMembership(storage: Storage, config: AimeatConfig, organism: O
 }
 
 /** One due day of a person: done, and the leads told. Answers whether the entry changed. */
-async function endPerson(storage: Storage, config: AimeatConfig, organism: OrganismRecord, team: TeamRecord, key: string, who: Subject, now: number): Promise<boolean> {
+async function endPerson(storage: Storage, config: AimeatConfig, organism: OrganismRecord, team: TeamRecord, key: string, who: DayHolder, now: number): Promise<boolean> {
     const date = team.until![key];
     const once = async (mark: string, notice: string, vars: Record<string, string>): Promise<boolean> => {
         if (team.noticed![mark]) return false;
@@ -96,10 +100,14 @@ async function endPerson(storage: Storage, config: AimeatConfig, organism: Organ
     switch (who.state) {
         case 'accepting': return false; // the next round finds the member, or the invitation open again
         case 'unknown': return once(`not-found:${key}`, 'member_not_found', { date });
-        case 'nobody': dropEndDay(team, key); return true;
+        case 'ended': dropEndDay(team, key); return true;
+        case 'unclear':
+            await tellLeads(storage, config, organism, 'member_not_found', { date });
+            dropEndDay(team, key);
+            return true;
         case 'invited': {
-            const ended = await withdrawOpenInvitations(storage, config, { organism, canceller: organismOwners(organism)[0], emailHash: addressOfEndKey(key) });
-            if (!ended) return false; // accepted at the same moment: the next round finds the member
+            // Accepted at the same moment: the next round finds the member.
+            if (!await withdrawEmailed(storage, organism.id, who.invitation)) return false;
             await tellLeads(storage, config, organism, 'invitation_ended', { who: who.email, date });
             dropEndDay(team, key);
             return true;
@@ -114,31 +122,48 @@ async function endPerson(storage: Storage, config: AimeatConfig, organism: Organ
     }
 }
 
-/** Whom an entry is for: the account in its key, or who the address stands for. */
-type Subject = AddressHolder;
-async function subjectOf(storage: Storage, organismId: string, key: string): Promise<Subject> {
-    const hash = addressOfEndKey(key);
-    if (hash) return holderOfAddress(storage, organismId, hash);
-    return key.startsWith('account:') ? { state: 'account', account: key.slice('account:'.length), member: true } : { state: 'nobody' };
+/**
+ * Whose each day is now. In the copy of the record: a day given for something that has ended is taken out,
+ * one under an address whose person has joined goes to their account, and one from before the ids is tied to
+ * what it is found to be for. `changed` says whether the copy differs, `from` under which key a day was read.
+ */
+async function settleHolders(storage: Storage, organismId: string, team: TeamRecord): Promise<{ held: Map<string, DayHolder>; from: Map<string, string>; changed: boolean }> {
+    const held = new Map<string, DayHolder>(), from = new Map<string, string>();
+    let changed = false;
+    for (const key of Object.keys(team.until!)) {
+        const who = await holderOfDay(storage, organismId, team, key);
+        if (who.state === 'ended') { dropEndDay(team, key); changed = true; }
+        else held.set(key, who);
+    }
+    for (const [key, who] of [...held]) {
+        const hash = addressOfEndKey(key);
+        if (hash && who.state === 'account') {
+            const own = accountEndKey(who.account);
+            moveEndDay(team, hash, who.account, who.seat, 'account');
+            held.delete(key);
+            if (!held.has(own)) { held.set(own, who); from.set(own, key); }
+            changed = true;
+        } else if (!endDayIsTied(team, key) && who.state !== 'accepting' && who.state !== 'unclear') {
+            tieEndDay(team, key, who.state === 'account' ? { seat: who.seat } : who.state === 'invited' ? { invitation: who.invitation } : {});
+            changed = true;
+        }
+    }
+    return { held, from, changed };
 }
 
 /** One team: what is due, done; what is near, told. Writes the record once, on its version. */
 async function sweepOne(storage: Storage, config: AimeatConfig, organism: OrganismRecord, now: number): Promise<void> {
     const read = await readTeamRecordWithVersion(storage, organism.id);
     if (!read) return;
-    const team: TeamRecord = { ...read.team, until: { ...(read.team.until ?? {}) }, noticed: { ...(read.team.noticed ?? {}) } };
-    let changed = false;
-    const subjects = new Map<string, Subject>();
-    for (const key of Object.keys(team.until!)) {
-        const who = await subjectOf(storage, organism.id, key);
-        const hash = addressOfEndKey(key);
-        if (hash && who.state === 'account' && who.member) { moveEndDay(team, hash, who.account, 'account'); changed = true; }
-        else subjects.set(key, who);
-    }
-    for (const [key, day] of Object.entries(team.until!)) {
-        const end = endOf(day);
-        const who = subjects.get(key) ?? await subjectOf(storage, organism.id, key);
-        if (end <= now) {
+    const team: TeamRecord = { ...read.team, until: { ...(read.team.until ?? {}) }, untilFor: { ...(read.team.untilFor ?? {}) }, noticed: { ...(read.team.noticed ?? {}) } };
+    const holders = await settleHolders(storage, organism.id, team);
+    let changed = holders.changed;
+    for (const [key, who] of holders.held) {
+        const day = team.until![key], end = endOf(day);
+        if (end <= now || who.state === 'unclear') {
+            // The stored day decides: a lead may have given another one since the record was read.
+            const stored = await readTeamRecordWithVersion(storage, organism.id);
+            if (!stored || ![key, holders.from.get(key) ?? key].every(k => sameEndDay(stored.team, read.team, k))) continue;
             if (await endPerson(storage, config, organism, team, key, who, now)) changed = true;
         } else if (end - now <= ENDING_NOTICE_DAYS * DAY_MS && !team.noticed![key] && (who.state === 'account' || who.state === 'invited')) {
             await tellLeads(storage, config, organism, 'member_ending', { who: who.state === 'account' ? who.account : who.email, date: day });

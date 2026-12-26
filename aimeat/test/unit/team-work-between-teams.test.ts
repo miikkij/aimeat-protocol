@@ -8,9 +8,10 @@
  *   of them from one sender in an hour; the work itself goes every time.
  * @usage cd aimeat && pnpm exec vitest run test/unit/team-work-between-teams.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Work is compared with what the receivers were last told about.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
@@ -105,6 +106,34 @@ describe('the notices of sent work', () => {
     await send({ id, text: 'Agreed on three phases.', checks: checks('The new offer') });
     expect(await notices(), 'back after a return').toBe(4);
   });
+
+  it('a text changed in the matter itself gives a notice at the next sending', async () => {
+    const { id } = await send();
+    const own = (await storage.listAllMemory({ prefix: `organism.${sales}.w.${(await readTeamRecord(storage, sales))!.workspaces.shared}.shared.items.` })).items;
+    expect(own.length).toBeGreaterThan(0);
+    for (const r of own) await storage.setMemory({ ...r, value: { ...(r.value as object), notes: 'Agreed on three phases.' }, version: r.version + 1 });
+    expect(await send({ id, title: undefined, text: undefined })).toMatchObject({ rev: 2 });
+    expect(await notices()).toBe(2);
+    await send({ id, title: undefined, text: undefined });
+    expect(await notices(), 'they were told of this text').toBe(2);
+  });
+
+  it('work the hourly limit gave no notice of gives one when it is sent again after the hour, also after a return', async () => {
+    const { id: back } = await send({ title: 'Sent back once' });
+    await returnWork(deps, as(bob), delivery, back, { reason: 'Which harbour?' });
+    for (let i = 1; i < WORK_NOTICE_LIMIT.max; i++) {
+      const { id } = await send({ title: `Harbour ${i}` });
+      await withdrawWork(deps, as(alice), sales, id);
+    }
+    const { id: late } = await send({ title: 'The last one' });
+    await send({ id: back, title: 'Sent back once' });
+    expect(await notices()).toBe(WORK_NOTICE_LIMIT.max);
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 2 * 3_600_000 });
+    try {
+      for (const [id, title] of [[late, 'The last one'], [back, 'Sent back once']]) { await send({ id, title }); await send({ id, title }); }
+    } finally { vi.useRealTimers(); }
+    expect(await notices(), 'one for each').toBe(WORK_NOTICE_LIMIT.max + 2);
+  }, 60_000);
 
   it('one sender causes a set number of notices to one team in an hour, and the work still goes', async () => {
     for (let i = 0; i < WORK_NOTICE_LIMIT.max + 5; i++) {

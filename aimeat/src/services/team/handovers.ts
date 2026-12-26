@@ -22,6 +22,8 @@
  * @structure MAX_OPEN_INCOMING · setIntake · sendWork · withdrawWork · takeWork · returnWork · finishWork ·
  *   readItem · workOf · sentItem · receiversOf · forgetHandovers · teamHandoverPath
  * @version-history
+ *   v1.0.4 — 2026-12-26 — A sending is compared with the work the receivers were last told about, so a matter
+ *     edited in the team and work the hourly limit gave no notice of give one at the next sending.
  *   v1.0.3 — 2026-12-26 — Work sent again without a change gives no second notice, and one sender causes at
  *     most WORK_NOTICE_LIMIT notices in one team in an hour. The work itself goes every time.
  *   v1.0.2 — 2026-12-26 — sentItem: the sending team reads its own work under the same mutual check as workOf.
@@ -30,7 +32,7 @@
  *   2026-12-24 — A matter held from an AI for its content risk marks is not in what that AI reads (matters-read.ts withoutHeld).
  *   v1.0.0 — 2026-12-24 — Initial (wish-ty-siirtyy-tiimilt-toiselle-ilman-aukkoja).
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import type { Storage, OrganismRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { HandoverCheckState } from '../../models/team-handover-schemas.js';
@@ -299,7 +301,8 @@ async function sendItem(
   const base: Value = { ...(live?.value ?? {}), id: own, title, notes: words, status: 'open', owner: str(live?.value.owner) || caller.owner };
   const next: Value = { ...base, refs, checks: checks.map(c => ({ term: c.text, state: c.state, basis: c.basis })), to: { organism_id: target, team: teamDisplayName(receiver, team.language, there.name), handover: id } };
 
-  let rev = 1;
+  let rev = 1, tellThem = true;
+  const sent = createHash('sha256').update(JSON.stringify([title, words, refs, next.checks])).digest('hex');
   await withItem(deps, caller, orgId, team, next, live ? live.value : backHome(base), async () => {
     // The sender's own record names the receiver first: a deleted team is cleared from it there.
     const noted = await updateTeamRecord(storage, config, orgId, t => { t.sentTo = [target, ...(t.sentTo ?? []).filter(x => x !== target)].slice(0, MAX_TARGETS); });
@@ -316,6 +319,9 @@ async function sendItem(
         throw new ProposalRefusal(409, 'INTAKE_FULL', 'Too much work waits for that team. Agree with its lead what goes first.');
       }
       rev = (e?.rev ?? 0) + 1;
+      // Told of already: the same work, sent and not returned since. Anything else is news, until they are told.
+      tellThem = e?.state !== 'sent' || e.told !== sent;
+      if (e && tellThem) delete e.told;
       if (e) Object.assign(e, { state: 'sent', rev, by: caller.owner, changed_at: at });
       else list.push({ id, organism_id: orgId, item: own, rev, state: 'sent', by: caller.owner, at, changed_at: at, returns: [] });
       t.incoming = list;
@@ -323,11 +329,11 @@ async function sendItem(
     if (!done) throw conflict();
   });
   emitChange('organisms');
-  const part = (v: Value) => JSON.stringify([v.title, v.notes, v.refs ?? [], v.checks]);
-  const same = earlier?.state === 'sent' && !!live && part(live.value) === part(next);
-  if (!same && (await workNotice(`${caller.owner}>${target}`)).ok) {
+  if (tellThem && (await workNotice(`${caller.owner}>${target}`)).ok) {
     await tellReaders(deps, caller, await receiversOf(storage, there, receiver), { orgId: target, team: receiver }, { orgId, team, item: own }, title, (to, words) => tell(deps, caller, to, target, 'team_work_sent', { title: words }, { org: target, from: orgId },
       `Work for your team: ${words}`, `From ${from.name}. Take it, or return it with the reason.`));
+    // Not stored, the next sending of the same work tells them once more.
+    await updateTeamRecord(storage, config, target, t => { const e = t.incoming?.find(x => x.id === id); if (e?.rev === rev && e.state === 'sent') e.told = sent; });
   }
   return { id, to: teamDisplayName(receiver, team.language, there.name), title, rev, missing: checks.filter(c => c.state === 'missing').map(c => c.text) };
 }

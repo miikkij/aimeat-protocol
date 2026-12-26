@@ -19,6 +19,7 @@
  * @structure forgetPersonInTeams
  * @usage const n = await forgetPersonInTeams(storage, config, { name, ghii, emailHash }, pseudonym);
  * @version-history
+ *   v1.2.1 — 2026-12-26 — An end date under an address is read by the invitation it was given for (end-day.ts).
  *   v1.2.0 — 2026-12-26 — The end date under the hash of the person's address, and a team whose organism has
  *     another type now (security review portion 80, F-6beec33f7e and F-79ccd60603).
  *   v1.1.0 — 2026-12-24 — The permission to use AI on an organism's material (ai-permission/record.ts).
@@ -28,7 +29,7 @@ import type { Storage } from '../../storage/interface.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { renameInAiPermissions } from '../ai-permission/record.js';
 import { literacyKey } from './onboarding.js';
-import { accountEndKey, addressOfEndKey, dropEndDay, holderOfAddress } from './end-day.js';
+import { accountEndKey, addressOfEndKey, dropEndDay, holderOfAddress, holderOfDay } from './end-day.js';
 import { readTeamRecordWithVersion, teamOrganisms, updateTeamRecord, type TeamRecord } from './record.js';
 import { renameInUses } from './tools-store.js';
 
@@ -68,7 +69,9 @@ async function daysByAddress(storage: Storage, organismId: string, team: TeamRec
   for (const key of keys) {
     const hash = addressOfEndKey(key);
     if (!hash) continue;
-    const who = await holderOfAddress(storage, organismId, hash);
+    const day = await holderOfDay(storage, organismId, team, key);
+    if (day.state === 'invited') continue;
+    const who = day.state === 'account' ? day : await holderOfAddress(storage, organismId, hash);
     if (who.state === 'account' ? who.account === person.name : hash === person.emailHash && who.state !== 'invited') out.push(key);
   }
   return out;

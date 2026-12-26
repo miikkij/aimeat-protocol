@@ -18,6 +18,8 @@
  *   const team = await readTeamRecord(storage, orgId);
  *   const name = team ? teamDisplayName(team, 'en', organism.name) : organism.name;
  * @version-history
+ *   v1.5.0 — 2026-12-26 — untilFor: the invitation or the membership a last day was given for (end-day.ts), and
+ *     the digest of the work its receivers were told about (handovers.ts).
  *   v1.4.2 — 2026-12-26 — teamOrganisms lists the teams by their stored record; a record's names are read as
  *     one line each and its skill only when the ref is one (security review portion 80, F-79ccd60603, F-b10dff3f13).
  *     A last day kept under a name typed with a capital letter is read by the account's name.
@@ -46,6 +48,13 @@ export const TEAM_RECORD_TYPE = 'aimeat.team/v1';
 /** An invitation whose accepter becomes a lead: `email:<invitation id>` or `name:<membership id>`. */
 export interface PendingLead { invitation: string; who: string }
 
+/**
+ * The emailed invitation or the membership (its row id) a last day was given for, and when it was tied to
+ * it. It speaks of the day it names: another day under the same key was given later. With neither id, the
+ * day named nobody at `at`, and what was made after that moment is not what it was given for.
+ */
+export interface EndDayFor { day: string; at: string; invitation?: string; seat?: string }
+
 export interface TeamRecord {
     type: typeof TEAM_RECORD_TYPE;
     names: Partial<Record<TeamLang, string>>;
@@ -60,6 +69,8 @@ export interface TeamRecord {
     leadsPending: PendingLead[];
     /** The day (YYYY-MM-DD) a person's membership ends, keyed `account:<name>` or `email:<hash>` (expiry.ts). */
     until?: Record<string, string>;
+    /** What each day of `until` was given for, under the same key (end-day.ts). A day from before this field has none. */
+    untilFor?: Record<string, EndDayFor>;
     /** The day the whole team ends and is archived (expiry.ts). */
     endsOn?: string;
     /** The day it ended, once the sweep archived it. */
@@ -125,6 +136,8 @@ export interface IncomingWork {
     rev: number;
     state: 'sent' | 'taken' | 'returned';
     by: string; at: string; changed_at: string;
+    /** The digest of the work the receivers were last told about (handovers.ts). Absent: not told of what waits now. */
+    told?: string;
     /** The latest returns, with the terms the receiver answered, and how many there were in all. */
     returns: { at: string; by: string; reason: string; checks: HandoverCheck[] }[];
     returned?: number;
@@ -176,7 +189,8 @@ function asTeam(value: unknown): TeamRecord | null {
     const skill = typeof v.skill?.ref === 'string' && parseSkillRef(v.skill.ref) ? v.skill : null;
     return {
         ...v, leadsPending: Array.isArray(v.leadsPending) ? v.leadsPending : [], names, skill,
-        ...(v.until ? { until: byAccountName(v.until) } : {}), ...(v.noticed ? { noticed: byAccountName(v.noticed) } : {}),
+        ...(v.until ? { until: byAccountName(v.until) } : {}), ...(v.untilFor ? { untilFor: byAccountName(v.untilFor) } : {}),
+        ...(v.noticed ? { noticed: byAccountName(v.noticed) } : {}),
     } as TeamRecord;
 }
 
@@ -184,8 +198,8 @@ function asTeam(value: unknown): TeamRecord | null {
  * The last days with each `account:<name>` in lower case, as an account's name is: a setup once kept the
  * name as it was typed, and that day then named nobody. A day under the name itself is the later one.
  */
-function byAccountName(days: Record<string, string>): Record<string, string> {
-    const out: Record<string, string> = {};
+function byAccountName<T>(days: Record<string, T>): Record<string, T> {
+    const out: Record<string, T> = {};
     for (const [key, day] of Object.entries(days)) {
         const name = key.replace(/(^|:)account:.+$/, m => m.toLowerCase());
         if (name === key || !(name in days)) out[name] = day;
