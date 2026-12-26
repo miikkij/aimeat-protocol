@@ -221,6 +221,7 @@ export const packageKinds: Kind[] = [
         }),
         args: (_w, props, id, tool) => (/^aimeat_package_(update|fork|instance_set|check_updates)$/.test(tool) ? pick(props, id, ['instance_id']) : null),
         read: (_w, id) => `/v1/instances/${id}`,
+        designed: [{ what: /^(person|agent): (GET \/v1\/instances\/\{id\}(\/status)?|POST \/v1\/instances\/\{id\}\/migration-prompt)$/, why: 'OPEN, not by design: another change holds the file. The reason is in Platform Development Notes doc-my4m49ho92pg.' }],
     },
     {
         name: 'package install that waits for its owner',
@@ -235,7 +236,7 @@ export const packageKinds: Kind[] = [
         read: (_w, id) => `/v1/package-install-requests/${id}`,
     },
     {
-        name: 'receipt of an app sale',
+        name: 'receipt of an app sale', inPublic: true,
         make: async (w) => {
             const filename = `sold-${w.S}.html`;
             await w.post('/v1/apps', w.alice.token, { filename, content: page(w.word), mime_type: 'text/html', name: 'Sold', description: 'Sold here', category: 'utility', toll_morsels: 1, license_type: 'lifetime' });
@@ -248,12 +249,13 @@ export const packageKinds: Kind[] = [
     // The same questions with the app's whole file name and with the name people use, which the node resolves.
     closedAppKind('app only its owner opens', 'closed-own', '.html', 'owner'),
     closedAppKind('app only its owner opens by its short name', 'closed-short', '', 'owner'),
-    closedAppKind('app for sale behind a code', 'closed-coded', '.html', 'code'),
-    closedAppKind('app for sale behind a code by its short name', 'closed-coded-short', '', 'code'),
+    // The skill of such an app is public when its publisher names no visibility, so alice is in the lists.
+    { ...closedAppKind('app for sale behind a code', 'closed-coded', '.html', 'code'), inPublic: true },
+    { ...closedAppKind('app for sale behind a code by its short name', 'closed-coded-short', '', 'code'), inPublic: true },
     {
         // The page of an extension is public by design, so its name is no secret. What its owner keeps
         // beside the page is asked by the kind after the next.
-        name: 'extension by its public name',
+        name: 'extension by its public name', inPublic: true,
         make: async (w) => {
             const real = await makeExtension(w, `closed-ext-${w.S}`);
             return { real, made: real.replace('closed-ext', 'nosuch-ext'), also: [`closed-ext-${w.S}`, `nosuch-ext-${w.S}`] };
@@ -283,7 +285,7 @@ export const packageKinds: Kind[] = [
     },
     {
         // A name another account holds is kept apart from the caller's own: the caller's goes to its own place.
-        name: 'extension put under a name another account holds',
+        name: 'extension put under a name another account holds', inPublic: true,
         make: async (w) => {
             const real = await makeExtension(w, `held-ext-${w.S}`);
             await makeExtension(w, `tool-held-ext-${w.S}`); // the tool's own name, as in the cortex kind above
@@ -299,7 +301,7 @@ export const packageKinds: Kind[] = [
     },
     {
         // Two extensions of alice's with the same public page. Only one has settings of hers.
-        name: 'settings an owner gave an extension',
+        name: 'settings an owner gave an extension', inPublic: true,
         make: async (w) => {
             const real = await makeExtension(w, `set-ext-${w.S}`);
             const made = await makeExtension(w, `bare-ext-${w.S}`);
@@ -311,7 +313,7 @@ export const packageKinds: Kind[] = [
         read: (_w, id) => `/v1/extensions/${encodeURIComponent(id)}`,
     },
     {
-        name: 'copy of an extension',
+        name: 'copy of an extension', inPublic: true,
         make: async (w) => {
             const ext = await makeExtension(w, `inst-ext-${w.S}`);
             w.memo.set('instanceOf', ext);

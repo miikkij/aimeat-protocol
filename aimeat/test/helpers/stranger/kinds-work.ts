@@ -133,7 +133,7 @@ const ownAskBack = 'services/team/unit-links.ts: leaving takes back what the cal
  */
 export const otherSideKinds: Kind[] = [
     {
-        name: 'other side of a shared team',
+        name: 'other side of a shared team', inPublic: true,
         make: async (w) => {
             const shared = await makeTeam(w, `Shared team ${w.S}`);
             for (const who of [w.bob, w.carol]) {

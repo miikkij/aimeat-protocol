@@ -33,7 +33,6 @@
     "aimeat_ai_role_set": { "class": "own", "why": "It proposes the caller's own AI roles. A provider is looked up among the caller's own, and an app the account may not open reads as one that is not there." },
     "aimeat_ai_routing_set": { "class": "own", "why": "It proposes the caller's own AI routing among the providers the caller can use." },
     "aimeat_ai_standing_get": { "class": "own", "why": "It answers the caller's own standing with AI; its one argument is a language." },
-    "aimeat_calendar_event_add": { "class": "elsewhere", "suite": "e2e-calendar-write-connection.ts", "why": "It needs a calendar connection signed in at a provider. Test 10 there has a second account write through the first one's connection, on the write this tool calls." },
     "aimeat_dm_inbox": { "class": "own", "why": "It lists the messages of the calling agent; its arguments are a page and a source node." },
     "aimeat_dm_inbox_as_owner": { "class": "own", "why": "It lists the messages of the caller's own account; its arguments are a limit, unread only and a source node." },
     "aimeat_dm_organize_as_owner": { "class": "own", "why": "It changes how the caller's own inbox is organised; a rule is found among the caller's own rules." },

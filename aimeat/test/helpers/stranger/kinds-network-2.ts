@@ -16,6 +16,7 @@ import { NodeStreamableHTTPServerTransport } from '@modelcontextprotocol/node';
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { assert, BASE } from '../harness.js';
+import { suitePort } from '../free-port.js';
 import { startFakeProvider, type FakeProvider } from '../fake-oauth-provider.js';
 import { makeAgent } from '../mcp-session.js';
 import { BROWSER_START, roundCookie } from '../oauth-round.js';
@@ -26,7 +27,8 @@ import { CLOSED, makeOrganism } from './kinds-core-organism.js';
 import { pick, type Kind } from './kind.js';
 import type { World } from './world.js';
 
-const FAR_PORT = Number(new URL(BASE).port || '40251') + 150;
+/** The runner locks the ports a suite's own file names, so both suites that make these kinds name this one and the provider's in their headers. */
+const FAR_PORT = suitePort(32600, BASE);
 let farServer: http.Server | null = null;
 
 /** The server alice attaches: one tool that repeats its input, a new session for each request without one. */
@@ -136,7 +138,7 @@ export const linkKinds: Kind[] = [
         read: () => '/v1/connections/attempts',
     },
     {
-        name: 'post that waits for an answer',
+        name: 'post that waits for an answer', inPublic: true,
         make: async (w) => {
             const connection = await connectionOf(w, `held-${w.S}`);
             const file = `campaign-${w.S}.html`;

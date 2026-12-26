@@ -15,6 +15,8 @@
  *   whose things were never in a list would pass.
  *
  *   The routes under /v1/admin/ are called with every method and refused before anything else is said.
+ *   PORTS (scripts/lib/e2e-ports.ts locks them for this suite; test/helpers/stranger/kinds-network-2.ts binds them): the
+ *   connection provider on 28388 and suitePort(32600, BASE).
  * @structure setup · admin · lists · searches · writes · tools
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-stranger-lists
  *   STRANGER_KINDS=board,skill keeps to those kinds while developing. STRANGER_BLAME=1 names the kind whose making put
@@ -26,6 +28,7 @@ import { registerOwner } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 import { callTool } from './helpers/mcp-session.js';
 import { strangerKinds } from './helpers/stranger/all.js';
+import { setAgentsHidden } from './helpers/stranger/kinds-core-agent.js';
 import { openWorld } from './helpers/stranger/world.js';
 import { contract, masked, operationsUnder, sampleOf, type Operation } from './helpers/stranger-pairs.js';
 
@@ -86,6 +89,8 @@ console.log('\n=== What the lists show a stranger ===\n');
 
 const w = await openWorld('sl');
 const eve = await registerOwner(BASE, `sle${w.S}`);
+// An installed extension is in the node's public list with its owner, so no workspace gets one here.
+w.memo.set('extension', 'none');
 const only = process.env.STRANGER_KINDS?.split(',');
 const kinds = Object.values(strangerKinds).flat().filter((k) => !k.inPublic && (!only || only.includes(k.name)));
 /** What may stand in no answer, and what it is. */
@@ -115,19 +120,25 @@ await test(`Alice makes one closed thing of each of ${kinds.length} kinds`, asyn
     for (const k of kinds) {
         let ids;
         try { ids = await k.make(w); } catch (e) { failed.push(`${k.name}: ${(e as Error).message.slice(0, 200)}`); continue; }
+        // Some kinds switch content labels on, and a label lets less be seen: the lists are asked as on a node without them.
+        await w.post('/v1/admin/config', w.operator.token, { changes: [{ path: 'classification.mode', value: 'off' }] }, 'PUT');
         if (process.env.STRANGER_BLAME) await blame(k.name);
         reads.set(k.name, k.read(w, ids.real));
         // A short id (a row number, a version) stands in answers that have nothing to do with it.
         if (ids.real.length >= 8 && !marks.has(ids.real)) marks.set(ids.real, k.name);
     }
     assert(failed.length === 0, `not made:\n      ${failed.join('\n      ')}`);
+    // An agent is in the public lists until its owner takes it out of them, and some kinds make one more.
+    for (const agent of (await w.get('/v1/agents', w.alice.token)).body.data.agents) {
+        await w.post(`/v1/agents/${encodeURIComponent(agent.gaii)}/tags`, w.alice.token, { tags: ['unlisted'] }, 'PATCH');
+    }
+    await setAgentsHidden(w, true);
 });
 const aliceReads = async () => {
     const out = new Map<string, string>();
     for (const [name, path] of reads) { const r = await w.get(path, w.alice.token); out.set(name, `${r.status} ${masked(r.text, [])}`); }
     return out;
 };
-const before = await aliceReads();
 
 const designedSeen = new Set<RegExp>();
 /** Fails on the lines DESIGNED does not name. */
@@ -187,6 +198,8 @@ await test('A search for alice\'s word answers a stranger as a search for a word
     judge(lines);
 });
 
+// Read when alice has asked the lists herself: the node notes on her account what she opens.
+const before = await aliceReads();
 await test('No write that names nothing shows a stranger anything of alice\'s', async () => {
     // A write may keep the words, so they are not the ones a later search asks for.
     const known = Object.fromEntries(['q', 'query', 'search', 'text', 'term'].map((k) => [k, 'kept by a write']));

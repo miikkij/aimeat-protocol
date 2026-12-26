@@ -422,9 +422,6 @@ export const ownKinds: Kind[] = [
             { what: /^POST \/v1\/memory\/bulk$/, why: 'A bulk write takes no organism key, and says so before it looks the organism up.' },
             { what: /^PUT \/v1\/memory\/cors\/\{key\}$/, why: 'It looks the key up in the caller\'s own memory, where no organism record is.' },
         ],
-        designed: [
-            { what: /^(person|agent|signed out): (GET|DELETE) \/v1\/memory\/\{key\}\/schema$/, why: 'services/schema-lock/shown.ts: "READING ONE LOCK by its key is not narrowed: a program that writes a record needs its shape, also without a sign-in, and it names the key already". The delete names the lock that the read shows.' },
-        ],
     },
     {
         // Everybody asks on a record and a file of their own, which stand under the same key.

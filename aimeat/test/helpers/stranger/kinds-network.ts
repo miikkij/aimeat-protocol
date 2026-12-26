@@ -79,7 +79,7 @@ const ownKinds: Kind[] = [
         read: () => '/v1/ecosystem-apps/pending',
     },
     {
-        name: 'outside app',
+        name: 'outside app', inPublic: true,
         make: async (w) => {
             const app = `closed-eco-${w.S}`;
             const hello = await ecoHello(w, app);
@@ -124,7 +124,7 @@ const ownKinds: Kind[] = [
         ],
     },
     {
-        name: 'app grant',
+        name: 'app grant', inPublic: true,
         make: async (w) => {
             const file = `granted-${w.S}.html`;
             await w.post('/v1/apps', w.alice.token, {
@@ -194,7 +194,7 @@ const ownKinds: Kind[] = [
         args: () => null, read: () => '/v1/backup-computers',
     },
     {
-        name: 'secret',
+        name: 'secret', inPublic: true,
         make: async (w) => {
             const real = `CLOSED_${w.S}`;
             const ext = `asks-${w.S}`;

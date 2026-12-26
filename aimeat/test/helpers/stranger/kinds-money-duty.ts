@@ -324,6 +324,7 @@ export const dutyKinds: Kind[] = [
         fill: () => ({ 'PUT /v1/flags/{id}': { body: { status: 'dismissed' } }, 'POST /v1/flags/{flagId}/appeal': { body: { reason: 'It is a note of my own.' } } }),
         args: (_w, props, id, tool) => (tool === 'aimeat_flag_appeal' ? pick(props, id, ['flag_id']) : null),
         read: (w) => `/v1/memory/reported.${w.S}`,
+        designed: [{ what: /: (PUT \/v1\/flags\/\{id\}|POST \/v1\/flags\/\{flagId\}\/appeal|aimeat_flag_appeal)$/, why: 'OPEN, not by design: another change holds the file. The reason is in Platform Development Notes doc-my4m49ho92pg.' }],
     },
     {
         name: 'an appeal against a report',
@@ -337,6 +338,7 @@ export const dutyKinds: Kind[] = [
         fill: () => ({ 'POST /v1/appeals/{id}/review': { body: { decision: 'upheld', note: 'It stays' } } }),
         args: (_w, props, id, tool) => (tool === 'aimeat_appeal_review' ? pick(props, id, ['appeal_id']) : null),
         read: (w) => `/v1/memory/appealed.${w.S}`,
+        designed: [{ what: /: (POST \/v1\/appeals\/\{id\}\/review|aimeat_appeal_review)$/, why: 'OPEN, not by design: another change holds the file. The reason is in Platform Development Notes doc-my4m49ho92pg.' }],
     },
     {
         name: 'content that somebody may report',

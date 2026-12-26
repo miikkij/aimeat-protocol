@@ -32,7 +32,7 @@ const isRun = (p: string) => p.startsWith('/v1/workflows/{id}/runs/{runId}');
 const workflowKinds: Kind[] = [
     {
         // The run is named beside the closed workflow, and beside a workflow of the stranger's own with the same id.
-        name: 'workflow run',
+        name: 'workflow run', inPublic: true,
         make: async (w) => {
             const flow = `closed-runs-${w.S}`;
             w.memo.set('runs.flow', flow);

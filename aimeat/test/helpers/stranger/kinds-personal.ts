@@ -185,7 +185,7 @@ export const peopleKinds: Kind[] = [
         read: (w) => `/v1/contacts?include=invites&q=i${w.S}`,
     },
     {
-        name: 'what two people share',
+        name: 'what two people share', inPublic: true,
         make: async (w) => {
             const org = await makeOrganism(w, `Shared by two ${w.word}`, CLOSED);
             await w.post(`/v1/organisms/${org}/invitations`, w.alice.token, { invitee: w.dave.name });
@@ -311,7 +311,7 @@ export const peopleKinds: Kind[] = [
         ],
     },
     {
-        name: 'welcome page of an organism\'s members',
+        name: 'welcome page of an organism\'s members', inPublic: true,
         make: async (w) => {
             const org = await makeOrganism(w, `Page readers ${w.word}`, CLOSED);
             await w.post('/v1/portfolio/config', w.alice.token, { enabled: true, access: `organism:${org}` }, 'PUT');

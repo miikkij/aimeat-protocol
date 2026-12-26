@@ -145,7 +145,7 @@ function appArgs(w: World, props: Record<string, any>, id: string, tool: string)
     return pick(props, ref, ['app', 'app_id', 'target', 'binding', 'app_ref']);
 }
 
-export const appKinds: Kind[] = [
+const appKind: Kind[] = [
     {
         name: 'app behind a code',
         make: async (w) => {
@@ -183,3 +183,14 @@ export const appKinds: Kind[] = [
         ],
     },
 ];
+
+/** The same app named without `.html`: only a name that an app has is resolved, and no refusal may show that. */
+export const appKinds: Kind[] = [...appKind, {
+    ...appKind[0]!,
+    name: 'app behind a code, by its short name',
+    make: async (w) => ({ real: `closed-${w.S}`, made: `nosuch-${w.S}`, also: [w.memo.get('appId') ?? NO_APP_ID, NO_APP_ID] }),
+    // The sign-in of a guest has a limit of a few an hour, which the kind before this one needs.
+    under: (p) => /^\/v1\/(apps|datamap\/apps)\/\{owner\}\/\{filename\}/.test(p) && !p.includes('/membership/guest'),
+    blind: [...appKind[0]!.blind!, { what: /^(POST|PUT|PATCH|DELETE) /, why: 'The writes spend the app when the kind before this one asks them by its full name.' }],
+    designed: appKind[0]!.designed!.filter(d => !d.what.source.includes('appId')),
+}];

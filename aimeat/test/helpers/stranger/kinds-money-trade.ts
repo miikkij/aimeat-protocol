@@ -58,7 +58,7 @@ const SESSION = '/v1/commerce/checkout-sessions/{id}';
 
 export const tradeKinds: Kind[] = [
     {
-        name: 'a listing that was taken down',
+        name: 'a listing that was taken down', inPublic: true,
         make: async (w) => {
             const real = await listWork(w, 'gone');
             await w.post(`${EXCHANGE}/offerings/${real}`, w.alice.token, undefined, 'DELETE');
@@ -90,7 +90,7 @@ export const tradeKinds: Kind[] = [
         }],
     },
     {
-        name: 'a contract between two others',
+        name: 'a contract between two others', inPublic: true,
         make: async (w) => {
             await marketOf(w);
             return { real: w.dave.ghii, made: `nosuch${w.S}@${w.nodeId}`, also: [w.dave.name, `nosuch${w.S}`] };
@@ -108,7 +108,7 @@ export const tradeKinds: Kind[] = [
         read: () => `${EXCHANGE}/provider/entitlements`,
     },
     {
-        name: 'a change of a contract that waits',
+        name: 'a change of a contract that waits', inPublic: true,
         make: async (w) => {
             await marketOf(w);
             await w.post(`${EXCHANGE}/entitlements`, w.dave.token, { ext: extOf(w), action: 'other', contract_ref: 'c-other' });
@@ -121,7 +121,7 @@ export const tradeKinds: Kind[] = [
         read: () => `${EXCHANGE}/proposals`,
     },
     {
-        name: 'a need that was closed',
+        name: 'a need that was closed', inPublic: true,
         make: async (w) => {
             await marketOf(w);
             const real: string = (await w.post(`${EXCHANGE}/needs`, w.alice.token, { description: `Tides ${w.word}`, app_id: await closedAppOf(w) })).need.needId;
@@ -143,7 +143,7 @@ export const tradeKinds: Kind[] = [
         }],
     },
     {
-        name: 'a task of agent work',
+        name: 'a task of agent work', inPublic: true,
         make: async (w) => {
             const offering = await listWork(w, 'draft');
             await w.post(`${EXCHANGE}/entitlements`, w.dave.token, { offering_id: offering, cap_units: 400_000 });
@@ -265,7 +265,7 @@ export const tradeKinds: Kind[] = [
         read: (_w, id) => `/v1/dataproducts/${id}`,
     },
     {
-        name: 'a package to reuse',
+        name: 'a package to reuse', inPublic: true,
         make: async (w) => {
             await w.post('/v1/reuse/share', w.alice.token, { name: `secret-${w.S}`, title: `Secret ${w.word}`, license: 'CC-BY-4.0', visibility: 'private', works: [{ title: 'Diary', text: w.word }] });
             // A place of dave's that everybody has joined, so an import is refused for the material and not for the place.
@@ -294,7 +294,7 @@ export const tradeKinds: Kind[] = [
         read: (w) => `/v1/datapackages/${w.alice.name}/secret-${w.S}`,
     },
     {
-        name: 'a use of somebody\'s material',
+        name: 'a use of somebody\'s material', inPublic: true,
         make: async (w) => {
             await w.post('/v1/reuse/share', w.dave.token, { name: `photos-${w.S}`, title: 'Photos', license: 'CC-BY-4.0', visibility: 'public', works: [{ title: 'A photo', text: 'The harbour.' }] });
             const real: string = (await w.post('/v1/reuse/uses', w.alice.token, { id: `pkg:${w.dave.name}/photos-${w.S}`, purpose: w.word })).receipt.id;
@@ -352,7 +352,7 @@ export const tradeKinds: Kind[] = [
     },
     {
         // A code keeps strangers from an app's pages and not from its tool manifest; `open_to: owner` closes both.
-        name: 'the tools of an app that only its owner opens',
+        name: 'the tools of an app that only its owner opens', inPublic: true,
         make: async (w) => {
             await marketOf(w);
             const real = `tools-${w.S}.html`;

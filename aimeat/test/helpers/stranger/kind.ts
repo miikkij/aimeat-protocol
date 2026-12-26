@@ -82,6 +82,7 @@ const made = new Map<string, Made>();
 
 async function askKind(w: World, k: Kind): Promise<void> {
     const ids = await k.make(w);
+    assert(ids.real !== ids.made, `the made-up id is alice's own: ${ids.real}`);
     made.set(k.name, ids);
     const asAlice = async () => {
         const r = await w.get(k.read(w, ids.real), w.alice.token);

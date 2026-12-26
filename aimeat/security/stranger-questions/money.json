@@ -245,10 +245,6 @@
     }
   },
   "tools": {
-    "aimeat_decision_review": {
-      "class": "own",
-      "why": "Reviews a decision that the caller's own account asked for. The id is looked up together with the account."
-    },
     "aimeat_admin_agents": {
       "class": "operator",
       "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
@@ -357,15 +353,7 @@
       "class": "own",
       "why": "Reads and writes the shares where the caller's own account is the provider. Another account in the question only narrows those shares."
     },
-    "aimeat_commerce_beneficiary_release": {
-      "class": "own",
-      "why": "Reads and writes the shares where the caller's own account is the provider. Another account in the question only narrows those shares."
-    },
     "aimeat_commerce_beneficiary_payout": {
-      "class": "own",
-      "why": "Reads and writes the shares where the caller's own account is the provider. Another account in the question only narrows those shares."
-    },
-    "aimeat_commerce_beneficiary_paid_outside": {
       "class": "own",
       "why": "Reads and writes the shares where the caller's own account is the provider. Another account in the question only narrows those shares."
     },

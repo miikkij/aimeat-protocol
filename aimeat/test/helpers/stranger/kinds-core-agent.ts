@@ -104,7 +104,7 @@ async function makeCardedAgent(w: World): Promise<string> {
     } finally {
         daemon.close();
     }
-    await w.post(`/v1/agents/${enc(`${name}#${w.aliceAt}`)}/tags`, alice, { tags: ['unlisted'] }, 'PATCH');
+    for (const gaii of [`${name}#${w.aliceAt}`, seat.gaii]) await w.post(`/v1/agents/${enc(gaii)}/tags`, alice, { tags: ['unlisted'] }, 'PATCH');
     await setAgentsHidden(w, true);
     return name;
 }
