@@ -5,6 +5,7 @@
  *   redirect re-validation (an allowed host must not be able to 3xx-bounce to an
  *   internal target).
  * @version-history
+ *   2026-12-26 — A body is not resent from https to http on the same host (security review portion 76).
  *   v1.2.1 — 2026-12-14 — The time bound reads the thread's CPU time (test/helpers/thread-cpu.ts), not
  *     the wall clock: under the parallel unit run the wall clock counted waiting for a core.
  *   v1.2.0 — 2026-09-23 — allowOrigins: exactly the listed origins pass, nothing near them, never
@@ -202,6 +203,24 @@ describe('safeFetch — what a redirect to another host carries', () => {
         const second = spy.mock.calls[1][1] as RequestInit;
         expect(second.method).toBe('POST');
         expect(second.body).toBe('payload');
+    });
+
+    it('refuses to resend a body from https to http on the same host, and follows a request without one', async () => {
+        const secure = 'https://93.184.216.34/start';
+        for (const status of [307, 308]) {
+            vi.restoreAllMocks();
+            const spy = redirectThenOk(status, A);
+            await expect(safeFetch(secure, { method: 'POST', body: 'refresh_token=r' }), `status ${status}`).rejects.toThrow(/Fetch blocked/);
+            expect(spy, `status ${status}`).toHaveBeenCalledTimes(1);
+        }
+        vi.restoreAllMocks();
+        const read = redirectThenOk(307, A);
+        await safeFetch(secure);
+        expect(read).toHaveBeenCalledTimes(2);
+        vi.restoreAllMocks();
+        const within = redirectThenOk(307, 'https://93.184.216.34/other');
+        await safeFetch(secure, { method: 'POST', body: 'payload' });
+        expect((within.mock.calls[1][1] as RequestInit).body).toBe('payload');
     });
 });
 

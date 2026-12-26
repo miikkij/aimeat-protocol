@@ -8,13 +8,14 @@
  *   removes the object it made, a replaced or deleted file's object is removed, and a move from the
  *   database lands only on a row that still holds the bytes it was read with.
  * @version-history
+ *   2026-12-26 -- The name in a signed read address of both kinds of store (security review portion 76).
  *   v1.0.1 -- 2026-11-08 -- The fake database has moveStorageFileBytes, the write a move makes now; no
  *     assertion changed (secaudit2026nov08b round 15b).
  *   v1.0.0 -- 2026-10-29 -- Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
  */
 import { describe, it, expect } from 'vitest';
-import { s3SignatureFor, s3Target } from '../../src/storage/blob/s3-client.js';
-import { parseAzureConnection } from '../../src/storage/blob/azure-client.js';
+import { createS3Store, s3SignatureFor, s3Target } from '../../src/storage/blob/s3-client.js';
+import { createAzureStore, parseAzureConnection } from '../../src/storage/blob/azure-client.js';
 import { formatBlobRef, parseBlobRef, nodeStoreId, ownerStoreId, type BlobStore } from '../../src/storage/blob/blob-types.js';
 import { uriEncode } from '../../src/storage/blob/blob-http.js';
 import { wrapStorageWithFileStores, relocateStorageFile, type FileStoreTarget } from '../../src/storage/blob/file-store-wrap.js';
@@ -68,6 +69,23 @@ describe('Azure connection forms', () => {
       .toMatchObject({ accountName: 'acct', container: 'c', sasToken: 'sv=1&sig=x' });
     expect(azureSpecFrom({ account: '', container: '', endpoint: '', credential: null }).missing).toEqual(['account', 'container', 'credential']);
   });
+});
+
+describe('the name in a signed read address', () => {
+  const stores: Array<[string, BlobStore, string]> = [
+    ['S3', createS3Store({ kind: 's3', region: 'eu-north-1', bucket: 'files', accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'unit' }, fetch), 'response-content-disposition'],
+    ['Azure', createAzureStore({ kind: 'azure', accountName: 'acct', container: 'files', accountKey: 'a2V5' }, fetch), 'rscd'],
+  ];
+  const named = (store: BlobStore, param: string, filename: string): string | null =>
+    new URL(store.signedUrl!('k', { kind: 'read', expiresInSec: 60, filename })!).searchParams.get(param);
+
+  for (const [label, store, param] of stores) {
+    it(`${label}: half of a surrogate pair and a line break do not reach the address, and a whole name does`, () => {
+      expect(named(store, param, 'kuva \ud83d.png')).toBe('attachment; filename="kuva .png"; filename*=UTF-8\'\'kuva%20.png');
+      expect(named(store, param, 'a\r\nb.txt')).not.toMatch(/[\r\n]|%0D|%0A/i);
+      expect(named(store, param, 'Šaunan työt 🛁.pdf')).toContain("filename*=UTF-8''%C5%A0aunan%20ty%C3%B6t%20%F0%9F%9B%81.pdf");
+    });
+  }
 });
 
 describe('object references and folders', () => {

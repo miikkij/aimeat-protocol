@@ -44,6 +44,8 @@
  *   setStoredFileHeaders(res, file);       // then Content-Length / Content-Range / Cache-Control
  *   res.end(file.data);
  * @version-history
+ *   v1.7.0 -- 2026-12-26 -- A name with half of a surrogate pair no longer throws. The object stores'
+ *     signed read addresses use attachmentDisposition() too, in place of a copy (security review portion 76).
  *   v1.6.0 -- 2026-12-21 -- A file named from its key is saved with the extension its stored type
  *     implies when the key's last segment has none (wish-get-v1-pub-a-file-whose-key-has-no-extension-
  *     saves-with-the-). A name the caller gives, and a key that ends in an extension, are kept as they are.
@@ -162,7 +164,10 @@ export function safeDownloadName(name: string | undefined | null): string {
         .slice(0, 200);
 }
 
-function dispositionValue(disposition: 'inline' | 'attachment', filename: string): string {
+function dispositionValue(disposition: 'inline' | 'attachment', name: string): string {
+    // Half of a surrogate pair (an emoji cut in two by a length limit, a name damaged on its way) is no
+    // character, and encodeURIComponent throws on it: the download answered 500.
+    const filename = name.replace(/\p{Surrogate}/gu, '');
     if (!filename) return disposition;
     const ascii = filename.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
     const utf8 = encodeURIComponent(filename).replace(/['()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
@@ -170,8 +175,9 @@ function dispositionValue(disposition: 'inline' | 'attachment', filename: string
 }
 
 /**
- * The `Content-Disposition` value of a download a route makes itself (a rendered PDF, an export):
- * `attachment` with the name in both forms, so a name with Finnish letters arrives whole.
+ * The `Content-Disposition` value of a download a route makes itself (a rendered PDF, an export), and
+ * of the one an object store answers with (storage/blob/, a signed read address): `attachment` with the
+ * name in both forms, so a name with Finnish letters arrives whole.
  */
 export function attachmentDisposition(filename: string): string {
     return dispositionValue('attachment', safeDownloadName(filename));

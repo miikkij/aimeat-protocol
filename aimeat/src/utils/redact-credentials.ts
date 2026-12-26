@@ -8,14 +8,17 @@
  *   operator (Stripe, the e-invoicing operator, the fault report). A leaf module: it imports nothing,
  *   so the logger can use it without a cycle.
  *
- *   Two strengths. redactCredentialText replaces only text with a credential's shape (a Bearer, a
- *   name=value pair, a vendor key prefix, a JWT, the node's AES-GCM ciphertext, a credential query
- *   parameter) and leaves ids, digests and UUIDs readable, which the log needs. redactKeyShaped adds
- *   the blunt rule (any run of 32+ token characters), for text shown to a caller, where an id lost
+ *   Two strengths. redactCredentialText replaces only text with a credential's shape (a Bearer, an
+ *   Authorization header of another scheme, a name=value pair, a vendor key prefix, a JWT, the node's
+ *   AES-GCM ciphertext, a credential query parameter) and leaves ids, digests and UUIDs readable, which
+ *   the log needs. redactKeyShaped adds the blunt rule (any run of 32+ token characters), for text shown to a caller, where an id lost
  *   to the rule costs nothing.
  * @structure redactCredentialText · redactKeyShaped · isCredentialFieldName · redactCredentials ·
  *   carriesCredentialField · redactCredentialField
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The credential of a Basic, Digest, AWS4-HMAC-SHA256 or key scheme goes with the
+ *     scheme's name, and a file store's secret keys are known by name, in text and as a field (security
+ *     review portion 76).
  *   v1.0.0 — 2026-10-09 — Moved here from services/ai/errors.ts (redactKeyShaped) and widened for the
  *     logger: vendor prefixes with underscores (sk_live_, whsec_, rk_), the node's own token prefixes,
  *     JWTs, AES-GCM ciphertext, credential query parameters, and a recursive, cycle-safe field
@@ -33,8 +36,36 @@ const CREDENTIAL_NAMES = new Set([
   'idtoken', 'clientsecret', 'passphrase', 'credential', 'credentials', 'bearer', 'secretkey',
   'signingkey', 'hmackey', 'masterkey', 'backupcodes', 'otpauthurl', 'totpsecret',
 ]);
-/** Endings that make a field name a credential: scimToken, webhookSecret, adminPassword, x-api-key. */
-const CREDENTIAL_SUFFIXES = ['token', 'secret', 'password', 'passphrase', 'apikey', 'privatekey', 'secretkey', 'authorization', 'cookie'];
+/**
+ * Endings that make a field name a credential: scimToken, webhookSecret, adminPassword, x-api-key,
+ * s3SecretAccessKey. `accessKeyId` is the id of a key and stays readable.
+ */
+const CREDENTIAL_SUFFIXES = ['token', 'secret', 'password', 'passphrase', 'apikey', 'privatekey', 'secretkey', 'authorization', 'cookie',
+  'secretaccesskey', 'accountkey', 'sharedaccesskey', 'sharedaccesssignature'];
+
+/** The head of an Authorization header in text: the name, the separator and an opening quote. */
+const AUTH_HEAD = String.raw`((?:proxy-)?authorization\\?["']?\s*[:=]\s*\\?["']?)`;
+/** A scheme with one run of characters after it: `Basic <base64>`, `Token <key>`. */
+const AUTH_ONE_RUN = new RegExp(String.raw`${AUTH_HEAD}(?:basic|token|api-?key|key|negotiate|ntlm|sharedkey(?:lite)?|hmac|dpop|jwt)[ \t]+([^\s"',}&;]+)`, 'gi');
+/** A scheme with named parameters after it: `Digest username="…", response="…"`. The comma is required, so the match is linear. */
+const AUTH_PARAMS = new RegExp(String.raw`${AUTH_HEAD}(?:digest|aws4-hmac-sha256|signature|hawk|oauth)[ \t]+[\w-]+=(?:\\?"[^"\r\n]*"|[^\s",]*)(?:[ \t]*,[ \t]*[\w-]+=(?:\\?"[^"\r\n]*"|[^\s",]*))*`, 'gi');
+/** Key names of a file store and a signing service, with any prefix: AWS_SECRET_ACCESS_KEY=, s3SecretAccessKey:, AccountKey=…; */
+const KEY_NAMES = /(secret[_-]?(?:access[_-]?)?key|account[_-]?key|shared[_-]?access[_-]?(?:key|signature))(\\?["']?\s*[:=]\s*\\?["']?)[^\s"',}&;]+/gi;
+
+/** True for a run that is written like a key (a digit, base64 padding, mixed case), false for a word: `Authorization: token required`. */
+function keyWritten(run: string): boolean {
+  return run.length >= 8 && (/[0-9+=]/.test(run) || /[a-z][A-Z]/.test(run));
+}
+
+/**
+ * True when `run` is the base64 of `name:password`, the one thing Basic carries. "Basic authentication"
+ * is not. Read as bytes, because a password is not always UTF-8.
+ */
+function isBasicPair(run: string): boolean {
+  if (/^[A-Z]?[a-z]+$/.test(run)) return false;
+  const pair = Buffer.from(run, 'base64').toString('latin1');
+  return pair.includes(':') && [...pair].every((c) => c >= ' ');
+}
 
 /**
  * Replace text with a credential's shape with `[redacted]`, and leave ids, digests and UUIDs alone.
@@ -42,6 +73,11 @@ const CREDENTIAL_SUFFIXES = ['token', 'secret', 'password', 'passphrase', 'apike
  */
 export function redactCredentialText(text: string): string {
   return text
+    // Before the name=value rule below, which ends at the space after the scheme and left the credential.
+    .replace(AUTH_PARAMS, `$1${REDACTED}`)
+    .replace(AUTH_ONE_RUN, (all: string, head: string, run: string) => (keyWritten(run) ? `${head}${REDACTED}` : all))
+    .replace(/\bBasic[ \t]+([A-Za-z0-9+/_-]{4,}={0,2})/gi, (all: string, run: string) => (isBasicPair(run) ? `Basic ${REDACTED}` : all))
+    .replace(KEY_NAMES, `$1$2${REDACTED}`)
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, `Bearer ${REDACTED}`)
     .replace(/\b(api[_-]?key|x-api-key|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|webhook[_-]?secret|private[_-]?key|token|secret|password|passphrase|authorization)(["']?\s*[:=]\s*["']?)[^\s"',}&]+/gi, `$1$2${REDACTED}`)
     .replace(/([?&](?:code|key|sig|signature|state|ticket)=)[^&\s#"']+/gi, `$1${REDACTED}`)

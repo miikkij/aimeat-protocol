@@ -7,6 +7,7 @@
  * @structure One describe per exported function.
  * @usage cd aimeat && pnpm exec vitest run test/unit/file-download-headers.test.ts
  * @version-history
+ *   2026-12-26 — A name with half of a surrogate pair (security review portion 76).
  *   v1.2.0 — 2026-12-21 — nameWithTypeExtension, and a key with no extension saved with its type's.
  *   v1.1.0 — 2026-12-06 — attachmentDisposition and inlineDisposition with Š, an emoji, a quote and a
  *     line break, and a scan that no route builds filename="${…}" by hand.
@@ -101,6 +102,17 @@ describe('attachmentDisposition and inlineDisposition', () => {
         }
         expect(attachmentDisposition(NAMES[0]!)).toContain("filename*=UTF-8''Tarjous%20T-0001%20%C5%A0aunan");
         expect(inlineDisposition('x.pdf').startsWith('inline;')).toBe(true);
+    });
+
+    it('answer for a name with half of a surrogate pair, also when the length limit cut the pair', () => {
+        for (const make of [attachmentDisposition, inlineDisposition]) {
+            const half = make('kuva \ud83d.png');
+            expect(half).toContain('filename="kuva .png"');
+            expect(half).toContain("filename*=UTF-8''kuva%20.png");
+            expect(make(`${'a'.repeat(199)}🛁.png`)).toContain(`filename="${'a'.repeat(199)}"`);
+            expect(() => validateHeaderValue('Content-Disposition', make('\udc00'))).not.toThrow();
+        }
+        expect(attachmentDisposition('kylpy 🛁.png')).toContain("filename*=UTF-8''kylpy%20%F0%9F%9B%81.png");
     });
 
     it('a name from a key gets the extension its type implies, and only when it has none', () => {

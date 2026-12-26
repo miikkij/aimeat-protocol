@@ -18,6 +18,8 @@
  *   const ref = formatBlobRef(nodeStoreId('s3'), 'aimeat/files/1f0c…');
  *   const { storeId, objectKey } = parseBlobRef(row.blobRef)!;
  * @version-history
+ *   2026-12-26 — attachmentDisposition left: utils/file-download-headers.ts has the one rule (security
+ *     review portion 76).
  *   2026-12-26 — startPieces, unfinishedUploads and abortUpload; head() tells the etag and getRange()
  *     takes one (a file moves between stores in pieces, blob-pieces.ts).
  *   2026-12-25 — get() names the most it may read (security review portion 59, F-c0af0b437c).
@@ -133,12 +135,6 @@ export function signedWriteHeaders(kind: BlobSpec['kind'], contentType: string):
   return kind === 'azure'
     ? { 'x-ms-blob-type': 'BlockBlob', 'content-type': contentType, 'if-none-match': '*' }
     : { 'content-type': contentType, 'if-none-match': '*' };
-}
-
-/** `attachment; filename="…"` with the RFC 6266 `filename*` form for a name outside ASCII. */
-export function attachmentDisposition(filename: string): string {
-  const ascii = filename.replace(/[^\x20-\x7e]|["\\]/g, '_');
-  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
 }
 
 /** A store answered something other than success. `status` is the HTTP status, 0 when none came. */

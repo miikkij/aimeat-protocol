@@ -12,6 +12,7 @@
  * @structure azureSharedKey · azureBlobSas · parseAzureConnection · createAzureStore
  * @usage const store = createAzureStore({ kind: 'azure', accountName: 'acct', container: 'files', accountKey }, fetch);
  * @version-history
+ *   2026-12-26 — The download name comes from utils/file-download-headers.ts (security review portion 76).
  *   2026-12-26 — startPieces: a blob written as blocks; a ranged read may name the blob's etag (a file
  *     moves between stores in pieces, blob-pieces.ts).
  *   2026-12-25 — get() takes the most it may read, and getRange() holds no more than the range
@@ -23,8 +24,9 @@
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
  */
 import { createHmac } from 'node:crypto';
-import { BlobStoreError, attachmentDisposition, strongEtag, type AzureSpec, type BlobFetch, type BlobListPage, type BlobStore } from './blob-types.js';
+import { BlobStoreError, strongEtag, type AzureSpec, type BlobFetch, type BlobListPage, type BlobStore } from './blob-types.js';
 import { bodyBuffer, bodyRange, bodyText, drain, failure, uriEncode, xmlValue, xmlValues } from './blob-http.js';
+import { attachmentDisposition } from '../../utils/file-download-headers.js';
 
 const API_VERSION = '2021-08-06';
 

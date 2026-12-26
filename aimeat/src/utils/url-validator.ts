@@ -10,6 +10,8 @@
  *   the request to an internal target.
  * @usage const resp = await safeFetch(url, { method, headers, body });
  * @version-history
+ *   2026-12-26 — A 307/308 that would resend a body from https to http is refused, also on the same host
+ *     (security review portion 76).
  *   2026-12-24 — A `toPeer` answer through the guard notes the origin as public (utils/public-origin.ts), so
  *     peerFetch does not follow its name to a private address after its card was read (code scanning 1936).
  *   2026-12-24 — A home computer's URL is valid, and safeFetch reaches it only with `toPeer` (utils/home-route.ts).
@@ -337,6 +339,9 @@ export async function safeFetch(urlStr: string, init: SafeFetchInit = {}): Promi
         // 307 and 308 keep the body by definition. To the same host (http upgraded to https) that is
         // what the caller sent it to; to another host it is somebody's secret handed on, so refuse.
         throw new Error('Fetch blocked: a redirect to another host would resend the request body');
+      } else if (body !== undefined && body !== null && new URL(target).protocol === 'https:' && new URL(next).protocol === 'http:') {
+        // The same host, but the caller sent the body encrypted and this hop would send it as plain text.
+        throw new Error('Fetch blocked: a redirect from https to http would resend the request body as plain text');
       }
       target = next;
       continue;

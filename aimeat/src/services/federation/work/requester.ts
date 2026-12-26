@@ -24,6 +24,8 @@
  *   THE RATING goes to the provider's server, where the provider's trust score is.
  * @structure providerAddress() · createRemoteWork() · receiveStatus() · tellProviderRating()
  * @version-history
+ *   2026-12-26 — The pacing amount is read through peerFetchNamed when a membership credential names the
+ *     address (security review portion 76).
  *   2026-12-24 — Paid work over a link that settles nothing is refused before the escrow.
  *   v1.6.0 — 2026-12-24 — A delivery from another server writes its time (WorkRecord.deliveredAt).
  *   v1.5.0 — 2026-12-23 — A request the provider's server took is answered as made, also when its answer was lost; a
@@ -43,6 +45,7 @@ import { success, error } from '../../../middleware/envelope.js';
 import { calculateWorkCost, holdEscrow, returnEscrow, routingFee, settlePayment } from '../../morsel.js';
 import { generateTrackingCode } from '../../../utils/tracking-code.js';
 import { peerFetch } from '../../../utils/peer-fetch.js';
+import { peerFetchNamed } from '../../../utils/peer-fetch-named.js';
 import { stripTrailingSlashes, validateOutboundUrl } from '../../../utils/url-validator.js';
 import { livePeersOf } from '../../peer/registry.js';
 import { emitChange } from '../../event-bus.js';
@@ -96,23 +99,29 @@ async function budgetRefusal(storage: Storage, requesterGaii: string, total: num
   };
 }
 
-/** The address of node `node`'s public routes: its direct link's, else the one its membership credential names. */
-export async function providerAddress(deps: Deps, node: string): Promise<string | null> {
+/**
+ * The address of node `node`'s public routes: its direct link's, else the one its membership credential
+ * names. `named`: from the credential, so another party wrote it and the operator of this node did not.
+ */
+export async function providerAddress(deps: Deps, node: string): Promise<{ url: string; named: boolean } | null> {
   const link = [...(deps.peers?.values() ?? []), ...(livePeersOf<PeerInfo>(deps.config.nodeId)?.values() ?? [])].find(p => p.nodeId === node);
-  if (link) return stripTrailingSlashes(link.url);
+  if (link) return { url: stripTrailingSlashes(link.url), named: false };
   const found = await findMember(deps, node);
-  return found ? stripTrailingSlashes(found.credential.node_url) : null;
+  return found ? { url: stripTrailingSlashes(found.credential.node_url), named: true } : null;
 }
 
 /** The pacing amount of the provider's action, as its server publishes it; a refusal when it cannot be read. */
 async function readToll(deps: Deps, node: string, provider: string, actionId: string): Promise<{ ok: true; toll: number } | ({ ok: false } & Refusal)> {
-  const base = await providerAddress(deps, node);
-  if (!base) {
+  const at = await providerAddress(deps, node);
+  if (!at) {
     return { ok: false, status: 404, code: 'NO_ROUTE', error: `This server has no link with ${node} and shares no network with it whose rules let your roles work together.` };
   }
-  const check = await validateOutboundUrl(base);
+  const check = await validateOutboundUrl(at.url);
   if (!check.valid) return { ok: false, status: 400, code: 'INVALID_URL', error: `The address of ${node} is not one this server may reach: ${check.reason ?? 'blocked'}.` };
-  const r = await peerFetch(`${base}/v1/actions/${encodeURIComponent(provider)}/${encodeURIComponent(actionId)}`, {}, { timeoutMs: deps.config.federationTimeoutMs });
+  // peerFetch opens a private address for a link the operator placed there; an address from a credential
+  // never leads to one, also when its name answers another address by the time the socket opens.
+  const ask = at.named ? peerFetchNamed : peerFetch;
+  const r = await ask(`${at.url}/v1/actions/${encodeURIComponent(provider)}/${encodeURIComponent(actionId)}`, {}, { timeoutMs: deps.config.federationTimeoutMs });
   if (!r.ok) return { ok: false, status: 502, code: 'REMOTE_UNREACHABLE', error: `Remote node ${node} unreachable: ${r.message}` };
   if (r.status === 404) return { ok: false, status: 404, code: 'ACTION_NOT_FOUND', error: `${provider} publishes no action "${actionId}" on ${node}.` };
   const toll = (r.json as { data?: { pricing?: { toll_morsels?: unknown } } } | null)?.data?.pricing?.toll_morsels;

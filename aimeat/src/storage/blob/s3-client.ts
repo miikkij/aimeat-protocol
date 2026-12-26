@@ -12,6 +12,7 @@
  * @structure s3Target · s3SignatureFor · s3PresignedUrl · createS3Store
  * @usage const store = createS3Store({ kind: 's3', region: 'eu-north-1', bucket: 'b', … }, fetch);
  * @version-history
+ *   2026-12-26 — The download name comes from utils/file-download-headers.ts (security review portion 76).
  *   2026-12-26 — Multipart uploads: startPieces, and the list and the abort of unfinished ones; a ranged
  *     read may name the object's etag (a file moves between stores in pieces, blob-pieces.ts).
  *   2026-12-25 — get() takes the most it may read, and getRange() holds no more than the range
@@ -23,8 +24,9 @@
  *   v1.0.0 — 2026-10-29 — Initial (wish-tiedostot-azure-blob-storageen-tai-aws-s3-een-noden-yhteinen).
  */
 import { createHash, createHmac } from 'node:crypto';
-import { BlobStoreError, attachmentDisposition, strongEtag, type BlobFetch, type BlobListPage, type BlobStore, type S3Spec } from './blob-types.js';
+import { BlobStoreError, strongEtag, type BlobFetch, type BlobListPage, type BlobStore, type S3Spec } from './blob-types.js';
 import { bodyBuffer, bodyRange, bodyText, drain, failure, uriEncode, xmlValue, xmlValues } from './blob-http.js';
+import { attachmentDisposition } from '../../utils/file-download-headers.js';
 import { escapeHtml } from '../../utils/html-escape.js';
 
 const EMPTY_SHA256 = createHash('sha256').update('').digest('hex');
