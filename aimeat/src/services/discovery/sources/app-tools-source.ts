@@ -24,6 +24,8 @@
  * @structure createAppToolsSource(storage, config) → DiscoverySource
  * @usage registry.register(createAppToolsSource(storage, config));
  * @version-history
+ *   2026-12-26 — The own scope reads the owner's own manifests (listOwnAppTools), not the node-wide list cut
+ *     at 500 (security review portion 70, coherence C1).
  *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   v1.0.0 — 2026-08-31 — Initial: `tool` becomes a first-class discovery type.
  *   v1.0.1 — 2026-10-11 — A tool reads as priced only with a money price; its pacing amount is not a price.
@@ -31,7 +33,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type { Storage } from '../../../storage/interface.js';
 import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '../types.js';
-import { listPublicAppTools, type PricedAppTool } from '../../../commerce/app-tool-catalog.js';
+import { listOwnAppTools, listPublicAppTools, type PricedAppTool } from '../../../commerce/app-tool-catalog.js';
 import { pickByPurpose } from '../purpose-match.js';
 
 export const APP_TOOLS_SOURCE_ID = 'app-tools';
@@ -49,13 +51,15 @@ export function createAppToolsSource(storage: Storage, config: AimeatConfig): Di
       if (ctx.scope !== 'public' && ctx.scope !== 'own') return [];
 
       const limit = Math.min(ctx.filters.limit ?? 50, MAX_LIMIT);
-      const tools = await listPublicAppTools(storage, config, { pricedOnly: false });
 
       // In `own` scope the question is "what have I got", so another account's public tool is noise
-      // rather than an answer. The scanner gives the publishing account on every entry.
+      // rather than an answer. It is read from the owner's own manifests, as the other owner listings
+      // are: the node-wide list stops at 500 tools of every account together in key order, so an
+      // account whose apps sorted after a large one's found none of its own (security review portion
+      // 70, coherence C1).
       const mine = ctx.scope === 'own'
-        ? tools.filter(t => t.ownerName === ctx.caller.ownerName)
-        : tools;
+        ? (ctx.caller.ownerName ? await listOwnAppTools(storage, config, `${ctx.caller.ownerName}@${config.nodeId}`) : [])
+        : await listPublicAppTools(storage, config, { pricedOnly: false });
 
       return pickByPurpose(mine, ctx.filters.q, t => ({ name: `${t.name} ${t.app}`, lead: t.description }), limit)
         .map(({ item, score }) => ({ sourceId: APP_TOOLS_SOURCE_ID, record: item, score }));

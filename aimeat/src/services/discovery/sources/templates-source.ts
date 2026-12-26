@@ -12,6 +12,9 @@
  * @structure createTemplatesSource(storage, config) → DiscoverySource
  * @usage registry.register(createTemplatesSource(storage, config));
  * @version-history
+ *   2026-12-26 — The own scope answers the owner in person and a caller holding memory:read, never an
+ *     ecosystem app, as GET /v1/appdev/templates and the memory source decide (security review portion 70).
+ *     The public scope reads every level the node serves as public (publicLevelsServed, coherence C3).
  *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   v1.1.0 — 2026-08-30 — A query narrows the proposals to the ones whose title, description or tags
  *     carry the words; they used to answer every search.
@@ -24,6 +27,8 @@ import { normalizeVisibility, toFullOwner } from '../normalize.js';
 import { TEMPLATE_PROPOSAL_KEY_RE } from '../../app/template-proposals.js';
 import type { TemplateProposalManifest } from '../../app/template-proposals.js';
 import { pickByPurpose } from '../purpose-match.js';
+import { scopeIsCovered } from '../../../utils/scope-coverage.js';
+import { publicLevelsServed } from '../../closed-node-level.js';
 
 export const TEMPLATES_SOURCE_ID = 'templates';
 const PREFIX = 'template.catalog.';
@@ -39,9 +44,17 @@ export function createTemplatesSource(storage: Storage, config: AimeatConfig): D
       let records: MemoryRecord[];
 
       if (ctx.scope === 'public') {
-        const { items } = await storage.listAllMemory({ prefix: PREFIX, visibility: 'public', limit });
-        records = items;
+        // Every level this node serves as public: 'members' too on a node that shows its content to
+        // signed-in accounts only (services/closed-node-level.ts; security review portion 70, coherence C3).
+        const pages = await Promise.all(publicLevelsServed(config).map(visibility => storage.listAllMemory({ prefix: PREFIX, visibility, limit })));
+        records = pages.flatMap(p => p.items);
       } else if (ctx.scope === 'own' && ctx.caller.ownerName) {
+        // The proposals are the owner's private memory records. GET /v1/appdev/templates lists them on
+        // memory:read, and the memory source keeps an ecosystem app to its own GEAI; until 2026-12-26
+        // this source listed them to every caller with an owner name (security review portion 70,
+        // F-a4689db21f).
+        if (ctx.caller.isEcosystem) return [];
+        if (!ctx.caller.isOwnerSession && !scopeIsCovered(ctx.caller.scopes, 'memory:read')) return [];
         // Proposals are written under the owner GHII (service invariant), so one listMemory
         // covers the owner set without an agent fan-out.
         const ownerGhii = `${ctx.caller.ownerName}@${config.nodeId}`;

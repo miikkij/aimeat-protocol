@@ -29,6 +29,8 @@
  * @structure createRemoteMcpSource(storage, config) → DiscoverySource
  * @usage registry.register(createRemoteMcpSource(storage, config));
  * @version-history
+ *   2026-12-26 — The own scope asks mcp:read or mcp:use, as GET /v1/mcp-servers does (security review
+ *     portion 70, coherence C4).
  *   2026-12-23 — A query is matched by purpose (purpose-match.ts): a sentence finds the entry, best first.
  *   2026-10-15 — The servers are resolved for the caller's account (ownerGhiiOf), so an agent finds its
  *     owner's attached tools; a group's server is left out until a route can call it (feature-list audit 16).
@@ -42,6 +44,7 @@ import { listUsableServers, requireUsableServer } from '../../mcp-client/registr
 import { logger } from '../../../utils/logger.js';
 import { ownerGhiiOf } from '../../../utils/gaii.js';
 import { pickByPurpose } from '../purpose-match.js';
+import { scopeIsCovered } from '../../../utils/scope-coverage.js';
 
 export const REMOTE_MCP_SOURCE_ID = 'remote-mcp';
 const MAX_LIMIT = 100;
@@ -66,6 +69,11 @@ export function createRemoteMcpSource(storage: Storage, config: AimeatConfig): D
       // `public` and `shared` mean somebody else's things, and nobody else's attached servers are
       // ever anybody's to see. Answering nothing is the whole content of that rule.
       if (ctx.scope !== 'own') return [];
+      // Which servers the owner attached is what GET /v1/mcp-servers answers, and it asks mcp:read or
+      // mcp:use (a caller that may call has to learn the names). This list told it to every principal
+      // of the owner, an ecosystem app consented for one data area too (security review portion 70,
+      // coherence C4).
+      if (!ctx.caller.isOwnerSession && !scopeIsCovered(ctx.caller.scopes, 'mcp:read') && !scopeIsCovered(ctx.caller.scopes, 'mcp:use')) return [];
 
       const limit = Math.min(ctx.filters.limit ?? 20, MAX_LIMIT);
 

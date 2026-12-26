@@ -9,7 +9,7 @@
  *   surfaces can never drift on gates (public record, priced tool, dotted appIds) or on the sku
  *   grammar "app-tool:<owner>/<appId>:<tool>".
  * @structure PricedAppTool · OwnAppTool · publicManifestTools · listPublicAppTools ·
- *   listPricedAppTools · OWN_TOOLS_CAP · ownPublicManifests · listOwnCallableAppTools ·
+ *   listPricedAppTools · listOwnAppTools · OWN_TOOLS_CAP · ownPublicManifests · listOwnCallableAppTools ·
  *   OwnerAppToolName · listOwnerAppToolNames · toolPacing · paceFreeToolUse · FreeToolPacing
  * @usage
  *   const tools = await listPricedAppTools(storage, config, 100);
@@ -17,6 +17,8 @@
  *   const { tools: mine, total } = await listOwnCallableAppTools(storage, config, ownerGhii);
  *   const { byApp, leftOut } = await listOwnerAppToolNames(storage, ownerGhii, config);
  * @version-history
+ *   2026-12-26 — listOwnAppTools: one owner's tools in the catalogue's entry shape, from ownPublicManifests, for
+ *     the directory's own scope (security review portion 70, coherence C1). The entry is built in one place.
  *   2026-12-26 — listPublicAppTools leaves out the tools of an app only its owner opens (findClosedApps).
  *   2026-12-25 — PricedAppTool has no `price` field: no 4.x node sends that mirror of `toll_morsels`.
  *   2026-12-25 — paceFreeToolUse takes the capability, whose plain extension name is read for its registrant.
@@ -221,7 +223,6 @@ export async function listPublicAppTools(
     const tools = publicManifestTools(rec, config);
     if (!tools) continue;
     const ownerName = localAccountName(rec.ownerGaii);
-    const appRef = `${ownerName}/${appId}`;
     // An app the operator hid is removed from every public surface, and these lists are public
     // surfaces: discover, the commerce feed and catalog, the .well-known card and the merchant files
     // (secaudit2026oct22, app-tool-catalog-ignores-app-hidden-state). A manifest for a file the node
@@ -235,22 +236,45 @@ export async function listPublicAppTools(
       // `pricesMoney` too) or a pacing amount on a free tool. A morsel is never a price, so a tool
       // that had only `price.morsels` stays listed as free with that much pacing: nothing disappears.
       if (pricedOnly && !isToolOffered(tool)) continue;
-      const money = toolMoneyPrices(tool).map((m) => ({ amount: m.amount, currency: m.currency, scale: 6 as const }));
-      out.push({
-        sku: `app-tool:${appRef}:${tool.name}`,
-        app: appRef,
-        ownerName,
-        appId,
-        updatedAt: rec.updatedAt,
-        name: tool.name,
-        description: tool.description ?? '',
-        inputSchema: tool.inputSchema ?? { type: 'object', properties: {} },
-        fulfillment: tool.action_id ? 'call' : 'task',
-        toll_morsels: toolTollMorsels(tool),
-        ...(money.length ? { priceMoney: money[0], pricesMoney: money } : {}),
-        webmcp: webmcpUrls(config, ownerName, appId, tool.name),
-        checkout_item: { kind: 'app-tool', app: appRef, tool: tool.name },
-      });
+      out.push(pricedEntry(config, ownerName, appId, rec.updatedAt, tool));
+    }
+  }
+  return out;
+}
+
+/** One tool of one manifest as the catalogue lists it. */
+function pricedEntry(config: AimeatConfig, ownerName: string, appId: string, updatedAt: string, tool: AppTool): PricedAppTool {
+  const appRef = `${ownerName}/${appId}`;
+  const money = toolMoneyPrices(tool).map((m) => ({ amount: m.amount, currency: m.currency, scale: 6 as const }));
+  return {
+    sku: `app-tool:${appRef}:${tool.name}`,
+    app: appRef,
+    ownerName,
+    appId,
+    updatedAt,
+    name: tool.name,
+    description: tool.description ?? '',
+    inputSchema: tool.inputSchema ?? { type: 'object', properties: {} },
+    fulfillment: tool.action_id ? 'call' : 'task',
+    toll_morsels: toolTollMorsels(tool),
+    ...(money.length ? { priceMoney: money[0], pricesMoney: money } : {}),
+    webmcp: webmcpUrls(config, ownerName, appId, tool.name),
+    checkout_item: { kind: 'app-tool', app: appRef, tool: tool.name },
+  };
+}
+
+/**
+ * Every tool of one owner's PUBLIC manifests, priced or not, in key order, as listPublicAppTools lists
+ * them: what the directory's own scope answers "what tools do my apps have" with. Made from
+ * ownPublicManifests, as the other owner listings are, so another account's tools do not push the
+ * owner's out of the node-wide list's first 500 (security review portion 70, coherence C1).
+ */
+export async function listOwnAppTools(storage: Storage, config: AimeatConfig, ownerGhii: string, cap = OWN_TOOLS_CAP): Promise<PricedAppTool[]> {
+  const out: PricedAppTool[] = [];
+  for (const { appId, ownerName, updatedAt, tools } of await ownPublicManifests(storage, ownerGhii, config)) {
+    for (const tool of tools) {
+      if (out.length >= cap) return out;
+      out.push(pricedEntry(config, ownerName, appId, updatedAt, tool));
     }
   }
   return out;

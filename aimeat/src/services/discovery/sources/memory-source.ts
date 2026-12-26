@@ -16,6 +16,8 @@
  *   - toEntry() — classify + normalize → DiscoveryEntry
  * @usage registry.register(createMemorySource(storage, config));
  * @version-history
+ *   2026-12-26 — The public scope reads every level the node serves as public (publicLevelsServed): 'members'
+ *     too on a node that shows its content to signed-in accounts only (security review portion 70, coherence C3).
  *   2026-12-23 — A record held from the caller for its content risk marks is listed by its id, `held`,
  *     with no title and no description, and a query finds it only by its key (security review portion 41).
  *   v0.12.0 — 2026-12-23 — With a query the skill manifests of the caller's scope are read beside the
@@ -83,6 +85,7 @@ import type { DiscoveryContext, DiscoveryEntry, DiscoverySource, RawHit } from '
 import { classifyMemoryKey } from '../classify.js';
 import { bestTitle, bestDescription, normalizeTags, normalizeVisibility, toFullOwner } from '../normalize.js';
 import { scopeIsCovered } from '../../../utils/scope-coverage.js';
+import { publicLevelsServed, servedAsPublic } from '../../closed-node-level.js';
 import { ownerScopeView, readsAsOwner } from '../../owner/scope-read.js';
 import { organismReadableRecords } from '../../place/namespace-access.js';
 import { readWorkspaceManifest } from '../../workspace/meta.js';
@@ -410,16 +413,20 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
       if (ownerGaiis && ownerGaiis.length === 0) return [];
       let hits: MemHit[];
 
+      // The levels this node serves as the public copy: 'public', and 'members' too on a node that shows
+      // its content to signed-in accounts only, where a public write is stored at 'members'
+      // (services/closed-node-level.ts). The public scope asked 'public' alone, so such a node's
+      // discovery found nothing published there (security review portion 70, coherence C3).
+      const levels = publicLevelsServed(config);
       if (q) {
-        // Query path: ranked FTS. Public scope restricts to public visibility node-wide.
-        const raw = await storage.searchText(q, {
-          ownerGaiis: ownerGaiis ?? undefined,
-          visibility: ownerGaiis ? undefined : 'public',
-          limit,
-        });
+        // Query path: ranked FTS. Public scope restricts to the public levels node-wide, one search each.
+        const raw = ownerGaiis
+          ? await storage.searchText(q, { ownerGaiis, limit })
+          : (await Promise.all(levels.map(visibility => storage.searchText(q, { visibility, limit }))))
+            .flat().sort((a, b) => b.score - a.score).slice(0, limit);
         const owners = ownerGaiis ? new Set(ownerGaiis) : null;
         const skills = (await manifestsAcrossOwners(storage, 'skills.', MANIFEST_KEY_RE))
-          .filter(r => (owners ? owners.has(r.ownerGaii) : r.visibility === 'public'));
+          .filter(r => (owners ? owners.has(r.ownerGaii) : servedAsPublic(config, r.visibility)));
         hits = withSkills(raw, skills, q, limit).map(({ record, score }) => toMemHit(record, score));
       } else if (ownerGaiis) {
         // No-query own scope: list each identity's memory, merge, slice.
@@ -428,9 +435,9 @@ export function createMemorySource(storage: Storage, config: AimeatConfig): Disc
         );
         hits = lists.flat().map(rec => toMemHit(rec, 0));
       } else {
-        // No-query public scope: list public memory node-wide.
-        const { items } = await storage.listAllMemory({ visibility: 'public', limit });
-        hits = items.map(rec => toMemHit(rec, 0));
+        // No-query public scope: list the public levels' memory node-wide.
+        const pages = await Promise.all(levels.map(visibility => storage.listAllMemory({ visibility, limit })));
+        hits = pages.flatMap(p => p.items).map(rec => toMemHit(rec, 0));
       }
       // A flag hides a record on review or on the threshold, not on its own, and a dismissed flag
       // stops counting (moderation-flags.ts withoutFlagHiddenMemory, W2-9). Every scope reads it.
