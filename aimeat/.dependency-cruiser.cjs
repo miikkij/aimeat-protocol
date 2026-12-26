@@ -23,6 +23,10 @@
  *   cd aimeat && pnpm deps:graph          # the same graph as an SVG, to look at
  *   cd aimeat && pnpm deps:baseline:shrink   # remove the baseline entries a fix made stale
  * @version-history
+ *   v1.4.0 — 2026-12-26 — Folder boundaries inside services/: place-is-below-organism-and-workspace,
+ *     workspace-does-not-import-organism, internal-files-stay-in-their-folder and
+ *     operations-are-for-the-surfaces. An `import type` counts in all four. The last one has today's
+ *     bypasses in the baseline; the other three have none.
  *   v1.3.2 — 2026-12-25 — The comments of no-circular and no-circular-type-only say what the two rules
  *     miss, and that scripts/check-import-cycles.ts holds run-time cycles at 0. No rule changed.
  *   v1.3.1 — 2026-11-21 — no-circular's comment carries the fix for a new storage method file's
@@ -109,6 +113,49 @@ module.exports = {
                 // which is a decision living in the wrong layer.
                 dependencyTypesNot: ['type-only'],
             },
+        },
+        {
+            name: 'place-is-below-organism-and-workspace',
+            comment:
+                'services/place/ holds what an organism and a workspace both ask: who owns it, who may '
+                + 'read or write it, its AI rules, the reader of its meta records. It imports neither of '
+                + 'them, so both can use it and they need nothing from each other for a rights check. An '
+                + '`import type` counts too: the shape belongs in place/ when place/ needs it.',
+            severity: 'error',
+            from: { path: '^src/services/place/' },
+            to: { path: '^src/services/(organism|workspace)/' },
+        },
+        {
+            name: 'workspace-does-not-import-organism',
+            comment:
+                'An organism holds workspaces, so services/organism/ may use services/workspace/ and '
+                + 'never the other way. What both need goes to services/place/. An `import type` counts.',
+            severity: 'error',
+            from: { path: '^src/services/workspace/' },
+            to: { path: '^src/services/organism/' },
+        },
+        {
+            name: 'internal-files-stay-in-their-folder',
+            comment:
+                'A file under services/<folder>/internal/ is imported by files of that folder only. A '
+                + 'user outside takes one of the folder\'s public files, and when none answers the need, '
+                + 'the function moves to a public file on purpose. $1 is the importing file\'s own '
+                + 'services/<folder>, or the file itself when it lies directly in services/.',
+            severity: 'error',
+            from: { path: '^src/(services/[^/]+|[^/]+)' },
+            to: { path: '^src/services/[^/]+/internal/', pathNot: '^src/$1/' },
+        },
+        {
+            name: 'operations-are-for-the-surfaces',
+            comment:
+                'A file under operations/ of services/organism/ or services/workspace/ is one whole '
+                + 'operation for a route, an MCP tool or the CLI: it checks the caller and then acts. '
+                + 'Another service imports the public files in the folder\'s root. An organism operation '
+                + 'may run a workspace operation, because an organism holds workspaces. Today\'s other '
+                + 'imports are in the known-violations baseline, which may only shrink.',
+            severity: 'error',
+            from: { path: '^src/services/([^/]+)', pathNot: '^src/services/organism/' },
+            to: { path: '^src/services/(organism|workspace)/operations/', pathNot: '^src/services/$1/' },
         },
         {
             name: 'service-takes-the-caller-not-the-request',

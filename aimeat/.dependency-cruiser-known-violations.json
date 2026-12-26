@@ -1,5 +1,369 @@
 [
   {
+    "type": "dependency",
+    "from": "src/services/approvals-export/ops.ts",
+    "to": "src/services/workspace/operations/decision-archive.ts",
+    "unresolvedTo": "../workspace/operations/decision-archive.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/approvals-export/sources.ts",
+    "to": "src/services/workspace/operations/decision-archive.ts",
+    "unresolvedTo": "../workspace/operations/decision-archive.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/exposure/sources-places.ts",
+    "to": "src/services/workspace/operations/public-collectors.ts",
+    "unresolvedTo": "../workspace/operations/public-collectors.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/gate-expiry.ts",
+    "to": "src/services/workspace/operations/suggestion-notices.ts",
+    "unresolvedTo": "./workspace/operations/suggestion-notices.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/identity/move-home.ts",
+    "to": "src/services/workspace/operations/place-files.ts",
+    "unresolvedTo": "../workspace/operations/place-files.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/incident-decisions.ts",
+    "to": "src/services/workspace/operations/lost-workspaces.ts",
+    "unresolvedTo": "./workspace/operations/lost-workspaces.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/incident-decisions.ts",
+    "to": "src/services/workspace/operations/write-role-hold.ts",
+    "unresolvedTo": "./workspace/operations/write-role-hold.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/install/set-remove.ts",
+    "to": "src/services/workspace/operations/delete-op.ts",
+    "unresolvedTo": "../workspace/operations/delete-op.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/intake/form-writer.ts",
+    "to": "src/services/workspace/operations/write-guards.ts",
+    "unresolvedTo": "../workspace/operations/write-guards.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/memory-bin-sweep.ts",
+    "to": "src/services/workspace/operations/document-purge.ts",
+    "unresolvedTo": "./workspace/operations/document-purge.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/memory/bin-room.ts",
+    "to": "src/services/workspace/operations/document-purge.ts",
+    "unresolvedTo": "../workspace/operations/document-purge.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/memory/bin.ts",
+    "to": "src/services/workspace/operations/workflow-space.ts",
+    "unresolvedTo": "../workspace/operations/workflow-space.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/organism-read/comments.ts",
+    "to": "src/services/organism/operations/comments.ts",
+    "unresolvedTo": "../organism/operations/comments.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/organism-read/waiting.ts",
+    "to": "src/services/workspace/operations/gate.ts",
+    "unresolvedTo": "../workspace/operations/gate.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/organism-read/waiting.ts",
+    "to": "src/services/workspace/operations/suggestion-notices.ts",
+    "unresolvedTo": "../workspace/operations/suggestion-notices.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/organism-read/waiting.ts",
+    "to": "src/services/workspace/operations/suggestions.ts",
+    "unresolvedTo": "../workspace/operations/suggestions.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/owner/erasure.ts",
+    "to": "src/services/organism/operations/groups-erasure.ts",
+    "unresolvedTo": "../organism/operations/groups-erasure.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/publish-requests/apply-organism.ts",
+    "to": "src/services/organism/operations/privacy.ts",
+    "unresolvedTo": "../organism/operations/privacy.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/publish-requests/cap-recheck.ts",
+    "to": "src/services/workspace/operations/share-gate.ts",
+    "unresolvedTo": "../workspace/operations/share-gate.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/receivers/receive.ts",
+    "to": "src/services/workspace/operations/records-publish-op.ts",
+    "unresolvedTo": "../workspace/operations/records-publish-op.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/reuse/import-steps.ts",
+    "to": "src/services/workspace/operations/change-core.ts",
+    "unresolvedTo": "../workspace/operations/change-core.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/share/provenance.ts",
+    "to": "src/services/workspace/operations/public-collectors.ts",
+    "unresolvedTo": "../workspace/operations/public-collectors.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/sso/scim-groups.ts",
+    "to": "src/services/organism/operations/groups-directory.ts",
+    "unresolvedTo": "../organism/operations/groups-directory.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/team/expiry.ts",
+    "to": "src/services/organism/operations/archive-op.ts",
+    "unresolvedTo": "../organism/operations/archive-op.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/team/setup.ts",
+    "to": "src/services/organism/operations/shape-apply.ts",
+    "unresolvedTo": "../organism/operations/shape-apply.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/services/workflow/team-store.ts",
+    "to": "src/services/workspace/operations/change-core.ts",
+    "unresolvedTo": "../workspace/operations/change-core.js",
+    "dependencyTypes": [
+      "local",
+      "import"
+    ],
+    "rule": {
+      "severity": "error",
+      "name": "operations-are-for-the-surfaces"
+    }
+  },
+  {
     "type": "cycle",
     "from": "src/config-types.ts",
     "to": "src/services/config/sealing.ts",

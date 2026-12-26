@@ -319,6 +319,8 @@ The pre-commit hook (`.githooks/pre-commit`) runs `pnpm lint`, `pnpm typecheck`,
 | `schemas/` | JSON Schema definitions (knowledge package manifests and entries) |
 | `server-bootstrap/` | Start-up modules: config init, service init, middleware guards, route mounting |
 | `services/` | Business logic; a service takes no Express request |
+| `services/place/` | What an organism and a workspace both ask: owners, read and write rights, AI rules, the reader of their meta records. It imports neither of them |
+| `services/organism/`, `services/workspace/` | Root files are public to other services, `operations/` is for the routes, the MCP tools and the CLI, `internal/` is for the folder itself. `pnpm check:deps` holds the boundaries |
 | `static/` | Files served as they are, the app catalog sources and the browser SDK sources (`sdk-libs/`) |
 | `storage/` | The `Storage` interface (`interface.ts`) and `storage-factory.ts` |
 | `storage/types/` | Record and value types, one file per domain, re-exported by `interface.ts` |
