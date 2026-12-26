@@ -167,7 +167,7 @@ describe.each(kinds)('a restore that writes the data key over on %s', (kind) => 
         });
         const said = warned.mock.calls.filter(([line]) => /data key/.test(String(line)));
         expect(said).toHaveLength(1);
-        expect(said[0][1]).toEqual({ rows: 1, kinds: { Ghii: 1 } });
+        expect((said[0] as unknown[])[1]).toEqual({ rows: 1, kinds: { Ghii: 1 } });
     });
 
     it('connected accounts, MCP servers and what is sent to an agent\'s receivers open', async () => {
