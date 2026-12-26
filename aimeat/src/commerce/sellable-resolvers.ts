@@ -16,6 +16,8 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-26 — Another owner's private offer answers OFFER_NOT_FOUND, and a tool of a closed or hidden app
+ *     APP_TOOLS_NOT_FOUND, as an offer and an app that are not there do (consumer accounts phase 3).
  *   2026-12-26 — A tool of an app only its owner opens is a missing one to every buyer.
  *   2026-12-25 — A paid extension call names its extension by every address its call takes, and a tool's
  *     binding is read for its app (services/component/address.ts).
@@ -196,12 +198,10 @@ export function offerSellableResolver(): SellableResolver {
       const rec = await storage.getMemory(agentGaii, `agents.${agentName}.offers`);
       const offers = ((rec?.value as { offers?: Offer[] } | undefined)?.offers) ?? [];
       const offer = offers.find((o) => o.id === ref.offer_id);
-      if (!offer) throw new CommerceError('OFFER_NOT_FOUND', 404, `Offer not found: ${ref.offer_id}`);
-
       const isSelf = agent.owner === buyerOwner;
-      const visibility = offer.visibility ?? 'private';
-      if (!isSelf && visibility === 'private') {
-        throw new CommerceError('OFFER_PRIVATE', 403, 'This offer is private to its owner');
+      // A private offer answers another owner what an offer that is not there answers.
+      if (!offer || (!isSelf && (offer.visibility ?? 'private') === 'private')) {
+        throw new CommerceError('OFFER_NOT_FOUND', 404, `Offer not found: ${ref.offer_id}`);
       }
       const sellerGhii = `${agent.owner}@${config.nodeId}`;
       const currency = sessionCurrency(ref.currency);

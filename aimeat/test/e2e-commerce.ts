@@ -8,6 +8,7 @@
  *   cross-owner 403/404 isolation Rule 10 requires.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=commerce
  * @version-history
+ *   2026-12-26 — Test 8: another owner's private offer answers 404 OFFER_NOT_FOUND (consumer accounts phase 3).
  *   2026-12-25 — Test 20 and the price mirrors assert the one answer the node gives now; the 3.x branches are gone.
  *   2026-12-25 — Rule 2b: a refused checkout opens no session.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
@@ -301,11 +302,11 @@ await test('7b. A price the seller changed after the quote is refused (409 PRICE
     }
 });
 
-await test('8. Unknown offer → 404; private offer cross-owner → 403; unpriced → 422', async () => {
+await test('8. Unknown offer → 404; private offer cross-owner → the same 404; unpriced → 422', async () => {
     const ghost = await json('/v1/commerce/checkout-sessions', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ items: [{ agent: vendorGaii, offer_id: 'no-such-offer' }] }) });
     assert(ghost.status === 404 && ghost.body.error?.code === 'OFFER_NOT_FOUND', `ghost: ${ghost.status} ${ghost.body.error?.code}`);
     const priv = await json('/v1/commerce/checkout-sessions', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ items: [{ agent: vendorGaii, offer_id: 'secret-work' }] }) });
-    assert(priv.status === 403 && priv.body.error?.code === 'OFFER_PRIVATE', `private: ${priv.status} ${priv.body.error?.code}`);
+    assert(priv.status === 404 && priv.body.error?.code === 'OFFER_NOT_FOUND', `private: ${priv.status} ${priv.body.error?.code}`);
     const unpriced = await json('/v1/commerce/checkout-sessions', { method: 'POST', headers: auth(buyer.token), body: JSON.stringify({ items: [{ agent: vendorGaii, offer_id: 'free-listing' }] }) });
     assert(unpriced.status === 422 && unpriced.body.error?.code === 'OFFER_NOT_FOR_SALE', `unpriced: ${unpriced.status} ${unpriced.body.error?.code}`);
 });

@@ -45745,7 +45745,6 @@
   "refusal.NO_SCRIPT": "Only Claude Code has a setup file to double-click. For this tool, use the one-click link or the file that the Connect your AI page offers.",
   "refusal.NO_STT_MODEL": "No transcription model is chosen. Choose one for transcription on one of your AI providers on the AI models page, or ask the operator to set a default.",
   "refusal.NO_TTS_MODEL": "No speech model is chosen. Choose one for speech on one of your AI providers on the AI models page, or ask the operator to set a default.",
-  "refusal.OFFER_PRIVATE": "This offer is private. Ask its owner to share it with you.",
   "refusal.OFFER_UNAVAILABLE": "The server that sells this package did not answer. Try again later.",
   "refusal.OPENING_OFF": "The operators of this server have turned off opening apps to the internet.",
   "refusal.OPERATOR_DECIDES": "Only an operator of this server answers this request. The operators already know about it, and the person who asked hears the answer.",

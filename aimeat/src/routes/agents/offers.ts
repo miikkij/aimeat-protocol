@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Agent offers routes (publish/read per-agent offers, owner aggregate feed, callable-offer invoke with settlement). Extracted from agents.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — The invoke of another owner's private offer answers 404 OFFER_NOT_FOUND, as an offer that is
+ *     not there does; it was 403 OFFER_PRIVATE (consumer accounts phase 3).
  *   2026-12-25 — The version question on the old price.morsels is gone: PUT refuses it, and the GETs send
  *     no mirror of the pacing amount.
  *   2026-12-16 — The three routes read `:name` with agentGaiiFromIdentifier (utils/gaii.ts) instead of
@@ -222,12 +224,10 @@ export function registerOffersRoutes(router: Router, config: AimeatConfig, stora
     const rec = await storage.getMemory(providerGaii, `agents.${offerName}.offers`);
     const offers = ((rec?.value as { offers?: Offer[] } | undefined)?.offers) ?? [];
     const offer = offers.find((o) => o.id === offerId);
-    if (!offer) { res.status(404).json(error(config.nodeId, 'OFFER_NOT_FOUND', `Offer not found: ${offerId}`)); return; }
-
     const isSelf = agent.owner === callerOwner;
-    const visibility = (offer.visibility as string) ?? 'private';
-    if (!isSelf && visibility === 'private') {
-      res.status(403).json(error(config.nodeId, 'OFFER_PRIVATE', 'This offer is private. Ask its owner to share it with you.')); return;
+    // A private offer answers another owner what an offer that is not there answers.
+    if (!offer || (!isSelf && ((offer.visibility as string) ?? 'private') === 'private')) {
+      res.status(404).json(error(config.nodeId, 'OFFER_NOT_FOUND', `Offer not found: ${offerId}`)); return;
     }
     const actionId = offer.callable?.action_id as string | undefined;
     if (!actionId) {

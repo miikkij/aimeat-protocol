@@ -46687,7 +46687,6 @@
   "refusal.NO_SCRIPT": "Solo Claude Code tiene un archivo de instalación para abrir con doble clic. Para esta herramienta, usa el enlace de un clic o el archivo que ofrece la página Conecta tu IA.",
   "refusal.NO_STT_MODEL": "No hay un modelo de transcripción elegido. Elige uno para la transcripción en uno de tus proveedores de IA en la página Modelos de IA, o pide a quien gestiona este servicio que fije uno predeterminado.",
   "refusal.NO_TTS_MODEL": "No hay un modelo de voz elegido. Elige uno para la voz en uno de tus proveedores de IA en la página Modelos de IA, o pide a quien gestiona este servicio que fije uno predeterminado.",
-  "refusal.OFFER_PRIVATE": "Esta oferta es privada. Pide a su propietario que la comparta contigo.",
   "refusal.OFFER_UNAVAILABLE": "El servidor que vende este paquete no respondió. Vuelve a intentarlo más tarde.",
   "refusal.OPENING_OFF": "Quien gestiona este servicio desactivó la opción de abrir aplicaciones a internet.",
   "refusal.OPERATOR_DECIDES": "Solo quien gestiona este servicio responde esta solicitud. Ya está al tanto, y quien la hizo recibirá la respuesta.",

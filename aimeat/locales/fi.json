@@ -46687,7 +46687,6 @@
   "refusal.NO_SCRIPT": "Vain Claude Codelle on asennustiedosto, jota kaksoisnapsautetaan. Käytä tälle työkalulle yhden klikkauksen linkkiä tai tiedostoa, jota Yhdistä tekoälysi -sivu tarjoaa.",
   "refusal.NO_STT_MODEL": "Litterointimallia ei ole valittu. Valitse litterointiin malli jollekin tekoälyn tarjoajallesi Tekoälymallit-sivulla tai pyydä palvelun ylläpitäjää asettamaan oletusmalli.",
   "refusal.NO_TTS_MODEL": "Puhemallia ei ole valittu. Valitse puheelle malli jollekin tekoälyn tarjoajallesi Tekoälymallit-sivulla tai pyydä palvelun ylläpitäjää asettamaan oletusmalli.",
-  "refusal.OFFER_PRIVATE": "Tämä tarjous on yksityinen. Pyydä sen omistajaa jakamaan se sinulle.",
   "refusal.OFFER_UNAVAILABLE": "Pakettia myyvä palvelin ei vastannut. Yritä myöhemmin uudelleen.",
   "refusal.OPENING_OFF": "Palvelun ylläpitäjä on poistanut käytöstä sovellusten avaamisen internetiin.",
   "refusal.OPERATOR_DECIDES": "Tähän pyyntöön vastaa vain palvelun ylläpitäjä. Ylläpitäjä tietää pyynnöstä jo, ja pyytäjä saa kuulla vastauksen.",

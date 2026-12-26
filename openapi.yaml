@@ -21847,8 +21847,7 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/AimeatEnvelope'
                   - $ref: '#/components/schemas/PaymentChallenge'
-        '403': { description: OFFER_PRIVATE — a different owner cannot invoke a private offer }
-        '404': { description: AGENT_NOT_FOUND / OFFER_NOT_FOUND / CAPABILITY_NOT_FOUND }
+        '404': { description: AGENT_NOT_FOUND / OFFER_NOT_FOUND / CAPABILITY_NOT_FOUND. Another owner's private offer answers OFFER_NOT_FOUND }
         '422': { description: OFFER_NOT_CALLABLE — the offer has no machine-invocable binding }
         '502': { description: OFFER_INVOKE_FAILED — the backing capability errored (caller refunded) }
 

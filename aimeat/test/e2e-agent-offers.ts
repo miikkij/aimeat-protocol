@@ -5,6 +5,7 @@
  *   joins each agent's offers with its mode + online state. Covers the happy path + invalid-descriptor
  *   rejection + owner-scoping.
  * @version-history
+ *   2026-12-26 — Test 13: another owner's private offer answers 404 OFFER_NOT_FOUND (consumer accounts phase 3).
  *   2026-12-15 — Rule 2b: tests 4 and 5 read the stored offers after the republish and the refused one.
  *   v1.5.0 — 2026-10-12 — Test 11 publishes the summarize offer with tollMorsels: 25 instead of
  *     price.morsels, which node 4.0.0 refuses with MORSEL_PRICE_REMOVED (the morsel amount is pacing,
@@ -243,11 +244,11 @@ await test('12. Invoking an offer with no callable binding → 422 OFFER_NOT_CAL
     assert(r.status === 422 && r.body.error?.code === 'OFFER_NOT_CALLABLE', `expected 422 OFFER_NOT_CALLABLE, got ${r.status} ${r.body.error?.code}`);
 });
 
-await test('13. A different owner cannot invoke a private offer → 403 OFFER_PRIVATE', async () => {
+await test('13. A different owner\'s invoke of a private offer answers as an offer that is not there → 404', async () => {
     // research-topic has no visibility → defaults to private. B references A's agent by full GAII.
     const providerGaii = encodeURIComponent(`${agentName}#${A.name}@${NODE_ID}`);
     const r = await json(`/v1/agents/${providerGaii}/offers/research-topic/invoke`, { method: 'POST', headers: auth(B.token), body: JSON.stringify({ input: {} }) });
-    assert(r.status === 403 && r.body.error?.code === 'OFFER_PRIVATE', `expected 403 OFFER_PRIVATE, got ${r.status} ${r.body.error?.code}`);
+    assert(r.status === 404 && r.body.error?.code === 'OFFER_NOT_FOUND', `expected 404 OFFER_NOT_FOUND, got ${r.status} ${r.body.error?.code}`);
 });
 
 await test('14. A callable offer whose backing capability is missing → 404 CAPABILITY_NOT_FOUND', async () => {
