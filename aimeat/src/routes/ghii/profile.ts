@@ -6,6 +6,8 @@
  *   get/put, GET /v1/ghii/me, GET /v1/ghii/:ghii, PUT /v1/ghii, DELETE /v1/ghii. Extracted from
  *   src/routes/ghii.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — PUT /v1/ghii/cors takes at most 300 origins of 300 characters (utils/origin-list.ts;
+ *     security review portion 76).
  *   2026-12-15 — PUT /v1/ghii/cors checks the origin list with utils/origin-list.ts, the rule the memory
  *     record's list asks; same answers (coherence R9).
  *   2026-12-02 — The GET /v1/ghii/me answer is built by ownProfileAnswer() and registered as a part of
@@ -179,7 +181,7 @@ export function registerProfileRoutes(
         const { allowed_origins } = req.body ?? {};
 
         // null = inherit from node default, array = explicit origins (utils/origin-list.ts)
-        const originsRefused = originListRefusal(allowed_origins);
+        const originsRefused = originListRefusal(allowed_origins, ghiiRecord.allowedOrigins);
         if (originsRefused) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', originsRefused));
             return;

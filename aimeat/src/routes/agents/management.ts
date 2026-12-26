@@ -8,6 +8,8 @@
  *     ceiling and the field lengths a publish asks, and the refused ones are named in
  *     imported.actions_failed; export and import keep a private action private (importActions; security
  *     review portion 62).
+ *   2026-12-26 — PUT /v1/agents/:name/cors asks utils/origin-list.ts, which has the limits of a list
+ *     (security review portion 76).
  *   2026-12-25 — An imported agent is stored while its account stands (services/account/late-write.ts;
  *     security review portion 58, F-041e263869).
  *   2026-12-25 — The export's code for the 3.x `baseMorsels` mirror of an action's pacing is gone.
@@ -172,6 +174,7 @@ import { patApprovalHooks } from './pat-approval-hooks.js';
 import { isAnchor, anchorPermissionsMessage } from '../../services/agent/anchor.js';
 import { removedNameRefusal } from '../../services/agents/free-name.js';
 import { accountsNow } from '../../services/account/late-write.js';
+import { originListRefusal } from '../../utils/origin-list.js';
 
 /** Why the read-through doors are the owner's in person: letting an agent read mail is consent. */
 /** The highest trust score an imported agent starts with: 50, a new agent's start (decision of 2026-12-16). */
@@ -829,18 +832,10 @@ export function registerManagementRoutes(router: Router, config: AimeatConfig, s
 
     const { allowed_origins } = req.body ?? {};
 
-    if (allowed_origins !== null && !Array.isArray(allowed_origins)) {
-      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'allowed_origins must be an array of origin URLs or null to inherit'));
+    const originsRefused = originListRefusal(allowed_origins, agent.allowedOrigins);
+    if (originsRefused) {
+      res.status(400).json(error(config.nodeId, 'INVALID_INPUT', originsRefused));
       return;
-    }
-
-    if (Array.isArray(allowed_origins)) {
-      for (const origin of allowed_origins) {
-        if (typeof origin !== 'string' || (origin !== '*' && !/^https?:\/\//.test(origin))) {
-          res.status(400).json(error(config.nodeId, 'INVALID_INPUT', `Invalid origin: ${origin}. Must be an http(s) URL or '*'`));
-          return;
-        }
-      }
     }
 
     const updated = await storage.updateAgent(agent.gaii, {

@@ -21,6 +21,7 @@ import { relative } from '/js/format.js';
  *   - downloadNameOf: the name the node gave a fetched file (its Content-Disposition)
  *
  * @version-history
+ *   v1.5.1 — 2026-12-26 — toCsvBlob(): a formula after the list separator of another region is text too.
  *   v1.5.0 — 2026-12-24 — addressLang(): a `?lang=` in the address follows the person's pick.
  *   v1.4.1 — 2026-12-23 — toCsvBlob(): a text a spreadsheet program would run as a formula is written as text.
  *   v1.4.0 — 2026-12-05 — downloadNameOf(): a file fetched with the session's token is saved under the
@@ -318,8 +319,11 @@ export function downloadNameOf(response, fallback) {
  * the same rule (src/utils/csv-cell.ts), and test/unit/csv-cell.test.ts holds the two together.
  */
 export function toCsvBlob(headers, rows) {
+  // A program whose region has another list separator than the comma splits a cell there too.
+  const within = (s) => s.replace(/([;\t\r\n])("*)([=+\-@][^;,\t\r\n]*)/g, (all, sep, quotes, rest, at) =>
+    (!(at === 0 && /[\t\r]/.test(sep)) && (rest.startsWith('=') || /^[+\-@]\S.*(?:[A-Za-z.]\(|\|)/.test(rest)) ? `${sep}'${quotes}${rest}` : all));
   const safe = (s) => (/^[=+\-@\t\r]/.test(s) && !/^[-+]?\d+(?:[.,]\d+)?$/.test(s) ? `'${s}` : s);
-  const cell = (v) => `"${safe(String(v ?? '')).replace(/"/g, '""')}"`;
+  const cell = (v) => `"${safe(within(String(v ?? ''))).replace(/"/g, '""')}"`;
   const body = [headers, ...rows].map((r) => r.map(cell).join(',')).join('\r\n');
   // The BOM is written as an escape, never as a literal character: a bare one in source is
   // invisible, and the next person to touch this line would delete it without seeing it.

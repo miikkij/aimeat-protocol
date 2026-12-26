@@ -46,6 +46,9 @@
  *   }, { headOnly: req.method === 'HEAD', conditionals: req.headers });
  *   if (!served) { …404… }                                         // it vanished mid-request
  * @version-history
+ *   v1.6.0 -- 2026-12-26 -- A client that takes nothing of a file for STALLED_READER_MS is disconnected, and
+ *     a body goes to the socket in small pieces, so a slow client is told from one that does not read
+ *     (security review portion 76).
  *   v1.5.0 -- 2026-12-14 -- The file descriptor may carry `contentSecurityPolicy`, which every response
  *     of serveStoredFile sends in place of the default: the app space route keeps its sandbox policy.
  *   v1.4.0 -- 2026-10-31 -- A reader may offer `direct`, a signed address in the file's object store:
@@ -165,18 +168,18 @@ export function rangeNotSatisfiable(res: Response, size: number, reason: string)
  * full GET does. Sniffing the slice would not — a multi-byte character straddling the boundary
  * fails a decode that the whole file passes.
  */
-export function sendPartialContent(
+export async function sendPartialContent(
     res: Response,
     file: { key: string; mimeType: string; size: number; data?: Buffer; utf8Verified?: boolean; downloadName?: string; contentSecurityPolicy?: string },
     range: { start: number; end: number },
     chunk: Buffer,
-): void {
+): Promise<void> {
     res.status(206);
     setStoredFileHeaders(res, file);
     setAcceptRanges(res);
     res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${file.size}`);
     res.setHeader('Content-Length', chunk.length);
-    res.end(chunk);
+    await endWith(res, chunk);
 }
 
 /**
@@ -308,6 +311,32 @@ export const DIRECT_DOWNLOAD_TTL_SECONDS = 15 * 60;
  */
 export const STORED_FILE_SLICE_BYTES = 4 * 1024 * 1024;
 
+/**
+ * How long a client may take nothing of a file it asked for before the connection is closed. The node
+ * holds the bytes that wait for it, so a client that never reads would hold them for good. Every piece
+ * the client takes starts the time again, so a slow connection is never cut; a paused player asks for
+ * the rest with a new range. A reverse proxy in front has a limit of its own, often 60 seconds.
+ */
+export const STALLED_READER_MS = 2 * 60 * 1000;
+
+/** The most written to the socket in one call, so that a slow client is seen to take something. */
+const WRITE_PIECE_BYTES = 256 * 1024;
+
+/** Write `data` a piece at a time, each waiting for the one before it. False when the client is gone. */
+async function writePieces(res: Response, data: Buffer): Promise<boolean> {
+    for (let at = 0; at < data.length; at += WRITE_PIECE_BYTES) {
+        if (res.destroyed || res.writableEnded) return false;
+        if (!res.write(data.subarray(at, at + WRITE_PIECE_BYTES))) await drained(res);
+    }
+    return !(res.destroyed || res.writableEnded);
+}
+
+/** Send `data` as the whole body and end the response. The headers are already set. */
+async function endWith(res: Response, data: Buffer): Promise<void> {
+    if (data.length <= WRITE_PIECE_BYTES) { res.end(data); return; }
+    if (await writePieces(res, data)) res.end();
+}
+
 /** Resolves when the socket has taken what was written, or has gone away. */
 function drained(res: Response): Promise<void> {
     return new Promise((resolve) => {
@@ -332,13 +361,10 @@ async function sendSlices(res: Response, read: StoredFileReader, start: number, 
     let chunk: Buffer | null = first;
     try {
         while (chunk && chunk.length > 0) {
-            if (res.destroyed || res.writableEnded) return;
-            const piece: Buffer = chunk.length > length - sent ? chunk.subarray(0, length - sent) : chunk;
-            const taken = res.write(piece);
-            sent += piece.length;
+            const part: Buffer = chunk.length > length - sent ? chunk.subarray(0, length - sent) : chunk;
+            if (!await writePieces(res, part)) return;
+            sent += part.length;
             if (sent >= length) { res.end(); return; }
-            if (!taken) await drained(res);
-            if (res.destroyed || res.writableEnded) return;
             chunk = await read.range(start + sent, Math.min(STORED_FILE_SLICE_BYTES, length - sent));
         }
     } catch (err) {
@@ -366,8 +392,11 @@ export async function serveStoredFile(
     file: { key: string; mimeType: string; size: number; utf8Verified?: boolean; createdAt?: string; downloadName?: string; contentSecurityPolicy?: string },
     rangeHeader: string | undefined,
     read: StoredFileReader,
-    opts: { headOnly?: boolean; conditionals?: ConditionalHeaders } = {},
+    opts: { headOnly?: boolean; conditionals?: ConditionalHeaders; stalledReaderMs?: number } = {},
 ): Promise<boolean> {
+    // Asked just before a body goes out. The HTTP server closes a connection whose time runs out, and
+    // sets its own keep-alive time again when the response is finished.
+    const limitStall = (): void => { res.socket?.setTimeout(opts.stalledReaderMs ?? STALLED_READER_MS); };
     // Validators, on every representation of the file. A ranged reader keeps one of these between
     // requests to know the bytes did not move under it, and DuckDB reads Last-Modified straight off
     // the probe. They cost nothing: the write time and the size are already in the metadata.
@@ -473,6 +502,7 @@ export async function serveStoredFile(
             setAcceptRanges(res);
             res.setHeader('Content-Range', `bytes ${verdict.start}-${verdict.end}/${file.size}`);
             res.setHeader('Content-Length', length);
+            limitStall();
             await sendSlices(res, read, verdict.start, length, first);
             return true;
         }
@@ -482,7 +512,8 @@ export async function serveStoredFile(
             ? whole.subarray(verdict.start, verdict.end + 1)
             : await read.range(verdict.start, length);
         if (!chunk) return false;
-        sendPartialContent(res, described, verdict, chunk);
+        limitStall();
+        await sendPartialContent(res, described, verdict, chunk);
         return true;
     }
     // The whole representation, larger than one slice: the same slices, from byte 0. `whole` is null
@@ -494,6 +525,7 @@ export async function serveStoredFile(
         setStoredFileHeaders(res, described);
         setAcceptRanges(res);
         res.setHeader('Content-Length', file.size);
+        limitStall();
         await sendSlices(res, read, 0, file.size, first);
         return true;
     }
@@ -502,6 +534,7 @@ export async function serveStoredFile(
     setStoredFileHeaders(res, { ...described, data });
     setAcceptRanges(res);
     res.setHeader('Content-Length', file.size);
-    res.end(data);
+    limitStall();
+    await endWith(res, data);
     return true;
 }

@@ -32,11 +32,16 @@
  *   3. regexDegree(pattern, flags): the power of the input length that bounds one match of a pattern
  *      the static check passes, so a caller can run a short input natively and a longer one under
  *      testWithin (utils/schema-pattern.ts, for a JSON schema's `pattern`).
- * @structure unsafeRegexReason() · testWithin() · regexDegree() · regexBackReferences() · internal: Ranges, Atom, parser, checks
+ *      regexChoiceFactor(pattern, flags) is the other half of that bound: what the pattern itself
+ *      multiplies the work by, whatever the input's length.
+ * @structure unsafeRegexReason() · testWithin() · regexDegree() · regexChoiceFactor() · regexBackReferences() ·
+ *   internal: Ranges, Atom, parser, checks
  * @usage
  *   const why = unsafeRegexReason(rule.pattern, rule.flags); if (why) problems.push(why);
  *   const hit = testWithin(re, text, 25);   // true, false, or null when the limit was reached
  * @version-history
+ *   2026-12-26 — regexChoiceFactor(): choices outside a repeat and nested counted repeats are part of
+ *     the bound that decides whether a schema pattern runs without a time limit (portion 76, F-3661965e20).
  *   2026-12-17 — Moved from services/classification/ to utils/ unchanged; classification/regex-safety.ts
  *     re-exports it, so the classification family and utils/schema-pattern.ts share it without a cycle.
  *   2026-12-17 — regexDegree() and regexBackReferences(), read by utils/schema-pattern.ts, which runs
@@ -110,7 +115,7 @@ function foldCase(r: Ranges): Ranges {
 interface Quant { min: number; max: number }
 type Atom =
   | { t: 'set'; set: Ranges; q: Quant }
-  | { t: 'group'; alts: Atom[][]; q: Quant; look: boolean }
+  | { t: 'group'; alts: Atom[][]; q: Quant; look: boolean; behind?: boolean }
   | { t: 'ref'; q: Quant }
   | { t: 'zero' };
 
@@ -192,16 +197,17 @@ class Parser {
   private group(): Atom {
     this.i++;   // (
     let look = false;
+    let behind = false;
     if (this.peek() === '?') {
       const rest = this.src.slice(this.i + 1);
       if (rest.startsWith('=') || rest.startsWith('!')) { look = true; this.i += 2; }
-      else if (rest.startsWith('<=') || rest.startsWith('<!')) { look = true; this.i += 3; }
+      else if (rest.startsWith('<=') || rest.startsWith('<!')) { look = true; behind = true; this.i += 3; }
       else if (rest.startsWith('<')) this.i = this.past('>');
       else this.i = this.past(':');   // (?: and the (?i:) modifiers
     }
     const alts = this.alts();
     this.i++;   // )
-    return { t: 'group', alts, q: ONCE, look };
+    return { t: 'group', alts, q: ONCE, look, ...(behind ? { behind } : {}) };
   }
 
   /** One escape outside a class: a set, a zero-width assertion or a back reference. */
@@ -493,6 +499,130 @@ export function regexDegree(pattern: string, flags = ''): number | null {
     });
   }
   return degree;
+}
+
+// ─── How many ways one place of the input can match ─────────────────────────────────────────────
+
+/**
+ * What a part of a pattern adds to the work beside the input length: `ways`, the number of ways it can
+ * match from one position that the rest of the pattern may each be tried after, and `cost`, the
+ * factor on the work of one entry into it (never less than `ways`).
+ */
+interface Load { ways: number; cost: number }
+
+const LIGHT: Load = { ways: 1, cost: 1 };
+
+/** The characters that can come after a part whose rest is `seq`, `after` once `seq` is passed. ALL
+ *  when a lookaround or a back reference stands there: it does work of its own before a character decides. */
+function comingAfter(seq: Atom[], after: Ranges): Ranges {
+  let out: Ranges = [];
+  for (const a of seq) {
+    if (a.t === 'zero') continue;
+    if (a.t === 'ref' || (a.t === 'group' && a.look)) return ALL;
+    out = union(out, a.t === 'set' ? a.set : a.alts.reduce<Ranges>((acc, s) => union(acc, comingAfter(s, [])), []));
+    if (!nullable(a)) return out;
+  }
+  return union(out, after);
+}
+
+/** The atoms as one set per position, as far as that is fixed, then the characters after them. */
+function positions(seq: Atom[], after: Ranges): Ranges[] {
+  const out: Ranges[] = [];
+  for (const [i, a] of seq.entries()) {
+    if (a.t === 'zero') continue;
+    if (a.t !== 'set' || a.q.min !== a.q.max || a.q.min > 64 || out.length > 256) {
+      out.push(comingAfter(seq.slice(i), after));
+      return out;
+    }
+    for (let n = 0; n < a.q.min; n++) out.push(a.set);
+  }
+  out.push(after);
+  return out;
+}
+
+/** Whether at most one of the two can lead to a match: a position both reach has no character in common. */
+function exclusive(a: Ranges[], b: Ranges[]): boolean {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) if (!intersects(a[i]!, b[i]!)) return true;
+  return false;
+}
+
+/** The fewest characters the alternatives consume, the largest of them. */
+function fixedLength(alts: Atom[][]): number {
+  return Math.max(0, ...alts.map(seq => seq.reduce((n, a) => {
+    if (zeroWidth(a) || a.t === 'zero' || a.t === 'ref') return n;
+    return n + a.q.min * (a.t === 'set' ? 1 : fixedLength(a.alts));
+  }, 0)));
+}
+
+/** Where a part stands: what follows it, whether a repeat runs it, whether it is read right to left. */
+interface Place { after: Ranges; repeated: boolean; behind: boolean }
+
+/**
+ * Whether part `i` of a repeated sequence, whose length varies, can end one pass in more than one place.
+ * It cannot when the characters after it are not its own, or when only a fixed text follows it and the
+ * next pass starts with a character neither of them holds: that character's place decides the end.
+ */
+function endsVary(seq: Atom[], i: number, set: Ranges, place: Place): boolean {
+  if (place.behind) return true;
+  const rest = seq.slice(i + 1);
+  if (!intersects(set, comingAfter(rest, place.after))) return false;
+  return !rest.every(a => a.t === 'zero' || (a.t === 'set' && a.q.min === a.q.max && !intersects(a.set, place.after)))
+    || intersects(set, place.after);
+}
+
+function seqLoad(seq: Atom[], place: Place): Load {
+  let ways = 1;
+  let cost = 1;
+  seq.forEach((a, i) => {
+    let one = LIGHT;
+    if (a.t === 'group') one = groupLoad(a, { ...place, after: comingAfter(seq.slice(i + 1), place.after) });
+    else if (a.t === 'set' && a.q.min !== a.q.max && place.repeated && endsVary(seq, i, a.set, place)) {
+      const w = Math.min(a.q.max - a.q.min + 1, MAX_PATTERN * MAX_PATTERN);
+      one = { ways: w, cost: w };
+    }
+    cost = Math.max(cost, one.cost);
+    ways *= one.ways;
+  });
+  return { ways, cost: ways * cost };
+}
+
+function groupLoad(g: Extract<Atom, { t: 'group' }>, place: Place): Load {
+  const behind = place.behind || g.behind === true;
+  const many = g.q.max > 1;
+  const again = many ? comingAfter([g], []) : [];
+  const inside: Place = { after: g.look ? [] : union(again, place.after), repeated: place.repeated || many, behind };
+  const loads = g.alts.map(seq => seqLoad(seq, inside));
+  const cost = Math.max(1, ...loads.map(l => l.cost));
+  const emptyPasses = nullable({ ...g, q: ONCE }) ? Math.max(1, g.q.min) : 1;
+  // A lookaround gives one answer and is not entered again from behind; under a repeat it reads its
+  // own text once for each pass.
+  if (g.look) return { ways: 1, cost: cost * emptyPasses * (inside.repeated ? Math.max(1, fixedLength(g.alts)) : 1) };
+  const texts = g.alts.map(seq => positions(seq, inside.after));
+  const ways = Math.max(1, ...loads.map((l, i) => loads.reduce(
+    (n, other, j) => (i === j || (!behind && exclusive(texts[i]!, texts[j]!)) ? n : n + other.ways), l.ways)));
+  const all = ways === 1 ? 1 : ways ** Math.max(1, g.q.max);
+  return { ways: all, cost: all * cost * emptyPasses };
+}
+
+/**
+ * The factor on regexDegree's bound that comes from the pattern itself and not from the input's length:
+ * the product of the choices that can each match the same text (`(?:a|[ab])` written forty times is
+ * 2^40) and of counted repeats round a part that consumes nothing. Infinity when an open repeat runs
+ * such a choice, 1 for an ordinary pattern (alternatives that no text can match together, `item|image`,
+ * are one choice), and null when the pattern cannot be read.
+ */
+export function regexChoiceFactor(pattern: string, flags = ''): number | null {
+  try {
+    const p = new Parser(pattern, flags);
+    const alts = p.alts();
+    if (p.i < pattern.length) return null;
+    // The alternatives of the whole pattern are tried one after another, so the heaviest decides.
+    const factor = Math.max(...alts.map(seq => seqLoad(seq, { after: [], repeated: false, behind: false }).cost));
+    return Number.isNaN(factor) ? Infinity : factor;
+  } catch (e) {
+    logger.debug('regex-safety: the choices of a pattern could not be read', { length: pattern.length, error: (e as Error).message });
+    return null;
+  }
 }
 
 /** How many back references a pattern holds, or null when it cannot be read. */

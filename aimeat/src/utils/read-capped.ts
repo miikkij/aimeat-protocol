@@ -31,6 +31,8 @@
  *   const answer = await readBodyCapped(res, OUTBOUND_READ_MAX_BYTES);
  *   const text = inflateCapped(gzBytes, maxBytes);   // null past the ceiling, the bytes as they are when not gzip
  * @version-history
+ *   v1.4.1 — 2026-12-26 — A body is held in one block that grows, so the ceiling holds for the memory too
+ *     when the far side sends very small pieces (security review portion 76).
  *   v1.4.0 — 2026-10-09 — EXTENSION_FETCH_MAX_BYTES_CEILING (32 MB), the most a manifest's
  *     `limits.fetch_max_mb` may ask for; isGzip and inflateCapped, the gunzip behind
  *     `ctx.fetch(url, { gunzip: true })`, counted against the same ceiling as the raw read
@@ -88,27 +90,53 @@ export function inflateCapped(buf: Buffer, maxBytes: number): Buffer | null {
 }
 
 /**
+ * The bytes read so far, in one block that doubles up to the cap. A list of the pieces costs an object
+ * per piece, and the far side chooses how small its pieces are, so the cap on the bytes was no cap on
+ * the memory. The caller asks the cap before it adds.
+ */
+class GrowingBuffer {
+    private block = Buffer.alloc(0);
+    length = 0;
+    constructor(private readonly maxBytes: number) {}
+
+    add(piece: Uint8Array): void {
+        const need = this.length + piece.byteLength;
+        if (need > this.block.length) {
+            const grown = Buffer.allocUnsafeSlow(Math.max(need, Math.min(this.maxBytes, Math.max(this.block.length * 2, 16 * 1024))));
+            this.block.copy(grown, 0, 0, this.length);
+            this.block = grown;
+        }
+        this.block.set(piece, this.length);
+        this.length = need;
+    }
+
+    /** What was read. Copied when much of the block is empty, so a kept answer holds no unused memory. */
+    bytes(): Buffer {
+        const read = this.block.subarray(0, this.length);
+        return this.length * 2 < this.block.length ? Buffer.from(read) : read;
+    }
+}
+
+/**
  * The body as a Buffer, or null once it passes `maxBytes`. A response with no body is an empty
  * Buffer. When the cap is passed the stream is cancelled, so the rest of it is never read.
  */
 export async function readBodyCapped(resp: Response, maxBytes: number): Promise<Buffer | null> {
     if (!resp.body) return Buffer.alloc(0);
     const reader = resp.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
+    const body = new GrowingBuffer(maxBytes);
     for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        total += value.byteLength;
-        if (total > maxBytes) {
+        if (body.length + value.byteLength > maxBytes) {
             // The answer is already decided; a source that fails to close must not turn a refusal
             // into an exception.
             await reader.cancel().catch(err => logger.warn('readBodyCapped: cancel after the cap failed', { error: String(err) }));
             return null;
         }
-        chunks.push(value);
+        body.add(value);
     }
-    return Buffer.concat(chunks);
+    return body.bytes();
 }
 
 /**
@@ -119,21 +147,19 @@ export async function readBodyCapped(resp: Response, maxBytes: number): Promise<
 export async function readBodyPrefix(resp: Response, maxBytes: number): Promise<Buffer> {
     if (!resp.body) return Buffer.alloc(0);
     const reader = resp.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
+    const body = new GrowingBuffer(maxBytes);
     for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        const room = maxBytes - total;
+        const room = maxBytes - body.length;
         if (value.byteLength >= room) {
-            chunks.push(value.subarray(0, room));
+            body.add(value.subarray(0, room));
             await reader.cancel().catch(err => logger.warn('readBodyPrefix: cancel after the prefix failed', { error: String(err) }));
             break;
         }
-        total += value.byteLength;
-        chunks.push(value);
+        body.add(value);
     }
-    return Buffer.concat(chunks);
+    return body.bytes();
 }
 
 /** A JSON answer read under a ceiling, or why it could not be. */

@@ -5,7 +5,9 @@
  * @description CLI config validator — checks environment, file configs, and DB for
  *   errors, warnings, and info. Usage: aimeat validate (or aimeat check).
  *   Exit 0 = pass (warnings/info only), Exit 1 = errors found.
- * @version-history v1.7.0 -- 2026-12-23 -- A switch is read as the start reads it (True, 1, yes, on; False,
+ * @version-history v1.7.1 -- 2026-12-26 -- The example admin password is named as insecure: its entry in
+ *   the list had capitals and never matched (security review portion 76).
+ *   v1.7.0 -- 2026-12-23 -- A switch is read as the start reads it (True, 1, yes, on; False,
  *   0, no, off), an empty one is no error, and another text is named (security review portion 45, F-ee597c8be2).
  *   v1.6.1 -- 2026-12-23 -- The refused value of a secret setting in the config file is not
  *   shown (security review portion 45).
@@ -47,7 +49,7 @@ interface ValidationResult {
 
 const WEAK_PASSWORDS = [
   'password', 'admin', 'testadminpw123', '123456', 'letmein', 'qwerty',
-  'abc123', 'TestAdminPw123!', 'secret', 'test', 'demo',
+  'abc123', 'testadminpw123!', 'secret', 'test', 'demo',
 ];
 
 export function validateEnv(): ValidationResult[] {

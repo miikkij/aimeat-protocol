@@ -5,6 +5,7 @@
  * @description Catalogue/discovery, action execution, work inbox, wallet balance, storage, admin read, and notification-board tool definitions.
  *   One slice of CLI_FALLBACK_TOOL_DEFINITIONS; re-assembled in order by definitions.ts.
  * @version-history
+ *   2026-12-26 — aimeat_admin_cors_set names the limits of a list (security review portion 76).
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-25 — aimeat_admin_incident_resolve names the incident type erased_account_names (security
  *     review portion 59).
@@ -794,7 +795,7 @@ export const discoveryWorkBoardsTools = [
         surfaces: ['admin'],
         input: {
             who: { type: 'string', required: true, description: 'A person\'s address (owner@node), a bare owner name, or an agent\'s address (name#owner@node).' },
-            origins: { type: 'array', required: true, description: 'The origins to allow, each an http(s) URL or "*"; null clears the list.', zod: z.array(z.string().max(INPUT_LIMITS.url)).nullable() },
+            origins: { type: 'array', required: true, description: 'The origins to allow, each an http(s) URL or "*", at most 300 of them and 300 characters each; null clears the list.', zod: z.array(z.string().max(INPUT_LIMITS.url)).nullable() },
         },
     },
     {

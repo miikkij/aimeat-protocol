@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Per-key memory routes: GET/DELETE/PUT /v1/memory/:key and CORS management; the public GET /v1/memory/:gaii/:key read is registered from routes/memory/public-read.ts. Extracted from src/routes/memory.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A record's origin list has at most 300 origins of 300 characters (utils/origin-list.ts;
+ *     security review portion 76).
  *   2026-12-24 — A read by an operator service's agent as the owner is one line on the person's feed
  *     (services/operator-services/read-log.ts; security review, item 49.5).
  *   2026-12-22 — The refusal of an AI job's record names the job endpoints (reservedKeyRefusalText).
@@ -707,7 +709,7 @@ export function registerKeyRoutes(router: Router, ctx: MemoryRouteCtx): void {
     const { allowed_origins } = req.body ?? {};
 
     // null = inherit from node default, array = explicit origins (utils/origin-list.ts)
-    const originsRefused = originListRefusal(allowed_origins);
+    const originsRefused = originListRefusal(allowed_origins, record.allowedOrigins);
     if (originsRefused) {
       res.status(400).json(error(config.nodeId, 'INVALID_INPUT', originsRefused));
       return;

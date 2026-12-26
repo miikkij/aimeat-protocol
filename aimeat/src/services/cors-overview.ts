@@ -13,13 +13,15 @@
  *   are read from src/middleware/cors.ts rather than restated, so the page cannot drift from what
  *   the door actually does.
  * @structure
- *   - validateOrigins(value)                    -- pure: the one check both PUT doors apply
+ *   - validateOrigins(value)                    -- pure: the shape of a list, before anything is read
  *   - buildCorsOverview(config, storage)        -- the composed read the route and the tool serve
  *   - setCorsList(storage, config, actor, who, origins) -- the write behind the two PUT routes and the tool
  * @usage
  *   const overview = await buildCorsOverview(config, storage);
  *   const r = await setCorsList(storage, config, resolveIdentity(req.auth!, config.nodeId), 'alice@node', ['https://app.example']);
  * @version-history
+ *   v1.1.1 -- 2026-12-26 -- The entries and the size of a list are checked by utils/origin-list.ts, as on
+ *     the person's own route (security review portion 76).
  *   v1.1.0 -- 2026-12-23 -- setCorsList takes the principal that asked and writes the operator trail for
  *     a list in another person's account (security review portion 45, F-326d00fd1e, F-17a1c8c3a9).
  *   v1.0.0 -- 2026-09-08 -- Initial: the CORS page in the poster face (design canvas "AIMEAT Admin
@@ -29,6 +31,7 @@ import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { COOKIE_AUTHED_PATHS } from '../middleware/cors.js';
 import { emitChange } from '../services/event-bus.js';
+import { originLimitRefusal, originShapeRefusal } from '../utils/origin-list.js';
 import { operatorActor, recordOperatorAction } from './operator/access-audit.js';
 
 /** The order the middleware asks the lists in; the first non-empty one is the whole answer. */
@@ -68,12 +71,8 @@ export type ValidatedOrigins = { ok: true; origins: string[] | null } | { ok: fa
 export function validateOrigins(value: unknown): ValidatedOrigins {
   if (value === null) return { ok: true, origins: null };
   if (!Array.isArray(value)) return { ok: false, message: 'allowed_origins must be an array of origin URLs or null to clear' };
-  for (const origin of value) {
-    if (typeof origin !== 'string' || (origin !== '*' && !/^https?:\/\//.test(origin))) {
-      return { ok: false, message: `Invalid origin: ${String(origin)}. Must be an http(s) URL or '*'` };
-    }
-  }
-  return { ok: true, origins: value as string[] };
+  const refusal = originShapeRefusal(value);
+  return refusal ? { ok: false, message: refusal } : { ok: true, origins: value as string[] };
 }
 
 export async function buildCorsOverview(config: AimeatConfig, storage: Storage): Promise<CorsOverview> {
@@ -140,6 +139,8 @@ export async function setCorsList(storage: Storage, config: AimeatConfig, actor:
   if (who.includes('#')) {
     const agent = await storage.getAgent(who);
     if (!agent) return { ok: false, code: 'NOT_FOUND', message: `Agent not found: ${who}` };
+    const tooLarge = originLimitRefusal(checked.origins, agent.allowedOrigins);
+    if (tooLarge) return { ok: false, code: 'INVALID_INPUT', message: tooLarge };
     const updated = await storage.updateAgent(who, updates);
     if (!updated) return { ok: false, code: 'INTERNAL', message: 'This one is on us — the change could not be saved. It is already reported; try again in a moment.' };
     await trail(updated.gaii);
@@ -149,6 +150,8 @@ export async function setCorsList(storage: Storage, config: AimeatConfig, actor:
 
   const record = who.includes('@') ? await storage.getGHII(who) : await storage.getGHIIByOwner(who);
   if (!record) return { ok: false, code: 'NOT_FOUND', message: `GHII not found: ${who}` };
+  const tooLarge = originLimitRefusal(checked.origins, record.allowedOrigins);
+  if (tooLarge) return { ok: false, code: 'INVALID_INPUT', message: tooLarge };
   const updated = await storage.updateGHII(record.ghii, updates);
   if (!updated) return { ok: false, code: 'INTERNAL', message: 'This one is on us — the change could not be saved. It is already reported; try again in a moment.' };
   await trail(updated.ghii);

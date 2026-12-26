@@ -14,6 +14,8 @@
  *   import { stableStringify } from '../utils/stable-json.js';
  *   if (stableStringify(a) === stableStringify(b)) { ...unchanged... }
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A key named `__proto__` is in the text like any other key. The text of every
+ *     other value is unchanged, so a stored digest still matches (security review portion 76).
  *   v1.0.0 — 2026-06-05 — Initial helper (fixes PostgreSQL jsonb key-order false-diffs).
  */
 
@@ -21,10 +23,11 @@ function sortKeysDeep(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sortKeysDeep); // preserve array order
   if (value && typeof value === 'object') {
     const obj = value as Record<string, unknown>;
-    return Object.keys(obj).sort().reduce<Record<string, unknown>>((acc, k) => {
-      acc[k] = sortKeysDeep(obj[k]);
-      return acc;
-    }, {});
+    // No prototype: with one, writing a key named `__proto__` sets the prototype of the copy instead of
+    // a key, and the text would leave out what the value holds.
+    const sorted = Object.create(null) as Record<string, unknown>;
+    for (const k of Object.keys(obj).sort()) sorted[k] = sortKeysDeep(obj[k]);
+    return sorted;
   }
   return value;
 }

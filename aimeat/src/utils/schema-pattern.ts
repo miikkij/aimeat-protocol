@@ -52,6 +52,8 @@
  *   try { ok = withPatternBudget(() => validate(value)); }
  *   catch (err) { if (!(err instanceof SchemaPatternUndecided)) throw err; const { path, message } = undecidedPatternRefusal(err, value); … }
  * @version-history
+ *   v1.1.2 — 2026-12-26 — The length a pattern runs natively on is also bounded by the choices written in
+ *     it (regexChoiceFactor), so one with many of them runs under the time limit (portion 76, F-3661965e20).
  *   v1.1.1 — 2026-12-23 — A match that reached its time limit while the thread got no processor time is
  *     tried again: on a machine at full load a long ordinary text was refused as undecided.
  *   v1.1.0 — 2026-12-17 — A match past its time limit or past the budget throws SchemaPatternUndecided
@@ -64,7 +66,7 @@
  *   v1.0.0 — 2026-12-17 — Initial (secaudit 2026-12, portion 25, F-266b9b6454).
  */
 import { logger } from './logger.js';
-import { regexBackReferences, regexDegree, testWithin, unsafeRegexReason } from './regex-safety.js';
+import { regexBackReferences, regexChoiceFactor, regexDegree, testWithin, unsafeRegexReason } from './regex-safety.js';
 
 /** The code a refused pattern is named with, in every message that refuses one. */
 export const SCHEMA_PATTERN_UNSAFE = 'SCHEMA_PATTERN_UNSAFE' as const;
@@ -284,10 +286,10 @@ export function undecidedPatternRefusal(err: SchemaPatternUndecided, value: unkn
   };
 }
 
-/** The input length a pattern of this degree may run natively on. */
-function plainMaxFor(degree: number | null): number {
-  if (degree === null) return 0;
-  return Math.min(PLAIN_MAX, Math.floor(PLAIN_STEPS ** (1 / Math.max(1, degree))));
+/** The input length a pattern of this degree may run natively on, when the pattern itself multiplies the work by `factor`. */
+function plainMaxFor(degree: number | null, factor: number | null): number {
+  if (degree === null || factor === null || factor > PLAIN_STEPS) return 0;
+  return Math.min(PLAIN_MAX, Math.floor((PLAIN_STEPS / factor) ** (1 / Math.max(1, degree))));
 }
 
 /**
@@ -300,7 +302,7 @@ function plainMaxFor(degree: number | null): number {
 export function schemaRegExp(pattern: string, flags: string): SchemaRegExp {
   const re = new RegExp(pattern, flags);
   const unsafe = schemaPatternReason(pattern, flags) !== null;
-  const plainMax = unsafe ? 0 : plainMaxFor(regexDegree(pattern, flags));
+  const plainMax = unsafe ? 0 : plainMaxFor(regexDegree(pattern, flags), regexChoiceFactor(pattern, flags));
   return {
     source: re.source,
     flags: re.flags,

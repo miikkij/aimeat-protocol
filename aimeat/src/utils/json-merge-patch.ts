@@ -23,6 +23,8 @@
  * @usage import { applyMergePatch } from '../utils/json-merge-patch.js';
  *   const merged = applyMergePatch(existing?.value ?? {}, req.body.patch);
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A field named `__proto__` is an own key of the result, so the value that the
+ *     schema check reads is the value that is stored (security review portion 76).
  *   v1.0.0 — 2026-08-09 — Initial, with PATCH /v1/memory/:key.
  */
 
@@ -54,12 +56,21 @@ export function applyMergePatch(target: unknown, patch: unknown): Json {
         if (v === null) {
             delete out[k];                              // null means REMOVE, not "store null"
         } else if (isMergeableObject(v)) {
-            out[k] = applyMergePatch(out[k], v);        // recurse; a scalar under k is replaced
+            // Own keys only: `constructor` is a member of every object and no field of the record.
+            setOwn(out, k, applyMergePatch(Object.hasOwn(out, k) ? out[k] : undefined, v)); // recurse; a scalar under k is replaced
         } else {
-            out[k] = v;                                 // scalar or array: wholesale replace
+            setOwn(out, k, v);                          // scalar or array: wholesale replace
         }
     }
     return out;
+}
+
+/**
+ * Write a field as an own key, whatever its name. A plain assignment to `__proto__` sets the prototype
+ * of the object: the schema check would then read inherited fields that the stored record does not hold.
+ */
+function setOwn(out: Record<string, Json>, key: string, value: Json): void {
+    Object.defineProperty(out, key, { value, writable: true, enumerable: true, configurable: true });
 }
 
 /**

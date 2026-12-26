@@ -22251,7 +22251,8 @@ paths:
                   items:
                     type: string
                   nullable: true
-                  description: Array of origin URLs, or null to inherit
+                  maxItems: 300
+                  description: Array of origin URLs, or null to inherit. At most 300, each at most 300 characters.
                   example: ["https://myapp.example.com"]
       responses:
         '200':
@@ -38570,7 +38571,8 @@ paths:
                   items:
                     type: string
                   nullable: true
-                  description: Array of origin URLs, or null to inherit
+                  maxItems: 300
+                  description: Array of origin URLs, or null to inherit. At most 300, each at most 300 characters.
       responses:
         '200':
           description: Memory key CORS updated
@@ -51441,7 +51443,8 @@ paths:
                   items:
                     type: string
                   nullable: true
-                  description: Array of origin URLs, or null to clear
+                  maxItems: 300
+                  description: Array of origin URLs, or null to clear. At most 300, each at most 300 characters.
       responses:
         '200':
           description: GHII CORS updated
@@ -51502,7 +51505,8 @@ paths:
                   items:
                     type: string
                   nullable: true
-                  description: Array of origin URLs, or null to clear
+                  maxItems: 300
+                  description: Array of origin URLs, or null to clear. At most 300, each at most 300 characters.
       responses:
         '200':
           description: Agent CORS updated
@@ -73681,7 +73685,8 @@ paths:
                   type: [array, 'null']
                   items:
                     type: string
-                  description: Array of origin URLs, or null to inherit node default
+                  maxItems: 300
+                  description: Array of origin URLs, or null to inherit node default. At most 300, each at most 300 characters.
                   example: ["https://myapp.example.com", "https://localhost:3000"]
       responses:
         '200':
