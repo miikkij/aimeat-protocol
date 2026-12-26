@@ -38,9 +38,11 @@ export class HomeConnection {
   private next = 1;
   private closed = false;
   private lastHeard = Date.now();
-  /** A request was refused because too much waits for the computer; and what waited at the last round. */
+  /** A request was refused because too much waits for the computer. */
   private full = false;
-  private waitedBefore: number | null = null;
+  /** The bytes written to the connection, and those of them the computer had taken at the last round. */
+  private written = 0;
+  private takenBefore: number | null = null;
 
   constructor(private readonly ws: WebSocket, private readonly on: { leave: () => void; close: () => void }) {
     ws.on('message', (data: Buffer, isBinary: boolean) => { if (isBinary) this.receive(Buffer.isBuffer(data) ? data : Buffer.from(data)); });
@@ -52,13 +54,15 @@ export class HomeConnection {
 
   /**
    * Ping the computer, and end the connection when it has been silent too long, or when requests were
-   * refused for the ones that wait and it has taken none of those since the previous round.
+   * refused for the ones that wait and it has taken none of those since the previous round. What waits
+   * is no answer to that: new requests take the room of the ones it read.
    */
   beat(now = Date.now()): void {
     if (now - this.lastHeard > SILENT_MS) { this.ws.terminate(); return; }
     const waiting = this.ws.bufferedAmount;
-    if (this.full && this.waitedBefore !== null && waiting >= this.waitedBefore) { this.ws.terminate(); return; }
-    this.waitedBefore = this.full ? waiting : null;
+    const taken = this.written - waiting;
+    if (this.full && this.takenBefore !== null && taken <= this.takenBefore) { this.ws.terminate(); return; }
+    this.takenBefore = this.full ? taken : null;
     if (waiting < MAX_WAITING_BYTES / 2) this.full = false;
     if (this.ws.readyState === 1) this.ws.ping();
   }
@@ -95,7 +99,9 @@ export class HomeConnection {
   }
 
   private write(frame: Buffer): void {
-    if (this.ws.readyState === 1) this.ws.send(frame, { binary: true });
+    if (this.ws.readyState !== 1) return;
+    this.written += frame.byteLength;
+    this.ws.send(frame, { binary: true });
   }
 
   /** The request is over: its number is free and the caller's signal is let go. */

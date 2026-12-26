@@ -78,6 +78,23 @@ describe('requests that wait for a home computer', () => {
     expect(ws.bufferedAmount).toBeGreaterThan(4 * MB - 1);
   });
 
+  it('that arrive as fast as the computer reads do not end its connection, and stopping to read does', () => {
+    const { ws, c } = open();
+    const more = (n: number) => { for (let i = 0; i < n; i++) void ask(c).catch(() => undefined); };
+    more(12);
+    for (let round = 0; round < 6; round++) {
+      c.beat();
+      expect(ws.terminated).toBe(false);
+      // It takes 12 MB, and new requests fill the room again and are refused past it.
+      ws.read(12 * MB);
+      more(5);
+    }
+    c.beat();
+    more(2);
+    c.beat();
+    expect(ws.terminated).toBe(true);
+  });
+
   it('end the connection of a computer that took nothing between two rounds', () => {
     const { ws, c } = open();
     for (let n = 0; n < 12; n++) void ask(c).catch(() => undefined);

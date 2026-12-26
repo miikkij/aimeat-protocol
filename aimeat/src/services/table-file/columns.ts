@@ -30,6 +30,9 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 /** An identifier, not a number: a postal code, a business id, an article number. */
 const PADDED = /^-?0\d/;
 
+/** More columns than this make a wide table: its rows as named fields take about 50 bytes a cell, and 8 below it (measured). */
+const WIDE = 1000;
+
 /** How many rows with data are looked at to find the headings below a title. */
 const HEADER_SEARCH = 30;
 
@@ -123,8 +126,10 @@ export interface RowPick {
 export interface BuilderOptions {
     maxRows: number;
     maxChars: number;
-    /** The most cells of the rows kept, empty ones included. */
+    /** The most cells of the rows kept, empty ones included; in a wide table, at most half of it for cells the file does not hold. */
     maxCells?: number;
+    /** The file writes an empty cell too, up to the end of its row (a CSV: each one has its separator). */
+    everyCellWritten?: boolean;
     header?: 'first' | 'auto';
     pick?: RowPick;
 }
@@ -135,6 +140,8 @@ export class TableBuilder extends HeadedRows {
     private total = 0;
     private chars = 0;
     private outside = 0;
+    /** The cells of a wide table that its file does not hold. */
+    private added = 0;
     private at: number[] = [];
 
     constructor(private readonly opts: BuilderOptions) { super(opts.header); }
@@ -147,7 +154,7 @@ export class TableBuilder extends HeadedRows {
         if (this.opts.pick?.keep && !this.opts.pick.keep(cells)) return;
         this.total++;
         if (this.total > this.opts.maxRows) { this.rows = []; return; }
-        if (this.opts.maxCells && this.total * this.at.length > this.opts.maxCells) throw tooManyCells(this.at.length, this.opts.maxCells);
+        this.boundCells(cells);
         const width = this.header!.length;
         const row = this.at.map(c => {
             const v = cells[c] ?? null;
@@ -157,6 +164,17 @@ export class TableBuilder extends HeadedRows {
         for (let c = width; c < cells.length; c++) if (cells[c] !== null && cells[c] !== '') { this.outside++; break; }
         if (this.chars > this.opts.maxChars) throw tableTooLarge(this.opts.maxChars);
         this.rows.push(row);
+    }
+
+    /** The cells of the table, and of a wide one those the file does not hold: a wide table takes six times the memory for each. */
+    private boundCells(cells: Array<string | null>): void {
+        const { maxCells, everyCellWritten } = this.opts;
+        if (!maxCells) return;
+        const width = this.at.length;
+        if (this.total * width > maxCells) throw tooManyCells(width, maxCells);
+        if (width <= WIDE) return;
+        for (const c of this.at) if (everyCellWritten ? c >= cells.length : (cells[c] ?? null) === null) this.added++;
+        if (this.added > maxCells / 2) throw tooManyCells(width, Math.floor(maxCells / 2), true);
     }
 
     finish(): TableRead {

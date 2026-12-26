@@ -73,6 +73,16 @@ describe('a passage of one page', () => {
         expect(await wordsOf('home')).toBe('The internal number is 1234.');
     });
 
+    it('is its own when two pages are saved for the first time at the same moment', async () => {
+        await Promise.all([write('portal', 'Everybody.'), write('home', 'The internal number is 1234.')]);
+        expect([await wordsOf('portal'), await wordsOf('home')]).toEqual(['Everybody.', 'The internal number is 1234.']);
+        // One write of the words, so the history starts with them.
+        for (const surface of ['portal', 'home'] as const) {
+            const ref = (await svc.resolve(surface)).layout.freeform!['freeform.helpdesk']!.ref;
+            expect(await storage.getMemory(SITE, freeformKey(ref))).toMatchObject({ version: 1, visibility: surface === 'portal' ? 'public' : 'owner' });
+        }
+    });
+
     it('is its own in one paste of two pages', async () => {
         const made = [svc.prepare('portal', page('portal', 'Everybody.'), 'alice', 'import'), svc.prepare('home', page('home', 'Members.'), 'alice', 'import')];
         for (const p of made) await svc.commit(p, 'alice');
@@ -125,6 +135,55 @@ describe('a hidden block of the front page', () => {
         await svc.restore('portal', 1, 'alice');
         expect((await record('freeform.later'))?.visibility).toBe('owner');
         expect((await record('freeform.open'))?.visibility).toBe('public');
+    });
+
+    it('does not hide the record of a passage that a shown block names too', async () => {
+        const open = (await svc.resolve('portal')).layout.freeform!['freeform.open']!;
+        await svc.write('portal', {
+            v: 1, freeform: { 'freeform.open': open, 'freeform.copy': open }, blocks: [
+                { id: 'portal.gallery', key: 'portal.gallery' }, { id: 'common.freeform', key: 'freeform.open' },
+                { id: 'common.freeform', key: 'freeform.copy', hidden: true, body: 'Open words, corrected' },
+            ],
+        }, 'claude#alice@test-node', 'mcp', { principal: 'claude#alice@test-node' });
+        expect(await storage.getMemory(SITE, freeformKey(open.ref))).toMatchObject({ visibility: 'public', value: 'Open words, corrected' });
+        const { body } = await read();
+        expect(body.data.freeform).toEqual({ 'freeform.open': 'Open words, corrected' });
+        // Words an AI wrote carry their record, and a visitor gets its label.
+        expect((body.data as unknown as { freeform_provenance: Record<string, { record: { disclosure: { required: boolean } } }> }).freeform_provenance['freeform.open']!.record.disclosure.required).toBe(true);
+    });
+
+    it('keeps the words that are saved while an earlier version of the page is put back', async () => {
+        const layout = (await svc.resolve('portal')).layout;
+        const ref = layout.freeform!['freeform.open']!.ref;
+        await svc.write('portal', { v: 1, freeform: layout.freeform, blocks: layout.blocks.map(b => ({ ...b, hidden: true, ...(b.key === 'portal.gallery' ? { hidden: false } : {}) })) }, 'alice', 'admin');
+        const real = storage.getMemory.bind(storage);
+        const other = new SurfaceLayoutService(config, storage);
+        let saved = false;
+        storage.getMemory = async (owner, key) => {
+            const got = await real(owner, key);
+            if (key === freeformKey(ref) && !saved) { saved = true; await other.writeFreeform(ref, 'New words', 'alice'); }
+            return got;
+        };
+        await svc.restore('portal', 1, 'alice');
+        expect(saved).toBe(true);
+        expect(await real(SITE, freeformKey(ref))).toMatchObject({ value: 'New words', visibility: 'public' });
+    });
+
+    it('stays private when it is hidden while its words are saved', async () => {
+        const layout = (await svc.resolve('portal')).layout;
+        const ref = layout.freeform!['freeform.open']!.ref;
+        const real = storage.setMemoryIfVersion.bind(storage);
+        const other = new SurfaceLayoutService(config, storage);
+        let hid = false;
+        storage.setMemoryIfVersion = async (record, version) => {
+            if (record.key === freeformKey(ref) && !hid) {
+                hid = true;
+                await other.write('portal', { v: 1, freeform: layout.freeform, blocks: layout.blocks.map(b => (b.key === 'freeform.open' ? { ...b, hidden: true } : b)) }, 'alice', 'admin');
+            }
+            return real(record, version);
+        };
+        await svc.writeFreeform(ref, 'New words', 'alice');
+        expect(await storage.getMemory(SITE, freeformKey(ref))).toMatchObject({ value: 'New words', visibility: 'owner' });
     });
 
     it('is still there for the operator, who arranges it', async () => {

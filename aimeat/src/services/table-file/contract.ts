@@ -16,8 +16,12 @@
  *   little about its table. A CSV or a JSON file has no row limit; its size and its cells bound it.
  *
  *   CELLS ARE COUNTED TOO. A row is as wide as the headings, so short rows under many headings become a
- *   table many times the size of the file. A file whose rows are as wide as its headings has at least two
- *   bytes for each cell, so it never reaches the limit.
+ *   table many times the size of the file. The limit is one cell for each byte of the largest file. A CSV
+ *   writes at least one byte for each cell, its separator, so a CSV whose rows are as wide as its headings
+ *   never reaches the limit, also when most of its cells are empty. A workbook writes nothing for an empty
+ *   cell: under the shipped limits, 50 000 rows of 1000 columns fit. A table of more than 1000 columns
+ *   takes six times the memory for a cell, so in such a table the cells that the file does not hold are at
+ *   most half of the limit.
  * @structure TableFileLimits · tableFileLimits(config) · TableAsk · TableRead · ColumnSurvey · TableSurvey · PreviewRead · TableFileCode · TableFileError
  * @usage import { TableFileError, tableFileLimits } from './contract.js';
  * @version-history
@@ -50,7 +54,7 @@ const MB = 1024 * 1024;
 export function tableFileLimits(config: Partial<Pick<AimeatConfig, 'tableFileMaxMb' | 'tableFileMaxRows'>> | undefined): TableFileLimits {
     const mb = config?.tableFileMaxMb && config.tableFileMaxMb > 0 ? config.tableFileMaxMb : DEFAULT_TABLE_FILE_MAX_MB;
     const maxRows = config?.tableFileMaxRows && config.tableFileMaxRows > 0 ? config.tableFileMaxRows : DEFAULT_TABLE_FILE_MAX_ROWS;
-    return { maxBytes: mb * MB, maxRows, maxChars: 2 * mb * MB, maxCells: Math.floor(mb * MB / 2) };
+    return { maxBytes: mb * MB, maxRows, maxChars: 2 * mb * MB, maxCells: mb * MB };
 }
 
 export type TableFileKind = 'xlsx' | 'csv' | 'json';
@@ -148,9 +152,10 @@ export function fileTooLarge(bytes: number | null, maxBytes: number): TableFileE
         { ...(bytes === null ? {} : { bytes }), max_bytes: maxBytes, max_mb: Math.floor(maxBytes / MB) }, 'Split the file, or ask the operator to raise quota.table_file_max_mb.');
 }
 
-export function tooManyCells(columns: number, maxCells: number): TableFileError {
+/** `added`: the cells past the limit are the ones that the file leaves out of its short rows. */
+export function tooManyCells(columns: number, maxCells: number, added = false): TableFileError {
     return new TableFileError('TABLE_TOO_LARGE',
-        `The table has ${count(columns)} columns, and its rows make more than ${count(maxCells)} cells, empty ones included, more than this node reads from one file. Nothing was read.`,
+        `The table has ${count(columns)} columns, and its rows make more than ${count(maxCells)} ${added ? 'empty cells' : 'cells, empty ones included'}, more than this node reads from one file. Nothing was read.`,
         { columns, max_cells: maxCells }, 'Take the columns or the rows you need, or ask the operator to raise quota.table_file_max_mb.');
 }
 

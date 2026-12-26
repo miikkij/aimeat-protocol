@@ -20,6 +20,7 @@
  * @structure settleAfterStore() · refreshPeers() · endFinishedPeerings()
  * @usage await endFinishedPeerings({ config, storage, peers });   // services/federation.ts runHeartbeatCycle
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The end of a home computer is not kept as the operator's removal (security review portion 80).
  *   v1.0.0 — 2026-12-23 — Initial; the purge moved out of the heartbeat cycle (security review portion 46).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -34,6 +35,7 @@ import { expirePeerActions, forgetCatalogueSync, removePeerActions } from './pee
 import { reloadPeers } from './peer-reload.js';
 import { removeExpiringReplicas, settleReplicas } from './peer-replicas.js';
 import { deleteRemoteTemplates } from './remote-templates.js';
+import { isHomePeer } from './tiers.js';
 
 type Deps = { config: AimeatConfig; storage: Storage; peers: Map<string, PeerInfo> };
 
@@ -122,7 +124,9 @@ async function endPeering({ config, storage, peers }: Deps, nodeId: string, peer
   const replicas = await removeExpiringReplicas(storage, nodeId);
   // An operator who took the peer back while this ran keeps the link.
   if (peers.get(nodeId) !== peer || peer.status !== 'depeering') return;
-  await forgetPeer(storage, nodeId);
+  // No removal of a home computer is kept as the operator's, as in peer-remove.ts: its person removes it
+  // and joins it again under the same name.
+  await forgetPeer(storage, nodeId, { byOperator: !isHomePeer(peer) });
   await storage.deleteFederationPeer(nodeId);
   peers.delete(nodeId);
   peerKeyCache.delete(nodeId);

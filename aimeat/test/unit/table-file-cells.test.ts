@@ -26,9 +26,28 @@ const read = (text: string, limits: TableFileLimits, ask: Partial<TableAsk> = {}
 const heading = (n: number) => Array.from({ length: n }, (_, i) => `c${i}`).join(',');
 
 describe('the cells of a table', () => {
-    it('have a limit that follows the largest file: one cell for each two bytes', () => {
-        expect(LIMITS.maxCells).toBe(25 * 1024 * 1024);
-        expect(tableFileLimits({ tableFileMaxMb: 200 }).maxCells).toBe(100 * 1024 * 1024);
+    it('have a limit that follows the largest file: one cell for each byte', () => {
+        expect(LIMITS.maxCells).toBe(LIMITS.maxBytes);
+        expect(tableFileLimits({ tableFileMaxMb: 200 }).maxCells).toBe(200 * 1024 * 1024);
+    });
+
+    it('of a CSV within the largest size always fit when its rows are as wide as its headings, most of them empty', async () => {
+        // Answers to two of the questions, and only separators for the rest: about one byte for each cell.
+        const small = tableFileLimits({ tableFileMaxMb: 1 });
+        for (const width of [40, 1200]) {
+            const row = `1,5${','.repeat(width - 2)}\n`;
+            const rows = Math.floor((small.maxBytes - 10_000) / row.length);
+            const text = `${heading(width)}\n${row.repeat(rows)}`;
+            expect(text.length).toBeLessThanOrEqual(small.maxBytes);
+            expect((await read(text, small)).rows).toHaveLength(rows);
+        }
+    });
+
+    it('that the file leaves out are limited to half in a table of more than 1000 columns', async () => {
+        const rows = (width: number, n: number) => read(`${heading(width)}\n${'x\n'.repeat(n)}`, { ...LIMITS, maxCells: 100_000 });
+        await expect(rows(1200, 45)).rejects.toMatchObject({ code: 'TABLE_TOO_LARGE', details: { max_cells: 50_000 }, message: expect.stringMatching(/50 000 empty cells/) });
+        expect((await rows(1200, 40)).rows).toHaveLength(40);
+        expect((await rows(900, 100)).rows).toHaveLength(100);
     });
 
     it('are counted with the empty ones at the end of a short row, and the table is refused whole', async () => {
@@ -42,7 +61,7 @@ describe('the cells of a table', () => {
 
     it('of a full table fit, and so do the columns that are asked of a wide one', async () => {
         const full = `${heading(10)}\n${`${'1,'.repeat(9)}1\n`.repeat(4999)}`;
-        expect((await read(full, { ...LIMITS, maxCells: Math.floor(full.length / 2) })).rows).toHaveLength(4999);
+        expect((await read(full, { ...LIMITS, maxCells: full.length })).rows).toHaveLength(4999);
         const wide = `${heading(1000)}\n${'x\n'.repeat(1000)}`;
         const part = await read(wide, SMALL, { columns: ['c0', 'c7'] });
         expect([part.columns, part.rows.length]).toEqual([['c0', 'c7'], 1000]);

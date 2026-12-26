@@ -29,7 +29,8 @@
  * @version-history
  *   v1.6.0 — 2026-12-26 — A passage named by the node belongs to one surface (ownPassages): two surfaces
  *     with a block of the same key wrote and read one record. withoutHidden(): the layout as its readers
- *     get it; the record of a passage in a hidden portal block is stored 'owner' (security review portion 80).
+ *     get it; the record of a passage in no shown portal block is stored 'owner' (followPortalBlocks), on
+ *     the version that was read, and a new name is claimed with a create-only write (security review portion 80).
  *   v1.5.0 — 2026-12-25 — A write answers `replacedVersion`, read from the write itself: a second read of the
  *     history named another writer's version when two set the page at the same moment. The write is
  *     conditioned on the version it read, so two at the same moment each archive and name their own.
@@ -52,7 +53,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord, SiteChangeLogEntry } from '../../storage/interface.js';
 import type { MemoryVersionRecord } from '../../storage/repositories/memory.repository.js';
 import { emitChange } from '../event-bus.js';
-import { CAS_ATTEMPTS, casPause } from '../record-cas.js';
+import { CAS_ATTEMPTS, UNCHANGED, casPause, updateMemoryRecord } from '../record-cas.js';
 import { provenanceForWrite, provenanceDeclarationRefusal } from '../ai/provenance.js';
 import type { DeclaredProvenance } from '../ai/provenance.js';
 import { SITE_OWNER_GAII, SiteError } from '../site.js';
@@ -189,6 +190,11 @@ export class SurfaceLayoutService {
         return { ...layout, blocks, freeform: Object.fromEntries(Object.entries(layout.freeform).filter(([key]) => shown.has(key))) };
     }
 
+    /** The passages that a shown block names. Two blocks may name one passage, and one of them may be hidden. */
+    private static shownRefs(layout: SurfaceLayout): Set<string> {
+        return new Set(Object.values(SurfaceLayoutService.withoutHidden(layout).freeform ?? {}).map(e => e.ref));
+    }
+
     /** The words behind the free-form blocks in a layout, keyed by the block's own key. */
     async readFreeform(layout: SurfaceLayout): Promise<Record<string, string>> {
         return (await this.readFreeformWithProvenance(layout)).text;
@@ -295,21 +301,32 @@ export class SurfaceLayoutService {
     /** Write what prepare() already accepted. Nothing here can refuse; refuseProvenance() runs first. */
     async commit(prepared: PreparedLayout, changedBy: string, provenance?: PassageProvenance): Promise<ResolvedLayout> {
         const { surface, bodies } = prepared;
-        const layout = await this.ownPassages(prepared);
+        const provenanceIds = new Map<string, string | undefined>();
+        const provenanceOf = async (blockKey: string, visibility: 'public' | 'owner'): Promise<string | undefined> => {
+            if (!provenanceIds.has(blockKey)) provenanceIds.set(blockKey, await this.provenanceIdFor(bodies[blockKey]!, provenance, visibility));
+            return provenanceIds.get(blockKey);
+        };
         // The portal is served to anyone without a session (GET /v1/site/layout/portal), so its
         // passages are public; the member surfaces are read signed in. Stored as 'owner' whatever
         // the surface, a portal passage's provenance record could never be resolved by a visitor.
         // A passage in a hidden block is on no page yet, so its record is not public either.
-        const shown = SurfaceLayoutService.withoutHidden(layout).freeform ?? {};
+        const claimed = new Set<string>();
+        const layout = await this.ownPassages(prepared, async (ref, blockKey) => {
+            const visibility = surface === 'portal' && SurfaceLayoutService.withoutHidden(prepared.layout).freeform?.[blockKey] ? 'public' : 'owner';
+            const record = this.siteRecord(freeformKey(ref), bodies[blockKey]!, visibility, ['site', 'freeform'], await provenanceOf(blockKey, visibility));
+            if (!await this.storage.createMemoryIfAbsent(record)) return false;
+            claimed.add(blockKey);
+            return true;
+        });
+        const shown = SurfaceLayoutService.shownRefs(layout);
         for (const [blockKey, body] of Object.entries(bodies)) {
             const ref = layout.freeform?.[blockKey]?.ref;
-            if (!ref) continue;
-            const visibility = surface === 'portal' && shown[blockKey] ? 'public' : 'owner';
-            await this.putMemory(freeformKey(ref), body, visibility, ['site', 'freeform'],
-                await this.provenanceIdFor(body, provenance, visibility));
+            if (!ref || claimed.has(blockKey)) continue;
+            const visibility = surface === 'portal' && shown.has(ref) ? 'public' : 'owner';
+            await this.putMemory(freeformKey(ref), body, visibility, ['site', 'freeform'], await provenanceOf(blockKey, visibility));
         }
-        await this.followPortalBlocks(layout);
         const replacedVersion = await this.putMemory(layoutKey(surface), JSON.stringify(layout), 'public', ['site', 'layout']);
+        await this.followPortalBlocks();
         await this.log('layout_set', `Set the ${surface} layout (${layout.blocks.length} blocks)`, changedBy);
         emitChange('site');
         return { layout, degraded: false, problems: [], source: 'stored', replacedVersion };
@@ -325,11 +342,11 @@ export class SurfaceLayoutService {
         await this.refuseProvenance(1, provenance);
         // Public when the portal, which anyone reads without a session, shows this passage.
         const portal = await this.resolve('portal');
-        const onPortal = portal.source === 'stored'
-            && Object.values(SurfaceLayoutService.withoutHidden(portal.layout).freeform ?? {}).some(e => e.ref === slug);
-        const visibility = onPortal ? 'public' : 'owner';
+        const visibility = portal.source === 'stored' && SurfaceLayoutService.shownRefs(portal.layout).has(slug) ? 'public' : 'owner';
         await this.putMemory(freeformKey(slug), body, visibility, ['site', 'freeform'],
             await this.provenanceIdFor(body, provenance, visibility));
+        // The block may have been hidden or shown since the layout was read.
+        await this.followPortalBlocks();
         await this.log('layout_set', `Set the passage ${slug} (${Buffer.byteLength(body, 'utf-8')} bytes)`, changedBy);
         emitChange('site');
     }
@@ -372,8 +389,8 @@ export class SurfaceLayoutService {
             surface,
             this.config,
         );
-        await this.followPortalBlocks(candidate);
         await this.putMemory(layoutKey(surface), JSON.stringify(candidate), 'public', ['site', 'layout']);
+        await this.followPortalBlocks();
         await this.log('layout_restore', `Restored the ${surface} layout to version ${version}`, changedBy);
         emitChange('site');
         return { layout: candidate, degraded: false, problems: [], source: 'stored' };
@@ -381,15 +398,20 @@ export class SurfaceLayoutService {
 
     // ── Internal ──
 
-    /** A portal block hidden or shown with no change to its words: its passage's record follows it. */
-    private async followPortalBlocks(layout: SurfaceLayout): Promise<void> {
-        if (layout.surface !== 'portal') return;
-        const shown = SurfaceLayoutService.withoutHidden(layout).freeform ?? {};
-        for (const [blockKey, { ref }] of Object.entries(layout.freeform ?? {})) {
-            const visibility = shown[blockKey] ? 'public' : 'owner';
-            const kept = await this.storage.getMemory(SITE_OWNER_GAII, freeformKey(ref));
-            if (!kept || typeof kept.value !== 'string' || kept.visibility === visibility) continue;
-            await this.putMemory(freeformKey(ref), kept.value, visibility, ['site', 'freeform'], kept.aiProvenanceId);
+    /**
+     * The record of every passage the stored portal names is public while a shown block has it, and
+     * 'owner' otherwise. Called after each write that may change either, and it reads the portal again,
+     * so of two writes at the same moment the last one leaves it right. Only the visibility changes:
+     * words that somebody saves meanwhile stay.
+     */
+    private async followPortalBlocks(): Promise<void> {
+        const { layout, source } = await this.resolve('portal');
+        if (source !== 'stored') return;
+        const shown = SurfaceLayoutService.shownRefs(layout);
+        for (const ref of new Set(Object.values(layout.freeform ?? {}).map(e => e.ref))) {
+            const visibility = shown.has(ref) ? 'public' : 'owner';
+            await updateMemoryRecord(this.storage, SITE_OWNER_GAII, freeformKey(ref),
+                kept => (!kept || kept.visibility === visibility ? UNCHANGED : { visibility }));
         }
     }
 
@@ -399,8 +421,11 @@ export class SurfaceLayoutService {
      * slug with the surface in front. Never a name that another surface or another block uses: a block
      * key is unique in one layout only, and by its slug alone the words for the members' home were
      * served on the front page. A name that the submission gives stays, so sharing is still possible.
+     *
+     * `claim` stores the block's words under the slug when nothing is there, and answers whether it did:
+     * two surfaces saved at the same moment do not see each other's layout, and one of them gets it.
      */
-    private async ownPassages(prepared: PreparedLayout): Promise<SurfaceLayout> {
+    private async ownPassages(prepared: PreparedLayout, claim: (ref: string, blockKey: string) => Promise<boolean>): Promise<SurfaceLayout> {
         const { surface, layout, unnamed } = prepared;
         if (!layout.freeform || unnamed.length === 0) return layout;
         const refsOf = async (s: SurfaceId) => (await this.resolve(s)).layout.freeform ?? {};
@@ -410,14 +435,15 @@ export class SurfaceLayoutService {
             for (const entry of Object.values(await refsOf(other))) taken.add(entry.ref);
         }
         const present = await refsOf(surface);
-        const isFree = async (ref: string) => !(await this.storage.getMemory(SITE_OWNER_GAII, freeformKey(ref)));
+        // A removed passage keeps its name and its history: a create under it would drop them.
+        const removed = new Set((await this.storage.listDeletedMemory(SITE_OWNER_GAII)).map(r => r.key));
         const freeform = { ...layout.freeform };
         for (const key of unnamed) {
             const own = present[key]?.ref;
             const slug = slugFor(key);
             const named = `${surface}-${slug}`.slice(0, 64).replace(/-+$/, '');
             const ref = own && !taken.has(own) ? own
-                : !taken.has(slug) && await isFree(slug) ? slug
+                : !taken.has(slug) && !removed.has(freeformKey(slug)) && await claim(slug, key) ? slug
                     : !taken.has(named) ? named : `p${randomBytes(4).toString('hex')}`;
             taken.add(ref);
             freeform[key] = { ref, format: 'markdown' };
@@ -476,6 +502,29 @@ export class SurfaceLayoutService {
         });
     }
 
+    /** One record of the site as this service writes it, over `existing` when there is one. */
+    private siteRecord(
+        key: string, value: string, visibility: 'public' | 'owner', tags: string[], aiProvenanceId?: string, existing?: MemoryRecord | null,
+    ): MemoryRecord {
+        const now = new Date().toISOString();
+        return {
+            key,
+            ownerGaii: SITE_OWNER_GAII,
+            value,
+            visibility,
+            tags,
+            ttlHours: null,
+            version: (existing?.version ?? 0) + 1,
+            createdAt: existing?.createdAt ?? now,
+            updatedAt: now,
+            // The previous value is archived on overwrite, which is where undo comes from.
+            trackable: true,
+            // Write-through and never inherited: new words are new content, and carrying the old
+            // record forward would make this assert something about bytes that no longer exist.
+            ...(aiProvenanceId ? { aiProvenanceId } : {}),
+        };
+    }
+
     /** Answers the version that was archived by this write, or null when nothing was stored under the key. */
     private async putMemory(
         key: string,
@@ -487,23 +536,7 @@ export class SurfaceLayoutService {
         for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
             if (attempt) await casPause(attempt - 1);
             const existing = await this.storage.getMemory(SITE_OWNER_GAII, key);
-            const now = new Date().toISOString();
-            const record: MemoryRecord = {
-                key,
-                ownerGaii: SITE_OWNER_GAII,
-                value,
-                visibility,
-                tags,
-                ttlHours: null,
-                version: (existing?.version ?? 0) + 1,
-                createdAt: existing?.createdAt ?? now,
-                updatedAt: now,
-                // The previous value is archived on overwrite, which is where undo comes from.
-                trackable: true,
-                // Write-through and never inherited: new words are new content, and carrying the old
-                // record forward would make this assert something about bytes that no longer exist.
-                ...(aiProvenanceId ? { aiProvenanceId } : {}),
-            };
+            const record = this.siteRecord(key, value, visibility, tags, aiProvenanceId, existing);
             if (existing) {
                 if (await this.storage.setMemoryIfVersion(record, existing.version)) return existing.version;
                 continue;

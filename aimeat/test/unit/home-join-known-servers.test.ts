@@ -19,6 +19,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { generateKeyPair, sign } from '../../src/auth/keypair.js';
 import { accountNoticeRefusal } from '../../src/services/federation/member-account/notice.js';
+import { endFinishedPeerings } from '../../src/services/federation/peer-end.js';
 import { storeActiveBook } from '../../src/services/federation/book.js';
 import { signNodeRequest } from '../../src/services/signed-node-request.js';
 import { deriveTierFlags } from '../../src/services/federation/tiers.js';
@@ -95,6 +96,25 @@ describe('a home computer and the servers this AIMEAT had before', () => {
     expect(await removeHomeComputer({ config, storage: st, peers }, carol, id)).toMatchObject({ ok: true });
     expect(await join('carols-laptop', keys)).toMatchObject({ ok: true, status: 201 });
     expect(await join('carols-laptop', keys)).toMatchObject({ ok: true });
+  });
+
+  it('joins again when a heartbeat cycle finished the removal, and a server the operator ended does not', async () => {
+    const keys = await generateKeyPair();
+    const first = await join('carols-laptop', keys);
+    const id = (first as { data: { computer: { id: string } } }).data.computer.id;
+    // The last step of the removal fails once, so the peer stays listed and leaving.
+    const real = st.deleteFederationPeer.bind(st);
+    st.deleteFederationPeer = async () => { st.deleteFederationPeer = real; throw new Error('database is locked'); };
+    await expect(removeHomeComputer({ config, storage: st, peers }, carol, id)).rejects.toThrow('locked');
+    expect(peers.get('carols-laptop')?.status).toBe('depeering');
+    const server = await generateKeyPair();
+    const leaving = { ...serverRow('aimeat-pier', server.publicKey), status: 'depeering', depeerGraceEnd: new Date(Date.now() - 1000).toISOString() } as PeerInfo;
+    peers.set('aimeat-pier', leaving);
+    await st.saveFederationPeer(leaving);
+    await endFinishedPeerings({ config, storage: st, peers });
+    expect(peers.size).toBe(0);
+    expect(await join('carols-laptop', keys)).toMatchObject({ ok: true, status: 201 });
+    expect(await join('aimeat-pier', server)).toMatchObject({ ok: false, code: 'STOPPED_BY_OPERATOR' });
   });
 });
 
