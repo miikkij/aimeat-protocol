@@ -443,9 +443,12 @@ await test('15. A question asked in a group: an answer that does not fit it is r
     const elsewhere = await ask(other.body.data.conversation_id);
     const crossed = await answer(bob.token, {}, elsewhere.body.data.message_id);
     assert(crossed.status === 400, `an answer to another group's question: ${crossed.status}`);
-    // Somebody outside the group learns nothing of the question: the refusal names the membership.
+    // Somebody outside the group learns nothing of the question or the group: the answer is the one an id
+    // that names no conversation gets.
     const outsider = await answer(carol.token, {});
-    assert(outsider.status === 403 && outsider.body.error?.code === 'NOT_A_PARTICIPANT', `an outsider: ${outsider.status} ${JSON.stringify(outsider.body.error)}`);
+    const nowhere = await answer(carol.token, { conversation_id: '00000000-0000-0000-0000-000000000000' });
+    assert(outsider.status === 400 && nowhere.status === 400 && JSON.stringify(outsider.body.error) === JSON.stringify(nowhere.body.error),
+        `an outsider: ${outsider.status} ${JSON.stringify(outsider.body.error)}, an id that names nothing: ${nowhere.status} ${JSON.stringify(nowhere.body.error)}`);
     // A new support thread holds no question yet, so an answer opens none.
     const threads = async () => ((await get('/v1/messages/conversations', bob.token)).body.data.conversations as any[]).length;
     const before = await threads();
