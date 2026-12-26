@@ -145,11 +145,11 @@
       "digest": "sha256:15d29124cebcc96fc9e16953"
     },
     "node:aimeat-open-items": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:b865c18263b4d24bd344dca2"
+      "digest": "sha256:28eef541cb33a093c7db5664"
     },
     "node:aimeat-recurring-work": {
       "reviewedOn": "2026-12-25",
@@ -182,14 +182,14 @@
       "note": "The actions and their order, the limits, what each side reads, what needs the agreeing permission, and how work is handed over and returned are decided in these five files."
     },
     "node:aimeat-learned-rules": {
-      "reviewedOn": "2026-12-23",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/learned-rules/types.ts",
         "aimeat/src/services/learned-rules/actions.ts",
         "aimeat/src/services/learned-rules/view.ts",
         "aimeat/src/services/learned-rules/index-line.ts"
       ],
-      "digest": "sha256:27b7bdf33190010fd1cadbed",
+      "digest": "sha256:8fbcbbfeaca0a0aedf7d9469",
       "note": "What a proposal needs, who approves, the limits, when a rule asks to be looked at again and where an AI reads the rules are decided in these four files."
     },
     "node:aimeat-team-work": {
@@ -204,12 +204,12 @@
       "note": "What a proposal is, who sees it, what is left out, the direct mode, whom the start message goes to, how often, and what a lead sees of the result are decided in these four files."
     },
     "node:aimeat-past-conversations": {
-      "reviewedOn": "2026-12-24",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/public/views/profile/past-chats/material.js",
         "aimeat/src/services/open-items.ts"
       ],
-      "digest": "sha256:525e701350869a23850de5f1",
+      "digest": "sha256:75cdd9416984e05a807deafb",
       "note": "Where the chosen conversations are kept and for how long, the shape of an answer pasted back, and the fields and limits of the open item a finding becomes are decided in these two files."
     },
     "node:aimeat-ask-someone-who-knows": {
@@ -242,7 +242,7 @@
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/operations/shape-apply.ts"
       ],
-      "digest": "sha256:08958c7ba1e0e34f59077ea2",
+      "digest": "sha256:fd00e286bb9e41d56c0f98a9",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
@@ -549,7 +549,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:0e606113bca701a6ce512bbc"
+      "digest": "sha256:afe9f6b01042be2a10232867"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-26",
@@ -612,7 +612,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:0b3fa0712e08d06997e15aa4",
+      "digest": "sha256:dc22e5cd29b5b035cf14c7e6",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -624,7 +624,7 @@
         "aimeat/src/services/mcp-client/invoke.ts",
         "aimeat/src/mcp/mcp-proxy.ts"
       ],
-      "digest": "sha256:3a6cd8b8c5a5d1791b090e40"
+      "digest": "sha256:396cee8754c68d0989f064dc"
     },
     "node:aimeat-workflow-decisions": {
       "reviewedOn": "2026-12-25",
@@ -652,7 +652,7 @@
       "note": "The skill says which parts of bookkeeping are MCP tools (invoices, reports, receipts) and which are REST only (fiscal years, exports, the accountant grant); a tool for one of those makes it false."
     },
     "node:aimeat-ai-capabilities": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/services/ai/capabilities.ts",
         "aimeat/src/services/ai/embed.ts",
@@ -660,14 +660,14 @@
         "aimeat/src/static/sdk-libs/ai/index.js",
         "aimeat/src/services/ai-jobs/ext-capability.ts"
       ],
-      "digest": "sha256:561c6d65b24746a00f2259be"
+      "digest": "sha256:8518b48429eb90ee957e7ab6"
     },
     "node:use-app-bound-skills": {
-      "reviewedOn": "2026-12-17",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/routes/skills.ts"
       ],
-      "digest": "sha256:be25c330f8693951b4f19ea9"
+      "digest": "sha256:38b6ad53c1754ec3bc6cbd33"
     },
     "node:install-skills-locally": {
       "reviewedOn": "2026-11-15",
@@ -710,7 +710,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/data-map-step.ts"
       ],
-      "digest": "sha256:45234743eacf2755c64841b6",
+      "digest": "sha256:ffee4225f8fab25f8f0d6278",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -728,7 +728,7 @@
       "note": "The repo copy is the source of node:aimeat-design-language; security/design-language-publish.json and pnpm check:design-language-publish say whether the node holds this text."
     },
     "project:aimeat-frontend-verify": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/scripts/sandbox.ts",
         "aimeat/scripts/sandbox-machines.ts",
@@ -736,7 +736,7 @@
         "aimeat/src/services/builder/app-prompt.ts",
         "aimeat/scripts/a11y-sweep.ts"
       ],
-      "digest": "sha256:a0dadb15f707534e1ea260f3",
+      "digest": "sha256:1aec435f6f7b156791bb9271",
       "note": "It sends the check to the sandbox node and to ui:compare; its measuring gate is served to app builders in build-app-prompt.ts and the two are kept in step."
     },
     "project:aimeat-imagery": {
@@ -894,7 +894,7 @@
   },
   "fileDigests": {
     "node:aimeat-open-items": {
-      "aimeat/src/services/open-items.ts": "c3fdda94052c4ca3"
+      "aimeat/src/services/open-items.ts": "d8c88610e0ebf151"
     },
     "node:aimeat-first-conversation": {
       "aimeat/src/services/model-recommendation.ts": "6fcabd4bfc91255b"
@@ -1020,7 +1020,7 @@
       "aimeat/src/services/ai/routing.ts": "5fb61a2056645294"
     },
     "node:use-app-bound-skills": {
-      "aimeat/src/routes/skills.ts": "5952a8f1bfb2685e"
+      "aimeat/src/routes/skills.ts": "a6e7f7b5f063cd5a"
     },
     "node:install-skills-locally": {
       "aimeat/src/cli/skill-install.ts": "767dd5a3aaf6fdb5"
@@ -1042,7 +1042,7 @@
       "aimeat/src/services/builder/app-layers.ts": "cd660abae0242bce",
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "9e3ecdf11b40bbec",
-      "aimeat/src/services/builder/app-prompt.ts": "e2297c9576e433b2",
+      "aimeat/src/services/builder/app-prompt.ts": "31ca89a6cc7d06a6",
       "aimeat/src/services/app/publish.ts": "3ed4a1dd80f1b100",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
@@ -1062,7 +1062,7 @@
       "aimeat/scripts/sandbox.ts": "d5270b384d7a6288",
       "aimeat/scripts/sandbox-machines.ts": "11ee6d5409f9fb26",
       "aimeat/scripts/ui-compare.ts": "9ed3d0f9992a610d",
-      "aimeat/src/services/builder/app-prompt.ts": "e2297c9576e433b2",
+      "aimeat/src/services/builder/app-prompt.ts": "31ca89a6cc7d06a6",
       "aimeat/scripts/a11y-sweep.ts": "db73967f5176ec00"
     },
     "project:aimeat-imagery": {
@@ -1114,7 +1114,7 @@
       "aimeat/src/services/ai/capabilities.ts": "37c874e5072b0391",
       "aimeat/src/services/ai/embed.ts": "5b594469ccdb94e2",
       "aimeat/src/services/app/ai-capability-hints.ts": "0bede38db1d29fa8",
-      "aimeat/src/static/sdk-libs/ai/index.js": "e777528249ec46f4",
+      "aimeat/src/static/sdk-libs/ai/index.js": "0e86ed2a63906592",
       "aimeat/src/services/ai-jobs/ext-capability.ts": "1ad033ccd83c1e4a"
     },
     "node:aimeat-refinery": {
@@ -1131,7 +1131,7 @@
     },
     "node:aimeat-organisms": {
       "aimeat/src/data/organism-shapes.ts": "7c6691276757e359",
-      "aimeat/src/services/organism/lifecycle.ts": "be57b0737469443f",
+      "aimeat/src/services/organism/lifecycle.ts": "f047c8b388192a89",
       "aimeat/src/services/organism/operations/shape-apply.ts": "926c51b2a5b68b1b"
     },
     "node:aimeat-workspace-contracts": {
@@ -1147,7 +1147,7 @@
       "aimeat/src/services/extension/ctx-contract.ts": "636d94222bcb7990",
       "aimeat/src/services/extension/manifest.ts": "f0b202b5b8c64569",
       "aimeat/src/services/extension-access/paywall.ts": "f165d89c5c061f6b",
-      "aimeat/src/routes/extensions/crud.ts": "364b41d4f614b290",
+      "aimeat/src/routes/extensions/crud.ts": "0d79e1f46faec2b9",
       "aimeat/src/routes/extensions/instances.ts": "18c5a9dda30bd241",
       "aimeat/src/services/extension/schedules.ts": "f0bd6c707f8fbcf9"
     },
@@ -1158,17 +1158,17 @@
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
       "aimeat/src/services/owner/erasure.ts": "08d76ec43ac66840",
-      "aimeat/src/services/owner/erasure-organisms.ts": "cafc095fda6786ae",
+      "aimeat/src/services/owner/erasure-organisms.ts": "522cfa735acf6a64",
       "aimeat/src/services/owner/erasure-sweeps.ts": "11d13fbd85258c0e",
-      "aimeat/src/services/archive.ts": "58b5e3c98b31000f",
+      "aimeat/src/services/archive.ts": "8968c6e1008adced",
       "aimeat/src/mcp/organisms.ts": "9bd64de25ad97331"
     },
     "node:aimeat-mcp-servers": {
-      "aimeat/src/tool-catalog/definitions/mcp-proxy.ts": "8514489ec5728883",
-      "aimeat/src/services/mcp-client/grants.ts": "e5669540d42b33d7",
+      "aimeat/src/tool-catalog/definitions/mcp-proxy.ts": "ee283e89c6d45c4d",
+      "aimeat/src/services/mcp-client/grants.ts": "ed1adf575f7d2caf",
       "aimeat/src/services/mcp-client/registry.ts": "c39a7f20faa2e303",
       "aimeat/src/services/mcp-client/invoke.ts": "81f7cf1d8ad0fd76",
-      "aimeat/src/mcp/mcp-proxy.ts": "720d81ee0c66c92b"
+      "aimeat/src/mcp/mcp-proxy.ts": "fc273cacf4386193"
     },
     "node:aimeat-workflow-decisions": {
       "aimeat/src/models/workflow-schemas.ts": "d4c1fdf205fd9150",
@@ -1396,11 +1396,11 @@
       "aimeat/src/services/learned-rules/types.ts": "da5857c27a7afb0b",
       "aimeat/src/services/learned-rules/actions.ts": "eb9b1548cc00d9bf",
       "aimeat/src/services/learned-rules/view.ts": "df3c14b468b2f12c",
-      "aimeat/src/services/learned-rules/index-line.ts": "7b52551cad9f9cfc"
+      "aimeat/src/services/learned-rules/index-line.ts": "98421875f27456aa"
     },
     "node:aimeat-past-conversations": {
       "aimeat/public/views/profile/past-chats/material.js": "acda851f442f289c",
-      "aimeat/src/services/open-items.ts": "c3fdda94052c4ca3"
+      "aimeat/src/services/open-items.ts": "d8c88610e0ebf151"
     },
     "node:aimeat-team-work": {
       "aimeat/src/services/team/proposals.ts": "32d66095efa27c7b",
