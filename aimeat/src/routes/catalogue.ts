@@ -9,6 +9,9 @@
  * @structure catalogueRouter(config, storage, directoryService?) — GET /v1/catalogue,
  *   /v1/catalogue/{actions,agents,boards,hash,directory,directory/stats,knowledge,:actionId}, POST /v1/catalogue.
  * @version-history
+ *   2026-12-26 — GET /v1/catalogue, /v1/catalogue/actions and /v1/catalogue/:actionId show a signed-in account its
+ *     own private actions, as GET /v1/actions and aimeat_catalogue_search do (services/cortex/action-reach.ts). The
+ *     CLI's aimeat_catalogue_search reads the first of them, and it left out the caller's own.
  *   2026-12-25 — `category` given twice to GET /v1/catalogue and /v1/catalogue/actions answers 400 too. It
  *     answered 500 on PostgreSQL and an empty list on SQLite (security review portion 58).
  *   2026-12-25 — POST /v1/catalogue refuses price_morsels without asking the node's version.
@@ -63,7 +66,7 @@
  *     toll_morsels; the old price_morsels is read as pacing until 4.0.0 and refused after
  *     (MORSEL_PRICE_REMOVED).
  */
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { createHash, randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
@@ -71,6 +74,8 @@ import { requireAuth, requireExternalPrincipal, requireScope } from '../auth/mid
 import { refuseAnonymousPrincipal } from '../auth/anonymous-principal.js';
 import { success, error } from '../middleware/envelope.js';
 import { singleQuery } from '../middleware/single-query.js';
+import { callerOf } from '../middleware/caller.js';
+import { seesAction } from '../services/cortex/action-reach.js';
 import { emitChange } from '../services/event-bus.js';
 import { resolveIdentity } from '../utils/gaii.js';
 import { DEFAULT_CONTEXT } from '../utils/onto-context.js';
@@ -101,6 +106,15 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
   // key — the data is global. Invalidated by the matching domain tag: actions also drop on the
   // 'catalogue' domain (POST/DELETE /v1/catalogue emit it); agents on 'agents'; boards on 'boards'.
   const cachedActions = () => cached('cat:actions', TTL.catalogue, () => storage.listActions(), ['domain:actions', 'domain:catalogue']);
+  const cachedWithPrivate = () => cached('cat:actions:private', TTL.catalogue, () => storage.listActions({ includePrivate: true }), ['domain:actions', 'domain:catalogue']);
+  /** The actions this request may see: the public ones, and for a signed-in account its own private ones. */
+  const actionsFor = async (req: Request, filter: { search?: string; category?: string } = {}) => {
+    const filtered = !!(filter.search || filter.category);
+    if (!req.auth || req.auth.anonymous) return filtered ? storage.listActions(filter) : cachedActions();
+    const asker = callerOf(req, config.nodeId, storage);
+    const all = filtered ? await storage.listActions({ ...filter, includePrivate: true }) : await cachedWithPrivate();
+    return all.filter(a => seesAction(asker, a));
+  };
   const cachedAgents = () => cached('cat:agents', TTL.catalogue, () => storage.listAgents(), ['domain:agents']);
   const cachedBoards = () => cached('cat:boards', TTL.catalogue, () => storage.listBoards(), ['domain:boards']);
 
@@ -113,7 +127,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
 
     const includeFederated = req.query.include_federated !== 'false'; // default true
     // No filters → the cached node-global list (the common federation/client poll); filtered → fresh.
-    const actions = (search || category) ? await storage.listActions({ search, category }) : await cachedActions();
+    const actions = await actionsFor(req, { search, category });
 
     // B.5: Optionally exclude federated entries
     const filteredActions = includeFederated
@@ -150,7 +164,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
     const perPage = Math.min(50, Math.max(1, parseInt(req.query.per_page as string ?? '20', 10)));
 
     const includeFederated = req.query.include_federated !== 'false'; // default true
-    const actions = category ? await storage.listActions({ category }) : await cachedActions();
+    const actions = await actionsFor(req, { category });
 
     // B.5: Optionally exclude federated entries
     const filteredActions = includeFederated
@@ -521,7 +535,7 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
   mountCatalogueDcat(router, config, storage);
 
   router.get('/v1/catalogue/:actionId', async (req, res) => {
-    const actions = await cachedActions();
+    const actions = await actionsFor(req);
     const action = actions.find(a => a.id === req.params.actionId);
     if (!action) {
       res.status(404).json(error(config.nodeId, 'ACTION_NOT_FOUND', `Action not found: ${req.params.actionId}`));

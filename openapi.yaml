@@ -43816,7 +43816,10 @@ paths:
     get:
       operationId: getCatalogue
       summary: Full catalogue
-      description: Complete index of actions, agents, and boards on this node and peers.
+      description: >-
+        Complete index of actions, agents, and boards on this node and peers. No sign-in is needed. A
+        `private` action (see GET /v1/actions) is listed only to its own account, signed in, and to that
+        account's agents.
       tags: [Catalogue]
       parameters:
         - $ref: '#/components/parameters/Pagination'
@@ -43840,6 +43843,7 @@ paths:
     get:
       operationId: getCatalogueActions
       summary: Actions catalogue
+      description: The actions alone. A `private` action is listed only to its own account, as in GET /v1/catalogue.
       tags: [Catalogue]
       parameters:
         - name: category
@@ -44015,6 +44019,9 @@ paths:
     get:
       operationId: getCatalogueAction
       summary: Get catalogue action details
+      description: >-
+        One action in full. A `private` action answers its own account and that account's agents; everybody else
+        gets the 404 of an action that does not exist.
       tags: [Catalogue]
       parameters:
         - name: actionId

@@ -20,6 +20,8 @@
  * @structure setup · off · older · private · public · change · off again · cleanup
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-cortex-parts-visibility
  * @version-history
+ *   v1.2.0 — 2026-12-26 — GET /v1/catalogue, its action list and its action by id: alice and her agent see her
+ *     private action, no stranger does.
  *   v1.1.0 — 2026-12-26 — The setting cortex.private_parts: the default, turning it on over older cortexes,
  *     and package update and restore with it off and on.
  *   v1.0.0 — 2026-12-25 — Initial.
@@ -349,6 +351,33 @@ await test('The action search over MCP lists the action to alice\'s agent and no
   assert(JSON.stringify(mine).includes(actionId(PRIVATE)), `alice's agent: ${JSON.stringify(mine).slice(0, 300)}`);
   const theirs = await callTool(await openSession(BASE, bobBot.token), 'aimeat_catalogue_search', { search: PRIVATE });
   assert(!JSON.stringify(theirs).includes(actionId(PRIVATE)), `bob's agent: ${JSON.stringify(theirs).slice(0, 300)}`);
+});
+
+await test('The catalogue lists and opens the action for alice and her agent, and for no stranger', async () => {
+  const id = actionId(PRIVATE);
+  const seenAt = async (token?: string): Promise<string> => {
+    const out: string[] = [];
+    // A search is read from the storage, a whole list from the cache.
+    for (const list of [`/v1/catalogue?search=${PRIVATE}`, '/v1/catalogue?per_page=50', '/v1/catalogue/actions?per_page=50']) {
+      const r = await json(list, { headers: auth(token) });
+      assert(r.status === 200, `${list}: ${show(r)}`);
+      if (JSON.stringify(r.body.data.actions).includes(id)) out.push(list);
+    }
+    const one = await json(`/v1/catalogue/${enc(id)}`, { headers: auth(token) });
+    if (one.status === 200) out.push('by id');
+    else assert(one.status === 404 && one.body.error?.code === 'ACTION_NOT_FOUND', `by id: ${show(one)}`);
+    return out.join(', ');
+  };
+  const all = [`/v1/catalogue?search=${PRIVATE}`, '/v1/catalogue?per_page=50', '/v1/catalogue/actions?per_page=50', 'by id'].join(', ');
+  // Alice asks first, so a cached answer of hers would show in the strangers' answers.
+  for (const [who, token] of [['alice', alice.token], ['alice\'s agent', aliceBot.token]] as const) {
+    const seen = await seenAt(token);
+    assert(seen === all, `${who} sees it only at: ${seen}`);
+  }
+  for (const [who, token] of STRANGERS()) {
+    const seen = await seenAt(token);
+    assert(seen === '', `${who} sees it at: ${seen}`);
+  }
 });
 
 await test('Alice edits a seed record and updates the cortex twice: her edit stays, the other seed is the new one', async () => {
