@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description CLI help text constants (top-level + connector) for the aimeat binary. Extracted from index.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — `connect call` names --expand-files and the fields where @file: expands without it (security review U7, item 6).
  *   2026-12-23 — `aimeat connect add --events json`, for a program that runs the sign-in.
  *   2026-12-21 — `aimeat connect anchor` (crewfive recommendation 09).
  *   2026-11-08 — The serve help names --agent and --owner (secaudit2026nov08b round 15).
@@ -242,7 +243,9 @@ USAGE
       Call a shell-callable tool. When a serve daemon in this connector home
       serves the agent, the call goes through it; otherwise it goes to the
       node with the agent's current credential. Use --stdin to read the JSON
-      object from standard input.
+      object from standard input. A value "@file:<path>" is replaced by the
+      file's text in the fields whose schema says so (an app's content, a
+      manifest); --expand-files replaces it in every field.
 
   aimeat connect refresh
       Re-download and extract the local skill bundle.

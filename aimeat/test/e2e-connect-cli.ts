@@ -34,6 +34,8 @@
  * @version-history
  *   2026-12-27 — `aimeat config` shows no part of the admin password. The case asserted the old mask, which
  *     printed its first and last two characters: what the security review closed (F-71bbe41e9b).
+ *   2026-12-26 — The "@file:" call passes --expand-files: a memory `value` is no documented file field,
+ *     so it expands only with that option (security review U7, item 6). Setup only; the assertion stays.
  *   2026-12-26 — The client sandbox sets LOCALAPPDATA too: on a machine with Claude Desktop installed as a
  *     package the claude-desktop case wrote the real Desktop config and found no file in the sandbox.
  *   2026-12-22 — `skill install` and the second device approval sign the owner in again: under coverage
@@ -325,7 +327,7 @@ await test('an "@file:" value is expanded from disk before the call leaves the p
   const contents = `expanded from disk at ${stamp}\nsecond line`;
   writeFileSync(payloadFile, contents, 'utf-8');
   const r = await runCli(['connect', 'call', 'aimeat_memory_write', '--json',
-    JSON.stringify({ key, value: `@file:${payloadFile.replace(/\\/g, '/')}`, visibility: 'private' })],
+    JSON.stringify({ key, value: `@file:${payloadFile.replace(/\\/g, '/')}`, visibility: 'private' }), '--expand-files'],
   { home, timeoutMs: 45_000 });
   exited(r, 0);
   const read = await json(`/v1/memory/${encodeURIComponent(key)}`, auth(acc.agentToken));

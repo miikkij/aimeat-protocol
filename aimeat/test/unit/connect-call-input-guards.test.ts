@@ -13,6 +13,8 @@
  *   Every file is in a temp directory; AIMEAT_HOME points there.
  * @usage cd aimeat && pnpm exec vitest run test/unit/connect-call-input-guards.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The kept-use case passes --expand-files: a memory value expands only with it
+ *     (U7 decision 6, F-3042c0942a). A setup line; the assertions are unchanged.
  *   v1.0.0 — 2026-12-26 — Initial (secaudit 2026-12 p74 F-3042c0942a, F-c208855c23; p75 F-445ad4b39d).
  */
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from 'vitest';
@@ -117,7 +119,8 @@ describe('@file: never reads a connector home into a tool call (F-3042c0942a)', 
   it('use kept: a document elsewhere on the machine is read into the call as before', async () => {
     const doc = join(elsewhere, 'report.md');
     writeFileSync(doc, 'expanded from disk\nsecond line', 'utf-8');
-    const r = await connectCall('aimeat_memory_write', { agent: 'reporter', json: memoryWrite(`@file:${doc.replace(/\\/g, '/')}`) });
+    // A memory value is no documented file field, so it is expanded with --expand-files (U7 decision 6).
+    const r = await connectCall('aimeat_memory_write', { agent: 'reporter', json: memoryWrite(`@file:${doc.replace(/\\/g, '/')}`), 'expand-files': 'true' });
     expect(r.exitCode).toBe(0);
     const sent = toNode.find(s => s.method === 'POST' && s.body.includes('expanded from disk'));
     expect(sent?.auth).toBe(`Bearer ${REPORTER}`);

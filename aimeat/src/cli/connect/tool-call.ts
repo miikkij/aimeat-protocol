@@ -14,7 +14,12 @@
  *   aimeat connect tools
  *   aimeat connect schema aimeat_onboarding_status
  *   aimeat connect call aimeat_message_send --json input.json
+ *   aimeat connect call aimeat_memory_write --json '{"key":"k","value":"@file:notes.md"}' --expand-files
  * @version-history
+ *   2026-12-26 -- `@file:` is expanded only in the tool's documented file fields (a field description
+ *     that names `@file:path`); any other field expands only with --expand-files and is otherwise sent
+ *     as the literal string. A connector-home path is refused in every field (security review U7,
+ *     decision item 6, F-3042c0942a remaining part).
  *   2026-12-26 -- An agent_name that is a full identity must be the loaded agent's identity, node part
  *     included, also without --agent: --owner took over its owner, and another node's agent ran as the
  *     local namesake (change-prover, security review portion 75).
@@ -128,21 +133,36 @@ function connectorHomeOf(path: string): string | null {
     return target.split(/[\\/]+/).includes('.aimeat') ? target.slice(0, target.lastIndexOf('.aimeat') + '.aimeat'.length) : null;
 }
 
-/**
- * A string value `@file:<path>` is replaced by the file's text, at any depth of the input: a shell
- * agent sends a document it could never fit on a command line (test/e2e-connect-cli.ts). A file in a
- * connector home is refused (connectorHomeOf).
- */
-function expandFileReferences(value: unknown): unknown {
-    if (typeof value === 'string' && value.startsWith('@file:')) {
-        const path = value.slice('@file:'.length);
-        const home = connectorHomeOf(path);
-        if (home) {
-            throw new Error(`@file:${path} is a file in a connector home (${home}), which holds the agents' tokens and keys. `
-                + 'aimeat connect call does not read those files into a tool call. Nothing was sent.');
-        }
-        return readFileSync(path, 'utf-8');
+/** The text of one `@file:<path>` value. A file in a connector home is refused (connectorHomeOf). */
+function readFileReference(value: string): string {
+    const path = value.slice('@file:'.length);
+    refuseConnectorHome(path);
+    return readFileSync(path, 'utf-8');
+}
+
+function refuseConnectorHome(path: string): void {
+    const home = connectorHomeOf(path);
+    if (home) {
+        throw new Error(`@file:${path} is a file in a connector home (${home}), which holds the agents' tokens and keys. `
+            + 'aimeat connect call does not read those files into a tool call. Nothing was sent.');
     }
+}
+
+/**
+ * Every `@file:` value at any depth of the input, checked against the connector homes. A value that is
+ * not expanded is sent as its literal text, which names the path only; it is refused all the same,
+ * because no designed use names a token or a key file, and such a value in a field is the shape of a
+ * string another account wrote to reach one (F-3042c0942a).
+ */
+function refuseConnectorHomeReferences(value: unknown): void {
+    if (typeof value === 'string' && value.startsWith('@file:')) refuseConnectorHome(value.slice('@file:'.length));
+    else if (Array.isArray(value)) value.forEach(refuseConnectorHomeReferences);
+    else if (typeof value === 'object' && value !== null) Object.values(value).forEach(refuseConnectorHomeReferences);
+}
+
+/** Every string value `@file:<path>` at any depth, replaced by the file's text (--expand-files). */
+function expandFileReferences(value: unknown): unknown {
+    if (typeof value === 'string' && value.startsWith('@file:')) return readFileReference(value);
     if (Array.isArray(value)) return value.map(item => expandFileReferences(item));
     if (typeof value === 'object' && value !== null) {
         const expanded: JsonObject = {};
@@ -152,7 +172,44 @@ function expandFileReferences(value: unknown): unknown {
     return value;
 }
 
-async function readInput(flags: Record<string, string>): Promise<JsonObject> {
+/**
+ * The tool's documented file fields: the top-level fields whose description, in the tool catalogue or
+ * in the CLI dispatch definition, tells the caller to use `@file:path` (aimeat_app_publish and
+ * aimeat_app_draft_save `content`, aimeat_extension_install and aimeat_cortex_install `manifest`,
+ * aimeat_storage_upload `data_base64`). Read from the descriptions, so the documentation and this
+ * behaviour cannot drift apart.
+ */
+function documentedFileFields(tool: ConnectCliToolDefinition): Set<string> {
+    const fields = new Set<string>();
+    const sources = [getAimeatToolDefinition(tool.name)?.input, tool.input];
+    for (const input of sources) {
+        for (const [name, field] of Object.entries(input ?? {})) {
+            if (typeof field?.description === 'string' && field.description.includes('@file:')) fields.add(name);
+        }
+    }
+    return fields;
+}
+
+/**
+ * `@file:<path>` is replaced by the file's text in the tool's documented file fields: a shell agent
+ * sends an app or a manifest it could never fit on a command line. In any other field, at any depth,
+ * it is replaced only with --expand-files and is otherwise sent as the literal string: an agent that
+ * builds the input from text another account wrote sent the person's files to the node from a field
+ * nobody meant as a file (security review U7, item 6, F-3042c0942a). A path into a connector home is
+ * refused in every field.
+ */
+function applyFileReferences(input: JsonObject, tool: ConnectCliToolDefinition, expandAll: boolean): JsonObject {
+    refuseConnectorHomeReferences(input);
+    if (expandAll) return expandFileReferences(input) as JsonObject;
+    const fileFields = documentedFileFields(tool);
+    const out: JsonObject = { ...input };
+    for (const [key, value] of Object.entries(input)) {
+        if (fileFields.has(key) && typeof value === 'string' && value.startsWith('@file:')) out[key] = readFileReference(value);
+    }
+    return out;
+}
+
+async function readInput(flags: Record<string, string>, tool: ConnectCliToolDefinition): Promise<JsonObject> {
     const raw = flags.stdin === 'true' ? await readStdin() : loadJsonSource(flags);
     const trimmed = raw?.trim() ?? '{}';
     if (!trimmed) return {};
@@ -160,7 +217,7 @@ async function readInput(flags: Record<string, string>): Promise<JsonObject> {
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
         throw new Error('Tool input must be a JSON object.');
     }
-    return expandFileReferences(parsed) as JsonObject;
+    return applyFileReferences(parsed as JsonObject, tool, flags['expand-files'] === 'true');
 }
 
 export function runToolList(flags: Record<string, string>): void {
@@ -233,7 +290,7 @@ async function directClient(target: CallTarget): Promise<AimeatClient> {
 
 export async function runToolCall(toolName: string | undefined, flags: Record<string, string>): Promise<void> {
     if (!toolName) {
-        console.error('Usage: aimeat connect call <tool-name> --json input.json');
+        console.error('Usage: aimeat connect call <tool-name> --json input.json [--stdin] [--agent <name>] [--expand-files]');
         process.exitCode = 1;
         return;
     }
@@ -259,7 +316,7 @@ export async function runToolCall(toolName: string | undefined, flags: Record<st
         let target: CallTarget;
         let config: AimeatConnectConfig | { agent: string; owner: string; node_url: string };
 
-        const input = await readInput(flags);
+        const input = await readInput(flags, tool);
         // The input's `agent_name` names the agent as well, as on the connector MCP. It was ignored, so
         // a call meant for a narrow agent ran as the primary one (secaudit 2026-12 p75, F-445ad4b39d).
         // Without --agent it picks the agent; with an --agent that is another agent the call is refused.
