@@ -15,6 +15,7 @@
  *   const facts = await restoreFactsOf(storage, { owner, ownerGhii, filename });
  *   const { manifest, leftOut } = restoredManifest(facts, version, live);
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A version handed over without a tags list is stored with an empty one.
  *   v1.0.0 — 2026-12-26 — Initial, with the author and search rules moved from apps-backup-import.ts
  *     (security review portion 63).
  */
@@ -118,7 +119,12 @@ export function restoredManifest(
 ): { manifest: AppManifest; leftOut: string[] } {
   const { owner, ownerGhii, filename } = facts;
   const leftOut: string[] = [];
-  const out: AppManifest = { ...version.manifest, authorDisplay: owner, publishedBy: ownerGhii };
+  // Every reader expects a list of tags, whichever caller hands the version over.
+  const tags: unknown = version.manifest.tags;
+  const out: AppManifest = {
+    ...version.manifest, authorDisplay: owner, publishedBy: ownerGhii,
+    tags: Array.isArray(tags) ? tags.filter((t): t is string => typeof t === 'string') : [],
+  };
   delete out.publishedByApp;
   delete out.draftNotice;
   if (live) {
