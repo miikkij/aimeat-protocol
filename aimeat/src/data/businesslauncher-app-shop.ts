@@ -7,6 +7,7 @@
  *   GENERATED FILE — do not edit by hand. Edit packages/businesslauncher/app-shop.html and re-run
  *   `node packages/build-businesslauncher-pkg.mjs`.
  * @version-history
+ *   v1.2.0 - 2026-12-26 - Words for the most holds that one account can have open.
  *   v1.1.1 - 2026-12-26 - Text from a record is escaped for attributes too.
  *   v1.1.0 - 2026-12-23 - What the shop engine refuses is said in the page's language, from the refusal's code.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
@@ -14,7 +15,7 @@
 export const APP_SHOP = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Shop
-version: 1.2.1
+version: 1.3.0
 description: The shop front — what is for sale, what is left, the terms, and a way to get in touch. Opens without an account.
 entry: index.html
 -->
@@ -33,6 +34,8 @@ entry: index.html
   @structure boot -> loadPublic -> renderGrid -> openItem -> hold | renderPage | contact
   @usage published app; the address a person gives out is their company's front page.
   @version-history
+    v1.3.0 - 2026-12-26 - Words for the most holds that one account can have open. The page asks for
+      ext:invoke, which a hold needs since node 4.0.
     v1.2.1 - 2026-12-26 - Text from a record is escaped for attributes too.
     v1.2.0 - 2026-12-23 - A hold the shop refuses says why in the page's language, from the refusal's code.
     v1.1.0 - 2026-12-23 - Spanish beside English and Finnish, and the language button goes through the three;
@@ -43,9 +46,9 @@ entry: index.html
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <!-- The reads need no session at all. The one scope is for the moment a buyer takes a hold: an
-       app grant needs a word, and this is the narrowest one the vocabulary has. -->
-  <meta name="aimeat-scopes" content="memory:read" />
+  <!-- The reads need no session at all. The scopes are for the moment a buyer takes a hold, which is
+       a call to the shop's engine (ext:invoke). -->
+  <meta name="aimeat-scopes" content="memory:read ext:invoke" />
   <title>Shop</title>
   <link href="/lib/daisyui@5.css" rel="stylesheet" type="text/css" />
   <link href="/lib/aimeat-daisyui-bridge.css" rel="stylesheet" type="text/css" />
@@ -129,6 +132,7 @@ entry: index.html
         err_NOT_ENOUGH_LEFT: 'There are not enough of these left. Left now: {left}.',
         err_EXPIRY_PAST: 'The hold would already have ended. Check the clock on your device and try again.',
         err_INVENTORY_BUSY: 'Many people are buying right now. Try again.',
+        err_TOO_MANY_HOLDS: 'You already have {max} open holds in this shop. You can make a new one when one of them ends.',
       },
       fi: {
         shop: 'Kauppa', search: 'Hae', empty: 'Kaupassa ei ole vielä myytäviä tuotteita.',
@@ -145,6 +149,7 @@ entry: index.html
         err_NOT_ENOUGH_LEFT: 'Tuotetta ei ole tarpeeksi jäljellä. Jäljellä nyt: {left}.',
         err_EXPIRY_PAST: 'Varaus olisi jo päättynyt. Tarkista laitteesi kellonaika ja yritä uudelleen.',
         err_INVENTORY_BUSY: 'Moni on juuri nyt ostamassa. Yritä uudelleen.',
+        err_TOO_MANY_HOLDS: 'Sinulla on jo {max} avointa varausta tässä kaupassa. Voit tehdä uuden, kun jokin niistä päättyy.',
       },
       es: {
         shop: 'Tienda', search: 'Buscar', empty: 'La tienda todavía no tiene productos.',
@@ -161,6 +166,7 @@ entry: index.html
         err_NOT_ENOUGH_LEFT: 'No quedan suficientes unidades. Disponibles ahora: {left}.',
         err_EXPIRY_PAST: 'La reserva ya habría terminado. Revisa la hora de tu dispositivo e inténtalo de nuevo.',
         err_INVENTORY_BUSY: 'Muchas personas están comprando en este momento. Inténtalo de nuevo.',
+        err_TOO_MANY_HOLDS: 'Ya tienes {max} reservas abiertas en esta tienda. Podrás hacer otra cuando termine una.',
       },
     };
     var LANGS = ['en', 'fi', 'es'];

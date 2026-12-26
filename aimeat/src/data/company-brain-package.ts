@@ -32,6 +32,7 @@
  *   GENERATED FILE — do not edit by hand. Edit the sources in packages/company-brain/ and re-run
  *   `node packages/build-company-brain-pkg.mjs`.
  * @version-history
+ *   v1.1.1 - 2026-12-26 - The data map names the record of the brains the person has agreed to open.
  *   v1.1.0 - 2026-12-23 - Every refusal of the caretaker carries a fixed `code` beside its English `error`.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-071).
  */
@@ -240,6 +241,24 @@ const DATAMAP_BRAIN = {
       "lossRisk": "recomputable",
       "personalData": "no",
       "why": "One record replaced each week rather than a history, because the question it answers is what the state is now. Losing it costs one run of a check that spends nothing."
+    },
+    {
+      "what": "company-brain.workspace",
+      "holds": "the workspaces of other accounts that this person has agreed to open as a company's brain",
+      "kind": "settings",
+      "usedFor": "app-resumes-where-it-left",
+      "where": "owner-memory-private",
+      "whereExactly": "the signed-in person's own memory, under company-brain.workspace",
+      "owner": "person",
+      "readers": "owner-and-their-agents",
+      "writers": [
+        "person-in-the-ui"
+      ],
+      "shape": "collection-under-one-key",
+      "keptFor": "until-deleted",
+      "lossRisk": "user-can-rewrite",
+      "personalData": "no",
+      "why": "Any member of a shared place can make a workspace that looks like a company's brain, so the page asks before it opens one that another account made. The answer is kept so that it asks once. Without it the page asks again."
     }
   ],
   "elsewhere": [
@@ -252,7 +271,7 @@ const DATAMAP_BRAIN = {
     }
   ],
   "source": "declared",
-  "at": "2026-09-14T00:00:00.000Z"
+  "at": "2026-12-26T00:00:00.000Z"
 } as const;
 
 export function companyBrainPackage(): ExamplePackageDef {

@@ -20,6 +20,8 @@
  *   default role · no relationship to app-grant scopes · server-side enforcement.
  *   See docs/internal/aimeat-iam-design.md.
  * @version-history
+ *   v1.8.1 - 2026-12-26 - The dashboard asks for ext:invoke, which every call to the extension needs since
+ *     node 4.0. App manifest 1.3.1.
  *   v1.8.0 - 2026-12-23 - A refusal carries a fixed `code` beside its English `error`, and the dashboard
  *     says it in the page's language. A refused save is now shown as refused: the dashboard used to
  *     write "Roles saved." over it and lose the list it had. Extension manifest 1.6.0, app manifest 1.3.0.
@@ -364,7 +366,7 @@ const EXTENSION_IAM = JSON.stringify({
 const APP_DASHBOARD = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: iam-dashboard
-version: 1.3.0
+version: 1.3.1
 description: Manage roles, permissions, and user assignments for your app (aimeat-iam).
 entry: index.html
 -->
@@ -372,6 +374,7 @@ entry: index.html
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="aimeat-scopes" content="ext:invoke" />
   <title>IAM — Roles &amp; Permissions</title>
   <link href="/lib/daisyui@5.css" rel="stylesheet" type="text/css" />
   <link href="/lib/aimeat-daisyui-bridge.css" rel="stylesheet" type="text/css" />

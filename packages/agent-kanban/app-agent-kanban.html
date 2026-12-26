@@ -1,6 +1,6 @@
 <!-- AIMEAT App Manifest
 name: Agent Kanban
-version: 1.0.1
+version: 1.0.2
 description: A task board humans fill and agents work — same workspace records, two faces
 entry: index.html
 -->
@@ -13,12 +13,15 @@ entry: index.html
      status: todo|claimed|doing|done, assignee (the agent's GAII), deliverable, notes }.
      Agents claim by writing themselves into `assignee`, progress via `status`+`notes`, and
      finish with `status: done` + a `deliverable` pointer. Access on BOTH faces is the
-     workspace's own access (membership/roles/publish-gate) — the app adds no gate. -->
+     workspace's own access (membership/roles/publish-gate) — the app adds no gate.
+     @version-history
+       v1.0.2 - 2026-12-26 - The page declares the permissions it uses. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="aimeat-scopes" content="organism:read organism:write">
   <title>Agent Kanban</title>
   <link href="/lib/daisyui@5.css" rel="stylesheet" type="text/css" />
   <link href="/lib/aimeat-daisyui-bridge.css" rel="stylesheet" type="text/css" />

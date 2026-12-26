@@ -12,6 +12,7 @@
  * @structure the page stub · findings · which workspace is opened · the escape helper of every package app
  * @usage pnpm exec vitest run test/unit/company-brain-app.test.ts
  * @version-history
+ *   v1.2.0 - 2026-12-26 - Club Board's escape helper is held too.
  *   v1.1.0 - 2026-12-26 - The links to the node's own pages name the node's address.
  *   v1.0.0 - 2026-12-26 - Initial.
  */
@@ -218,6 +219,7 @@ describe('the escape helper of every bundled package app', () => {
         ...getExamplePackages().flatMap((p) => p.components.filter((c) => c.type === 'app').map((c) => [`${p.name}/${c.id}`, c.content] as const)),
         ['agent-kanban', file('agent-kanban/app-agent-kanban.html')] as const,
         ['data-appraisal', file('data-appraisal/app-data-appraisal.html')] as const,
+        ['club-board', file('club-board/app-club-board.html')] as const,
     ].filter(([, html]) => /\n {2,4}function esc\(/.test(html));
 
     it('is in the apps this test is about', () => { expect(apps.length).toBeGreaterThanOrEqual(6); });

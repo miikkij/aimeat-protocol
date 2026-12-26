@@ -18,7 +18,9 @@ metadata:
   name: businesslauncher-shop
   # 1.1.0 (2026-12-23): every refusal carries `code` beside `error`. `error` is the English sentence
   # for an AI; `code` is fixed, and an app shows its own words for it in the page's language.
-  version: 1.1.0
+  # 1.2.0 (2026-12-26): a hold lasts 60 minutes at most and one account has 20 open holds at most; the
+  # owner changes both with configure { holds } and sees the holds with list_holds.
+  version: 1.2.0
   description: The shop's engine — the public catalogue a visitor reads with no login, and the stock and holds behind it.
   author: operator
 required_apis:
@@ -27,16 +29,16 @@ actions:
   - id: admin
     method: POST
     path: /admin
-    description: Owner operations, refused for anyone but the person who installed this shop. op configure (the shop's name, currency, and where an enquiry from the shop front is sent), publish_catalog (write the public copy the storefront reads), publish_pages (privacy, terms and delivery as the storefront shows them), set_stock (units on the shelf, absolute), commit (a sale completed, drop the hold without returning units), sweep (expired holds go back on the shelf).
-    input: { type: object, properties: { op: { type: string }, name: { type: string }, currency: { type: string }, contact: { type: object }, catalog: { type: object }, pages: { type: object }, units: { type: object }, reservationId: { type: string } }, required: [op] }
+    description: Owner operations, refused for anyone but the person who installed this shop. op configure (the shop's name, currency, where an enquiry from the shop front is sent, and the limits of holds as holds { maxMinutes, maxPerAccount }, 60 and 20 at the start), publish_catalog (write the public copy the storefront reads), publish_pages (privacy, terms and delivery as the storefront shows them), set_stock (units on the shelf, absolute), list_holds (who holds what, how many and until when), commit (a sale completed, drop the hold without returning units), sweep (expired holds go back on the shelf).
+    input: { type: object, properties: { op: { type: string }, name: { type: string }, currency: { type: string }, contact: { type: object }, holds: { type: object }, catalog: { type: object }, pages: { type: object }, units: { type: object }, reservationId: { type: string } }, required: [op] }
     output: { type: object, properties: { ok: { type: boolean }, code: { type: string }, error: { type: string } } }
     script: admin.js
   - id: reserve
     method: POST
     path: /reserve
-    description: Hold units of one sku under an id the caller generates, until expiresAt. One compare-and-swap, so two buyers cannot both take the last unit. Calling twice with the same id is the same hold, not a second one.
+    description: Hold units of one sku under an id the caller generates, until expiresAt. One compare-and-swap, so two buyers cannot both take the last unit. Calling twice with the same id is the same hold, not a second one. A hold lasts 60 minutes at most and one account has 20 open holds at most, unless the shop owner has set other limits; a longer time is cut, and expiresAt in the answer is the real end.
     input: { type: object, properties: { sku: { type: string }, qty: { type: number }, reservationId: { type: string }, expiresAt: { type: string } }, required: [sku, reservationId, expiresAt] }
-    output: { type: object, properties: { ok: { type: boolean }, reservationId: { type: string }, left: { type: number }, code: { type: string }, error: { type: string } } }
+    output: { type: object, properties: { ok: { type: boolean }, reservationId: { type: string }, left: { type: number }, expiresAt: { type: string }, max: { type: number }, code: { type: string }, error: { type: string } } }
     script: reserve.js
   - id: release
     method: POST

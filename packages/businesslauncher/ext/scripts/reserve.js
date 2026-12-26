@@ -9,14 +9,32 @@ export default async function (ctx, input) {
   const sku = String((input && input.sku) || '');
   const qty = Math.floor(Number((input && input.qty) || 1));
   const id = String((input && input.reservationId) || '');
-  const expiresAt = String((input && input.expiresAt) || '');
+  const asked = String((input && input.expiresAt) || '').trim();
   if (!sku) return { ok: false, code: 'SKU_REQUIRED', error: 'sku required' };
   if (!(qty >= 1)) return { ok: false, code: 'QTY_INVALID', error: 'qty must be at least 1' };
   if (!id) return { ok: false, code: 'RESERVATION_ID_REQUIRED', error: 'reservationId required — the caller generates it' };
-  if (!expiresAt) return { ok: false, code: 'EXPIRY_REQUIRED', error: 'expiresAt required (ISO-8601 UTC)' };
-  // A hold that never expires is a unit taken off the shelf for good, so the sweep must be able to
-  // reach it. Refusing a past date keeps a caller from "reserving" something already released.
-  if (expiresAt <= ctx.now()) return { ok: false, code: 'EXPIRY_PAST', error: 'expiresAt is already in the past' };
+  if (id.length > 100) return { ok: false, code: 'RESERVATION_ID_TOO_LONG', error: 'reservationId must be 100 characters or less' };
+  if (!asked) return { ok: false, code: 'EXPIRY_REQUIRED', error: 'expiresAt required (ISO-8601 UTC)' };
+
+  // A hold that never expires is a unit taken off the shelf for good, so the end is read as a time and
+  // stored as one: only an ISO-8601 date is accepted, and one that names no zone is UTC.
+  const iso = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:\d{2})?)?$/i.exec(asked);
+  const endAsked = iso ? Date.parse(iso[1] + 'T' + (iso[2] || '00:00') + (iso[3] || 'Z').toUpperCase()) : NaN;
+  if (!Number.isFinite(endAsked)) return { ok: false, code: 'EXPIRY_INVALID', error: 'expiresAt must be an ISO-8601 time, for example 2026-01-31T12:00:00Z' };
+  const now = Date.parse(ctx.now());
+  // Refusing a past date keeps a caller from "reserving" something already released.
+  if (endAsked <= now) return { ok: false, code: 'EXPIRY_PAST', error: 'expiresAt is already in the past' };
+
+  // The shop's own limits (admin.js, configure): how long a hold lasts at most, and how many holds one
+  // account has open at most. A longer time is cut, and the answer carries the real end.
+  const shop = await ctx.memory.get('shop');
+  const limits = (shop && shop.holds) || {};
+  const maxMinutes = Number(limits.maxMinutes) >= 1 ? Number(limits.maxMinutes) : 60;
+  const maxPerAccount = Number(limits.maxPerAccount) >= 1 ? Number(limits.maxPerAccount) : 20;
+  const expiresAt = new Date(Math.min(endAsked, now + maxMinutes * 60000)).toISOString();
+  // A person and their agents are one account: the part of the identity after the agent's name.
+  const accountOf = function (gaii) { return String(gaii || '').split('#').pop(); };
+  const account = accountOf(caller);
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const read = await ctx.memory.getVersioned('inventory');
@@ -27,7 +45,21 @@ export default async function (ctx, input) {
 
     // Idempotent: the same id twice is the same hold, not a second one. A retry after a dropped
     // response must not take a second unit.
-    if (reservations[id]) return { ok: true, reservationId: id, already: true, left: Number(stock[sku]) || 0 };
+    if (reservations[id]) {
+      const same = { ok: true, reservationId: id, already: true, left: Number(stock[sku]) || 0 };
+      if (accountOf(reservations[id].by) === account) same.expiresAt = reservations[id].expiresAt;
+      return same;
+    }
+
+    // Counted against the record that is written below, so two requests at once cannot both be the last
+    // one. A hold that has ended and waits for the sweep does not count.
+    const open = Object.keys(reservations).filter(function (k) {
+      const r = reservations[k] || {};
+      return accountOf(r.by) === account && Date.parse(r.expiresAt) > now;
+    }).length;
+    if (open >= maxPerAccount) {
+      return { ok: false, code: 'TOO_MANY_HOLDS', error: 'this account has ' + open + ' open holds and the shop allows ' + maxPerAccount + '. Release one, or wait until one ends', max: maxPerAccount };
+    }
 
     const have = Number(stock[sku]) || 0;
     if (have < qty) return { ok: false, code: 'NOT_ENOUGH_LEFT', error: 'not enough left', left: have };

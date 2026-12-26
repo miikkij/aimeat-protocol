@@ -16,20 +16,19 @@
  *     node packages/build-businesslauncher-pkg.mjs
  * @usage node packages/build-businesslauncher-pkg.mjs   (run from the repo root)
  * @version-history
+ *   v1.1.0 - 2026-12-26 - The back office takes in the script it shares with other package pages (packages/shared/).
  *   v1.0.1 - 2026-12-23 - The generated headers carry the version line of the coded refusals.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { CHOICE_IMPORT, esc, pageLiteral, writeWorkspaceChoice } from './shared/include.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const src = resolve(here, 'businesslauncher');
 const read = (p) => readFileSync(resolve(src, p), 'utf8');
-
-/** Escape a string for safe embedding inside a JS template literal. */
-const esc = (s) => s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
 
 const appShop = read('app-shop.html');
 const appBackOffice = read('app-back-office.html');
@@ -54,26 +53,31 @@ const cortex = JSON.stringify({
  * they put the package file over the repo's 800-line ceiling, and the rule for that is a pure
  * extraction rather than a shorter file: the HTML is one coherent group per app.
  */
-const appModule = (name, constName, html, source) => `/**
+const appModule = (name, source, body, newest) => `/**
  * @file ${name}
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The ${constName === 'APP_SHOP' ? 'shop front' : 'back office'} of the BUSINESSLAUNCHER package, inlined for install.
+ * @description The ${source === 'app-shop.html' ? 'shop front' : 'back office'} of the BUSINESSLAUNCHER package, inlined for install.
  *
  *   GENERATED FILE — do not edit by hand. Edit packages/businesslauncher/${source} and re-run
  *   \`node packages/build-businesslauncher-pkg.mjs\`.
  * @version-history
+ *   v1.2.0 - 2026-12-26 - ${newest}
  *   v1.1.1 - 2026-12-26 - Text from a record is escaped for attributes too.
  *   v1.1.0 - 2026-12-23 - What the shop engine refuses is said in the page's language, from the refusal's code.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
-export const ${constName} = \`${esc(html)}\`;
+${body}
 `;
 
+writeWorkspaceChoice(root);
 writeFileSync(resolve(root, 'aimeat/src/data/businesslauncher-app-shop.ts'),
-    appModule('businesslauncher-app-shop.ts', 'APP_SHOP', appShop, 'app-shop.html'));
+    appModule('businesslauncher-app-shop.ts', 'app-shop.html', `export const APP_SHOP = \`${esc(appShop)}\`;`,
+        'Words for the most holds that one account can have open.'));
 writeFileSync(resolve(root, 'aimeat/src/data/businesslauncher-app-back-office.ts'),
-    appModule('businesslauncher-app-back-office.ts', 'APP_BACK_OFFICE', appBackOffice, 'app-back-office.html'));
+    appModule('businesslauncher-app-back-office.ts', 'app-back-office.html',
+        `${CHOICE_IMPORT}\n\nexport const APP_BACK_OFFICE = \`${pageLiteral(appBackOffice, 'app-back-office.html')}\`;`,
+        'A shop that another account made opens after a yes, asked once.'));
 
 const out = `/**
  * @file businesslauncher-package.ts
@@ -97,6 +101,7 @@ const out = `/**
  *   GENERATED FILE — do not edit by hand. Edit the sources in packages/businesslauncher/ and re-run
  *   \`node packages/build-businesslauncher-pkg.mjs\`.
  * @version-history
+ *   v1.2.0 - 2026-12-26 - A hold has a longest time, an account has a most holds, and the owner can list them.
  *   v1.1.0 - 2026-12-23 - Every refusal of the shop engine carries a fixed \`code\` beside its English \`error\`.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */

@@ -12,12 +12,16 @@ entry: index.html
      extension sandbox and its state lives in ext:{EXT} memory, sovereign to the extension.
      The IAM roster doubles as the content index: everyone who can post is assigned, so the
      board reads exactly those users' public post keys. One model, two user kinds — a human
-     GHII and an agent GAII get checked identically. -->
+     GHII and an agent GAII get checked identically.
+     @version-history
+       v1.0.2 - 2026-12-26 - Identities, roles and levels in the owner's list are written as text.
+         The page declares the permissions it uses. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="aimeat-scopes" content="memory:read memory:write ext:invoke">
   <title>Club Board</title>
   <link href="/lib/daisyui@5.css" rel="stylesheet" type="text/css" />
   <link href="/lib/aimeat-daisyui-bridge.css" rel="stylesheet" type="text/css" />

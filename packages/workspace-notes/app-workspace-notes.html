@@ -8,12 +8,16 @@ entry: index.html
      Demonstrates: launch context via #aimeat-ws={organismId}/{workspaceId} (survives the
      app-origin redirect), pinned-workspace discovery via enrichment.apps, and read/write on
      workspace content through aimeat-organism.js. Access = workspace access: every call runs
-     as the signed-in user and the server gates it — the app has NO permission logic. -->
+     as the signed-in user and the server gates it — the app has NO permission logic.
+     @version-history
+       v1.0.1 - 2026-12-26 - The name of a space is written as text. The page declares
+         the permissions it uses. -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="aimeat-scopes" content="organism:read organism:write">
   <title>Workspace Notes</title>
   <link href="/lib/daisyui@5.css" rel="stylesheet" type="text/css" />
   <link href="/lib/aimeat-daisyui-bridge.css" rel="stylesheet" type="text/css" />

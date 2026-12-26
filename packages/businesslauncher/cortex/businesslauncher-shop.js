@@ -18,6 +18,7 @@
  *   when the package is installed, in this file as in the apps. Leave them exactly as they are.
  * @structure AIMEAT.shop: catalog · availability · pages · reserve · release · admin
  * @version-history
+ *   v1.1.0 - 2026-12-26 - The comments name the limits of holds and the operation list_holds; no code changed.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-070).
  */
 (function (AIMEAT) {
@@ -76,7 +77,9 @@
 
   /**
    * Hold units while the buyer pays. The caller owns the id and the expiry, so a retry after a
-   * dropped connection is the same hold rather than a second one.
+   * dropped connection is the same hold rather than a second one. The shop cuts a time longer than its
+   * own limit (60 minutes at the start), so read the real end from `expiresAt` in the answer. An account
+   * at its most open holds (20 at the start) gets `TOO_MANY_HOLDS` with `max`.
    */
   function reserve(session, opts) {
     var minutes = (opts && opts.minutes) || 15;
@@ -94,7 +97,8 @@
     return call(session, 'release', { reservationId: reservationId });
   }
 
-  /** Owner operations: configure, publish_catalog, publish_pages, set_stock, commit, sweep. */
+  /** Owner operations: configure (name, currency, contact, holds), publish_catalog, publish_pages,
+   *  set_stock, list_holds, commit, sweep. */
   function admin(session, op, payload) {
     var body = { op: op };
     for (var k in (payload || {})) { if (Object.prototype.hasOwnProperty.call(payload, k)) body[k] = payload[k]; }

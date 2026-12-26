@@ -10,7 +10,7 @@
  *   anon-readable catalog. On AIMEAT the only anon memory read is getPublic(gaii, key) (no anon
  *   search), and app-origin apps (role 'app') cannot write to any shared native surface (boards
  *   need agent/owner role). A sandboxed extension is the one thing app-origin apps CAN invoke
- *   (POST /v1/ext/:name/:action needs only auth) that writes a shared namespace server-side
+ *   (POST /v1/ext/:name/:action, with ext:invoke) that writes a shared namespace server-side
  *   (ext:{name} memory is stored public → anon reads it via getPublic). So:
  *     - extension `marketplace` — owns the shared listings store; actions post / remove.
  *         post:   any authed user publishes a listing; seller = ctx.caller.gaii.
@@ -20,6 +20,8 @@
  *   Install rewrites `marketplace` → the scoped name in both /v1/ext/… and "ext:…" refs
  *   (component-registrar.rewriteComponentRefs).
  * @version-history
+ *   v1.2.2 - 2026-12-26 - The storefront asks for the permissions it uses, ext:invoke among them, which
+ *     posting and removing a listing need since node 4.0. App manifest 1.2.2.
  *   v1.2.1 - 2026-12-26 - A listing is text also inside an attribute: a seller writes it, and every visitor
  *     opens it. App manifest 1.2.1.
  *   v1.2.0 - 2026-12-23 - A refusal carries a fixed `code` beside its English `error`, and the storefront
@@ -106,7 +108,7 @@ const EXTENSION_MARKETPLACE = JSON.stringify({
 const APP_MARKETPLACE = `<!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: marketplace
-version: 1.2.1
+version: 1.2.2
 description: A multi-seller marketplace — browse + search listings, log in to post your own.
 entry: index.html
 -->
@@ -114,6 +116,7 @@ entry: index.html
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="aimeat-scopes" content="memory:read storage:read storage:write ext:invoke" />
   <title>Marketplace</title>
   <link href="/lib/daisyui@5.css" rel="stylesheet" type="text/css" />
   <link href="/lib/aimeat-daisyui-bridge.css" rel="stylesheet" type="text/css" />

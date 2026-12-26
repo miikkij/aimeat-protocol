@@ -25,10 +25,15 @@ components:
 
       AIMEAT.shop.reserve(session, { sku, qty?, minutes?, reservationId? })
         Holds units while the buyer pays. The id and expiry come from the caller, so a retry
-        after a dropped connection is the same hold rather than a second one.
+        after a dropped connection is the same hold rather than a second one. The shop has a longest
+        time (60 minutes at the start) and a most number of open holds per account (20 at the start):
+        `expiresAt` in the answer is the real end, and { ok: false, code: 'TOO_MANY_HOLDS', max } is
+        the answer when the account is at the most.
       AIMEAT.shop.release(session, reservationId)
       AIMEAT.shop.admin(session, op, payload)
-        op: claim | publish_catalog | publish_pages | set_stock | commit | sweep
+        op: configure | publish_catalog | publish_pages | set_stock | list_holds | commit | sweep
+        configure takes holds: { maxMinutes?, maxPerAccount? }, the limits above; null takes them back.
+        list_holds answers { holds: [{ id, sku, qty, by, at, expiresAt, ended }] }, the next to end first.
 
       Requires: /v1/libs/aimeat-data.js for the reads, and a signed-in session for the writes.
       availability() is a DISPLAY number: the record that decides a sale is private and is read

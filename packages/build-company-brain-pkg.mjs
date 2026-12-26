@@ -23,6 +23,7 @@
  *     node packages/build-company-brain-pkg.mjs
  * @usage node packages/build-company-brain-pkg.mjs   (run from the repo root)
  * @version-history
+ *   v1.4.0 - 2026-12-26 - app-brain-space.js takes in the script it shares with other package pages (packages/shared/).
  *   v1.3.0 - 2026-12-26 - The part that finds the company's workspace (app-brain-space.js) is emitted as its
  *     own module, aimeat/src/data/company-brain-space.ts, and stands where app-brain.html has its
  *     APP-BRAIN-SPACE line.
@@ -40,14 +41,12 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { CHOICE_IMPORT, esc, pageLiteral, writeWorkspaceChoice } from './shared/include.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const src = resolve(here, 'company-brain');
 const read = (p) => readFileSync(resolve(src, p), 'utf8');
-
-/** Escape a string for safe embedding inside a JS template literal. */
-const esc = (s) => s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
 
 const appBrain = read('app-brain.html');
 
@@ -85,6 +84,7 @@ const SPACE_LINE = '    // APP-BRAIN-SPACE\n';
 const [appMiddle, appTail, ...moreSpace] = appRest.split(SPACE_LINE);
 if (appTail === undefined || moreSpace.length) throw new Error('app-brain.html must have exactly one APP-BRAIN-SPACE line after its words');
 
+writeWorkspaceChoice(root);
 writeFileSync(resolve(root, 'aimeat/src/data/company-brain-space.ts'), `/**
  * @file company-brain-space.ts
  * @author Jouni Miikki
@@ -95,10 +95,13 @@ writeFileSync(resolve(root, 'aimeat/src/data/company-brain-space.ts'), `/**
  *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain-space.js and re-run
  *   \`node packages/build-company-brain-pkg.mjs\`.
  * @version-history
+ *   v1.1.0 - 2026-12-26 - In the linked place too, a brain that another account made opens after a yes.
  *   v1.0.0 - 2026-12-26 - Moved out of the page. A linked company's own place only, and a question
  *     before a brain found elsewhere is opened.
  */
-export const BRAIN_SPACE = \`${esc(read('app-brain-space.js'))}\`;
+${CHOICE_IMPORT}
+
+export const BRAIN_SPACE = \`${pageLiteral(read('app-brain-space.js'), 'app-brain-space.js')}\`;
 `);
 
 writeFileSync(resolve(root, 'aimeat/src/data/company-brain-words.ts'), `/**
@@ -111,6 +114,7 @@ writeFileSync(resolve(root, 'aimeat/src/data/company-brain-words.ts'), `/**
  *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain-words.js and re-run
  *   \`node packages/build-company-brain-pkg.mjs\`.
  * @version-history
+ *   v1.3.0 - 2026-12-26 - Words for a brain that another account made.
  *   v1.2.0 - 2026-12-26 - Words for a shared place that does not open and for a brain found elsewhere.
  *   v1.1.0 - 2026-12-23 - Words for what the caretaker refuses, one per refusal code, and the functions
  *     that read the dictionary, moved here from the page.
@@ -128,6 +132,7 @@ writeFileSync(resolve(root, 'aimeat/src/data/company-brain-app.ts'), `/**
  *   GENERATED FILE — do not edit by hand. Edit packages/company-brain/app-brain.html and re-run
  *   \`node packages/build-company-brain-pkg.mjs\`.
  * @version-history
+ *   v1.3.0 - 2026-12-26 - Version 1.3.0 of the page; what changed is in company-brain-space.ts.
  *   v1.2.1 - 2026-12-26 - Text from a record is escaped for attributes; finding the workspace is in company-brain-space.ts.
  *   v1.2.0 - 2026-12-23 - A refused source, check or read of the register is shown, in the page's language.
  *   v1.1.0 - 2026-12-23 - The page in English, Finnish and Spanish; its words are in company-brain-words.ts.
@@ -173,6 +178,7 @@ const out = `/**
  *   GENERATED FILE — do not edit by hand. Edit the sources in packages/company-brain/ and re-run
  *   \`node packages/build-company-brain-pkg.mjs\`.
  * @version-history
+ *   v1.1.1 - 2026-12-26 - The data map names the record of the brains the person has agreed to open.
  *   v1.1.0 - 2026-12-23 - Every refusal of the caretaker carries a fixed \`code\` beside its English \`error\`.
  *   v1.0.0 — 2026-08-23 — Initial (TARGET-071).
  */

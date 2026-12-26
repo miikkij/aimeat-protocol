@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Company brain
-version: 1.2.1
+version: 1.3.0
 description: What your company knows, where each piece came from, what needs checking again, and what feeds it. Your details become its first facts, and it says out loud what its sources do not cover.
 entry: index.html
 -->
@@ -30,6 +30,9 @@ entry: index.html
   @structure boot -> pickCompany -> findWorkspace | renderSetup -> render (three sections)
   @usage published app; open it at your company's address, or let it ask which company.
   @version-history
+    v1.3.0 - 2026-12-26 - In a company's shared place the brain this copy was set up with opens, or the
+      person's own. One that another account made opens after a yes, which is asked once and names the maker.
+      The page asks for ext:invoke, which every call to the caretaker needs since node 4.0.
     v1.2.1 - 2026-12-26 - What a record holds is text also inside an attribute, and a finding's address is a
       link only when it is a web address. A company opens the brain of its own shared place; one found
       elsewhere is opened after the person says it is this company's (app-brain-space.js). The links to
@@ -50,7 +53,7 @@ entry: index.html
        Measured reason, not tidiness — a published record costs two keys and the default ceiling is
        a thousand, and findings are the only space here that grows without anybody choosing to grow
        it. Without this the queue is a one-way door. -->
-  <meta name="aimeat-scopes" content="memory:read memory:write memory:delete organism:read organism:write company:read company:write" />
+  <meta name="aimeat-scopes" content="memory:read memory:write memory:delete organism:read organism:write company:read company:write ext:invoke" />
   <title>Company brain</title>
   <link href="/lib/daisyui@5.css" rel="stylesheet" type="text/css" />
   <link href="/lib/aimeat-daisyui-bridge.css" rel="stylesheet" type="text/css" />

@@ -159,6 +159,22 @@
       "lossRisk": "recomputable",
       "personalData": "no",
       "why": "One record replaced each week rather than a history, because the question it answers is what the state is now. Losing it costs one run of a check that spends nothing."
+    },
+    {
+      "what": "company-brain.workspace",
+      "holds": "the workspaces of other accounts that this person has agreed to open as a company's brain",
+      "kind": "settings",
+      "usedFor": "app-resumes-where-it-left",
+      "where": "owner-memory-private",
+      "whereExactly": "the signed-in person's own memory, under company-brain.workspace",
+      "owner": "person",
+      "readers": "owner-and-their-agents",
+      "writers": ["person-in-the-ui"],
+      "shape": "collection-under-one-key",
+      "keptFor": "until-deleted",
+      "lossRisk": "user-can-rewrite",
+      "personalData": "no",
+      "why": "Any member of a shared place can make a workspace that looks like a company's brain, so the page asks before it opens one that another account made. The answer is kept so that it asks once. Without it the page asks again."
     }
   ],
   "elsewhere": [
@@ -171,5 +187,5 @@
     }
   ],
   "source": "declared",
-  "at": "2026-09-14T00:00:00.000Z"
+  "at": "2026-12-26T00:00:00.000Z"
 }

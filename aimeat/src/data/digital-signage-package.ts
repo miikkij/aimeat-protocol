@@ -11,15 +11,18 @@
  *   GENERATED FILE — do not edit by hand. Edit the sources packages/digital-signage/*.html and re-run
  *   `node packages/build-digital-signage-pkg.mjs`.
  * @version-history
+ *   v2.1.0 - 2026-12-26 - The kiosk shows HTML that is not plain markup in a closed frame; the admin page
+ *     gives out the address of its own kiosk and asks before it opens a workspace of another account.
  *   v2.0.1 - 2026-12-26 - Text from a record is escaped for attributes too.
  *   v2.0.0 — 2026-07-11 — Rebuilt from the legacy memory-key package to the agent-faced document model
  *     (TARGET-029). Two apps, no CSM/memory/cortex seeding, per-user organism.
  */
 import type { ExamplePackageDef } from './example-packages.js';
+import { WORKSPACE_CHOICE } from './package-workspace-choice.js';
 
 const APP_ADMIN = `<!-- AIMEAT App Manifest
 name: Signage Admin
-version: 2.1.1
+version: 2.2.0
 description: Manage digital signage screens — same public workspace documents an agent edits (Template 3)
 entry: index.html
 -->
@@ -41,12 +44,18 @@ entry: index.html
       agent-faced model (per-user org, public kiosk document, generated agent prompt + setup prompt).
     v2.1.0 - 2026-12-23 - The page in English, Finnish and Spanish, with a language button; the kiosk
       URL carries the language. The two AI prompts stay English.
+    v2.2.0 - 2026-12-26 - The page declares the permissions it uses, so a new installation opens its
+      workspace. The rotation time is a number. The kiosk address is the one of the kiosk installed
+      with this page, or of the account's own signage-kiosk.html. A workspace that another account
+      made is opened after one question, and the answer is remembered.
 -->
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <!-- The memory words are for one record: the workspaces of other accounts that this person said yes to. -->
+  <meta name="aimeat-scopes" content="memory:read memory:write organism:read organism:write">
   <title>Signage Admin</title>
   <link href="/lib/daisyui@5.css" rel="stylesheet" type="text/css" />
   <link href="/lib/aimeat-daisyui-bridge.css" rel="stylesheet" type="text/css" />
@@ -69,6 +78,7 @@ entry: index.html
     const CONTRACT = 'signage';       // manifest objectType contract that marks the signage space
     let CTX = null;                   // { orgId, wsId }
     let NAMESPACE = null;             // the space namespace (e.g. shared.screen)
+    let KIOSK = null;                 // the node's address of the kiosk app, or null when there is none
 
     // ── words: en / fi / es ───────────────────────────────────────────────
     const T = {
@@ -87,6 +97,11 @@ entry: index.html
         fSeconds: 'Rotation seconds', fViews: 'Views', save: 'Save + publish', cancel: 'Cancel',
         notJson: 'Views must be a JSON array.', screen: 'Screen', saving: 'Saving…', saved: 'Saved + published (public).',
         saveFailed: 'Save failed: {why}', needRights: 'You need contributor rights on this workspace.',
+        noKiosk: 'The kiosk page for this page was not found. Install the Digital Signage package again, or publish the Signage Kiosk page under the name signage-kiosk.html.',
+        wsTitle: 'Open a workspace that another account made?',
+        wsText: 'The workspace {place} was made by {who}. What you add is saved there, and {who} can read and change it. Open it only if you share these screens.',
+        wsYes: 'Yes, open it', wsYesHint: 'You are asked this once.', wsNo: 'No, set up my own', wsNoHint: 'That workspace stays as it is.',
+        wsMadeBy: 'made by {who}', wsOther: 'another account',
       },
       fi: {
         title: 'Infonäyttöjen hallinta', loading: 'Ladataan…', signIn: 'Kirjaudu sisään, niin voit hallita infonäyttöjäsi.',
@@ -103,6 +118,11 @@ entry: index.html
         fSeconds: 'Näkymä vaihtuu (sekuntia)', fViews: 'Näkymät', save: 'Tallenna ja julkaise', cancel: 'Peruuta',
         notJson: 'Näkymien pitää olla JSON-taulukko.', screen: 'Näyttö', saving: 'Tallennetaan…', saved: 'Tallennettu ja julkaistu. Näyttö on julkinen.',
         saveFailed: 'Tallennus epäonnistui: {why}', needRights: 'Tarvitset muokkausoikeuden tähän työtilaan.',
+        noKiosk: 'Tämän sivun näyttösivua ei löytynyt. Asenna Digital Signage -paketti uudelleen tai julkaise Signage Kiosk -sivu nimellä signage-kiosk.html.',
+        wsTitle: 'Avataanko toisen tilin tekemä työtila?',
+        wsText: 'Työtilan {place} on tehnyt {who}. Kun lisäät jotain, se tallentuu sinne, ja {who} voi lukea ja muuttaa sitä. Avaa työtila vain, jos näytöt ovat teille yhteisiä.',
+        wsYes: 'Kyllä, avaa se', wsYesHint: 'Tätä kysytään sinulta kerran.', wsNo: 'Ei, teen oman', wsNoHint: 'Tämä työtila jää ennalleen.',
+        wsMadeBy: 'tekijä {who}', wsOther: 'toinen tili',
       },
       es: {
         title: 'Administración de pantallas', loading: 'Cargando…', signIn: 'Inicia sesión para administrar tus pantallas.',
@@ -119,6 +139,11 @@ entry: index.html
         fSeconds: 'Segundos por vista', fViews: 'Vistas', save: 'Guardar y publicar', cancel: 'Cancelar',
         notJson: 'Las vistas deben ser una lista JSON.', screen: 'Pantalla', saving: 'Guardando…', saved: 'Guardada y publicada. La pantalla es pública.',
         saveFailed: 'No se pudo guardar: {why}', needRights: 'Necesitas permiso para editar en este espacio de trabajo.',
+        noKiosk: 'No se encontró la página de pantalla de esta página. Instala de nuevo el paquete Digital Signage o publica la página Signage Kiosk con el nombre signage-kiosk.html.',
+        wsTitle: '¿Abrir un espacio de trabajo que creó otra cuenta?',
+        wsText: 'El espacio de trabajo {place} lo creó {who}. Lo que agregues se guarda allí, y {who} puede leerlo y cambiarlo. Ábrelo solo si comparten estas pantallas.',
+        wsYes: 'Sí, abrirlo', wsYesHint: 'Se te pregunta una sola vez.', wsNo: 'No, crear el mío', wsNoHint: 'Ese espacio de trabajo queda como está.',
+        wsMadeBy: 'creado por {who}', wsOther: 'otra cuenta',
       },
     };
     const LANGS = Object.keys(T);
@@ -144,10 +169,7 @@ entry: index.html
     function esc(s) { const d = document.createElement('div'); d.textContent = String(s ?? ''); return d.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     function slugify(s) { return String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || ('screen-' + Date.now()); }
 
-    function launchContext() {
-      const m = /[#&]aimeat-ws=([^/&]+)\\/([^&]+)/.exec(location.hash || '');
-      return m ? { orgId: decodeURIComponent(m[1]), wsId: decodeURIComponent(m[2]) } : null;
-    }
+${WORKSPACE_CHOICE}    const WS_KEY = 'digital-signage';   // the person's answers are at digital-signage.workspace in their memory
 
     async function boot() {
       await loadScript('/v1/libs/aimeat-auth.js');
@@ -160,24 +182,28 @@ entry: index.html
       if (session) startOnce(); else if (!started) show(() => { $app().innerHTML = '<p class="opacity-70">' + esc(t('signIn')) + '</p>'; });
     }
 
-    // Find the signage workspace: launch context, else any accessible workspace whose manifest
-    // declares a document space with contract 'signage'. If none, show the setup guide.
+    // Find the signage workspace: the one the address names, else any accessible workspace whose
+    // manifest declares a document space with contract 'signage'. If none, show the setup guide.
     async function start() {
-      const ctx = launchContext();
-      if (ctx) return openWorkspace(ctx.orgId, ctx.wsId);
-      const orgs = await AIMEAT.organism.list().catch(() => []);
-      const candidates = [];
-      for (const org of orgs) {
-        const wss = await AIMEAT.organism.workspaces(org.id).catch(() => []);
-        for (const w of wss) {
-          if (w.access === 'none') continue;
-          const ws = await AIMEAT.organism.read(org.id, w.id).catch(() => null);
-          const ot = ws && (ws.manifest?.objectTypes || []).find(o => o.contract === CONTRACT && o.mode === 'document');
-          if (ot) candidates.push({ org, w });
-        }
-      }
-      if (candidates.length === 1) return openWorkspace(candidates[0].org.id, candidates[0].w.id);
-      show(candidates.length === 0 ? renderSetup : () => renderPick(candidates));
+      const linked = await wsLinked(location.hash);
+      return choose(linked ? [linked] : await findSignage());
+    }
+
+    const findSignage = () => wsFind((o) => o.contract === CONTRACT && o.mode === 'document');
+
+    async function choose(found) {
+      const next = wsNext(found, await wsKept(WS_KEY));
+      if (next === 'open') return openWorkspace(found[0].org, found[0].ws);
+      show(next === 'none' ? renderSetup : next === 'ask' ? () => renderAsk(found[0]) : () => renderPick(found));
+    }
+
+    async function openChosen(c) { await wsKeep(WS_KEY, c); await openWorkspace(c.org, c.ws); }
+
+    // A yes opens it and is remembered; a no goes on to what else there is, or to the setup guide.
+    function renderAsk(c) {
+      $app().innerHTML = wsQuestion(c);
+      document.getElementById('ws-yes').onclick = () => openChosen(c);
+      document.getElementById('ws-no').onclick = async () => choose((await findSignage()).filter((x) => x.org !== c.org || x.ws !== c.ws));
     }
 
     function renderPick(candidates) {
@@ -185,8 +211,8 @@ entry: index.html
       for (const c of candidates) {
         const btn = document.createElement('button');
         btn.className = 'btn btn-outline btn-block justify-start mb-2';
-        btn.textContent = c.org.name + ' / ' + (c.w.name || c.w.id);
-        btn.onclick = () => openWorkspace(c.org.id, c.w.id);
+        btn.textContent = c.label + wsMadeBy(c);
+        btn.onclick = () => openChosen(c);
         el.appendChild(btn);
       }
     }
@@ -216,6 +242,8 @@ entry: index.html
       const space = ws.spaces.find(s => s.name === ot.name);
       const screens = (space?.items || []).map(i => ({ id: i.id || i.value?.id, value: i.value }))
         .filter(s => s.id);
+      // Found before the button is there: a copy that waited for the node after the press is refused by some browsers.
+      KIOSK = await findKiosk();
       show(() => renderScreens(screens));
       const btn = document.getElementById('agent-prompt');
       btn.style.display = '';
@@ -237,10 +265,14 @@ entry: index.html
         const bEdit = document.createElement('button'); bEdit.className = 'btn btn-outline btn-xs'; bEdit.textContent = t('edit');
         bEdit.onclick = () => editScreen(s.id, s.value?.title || s.id, payload);
         const bKiosk = document.createElement('button'); bKiosk.className = 'btn btn-ghost btn-xs'; bKiosk.textContent = '📺 ' + t('copyKiosk');
-        bKiosk.onclick = async () => { await navigator.clipboard.writeText(kioskUrl(s.id)); bKiosk.textContent = '✓ ' + t('copied'); setTimeout(() => { bKiosk.textContent = '📺 ' + t('copyKiosk'); }, 1500); };
+        const note = document.createElement('div'); note.className = 'text-sm text-error mt-2';
+        bKiosk.onclick = async () => {
+          if (!KIOSK) { note.textContent = t('noKiosk'); return; }
+          await navigator.clipboard.writeText(kioskUrl(s.id)); bKiosk.textContent = '✓ ' + t('copied'); setTimeout(() => { bKiosk.textContent = '📺 ' + t('copyKiosk'); }, 1500);
+        };
         const bPub = document.createElement('button'); bPub.className = 'btn btn-success btn-xs'; bPub.textContent = t('makePublic');
         bPub.onclick = async () => { await markPublic(s.id); bPub.textContent = '✓ ' + t('isPublic'); };
-        row.append(bEdit, bKiosk, bPub); card.appendChild(row);
+        row.append(bEdit, bKiosk, bPub); card.appendChild(row); card.appendChild(note);
         el.appendChild(card);
       }
       const add = document.createElement('button'); add.className = 'btn btn-primary btn-sm mt-3'; add.textContent = '+ ' + t('newScreen');
@@ -266,7 +298,7 @@ entry: index.html
       form.innerHTML =
         '<label class="text-sm">' + esc(t('fName')) + '<input id="f-title" class="input input-bordered w-full mt-1" value="' + esc(title) + '" placeholder="' + esc(t('fNameHint')) + '" /></label>' +
         (isNew ? '<label class="text-sm">' + esc(t('fSlug')) + '<input id="f-slug" class="input input-bordered w-full mt-1" placeholder="' + esc(t('fSlugHint')) + '" /></label>' : '') +
-        '<label class="text-sm">' + esc(t('fSeconds')) + '<input id="f-interval" type="number" min="3" class="input input-bordered w-full mt-1" value="' + (payload.config?.rotationIntervalSec || 8) + '" /></label>' +
+        '<label class="text-sm">' + esc(t('fSeconds')) + '<input id="f-interval" type="number" min="3" class="input input-bordered w-full mt-1" value="' + (Number(payload.config?.rotationIntervalSec) || 8) + '" /></label>' +
         '<label class="text-sm">' + esc(t('fViews')) + ' (JSON: [{ name, type: image|html|url, content, weight, activeFrom, activeUntil }])' +
         '<textarea id="f-views" class="textarea textarea-bordered w-full mt-1 font-mono text-xs" rows="10">' + esc(JSON.stringify(payload.views || [], null, 2)) + '</textarea></label>' +
         '<div class="flex gap-2"><button id="f-save" class="btn btn-primary btn-sm">' + esc(t('save')) + '</button>' +
@@ -316,13 +348,30 @@ entry: index.html
       catch { return { config: defaultConfig(), views: [], announcement: null }; }
     }
 
+    // The kiosk of THIS admin page. A package installs both apps under one name with two endings; a pair
+    // published by hand has the kiosk at signage-kiosk.html of the same account. An app's file name is
+    // free for every account, and its short address goes to the first who takes it, so the address given
+    // out is the node's own one, which names the account and leads on to the app's short address.
+    async function findKiosk() {
+      const session = AIMEAT.auth.getSession();
+      let self = null;
+      try { self = JSON.parse(document.getElementById('aimeat-app-ref').textContent); } catch { return null; }
+      if (!self || !self.owner || !self.app_id) return null;
+      const pair = String(self.app_id).replace(/-app-admin(\\.html)?$/, '-app-kiosk$1');
+      for (const name of [pair !== self.app_id ? pair : null, 'signage-kiosk.html']) {
+        if (!name) continue;
+        const path = '/v1/apps/' + encodeURIComponent(self.owner) + '/' + encodeURIComponent(name);
+        const res = await session.fetch(path + '/config').catch(() => null);
+        // A refusal other than "no such app" is an app that asks for a sign-in or a code: it is there.
+        if (!res || (res.ok === false && (!res.error || res.error.code === 'NOT_FOUND'))) continue;
+        const node = window.__AIMEAT_SDK_CFG__ && window.__AIMEAT_SDK_CFG__.baseUrl;
+        return String(node || location.origin).replace(/\\/+$/, '') + path;
+      }
+      return null;
+    }
+
     function kioskUrl(docId) {
-      // Apps are served at <app>.apps.<apex> (public, no-login). Derive the kiosk app-origin from our
-      // own host when we run on one; fall back to the raw served path for dev/standalone.
-      const m = /\\.apps\\.(.+)$/.exec(location.hostname);
-      const base = m ? (location.protocol + '//signage-kiosk.apps.' + m[1] + '/')
-                     : (location.origin + '/apps/signage-kiosk.html');
-      return base + '?org=' + encodeURIComponent(CTX.orgId) +
+      return KIOSK + '?mode=inline&org=' + encodeURIComponent(CTX.orgId) +
         '&ws=' + encodeURIComponent(CTX.wsId) + '&screen=' + encodeURIComponent(docId) + '&lang=' + lang;
     }
 
@@ -387,7 +436,7 @@ entry: index.html
 
 const APP_KIOSK = `<!-- AIMEAT App Manifest
 name: Signage Kiosk
-version: 2.1.0
+version: 2.2.0
 description: Full-screen digital signage display — reads one public screen document, no login
 entry: index.html
 -->
@@ -410,6 +459,9 @@ entry: index.html
       restart the rotation at the first view, so a 30 s poll showed only the first 30 / interval views.
     v2.1.0 - 2026-12-23 - The status texts in English, Finnish and Spanish. The language is the
       address's \`lang\` (the admin app adds it), else the browser's.
+    v2.2.0 - 2026-12-26 - An HTML view of plain markup stands in the page as before; any other HTML
+      view is shown whole in a closed frame, where its scripts run and cannot reach this page. A web
+      page view takes a web address or a data address only.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -532,6 +584,64 @@ entry: index.html
       return list;
     }
 
+    // Plain markup: an HTML view made of these alone stands in the page itself. The address names which
+    // screen is shown, so anybody can have written the HTML, and this page can be a signed-in app.
+    const PLAIN_TAGS = new Set(['div', 'span', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li',
+      'table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+      'strong', 'em', 'b', 'i', 'small', 'br', 'hr', 'figure', 'figcaption', 'blockquote',
+      'section', 'article', 'header', 'footer', 'img', 'a']);
+    // No \`id\`: this page finds its own banner, clock and status by theirs.
+    const PLAIN_ATTRS = new Set(['class', 'style', 'alt', 'title', 'width', 'height', 'colspan', 'rowspan', 'lang', 'dir']);
+
+    function addressOf(value) { try { return new URL(value, location.href); } catch { return null; } }
+
+    function plainAttribute(tag, name, value) {
+      if (PLAIN_ATTRS.has(name)) return true;
+      // data-aimeat… are the names of the node's own marks in a served page.
+      if (name.startsWith('data-')) return !name.startsWith('data-aimeat');
+      const address = (tag === 'img' && name === 'src') || (tag === 'a' && name === 'href') ? addressOf(value) : null;
+      if (!address) return false;
+      return address.protocol === 'https:' || (tag === 'img' && address.protocol === 'data:' && /^image\\//i.test(address.pathname));
+    }
+
+    /** The parsed nodes of an HTML view of plain markup, or null when anything in it is something else.
+     *  A document of DOMParser is inert: nothing in it runs or loads. */
+    function plainNodes(html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      if (doc.head.childNodes.length || [doc.documentElement, doc.head, doc.body].some((el) => el.attributes.length)) return null;
+      for (const el of doc.body.querySelectorAll('*')) {
+        if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml' || !PLAIN_TAGS.has(el.localName)) return null;
+        for (const a of el.attributes) if (!plainAttribute(el.localName, a.name, a.value)) return null;
+      }
+      return [...doc.body.childNodes];
+    }
+
+    /** Any other HTML, whole and unchanged, in a frame without this page's origin: its scripts run, and
+     *  reach neither this page nor its sign-in. The frame starts with this page's fonts and colours. */
+    function closedFrame(html) {
+      const page = getComputedStyle(document.documentElement);
+      const vars = ['--bg', '--fg', '--accent', '--dim'].map((n) => n + ': ' + page.getPropertyValue(n).trim() + ';').join(' ');
+      const f = document.createElement('iframe');
+      f.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups');
+      f.setAttribute('allow', 'autoplay *');
+      f.srcdoc = '<!DOCTYPE html><style>:root { ' + vars + ' } * { margin: 0; padding: 0; box-sizing: border-box; } '
+        + 'html, body { width: 100%; height: 100%; overflow: hidden; color: var(--fg); '
+        + 'font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }</style>' + html;
+      return f;
+    }
+
+    /** A web page in a frame. One of this page's own address gets no origin of its own, or its scripts
+     *  could reach this page. An address that is no web page, a script among them, shows nothing. */
+    function pageFrame(value) {
+      const address = value ? addressOf(value) : null;
+      if (!address || !['https:', 'http:', 'data:'].includes(address.protocol)) return null;
+      const f = document.createElement('iframe');
+      const elsewhere = address.protocol !== 'data:' && address.origin !== location.origin;
+      f.setAttribute('sandbox', elsewhere ? 'allow-scripts allow-same-origin' : 'allow-scripts');
+      f.src = address.href;
+      return f;
+    }
+
     function makeView(v) {
       const el = document.createElement('div');
       el.className = 'view';
@@ -539,10 +649,14 @@ entry: index.html
         const img = document.createElement('img'); img.src = v.content || ''; img.alt = v.name || '';
         el.appendChild(img);
       } else if (v.type === 'url') {
-        const f = document.createElement('iframe'); f.src = v.content || '';
-        f.setAttribute('sandbox', 'allow-scripts allow-same-origin'); el.appendChild(f);
+        const f = pageFrame(v.content);
+        if (f) el.appendChild(f);
       } else { // html
-        const box = document.createElement('div'); box.className = 'html'; box.innerHTML = v.content || '';
+        const html = String(v.content || '');
+        const nodes = plainNodes(html);
+        if (!nodes) { el.appendChild(closedFrame(html)); return el; }
+        const box = document.createElement('div'); box.className = 'html';
+        for (const n of nodes) box.appendChild(document.importNode(n, true));
         el.appendChild(box);
       }
       return el;

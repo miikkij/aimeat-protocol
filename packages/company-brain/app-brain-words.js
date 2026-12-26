@@ -66,6 +66,11 @@
         foundText: 'A company memory was found in the shared place {place}, which all of its members can read. The place is not linked to {co}, so choose whether the memory belongs to this company.',
         foundUse: 'Yes, use this one', foundUseHint: 'The place {place} is linked to {co}, and what you add is saved there. Its members can then also send mail and make invoices in the company’s name. You can detach the place on the Companies page.',
         foundNew: 'No, make a new one', foundNewHint: 'The memory that was found stays as it is. You go on to the setup, where you make a private place for {co}.',
+        foundMaker: 'It was made by {who}.',
+        wsTitle: 'Open a memory that another account made?',
+        wsText: 'The memory {place} in this company’s shared place was made by {who}. What you add is saved there, and {who} can read and change it. Open it only if this company’s knowledge belongs there.',
+        wsYes: 'Yes, open it', wsYesHint: 'You are asked this once.', wsNo: 'No, make my own', wsNoHint: 'That memory stays as it is.',
+        wsMadeBy: 'made by {who}', wsOther: 'another account',
       },
       fi: {
         title: 'Yrityksen muisti', copy: 'Kopioi', copied: 'Kopioitu', add: 'Lisää',
@@ -131,6 +136,11 @@
         foundText: 'Yrityksen muisti löytyi yhteisestä paikasta {place}, jonka sisällön näkevät kaikki sen jäsenet. Paikkaa ei ole liitetty yritykseen {co}, joten valitse, kuuluuko muisti sille.',
         foundUse: 'Kyllä, käytä tätä', foundUseHint: 'Paikka {place} liitetään yritykseen {co}, ja lisäämäsi tiedot tallennetaan sinne. Paikan jäsenet voivat silloin myös lähettää postia ja tehdä laskuja yrityksen nimissä. Voit irrottaa paikan Yritykset-sivulla.',
         foundNew: 'Ei, luo uusi', foundNewHint: 'Löytynyt muisti jää ennalleen. Siirryt käyttöönottoon, jossa luot yritykselle {co} oman yksityisen paikan.',
+        foundMaker: 'Muistin on tehnyt {who}.',
+        wsTitle: 'Avataanko toisen tilin tekemä muisti?',
+        wsText: 'Tämän yrityksen yhteisessä paikassa on muisti {place}, jonka on tehnyt {who}. Kun lisäät jotain, se tallentuu sinne, ja {who} voi lukea ja muuttaa sitä. Avaa muisti vain, jos yrityksen tiedot kuuluvat sinne.',
+        wsYes: 'Kyllä, avaa se', wsYesHint: 'Tätä kysytään sinulta kerran.', wsNo: 'Ei, teen oman', wsNoHint: 'Tämä muisti jää ennalleen.',
+        wsMadeBy: 'tekijä {who}', wsOther: 'toinen tili',
       },
       es: {
         title: 'Memoria de la empresa', copy: 'Copiar', copied: 'Copiado', add: 'Agregar',
@@ -196,6 +206,11 @@
         foundText: 'Se encontró una memoria de empresa en el lugar compartido {place}, que pueden leer todos sus miembros. Ese lugar no está vinculado a {co}, así que elige si la memoria es de esta empresa.',
         foundUse: 'Sí, usar esta', foundUseHint: 'El lugar {place} se vincula a {co}, y lo que agregues se guarda allí. Sus miembros también podrán enviar correo y hacer facturas en nombre de la empresa. Puedes desvincular el lugar en la página Empresas.',
         foundNew: 'No, crear una nueva', foundNewHint: 'La memoria encontrada queda como está. Pasas a la configuración, donde creas un lugar privado para {co}.',
+        foundMaker: 'La creó {who}.',
+        wsTitle: '¿Abrir una memoria que creó otra cuenta?',
+        wsText: 'La memoria {place}, en el lugar compartido de esta empresa, la creó {who}. Lo que agregues se guarda allí, y {who} puede leerlo y cambiarlo. Ábrela solo si los datos de esta empresa van ahí.',
+        wsYes: 'Sí, abrirla', wsYesHint: 'Se te pregunta una sola vez.', wsNo: 'No, crear la mía', wsNoHint: 'Esa memoria queda como está.',
+        wsMadeBy: 'creada por {who}', wsOther: 'otra cuenta',
       },
     };
     var LANGS = ['en', 'fi', 'es'];

@@ -8,18 +8,18 @@
  *   a per-instance copy of BOTH apps (admin + kiosk). Edit the .html sources here, then re-run:
  *     node packages/build-digital-signage-pkg.mjs
  * @usage node packages/build-digital-signage-pkg.mjs   (run from the repo root)
+ * @version-history
+ *   v1.1.0 - 2026-12-26 - The admin page takes in the script it shares with other package pages (packages/shared/).
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
+import { CHOICE_IMPORT, esc, pageLiteral, writeWorkspaceChoice } from './shared/include.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, '..');
 const admin = readFileSync(resolve(here, 'digital-signage/app-signage-admin.html'), 'utf8');
 const kiosk = readFileSync(resolve(here, 'digital-signage/app-signage-kiosk.html'), 'utf8');
-
-// Escape a string for safe embedding inside a JS template literal.
-const esc = (s) => s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
 
 const out = `/**
  * @file digital-signage-package.ts
@@ -34,13 +34,16 @@ const out = `/**
  *   GENERATED FILE — do not edit by hand. Edit the sources packages/digital-signage/*.html and re-run
  *   \`node packages/build-digital-signage-pkg.mjs\`.
  * @version-history
+ *   v2.1.0 - 2026-12-26 - The kiosk shows HTML that is not plain markup in a closed frame; the admin page
+ *     gives out the address of its own kiosk and asks before it opens a workspace of another account.
  *   v2.0.1 - 2026-12-26 - Text from a record is escaped for attributes too.
  *   v2.0.0 — 2026-07-11 — Rebuilt from the legacy memory-key package to the agent-faced document model
  *     (TARGET-029). Two apps, no CSM/memory/cortex seeding, per-user organism.
  */
 import type { ExamplePackageDef } from './example-packages.js';
+${CHOICE_IMPORT}
 
-const APP_ADMIN = \`${esc(admin)}\`;
+const APP_ADMIN = \`${pageLiteral(admin, 'app-signage-admin.html')}\`;
 
 const APP_KIOSK = \`${esc(kiosk)}\`;
 
@@ -65,5 +68,6 @@ export function digitalSignagePackage(): ExamplePackageDef {
 }
 `;
 
+writeWorkspaceChoice(root);
 writeFileSync(resolve(root, 'aimeat/src/data/digital-signage-package.ts'), out);
 console.log('wrote aimeat/src/data/digital-signage-package.ts', out.length, 'bytes (admin', admin.length, 'kiosk', kiosk.length, ')');

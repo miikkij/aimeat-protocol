@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <!-- AIMEAT App Manifest
 name: Back office
-version: 1.2.1
+version: 1.3.0
 description: Where the shop is run: products, prices, what is in stock, the terms, the enquiries that came in, and the prompt that lets any AI chat do the same work.
 entry: index.html
 -->
@@ -14,14 +14,17 @@ entry: index.html
     a person who closed the chat halfway finishes here instead of starting again.
 
     THE WORKSPACE IS FOUND BY CONTRACT, NOT BY A STORED ID. It scans the owner's organisms for a
-    workspace whose manifest declares `contract: 'shop'` — one match opens, none shows the setup
-    prompt, several ask which. An app cannot create an organism (role 'app' may not), so the setup
-    step hands the owner a prompt their own AI runs once. Same shape as the signage admin.
+    workspace whose manifest declares `contract: 'shop'` — one of this account's opens, one that
+    another account made is asked about once, none shows the setup prompt, several ask which. An app
+    cannot create an organism (role 'app' may not), so the setup step hands the owner a prompt their own AI runs once. Same shape as the signage admin.
 
     Everything reaching the shop engine goes through AIMEAT.shop. This app never calls /v1/ext/.
   @structure boot -> pickWorkspace | renderSetup -> renderHome (what is missing) -> tabs
   @usage published app; launch with #aimeat-ws=<org>/<ws> or let it find the workspace.
   @version-history
+    v1.3.0 - 2026-12-26 - A shop that another account made opens after a yes, which is asked once, and the
+      page names its maker. The rule is the script that the WORKSPACE-CHOICE line takes in (packages/shared).
+      The page asks for ext:invoke, which every call to the shop's engine needs since node 4.0.
     v1.2.1 - 2026-12-26 - Text from a record is escaped for attributes too.
     v1.2.0 - 2026-12-23 - What the shop refuses is said in the page's language, from the refusal's code.
     v1.1.0 - 2026-12-23 - The page's words in English, Finnish and Spanish, with the shop front's language button.
@@ -31,7 +34,7 @@ entry: index.html
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="aimeat-scopes" content="memory:read memory:write organism:read organism:write" />
+  <meta name="aimeat-scopes" content="memory:read memory:write organism:read organism:write ext:invoke" />
   <title>Back office</title>
   <link href="/lib/daisyui@5.css" rel="stylesheet" type="text/css" />
   <link href="/lib/aimeat-daisyui-bridge.css" rel="stylesheet" type="text/css" />
@@ -215,6 +218,10 @@ entry: index.html
         err_NOTHING_TO_PUBLISH: 'There is nothing to publish yet.',
         err_UNITS_NEGATIVE: 'The number in stock cannot be below zero. Check the product {sku}.',
         err_INVENTORY_BUSY: 'Buyers are changing the stock right now. Try again.',
+        wsTitle: 'Open a shop that another account made?',
+        wsText: 'The shop {place} was made by {who}. What you add is saved there, and {who} can read and change it. Open it only if you run this shop together.',
+        wsYes: 'Yes, open it', wsYesHint: 'You are asked this once.', wsNo: 'No, set up my own', wsNoHint: 'That shop stays as it is.',
+        wsMadeBy: 'made by {who}', wsOther: 'another account',
       },
       fi: {
         title: 'Kaupan hallinta', copyPrompt: 'Kopioi ohje tekoälylle', copy: 'Kopioi', copied: 'Kopioitu', save: 'Tallenna', saved: 'Tallennettu.',
@@ -250,6 +257,10 @@ entry: index.html
         err_NOTHING_TO_PUBLISH: 'Julkaistavaa ei ole vielä.',
         err_UNITS_NEGATIVE: 'Varastosaldo ei voi olla alle nollan. Tarkista tuote {sku}.',
         err_INVENTORY_BUSY: 'Ostajat muuttavat varastoa juuri nyt. Yritä uudelleen.',
+        wsTitle: 'Avataanko toisen tilin tekemä kauppa?',
+        wsText: 'Kaupan {place} on tehnyt {who}. Kun lisäät jotain, se tallentuu sinne, ja {who} voi lukea ja muuttaa sitä. Avaa kauppa vain, jos hoidatte sitä yhdessä.',
+        wsYes: 'Kyllä, avaa se', wsYesHint: 'Tätä kysytään sinulta kerran.', wsNo: 'Ei, teen oman', wsNoHint: 'Tämä kauppa jää ennalleen.',
+        wsMadeBy: 'tekijä {who}', wsOther: 'toinen tili',
       },
       es: {
         title: 'Administración de la tienda', copyPrompt: 'Copiar instrucciones para la IA', copy: 'Copiar', copied: 'Copiado', save: 'Guardar', saved: 'Guardado.',
@@ -285,6 +296,10 @@ entry: index.html
         err_NOTHING_TO_PUBLISH: 'Todavía no hay nada que publicar.',
         err_UNITS_NEGATIVE: 'Las existencias no pueden ser menores que cero. Revisa el producto {sku}.',
         err_INVENTORY_BUSY: 'Los compradores están cambiando las existencias en este momento. Inténtalo de nuevo.',
+        wsTitle: '¿Abrir una tienda que creó otra cuenta?',
+        wsText: 'La tienda {place} la creó {who}. Lo que agregues se guarda allí, y {who} puede leerlo y cambiarlo. Ábrela solo si llevan esta tienda juntos.',
+        wsYes: 'Sí, abrirla', wsYesHint: 'Se te pregunta una sola vez.', wsNo: 'No, crear la mía', wsNoHint: 'Esa tienda queda como está.',
+        wsMadeBy: 'creada por {who}', wsOther: 'otra cuenta',
       },
     };
     var LANGS = ['en', 'fi', 'es'];
@@ -334,39 +349,40 @@ entry: index.html
       session = await AIMEAT.auth.login().catch(function () { return null; });
       if (!session) { started = false; return; }
 
-      var launch = /#aimeat-ws=([^/]+)\/([^&]+)/.exec(location.hash);
-      if (launch) return openWorkspace(launch[1], launch[2]);
+      var linked = await wsLinked(location.hash);
+      return choose(linked ? [linked] : await findWorkspaces());
+    }
 
-      var candidates = await findWorkspaces();
-      if (candidates.length === 1) return openWorkspace(candidates[0].org, candidates[0].ws);
-      if (candidates.length === 0) return show(renderSetup);
-      show(function () { renderPick(candidates); });
+    // WORKSPACE-CHOICE
+
+    var WS_KEY = 'businesslauncher';
+    /** Every shop workspace this account can read. */
+    function findWorkspaces() { return wsFind(function (o) { return o.contract === CONTRACT; }); }
+
+    async function choose(found) {
+      var next = wsNext(found, await wsKept(WS_KEY));
+      if (next === 'open') return openWorkspace(found[0]);
+      show(next === 'none' ? renderSetup : function () { return next === 'ask' ? renderAsk(found[0]) : renderPick(found); });
+    }
+
+    async function openChosen(c) { await wsKeep(WS_KEY, c); await openWorkspace(c); }
+
+    // A yes opens it and is remembered; a no goes on to what else there is, or to the setup.
+    function renderAsk(c) {
+      say(wsQuestion(c));
+      $('ws-yes').onclick = function () { openChosen(c); };
+      $('ws-no').onclick = async function () {
+        choose((await findWorkspaces()).filter(function (x) { return x.org !== c.org || x.ws !== c.ws; }));
+      };
     }
 
     function renderPick(candidates) {
       say('<h2 class="text-lg font-bold mb-3">' + esc(t('whichShop')) + '</h2>' + candidates.map(function (c, i) {
-        return '<button class="btn btn-outline w-full justify-start mb-2 px-4" data-pick="' + i + '">' + esc(c.label) + '</button>';
+        return '<button class="btn btn-outline w-full justify-start mb-2 px-4" data-pick="' + i + '">' + esc(c.label + wsMadeBy(c)) + '</button>';
       }).join(''));
       Array.prototype.forEach.call(document.querySelectorAll('[data-pick]'), function (b) {
-        b.onclick = function () { var c = candidates[Number(b.getAttribute('data-pick'))]; openWorkspace(c.org, c.ws); };
+        b.onclick = function () { openChosen(candidates[Number(b.getAttribute('data-pick'))]); };
       });
-    }
-
-    /** Every workspace of the owner's whose manifest declares this contract. */
-    async function findWorkspaces() {
-      var out = [];
-      var orgs = await AIMEAT.organism.list().catch(function () { return []; });
-      for (var i = 0; i < orgs.length; i++) {
-        var wss = await AIMEAT.organism.workspaces(orgs[i].id).catch(function () { return []; });
-        for (var j = 0; j < wss.length; j++) {
-          if (wss[j].access === 'none') continue;
-          var ws = await AIMEAT.organism.read(orgs[i].id, wss[j].id).catch(function () { return null; });
-          var types = (ws && ws.manifest && ws.manifest.objectTypes) || [];
-          var hit = types.some(function (o) { return o && o.contract === CONTRACT; });
-          if (hit) out.push({ org: orgs[i].id, ws: wss[j].id, label: orgs[i].name + ' / ' + (wss[j].name || wss[j].id) });
-        }
-      }
-      return out;
     }
 
     // ── setup: the app cannot create an organism, so it hands over a prompt ──
@@ -406,10 +422,11 @@ entry: index.html
       };
     }
 
-    async function openWorkspace(org, ws) {
-      CTX = { org: org, ws: ws };
-      var meta = await AIMEAT.organism.read(org, ws).catch(function () { return null; });
-      $('ws-name').textContent = (meta && meta.manifest && meta.manifest.name) || ws;
+    async function openWorkspace(c) {
+      CTX = { org: c.org, ws: c.ws };
+      var meta = await AIMEAT.organism.read(c.org, c.ws).catch(function () { return null; });
+      // The maker is named for as long as another account's shop is open.
+      $('ws-name').textContent = ((meta && meta.manifest && meta.manifest.name) || c.ws) + wsMadeBy(c);
       $('tabs-row').hidden = false;
       $('agent-prompt').hidden = false;
       $('agent-prompt').onclick = async function (e) {

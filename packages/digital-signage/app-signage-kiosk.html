@@ -1,6 +1,6 @@
 <!-- AIMEAT App Manifest
 name: Signage Kiosk
-version: 2.1.0
+version: 2.2.0
 description: Full-screen digital signage display — reads one public screen document, no login
 entry: index.html
 -->
@@ -23,6 +23,9 @@ entry: index.html
       restart the rotation at the first view, so a 30 s poll showed only the first 30 / interval views.
     v2.1.0 - 2026-12-23 - The status texts in English, Finnish and Spanish. The language is the
       address's `lang` (the admin app adds it), else the browser's.
+    v2.2.0 - 2026-12-26 - An HTML view of plain markup stands in the page as before; any other HTML
+      view is shown whole in a closed frame, where its scripts run and cannot reach this page. A web
+      page view takes a web address or a data address only.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -145,6 +148,64 @@ entry: index.html
       return list;
     }
 
+    // Plain markup: an HTML view made of these alone stands in the page itself. The address names which
+    // screen is shown, so anybody can have written the HTML, and this page can be a signed-in app.
+    const PLAIN_TAGS = new Set(['div', 'span', 'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li',
+      'table', 'caption', 'colgroup', 'col', 'thead', 'tbody', 'tfoot', 'tr', 'th', 'td',
+      'strong', 'em', 'b', 'i', 'small', 'br', 'hr', 'figure', 'figcaption', 'blockquote',
+      'section', 'article', 'header', 'footer', 'img', 'a']);
+    // No `id`: this page finds its own banner, clock and status by theirs.
+    const PLAIN_ATTRS = new Set(['class', 'style', 'alt', 'title', 'width', 'height', 'colspan', 'rowspan', 'lang', 'dir']);
+
+    function addressOf(value) { try { return new URL(value, location.href); } catch { return null; } }
+
+    function plainAttribute(tag, name, value) {
+      if (PLAIN_ATTRS.has(name)) return true;
+      // data-aimeat… are the names of the node's own marks in a served page.
+      if (name.startsWith('data-')) return !name.startsWith('data-aimeat');
+      const address = (tag === 'img' && name === 'src') || (tag === 'a' && name === 'href') ? addressOf(value) : null;
+      if (!address) return false;
+      return address.protocol === 'https:' || (tag === 'img' && address.protocol === 'data:' && /^image\//i.test(address.pathname));
+    }
+
+    /** The parsed nodes of an HTML view of plain markup, or null when anything in it is something else.
+     *  A document of DOMParser is inert: nothing in it runs or loads. */
+    function plainNodes(html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      if (doc.head.childNodes.length || [doc.documentElement, doc.head, doc.body].some((el) => el.attributes.length)) return null;
+      for (const el of doc.body.querySelectorAll('*')) {
+        if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml' || !PLAIN_TAGS.has(el.localName)) return null;
+        for (const a of el.attributes) if (!plainAttribute(el.localName, a.name, a.value)) return null;
+      }
+      return [...doc.body.childNodes];
+    }
+
+    /** Any other HTML, whole and unchanged, in a frame without this page's origin: its scripts run, and
+     *  reach neither this page nor its sign-in. The frame starts with this page's fonts and colours. */
+    function closedFrame(html) {
+      const page = getComputedStyle(document.documentElement);
+      const vars = ['--bg', '--fg', '--accent', '--dim'].map((n) => n + ': ' + page.getPropertyValue(n).trim() + ';').join(' ');
+      const f = document.createElement('iframe');
+      f.setAttribute('sandbox', 'allow-scripts allow-forms allow-popups');
+      f.setAttribute('allow', 'autoplay *');
+      f.srcdoc = '<!DOCTYPE html><style>:root { ' + vars + ' } * { margin: 0; padding: 0; box-sizing: border-box; } '
+        + 'html, body { width: 100%; height: 100%; overflow: hidden; color: var(--fg); '
+        + 'font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }</style>' + html;
+      return f;
+    }
+
+    /** A web page in a frame. One of this page's own address gets no origin of its own, or its scripts
+     *  could reach this page. An address that is no web page, a script among them, shows nothing. */
+    function pageFrame(value) {
+      const address = value ? addressOf(value) : null;
+      if (!address || !['https:', 'http:', 'data:'].includes(address.protocol)) return null;
+      const f = document.createElement('iframe');
+      const elsewhere = address.protocol !== 'data:' && address.origin !== location.origin;
+      f.setAttribute('sandbox', elsewhere ? 'allow-scripts allow-same-origin' : 'allow-scripts');
+      f.src = address.href;
+      return f;
+    }
+
     function makeView(v) {
       const el = document.createElement('div');
       el.className = 'view';
@@ -152,10 +213,14 @@ entry: index.html
         const img = document.createElement('img'); img.src = v.content || ''; img.alt = v.name || '';
         el.appendChild(img);
       } else if (v.type === 'url') {
-        const f = document.createElement('iframe'); f.src = v.content || '';
-        f.setAttribute('sandbox', 'allow-scripts allow-same-origin'); el.appendChild(f);
+        const f = pageFrame(v.content);
+        if (f) el.appendChild(f);
       } else { // html
-        const box = document.createElement('div'); box.className = 'html'; box.innerHTML = v.content || '';
+        const html = String(v.content || '');
+        const nodes = plainNodes(html);
+        if (!nodes) { el.appendChild(closedFrame(html)); return el; }
+        const box = document.createElement('div'); box.className = 'html';
+        for (const n of nodes) box.appendChild(document.importNode(n, true));
         el.appendChild(box);
       }
       return el;

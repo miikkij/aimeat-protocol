@@ -37,6 +37,20 @@ export default async function (ctx, input) {
     if (contact && !(contact.org && contact.ws && contact.formId)) {
       return { ok: false, code: 'CONTACT_INCOMPLETE', error: 'contact must have org, ws and formId' };
     }
+    // How long a hold lasts at most (minutes) and how many one account has open at most. reserve.js
+    // reads them, and uses 60 and 20 where the shop has set none. A null takes both back to that.
+    let holds = (shop && shop.holds) || null;
+    if (input && input.holds === null) holds = null;
+    else if (input && input.holds !== undefined) {
+      const given = input.holds;
+      const whole = function (v, max) { return v === undefined || (typeof v === 'number' && Math.floor(v) === v && v >= 1 && v <= max); };
+      if (typeof given !== 'object' || Array.isArray(given) || !whole(given.maxMinutes, 525600) || !whole(given.maxPerAccount, 1000)) {
+        return { ok: false, code: 'HOLDS_INVALID', error: 'holds takes maxMinutes (1 to 525600) and maxPerAccount (1 to 1000), whole numbers' };
+      }
+      holds = Object.assign({}, holds);
+      if (given.maxMinutes !== undefined) holds.maxMinutes = given.maxMinutes;
+      if (given.maxPerAccount !== undefined) holds.maxPerAccount = given.maxPerAccount;
+    }
     shop = {
       owner: shopOwner,
       name: String((input && input.name) || (shop && shop.name) || 'Shop'),
@@ -46,6 +60,7 @@ export default async function (ctx, input) {
         : null,
       updated: now,
     };
+    if (holds) shop.holds = holds;
     await ctx.memory.set('shop', shop);
     return { ok: true, shop: shop };
   }
@@ -124,6 +139,20 @@ export default async function (ctx, input) {
     return { ok: false, code: 'INVENTORY_BUSY', error: 'too much contention on the inventory — try again' };
   }
 
+  // ── list_holds ───────────────────────────────────────────────────────────
+  // Who holds what, and until when. Only the owner sees this: the record behind it is private. A hold
+  // that has ended stays in the list until the sweep puts its units back.
+  if (op === 'list_holds') {
+    const read = await ctx.memory.getVersioned('inventory');
+    const reservations = (read && read.value && read.value.reservations) || {};
+    const endOf = function (h) { return Date.parse(h.expiresAt) || 0; };
+    const holds = Object.keys(reservations).map(function (id) {
+      const r = reservations[id] || {};
+      return { id: id, sku: r.sku, qty: r.qty, by: r.by, at: r.at, expiresAt: r.expiresAt, ended: !(Date.parse(r.expiresAt) > Date.parse(now)) };
+    }).sort(function (a, b) { return endOf(a) - endOf(b); });
+    return { ok: true, holds: holds };
+  }
+
   // ── commit ───────────────────────────────────────────────────────────────
   // The sale completed. The units were already taken out of stock when the reservation was made, so
   // committing only drops the hold; it must NOT return them.
@@ -150,7 +179,8 @@ export default async function (ctx, input) {
   // ── sweep ────────────────────────────────────────────────────────────────
   // Expired holds become free stock again. Runs as an `extension` schedule, which costs no
   // tokens; a scheduled run arrives with the owner as its own caller, so the check above passes.
-  // ISO-8601 UTC strings compare correctly as strings, which is why no Date is needed in here.
+  // The end is compared as a time and not as text, and a hold whose stored end is no time goes back
+  // too: earlier versions of reserve.js stored what the caller sent.
   if (op === 'sweep') {
     for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
       const read = await ctx.memory.getVersioned('inventory');
@@ -161,7 +191,7 @@ export default async function (ctx, input) {
       const expired = [];
       for (const id of Object.keys(reservations)) {
         const r = reservations[id];
-        if (r && typeof r.expiresAt === 'string' && r.expiresAt <= now) {
+        if (r && !(Date.parse(r.expiresAt) > Date.parse(now))) {
           stock[r.sku] = (Number(stock[r.sku]) || 0) + (Number(r.qty) || 0);
           expired.push(id);
           delete reservations[id];

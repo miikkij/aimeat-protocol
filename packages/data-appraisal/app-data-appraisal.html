@@ -30,14 +30,16 @@
       next actions by Improve/Wrap/Sell with priority (editable opp.system/opp.user prompts).
       Fix: AIMEAT.data.list returns {items}, not {entries} — corrected in collectUnitResults +
       renderReports (Reports list, workspace/organism rollups and opportunities now see units).
+    v0.1.5 - 2026-12-26 - Asks for organism:read, which reading a workspace needs since node 4.0.
 -->
 <html lang="fi">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <!-- Declare the scopes this app needs. ai:use lets it spend the owner's AI budget from the
-     isolated app origin (app-grant token, role 'app'); the rest persist appraisals in owner memory. -->
-<meta name="aimeat-scopes" content="memory:read memory:write storage:read storage:write ai:use">
+     isolated app origin (app-grant token, role 'app'); organism:read reads the workspaces it appraises;
+     the rest persist appraisals in owner memory. -->
+<meta name="aimeat-scopes" content="memory:read memory:write storage:read storage:write ai:use organism:read">
 <title>Data Appraisal — AIMEAT</title>
 <style>
   :root {
