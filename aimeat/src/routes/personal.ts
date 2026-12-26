@@ -13,6 +13,8 @@
  *   - notifications: GET/PATCH preferences with channel/cooldown/quiet-hours/type validation
  *
  * @version-history
+ *   2026-12-26 — Another account's personal node or push registration answers as one that does not exist
+ *     (nodeFor, 404 NOT_FOUND); it answered 403 FORBIDDEN, which told that the node is there.
  *   2026-12-25 — An anchor and its push registration are stored only while the owner's account stands: 410
  *     ACCOUNT_GONE otherwise (security review portion 58, C1).
  *   2026-12-22 — The notification settings answer through notificationSettingsView: `email_confirmed` and
@@ -34,11 +36,11 @@
  *   v1.0.0 — 2026-07-13 — Header added; file pre-dates header standard
  */
 import { Router } from 'express';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import type { AimeatConfig } from '../config.js';
-import type { Storage, MailboxItemRecord, NotificationPreferences } from '../storage/interface.js';
+import type { Storage, MailboxItemRecord, NotificationPreferences, PersonalNodeRecord } from '../storage/interface.js';
 import type { TunnelManager } from '../services/personal-tunnel.js';
 import type { MailboxNotificationService } from '../services/mailbox-notification.js';
 import { defaultPreferences, isAllowedPushEndpoint, notificationSettingsView } from '../services/mailbox-notification.js';
@@ -83,6 +85,18 @@ export function personalRouter(
    */
   const operatorActsOn = (req: Request, ownerOf: string, action: string, subject: string): Promise<boolean> =>
     operatorOverride(storage, config, req.auth, { ownerOf, area: 'personal-node', action, subject });
+
+  /**
+   * The personal node a request names, for its owner or the operator. For everybody else it answers as
+   * a node that does not exist: a personal node is its owner's own computer, and that it is anchored
+   * here is told to nobody else. Null means the answer is sent.
+   */
+  const nodeFor = async (req: Request, res: Response, nodeId: string, action: string): Promise<PersonalNodeRecord | null> => {
+    const node = await storage.getPersonalNode(nodeId);
+    if (node && (node.ownerName === req.auth!.owner || await operatorActsOn(req, node.ownerName, action, nodeId))) return node;
+    res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Personal node ${nodeId} not found`));
+    return null;
+  };
 
   // POST /v1/personal/anchor — Register a personal node with this operator
   router.post('/v1/personal/anchor', requireAuth(), requireRole('owner'), requireScope('tunnel:connect'), validateBody(AnchorRequestSchema, config.nodeId), async (req, res) => {
@@ -301,18 +315,8 @@ export function personalRouter(
   router.patch('/v1/personal/anchor/:nodeId', requireAuth(), requireRole('owner'), requireScope('tunnel:connect'), validateBody(VisibilityUpdateSchema, config.nodeId), async (req, res) => {
     try {
       const nodeId = req.params.nodeId as string;
-      const ownerName = req.auth!.owner;
-
-      const node = await storage.getPersonalNode(nodeId);
-      if (!node) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Personal node ${nodeId} not found`));
-        return;
-      }
-
-      if (node.ownerName !== ownerName && !(await operatorActsOn(req, node.ownerName, 'update', nodeId))) {
-        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Can only update your own personal nodes'));
-        return;
-      }
+      const node = await nodeFor(req, res, nodeId, 'update');
+      if (!node) return;
 
       const { visibility } = (req as Request & { validated: z.infer<typeof VisibilityUpdateSchema> }).validated;
 
@@ -336,17 +340,8 @@ export function personalRouter(
       const nodeId = req.params.nodeId as string;
       const ownerName = req.auth!.owner;
 
-      const node = await storage.getPersonalNode(nodeId);
-      if (!node) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Personal node ${nodeId} not found`));
-        return;
-      }
-
-      // Verify ownership (unless operator)
-      if (node.ownerName !== ownerName && !(await operatorActsOn(req, node.ownerName, 'delete', nodeId))) {
-        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Can only deregister your own personal nodes'));
-        return;
-      }
+      const node = await nodeFor(req, res, nodeId, 'delete');
+      if (!node) return;
 
       // Clean up: flush mailbox, close tunnel connection, delete record
       await storage.deleteMailboxItemsByNode(nodeId);
@@ -384,18 +379,8 @@ export function personalRouter(
   router.get('/v1/personal/mailbox/:nodeId', requireAuth(), requireRole('owner'), requireScope('tunnel:connect'), async (req, res) => {
     try {
       const nodeId = req.params.nodeId as string;
-      const ownerName = req.auth!.owner;
-
-      const node = await storage.getPersonalNode(nodeId);
-      if (!node) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Personal node ${nodeId} not found`));
-        return;
-      }
-
-      if (node.ownerName !== ownerName && !(await operatorActsOn(req, node.ownerName, 'read-mailbox', nodeId))) {
-        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Can only view mailbox for your own personal nodes'));
-        return;
-      }
+      const node = await nodeFor(req, res, nodeId, 'read-mailbox');
+      if (!node) return;
 
       const stats = await mailboxService.getStats(nodeId);
       const items = await storage.listMailboxItems(nodeId);
@@ -438,18 +423,8 @@ export function personalRouter(
 
       const ownerName = req.auth!.owner;
       const account = await accountsNow(storage, ownerName);
-      // Verify node exists
-      const node = await storage.getPersonalNode(personalNodeId);
-      if (!node) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Personal node ${personalNodeId} not found`));
-        return;
-      }
-
-      // Verify ownership (or operator)
-      if (node.ownerName !== ownerName && !(await operatorActsOn(req, node.ownerName, 'push-subscribe', personalNodeId))) {
-        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Can only manage push subscriptions for your own personal nodes'));
-        return;
-      }
+      const node = await nodeFor(req, res, personalNodeId, 'push-subscribe');
+      if (!node) return;
 
       // Validate endpoint against allowed domains (SSRF prevention)
       if (!isAllowedPushEndpoint(endpoint)) {
@@ -510,15 +485,10 @@ export function personalRouter(
       const ownerName = req.auth!.owner;
 
       const subscription = await storage.getPersonalPushSubscription(subId);
-      if (!subscription) {
+      // For its owner or the operator; to everybody else it answers as a registration that does not exist.
+      if (!subscription || (subscription.ownerName !== ownerName
+        && !(await operatorActsOn(req, subscription.ownerName, 'push-unsubscribe', subscription.personalNodeId)))) {
         res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Push subscription ${subId} not found`));
-        return;
-      }
-
-      // Verify ownership (or operator)
-      if (subscription.ownerName !== ownerName
-        && !(await operatorActsOn(req, subscription.ownerName, 'push-unsubscribe', subscription.personalNodeId))) {
-        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Can only delete your own push subscriptions'));
         return;
       }
 
@@ -540,18 +510,8 @@ export function personalRouter(
   router.get('/v1/personal/push/subscriptions/:nodeId', requireAuth(), requireRole('owner'), async (req, res) => {
     try {
       const nodeId = req.params.nodeId as string;
-      const ownerName = req.auth!.owner;
-
-      const node = await storage.getPersonalNode(nodeId);
-      if (!node) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Personal node ${nodeId} not found`));
-        return;
-      }
-
-      if (node.ownerName !== ownerName && !(await operatorActsOn(req, node.ownerName, 'read-push-subscriptions', nodeId))) {
-        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Can only view push subscriptions for your own personal nodes'));
-        return;
-      }
+      const node = await nodeFor(req, res, nodeId, 'read-push-subscriptions');
+      if (!node) return;
 
       const subscriptions = await storage.listPersonalPushSubscriptions(nodeId);
       const truncated = subscriptions.map(sub => ({
@@ -578,18 +538,8 @@ export function personalRouter(
   router.post('/v1/personal/push/test/:nodeId', requireAuth(), requireRole('owner'), async (req, res) => {
     try {
       const nodeId = req.params.nodeId as string;
-      const ownerName = req.auth!.owner;
-
-      const node = await storage.getPersonalNode(nodeId);
-      if (!node) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Personal node ${nodeId} not found`));
-        return;
-      }
-
-      if (node.ownerName !== ownerName && !(await operatorActsOn(req, node.ownerName, 'push-test', nodeId))) {
-        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Can only test push notifications for your own personal nodes'));
-        return;
-      }
+      const node = await nodeFor(req, res, nodeId, 'push-test');
+      if (!node) return;
 
       if (!notificationService) {
         res.status(503).json(error(config.nodeId, 'FEATURE_DISABLED', 'Push notification service is not available'));
@@ -632,18 +582,8 @@ export function personalRouter(
   router.get('/v1/personal/anchor/:nodeId/notifications', requireAuth(), requireRole('owner'), async (req, res) => {
     try {
       const nodeId = req.params.nodeId as string;
-      const ownerName = req.auth!.owner;
-
-      const node = await storage.getPersonalNode(nodeId);
-      if (!node) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Personal node ${nodeId} not found`));
-        return;
-      }
-
-      if (node.ownerName !== ownerName && !(await operatorActsOn(req, node.ownerName, 'read-notifications', nodeId))) {
-        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Can only view notification preferences for your own personal nodes'));
-        return;
-      }
+      const node = await nodeFor(req, res, nodeId, 'read-notifications');
+      if (!node) return;
 
       const stored = await storage.getNotificationPreferences(nodeId);
       const prefs = stored ?? defaultPreferences(nodeId, config);
@@ -665,18 +605,8 @@ export function personalRouter(
   router.patch('/v1/personal/anchor/:nodeId/notifications', requireAuth(), requireRole('owner'), async (req, res) => {
     try {
       const nodeId = req.params.nodeId as string;
-      const ownerName = req.auth!.owner;
-
-      const node = await storage.getPersonalNode(nodeId);
-      if (!node) {
-        res.status(404).json(error(config.nodeId, 'NOT_FOUND', `Personal node ${nodeId} not found`));
-        return;
-      }
-
-      if (node.ownerName !== ownerName && !(await operatorActsOn(req, node.ownerName, 'update-notifications', nodeId))) {
-        res.status(403).json(error(config.nodeId, 'FORBIDDEN', 'Can only update notification preferences for your own personal nodes'));
-        return;
-      }
+      const node = await nodeFor(req, res, nodeId, 'update-notifications');
+      if (!node) return;
 
       const body = req.body ?? {};
 

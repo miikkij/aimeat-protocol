@@ -8,6 +8,7 @@
  *   10 cleanup.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-personal-node
  * @version-history
+ *   2026-12-26 — Another owner's personal node answers 404 NOT_FOUND, as one that does not exist.
  *   2026-12-25 — Rule 2b: the anchored nodes are read after each anchor, refusal and visibility change.
  *   2026-10-25 — Phase 4d: one owner anchors at most personal_nodes.max_per_owner nodes (default 3),
  *            refused with PERSONAL_NODE_LIMIT; 0 lifts the limit (secaudit2026oct22).
@@ -218,16 +219,16 @@ await test('cross-owner: owner B cannot read, flip or destroy owner A\'s persona
     const url = `/v1/personal/anchor/${encodeURIComponent(personalNodeId)}`;
 
     const patch = await json(url, { method: 'PATCH', headers: bAuth, body: JSON.stringify({ visibility: 'public' }) });
-    assert(patch.status === 403, `cross-owner PATCH must be 403, got ${patch.status}: ${JSON.stringify(patch.body)}`);
-    assert(patch.body.error?.code === 'FORBIDDEN', `expected FORBIDDEN, got ${patch.body.error?.code}`);
+    assert(patch.status === 404, `cross-owner PATCH answers as a node that does not exist, got ${patch.status}: ${JSON.stringify(patch.body)}`);
+    assert(patch.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${patch.body.error?.code}`);
 
     const mail = await json(`/v1/personal/mailbox/${encodeURIComponent(personalNodeId)}`, { headers: bAuth });
-    assert(mail.status === 403, `cross-owner mailbox read must be 403, got ${mail.status}`);
-    assert(mail.body.error?.code === 'FORBIDDEN', `expected FORBIDDEN, got ${mail.body.error?.code}`);
+    assert(mail.status === 404, `cross-owner mailbox read answers as a node that does not exist, got ${mail.status}`);
+    assert(mail.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${mail.body.error?.code}`);
 
     const del = await json(url, { method: 'DELETE', headers: bAuth });
-    assert(del.status === 403, `cross-owner DELETE must be 403, got ${del.status}`);
-    assert(del.body.error?.code === 'FORBIDDEN', `expected FORBIDDEN, got ${del.body.error?.code}`);
+    assert(del.status === 404, `cross-owner DELETE answers as a node that does not exist, got ${del.status}`);
+    assert(del.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${del.body.error?.code}`);
 
     // The refusals were real: A's node is intact and still private.
     const still = await json('/v1/personal/status', { headers: { Authorization: `Bearer ${ownerToken}` } });

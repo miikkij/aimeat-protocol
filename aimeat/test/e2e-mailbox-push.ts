@@ -39,12 +39,13 @@
  *   - Phase 1: the sweep owner's fixtures, written first because the timers fire at 60 s and 120 s
  *   - Phase 2: the owner web-push routes (subscribe, list, test, the 410 prune, the 500 keep)
  *   - Phase 3: the mailbox notification service (defaults, disabled, type, quiet hours, cooldown)
- *   - Phase 4: the refusals (cross-owner 403, no credential 401, scope 403)
+ *   - Phase 4: the refusals (cross-owner 404, no credential 401, scope 403)
  *   - Phase 5: the cooldown expiry, the max-failures delete and the email rate limit
  *   - Phase 6: the two sweeps (held pushes at 60 s, the digest email at 120 s)
  * @usage
  *   cd aimeat && pnpm exec node --import tsx test/e2e-mailbox-push.ts
  * @version-history
+ *   2026-12-26 -- Phase 4: to a second owner the node and its registrations answer 404, as if they did not exist.
  *   2026-12-22 -- Phase 3: an unconfirmed address gets no mail and the settings say so; the owner then
  *     confirms it, which the mail assertions after it now need (security review portion 37, F-d9df1b509d).
  *   2026-12-15 -- Rule 2b: the bell notification created through the public route reads back on the owner's list.
@@ -636,28 +637,28 @@ async function run(): Promise<void> {
     // ── Phase 4 ── The refusals.
     console.log('\nPhase 4 — the refusals');
 
-    await test('a second owner is refused every personal push door with 403', async () => {
+    await test('to a second owner every personal push route answers as for a node that does not exist', async () => {
         const url = `/v1/personal/push/test/${encodeURIComponent(personalNodeId)}`;
         const t = await json(url, { method: 'POST', headers: bearer(tokenB), body: '{}' });
-        assert(t.status === 403, `cross-owner test push must be 403, got ${t.status}: ${short(t.body)}`);
-        assert(t.body.error?.code === 'FORBIDDEN', `expected FORBIDDEN, got ${t.body.error?.code}`);
+        assert(t.status === 404, `cross-owner test push must be 404, got ${t.status}: ${short(t.body)}`);
+        assert(t.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${t.body.error?.code}`);
 
         const sub = await json('/v1/personal/push/subscribe', {
             method: 'POST', headers: bearer(tokenB),
             body: JSON.stringify({ personalNodeId, endpoint: 'https://fcm.googleapis.com/wp/stolen', keys: browserKeys() }),
         });
-        assert(sub.status === 403, `cross-owner subscribe must be 403, got ${sub.status}: ${short(sub.body)}`);
+        assert(sub.status === 404, `cross-owner subscribe must be 404, got ${sub.status}: ${short(sub.body)}`);
 
         const list = await json(`/v1/personal/push/subscriptions/${encodeURIComponent(personalNodeId)}`, { headers: bearer(tokenB) });
-        assert(list.status === 403, `cross-owner list must be 403, got ${list.status}: ${short(list.body)}`);
+        assert(list.status === 404, `cross-owner list must be 404, got ${list.status}: ${short(list.body)}`);
 
         const prefs = await json(`/v1/personal/anchor/${encodeURIComponent(personalNodeId)}/notifications`, {
             method: 'PATCH', headers: bearer(tokenB), body: JSON.stringify({ enabled: false }),
         });
-        assert(prefs.status === 403, `cross-owner preference change must be 403, got ${prefs.status}: ${short(prefs.body)}`);
+        assert(prefs.status === 404, `cross-owner preference change must be 404, got ${prefs.status}: ${short(prefs.body)}`);
 
         const del = await json(`/v1/personal/push/subscribe/${encodeURIComponent(mailboxSubId)}`, { method: 'DELETE', headers: bearer(tokenB) });
-        assert(del.status === 403, `cross-owner subscription delete must be 403, got ${del.status}: ${short(del.body)}`);
+        assert(del.status === 404, `cross-owner subscription delete must be 404, got ${del.status}: ${short(del.body)}`);
 
         // The refusals were real: owner A's node still has its one subscription and is still on.
         const still = await json(`/v1/personal/push/subscriptions/${encodeURIComponent(personalNodeId)}`, { headers: bearer(tokenA) });
