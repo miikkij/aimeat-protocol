@@ -7,16 +7,21 @@
  *   mailer: a block of the company owner's mail sending holds the booking mails, the owner's companies
  *   share one mail limit that is not the owner's own, a request whose mail failed uses up nothing, one
  *   network address holds only so many unconfirmed requests at a company, the confirmation lock leaves
- *   the next holder's lock alone, and two saves of the public settings both stand.
+ *   the next holder's lock alone, a decision and the retention job take turns on one booking, and two
+ *   saves of the public settings both stand.
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-booking-limits.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The mail turn of a request that was not mailed, and a decision beside the
+ *     retention job (change prover).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 79).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CompanyRecord } from '../../src/models/company-schemas.js';
 import { createCompany } from '../../src/services/company/company-service.js';
-import { requestBooking, confirmBooking } from '../../src/services/company-public/booking.js';
+import { bookingCaller, confirmBooking, decideBooking, requestBooking } from '../../src/services/company-public/booking.js';
 import * as store from '../../src/services/company-public/booking-store.js';
+import { runCompanyBookingRetention } from '../../src/services/company-public/retention.js';
+import { appendRows } from '../../src/services/workspace-rows/row-service.js';
 import { setCompanyPublic } from '../../src/services/company-public/manage.js';
 import { answersOf, readSettings } from '../../src/services/company-public/settings.js';
 import { publicFactsKey } from '../../src/services/company-public/facts.js';
@@ -130,6 +135,24 @@ describe('what a request uses up', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('and its turn of the account\'s confirmation mails, as a refused request does', async () => {
+    const c = await company();
+    const max = mailSendLimit().max;
+    mailWorks = false;
+    for (let i = 0; i < max; i++) expect(await codeOf(ask(c, `bad${i}@example.test`))).toBe('MAIL_NOT_SENT');
+    mailWorks = true;
+    for (let i = 0; i < max - 1; i++) await ask(c, `good${i}@example.test`);
+    // The last turn is taken by a mail that fails while another request is refused: the turn is free again.
+    let refused: string | undefined;
+    mailer.sendNotification = vi.fn(async () => { refused = await codeOf(ask(c, 'beside@example.test')); return false; }) as never;
+    expect(await codeOf(ask(c, 'fails@example.test'))).toBe('MAIL_NOT_SENT');
+    mailer.sendNotification = vi.fn(note) as never;
+    expect(refused).toBe('TOO_MANY_REQUESTS');
+    await ask(c, 'last@example.test');
+    expect(sent).toHaveLength(max);
+    expect(await codeOf(ask(c, 'over@example.test'))).toBe('TOO_MANY_REQUESTS');
+  });
+
   it('one network address holds a limited number of unconfirmed requests at a company, and another address still books', async () => {
     const c = await company();
     windowCounter('limit:booking-mail').here.clearAll();
@@ -182,6 +205,70 @@ describe('the lock of a company\'s confirmations', () => {
     expect(await b).toBe('BUSY');
     open();
     await a;
+  });
+});
+
+describe('a decision on a booking while the retention job runs', () => {
+  const START = startAt(900);
+  /** A booking that waits for its owner's answer, and whose contact's time has passed. */
+  async function due(): Promise<{ c: CompanyRecord; id: string }> {
+    const c = await company();
+    const id = 'bk_due';
+    const body = { id, title: 'Haircut: Vera Visitor', status: 'requested', service_id: 'haircut', service_name: 'Haircut', booker_name: 'Vera Visitor', description: 'Ring twice.', start_at: START, end_at: START };
+    await appendRows(w.deps, bookingCaller(c, w.config.nodeId, 'visitor'), { organismId: ORG, wsId: WS, space: 'inbound', rows: [{ rowId: id, occurredAt: START, body }] });
+    await store.putContact(w.storage, ALICE, c.id, id, {
+      name: 'Vera Visitor', email: 'vera@example.test', note: 'Ring twice.', locale: 'en', start: START, confirmed_at: START, remove_after: new Date(Date.now() - DAY).toISOString(), row: { organism_id: ORG, ws: WS, space: 'inbound' },
+    });
+    return { c, id };
+  }
+  /** The decision, with a retention round started right after the decision has read the row. */
+  async function beside(c: CompanyRecord, id: string, decision: 'accept' | 'decline'): Promise<unknown> {
+    const read = w.storage.getWorkspaceRow.bind(w.storage);
+    let round: Promise<unknown> | undefined;
+    w.storage.getWorkspaceRow = async (...args) => {
+      const row = await read(...args);
+      if (!round) {
+        round = runCompanyBookingRetention(w.deps);
+        await Promise.race([round, new Promise(r => { setTimeout(r, 300); })]);
+      }
+      return row;
+    };
+    const out = await decideBooking(w.deps, c, id, decision, null, { inPerson: true });
+    await round;
+    w.storage.getWorkspaceRow = read;
+    return out;
+  }
+  const row = async () => (await w.storage.getWorkspaceRow(ORG, WS, 'shared.inbound', 'bk_due'))!.body;
+
+  it('an accepted one whose time has passed keeps nothing of the booker', async () => {
+    const { c, id } = await due();
+    expect(await beside(c, id, 'accept')).toMatchObject({ status: 'confirmed' });
+    expect(await row()).toMatchObject({ status: 'archived', service_name: 'Haircut' });
+    expect(JSON.stringify(await row())).not.toMatch(/Vera|Ring twice/);
+    expect(await store.contactMonths(w.storage, ALICE, c.id)).toEqual([]);
+  });
+
+  it('KEPT: a declined one keeps its contact the week after the decision', async () => {
+    const { c, id } = await due();
+    expect(await beside(c, id, 'decline')).toMatchObject({ status: 'declined' });
+    expect(await row()).toMatchObject({ status: 'declined' });
+    const contact = (await store.contactsOf(w.storage, ALICE, c.id, START, START)).get(id)!;
+    expect(contact.email).toBe('vera@example.test');
+    expect(Date.parse(contact.remove_after)).toBeGreaterThan(Date.now() + 6 * DAY);
+  });
+
+  it('a change of a contact brings none back that the retention took', async () => {
+    const { c, id } = await due();
+    const month = START.slice(0, 7);
+    const later = () => store.changeContact(w.storage, ALICE, c.id, id, START, cur => ({ ...cur, untold: 'accept' }));
+    await later();
+    expect((await store.contactsOf(w.storage, ALICE, c.id, START, START)).get(id)).toMatchObject({ untold: 'accept', email: 'vera@example.test' });
+    await store.clearContact(w.storage, ALICE, c.id, month, id, { settled: false, at: START });
+    await later();
+    expect(JSON.stringify(await store.monthContacts(w.storage, ALICE, c.id, month))).not.toMatch(/Vera|untold/);
+    await store.clearContact(w.storage, ALICE, c.id, month, id, { settled: true });
+    await later();
+    expect(await store.contactMonths(w.storage, ALICE, c.id)).toEqual([]);
   });
 });
 

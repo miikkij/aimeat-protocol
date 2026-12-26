@@ -9,6 +9,8 @@
  *   not both win.
  * @usage Storage interface composes this; providers implement in methods/companies.ts.
  * @version-history
+ *   2026-12-26 — replaceCompanySignatories: a write that holds only for the list it was made from
+ *     (security review portion 79, change prover).
  *   2026-12-16 — patchCompany: writes only the columns a patch names (portion 17: an update from a
  *     whole-record read put back what another write had changed in between).
  *   v1.2.0 — 2026-12-05 — getCompanyVerification and setCompanyVerification: a company's checked
@@ -43,6 +45,11 @@ export interface CompanyRepository {
   getCompanyVerification(companyId: string): Promise<CompanyVerificationFields | undefined>;
   /** Writes only the columns the patch names. updateCompany never touches them. */
   setCompanyVerification(companyId: string, patch: Partial<CompanyVerificationFields>): Promise<void>;
+  /**
+   * Writes the signatories only while they are still `expected`, the value the change was made from (null
+   * for none), and answers whether it wrote. False: another write came first, or there is no such company.
+   */
+  replaceCompanySignatories(companyId: string, expected: CompanyVerificationFields['signatories'], next: CompanyVerificationFields['signatories']): Promise<boolean>;
 
   // ── A company's own sending identity (outbound door) ──────────────────────
   /** Upsert: one sending identity per company. */

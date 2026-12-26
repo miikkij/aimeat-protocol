@@ -37,6 +37,7 @@
  *     whose profile was deleted first has none (security review portion 59, change-prover).
  *   2026-12-26 — Step company_bookings: the bookers' names leave the booking rows of the person's companies
  *     before the records that lead to them go (company-public/retention.ts; security review portion 79, C9).
+ *     When the step fails, step service_records leaves those records for the retry.
  *   2026-12-25 — The account's row is held before the first step (holdAccountForErasure), so a write that
  *     gives a right or stores a credential lands before the erasure reads or is refused after it
  *     (security review portion 58, C1 and C2).
@@ -503,8 +504,8 @@ export async function eraseOwner(
     }));
 
     // 1a2. The bookings of the person's companies, in workspaces that can live on: only the contact
-    // records, which step service_records deletes, lead to the rows with the bookers' names. Before 1b,
-    // which takes the person's own name out of what is written here, and while the memberships stand.
+    // records lead to the rows with the bookers' names, so they stay for the retry when this fails. Before
+    // 1b, which takes the person's own name out of what is written here.
     await step('company_bookings', async () => {
       const n = (await settleBookingsOfOwner({ storage, config }, ghii)).contacts;
       return n ? `company_bookings:${n}` : null;
@@ -560,9 +561,9 @@ export async function eraseOwner(
     // The records this node's services keep for the person in their service namespace
     // (services/service-records.ts). Named in the log only when there were some.
     await step('service_records', async () => {
-      // When the shared matters failed, the records that lead to them stay for the run after the commit,
-      // which then removes this namespace (erasure-sweeps.ts).
-      if (failed.includes('matters')) return null;
+      // The records that lead to what is left stay: to the matters for the run after the commit, which then
+      // removes this namespace (erasure-sweeps.ts), to the booking rows for the retry of the erasure.
+      if (failed.includes('matters') || failed.includes('company_bookings')) return null;
       // By the prefix: serviceNamespaceOf refuses an account on a node whose id is a single word, and
       // such an account has records there too (service-records.ts recordNamespaceOf).
       const removed = await storage.deleteAllMemory(`${SERVICE_NAMESPACE_PREFIX}${ghii}`);

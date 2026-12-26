@@ -9,6 +9,7 @@
  * @structure comparableName · namesMatch · registerHasName · nameMatchesNow · registerConfirms
  * @usage if (registerConfirms(company, verification?.businessId)) …
  * @version-history
+ *   v1.1.1 — 2026-12-26 — A trademark sign is no letter of the name.
  *   v1.1.0 — 2026-12-26 — comparableName keeps the letters of every script: it kept a to z only, so two
  *     names in Greek or Cyrillic with the same digits were equal. nameMatchesNow says a stored check's
  *     answer of the company's current name (security review portion 79).
@@ -17,8 +18,11 @@
 import type { CompanyRecord } from '../../models/company-schemas.js';
 import type { CompanyCheck } from '../../models/company-verification-schemas.js';
 
+/** The signs for a trademark or a service mark (™ ℠ and the raised MC, MD and MR), which NFKD would write out as letters. */
+const MARK_SIGNS = /[™℠\u{1F16A}-\u{1F16C}]/gu;
+
 /** A name as two of them are compared: the letters and digits of any script, without case, marks, spaces and punctuation. */
-export const comparableName = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
+export const comparableName = (s: string): string => s.replace(MARK_SIGNS, '').toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
 
 /** Whether one of the register's names is the company's name here, compared without case, spacing and marks. */
 export function namesMatch(name: string, registerNames: readonly string[]): boolean | null {

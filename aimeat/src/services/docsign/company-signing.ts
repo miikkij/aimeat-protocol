@@ -23,7 +23,7 @@
  * @usage const company = await companySigningFor(ctx, caller, { id, signers }, parties);
  * @version-history
  *   v1.2.0 — 2026-12-26 — A signatory's account counts only while the person it was linked for holds the
- *     name (security review portion 79).
+ *     name (security review portion 79). A link that carries no time counts from the entry's confirmation.
  *   v1.1.0 — 2026-12-23 — signatureRefusal (was stillSignatory) asks the rule at the signature too
  *     (security review portion 51, F-355c2a178c).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-lompakko-rekisteritarkistus-ja-nimenkirjoittajat).
@@ -59,11 +59,13 @@ function ruleMet(rules: readonly ('alone' | 'together')[]): CompanySigning['rule
 /**
  * The confirmed entry that names `account`, when the person it was linked for still holds the name: a
  * deleted account's name can be registered again, and the next holder is not the signatory. A link from
- * before 2026-12-26 carries no time and counts for whoever holds the name.
+ * before 2026-12-26 carries no time: it counts for an account that was there when the entry was confirmed,
+ * and the owner links any other account again.
  */
 async function entryOf(storage: Storage, list: readonly CompanySignatory[], account: string): Promise<CompanySignatory | undefined> {
   const entry = list.find(x => x.account === account);
-  return entry && (!entry.linkedAt || await heldSince(storage, account, entry.linkedAt)) ? entry : undefined;
+  const since = entry?.linkedAt ?? entry?.confirmedAt;
+  return entry && (!since || await heldSince(storage, account, since)) ? entry : undefined;
 }
 
 /**

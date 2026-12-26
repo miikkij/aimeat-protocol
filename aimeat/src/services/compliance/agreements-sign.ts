@@ -25,6 +25,8 @@
  *   tellInForce · tellLapsed · storedPdf · MAX_COPIES_WAITING · signedCopyOp · confirmOp
  * @usage const a = await syncDocsign(deps, agreement);
  * @version-history
+ *   2026-12-26 — The check of a scan names the app that asks, so the owner's AI settings for that app hold
+ *     (security review portion 79).
  *   2026-12-25 — The counterparty's own signed copy is answered from an allow list (agreements-counterparty.ts;
  *     security review, item 52.2), and a refusal names the newest version the caller sees.
  *   2026-12-24 — Security review portion 52. An ended agreement takes no signature and no copy
@@ -347,7 +349,7 @@ async function checkScan(deps: Deps, caller: CallerContext, a: Agreement, v: Agr
   }
   try {
     const out = await completeForOwner(deps.storage, deps.config, ownerGhiiOf(caller.auth, deps.config.nodeId)!, {
-      prompt, ...aiCallerFromCredential(caller.auth, caller.principal), temperature: 0,
+      prompt, ...aiCallerFromCredential(caller, caller.principal), temperature: 0,
       ...(isPdf ? { files: [{ data: new Uint8Array(file.data), mediaType: 'application/pdf', filename: 'scan.pdf' }] } : { images: [`data:${file.mimeType};base64,${file.data.toString('base64')}`] }),
     });
     const m = jsonObjectIn(out.content);

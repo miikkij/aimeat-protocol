@@ -14,6 +14,7 @@
  *   - a request, a signature or a wallet's PDF written beside the erasure or after it does not stay.
  * @usage cd aimeat && pnpm exec vitest run test/unit/docsign-erasure.test.ts
  * @version-history
+ *   v1.3.1 — 2026-12-26 — A company's owner names the next holder of a name before that person signs for it.
  *   v1.3.0 — 2026-12-24 — A party erased and the name registered again while the request is made.
  *   v1.2.0 — 2026-12-23 — The erasure between the check of the caller and its first read; an ecosystem
  *     app; a party erased meanwhile; the labels; the kinds of account mark.
@@ -398,7 +399,9 @@ describe.each(names)('%s', (backend) => {
         await expect(getRequest(ctx, holder, made.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
         await expect(signRequest(ctx, holder, made.id, { method: 'session' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
       }
-      // The next holder is a party of what is made for them from now on.
+      // The next holder is a party of what is made for them from now on. The erasure took the account off
+      // the company's list, so the company's owner names the next holder as a signatory first.
+      if (company) await s.setCompanyVerification(company.id, { signatories: { list: [{ name: 'Dave', account: p.aliceGhii, rule: 'alone' }] } } as never);
       const after = await make();
       expect((await getRequest(ctx, as(s, p.alice), after.id)).id).toBe(after.id);
     });

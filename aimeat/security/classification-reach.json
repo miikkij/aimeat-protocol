@@ -1715,9 +1715,11 @@
     },
     "src/services/company-public/retention.ts": {
       "reads": {
-        "listAllMemoryMeta": 1
+        "listAllMemoryMeta": 1,
+        "listMemory": 1,
+        "getWorkspaceRow": 2
       },
-      "why": "Written 2026-12-05 (NextGen 2026-12 #7), the node's own read: the keys of the bookers' contact records in the accounts' service namespaces, for the scheduled retention job. Keys only, no content; no memory route reads that namespace."
+      "why": "Written 2026-12-05 (NextGen 2026-12 #7), the node's own read: the keys of the bookers' contact records in the accounts' service namespaces, for the scheduled retention job. Keys only, no content; no memory route reads that namespace. 2026-12-26: the erased owner's own contact records of the bookers, and the booking rows they lead to: whether a row stands, and the row whose booker's name the erasure takes out. Nobody receives any of them, and the row is written back with less than it held."
     },
     "src/services/company-verification/signatories.ts": {
       "reads": {

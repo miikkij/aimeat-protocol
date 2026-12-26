@@ -20,7 +20,7 @@
  *   the account's erasure removes them.
  * @structure PendingBooking · BookingContact · LINK_TOKEN_RE · newLinkToken · putPending · getPending ·
  *   takePending · unconfirmedKey · takeRequestSlot · releaseRequestSlot · releaseUnconfirmed ·
- *   withCompanyLock · withSettingsLock · putContact · removeContact · contactsOf · contactMonths · monthContacts ·
+ *   withCompanyLock · withSettingsLock · putContact · changeContact · removeContact · contactsOf · contactMonths · monthContacts ·
  *   clearContact · deleteCompanyContacts · CONTACTS_PREFIX
  * @usage const token = newLinkToken(); await putPending(token, pending, expiresAtMs);
  * @version-history
@@ -28,6 +28,7 @@
  *     request or one whose mail failed uses up no count, and the lock is the shared takeLock, which leaves
  *     the next holder's lock alone. A contact whose row could not be settled loses its details and keeps
  *     the reference (clearContact), instead of pruneContacts, which dropped both (security review portion 79).
+ *     changeContact: a change is made on the contact as it is stored, and brings back none that went.
  *   2026-12-24 — A contact keeps `untold`, the decision its booker was not mailed (security review, item 37.5).
  *   v1.0.0 — 2026-12-05 — Initial (wish-yrityksen-julkinen-agentti-ja-ajanvaraus).
  */
@@ -223,6 +224,19 @@ async function changeMonth(storage: Storage, ownerGhii: string, key: string, mut
 
 export async function putContact(storage: Storage, ownerGhii: string, companyId: string, bookingId: string, contact: BookingContact): Promise<void> {
   await changeMonth(storage, ownerGhii, monthKey(companyId, contact.start), entries => { entries[bookingId] = contact; return true; });
+}
+
+/**
+ * Change one contact as it is stored now. One that is gone, or that only waits for its row, stays so, and
+ * `change` answers null to write nothing. `start` is the booked start, which names the month record.
+ */
+export async function changeContact(storage: Storage, ownerGhii: string, companyId: string, bookingId: string, start: string, change: (cur: BookingContact) => BookingContact | null): Promise<void> {
+  await changeMonth(storage, ownerGhii, monthKey(companyId, start), entries => {
+    const cur = entries[bookingId];
+    const next = cur && !cur.cleared_at ? change(cur) : null;
+    if (next) entries[bookingId] = next;
+    return !!next;
+  });
 }
 
 export async function removeContact(storage: Storage, ownerGhii: string, companyId: string, bookingId: string, start: string): Promise<void> {

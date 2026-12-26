@@ -23,6 +23,9 @@
  *   removeSignatory · linkSignatoryAccount · releaseSignatoryAccount · setSignatoriesShown
  * @usage const p = await proposeSignatories(deps, caller, companyId, { storage_key });
  * @version-history
+ *   v1.2.1 — 2026-12-26 — Every change of the list is written only over the list it was made from
+ *     (changeSignatories), on every process of the node, and a link is stored only while its account stands
+ *     (security review portion 79, change prover).
  *   v1.2.0 — 2026-12-26 — The model reads an extract as the caller who asked, not always as the owner; a
  *     linked account carries the time of the link, and the erasure of that account takes it off
  *     (releaseSignatoryAccount; security review portion 79).
@@ -52,7 +55,9 @@ import { fileTarget } from '../classification/labels.js';
 import { jsonObjectIn } from '../llm-strip.js';
 import { finnishBusinessId } from '../../utils/business-id.js';
 import { logger } from '../../utils/logger.js';
-import { readFields, withCompanyLock, type VerificationDeps } from './checks.js';
+import { accountsNow, type AccountsNow } from '../account/late-write.js';
+import { CAS_ATTEMPTS, casPause, UNCHANGED } from '../record-cas.js';
+import { readFields, type VerificationDeps } from './checks.js';
 import { comparableName } from './register-name.js';
 import { switchSignatoryLookup, tellSignatoriesShown } from './signatory-lookup.js';
 
@@ -74,8 +79,24 @@ function requirePerson(caller: CallerContext, what: string): void {
 const text = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim() ? v.trim().replace(/\s+/g, ' ').slice(0, max) : null);
 const ruleOf = (v: unknown): SignatoryRule | null => (v === 'alone' || v === 'together' ? v : null);
 
-async function current(deps: VerificationDeps, companyId: string): Promise<CompanySignatories> {
-  return (await readFields(deps.storage, companyId)).signatories ?? EMPTY;
+/**
+ * Change a company's signatories from what is stored now, and write only over the list the change was made
+ * from: when another write came first, read again and apply the change to that. `change` can run more than
+ * once and answers UNCHANGED to write nothing. `accounts` are the accounts a new link names; the write
+ * throws ACCOUNT_GONE when one was erased meanwhile.
+ */
+async function changeSignatories(
+  storage: Storage, companyId: string, change: (cur: CompanySignatories) => CompanySignatories | typeof UNCHANGED, accounts?: AccountsNow,
+): Promise<CompanySignatories> {
+  for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+    if (attempt) await casPause(attempt - 1);
+    const stored = (await readFields(storage, companyId)).signatories ?? null;
+    const next = change(stored ?? EMPTY);
+    if (next === UNCHANGED) return stored ?? EMPTY;
+    const write = (): Promise<boolean> => storage.replaceCompanySignatories(companyId, stored, next);
+    if (await (accounts ? accounts.write(write) : write())) return next;
+  }
+  throw new CompanyError('BUSY', 503, 'The signatories of this company are being changed right now. Try again in a moment.');
 }
 
 /** What the model is asked. JSON only, and null where it cannot see a thing. */
@@ -164,11 +185,7 @@ export async function proposeSignatories(deps: VerificationDeps, caller: CallerC
     businessIdMatches: onExtract && company.businessId ? onExtract === (own ?? company.businessId.trim()) : null,
     ruleText: reading.ruleText, readBy: reading.readBy, note: reading.note, entries: reading.entries,
   };
-  const signatories = await withCompanyLock(companyId, async () => {
-    const next: CompanySignatories = { ...(await current(deps, companyId)), proposal };
-    await deps.storage.setCompanyVerification(companyId, { signatories: next });
-    return next;
-  });
+  const signatories = await changeSignatories(deps.storage, companyId, cur => ({ ...cur, proposal }));
   return { company, signatories };
 }
 
@@ -203,10 +220,10 @@ export async function confirmSignatories(deps: VerificationDeps, caller: CallerC
     if (!name || name.length < 2 || !rule) throw new CompanyError('INVALID_INPUT', 400, 'Each signatory has a name and a rule: "alone" or "together".');
     checked.push({ name, role: text(r?.role, 200), rule, account: await accountOf(deps, r?.account) });
   }
-  const accounts = checked.map(c => c.account).filter(Boolean);
-  if (new Set(accounts).size !== accounts.length) throw new CompanyError('INVALID_INPUT', 400, 'Two signatories name the same account. One account is one person.');
-  const signatories = await withCompanyLock(companyId, async () => {
-    const cur = await current(deps, companyId);
+  const linked = checked.map(c => c.account).filter((a): a is string => !!a);
+  if (new Set(linked).size !== linked.length) throw new CompanyError('INVALID_INPUT', 400, 'Two signatories name the same account. One account is one person.');
+  const accounts = linked.length ? await accountsNow(deps.storage, null, linked) : undefined;
+  const signatories = await changeSignatories(deps.storage, companyId, cur => {
     const p = cur.proposal;
     if (!p || p.id !== body.proposal_id) {
       throw new CompanyError('PROPOSAL_CHANGED', 409, 'The proposal you looked at is not the one that waits now. Open the company again and confirm the proposal that is there.');
@@ -221,10 +238,8 @@ export async function confirmSignatories(deps: VerificationDeps, caller: CallerC
         proposedBy: asRead ? p.readBy : null, confirmedBy: caller.ownerGhii, confirmedAt: now,
       };
     });
-    const next: CompanySignatories = { list, proposal: null };
-    await deps.storage.setCompanyVerification(companyId, { signatories: next });
-    return next;
-  });
+    return { list, proposal: null };
+  }, accounts);
   await tellSignatoriesShown(deps.storage, company);
   return { company, signatories };
 }
@@ -232,11 +247,7 @@ export async function confirmSignatories(deps: VerificationDeps, caller: CallerC
 /** Throw the waiting proposal away. The list stays as it is. */
 export async function discardProposal(deps: VerificationDeps, caller: CallerContext, companyId: string): Promise<{ company: CompanyRecord; signatories: CompanySignatories }> {
   const company = await requireOwnCompany(deps.storage, caller.ownerGhii, companyId);
-  const signatories = await withCompanyLock(companyId, async () => {
-    const next: CompanySignatories = { ...(await current(deps, companyId)), proposal: null };
-    await deps.storage.setCompanyVerification(companyId, { signatories: next });
-    return next;
-  });
+  const signatories = await changeSignatories(deps.storage, companyId, cur => ({ ...cur, proposal: null }));
   return { company, signatories };
 }
 
@@ -244,12 +255,9 @@ export async function discardProposal(deps: VerificationDeps, caller: CallerCont
 export async function removeSignatory(deps: VerificationDeps, caller: CallerContext, companyId: string, signatoryId: string): Promise<{ company: CompanyRecord; signatories: CompanySignatories }> {
   const company = await requireOwnCompany(deps.storage, caller.ownerGhii, companyId);
   requirePerson(caller, 'Removing a signatory');
-  const signatories = await withCompanyLock(companyId, async () => {
-    const cur = await current(deps, companyId);
+  const signatories = await changeSignatories(deps.storage, companyId, cur => {
     if (!cur.list.some(s => s.id === signatoryId)) throw new CompanyError('NOT_FOUND', 404, 'No such signatory on this company.');
-    const next: CompanySignatories = { ...cur, list: cur.list.filter(s => s.id !== signatoryId) };
-    await deps.storage.setCompanyVerification(companyId, { signatories: next });
-    return next;
+    return { ...cur, list: cur.list.filter(s => s.id !== signatoryId) };
   });
   return { company, signatories };
 }
@@ -259,25 +267,24 @@ export async function linkSignatoryAccount(deps: VerificationDeps, caller: Calle
   const company = await requireOwnCompany(deps.storage, caller.ownerGhii, companyId);
   requirePerson(caller, 'Saying which account a signatory uses');
   const ghii = await accountOf(deps, account);
-  const signatories = await withCompanyLock(companyId, async () => {
-    const cur = await current(deps, companyId);
+  const accounts = ghii ? await accountsNow(deps.storage, null, [ghii]) : undefined;
+  const signatories = await changeSignatories(deps.storage, companyId, cur => {
     if (!cur.list.some(s => s.id === signatoryId)) throw new CompanyError('NOT_FOUND', 404, 'No such signatory on this company.');
     if (ghii && cur.list.some(s => s.id !== signatoryId && s.account === ghii)) {
       throw new CompanyError('INVALID_INPUT', 400, 'Another signatory already names this account. One account is one person.');
     }
     const now = new Date().toISOString();
-    const next: CompanySignatories = { ...cur, list: cur.list.map(s => (s.id === signatoryId ? { ...s, account: ghii, linkedAt: ghii ? now : undefined } : s)) };
-    await deps.storage.setCompanyVerification(companyId, { signatories: next });
-    return next;
-  });
+    return { ...cur, list: cur.list.map(s => (s.id === signatoryId ? { ...s, account: ghii, linkedAt: ghii ? now : undefined } : s)) };
+  }, accounts);
   return { company, signatories };
 }
 
 /**
  * Take an erased account off every company's list: the signatory stays, with no account. The name is
  * released for reuse, so the entry would name its next holder. Runs inside the erasure's transaction and
- * takes no lock there (a holder of the lock can be waiting for that transaction); a link written at the
- * same moment is refused at its use by the time it carries (docsign/company-signing.ts).
+ * waits for no lock there. The owner's change of the same list at the same moment holds too, whichever
+ * comes first (changeSignatories), and a link counts at its use only for the account that was there when
+ * it was made (docsign/company-signing.ts).
  */
 export async function releaseSignatoryAccount(storage: Storage, ghii: string): Promise<number> {
   const PAGE = 500;
@@ -285,10 +292,12 @@ export async function releaseSignatoryAccount(storage: Storage, ghii: string): P
   for (let offset = 0; ; offset += PAGE) {
     const page = await storage.listCompanies({ limit: PAGE, offset });
     for (const { id } of page) {
-      const cur = (await readFields(storage, id)).signatories;
-      if (!cur?.list.some(s => s.account === ghii)) continue;
-      await storage.setCompanyVerification(id, { signatories: { ...cur, list: cur.list.map(s => (s.account === ghii ? { ...s, account: null, linkedAt: undefined } : s)) } });
-      released += 1;
+      let found = false;
+      await changeSignatories(storage, id, cur => {
+        found = cur.list.some(s => s.account === ghii);
+        return found ? { ...cur, list: cur.list.map(s => (s.account === ghii ? { ...s, account: null, linkedAt: undefined } : s)) } : UNCHANGED;
+      });
+      if (found) released += 1;
     }
     if (page.length < PAGE) return released;
   }

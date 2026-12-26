@@ -11,6 +11,7 @@
  *   The registers and the model are stubs; the storage and the services are real.
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-verification-claims.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — Trademark signs in a name; a link without a time counts from the confirmation.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 79).
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -90,6 +91,12 @@ describe('whether the register has the company\'s name', () => {
     expect(namesMatch('Älykäs-Yritys Oy', ['ÄLYKÄS YRITYS OY'])).toBe(true);
     expect(namesMatch('Alykas Yritys Oy', ['Älykäs Yritys Oy'])).toBe(true);
     expect(namesMatch('...', ['---'])).toBe(false);
+  });
+
+  it.each(['Acme™ Oy', 'Acme℠ Oy', 'Acme® Oy', 'Acme\u{1F16A} Oy'])('a trademark sign is no letter of the name: %s', mine => {
+    expect(namesMatch(mine, ['ACME OY'])).toBe(true);
+    expect(namesMatch('ACME OY', [mine])).toBe(true);
+    expect(namesMatch(mine, ['Acmetm Oy', 'Acmesm Oy', 'Acmemc Oy'])).toBe(false);
   });
 });
 
@@ -186,7 +193,8 @@ describe('the account a signatory is linked to', () => {
       await linkSignatoryAccount(f.deps, erin(), company.id, signatories.list[0]!.id, 'cara');
     });
     expect(await request()).toMatchObject({ signers: [CARA] });
-    await f.storage.setCompanyVerification(company.id, { signatories: { list: [signatory({ account: CARA })], proposal: null } });
+    // From before links carried a time: the confirmation says when the person had the account.
+    await f.storage.setCompanyVerification(company.id, { signatories: { list: [signatory({ account: CARA, confirmedAt: new Date().toISOString() })], proposal: null } });
     expect(await request()).toMatchObject({ signers: [CARA] });
   });
 });

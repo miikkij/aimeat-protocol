@@ -22,12 +22,21 @@
  *   fails), the entry loses the name, the email and the note at once and keeps where the row is, and
  *   every later round tries the row again. The earlier contents kept of an archived row go with the name.
  *
- *   THE OWNER'S ACCOUNT IS ERASED: settleBookingsOfOwner settles every booking of theirs first, while
- *   their membership still opens the workspace. Nobody is left afterwards who could take a booker's name
- *   out of a workspace that lives on (services/owner/erasure.ts).
+ *   A DECISION TAKES TURNS WITH THE JOB. Each booking is settled under the company's lock, which the owner's
+ *   decision holds too (./booking.ts decideBooking): both read the row and write it whole, so the later of
+ *   two side by side put the booker's name back.
+ *
+ *   THE OWNER'S ACCOUNT IS ERASED: settleBookingsOfOwner settles every booking of theirs, whatever its
+ *   time. Nobody is left afterwards who could take a booker's name out of a workspace that lives on, so it
+ *   is the node's own removal, past the row service: the owner may have left the organism long ago, and at
+ *   a retry of the erasure (owner/erasure-retry.ts) their account opens no workspace. It finishes every
+ *   row or throws, and the caller then keeps the records for the next run (services/owner/erasure.ts).
  * @structure runCompanyBookingRetention · settleBookingsOfOwner
  * @usage const done = await runCompanyBookingRetention({ storage, config });
  * @version-history
+ *   2026-12-26 — The erasure of the owner's account settles the rows itself, with no membership asked, and an
+ *     error ends it instead of leaving a row behind; a booking is settled under the company's lock
+ *     (security review portion 79, change prover).
  *   2026-12-26 — The row is settled before its entry goes, a row that could not be is tried again, one row's
  *     error does not end the round, an archived row keeps no earlier contents, and the erasure of the
  *     owner's account settles their bookings (security review portion 79).
@@ -44,12 +53,14 @@ import { ownerOfServiceNamespace, SERVICE_NAMESPACE_PREFIX } from '../service-re
 import { logger } from '../../utils/logger.js';
 import { readerForCaller } from '../classification/reader.js';
 import { appendRows, deleteRow, readRow, WorkspaceRowError } from '../workspace-rows/row-service.js';
-import { resolveRowSpace, type RowObjectType } from '../workspace-rows/row-space.js';
-import { readWorkspaceManifest } from '../workspace/meta.js';
+import { columnsForBody, resolveRowSpace, type RowObjectType } from '../workspace-rows/row-space.js';
+import { isRowBackedSpace, readWorkspaceManifest } from '../workspace/meta.js';
+import { dropWorkspaceRiskEntry } from '../content/risk-keys.js';
+import { emitChange } from '../event-bus.js';
 import type { CompanyPublicDeps } from './facts.js';
 import { bookingCaller, wholeBody } from './booking.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
-import { clearContact, CONTACTS_PREFIX, monthContacts, type BookingContact, type BookingRowRef } from './booking-store.js';
+import { clearContact, CONTACTS_PREFIX, monthContacts, withCompanyLock, type BookingContact, type BookingRowRef } from './booking-store.js';
 
 export interface BookingRetentionResult { contacts: number; archived: number; removed: number }
 
@@ -65,6 +76,46 @@ async function rowStands(deps: CompanyPublicDeps, ref: BookingRowRef, bookingId:
   return (await deps.storage.getWorkspaceRow(ref.organism_id, ref.ws, namespace, bookingId)) !== null;
 }
 
+/** A booking's row without its booker: the name was in three fields, the title, booker_name and the booker's own note. */
+function archivedBody(body: Record<string, unknown>, at: string): Record<string, unknown> {
+  const kept = Object.fromEntries(Object.entries(body).filter(([field]) => field !== 'booker_name' && field !== 'description'));
+  return { ...kept, title: typeof body.service_name === 'string' ? body.service_name : 'Booking', status: 'archived', archived_at: at };
+}
+
+/** Whether a decision ended the booking, so its row is removed and not archived. */
+const ended = (body: Record<string, unknown>): boolean => body.status === 'declined' || body.status === 'cancelled';
+
+/**
+ * Archive or remove the row of one booking as the node, for an account that is being erased. The row is
+ * looked for in every row space of its workspace by the booking's own id, so a space that was renamed or
+ * taken out of the manifest hides none. Throws when the store does not answer.
+ */
+async function settleRowAsNode(deps: CompanyPublicDeps, ref: BookingRowRef, bookingId: string, at: string): Promise<'archived' | 'removed' | 'none'> {
+  const { storage, config } = deps;
+  const { organism_id: org, ws } = ref;
+  let settled: 'archived' | 'removed' | 'none' = 'none';
+  for (const { namespace } of await storage.workspaceRowStats(org, ws)) {
+    const row = await storage.getWorkspaceRow(org, ws, namespace, bookingId);
+    if (!row) continue;
+    if (ended(row.body)) {
+      await storage.deleteWorkspaceRow(org, ws, namespace, bookingId);
+      await dropWorkspaceRiskEntry(storage, config.nodeId, org, ws, `row:${namespace}:${bookingId}`);
+      settled = 'removed';
+    } else {
+      const body = archivedBody(row.body, at);
+      const types = ((await readWorkspaceManifest(storage, org, ws, config.nodeId))?.objectTypes ?? []) as RowObjectType[];
+      // The columns a space indexes can hold the name too; a space the workspace does not name any more indexes none.
+      const indexed = types.some(t => isRowBackedSpace(t) && (t.namespace ?? t.name) === namespace) ? resolveRowSpace(types, namespace) : { indexOn: [] };
+      await storage.appendWorkspaceRows([{ ...row, ...columnsForBody(indexed, body), body, bytes: Buffer.byteLength(JSON.stringify(body), 'utf8'), updatedAt: at }]);
+      contentRiskAfterWrite({ storage, config }, { kind: 'row', org, ws, space: namespace, id: bookingId }, { point: 'intake', text: contentRiskTextOf(body) });
+      settled = 'archived';
+    }
+    await storage.deleteWorkspaceRowRevisions(org, ws, namespace, bookingId);
+  }
+  if (settled !== 'none') emitChange('organisms', undefined);
+  return settled;
+}
+
 /** Archive or remove the row of one booking. `none`: there is no row. `waits`: there may be one, and it was not settled. */
 async function settleRow(deps: CompanyPublicDeps, ownerGhii: string, ref: BookingRowRef, bookingId: string, at: string): Promise<'archived' | 'removed' | 'none' | 'waits'> {
   const rowDeps = { storage: deps.storage, config: deps.config };
@@ -75,13 +126,11 @@ async function settleRow(deps: CompanyPublicDeps, ownerGhii: string, ref: Bookin
   try {
     const row = await readRow(rowDeps, caller, ref.organism_id, ref.ws, ref.space, bookingId, reader);
     const body = await wholeBody(deps, ref, row);
-    if (body.status === 'declined' || body.status === 'cancelled') {
+    if (ended(body)) {
       await deleteRow(rowDeps, caller, ref.organism_id, ref.ws, ref.space, bookingId);
       return 'removed';
     }
-    // The name was in three fields: the title, booker_name and the booker's own note.
-    const kept = Object.fromEntries(Object.entries(body).filter(([field]) => field !== 'booker_name' && field !== 'description'));
-    const archived = { ...kept, title: typeof body.service_name === 'string' ? body.service_name : 'Booking', status: 'archived', archived_at: at };
+    const archived = archivedBody(body, at);
     const out = await appendRows(rowDeps, caller, {
       organismId: ref.organism_id, wsId: ref.ws, space: ref.space, rows: [{ rowId: bookingId, occurredAt: row.occurredAt, body: archived }],
     });
@@ -108,9 +157,9 @@ async function settleRow(deps: CompanyPublicDeps, ownerGhii: string, ref: Bookin
 /** One contact record: its account, its company and the month of the booked times. */
 interface ContactRecordRef { ownerGhii: string; companyId: string; month: string }
 
-/** Settle the row of one entry, then end the entry (./booking-store.ts clearContact). */
-async function settleContact(deps: CompanyPublicDeps, rec: ContactRecordRef, id: string, contact: BookingContact, at: string, result: BookingRetentionResult): Promise<void> {
-  const settled = contact.row ? await settleRow(deps, rec.ownerGhii, contact.row, id, at) : 'none';
+/** Settle the row of one entry, then end the entry (./booking-store.ts clearContact). `asNode`: for an account that is being erased. */
+async function settleContact(deps: CompanyPublicDeps, rec: ContactRecordRef, id: string, contact: BookingContact, at: string, result: BookingRetentionResult, asNode = false): Promise<void> {
+  const settled = !contact.row ? 'none' : asNode ? await settleRowAsNode(deps, contact.row, id, at) : await settleRow(deps, rec.ownerGhii, contact.row, id, at);
   await clearContact(deps.storage, rec.ownerGhii, rec.companyId, rec.month, id, settled === 'waits' ? { settled: false, at } : { settled: true });
   // Counted when the person's details went, which for a row that waited was an earlier round.
   if (!contact.cleared_at) result.contacts += 1;
@@ -120,8 +169,8 @@ async function settleContact(deps: CompanyPublicDeps, rec: ContactRecordRef, id:
 
 /**
  * Settle every booking whose contact the owner's service records hold, whatever its time: the owner's
- * account is being erased. Answers how many contacts went. A row that is refused stays as it is, and the
- * caller removes the records.
+ * account is being erased. Answers how many contacts went, each with its row settled. An error of the store
+ * ends it, and the records of the bookings that are left must stay: they are the only way to those rows.
  */
 export async function settleBookingsOfOwner(deps: CompanyPublicDeps, ownerGhii: string, now: Date = new Date()): Promise<BookingRetentionResult> {
   const result: BookingRetentionResult = { contacts: 0, archived: 0, removed: 0 };
@@ -130,7 +179,7 @@ export async function settleBookingsOfOwner(deps: CompanyPublicDeps, ownerGhii: 
     const ref = refOfKey(row.key);
     if (!ref) continue;
     const rec = { ownerGhii, ...ref };
-    for (const [id, contact] of await monthContacts(deps.storage, ownerGhii, rec.companyId, rec.month)) await settleContact(deps, rec, id, contact, now.toISOString(), result);
+    for (const [id, contact] of await monthContacts(deps.storage, ownerGhii, rec.companyId, rec.month)) await settleContact(deps, rec, id, contact, now.toISOString(), result, true);
   }
   return result;
 }
@@ -159,8 +208,14 @@ export async function runCompanyBookingRetention(deps: CompanyPublicDeps, now: D
   }
   for (const rec of records) {
     try {
-      for (const [id, contact] of await monthContacts(deps.storage, rec.ownerGhii, rec.companyId, rec.month)) {
-        if (typeof contact?.remove_after === 'string' && contact.remove_after <= at) await settleContact(deps, rec, id, contact, at, result);
+      const due = (contact: BookingContact | undefined): contact is BookingContact => typeof contact?.remove_after === 'string' && contact.remove_after <= at;
+      for (const [id, listed] of await monthContacts(deps.storage, rec.ownerGhii, rec.companyId, rec.month)) {
+        if (!due(listed)) continue;
+        // One turn with the owner's decision, and the contact as it is inside it: a decision can have given it more time.
+        await withCompanyLock(rec.companyId, async () => {
+          const contact = new Map(await monthContacts(deps.storage, rec.ownerGhii, rec.companyId, rec.month)).get(id);
+          if (due(contact)) await settleContact(deps, rec, id, contact, at, result);
+        });
       }
     } catch (err) {
       // One company's record that cannot be read or written stays for the next round; the others go on.

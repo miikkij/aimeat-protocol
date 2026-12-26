@@ -35,7 +35,7 @@
  *   holds, before anything is counted, so every sender that takes a turn is held by the same block.
  * @structure MailHeldRefusal · MailTurn · mailRefusalStatus · AccountLimitRefusal · AccountLimiter · accountLimiter(kind, limit, sentence) ·
  *   MAIL_SEND_LIMIT · INVITE_EMAIL_LIMIT · mailSendLimit · inviteEmailLimit · takeMailSend · takeMailSendOnNode ·
- *   takeBookingMailOnNode · takeInviteEmail · takeInviteEmailOnNode · takeInviteNameOnNode · AiCallLimitMark · AI_CALL_DEFAULT_LIMIT · takeAiCall ·
+ *   takeBookingMailOnNode · releaseBookingMailOnNode · takeInviteEmail · takeInviteEmailOnNode · takeInviteNameOnNode · AiCallLimitMark · AI_CALL_DEFAULT_LIMIT · takeAiCall ·
  *   takeAiCallOnNode · requireAiCallTurn · requireAiCallTurnOnNode · takeExtensionAiCallOnNode · retryAfterOf
  * @usage
  *   const turn = await takeMailSendOnNode(senderGhii);
@@ -43,7 +43,8 @@
  *   await requireAiCallTurnOnNode(config, gaii, opts.limit);   // throws AiCompletionError RATE_LIMITED 429
  * @version-history
  *   2026-12-26 — takeBookingMailOnNode: the confirmation mails of an account's companies share one limit and
- *     its mail block holds them (security review portion 79, F-7c1376479e).
+ *     its mail block holds them (security review portion 79, F-7c1376479e). A mail that did not leave gives
+ *     its turn back (releaseBookingMailOnNode).
  *   2026-12-24 — takeMailSend and takeInviteEmail, in both forms, refuse an account whose mail sending the
  *     usage watch blocks (security review, item 49.4; Jouni, 2026-12-24).
  *   2026-12-22 — takeInviteNameOnNode: an organism's named invitations and direct adds, which put a notice
@@ -114,6 +115,8 @@ export function mailHeld(principal: string): MailHeldRefusal | null {
 export interface AccountLimiter {
   (principal: string): Promise<AccountTurn>;
   here(principal: string): AccountTurn;
+  /** Give back one turn the node-wide form counted, for an act that did not happen. */
+  release(principal: string): Promise<void>;
 }
 
 export function accountLimiter(
@@ -143,6 +146,7 @@ export function accountLimiter(
       const now = Date.now();
       return answer(account, counter.here.bump(keyOf(account, limit), { windowMs: limit.windowMs, now, staleBefore: now }), now, limit.max);
     },
+    release: (principal: string): Promise<void> => counter.release(keyOf(accountOf(principal), read())),
   });
 }
 
@@ -185,9 +189,18 @@ const bookingMailLimiter = accountLimiter('limit:booking-mail', mailSendLimit, (
  * One booking confirmation link mailed for a company of this account, over all of its companies. The
  * number is rate_limits.mail_send and the count is a bucket of its own, because a visitor with no account
  * starts these mails: counted with the account's own, a stranger could use up the owner's mail. The words
- * go to that visitor, so they say nothing about the account.
+ * go to that visitor, so they say nothing about the account. A refused turn leaves no count, and a mail
+ * that did not leave gives its turn back with releaseBookingMailOnNode: the count is the mails sent.
  */
-export const takeBookingMailOnNode = async (ownerGhii: string): Promise<MailTurn> => mailHeld(ownerGhii) ?? bookingMailLimiter(ownerGhii);
+export async function takeBookingMailOnNode(ownerGhii: string): Promise<MailTurn> {
+  const held = mailHeld(ownerGhii);
+  if (held) return held;
+  const turn = await bookingMailLimiter(ownerGhii);
+  if (!turn.ok) await bookingMailLimiter.release(ownerGhii);
+  return turn;
+}
+/** Give back the turn of a booking confirmation mail that did not leave. */
+export const releaseBookingMailOnNode = (ownerGhii: string): Promise<void> => bookingMailLimiter.release(ownerGhii);
 
 /** One emailed invitation, counted in this process only. The services count with takeInviteEmailOnNode. */
 export const takeInviteEmail = (principal: string): MailTurn => mailHeld(principal) ?? inviteLimiter.here(principal);

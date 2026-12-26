@@ -8,6 +8,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-26 — replaceCompanySignatories: written only over the list the change was made from.
  *   2026-12-23 — vatStatus (migration 0177).
  *   2026-12-20 — CompanySmtp carries authMethod, entraTenantId and entraClientId (migration 0170).
  *   2026-12-16 — patchCompany: one UPDATE of only the columns the patch names (storage/company-patch.ts; portion 17).
@@ -24,7 +25,7 @@ import type { CompanyRepository } from '../../../repositories/company.repository
 import type {
   CompanyRecord, CompanyPatch, CompanyQuery, CompanyStatus, CompanyFrontPageKind,
 } from '../../../../models/company-schemas.js';
-import { companyPatchColumns } from '../../../company-patch.js';
+import { companyPatchColumns, sameSignatories } from '../../../company-patch.js';
 import type { CompanySmtpRecord } from '../../../../models/company-smtp-schemas.js';
 import type { CompanyEinvoiceAccountRecord } from '../../../../models/company-einvoice-account-schemas.js';
 import type { CompanyVerificationFields } from '../../../../models/company-verification-schemas.js';
@@ -173,6 +174,17 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
     if (patch.signatories !== undefined) set.signatories = patch.signatories ? JSON.stringify(patch.signatories) : null;
     if (!Object.keys(set).length) return;
     await this.db.updateTable('Company').set(set).where('id', '=', companyId).execute();
+  },
+
+  async replaceCompanySignatories(
+    this: PostgresKyselyStorage, companyId: string, expected: CompanyVerificationFields['signatories'], next: CompanyVerificationFields['signatories'],
+  ): Promise<boolean> {
+    const r = await this.db.selectFrom('Company').select('signatories').where('id', '=', companyId).executeTakeFirst();
+    if (!r || !sameSignatories(r.signatories, expected)) return false;
+    // On the text just read: a write another connection commits first leaves this one with no row.
+    const done = await this.db.updateTable('Company').set({ signatories: next ? JSON.stringify(next) : null })
+      .where('id', '=', companyId).where('signatories', 'is not distinct from', r.signatories).executeTakeFirst();
+    return Number(done.numUpdatedRows) > 0;
   },
 
   async setCompanySmtp(this: PostgresKyselyStorage, row: CompanySmtpRecord): Promise<void> {

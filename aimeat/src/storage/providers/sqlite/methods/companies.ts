@@ -7,6 +7,7 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
+ *   2026-12-26 — replaceCompanySignatories: written only over the list the change was made from.
  *   2026-12-23 — vatStatus (schema.ts safeAddColumn).
  *   2026-12-20 — company_smtp carries authMethod, entraTenantId and entraClientId (migration 0170).
  *   2026-12-16 — patchCompany: one UPDATE of only the columns the patch names (storage/company-patch.ts; portion 17).
@@ -22,7 +23,7 @@ import type { CompanyRepository } from '../../../repositories/company.repository
 import type {
   CompanyRecord, CompanyPatch, CompanyQuery, CompanyStatus, CompanyFrontPageKind,
 } from '../../../../models/company-schemas.js';
-import { companyPatchColumns } from '../../../company-patch.js';
+import { companyPatchColumns, sameSignatories } from '../../../company-patch.js';
 import type { CompanySmtpRecord } from '../../../../models/company-smtp-schemas.js';
 import type { CompanyEinvoiceAccountRecord } from '../../../../models/company-einvoice-account-schemas.js';
 import type { CompanyVerificationFields } from '../../../../models/company-verification-schemas.js';
@@ -161,6 +162,16 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
     if (patch.signatories !== undefined) {
       this.db.prepare('UPDATE companies SET signatories = ? WHERE id = ?').run(patch.signatories ? JSON.stringify(patch.signatories) : null, companyId);
     }
+  },
+
+  async replaceCompanySignatories(
+    this: SqliteStorage, companyId: string, expected: CompanyVerificationFields['signatories'], next: CompanyVerificationFields['signatories'],
+  ): Promise<boolean> {
+    const r = this.db.prepare('SELECT signatories FROM companies WHERE id = ?').get(companyId) as { signatories: string | null } | undefined;
+    if (!r || !sameSignatories(r.signatories, expected)) return false;
+    // On the text just read: `IS` also matches a NULL.
+    return this.db.prepare('UPDATE companies SET signatories = ? WHERE id = ? AND signatories IS ?')
+      .run(next ? JSON.stringify(next) : null, companyId, r.signatories).changes > 0;
   },
 
   async setCompanySmtp(this: SqliteStorage, row: CompanySmtpRecord): Promise<void> {

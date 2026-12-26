@@ -12,6 +12,8 @@
  * @structure ErasedAccount · SweepOutcome · lineAfterCommit(storage, name) · sweepAfterCommit(storage, account, outcome, config?)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices }, { failed, deletionLog }, config);
  * @version-history
+ *   2026-12-26 — The service namespace stays for the retry when the bookings of the person's companies could
+ *     not be settled (security review portion 79, change prover).
  *   2026-12-25 — The marks, contact links, labels and approvals of other people that a write beside the
  *     cascade put the name into (security review portion 59, F-e8f33f27eb, F-29bd08f5de, F-1b581e15b8, C3).
  *   2026-12-25 — The counters' sweep covers the record of sources per app (visibility/app-sources.ts).
@@ -162,8 +164,10 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   //    memory and before the commit: the record then stayed under a GHII the next holder of the name
   //    receives (F-1d2631d8c2). After the commit the account no longer authenticates, so the
   //    account's, its service namespace's and its agents' memory are deleted once more here, up to the
-  //    line of each sweep: the next holder's own records are never touched.
-  const namespaces = [ghii, ...(mattersLeft ? [] : [`${SERVICE_NAMESPACE_PREFIX}${ghii}`]), ...agents.map(a => a.gaii)];
+  //    line of each sweep: the next holder's own records are never touched. The service namespace stays for
+  //    the retry while its records are the only way to something that is left: a shared matter, or a
+  //    booker's name in a booking row (step company_bookings).
+  const namespaces = [ghii, ...(mattersLeft || failed.includes('company_bookings') ? [] : [`${SERVICE_NAMESPACE_PREFIX}${ghii}`]), ...agents.map(a => a.gaii)];
   for (const ns of namespaces) {
     const line = await sweepLine();
     if (!line) { failed.push('memory_after_commit'); continue; }

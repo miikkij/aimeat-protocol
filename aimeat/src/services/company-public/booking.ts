@@ -43,7 +43,8 @@
  * @version-history
  *   2026-12-26 — The confirmation mail is the company owner's: it is refused while their mail sending is
  *     blocked, and their companies share one limit. A request that was not mailed gives its counts back,
- *     and unconfirmed requests are counted per network address (security review portion 79).
+ *     and unconfirmed requests are counted per network address (security review portion 79). A decision
+ *     changes the contact as it is stored at that moment (changeContact).
  *   2026-12-24 — The mail of a decision takes a turn of the account's mail limit; without one the decision
  *     holds, the answer says when the mail can go, and the same decision again sends it (security review,
  *     item 37.5; Jouni, 2026-12-24).
@@ -67,7 +68,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { isValidEmail } from '../../utils/email-validator.js';
 import { requiredText, safeText } from '../../models/input-limits.js';
 import { logger } from '../../utils/logger.js';
-import { mailHeld, takeBookingMailOnNode, takeMailSendOnNode } from '../account/limits.js';
+import { mailHeld, releaseBookingMailOnNode, takeBookingMailOnNode, takeMailSendOnNode } from '../account/limits.js';
 import { calendarLib } from '../calendar-lib.js';
 import { readerForCaller } from '../classification/reader.js';
 import { contentRiskAfterWrite, contentRiskTextOf } from '../content/risk-intake.js';
@@ -84,7 +85,7 @@ import {
 } from './slots.js';
 import {
   newLinkToken, putPending, takePending, takeRequestSlot, releaseRequestSlot, releaseUnconfirmed, unconfirmedKey,
-  withCompanyLock, putContact, removeContact, contactsOf,
+  withCompanyLock, putContact, changeContact, removeContact, contactsOf,
   type PendingBooking, type BookingContact, type BookingRowRef,
 } from './booking-store.js';
 import { mailEnabled, sendLinkMail, sendBookerMail, tellOwner, type BookingWords } from './booking-mail.js';
@@ -296,6 +297,7 @@ export async function requestBooking(deps: CompanyPublicDeps, company: CompanyRe
   await putPending(token, pending, expiresAt);
   if (!(await sendLinkMail(deps, pending.email, wordsOf(b.facts, pending), token, holdMinutes, turn))) {
     await takePending(token);
+    await releaseBookingMailOnNode(b.company.ownerGhii);
     await releaseRequestSlot(b.company.id, email, network);
     throw new CompanyPublicError('MAIL_NOT_SENT', 502, 'The confirmation mail could not be sent, so nothing was booked. Try again later.');
   }
@@ -532,13 +534,14 @@ export async function decideBooking(deps: CompanyPublicDeps, company: CompanyRec
     if (!contact) return { body: next, contact, turn: null };
     // After the decision is written: a refused turn holds the mail back and never the decision.
     const turn = await takeMailSendOnNode(by.principal ?? company.ownerGhii);
-    const kept: BookingContact = { ...contact };
-    // A booking that will not take place keeps its contact a week, for a question about the decision.
-    if (!mailOnly && rule.to !== 'confirmed') kept.remove_after = new Date(Date.parse(at) + CANCELLED_KEEP_DAYS * DAY).toISOString();
-    if (turn.ok) delete kept.untold; else kept.untold = decision;
-    if (kept.remove_after !== contact.remove_after || kept.untold !== contact.untold) {
-      await putContact(deps.storage, company.ownerGhii, company.id, bookingId, kept);
-    }
+    // On the contact as it is stored now: one the retention job took meanwhile does not come back.
+    await changeContact(deps.storage, company.ownerGhii, company.id, bookingId, contact.start, cur => {
+      const kept: BookingContact = { ...cur };
+      // A booking that will not take place keeps its contact a week, for a question about the decision.
+      if (!mailOnly && rule.to !== 'confirmed') kept.remove_after = new Date(Date.parse(at) + CANCELLED_KEEP_DAYS * DAY).toISOString();
+      if (turn.ok) delete kept.untold; else kept.untold = decision;
+      return kept.remove_after !== cur.remove_after || kept.untold !== cur.untold ? kept : null;
+    });
     return { body: next, contact, turn };
   });
 
