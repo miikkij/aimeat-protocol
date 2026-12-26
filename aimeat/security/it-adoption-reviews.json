@@ -175,7 +175,7 @@
         "aimeat/src/auth/node-enc-key.ts",
         "aimeat/src/services/federation/network/relay-envelope.ts"
       ],
-      "digest": "sha256:583f307d951eb59e099e9431"
+      "digest": "sha256:fee0a05e03b5ff56b450cb4a"
     },
     "08-threat-model.md": {
       "reviewedOn": "2026-12-26",
@@ -199,7 +199,7 @@
         "aimeat/src/config/runtime.ts",
         "aimeat/src/services/sign-in-policy.ts"
       ],
-      "digest": "sha256:1f2f459abc2116aeb3861d2d"
+      "digest": "sha256:a36b221c5a89ea8a0c9383e3"
     },
     "10-logging-monitoring.md": {
       "reviewedOn": "2026-12-26",
@@ -575,7 +575,7 @@
     },
     "09-hardening-guide.md": {
       "aimeat/src/config/posture.ts": "ca7186e1e4b7c6f5",
-      "aimeat/src/utils/env-validator.ts": "a947f3b47fb60f61",
+      "aimeat/src/utils/env-validator.ts": "5d30994809a5ba4a",
       "aimeat/src/config/runtime.ts": "3c81c95df67b94a7",
       "aimeat/src/services/sign-in-policy.ts": "8396a2f0d328a108"
     },
@@ -709,7 +709,7 @@
       "aimeat/src/config/private-host.ts": "c2d44cb731ebb4ff",
       "docs/operations/federation.md": "e63a1e181e22aa1d",
       "docs/coding-guidelines/environment-configs.md": "ec9e482ed4765e61",
-      "aimeat/security/process-local-baseline.json": "561f262035d43952",
+      "aimeat/security/process-local-baseline.json": "1c57e15f5b77629c",
       "aimeat/src/storage/providers/postgres-kysely/migrate.ts": "a781a101482401fe",
       "aimeat/src/services/maintenance-cache.ts": "404838b62fc539a8",
       "aimeat/src/server-bootstrap/drain.ts": "1132c23b58a010f8",

@@ -67,7 +67,7 @@
         "aimeat/src/services/app-agents/app-agent-link.ts",
         "aimeat/src/data/crew-runtime-scopes.ts"
       ],
-      "digest": "sha256:77c1a04723321bb5b16f99eb"
+      "digest": "sha256:ff1c968f985876969827d7e9"
     },
     "node:agent-avatar": {
       "reviewedOn": "2026-12-26",
@@ -242,7 +242,7 @@
         "aimeat/src/services/organism/lifecycle.ts",
         "aimeat/src/services/organism/operations/shape-apply.ts"
       ],
-      "digest": "sha256:d1b26fe77ca3ff25bfd15af5",
+      "digest": "sha256:0b4e9b2540ae48191213d5f9",
       "note": "The shapes table and what each makes come from organism-shapes.ts; the shape parameter, its defaults and the refusal of an unknown shape from the lifecycle service."
     },
     "node:aimeat-welcome-pages": {
@@ -637,7 +637,7 @@
         "aimeat/src/services/workflow/team-rules.ts",
         "aimeat/src/services/workflow/internal/engine-readiness.ts"
       ],
-      "digest": "sha256:e07eb87f6bdd2f67b530819e"
+      "digest": "sha256:93cd3ad63c6e0a35583e47af"
     },
     "node:aimeat-bookkeeping": {
       "reviewedOn": "2026-12-26",
@@ -1131,7 +1131,7 @@
     },
     "node:aimeat-organisms": {
       "aimeat/src/data/organism-shapes.ts": "7c6691276757e359",
-      "aimeat/src/services/organism/lifecycle.ts": "269420f9a06973eb",
+      "aimeat/src/services/organism/lifecycle.ts": "487cb3e84576a741",
       "aimeat/src/services/organism/operations/shape-apply.ts": "926c51b2a5b68b1b"
     },
     "node:aimeat-workspace-contracts": {
@@ -1174,7 +1174,7 @@
       "aimeat/src/models/workflow-schemas.ts": "1904c76097f7159a",
       "aimeat/src/services/workflow/engine-human.ts": "825492c123b78a8c",
       "aimeat/src/services/workflow/lifecycle.ts": "fabd82c2691a1ec0",
-      "aimeat/src/mcp/workflows.ts": "7db5785b7d0e2bee",
+      "aimeat/src/mcp/workflows.ts": "746c80e8a96499c2",
       "aimeat/src/services/workflow/internal/team-doer.ts": "61dc0503b2902e67",
       "aimeat/src/services/workflow/team-rules.ts": "157586b27107e8e9",
       "aimeat/src/services/workflow/internal/engine-readiness.ts": "3f84a8860107d141"
@@ -1236,7 +1236,7 @@
       "aimeat/src/services/memory-versions/history.ts": "ced28492bab2a489"
     },
     "node:aimeat-app-agents": {
-      "aimeat/src/models/crew-def-schemas.ts": "50bd089124814a13",
+      "aimeat/src/models/crew-def-schemas.ts": "2b16b7aed5fe83a1",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "ca0a41ef62578cc4",
