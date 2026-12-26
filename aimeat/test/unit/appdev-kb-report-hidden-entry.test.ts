@@ -24,7 +24,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 const NODE = 'test-node';
 const ALICE = `alice@${NODE}`;
 const BOT = `bot#alice@${NODE}`;
-const config = { ...loadConfig(), nodeId: NODE, baseUrl: 'http://localhost:40050', aiProvenance: false } as AimeatConfig;
+const config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'http://localhost:40050', aiProvenance: false } as AimeatConfig;
 const KEY = 'packages/appdev-pitfalls/data/zebra';
 const owner = { sub: 'alice', owner: 'alice', roles: ['owner'] };
 const agent = { sub: BOT, owner: 'alice', roles: ['agent'], scopes: ['memory:read', 'memory:write'] };

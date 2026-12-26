@@ -58,7 +58,7 @@ import {
 import { reportLearnedPitfall } from '../services/appdev/kb-report.js';
 import { getSoftwareVersion } from '../utils/version.js';
 import { readerFor } from '../services/classification/reader.js';
-import { readsAsOwner } from '../services/owner/scope-read.js';
+import { readsAsOwner, READ_AS_OWNER_SCOPE } from '../services/owner/scope-read.js';
 
 const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 25;
@@ -186,7 +186,7 @@ export function appdevPitfallsRouter(config: AimeatConfig, storage: Storage): Ro
       curator: await caller.operator(),
     });
     if (!r.ok) {
-      if (r.scopeNeeded) denyScope403(req, res, [r.scopeNeeded], r.message);
+      if (r.scopeNeeded === READ_AS_OWNER_SCOPE) denyScope403(req, res, [READ_AS_OWNER_SCOPE], r.message);
       else res.status(r.status).json(error(config.nodeId, r.code, r.message, undefined, r.details));
       return;
     }
@@ -225,7 +225,7 @@ export function appdevPitfallsRouter(config: AimeatConfig, storage: Storage): Ro
       req.params.category as string, req.params.slug as string, { share, status, verified, retired_by: retiredBy, severity });
     if (!r.ok) {
       // The refusal is the service's: a permission the owner grants is asked for by its name.
-      if (r.scopeNeeded) denyScope403(req, res, [r.scopeNeeded], r.message);
+      if (r.scopeNeeded === READ_AS_OWNER_SCOPE) denyScope403(req, res, [READ_AS_OWNER_SCOPE], r.message);
       else res.status(r.status).json(error(config.nodeId, r.code, r.message));
       return;
     }

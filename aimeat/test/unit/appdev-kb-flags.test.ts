@@ -27,7 +27,7 @@ import { setThisNodeId } from '../../src/utils/gaii.js';
 const NODE = 'test-node';
 const ALICE = `alice@${NODE}`;
 const BOT = `bot#alice@${NODE}`;
-const config = { ...loadConfig(), nodeId: NODE, baseUrl: 'http://localhost:40050' } as AimeatConfig;
+const config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'http://localhost:40050' } as AimeatConfig;
 const KEY = 'packages/appdev-pitfalls/data/zebra';
 const PATH = '/v1/appdev/pitfalls/learned/data/zebra';
 

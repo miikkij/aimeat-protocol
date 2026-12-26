@@ -13,16 +13,18 @@ import { installGlobals } from './phaser-stub.mjs';
 let restore: () => void;
 let notices: any, facets: any, calendar: any, ask: any;
 
+/** The stub of the browser that installGlobals() sets up: this project has no DOM types for tests. */
+const g = globalThis as any;
 const all = (root: any): any[] => [root, ...(root.children || []).flatMap(all)];
 const tags = (root: any, tag: string) => all(root).filter((n) => n.tagName === tag);
-const host = () => { const h = document.createElement('div'); document.body.appendChild(h); return h as any; };
+const host = () => { const h = g.document.createElement('div'); g.document.body.appendChild(h); return h as any; };
 const click = (n: any) => n.dispatchEvent({ type: 'click', bubbles: true });
 const LINKS = ['https://example.org/a', '/path', '#part', 'mailto:alice@example.org', 'tel:+358401234567', 'sms:+358401234567'];
 const REFUSED = ['java\tscript:void(0)', 'JavaScript:void(0)', 'data:text/html,x', 'vbscript:x'];
 
 beforeAll(async () => {
   restore = installGlobals({ motion: 'less' });
-  (window as any).AIMEAT = {};
+  g.window.AIMEAT = {};
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   ({ notices, facets } = await import('../../src/static/sdk-libs/atelier/flow-parts.js'));
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file

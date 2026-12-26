@@ -630,7 +630,7 @@ export interface PitfallFlags {
 /** `entry` as the caller may see it; `scopeNeeded` is the permission a refusal asks for. */
 export type PitfallFlagsResult =
     | { ok: true; entry: LearnedPitfallEntry & { note?: string } }
-    | { ok: false; status: 400 | 403 | 404; code: string; message: string; scopeNeeded?: string };
+    | { ok: false; status: 400 | 403 | 404; code: string; message: string; scopeNeeded?: typeof READ_AS_OWNER_SCOPE };
 
 /** The entry's words with the flags applied. A re-check changes no words, so it leaves `updated` alone. */
 function withFlags(stored: LearnedPitfallValue, flags: PitfallFlags, now: string): LearnedPitfallValue {

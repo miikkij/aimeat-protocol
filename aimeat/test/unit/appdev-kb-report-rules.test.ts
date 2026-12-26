@@ -31,13 +31,13 @@ import { windowCounter } from '../../src/services/ephemeral-claims.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 
 const NODE = 'test-node';
-const config = { ...loadConfig(), nodeId: NODE, baseUrl: 'http://localhost:40050', aiProvenance: false } as AimeatConfig;
+const config = { ...loadConfig().config, nodeId: NODE, baseUrl: 'http://localhost:40050', aiProvenance: false } as AimeatConfig;
 setThisNodeId(NODE);
 
-const elapsed = (run: () => unknown): number => {
-    const start = performance.now();
-    run();
-    return performance.now() - start;
+/** How many times `run` asks an expression about a text: the work of the check, which no other process changes. */
+const questions = (run: () => unknown): number => {
+    const asked = vi.spyOn(RegExp.prototype, 'test');
+    try { run(); return asked.mock.calls.length; } finally { asked.mockRestore(); }
 };
 
 describe('the check for one app\'s file name', () => {
@@ -62,9 +62,11 @@ describe('the check for one app\'s file name', () => {
         ['many slashes with long names after them', '/'.concat('a'.repeat(200)).repeat(200)],
         ['a long name before a file that is no page', `${'_'.repeat(40_000)}/x.html`],
         ['many page names no folder stands before', `${'-'.repeat(200)}/x.html `.repeat(190)],
-    ])('answers at once for %s', (_name, text) => {
-        // 50 ms is far above the time of one pass over 40,000 characters and far below the old one.
-        expect(elapsed(() => { expect(namesOneApp(text)).toBe(false); })).toBeLessThan(50);
+    ])('reads each letter a fixed number of times for %s', (_name, text) => {
+        let answer: boolean | undefined;
+        // Three questions for a letter: is it of a name, may a name start here, and what stands before it.
+        expect(questions(() => { answer = namesOneApp(text); })).toBeLessThanOrEqual(3 * text.length);
+        expect(answer).toBe(false);
     });
 });
 

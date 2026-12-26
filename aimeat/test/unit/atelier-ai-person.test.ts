@@ -21,10 +21,12 @@ let sent: Array<{ op: string; args: any; who: string }> = [];
 let waiting: Array<{ ok: (v: any) => void; no: (e: any) => void }> = [];
 let hold = false;
 
+/** The stub of the browser that installGlobals() sets up: this project has no DOM types for tests. */
+const g = globalThis as any;
 const all = (root: any): any[] => [root, ...(root.children || []).flatMap(all)];
 const part = (root: any, name: string) => all(root).filter((n) => n.attrs?.['data-ak-part'] === name);
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
-const host = () => { const h = document.createElement('div'); document.body.appendChild(h); return h as any; };
+const host = () => { const h = g.document.createElement('div'); g.document.body.appendChild(h); return h as any; };
 const type = (box: any, text: string) => { box.value = text; box.dispatchEvent({ type: 'input', bubbles: true }); };
 const button = (root: any, words: string) => all(root).find((n) => n.tagName === 'BUTTON' && n.textContent === words);
 
@@ -53,7 +55,7 @@ beforeAll(async () => {
   restore = installGlobals({ motion: 'less' });
   // The stub writes on its events, which the runtime's own Event refuses.
   vi.stubGlobal('Event', class { type: string; bubbles: boolean; constructor(t: string, o?: any) { this.type = t; this.bubbles = !!o?.bubbles; } });
-  (window as any).AIMEAT = {};
+  g.window.AIMEAT = {};
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   ({ aide } = await import('../../src/static/sdk-libs/atelier/aide.js'));
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
@@ -71,7 +73,7 @@ beforeEach(() => {
   sent = [];
   waiting = [];
   hold = false;
-  (window as any).AIMEAT = {
+  g.window.AIMEAT = {
     auth: {
       getSession: () => (ghii ? { ghii } : null),
       on: (t: string, f: any) => { (heard[t] ||= []).push(f); },
@@ -347,7 +349,7 @@ describe('aide', () => {
 
   it('a proposal of the person who left cannot be run', async () => {
     const run = vi.fn();
-    (window as any).AIMEAT.ai.completeJson = async () => ({ data: { parsed: { reply: 'I can.', action: { id: 'drop' } } } });
+    g.window.AIMEAT.ai.completeJson = async () => ({ data: { parsed: { reply: 'I can.', action: { id: 'drop' } } } });
     const { h, a } = start({ actions: [{ id: 'drop', summary: 'Remove it', run }] });
     await ask(h, 'Remove it');
     const press = button(h, 'Run');

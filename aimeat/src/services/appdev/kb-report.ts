@@ -110,7 +110,7 @@ export type PitfallReportResult =
         platform_defect?: { wish_text: string; how: string; operators_told: boolean };
     }
     /** `scopeNeeded` is the permission a refusal asks for. */
-    | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown>; scopeNeeded?: string };
+    | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown>; scopeNeeded?: typeof READ_AS_OWNER_SCOPE };
 
 /** Every entry the reporter can read, as candidates for the similarity check and for `supersedes`. */
 async function candidates(

@@ -18,24 +18,26 @@ let prompt = '';
 /** The addresses any picture element was given, drawn or not: a browser may ask for one at once. */
 let pictures: string[] = [];
 
+/** The stub of the browser that installGlobals() sets up: this project has no DOM types for tests. */
+const g = globalThis as any;
 const all = (root: any): any[] => [root, ...(root.children || []).flatMap(all)];
 const tags = (root: any, tag: string) => all(root).filter((n) => n.tagName === tag);
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
-const host = () => { const h = document.createElement('div'); document.body.appendChild(h); return h as any; };
+const host = () => { const h = g.document.createElement('div'); g.document.body.appendChild(h); return h as any; };
 
 beforeAll(async () => {
   restore = installGlobals({ motion: 'less', baseUrl: 'https://node.test' });
-  const make = document.createElement.bind(document);
-  (document as any).createElement = (tag: string) => {
+  const make = g.document.createElement.bind(g.document);
+  g.document.createElement = (tag: string) => {
     const n: any = make(tag);
     if (tag === 'img') { const set = n.setAttribute.bind(n); n.setAttribute = (k: string, v: string) => { if (k === 'src') pictures.push(v); set(k, v); }; }
     return n;
   };
   vi.stubGlobal('Event', class { type: string; constructor(t: string) { this.type = t; } });
-  (window as any).AIMEAT = {};
+  g.window.AIMEAT = {};
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   await import('../../src/static/sdk-libs/markdown/index.js');
-  md = (window as any).AIMEAT.md;
+  md = g.window.AIMEAT.md;
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
   ({ aide } = await import('../../src/static/sdk-libs/atelier/aide.js'));
   // @ts-expect-error a served library's ESM source, JSDoc-typed, with no declaration file
@@ -50,7 +52,7 @@ describe('the panel of the aide', () => {
   const layouts: any[] = [];
   async function panel(blocks: any, sources: any = { items: () => [{ id: 1, title: 'Bread' }] }) {
     layouts.length = 0;
-    (window as any).AIMEAT = {
+    g.window.AIMEAT = {
       ai: { isAvailable: async () => true, completeJson: async (o: any) => { prompt = o.prompt; return { data: { parsed: { reply: 'Here.', panel: { blocks } } } }; } },
       atelier: { mosaic: (o: any) => { layouts.push(o); return { destroy() {} }; } },
     };
@@ -93,7 +95,7 @@ describe('the panel of the aide', () => {
 
 describe('a picture in an AI answer', () => {
   beforeEach(() => {
-    (window as any).AIMEAT = {
+    g.window.AIMEAT = {
       md,
       ai: { capabilities: async () => ({ capabilities: { text: { on: true } } }), complete: async () => ({ content: answer, model: 'm' }) },
     };

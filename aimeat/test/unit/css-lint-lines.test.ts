@@ -3,13 +3,13 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The CSS reader of the themes (services/themes/internal/css-lint.ts) names the line of
- *   every finding, and the time it takes follows the length of the sheet. The public theme reads run it.
+ *   every finding, and the work it does follows the length of the sheet. The public theme reads run it.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/css-lint-lines.test.ts
  * @version-history
- *   v1.0.0 — 2026-12-26 — Initial (security review portion 84, unit E). The two time cases were red on the
- *     code before: about 0.5 s and 3 s for one sheet of 64 kB.
+ *   v1.0.0 — 2026-12-26 — Initial (security review portion 84, unit E). The two work cases were red on the
+ *     code before, which read the sheet from its start again for each token.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { lintCss } from '../../src/services/themes/internal/css-lint.js';
 
 /** A sheet as long as a theme may have (64 kB), of one line repeated with its number in it. */
@@ -22,15 +22,23 @@ function sheet(line: (n: number) => string): string {
   }
 }
 
-/** The shortest of three runs, so that another process on the machine does not decide the answer. */
-function shortestMs(run: () => unknown): number {
-  let best = Infinity;
-  for (let i = 0; i < 3; i++) {
-    const from = performance.now();
-    run();
-    best = Math.min(best, performance.now() - from);
-  }
-  return best;
+/**
+ * The work of one run that can grow faster than the sheet: the characters of the texts it splits, and the
+ * entries of the lists it goes through to find a line's property. Counted, so the machine's load changes nothing.
+ */
+function work(run: () => unknown): number {
+  let done = 0;
+  const { split } = String.prototype;
+  const { flatMap } = Array.prototype;
+  const texts = vi.spyOn(String.prototype, 'split').mockImplementation(function (this: string, ...args: unknown[]) {
+    done += this.length;
+    return Reflect.apply(split, this, args) as string[];
+  });
+  const lists = vi.spyOn(Array.prototype, 'flatMap').mockImplementation(function (this: unknown[], ...args: unknown[]) {
+    done += this.length;
+    return Reflect.apply(flatMap, this, args) as unknown[];
+  });
+  try { run(); return done; } finally { texts.mockRestore(); lists.mockRestore(); }
 }
 
 describe('lintCss: the line of a finding', () => {
@@ -55,21 +63,20 @@ describe('lintCss: the line of a finding', () => {
   });
 });
 
-describe('lintCss: the time one sheet takes', () => {
-  // 64 kB is the longest sheet a theme may have. The reader takes about 10 ms for it, and 250 ms leaves
-  // room for a slow machine and stays under the 400 ms that a count from the start for each token took.
-  const MOST_MS = 250;
+describe('lintCss: the work one sheet takes', () => {
+  // 64 kB is the longest sheet a theme may have. Its blocks and its selectors are split a few times each.
+  const TIMES = 5;
 
-  it('stays short for a sheet of many declarations', () => {
+  it('follows the length of a sheet of many declarations', () => {
     const css = sheet((n) => `.a${n} { color: red; margin: 0 ${n}px; opacity: .${n % 9}; }`);
-    expect(shortestMs(() => lintCss(css))).toBeLessThan(MOST_MS);
+    expect(work(() => lintCss(css))).toBeLessThan(TIMES * css.length);
   });
 
-  it('stays short for a sheet where every declaration loads a file, and names the property of each', () => {
+  it('follows the length of a sheet where every declaration loads a file, and names the property of each', () => {
     const css = sheet(() => '.a{src:url(b)}');
     const loads = lintCss(css).warnings.filter((w) => w.code === 'loads');
     expect(loads.length).toBe(css.split('\n').length - 1);
     expect(loads.every((w) => w.property === 'src')).toBe(true);
-    expect(shortestMs(() => lintCss(css))).toBeLessThan(MOST_MS);
+    expect(work(() => lintCss(css))).toBeLessThan(TIMES * css.length);
   });
 });
