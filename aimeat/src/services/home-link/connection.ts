@@ -77,8 +77,9 @@ export class HomeConnection {
   send(rq: HomeRequest): Promise<Response> {
     if (this.closed || this.ws.readyState !== 1) return Promise.reject(failed('The home computer is not connected.'));
     if (this.pending.size >= MAX_IN_FLIGHT) return Promise.reject(failed('The home computer has too many requests under way.'));
-    if (rq.body.byteLength > MAX_REQUEST_BYTES) return Promise.reject(failed('The request is larger than a home computer takes.'));
-    if (this.ws.bufferedAmount > 0 && this.ws.bufferedAmount + rq.body.byteLength > MAX_WAITING_BYTES) {
+    const size = rq.body.byteLength;
+    if (size > MAX_REQUEST_BYTES) return Promise.reject(failed('The request is larger than a home computer takes.'));
+    if (this.ws.bufferedAmount > 0 && this.ws.bufferedAmount + size > MAX_WAITING_BYTES) {
       this.full = true;
       return Promise.reject(failed('The home computer has not read the requests sent to it. Try again later.'));
     }
