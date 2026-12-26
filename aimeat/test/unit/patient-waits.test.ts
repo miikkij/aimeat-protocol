@@ -9,6 +9,8 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/patient-waits.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial.
+ *   v1.0.1 — 2026-12-26 — Waits that run together use the allowance once. The script waits for something
+ *     that happens, not for a time on the clock: its answer hung on which of two clock tests came first.
  */
 import { describe, it, expect } from 'vitest';
 import { spawn } from 'node:child_process';
@@ -102,6 +104,16 @@ describe('one allowance for the whole suite', () => {
         expect(s.now() - from).toBeLessThan(500);
     });
 
+    it('waits that run together, and two clocks on one line, use the same time once', () => {
+        let now = 0;
+        const run = makeRuntime(() => now, () => {}, 10_000);
+        const inTime = (end: number): boolean => run.clock('a:1', (earlier) => now - earlier < end, true);
+        const goOnAt = (at: number): boolean[] => { now = at; return [inTime(100), inTime(1100)]; };
+        for (let at = 50; at <= 9000; at += 50) expect(goOnAt(at), `at ${at}`).toEqual([true, true]);
+        for (let at = 9050; at <= 10_400; at += 50) goOnAt(at);
+        expect(goOnAt(10_450)).toEqual([false, false]);
+    });
+
     it('a wait inside whole() keeps its own limit', () => {
         const s = suite(10_000);
         expect(s.run.whole(() => s.wait('a:1', 900))).toBe(false);
@@ -123,15 +135,16 @@ describe('a suite run as the runner runs it', () => {
     const SUITE = `
 import { wholeWait } from './helpers/whole-wait.ts';
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-const until = async (at: number, ms: number): Promise<boolean> => { const end = Date.now() + ms; while (Date.now() < end) { if (Date.now() >= at) return true; await sleep(20); } return false; };
-const frame = (at: number, ms: number) => new Promise<string>((resolve, reject) => {
+const LATE = 600;
+const late = () => { let here = false; setTimeout(() => { here = true; }, LATE); return () => here; };
+const until = async (came: () => boolean, ms: number): Promise<boolean> => { const end = Date.now() + ms; while (Date.now() < end) { if (came()) return true; await sleep(20); } return false; };
+const frame = (ms: number) => new Promise<string>((resolve, reject) => {
     const t = setTimeout(() => reject(new Error('gave up')), ms);
-    setTimeout(() => { clearTimeout(t); resolve('came'); }, at - Date.now());
+    setTimeout(() => { clearTimeout(t); resolve('came'); }, LATE);
 }).catch((e: Error) => e.message);
-const late = () => Date.now() + 600;
 const out = {
-    loop: await until(late(), 100), timer: await frame(late(), 100),
-    wholeLoop: await wholeWait(() => until(late(), 100)), wholeTimer: await wholeWait(() => frame(late(), 100)),
+    loop: await until(late(), 100), timer: await frame(100),
+    wholeLoop: await wholeWait(() => until(late(), 100)), wholeTimer: await wholeWait(() => frame(100)),
     line: /e2e-try\\.ts:(\\d+)/.exec(new Error('x').stack ?? '')?.[1],
 };
 console.log(JSON.stringify(out));

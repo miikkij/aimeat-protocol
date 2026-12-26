@@ -20,13 +20,16 @@
  *
  *   A BROKEN THING STILL ENDS. EXTRA_MS is one allowance for the whole suite, not one for each wait: a
  *   suite whose awaited things never happen is red after its own limits and at most EXTRA_MS more. The
- *   first wait past its own limit says so with its file and line.
+ *   first wait past its own limit says so with its file and line. The allowance is time on the clock:
+ *   two waits past their limits at the same moment use it once, not twice.
  *
  *   GitHub's machines run one thing at a time and keep the suites' own limits (run-e2e-lane.ts).
  * @structure EXTRA_MS · extraWaitMs(env) · makeRuntime(now, say) · patientWaits(code, file)
  * @usage loaded by patient-waits-load.mjs; tested by test/unit/patient-waits.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial (Jouni, 2026-12-26).
+ *   v1.0.1 — 2026-12-26 — Waits that run together, and two clock tests on one line, were charged for the
+ *     same time again in every round, so the five minutes were gone in seconds.
  */
 import ts from 'typescript';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -52,7 +55,7 @@ export interface PatientRuntime {
     /** A clock test of a loop: `asIf(ms)` answers it as if the clock stood `ms` earlier. */
     clock(where: string, asIf: (earlierBy: number) => boolean, goesOn: boolean): boolean;
     /** The round test of a counted loop; `loop` is the loop's own memory of when its limit passed. */
-    rounds(where: string, more: boolean, loop: { since?: number; key?: string }): boolean;
+    rounds(where: string, more: boolean, loop: { since?: number }): boolean;
     /** setTimeout for a timer that gives up. */
     giveUp(where: string, fn: () => void, ms?: number): NodeJS.Timeout;
     /** The limit of a request. */
@@ -64,27 +67,24 @@ export interface PatientRuntime {
 export function makeRuntime(now: () => number = Date.now, say: (line: string) => void = console.log, extraMs = extraWaitMs()): PatientRuntime {
     const asWritten = new AsyncLocalStorage<boolean>();
     const said = new Set<string>();
-    /** How much of the suite's allowance its waits have used. */
-    let used = 0;
+    /** How much of the suite's allowance its waits have used, and the moment up to which it is counted. */
+    let used = 0, countedTo = -Infinity;
     const left = (): number => (asWritten.getStore() ? 0 : Math.max(0, extraMs - used));
     const tell = (where: string): void => {
         if (said.has(where)) return;
         said.add(where);
         say(`  … the wait at ${where} ${PAST_ITS_LIMIT}; the machine may be busy, so it goes on.`);
     };
-    const spans = new Map<string, number>();
-    /** Whether the wait, `over` ms past its limit, may go on. Its time is charged as it passes. */
-    const goOn = (key: string, where: string, over: number): boolean => {
-        const before = spans.get(key) ?? 0;
-        // Less than last time: a new wait at the same place.
-        const more = over >= before ? over - before : over;
+    /** Whether the wait, `over` ms past its limit, may go on. Only time no other wait has used is charged. */
+    const goOn = (where: string, over: number): boolean => {
+        const at = now();
+        const more = Math.max(0, Math.min(over, at - countedTo));
         if (left() === 0 || more > left()) return false;
         used += more;
-        spans.set(key, over);
+        countedTo = Math.max(countedTo, at);
         tell(where);
         return true;
     };
-    let loops = 0;
     return {
         clock(where, asIf, goesOn) {
             const asked = asIf(0);
@@ -92,21 +92,19 @@ export function makeRuntime(now: () => number = Date.now, say: (line: string) =>
             // How far past its limit the wait is: the smallest shift that would still go on.
             let lo = 0, hi = extraMs;
             while (hi - lo > 10) { const mid = (lo + hi) / 2; if (asIf(mid) === goesOn) hi = mid; else lo = mid; }
-            return goOn(where, where, hi) ? goesOn : asked;
+            return goOn(where, hi) ? goesOn : asked;
         },
         rounds(where, more, loop) {
             if (more) return true;
             loop.since ??= now();
-            loop.key ??= `${where} ${++loops}`;
-            return goOn(loop.key, where, now() - loop.since);
+            return goOn(where, now() - loop.since);
         },
         giveUp(where, fn, ms = 0) {
             if (left() === 0) return setTimeout(fn, ms);
             const began = now();
-            const key = `${where} ${++loops}`;
             // One interval, so the caller's clearTimeout ends it whenever it is called.
             const timer = setInterval(() => {
-                if (goOn(key, where, Math.max(now() - began - ms, 0))) {
+                if (goOn(where, Math.max(now() - began - ms, 0))) {
                     // The suite's own work keeps the process alive from here, not this timer.
                     timer.unref();
                     return;
