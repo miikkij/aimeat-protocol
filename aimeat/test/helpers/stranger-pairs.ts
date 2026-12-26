@@ -15,6 +15,7 @@
  * @usage const ops = operationsUnder(await contract(), (p) => p.startsWith('/v1/boards/{boardId}'));
  *   const diffs = await restPairs(ops, { params: (id) => ({ boardId: id }), real, made, token });
  * @version-history
+ *   2026-12-26 -- masked() and Tool are exported: the suites of phase 3 share one runner (test/helpers/stranger/kind.ts).
  *   2026-12-25 -- Initial (consumer accounts phase 1, row 7).
  */
 import { readFileSync } from 'node:fs';
@@ -22,8 +23,8 @@ import { parse } from 'yaml';
 import { BASE } from './harness.js';
 import { callTool, mcpRpc, type McpSession } from './mcp-session.js';
 
-/** One operation of the contract, with the body its schema requires. */
-export interface Operation { method: string; path: string; body: unknown; query: string[] }
+/** One operation of the contract, with the names of its query parameters and of its body's top fields, and with the body its schema requires. */
+export interface Operation { method: string; path: string; body: unknown; query: string[]; fields: string[] }
 
 /** One question whose two answers are not the same. */
 export interface Difference { what: string; real: string; made: string }
@@ -78,14 +79,14 @@ export function operationsUnder(doc: Json, under: (path: string, method: string)
             const schema = resolved(doc, op.requestBody)?.content?.['application/json']?.schema;
             const query = [...((item as Json).parameters ?? []), ...(op.parameters ?? [])].map((p: any) => resolved(doc, p))
                 .filter((p: any) => p?.in === 'query').map((p: any) => p.name as string);
-            out.push({ method: method.toUpperCase(), path, body: schema ? sampleOf(doc, schema, known) : undefined, query });
+            out.push({ method: method.toUpperCase(), path, body: schema ? sampleOf(doc, schema, known) : undefined, query, fields: Object.keys(resolved(doc, schema)?.properties ?? {}) });
         }
     }
     return out;
 }
 
 /** What a caller reads, with the asked id and the parts that change on every answer masked. */
-function masked(text: string, ids: string[]): string {
+export function masked(text: string, ids: string[]): string {
     let out = text;
     for (const id of [...ids].sort((a, b) => b.length - a.length)) {
         for (const form of new Set([id, encodeURIComponent(id)])) out = out.split(form).join('<id>');
@@ -100,7 +101,10 @@ function masked(text: string, ids: string[]): string {
         .replace(/\d{4}-\d\d-\d\dT[\d:.]+Z/g, '<time>');
 }
 
-/** One request, and what it answered. A 429 of the node's own rate limit is asked again. */
+/** What answerOf gives when a limiter of a long window refused: such an answer says nothing about the thing. */
+export const LIMITED = '429 limited';
+
+/** One request, and what it answered. A 429 of the node's own rate limit is asked again, unless its window is minutes long. */
 export async function answerOf(method: string, path: string, ids: string[], opts: { token?: string; body?: unknown; accept?: string } = {}): Promise<string> {
     for (let attempt = 0; ; attempt++) {
         const res = await fetch(`${BASE}${path}`, {
@@ -113,6 +117,7 @@ export async function answerOf(method: string, path: string, ids: string[], opts
             ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
         });
         const text = await res.text();
+        if (res.status === 429 && Number(/per (\d+)s\./.exec(text)?.[1] ?? 0) > 60) return LIMITED;
         if (res.status === 429 && attempt < 8) { await new Promise((r) => setTimeout(r, 1200)); continue; }
         return masked(`${res.status} ${(res.headers.get('content-type') ?? '').split(';')[0]} ${res.headers.get('location') ?? ''} ${text}`, ids);
     }
@@ -129,8 +134,13 @@ export interface PairAsk {
     query?: (id: string) => Record<string, string>;
     /** Body fields for one of the two ids, over the schema's own. */
     body?: (id: string) => Record<string, unknown>;
+    /** What one operation (`POST /v1/x/{id}`) is asked with, over the three above: a body its handler accepts, a part's id. */
+    fill?: (id: string) => Record<string, Fill>;
     token?: string;
 }
+
+/** The parameters, query and body of one operation. A body here replaces the one made from the schema. */
+export interface Fill { params?: Record<string, string>; query?: Record<string, string>; body?: unknown }
 
 /** Ask every operation twice and return the ones that tell the two ids apart. */
 export async function restPairs(ops: Operation[], ask: PairAsk): Promise<Difference[]> {
@@ -139,19 +149,21 @@ export async function restPairs(ops: Operation[], ask: PairAsk): Promise<Differe
     for (const op of ops) {
         const answers: string[] = [];
         for (const id of [ask.real, ask.made]) {
-            const params = ask.params(id);
+            const own = ask.fill?.(id)[`${op.method} ${op.path}`];
+            const params = { ...ask.params(id), ...own?.params };
             const path = op.path.replace(/\{(\w+)\}/g, (_m, k: string) => encodeURIComponent(params[k] ?? 'x'));
-            const query = new URLSearchParams(ask.query?.(id) ?? {});
-            const body = op.body === undefined ? undefined
+            const query = new URLSearchParams({ ...ask.query?.(id), ...own?.query });
+            const body = own?.body !== undefined ? own.body : op.body === undefined ? undefined
                 : ask.body && op.body && typeof op.body === 'object' && !Array.isArray(op.body) ? { ...(op.body as Json), ...ask.body(id) } : op.body;
             answers.push(await answerOf(op.method, `${path}${query.size ? `?${query}` : ''}`, ids, { ...(ask.token ? { token: ask.token } : {}), ...(body !== undefined ? { body } : {}) }));
         }
+        if (answers.includes(LIMITED)) { console.log(`    not compared, a rate limit answered: ${op.method} ${op.path}`); continue; }
         if (answers[0] !== answers[1]) out.push({ what: `${op.method} ${op.path}`, real: answers[0]!, made: answers[1]! });
     }
     return out;
 }
 
-interface Tool { name: string; inputSchema: Json }
+export interface Tool { name: string; inputSchema: Json }
 
 /** Every tool the session lists, with its input schema. */
 export async function toolsOf(session: McpSession): Promise<Tool[]> {

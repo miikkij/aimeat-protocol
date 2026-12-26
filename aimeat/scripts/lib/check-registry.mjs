@@ -2,6 +2,7 @@
  * @file check-registry.mjs
  * @description Canonical read-only checks for check:fast, audit reports and SARIF.
  * @version-history
+ *  - 2026-12-26: check:stranger-questions, a route or an MCP tool that names a thing is asked by a stranger with another account's closed thing (test/helpers/stranger/), or its answer is in security/stranger-questions/.
  *  - 2026-12-25: check:import-cycles, no file of src/ in a run-time import cycle, and the dynamic imports that close one may only fall. check:deps reported 0 such cycles while 191 files were in one.
  *  - 2026-12-25: check:mcp-others-text, every catalog tool states the class of its answer (othersText), and the class agrees with what the tool takes.
  *  - 2026-12-25: check:suite-hygiene also counts the tests that return before their assertion and the assertions that accept a success and a refusal alike; both stand at zero.
@@ -163,6 +164,7 @@ export const FAST_CHECKS = [
     { script: 'check:supply-chain', label: 'CI and model images: third-party code runs pinned, and never beside a secret or a write token' },
     { script: 'check:route-scopes', label: 'Route authorization gates' },
     { script: 'check:scope-words', label: 'A scope word added to an existing MCP tool or route comes with the step that keeps earlier agents working' },
+    { script: 'check:stranger-questions', label: 'Every route and tool that names a thing is asked by a stranger in a suite, or says why not' },
     { script: 'check:denial-coverage', label: 'Every suite asks what a second principal gets, and every authenticated route has a refusal test' },
     // QA audit 2026-10, W27: 138 of 431 catalog MCP tools were named by no E2E suite, so a handler's
     // own access check could be removed with every suite green. The list may only shrink.
