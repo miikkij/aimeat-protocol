@@ -42,6 +42,8 @@
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   2026-12-26 — A registry record, a manifest or a value of any other shape stops no erasure and no departure:
+ *     a part the node did not build stays as it is (security review portion 59, change-prover).
  *   2026-12-25 — scrubPlaceWriter: who archived a workspace, in every registry record, takes the pseudonym too
  *     (security review portion 59, C3).
  *   2026-12-25 — The list of fields that name an account moved to storage/erased-names.ts, which the erasure of
@@ -77,7 +79,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord, ConsentRecord } from '../../storage/interface.js';
 import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
 import { erasedPartyPseudonym, isPartyIdentity } from '../../storage/erased-party.js';
-import { ACCOUNT_NAME_FIELDS } from '../../storage/erased-names.js';
+import { ACCOUNT_NAME_FIELDS, mapJsonStrings } from '../../storage/erased-names.js';
 import { logger } from '../../utils/logger.js';
 import { readOrganismMetaCopy } from '../organism/record-helpers.js';
 import { readTeamRecordWithVersion } from '../team/record.js';
@@ -148,8 +150,20 @@ interface HeldRow { identity: string; meta: MemoryMetaRow; place: PlaceKey }
 /** How many writer-tagged rows scrubPlaceWriter reads in one page. */
 const SCRUB_PAGE = 500;
 const registryKeyOf = (orgId: string): string => `organism.${orgId}.meta.workspaces`;
-const registryOf = (v: unknown): { workspaces: WorkspaceRegistryEntry[] } =>
-  ({ workspaces: ((v as { workspaces?: WorkspaceRegistryEntry[] } | undefined)?.workspaces) ?? [] });
+/**
+ * A registry record as this file changes it. Any account may store a value under the key, so what is no list
+ * reads as an empty one and an entry may be anything: each use asks `w?.` first, and what is not an entry
+ * stays in the list as it is.
+ */
+const registryOf = (v: unknown): { workspaces: Array<WorkspaceRegistryEntry | null> } => {
+  const value = v && typeof v === 'object' && !Array.isArray(v) ? v as { workspaces?: unknown } : {};
+  return { ...value, workspaces: Array.isArray(value.workspaces) ? value.workspaces : [] };
+};
+/** Whether a registry record names no workspace. A `workspaces` that is no list is not the node's to judge. */
+const listsNothing = (v: unknown): boolean => {
+  const list = (v as { workspaces?: unknown } | null | undefined)?.workspaces ?? [];
+  return Array.isArray(list) && list.length === 0;
+};
 const registryWrite = {
   tag: 'workspaces',
   tags: (prev: MemoryRecord | null) => prev?.tags ?? [],
@@ -188,15 +202,8 @@ export function scrubIdentities(value: unknown, who: Departing, pseudonym: strin
   // address is left pointing at nobody: the next holder of the name cannot put a file behind it.
   const addresses = [...who.identities, who.name].flatMap(id => [`/v1/pub/${encodeURIComponent(id)}/`, `/v1/pub/${id}/`]);
   const text = (s: string): string => addresses.reduce((acc, a) => acc.split(a).join(`/v1/pub/${encodeURIComponent(pseudonym)}/`), s);
-  const walk = (v: unknown, nameField: boolean): unknown => {
-    if (typeof v === 'string') return full.has(v) || (nameField && v === who.name) ? pseudonym : (v.includes('/v1/pub/') ? text(v) : v);
-    if (Array.isArray(v)) return v.map(x => walk(x, nameField));
-    if (v && typeof v === 'object') {
-      return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, walk(x, ACCOUNT_NAME_FIELDS.has(k))]));
-    }
-    return v;
-  };
-  return walk(value, false);
+  return mapJsonStrings(value, false, (nameField, key) => (key === null ? nameField : ACCOUNT_NAME_FIELDS.has(key)),
+    (v, nameField) => (full.has(v) || (nameField && v === who.name) ? pseudonym : (v.includes('/v1/pub/') ? text(v) : v)));
 }
 
 export interface PlaceMoveResult {
@@ -291,11 +298,11 @@ async function moveInOrganism(
   }
   if (adopt.length || rename.length) {
     await updateRecord(storage, ns, regKey, registryOf, (cur) => {
-      const list = cur.workspaces.filter(w => !adopt.some(a => a.wsId === w.id));
+      const list = cur.workspaces.filter(w => !adopt.some(a => a.wsId === w?.id));
       for (const { wsId, reg } of adopt) {
         list.push({ ...reg.entry, id: wsId, createdBy: reg.creator === who.name ? mark : reg.creator });
       }
-      return { workspaces: list.map(w => (rename.includes(w.id) && w.createdBy === who.name ? { ...w, createdBy: mark } : w)) };
+      return { ...cur, workspaces: list.map(w => (w && rename.includes(w.id) && w.createdBy === who.name ? { ...w, createdBy: mark } : w)) };
     }, registryWrite);
   }
   let grants = 0;
@@ -304,8 +311,8 @@ async function moveInOrganism(
     // another account that listed the workspace under this account's name.
     const source = reg.record.ownerGaii;
     await updateRecord(storage, source, regKey, registryOf, (cur) => {
-      const list = cur.workspaces.filter(w => w.id !== wsId);
-      return list.length === cur.workspaces.length ? UNCHANGED : { workspaces: list };
+      const list = cur.workspaces.filter(w => w?.id !== wsId);
+      return list.length === cur.workspaces.length ? UNCHANGED : { ...cur, workspaces: list };
     }, registryWrite);
     // The role grants were filed under the creator's GHII (services/workspace/roles.ts). A consent's
     // holder cannot be changed in place on both backends, so each is filed anew under the organism.
@@ -339,7 +346,7 @@ async function moveInOrganism(
   // A registry copy of a departing identity that lists nothing more is removed.
   for (const identity of who.identities) {
     const own = await storage.getMemory(identity, regKey);
-    if (own && registryOf(own.value).workspaces.length === 0) await storage.bulkDeleteMemory([{ ownerGaii: identity, key: regKey }]);
+    if (own && listsNothing(own.value)) await storage.bulkDeleteMemory([{ ownerGaii: identity, key: regKey }]);
   }
 
   // 3. The rows change holder. A key the organism holds already keeps the fresher copy.
@@ -493,9 +500,10 @@ async function scrubRegistryArchivers(storage: Storage, who: Departing, pseudony
   for (const row of rows) {
     let named = false;
     await updateRecord(storage, row.ownerGaii, row.key, registryOf, (cur) => {
-      const theirs = (w: WorkspaceRegistryEntry): boolean => typeof w.archivedBy === 'string' && isPartyIdentity(w.archivedBy, who.name, [who.ghii]);
+      const theirs = (w: WorkspaceRegistryEntry | null): w is WorkspaceRegistryEntry =>
+        typeof w?.archivedBy === 'string' && isPartyIdentity(w.archivedBy, who.name, [who.ghii]);
       named = cur.workspaces.some(theirs);
-      return named ? { workspaces: cur.workspaces.map(w => (theirs(w) ? { ...w, archivedBy: pseudonym } : w)) } : UNCHANGED;
+      return named ? { ...cur, workspaces: cur.workspaces.map(w => (theirs(w) ? { ...w, archivedBy: pseudonym } : w)) } : UNCHANGED;
     }, registryWrite);
     if (named) changed++;
   }
@@ -568,10 +576,10 @@ export async function countPlaceContent(deps: Deps, who: Departing): Promise<Pla
     const docSpacesOf = async (ws: string): Promise<string[]> => {
       if (!docSpaces.has(ws)) {
         const man = await readWorkspaceMetaRecord(storage, orgId, ws, 'meta.manifest', config.nodeId);
-        const types = ((man?.value as { objectTypes?: Array<{ namespace?: unknown; mode?: unknown; kind?: unknown }> } | null)?.objectTypes) ?? [];
-        docSpaces.set(ws, types
-          .filter(t => typeof t.namespace === 'string' && (t.mode === 'document' || (!t.mode && t.kind === 'document')))
-          .map(t => t.namespace as string));
+        const types = (man?.value as { objectTypes?: unknown } | null | undefined)?.objectTypes;
+        docSpaces.set(ws, (Array.isArray(types) ? types as Array<{ namespace?: unknown; mode?: unknown; kind?: unknown } | null> : [])
+          .filter(t => typeof t?.namespace === 'string' && (t.mode === 'document' || (!t.mode && t.kind === 'document')))
+          .map(t => t!.namespace as string));
       }
       return docSpaces.get(ws)!;
     };

@@ -2,16 +2,20 @@
  * @file src/storage/providers/postgres-kysely/methods/account-records-erasure.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Postgres SQL for the 28 identity columns an account erasure decides by one list
- *   (../../../erased-account-records.ts): each row is deleted with the account or keeps standing under
- *   the erasure's pseudonym. deleteOwnerCascade (owner-cascade.ts) calls it inside its transaction,
- *   with the pseudonym the work and the receipts took. The SQLite twin is
+ * @description Postgres SQL for the identity columns an account erasure decides by one list
+ *   (../../../erased-account-records.ts ERASED_ACCOUNT_RECORDS): each row is deleted with the account or
+ *   keeps standing under the erasure's pseudonym. deleteOwnerCascade (owner-cascade.ts) calls it inside
+ *   its transaction, with the pseudonym the work and the receipts took. The name inside the values of
+ *   other people's records goes with it (named-in-others-erasure.ts). The SQLite twin is
  *   sqlite/repos/account-records-erasure.ts.
  * @structure eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym) · eraseRecordsOfIdentitiesDb(db, ids) ·
- *   eraseNamedPlacesDb(db, name, ghiis, holderSince)
+ *   eraseNamedPlacesDb(db, name, ghiis, holderSince, pseudonym)
  * @usage await eraseAccountRecordsDb(db, name, ghiis, actors, pseudonym);
  * @version-history
  *   v1.6.0 — 2026-12-26 — The names `<account>/<name>` its uninstalls wrote down are deleted.
+ *   v1.6.0 — 2026-12-25 — The marks, contact links, labels and approvals of other people lose the name, in the
+ *     erasure and in the pass after its commit (security review portion 59, F-e8f33f27eb, F-29bd08f5de,
+ *     F-1b581e15b8, C3).
  *   v1.5.0 — 2026-12-25 — removedActorsDb: the rows of an agent removed before the account go too (change-prover).
  *   v1.4.3 — 2026-12-25 — eraseRecordsOfIdentitiesDb is a function of its own, for what removed apps of
  *     erased accounts left (methods/erased-app-remains.ts; security review, decisions of portions 53 and 54).
@@ -32,6 +36,9 @@ import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
 import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, ERASED_COUNTERPARTY_TABLES, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns, threadWithoutAccount } from '../../../erased-account-records.js';
 import { isPartyIdentity, partyIdentities } from '../../../erased-party.js';
+import { lockBoardsOfDb } from './board-threads.js';
+import { eraseNamesInOthersRecordsDb } from './named-in-others-erasure.js';
+import { renameDoersOfDb } from './names-left-in-others.js';
 
 /** Every receiver principal of the person that a row or an audit row names. The list is fixed, never a caller's. */
 async function receiverPrincipalsDb(db: Kysely<DB>, name: string, ghiis: string[]): Promise<string[]> {
@@ -91,12 +98,15 @@ async function eraseAcceptancesDb(db: Kysely<DB>, name: string, ghiis: string[],
 }
 
 /**
- * The two above once more, after the erasure's commit, inside the caller's transaction. Each locks its
- * rows and only then asks since when a new holder has the name: a row that names the account while
- * nobody has the name is the erased one's, and a later change of the row waits for this one.
+ * The two above and the names in other people's records once more, after the erasure's commit, inside
+ * the caller's transaction. Each locks its rows and only then asks since when a new holder has the name:
+ * a row that names the account while nobody has the name is the erased one's, and a later change of the
+ * row waits for this one. The boards of the marked posts are locked first, as in the erasure.
  */
-export async function eraseNamedPlacesDb(db: Kysely<DB>, name: string, ghiis: string[], holderSince: HolderSince): Promise<number> {
-  return await eraseThreadMembershipDb(db, name, ghiis, holderSince) + await eraseAcceptancesDb(db, name, ghiis, holderSince);
+export async function eraseNamedPlacesDb(db: Kysely<DB>, name: string, ghiis: string[], holderSince: HolderSince, pseudonym: string): Promise<number> {
+  await lockBoardsOfDb(db, ghiis);
+  return await eraseThreadMembershipDb(db, name, ghiis, holderSince) + await eraseAcceptancesDb(db, name, ghiis, holderSince)
+    + await renameDoersOfDb(db, name, ghiis, pseudonym, holderSince) + await eraseNamesInOthersRecordsDb(db, name, ghiis, pseudonym, holderSince);
 }
 
 /** Name the person by the pseudonym in the usage rows of other accounts (ERASED_COUNTERPARTY_TABLES). */
@@ -131,7 +141,7 @@ export async function stopUsageRunsDb(db: Kysely<DB>): Promise<void> {
 }
 
 /**
- * Delete or pseudonymise every row of the 28 columns that names one of these identities. The caller ran
+ * Delete or pseudonymise every row of the listed columns that names one of these identities. The caller ran
  * stopUsageRunsDb first in the same transaction. Returns the rows touched.
  */
 export async function eraseRecordsOfIdentitiesDb(db: Kysely<DB>, ids: Array<{ identity: string; replacement: string }>): Promise<number> {
@@ -160,7 +170,7 @@ export async function eraseRecordsOfIdentitiesDb(db: Kysely<DB>, ids: Array<{ id
 }
 
 /**
- * The agents and apps of the person that one of the 28 columns names and `known` does not: an agent
+ * The agents and apps of the person that one of the listed columns names and `known` does not: an agent
  * removed before the account has no record to list it by, and an agent of the next holder of the name
  * would have the same identity. The tables and columns come from the fixed list, never from a caller.
  */
@@ -174,7 +184,10 @@ async function removedActorsDb(db: Kysely<DB>, name: string, ghiis: string[], kn
   return [...found].sort();
 }
 
-/** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
+/**
+ * Delete or pseudonymise every row of the listed columns that names the person, and take the name out of
+ * the values of other people's records. Returns the rows touched.
+ */
 export async function eraseAccountRecordsDb(
   db: Kysely<DB>, name: string, ghiis: string[], listed: string[], pseudonym: string,
 ): Promise<number> {
@@ -197,5 +210,5 @@ export async function eraseAccountRecordsDb(
       touched += Number(r.numAffectedRows ?? 0);
     }
   }
-  return touched;
+  return touched + await eraseNamesInOthersRecordsDb(db, name, ghiis, pseudonym);
 }

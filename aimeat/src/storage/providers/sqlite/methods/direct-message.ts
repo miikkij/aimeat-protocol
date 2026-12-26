@@ -8,6 +8,8 @@
  * @structure directMessageMethods
  * @usage Object.assign(SqliteStorage.prototype, directMessageMethods) in ../index.ts
  * @version-history
+ *   2026-12-25 — eraseNamedPlaces takes the erasure's pseudonym, for the names in other people's records
+ *     (security review portion 59, C3).
  *   2026-12-25 — The retry lists take `round`; changeMessageAttachments (security review portion 59).
  *   2026-12-24 — createDirectMessage and settleContactState take an account hold (account-hold.ts;
  *     security review, item 51.4a).
@@ -35,6 +37,7 @@ import type {
 } from '../../../interface.js';
 import type { AttachmentsChange, ConversationUpdate } from '../../../repositories/direct-message.repository.js';
 import type { AccountHold } from '../../../account-hold.js';
+import { erasedPartyPseudonym } from '../../../erased-party.js';
 import { writeHeld } from './account-hold.js';
 import type { SqliteStorage } from '../index.js';
 import * as directMessageRepo from '../repos/direct-message.js';
@@ -193,9 +196,9 @@ export const directMessageMethods = {
     return directMessageRepo.listConversationRecords(this.db, opts);
   },
 
-  async eraseNamedPlaces(this: SqliteStorage, name: string, ghii: string, holderSince: () => Promise<string | null>): Promise<number> {
+  async eraseNamedPlaces(this: SqliteStorage, name: string, ghii: string, holderSince: () => Promise<string | null>, pseudonym = erasedPartyPseudonym()): Promise<number> {
     // In one transaction, which holds every other write back between the read of the holder and the change.
-    return this.transaction(async () => eraseNamedPlaces(this.db, name, [ghii], await holderSince()));
+    return this.transaction(async () => eraseNamedPlaces(this.db, name, [ghii], await holderSince(), pseudonym));
   },
 
   async listConversationsForParticipant(this: SqliteStorage, identity: string): Promise<ConversationRecord[]> {

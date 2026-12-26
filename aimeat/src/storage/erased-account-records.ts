@@ -2,8 +2,8 @@
  * @file erased-account-records.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The 28 identity columns an account erasure left as they were, and what each one gets
- *   now: the row is deleted with the account, or it stays for somebody else and names the erased
+ * @description The identity columns an account erasure decides by one list (ERASED_ACCOUNT_RECORDS), and
+ *   what each one gets: the row is deleted with the account, or it stays for somebody else and names the erased
  *   person by the erasure's pseudonym (erased-party.ts). Both storage providers run this one list from
  *   their owner cascade, so the rule cannot drift between them.
  *
@@ -21,7 +21,8 @@
  *   attribution on things that outlive their author (an organism, a shared conversation, a workspace
  *   row, a shared MCP server, a sign-in connection, a published package, a review or discussion, a
  *   component version, a publish attempt, a realtime room, a subdomain site, who sent a mail for
- *   somebody else's company). Pseudonymised rows are
+ *   somebody else's company, who archived or deleted somebody else's record, who invited a member).
+ *   Pseudonymised rows are
  *   no longer readable through the name, so the next holder of the name inherits none of them.
  *
  *   One pseudonym value per identity of the person (`<pseudonym>`, `<pseudonym>.1`, …), as the
@@ -35,6 +36,8 @@
  * @version-history
  *   v1.13.0 — 2026-12-25 — The names on a gallery listing, its reviews and its discussions, and the owners an
  *     app fork names, pseudonymised (security review portion 60, F-3169997f0c, F-7102cb10bc).
+ *   v1.13.0 — 2026-12-25 — Who archived an organism or a memory record, who deleted a memory record and who
+ *     invited a member, pseudonymised (security review portion 59, C3).
  *   v1.12.0 — 2026-12-25 — ClassificationAudit.reader joins the list, so an agent removed before the account
  *     is found and pseudonymised there too; each owner cascade had a statement of its own for the
  *     identities that still had a record (security review portion 58, F-f6a955a43e).
@@ -163,6 +166,12 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   // content owner's record and stays (secaudit 2026-10, STO-1). One value per identity, so two of them
   // cannot meet on the audit's unique address.
   { pg: 'ClassificationAudit', sqlite: 'classification_audit', column: 'reader', action: 'pseudonymise' },
+  // Who archived, deleted or invited, on a record of another person or an organism. The record stays, and no
+  // right is read from the column, but the next holder of the name would be shown as that person.
+  { pg: 'Organism', sqlite: 'organisms', column: 'archivedBy', action: 'pseudonymise' },
+  { pg: 'OrganismMembership', sqlite: 'organism_memberships', column: 'invitedBy', action: 'pseudonymise' },
+  { pg: 'Memory', sqlite: 'memory', column: 'archivedBy', action: 'pseudonymise' },
+  { pg: 'Memory', sqlite: 'memory', column: 'deletedBy', action: 'pseudonymise' },
 ];
 
 /**

@@ -20,6 +20,8 @@
  *   deleteRepliesUnderDb(db, posts)
  * @usage await deleteRepliesUnderDb(this.db, deletedPosts);   // inside a transaction
  * @version-history
+ *   2026-12-25 — lockBoardsOfDb: the boards that hold a mark of the account too, because an erasure takes its
+ *     marks out of other people's posts (security review portion 59, F-29bd08f5de).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 32).
  */
 import { sql, type Kysely } from 'kysely';
@@ -34,15 +36,22 @@ export async function lockBoardDb(db: Kysely<DB>, boardId: string): Promise<void
 
 /**
  * Lock every board an erasure of these identities changes: the ones they own, wrote in, follow or are
- * on the reader list of. Called first in the transaction, so an erasure that waits holds nothing.
+ * on the reader list of, and those with a post that a person among them, or an agent of that person,
+ * marked: the marks go in the same transaction (named-in-others-erasure.ts). An agent removed alone
+ * keeps its marks, so a list of agents only reads no marks. Called first in the transaction, so an
+ * erasure that waits holds nothing.
  */
 export async function lockBoardsOfDb(db: Kysely<DB>, identities: readonly string[]): Promise<void> {
   if (!identities.length) return;
+  const people = identities.filter(i => i.includes('@') && !i.includes('#') && !i.includes(':')).map(i => i.replace(/[\\%_]/g, m => `\\${m}`));
+  const marks = people.flatMap(p => [`%"${p}"%`, `%#${p}"%`]);
+  const marked = marks.length ? sql`OR b."boardId" IN (SELECT "boardId" FROM "BoardPost" WHERE "reactions"::text LIKE ANY(${marks}::text[]))` : sql``;
   await sql`
     SELECT "boardId" FROM "Board" b
      WHERE b."ownerGaii" = ANY(${identities}::text[]) OR b."allowedGaiis" && ${identities}::text[]
         OR b."boardId" IN (SELECT "boardId" FROM "BoardPost" WHERE "authorGaii" = ANY(${identities}::text[]))
         OR b."boardId" IN (SELECT "boardId" FROM "BoardSubscription" WHERE "gaii" = ANY(${identities}::text[]))
+        ${marked}
      ORDER BY b."boardId" FOR UPDATE OF b`.execute(db);
 }
 

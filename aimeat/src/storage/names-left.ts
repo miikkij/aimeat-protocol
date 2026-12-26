@@ -11,16 +11,19 @@
  *   identity, and no account holds it. A name an account holds stays, with one exception: a contact last
  *   written before that account was made was linked to an earlier holder. Any other row that is older than
  *   the account that holds its name is counted under the name and stays, for the operator to decide.
- *   Another node's identity, a reserved word and a bare word are never taken for an account.
+ *   Another node's identity, a reserved word and a bare word are never taken for an account, with one
+ *   exception: who invited a member is stored as the bare account name.
  *
  *   A name that an unfinished erasure keeps reserved has an owner record without a profile
  *   (services/owner/erasure-pending.ts). It is held, and nothing counts as older than it: running that
  *   erasure again settles its rows.
- * @structure LEFT_NAME_PARTS · LeftNamePart · LeftNamesInput · LeftNamesPage · accountNamed · HolderRow ·
- *   holdersFrom · namesIn · markers · labellers · LeftNames
+ * @structure LEFT_NAME_PARTS · LeftNamePart · DOER_COLUMNS · LeftNamesInput · LeftNamesPage · accountNamed ·
+ *   inviterIdentity · HolderRow · holdersFrom · namesIn · markers · labellers · LeftNames
  * @usage const names = new LeftNames(nodeId, holdersFrom(rows), pseudonymOf);
  *   const next = names.label(row); // the changed row, or null when it stays
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Who archived an organism or a record, who deleted a record, who invited a member.
+ *     A stored name that is not text names nobody (security review portion 59).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, rows of older erasures).
  */
 import { localAccountOf, validateOwnerName } from '../utils/gaii.js';
@@ -30,8 +33,22 @@ import {
 import type { Reactions } from './board-changes.js';
 
 /** The places a name can stand in, each read to its end in pages. */
-export const LEFT_NAME_PARTS = ['contacts', 'help_answers', 'help_referrals', 'message_marks', 'board_marks', 'labels', 'approvals'] as const;
+export const LEFT_NAME_PARTS = [
+  'contacts', 'help_answers', 'help_referrals', 'message_marks', 'board_marks', 'labels', 'approvals',
+  'organism_archivers', 'member_inviters', 'memory_archivers', 'memory_deleters',
+] as const;
 export type LeftNamePart = typeof LEFT_NAME_PARTS[number];
+
+/**
+ * The columns that say who archived, deleted or invited, with the time of it. The same columns the erasure
+ * decides by its list (ERASED_ACCOUNT_RECORDS). An inviter is stored as the bare account name.
+ */
+export const DOER_COLUMNS = [
+  { pg: 'Organism', sqlite: 'organisms', column: 'archivedBy', at: 'archivedAt' },
+  { pg: 'OrganismMembership', sqlite: 'organism_memberships', column: 'invitedBy', at: 'joinedAt' },
+  { pg: 'Memory', sqlite: 'memory', column: 'archivedBy', at: 'archivedAt' },
+  { pg: 'Memory', sqlite: 'memory', column: 'deletedBy', at: 'deletedAt' },
+] as const;
 
 export interface LeftNamesInput {
   nodeId: string;
@@ -53,12 +70,18 @@ export interface LeftNamesPage {
   older: Record<string, number>;
 }
 
-/** The account of this node that a full identity names (`name@node`, or an agent's or app's of it), or null. */
-export function accountNamed(identity: string | null | undefined, nodeId: string): string | null {
-  if (!identity || !identity.endsWith(`@${nodeId}`)) return null;
+/**
+ * The account of this node that a full identity names (`name@node`, or an agent's or app's of it), or null.
+ * A value from a stored JSON field can be anything: one that is not text names nobody.
+ */
+export function accountNamed(identity: unknown, nodeId: string): string | null {
+  if (typeof identity !== 'string' || !identity.endsWith(`@${nodeId}`)) return null;
   const name = localAccountOf(identity);
   return name && validateOwnerName(name) === null ? name : null;
 }
+
+/** An inviter as a full identity: a bare name is an account of this node (services/invitations.ts), and `sso:…` is none. */
+export const inviterIdentity = (invitedBy: string, nodeId: string): string => (/[@:]/.test(invitedBy) ? invitedBy : `${invitedBy}@${nodeId}`);
 
 /** One account record that holds a name: its owner row, or its profile. */
 export interface HolderRow { name: string; kind: 'owner' | 'profile'; createdAt: string | Date | null }
@@ -86,12 +109,11 @@ export function namesIn(identities: ReadonlyArray<string | null | undefined>, no
 export const markers = (record: Reactions | null): string[] =>
   Object.values(record ?? {}).flat().filter((id): id is string => typeof id === 'string');
 
-/** Whether a stored history is a list of events. A label with anything else there stays as it is. */
-const hasEvents = (row: LabelNames): boolean => Array.isArray(row.history) && row.history.every(e => !!e && typeof e === 'object');
+/** The events of a stored history. Anything else in it is no event and stays as it is, as at an erasure (labelWithoutParty). */
+const eventsOf = (row: LabelNames): LabelNames['history'] => (Array.isArray(row.history) ? row.history.filter(e => !!e && typeof e === 'object') : []);
 
 /** Who set or proposed a label, now and before. */
-export const labellers = (row: LabelNames): Array<string | undefined> =>
-  hasEvents(row) ? [row.setBy, row.suggestion?.by, ...row.history.map(e => e.by)] : [];
+export const labellers = (row: LabelNames): Array<string | undefined> => [row.setBy, row.suggestion?.by, ...eventsOf(row).map(e => e.by)];
 
 /** The decisions for the rows of one page, with the holders of every name the page reads. */
 export class LeftNames {
@@ -139,6 +161,18 @@ export class LeftNames {
     return false;
   }
 
+  /** The pseudonym for one identity with the time it was written, or null when it stays. */
+  renamed(identity: string, at: Dated): string | null {
+    return this.single(identity, at) ? this.pseudonymOf(accountNamed(identity, this.nodeId)!) : null;
+  }
+
+  /** What to do with many rows of one identity: the pseudonym they take, the time before which they count, or neither. */
+  many(identity: string): { pseudonym: string } | { before: Date } | null {
+    if (this.gone(identity)) return { pseudonym: this.pseudonymOf(accountNamed(identity, this.nodeId)!) };
+    const since = this.holders.get(accountNamed(identity, this.nodeId) ?? '');
+    return since !== undefined && Number.isFinite(since) ? { before: new Date(since) } : null;
+  }
+
   /** The marks that stay on a post, or null when all do. A mark has no time, so none is counted. */
   marks(record: Reactions): Reactions | null {
     if (!Object.values(record).every(Array.isArray)) return null;
@@ -149,8 +183,7 @@ export class LeftNames {
 
   /** A label with the names nobody holds replaced, or null when it stays as it is. */
   label(row: LabelNames): Omit<LabelNames, 'updatedAt'> | null {
-    if (!hasEvents(row)) return null;
-    const named = [[row.setBy, row.updatedAt], [row.suggestion?.by, row.suggestion?.at], ...row.history.map(e => [e.by, e.at] as const)] as const;
+    const named = [[row.setBy, row.updatedAt], [row.suggestion?.by, row.suggestion?.at], ...eventsOf(row).map(e => [e.by, e.at] as const)] as const;
     let left: Omit<LabelNames, 'updatedAt'> | null = null;
     for (const who of this.parties(named.map(([id]) => id))) {
       const next: Omit<LabelNames, 'updatedAt'> | null = labelWithoutParty({ ...row, ...(left ?? {}) }, who);

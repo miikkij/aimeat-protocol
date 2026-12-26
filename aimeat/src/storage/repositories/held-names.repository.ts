@@ -96,7 +96,8 @@ export interface HeldAccountNameRepository {
    * records (names-left.ts says what counts as evidence), in one transaction that reads who holds the
    * names after it has the rows. A name no account of this node holds goes as an erasure takes it: a
    * contact loses its link, a help question its helper and a help route its referral; a mark goes; a
-   * label and a decided approval take `pseudonymOf(name)`, and an approval that waits goes. A contact
+   * label, a decided approval and the fields that say who archived, deleted or invited take
+   * `pseudonymOf(name)`, and an approval that waits goes. A contact
    * last written before the account that holds the name was made loses its link too. Any other row older
    * than that account stays and is counted in `older`. Applies no authorization: the caller is the
    * node's start (services/owner/names-left-once.ts).

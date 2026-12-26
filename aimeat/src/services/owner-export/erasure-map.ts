@@ -23,6 +23,8 @@
  * @structure ERASURE_STEPS_IN_EXPORT · CASCADE_TABLES_IN_EXPORT · ErasureStepInExport
  * @usage for (const [step, where] of Object.entries(ERASURE_STEPS_IN_EXPORT)) …
  * @version-history
+ *   2026-12-25 — pending_approvals, direct_message_reactions: rows about the person in other people's
+ *     places (security review portion 59).
  *   2026-12-25 — account_schema_locks: the structure locks on the person's own records (Core 6.6).
  *   2026-12-25 — app_identities names app_drafts, the drafts that step deletes (security review portion 60).
  *   2026-12-25 — ecosystem_app_data: what the person's outside apps stored in their name (security review,
@@ -242,6 +244,9 @@ export const CASCADE_TABLES_IN_EXPORT: Readonly<Record<string, ErasureStepInExpo
   contact_consents: { sections: ['contacts'] },
   direct_messages: { sections: ['message_threads'] },
   package_instances: { sections: ['package_instances'] },
+  // The person's name in other people's records (storage/erased-names.ts).
+  pending_approvals: { out: 'A question the person asked an organism, not decided yet: the organism holds it, and it is shown on its approvals page until the account goes.' },
+  direct_message_reactions: { out: 'A mark on a message; the message itself is in the export.' },
   // Credentials and secrets.
   secrets: { out: CREDENTIAL },
   provider_clients: { out: CREDENTIAL },

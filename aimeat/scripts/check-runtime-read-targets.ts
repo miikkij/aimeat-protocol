@@ -22,6 +22,8 @@
  *   cd aimeat && pnpm check:runtime-read-targets            # report
  *   cd aimeat && pnpm check:runtime-read-targets --strict   # the CI gate
  * @version-history
+ *   v1.10.0 — 2026-12-26 — One more member, the replacement of an erased name in who archived, deleted or
+ *     invited (Postgres), whose tables come from the fixed DOER_COLUMNS list (security review portion 59).
  *   v1.9.0 — 2026-12-25 — Two more members, the account erasure's search for agents and apps removed earlier
  *     (SQLite and Postgres), whose tables come from the fixed ERASED_ACCOUNT_RECORDS list, never input.
  *   v1.8.0 — 2026-12-25 — Two more members, the search for what removed ecosystem apps left in accounts
@@ -107,6 +109,11 @@ const ALLOWED: Record<string, string> = {
         'The Postgres twin of the erasure\'s search for removed agents and apps: the tables come from the '
         + 'fixed ERASED_ACCOUNT_RECORDS list through sql.table() and the columns through sql.ref(), never '
         + 'input; deleted rows are included as in SQLite. Written 2026-12-25.',
+    'src/storage/providers/postgres-kysely/methods/names-left-in-others.ts:renameDoersOfDb':
+        'An erased account\'s name is replaced where it says who archived, deleted or invited. The tables and '
+        + 'columns come only from the fixed DOER_COLUMNS list in storage/names-left.ts through sql.table() and '
+        + 'sql.ref(), never from input, and the names are bound. No deletedAt filter on purpose: the name goes '
+        + 'from deleted rows too. Only the row\'s id and time are read, and neither is shown. Written 2026-12-26.',
     'src/storage/providers/sqlite/repos/eco-app-erasure.ts:lookup':
         'Account erasure finds the ecosystem apps the person removed earlier by where they are still named. '
         + 'The tables and columns come only from the fixed REMOVED_APP_COLUMNS list in '

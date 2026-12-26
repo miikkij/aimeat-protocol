@@ -30,6 +30,8 @@
  * @version-history
  *   2026-12-26 — Section 6: the fork records and the gallery listings of an erased person name a pseudonym
  *     (security review portion 60).
+ *   2026-12-26 — Section 6: what an erasure takes out of other people's records, and finished work at another server
+ *     takes the pseudonym (security review portion 59).
  *   2026-12-25 — Section 6: an expired record is removed for good, not kept in the bin (security review
  *     portion 59, F-20a94978d1).
  *   2026-12-25 — Section 6: the lines on connected accounts are joined, so SKILL.md is 500 lines again.
@@ -654,7 +656,7 @@ let knowledge age, and you should offer them, not wait to be asked:
   objects already in their own bucket stay there, in their bucket), their own MCP servers and their own sign-ins on servers the node or a group shares, the secret shares
   and requests they made (a secret someone already picked up stays with that person) and their browsers'
   keys for end-to-end secrets, the questions they asked others here and their choices for being asked
-  (a question someone else asked them goes from their side too), and apps, with the people who
+  (a question someone else asked them goes from their side too, and an answer they gave stays there without their name), and apps, with the people who
   registered to those apps without an account and everything those people kept in them. Each app
   goes the way its own delete goes, so what only that app used goes with it: the permissions other
   people gave the app, the devices that took its notifications, the AI settings of other people
@@ -689,8 +691,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   treated the same way on this server, and the other server is told that the open items ended; the
   signed record of each work item's steps, which names the person and holds what was asked, goes from
   here, and so do the copies and the words they wrote (a rating's comment, a dispute's reason) in what
-  still waits to be sent to that server. Finished work stays in the other server's own records with
-  the person's name, because this server does not tell it to take the name out: say so before they
+  still waits to be sent to that server. Finished work stays in the other server's own records, and this
+  server asks it, for up to seven days, to put the pseudonym there too. A server that does not confirm keeps the name: say so before they
   erase, and that they can ask that server's operator. Their packages stay for the people and nodes that
   got or bought them, with a pseudonym as the author, so nobody can publish a new version of one or
   change who may pull it. The home computers they joined to this node (the AIMEATs on their own computers) are
@@ -730,7 +732,7 @@ let knowledge age, and you should offer them, not wait to be asked:
   a copy a partner keeps there stays theirs, marked as ended, and the publishers they followed are
   asked to stop sending notices. These messages leave only when the deletion is saved, and a server
   that does not answer is tried again for up to seven days. Their limits on what their agents may call on remote MCP servers go too. They and their agents leave every group conversation and its invitations, also when somebody added them while the erasure ran,
-  and people who had accepted them as a contact are asked again before the next holder of the name can write to them. The shared matters they started go whole, also for the other person; from
+  and people who had accepted them as a contact are asked again before the next holder of the name can write to them. Their marks leave other people's messages and posts, and other people's saved contacts keep the address without the link to the account. Classification labels they set and approvals they asked for or decided name the pseudonym; an approval request of theirs that nobody decided goes. The shared matters they started go whole, also for the other person; from
   one another person started, their words and their name are taken out and the matter ends. An agreement both had
   approved stays in the other person's own memory, as a message that person received does. Work that another person had drafted for them and not sent stays that person's own draft, without their name in the matter. Their posts on boards go, with the replies others wrote under them. A record that a session of theirs wrote while the erasure ran goes too: after the
   erasure the node deletes once more every record in their memory and their agents' memory, and every workflow run of theirs with its log, that was saved

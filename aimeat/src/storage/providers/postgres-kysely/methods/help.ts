@@ -37,7 +37,7 @@ import type {
  */
 type Db = { db: Kysely<DB>; transaction<T>(fn: () => Promise<T>): Promise<T> };
 /** The storage writeHeld takes, for the one method that stores under an account hold. */
-type HeldDb = Parameters<typeof writeHeld>[0];
+type HeldDb = Db & Parameters<typeof writeHeld>[0];
 type Row = Record<string, unknown>;
 
 /** Parse a JSON text column; a missing or malformed value answers undefined. */

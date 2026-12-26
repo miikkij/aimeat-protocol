@@ -13,6 +13,8 @@
  * @structure eraseNamesInOthersRecordsDb(db, name, ghiis, pseudonym, holderSince?)
  * @usage await eraseNamesInOthersRecordsDb(db, name, ghiis, pseudonym);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — An approval whose text holds the identity in capitals is chosen, as in SQLite, whose
+ *     LIKE ignores case (security review portion 59, change-prover).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, F-e8f33f27eb, F-29bd08f5de, F-1b581e15b8, C3).
  */
 import { sql, type Kysely } from 'kysely';
@@ -59,19 +61,23 @@ async function eraseLabelNamesDb(db: Kysely<DB>, exact: string[], suffix: string
     const left = labelWithoutParty({ ...r, history: r.history ?? [] }, who);
     if (!left) continue;
     await sql`UPDATE "ContentLabel" SET "setBy" = ${left.setBy}, "history" = ${JSON.stringify(left.history)}::jsonb,
-      "suggestion" = ${left.suggestion ? JSON.stringify(left.suggestion) : null}::jsonb WHERE "id" = ${r.id}`.execute(db);
+      "suggestion" = ${left.suggestion === null ? null : JSON.stringify(left.suggestion)}::jsonb WHERE "id" = ${r.id}`.execute(db);
     touched++;
   }
   return touched;
 }
 
-/** The party's undecided questions go; a decision, and a question of somebody else, stay without the name. */
+/**
+ * The party's undecided questions go; a decision, and a question of somebody else, stay without the name. The
+ * name in a text is found in any case, so ILIKE chooses the rows. A mark and a label name a person by the
+ * exact identity, so LIKE is enough above.
+ */
 async function eraseApprovalNamesDb(db: Kysely<DB>, exact: string[], suffix: string[], patterns: string[], whoNow: WhoNow): Promise<number> {
   const { rows } = await sql<ApprovalNames & { id: string; createdAt: Date; updatedAt: Date; decidedAt: Date | null }>`
     SELECT "id", "actor", "status", "decidedBy", "prompt", "resolutionNote", "arguments", "createdAt", "updatedAt", "decidedAt" FROM "PendingApproval"
     WHERE "actor" = ANY(${exact}::text[]) OR "actor" LIKE ANY(${suffix}::text[])
        OR "decidedBy" = ANY(${exact}::text[]) OR "decidedBy" LIKE ANY(${suffix}::text[])
-       OR "prompt" LIKE ANY(${patterns}::text[]) OR "resolutionNote" LIKE ANY(${patterns}::text[]) OR "arguments"::text LIKE ANY(${patterns}::text[])
+       OR "prompt" ILIKE ANY(${patterns}::text[]) OR "resolutionNote" ILIKE ANY(${patterns}::text[]) OR "arguments"::text ILIKE ANY(${patterns}::text[])
     ORDER BY "id" FOR UPDATE`.execute(db);
   const { who } = await whoNow(rows.length);
   let touched = 0;

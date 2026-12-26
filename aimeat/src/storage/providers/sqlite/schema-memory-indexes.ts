@@ -15,12 +15,15 @@
  *     for the quota. SQLite reaches a column after `value` only by reading the value, so these read all
  *     of an owner's values: 780 ms a write at 83,000 records (330 MB), under 60 ms from this index. It
  *     has no PostgreSQL twin, because PostgreSQL keeps a long value outside the row.
+ *   - idx_memory_archived_by, idx_memory_deleted_by: the records an erased account archived or put in the
+ *     bin, which the erasure looks up for each of its identities (PostgreSQL migration 0194).
  *   - The owner prefix list needs no index here: the primary key (ownerGaii, key) is BINARY, and a
  *     GLOB prefix is a range on it.
  *   Run from SqliteStorage's constructor after initializeSchema, on every start (IF NOT EXISTS).
  * @structure applyMemoryQueryIndexes(db)
  * @usage applyMemoryQueryIndexes(db);
  * @version-history
+ *   2026-12-25 — idx_memory_archived_by, idx_memory_deleted_by (security review portion 59).
  *   2026-12-23 — idx_memory_facts.
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C6).
  */
@@ -33,5 +36,7 @@ export function applyMemoryQueryIndexes(db: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_memory_public_recent ON memory (visibility, updatedAt DESC, key, ownerGaii)
       WHERE deletedAt IS NULL;
     CREATE INDEX IF NOT EXISTS idx_memory_facts ON memory (ownerGaii, key, archived, deletedAt, visibility, ttlHours, createdAt, byteSize);
+    CREATE INDEX IF NOT EXISTS idx_memory_archived_by ON memory (archivedBy) WHERE archivedBy IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_memory_deleted_by ON memory (deletedBy) WHERE deletedBy IS NOT NULL;
   `);
 }

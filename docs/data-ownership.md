@@ -170,7 +170,7 @@ person decides, what the erasure would do to each app and why (`aimeat/src/servi
 
 What stays, under a pseudonym (`erased:<hash>`), because it is someone else's record too: finished work
 and disputes with their logs, the outputs a new delivery replaced included (the other party's evidence), other people's ledger lines and receipts, AI provenance
-records, and write counts inside other people's records. The task this node made from a work request the
+records, write counts inside other people's records, and the classification labels the person set and the approvals they asked for or decided. The task this node made from a work request the
 person sent takes the pseudonym in its description too, open or finished; what somebody wrote in it stays.
 The send log of a company of somebody else keeps the mails the person sent in its name, with the pseudonym
 in place of the sender. The username becomes free. Finished work with a

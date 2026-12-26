@@ -6,8 +6,9 @@
  *   2026-12-25 left in other people's records are settled (security review portion 59).
  *
  *   WHY. Before that day an erasure left the person's name in the link of a contact card, in a help
- *   question they answered or were referred for, in marks on posts and messages, and in the labels and
- *   approvals of an organism. An account name is released for reuse, so the next account of the name got
+ *   question they answered or were referred for, in marks on posts and messages, in the labels and
+ *   approvals of an organism, and in who archived an organism, a workspace or a record, who deleted a
+ *   record and who invited a member. An account name is released for reuse, so the next account of the name got
  *   the mail for the card and was read as the author of the rest.
  *
  *   POSITIVE EVIDENCE ONLY (storage/names-left.ts):
@@ -22,6 +23,8 @@
  * @structure NAMES_LEFT_KEY · NAMES_LEFT_INCIDENT_TYPE · settleNamesLeftOnce(storage, config) · settleOlderNameEntry()
  * @usage queueAfterListen('names of erased accounts', () => settleNamesLeftOnce(storage, config));
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Who archived, deleted or invited. The step does not finish when its incident
+ *     could not be written (security review portion 59).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -30,7 +33,8 @@ import { erasedPartyPseudonym } from '../../storage/erased-party.js';
 import { LEFT_NAME_PARTS, type LeftNamePart } from '../../storage/names-left.js';
 import { logger } from '../../utils/logger.js';
 import { claimOnceOnlyStep } from '../once-only-step.js';
-import { recordSecurityIncident, type IncidentEntry } from '../security-incident.js';
+import { recordRequiredIncident, type IncidentEntry } from '../security-incident.js';
+import { settleOlderWorkspaceArchivers, settleWorkspaceArchivers } from './names-left-registry.js';
 
 /** The record under `system@<nodeId>` that says this node has run the step. */
 export const NAMES_LEFT_KEY = 'migrations.2026-12-25.names-of-erased-accounts';
@@ -41,13 +45,19 @@ export const NAMES_LEFT_INCIDENT_TYPE = 'erased_account_names';
 /** Rows read in one page, so in one transaction. */
 const PAGE = 500;
 
+/** The parts the storage settles, and the archivers inside the workspace registries (names-left-registry.ts). */
+const PARTS = [...LEFT_NAME_PARTS, 'workspace_archivers'] as const;
+type Part = LeftNamePart | 'workspace_archivers';
+
 /** How each part reads in the incident's English line. */
-const PART_WORDS: Record<LeftNamePart, string> = {
+const PART_WORDS: Record<Part, string> = {
   contacts: 'contacts', help_answers: 'help questions answered', help_referrals: 'help referrals', message_marks: 'marks on messages',
   board_marks: 'marks on posts', labels: 'classification labels', approvals: 'approvals',
+  organism_archivers: 'organisms archived', member_inviters: 'members invited', memory_archivers: 'records archived',
+  memory_deleters: 'records deleted', workspace_archivers: 'workspaces archived',
 };
 
-type Counts = Partial<Record<LeftNamePart, number>>;
+type Counts = Partial<Record<Part, number>>;
 
 export interface NamesLeftResult {
   /** Rows settled, by part. */
@@ -60,7 +70,7 @@ export interface NamesLeftResult {
 async function entryOf(storage: Storage, nodeId: string, name: string, counts: Counts): Promise<IncidentEntry> {
   const registered = (await storage.getOwner(name))?.createdAt ?? '';
   const rows = Object.values(counts).reduce((a, b) => a + b, 0);
-  const parts = LEFT_NAME_PARTS.filter(p => counts[p]).map(p => `${counts[p]} ${PART_WORDS[p]}`).join(', ');
+  const parts = PARTS.filter(p => counts[p]).map(p => `${counts[p]} ${PART_WORDS[p]}`).join(', ');
   return {
     // `<group>/<account>`, the form an erasure of that account replaces (services/incident/person-names.ts).
     id: `names/${name}`, kind: 'names_in_records', where: `${name}@${nodeId}`, action: 'pseudonymise', status: 'open',
@@ -70,7 +80,7 @@ async function entryOf(storage: Storage, nodeId: string, name: string, counts: C
 }
 
 async function askOperator(storage: Storage, config: Pick<AimeatConfig, 'nodeId'>, entries: IncidentEntry[]): Promise<void> {
-  await recordSecurityIncident(storage, config, {
+  await recordRequiredIncident(storage, config, {
     type: NAMES_LEFT_INCIDENT_TYPE,
     code: 'RECORDS_OLDER_THAN_HOLDER',
     actorGhii: `system@${config.nodeId}`,
@@ -102,18 +112,22 @@ export async function settleNamesLeftOnce(storage: Storage, config: Pick<AimeatC
     };
     const settled: Counts = {};
     const older = new Map<string, Counts>();
+    const add = (part: Part, page: { changed: number; older: Record<string, number> }): void => {
+      if (page.changed) settled[part] = (settled[part] ?? 0) + page.changed;
+      for (const [name, rows] of Object.entries(page.older)) {
+        const counts = older.get(name) ?? {};
+        older.set(name, { ...counts, [part]: (counts[part] ?? 0) + rows });
+      }
+    };
     for (const part of LEFT_NAME_PARTS) {
       for (let after: string[] | null = null; ;) {
         const page = await storage.settleNamesLeftInOthers({ nodeId, part, after, limit: PAGE, pseudonymOf });
-        if (page.changed) settled[part] = (settled[part] ?? 0) + page.changed;
-        for (const [name, rows] of Object.entries(page.older)) {
-          const counts = older.get(name) ?? {};
-          older.set(name, { ...counts, [part]: (counts[part] ?? 0) + rows });
-        }
+        add(part, page);
         if (!page.next) break;
         after = page.next;
       }
     }
+    add('workspace_archivers', await settleWorkspaceArchivers(storage, nodeId, pseudonymOf));
     const entries: IncidentEntry[] = [];
     for (const [name, counts] of [...older].sort(([a], [b]) => a.localeCompare(b))) entries.push(await entryOf(storage, nodeId, name, counts));
     if (entries.length) await askOperator(storage, config, entries);
@@ -130,6 +144,7 @@ export async function settleNamesLeftOnce(storage: Storage, config: Pick<AimeatC
 export async function settleOlderNameEntry(storage: Storage, config: AimeatConfig, entry: IncidentEntry): Promise<string> {
   const name = String(entry.params?.account ?? '');
   const pseudonym = String(entry.params?.pseudonym ?? '') || erasedPartyPseudonym();
-  const rows = await storage.settleNamesOlderThanHolder({ name, nodeId: config.nodeId, pseudonym });
+  const input = { name, nodeId: config.nodeId, pseudonym };
+  const rows = await storage.settleNamesOlderThanHolder(input) + await settleOlderWorkspaceArchivers(storage, input);
   return rows ? `${rows} record(s) older than the account no longer name ${name}@${config.nodeId}` : `no record older than the account named ${name}@${config.nodeId} any more`;
 }

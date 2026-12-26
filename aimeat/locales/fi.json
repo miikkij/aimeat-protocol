@@ -3691,6 +3691,7 @@
           "erasure_name_reserved": "Poistettujen tilien varatut käyttäjätunnukset",
           "erased_lock_holders": "Mahdollisesti poistetuille tileille kuuluvat lukitukset",
           "erased_group_members": "Mahdollisesti poistettujen tilien jäsenyydet ryhmäkeskusteluissa",
+          "erased_account_names": "Tietueet, joissa voi olla poistetun tilin nimi",
           "lost_workspaces": "Avautumattomat työtilat tilin poiston jälkeen",
           "workspace_write_role": "Jäsenten kirjoitukset rajattuihin tiloihin",
           "row_label_address": "Rivien luokitukset, joiden rivi ei ole varma",
@@ -3752,6 +3753,7 @@
             "lost_workspaces": "5.12.2026 asti työtilan asetukset olivat työtilan tekijän tilillä. Kun tili poistettiin, asetukset poistuivat sen mukana, eikä työtila enää auennut kenellekään. Jäsenten kirjoittama sisältö on yhä tallessa. Rakenna uudelleen: palvelin kirjoittaa uudet asetukset sen perusteella, mitä tallessa olevat dokumentit ja tietueet näyttävät, ja tästä lähtien asetukset ovat yhteisen paikan omia. Työtilan nimi, kuvaus, tilojen säännöt ja jäsenten roolit ovat kadonneet pysyvästi. Siksi uudelleenrakentamisen jälkeen yhteisen paikan omistajat ja ylläpitäjät avaavat työtilan, nimeävät sen ja antavat roolit uudelleen. Jätä ennalleen: mikään ei muutu, ja työtila pysyy kiinni. Päivityksen jälkeen tehtyä työtilaa ei voi menettää näin.",
             "workspace_write_role": "Työtilan tila kertoo, kuka saa kirjoittaa siihen: jokainen jäsen, vain työtilan luoja ja organismin ylläpitäjät tai vain organismin ylläpitäjät. Ennen 21.11.2026 palvelin noudatti tätä sääntöä vain rivitiloissa. Nyt se noudattaa sitä kaikissa tiloissa. Jäsenet ovat jo kirjoittaneet alla oleviin tiloihin, joten tilat toimivat kuten ennen, kunnes valitset. Ota sääntö käyttöön: nämä jäsenet eivät enää voi kirjoittaa tilaan. Anna jäsenten kirjoittaa: tila muuttuu niin, että jokainen jäsen saa kirjoittaa siihen.",
             "erased_group_members": "Nämä tilit ovat ryhmäkeskustelujen jäseniä, mutta ryhmään on voitu lisätä joku toinen, jolla oli aiemmin sama käyttäjätunnus. Ennen 22.12.2026 tilin poistaminen ei poistanut tiliä sen ryhmäkeskusteluista, ja poistetun tilin käyttäjätunnuksen voi rekisteröidä uudelleen. Jokaisessa alla olevassa ryhmässä joku samanniminen kirjoitti, ennen kuin nykyinen tili rekisteröitiin. Jäsen lukee kaiken, mitä ryhmään kirjoitetaan. Valitse jokaisesta rivistä, jääkö tili ryhmään. Mikään ei muutu, ennen kuin valitset. Palvelin poisti jo käynnistyessään ne jäsenet, joiden tiliä ei enää ole.",
+            "erased_account_names": "Näiden tilien nimet ovat muiden tietueissa, jotka on kirjoitettu ennen kuin tili rekisteröitiin. Siksi ne voivat tarkoittaa jotakuta toista, jolla oli aiemmin sama käyttäjätunnus. Ennen 25.12.2026 tilin poistaminen ei poistanut nimeä Kysy osaajalta -kysymyksistä, viestien kuittauksista, luokituksista, hyväksyntäpyynnöistä eikä tiedoista, kuka arkistoi, poisti tai kutsui, ja poistetun tilin käyttäjätunnuksen voi rekisteröidä uudelleen. Valitse jokaisesta tilistä, ketä vanhat tietueet tarkoittavat. Mikään ei muutu, ennen kuin valitset. Palvelin poisti jo käynnistyessään ne nimet, joita mikään tili ei enää käytä.",
             "erased_lock_holders": "Nämä lukitukset tehtiin, ennen kuin käyttäjätunnuksen nykyinen tili rekisteröitiin. Lukitus määrää, mitä jokainen tili saa kirjoittaa sen avaimen alle, ja lukituksen haltija voi muuttaa tai poistaa sen. Ennen 8.11.2026 tilin poistaminen ei irrottanut sen lukituksia käyttäjätunnuksesta. Siksi alla oleva lukitus voi olla poistetun tilin, vaikka sen haltija on nyt tili, joka rekisteröi saman nimen myöhemmin. Valitse jokaisesta lukituksesta, kenen se on. Mikään ei muutu, ennen kuin valitset. Palvelin irrotti jo käynnistyessään kaikista tileistä ne lukitukset, joiden käyttäjätunnuksella ei nyt ole tiliä.",
             "subdomain_site_origin": "Toisen ihmisen julkaisema sovellus avautuu myös oman verkkotunnuksesi osoitteesta. Valitse jokaiselle osoitteelle, mistä sovellus avautuu jatkossa. Siihen asti kaikki toimii kuten ennen.",
             "platform_fee_records": "Ennen 27.10.2026 mikä tahansa tili pystyi kirjoittamaan rahamaksun tietueen omaan muistiinsa, ja Talous-sivu laski sen sinulle kuuluviin maksuihin. Valitse jokaisesta alla olevasta tietueesta, lasketaanko se. Mitään ei poisteta, ja kunnes valitset, jokainen tietue lasketaan kuten ennenkin."
@@ -3768,6 +3770,7 @@
             "platform_fee": "Jätä pois",
             "schema_lock": "Irrota tilistä",
             "group_member": "Poista ryhmästä",
+            "names_in_records": "Irrota tilistä",
             "lost_workspace": "Rakenna uudelleen",
             "space_write_role": "Ota sääntö käyttöön",
             "erasure_reserved_name": "Aja uudelleen"
@@ -3777,6 +3780,7 @@
             "platform_fee": "Laske mukaan",
             "schema_lock": "Jätä tälle tilille",
             "group_member": "Jätä ryhmään",
+            "names_in_records": "Jätä tälle tilille",
             "lost_workspace": "Jätä ennalleen",
             "space_write_role": "Anna jäsenten kirjoittaa",
             "erasure_reserved_name": "Pidä varattuna"
@@ -3785,6 +3789,7 @@
             "subdomain": "Käytetäänkö vain sovelluksen omaa osoitetta? {line} Kun joku avaa osoitteen omassa verkkotunnuksessasi, hänet ohjataan sovelluksen omaan osoitteeseen. Siellä sovellus toimii kuten ennenkin.",
             "platform_fee": "Jätetäänkö tämä tietue pois rahamaksuistasi? {line} Tietue säilyy, mutta Talous-sivu ei enää laske sitä.",
             "group_member": "Poistetaanko tili ryhmäkeskustelusta? {line} Tili ja sen agentit eivät enää lue ryhmää eivätkä kirjoita siihen. Viestit, jotka ne ovat jo saaneet, jäävät niille. Ryhmän ylläpitäjä voi lisätä ne uudelleen.",
+            "names_in_records": "Irrotetaanko vanhat tietueet tästä tilistä? {line} Tietueet jäävät, mutta nimen tilalle tulee pseudonyymi tai kenttä tyhjenee. Kaksi asiaa poistetaan: hyväksyntäpyyntö, josta kukaan ei ole päättänyt, ja viestin kuittaus. Tilin rekisteröinnin jälkeen kirjoitetut tietueet eivät muutu. Tätä ei voi perua.",
             "schema_lock": "Irrotetaanko lukitus tilistä? {line} Lukitus pysyy voimassa, mutta sillä ei enää ole haltijaa. Voit yhä muuttaa tai poistaa sen.",
             "lost_workspace": "Rakennetaanko tämä työtila uudelleen? {line} Palvelin kirjoittaa uudet asetukset tallessa olevien dokumenttien ja tietueiden perusteella. Mitään ei poisteta. Sen jälkeen yhteisen paikan omistajat ja ylläpitäjät saavat työtilan auki.",
             "space_write_role": "Otetaanko sääntö käyttöön tässä tilassa? {line} Sen jälkeen jäsen, jota sääntö ei nimeä, ei enää voi kirjoittaa tilaan.",
@@ -3810,6 +3815,7 @@
             "subdomain": "{label}: sovellus {app}, jonka julkaisi {owner}",
             "platform_fee": "{amount} tilin {owner} muistissa ({key}), myyjä {seller}, ostaja {buyer}",
             "group_member": "Tili {account}, rekisteröity {registered}, on ryhmäkeskustelun {thread} jäsen. Joku samanniminen kirjoitti ryhmään ennen sitä.",
+            "names_in_records": "Tili {account}, rekisteröity {registered}. Vanhemmat tietueet, joissa muut mainitsevat sen: {rows}.",
             "schema_lock": "Avaimen {pattern} lukitus. Haltija {holder}, voimassa {setAt} alkaen. Tili {account} rekisteröitiin {registered}.",
             "lost_workspace": "Työtila {ws} paikassa {organism}: tallessa {records} kohdetta, tiloissa {spaces}",
             "space_write_role": "Tila {space} työtilassa {workspace}, organismi {organism}. Siihen saavat kirjoittaa vain luoja tai ylläpitäjät. Nämä jäsenet ovat kirjoittaneet siihen: {writers}.",

@@ -7,18 +7,22 @@
  *   in ../../../names-left.ts. A page locks its rows and only then reads who holds the names, so a name
  *   registered meanwhile counts as held. Runs inside the caller's transaction. The SQLite twin is
  *   sqlite/repos/names-left-in-others.ts.
- * @structure settleNamesLeftDb(db, input) · settleNamesOlderThanHolderDb(db, input)
+ * @structure settleNamesLeftDb(db, input) · settleNamesOlderThanHolderDb(db, input) · renameDoersOfDb(db, …)
  * @usage return this.transaction(() => settleNamesLeftDb(this.db, input), { againOnDeadlock: true });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Who archived, deleted or invited; renameDoersOfDb also runs in the pass after an
+ *     erasure's commit. The boards of marked posts are locked before the posts (security review portion 59).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, rows of older erasures).
  */
 import { sql, type Kysely, type RawBuilder } from 'kysely';
 import type { DB } from '../db-types.js';
 import type { Reactions } from '../../../board-changes.js';
 import type { ApprovalNames, LabelNames } from '../../../erased-names.js';
+import { partyIdentities } from '../../../erased-party.js';
 import {
-  LeftNames, holdersFrom, labellers, markers, namesIn, type HolderRow, type LeftNamesInput, type LeftNamesPage,
+  DOER_COLUMNS, LeftNames, accountNamed, holdersFrom, inviterIdentity, labellers, markers, namesIn, type HolderRow, type LeftNamesInput, type LeftNamesPage,
 } from '../../../names-left.js';
+import { lockBoardsOfDb } from './board-threads.js';
 import { eraseNamesInOthersRecordsDb } from './named-in-others-erasure.js';
 
 type Db = Kysely<DB>;
@@ -102,8 +106,13 @@ const messageMarks = (db: Db, p: Page) => {
   );
 };
 
-const boardMarks = (db: Db, p: Page) => {
+/** The boards of the page are locked before its posts, as every other writer in a board does (board-threads.ts). */
+const boardMarks = async (db: Db, p: Page): Promise<LeftNamesPage> => {
   const [board, post] = p.after ?? ['', ''];
+  await sql`SELECT "boardId" FROM "Board" WHERE "boardId" IN (
+      SELECT "boardId" FROM "BoardPost" WHERE "reactions"::text LIKE ${p.inJson} AND ("boardId", "postId") > (${board}, ${post})
+      ORDER BY "boardId", "postId" LIMIT ${p.limit})
+    ORDER BY "boardId" FOR UPDATE`.execute(db);
   return page(
     db, p, sql<{ boardId: string; postId: string; reactions: Reactions }>`
       SELECT "boardId", "postId", "reactions" FROM "BoardPost"
@@ -161,8 +170,84 @@ const approvals = (db: Db, p: Page) => page(
   },
 );
 
+type Doer = { id: string; who: string; at: Date | null };
+
+/** Write the pseudonym on each row whose doer nobody holds any more. */
+const renameDoers = (db: Db, table: 'Organism' | 'OrganismMembership', column: 'archivedBy' | 'invitedBy', identity: (who: string) => string) =>
+  async (rows: Doer[], names: LeftNames): Promise<number> => {
+    let changed = 0;
+    for (const r of rows) {
+      const pseudonym = names.renamed(identity(r.who), r.at);
+      if (!pseudonym) continue;
+      await sql`UPDATE ${sql.table(table)} SET ${sql.ref(column)} = ${pseudonym} WHERE "id" = ${r.id}`.execute(db);
+      changed++;
+    }
+    return changed;
+  };
+
+const organismArchivers = (db: Db, p: Page) => page(
+  db, p, sql<Doer>`SELECT "id", "archivedBy" AS "who", "archivedAt" AS "at" FROM "Organism"
+    WHERE "archivedBy" LIKE ${p.atNode} AND "id" > ${p.after?.[0] ?? ''} ORDER BY "id" LIMIT ${p.limit} FOR UPDATE`,
+  r => [r.id], r => [r.who], renameDoers(db, 'Organism', 'archivedBy', who => who),
+);
+
+/** Only for a member who has an account of this node: the bare name of the inviter says no node. */
+const memberInviters = (db: Db, p: Page) => page(
+  db, p, sql<Doer>`SELECT m."id", m."invitedBy" AS "who", m."joinedAt" AS "at" FROM "OrganismMembership" AS m
+    WHERE m."invitedBy" IS NOT NULL AND m."id" > ${p.after?.[0] ?? ''}
+      AND EXISTS (SELECT 1 FROM "Ghii" AS g WHERE g."nodeId" = ${p.nodeId} AND (g."ownerName" = m."ghii" OR g."ghii" = m."ghii"))
+    ORDER BY m."id" LIMIT ${p.limit} FOR UPDATE OF m`,
+  r => [r.id], r => [inviterIdentity(r.who, p.nodeId)], renameDoers(db, 'OrganismMembership', 'invitedBy', who => inviterIdentity(who, p.nodeId)),
+);
+
+/**
+ * The records one identity archived or deleted. There can be very many of one person, so a page is the next
+ * identity in the column's order, which the partial indexes of 0194 answer, and at most `limit` of its rows.
+ */
+async function memoryDoers(db: Db, p: Page, column: 'archivedBy' | 'deletedBy', at: 'archivedAt' | 'deletedAt'): Promise<LeftNamesPage> {
+  const doer = sql.ref(column), after = p.after?.[0] ?? '';
+  const who = (await sql<{ who: string | null }>`SELECT min(${doer}) AS "who" FROM "Memory" WHERE ${doer} > ${after}`.execute(db)).rows[0]?.who;
+  if (!who) return { next: null, changed: 0, older: {} };
+  const name = accountNamed(who, p.nodeId);
+  if (!name) return { next: [who], changed: 0, older: {} };
+  const { rows } = await sql<{ id: string }>`SELECT "id" FROM "Memory" WHERE ${doer} = ${who} LIMIT ${p.limit} FOR UPDATE`.execute(db);
+  const verdict = new LeftNames(p.nodeId, await holdersDb(db, [name], p.nodeId), p.pseudonymOf).many(who);
+  if (verdict && 'before' in verdict) {
+    const { rows: [older] } = await sql<{ n: string }>`SELECT count(*) AS "n" FROM "Memory" WHERE ${doer} = ${who} AND ${sql.ref(at)} < ${verdict.before}`.execute(db);
+    return { next: [who], changed: 0, older: Number(older.n) ? { [name]: Number(older.n) } : {} };
+  }
+  if (!verdict) return { next: [who], changed: 0, older: {} };
+  if (rows.length) await sql`UPDATE "Memory" SET ${doer} = ${verdict.pseudonym} WHERE "id" = ANY(${rows.map(r => r.id)}::text[])`.execute(db);
+  return { next: rows.length < p.limit ? [who] : [after], changed: rows.length, older: {} };
+}
+
+/**
+ * Write the pseudonym on every row of DOER_COLUMNS that names the account or an agent of it, up to when the
+ * account that holds the name now was made. The rows are locked before `holderSince` is asked.
+ */
+export async function renameDoersOfDb(
+  db: Db, name: string, ghiis: string[], pseudonym: string, holderSince: () => Promise<string | null>,
+): Promise<number> {
+  const { exact, suffixPatterns } = partyIdentities(name, ghiis);
+  let changed = 0;
+  for (const c of DOER_COLUMNS) {
+    const table = sql.table(c.pg), doer = sql.ref(c.column);
+    const { rows } = await sql<{ id: string; at: Date | null }>`SELECT "id", ${sql.ref(c.at)} AS "at" FROM ${table}
+      WHERE ${doer} = ANY(${exact}::text[]) OR ${doer} LIKE ANY(${suffixPatterns}::text[]) FOR UPDATE`.execute(db);
+    if (!rows.length) continue;
+    const since = await holderSince();
+    const ids = rows.filter(r => since === null || (r.at !== null && new Date(r.at) < new Date(since))).map(r => r.id);
+    if (ids.length) await sql`UPDATE ${table} SET ${doer} = ${pseudonym} WHERE "id" = ANY(${ids}::text[])`.execute(db);
+    changed += ids.length;
+  }
+  return changed;
+}
+
 const PARTS = {
   contacts, help_answers: helpAnswers, help_referrals: helpReferrals, message_marks: messageMarks, board_marks: boardMarks, labels, approvals,
+  organism_archivers: organismArchivers, member_inviters: memberInviters,
+  memory_archivers: (db: Db, p: Page) => memoryDoers(db, p, 'archivedBy', 'archivedAt'),
+  memory_deleters: (db: Db, p: Page) => memoryDoers(db, p, 'deletedBy', 'deletedAt'),
 } as const;
 
 /** One page of one part (HeldAccountNameRepository.settleNamesLeftInOthers). */
@@ -179,6 +264,7 @@ export async function settleNamesOlderThanHolderDb(db: Db, input: { name: string
   const since = async (): Promise<number | null> => (await holdersDb(db, [name], nodeId)).get(name) ?? null;
   const first = await since();
   if (first === -Infinity) return 0;
+  await lockBoardsOfDb(db, [ghii]);
   const iso = async (): Promise<string | null> => { const at = await since(); return at === null ? null : new Date(Math.max(at, 0)).toISOString(); };
   const before = first === null ? null : new Date(first).toISOString();
   const answers = await sql`UPDATE "HelpQuestion" SET "answeredBy" = NULL, "version" = "version" + 1
@@ -186,5 +272,5 @@ export async function settleNamesOlderThanHolderDb(db: Db, input: { name: string
   const referrals = await sql`UPDATE "HelpRoute" SET "referredTo" = NULL
     WHERE "referredTo" = ${ghii} AND (${before}::text IS NULL OR "outcomeAt" < ${before}::text)`.execute(db);
   return Number(answers.numAffectedRows ?? 0) + Number(referrals.numAffectedRows ?? 0)
-    + await eraseNamesInOthersRecordsDb(db, name, [ghii], pseudonym, iso);
+    + await renameDoersOfDb(db, name, [ghii], pseudonym, iso) + await eraseNamesInOthersRecordsDb(db, name, [ghii], pseudonym, iso);
 }

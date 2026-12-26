@@ -9,6 +9,8 @@
  *   telemetry. Translated 1:1 from the Prisma implementation (providers/mongodb/methods/messaging.ts):
  *   `id` is the composite mailbox-copy key `${mid}::${ownerGhii}`, `mid` the message uuid.
  * @version-history
+ *   2026-12-25 — eraseNamedPlaces takes the erasure's pseudonym, for the names in other people's records
+ *     (security review portion 59, C3).
  *   2026-12-25 — The retry lists give every account its share (retry-turns.ts, F-de32764715) and read any
  *     value of `expired` (F-a0c4099268); changeMessageAttachments; markMessageRead leaves the delivery
  *     state of the sender's own copy (F-a8093bfd30); listConversationsInvitingMailbox pages by id
@@ -52,6 +54,7 @@ import type { Kysely, RawBuilder, Selectable } from 'kysely';
 import type { DirectMessageRecord, ContactConsentRecord, ConversationRecord, MessageDeliveryLog, MessageDeliveryStats, MessageReactionRecord } from '../../../interface.js';
 import type { AttachmentsChange, ConversationSummary, ConversationUpdate } from '../../../repositories/direct-message.repository.js';
 import { retryTurn } from '../../../retry-turns.js';
+import { erasedPartyPseudonym } from '../../../erased-party.js';
 import type { DB, DirectMessage, ContactConsent, Conversation as ConversationRow, JsonValue, MessageDeliveryLog as MessageDeliveryLogRow } from '../db-types.js';
 import type { AccountHold } from '../../../account-hold.js';
 import { writeHeld } from './account-hold.js';
@@ -636,8 +639,8 @@ export const directMessageMethods = {
     return (await q.orderBy('id', 'asc').limit(Math.min(Math.max(1, opts.limit ?? 200), 1000)).execute()).map(toConversationRecord);
   },
 
-  async eraseNamedPlaces(this: PostgresKyselyStorage, name: string, ghii: string, holderSince: () => Promise<string | null>): Promise<number> {
-    return this.transaction(() => eraseNamedPlacesDb(this.db, name, [ghii], holderSince), { againOnDeadlock: true });
+  async eraseNamedPlaces(this: PostgresKyselyStorage, name: string, ghii: string, holderSince: () => Promise<string | null>, pseudonym = erasedPartyPseudonym()): Promise<number> {
+    return this.transaction(() => eraseNamedPlacesDb(this.db, name, [ghii], holderSince, pseudonym), { againOnDeadlock: true });
   },
   async listConversationsForParticipant(this: PostgresKyselyStorage, identity: string): Promise<ConversationRecord[]> {
     // Membership is a JSONB array, so this is a containment test rather than a string match: it

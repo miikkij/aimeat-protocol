@@ -12,6 +12,7 @@
  * @structure ShapeHost · truthy · INBOX_WHERE · memoryShapeMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryShapeMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — A `valueContains` read passes over a row whose value is not JSON (security review portion 59).
  *   2026-12-16 — listAllMemoryByKeyShape takes `valueContains` and `includeArchived` (security review
  *     portion 23, F-824f202dd5).
  *   v1.1.0 — 2026-12-03 — listAllMemoryByKeyShape takes `infix` and `valueEquals` (the skills
@@ -90,8 +91,9 @@ export const memoryShapeMethods = {
       sql += ` AND (CASE WHEN json_valid(value) THEN json_extract(value, '$.${field}') END) = ?`;
       params.push(opts!.valueEquals!.value);
     }
-    // The value column holds the JSON text; instr is case-sensitive.
-    if (opts?.valueContains) { sql += ' AND instr(value, ?) > 0'; params.push(opts.valueContains); }
+    // The value column holds the JSON text; instr is case-sensitive. A text that is not JSON would stop the
+    // whole read below, and no reader can use it.
+    if (opts?.valueContains) { sql += ' AND instr(value, ?) > 0 AND json_valid(value)'; params.push(opts.valueContains); }
     sql += ' ORDER BY key, ownerGaii';
     if (opts?.limit !== undefined) { sql += ' LIMIT ?'; params.push(opts.limit); }
     return (this.db.prepare(sql).all(...params) as Record<string, unknown>[]).map(r => this.deserializeMemory(r));

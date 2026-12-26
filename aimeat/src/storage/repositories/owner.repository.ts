@@ -10,6 +10,7 @@
  *
  * @version-history
  *   2026-12-25 — countOwners: how many accounts the node holds, for a limit that grows with them.
+ *   2026-12-26 — deleteOwner takes the account's GHII, for an account without a profile (security review portion 59).
  *   2026-12-23 — countOpenOwnersByManager(prefix): how many open accounts each manager has (security review portion 46).
  *   2026-12-15 — listOwnersManagedBy(connectionId, page): a keyset page of one SSO connection's managed accounts.
  *   2026-11-02 — listOperatorNames({ limit }): the active operator accounts without the whole table (services/sign-in-policy.ts).
@@ -66,5 +67,10 @@ export interface OwnerRepository {
    */
   operatorAccountState(opts?: { claim?: boolean }): Promise<{ anyOwner: boolean; anyOperator: boolean }>;
   updateOwner(name: string, updates: Partial<OwnerRecord>): Promise<OwnerRecord | null>;
-  deleteOwner(name: string): Promise<boolean>;
+  /**
+   * Delete an account and everything stored under it. The identities come from the account's profiles; `ghii`
+   * is the account's identity on this node, which the caller knows, for an account whose profile was deleted
+   * before the account.
+   */
+  deleteOwner(name: string, ghii?: string): Promise<boolean>;
 }

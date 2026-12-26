@@ -2,16 +2,20 @@
  * @file src/storage/providers/sqlite/repos/account-records-erasure.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description SQLite SQL for the 28 identity columns an account erasure decides by one list
- *   (../../../erased-account-records.ts): each row is deleted with the account or keeps standing under
- *   the erasure's pseudonym. deleteOwner (methods/identity.ts) calls it inside its own transaction,
- *   with the pseudonym the work and the receipts took. The SQLite twin is
+ * @description SQLite SQL for the identity columns an account erasure decides by one list
+ *   (../../../erased-account-records.ts ERASED_ACCOUNT_RECORDS): each row is deleted with the account or
+ *   keeps standing under the erasure's pseudonym. deleteOwner (methods/identity.ts) calls it inside its
+ *   own transaction, with the pseudonym the work and the receipts took. The name inside the values of
+ *   other people's records goes with it (named-in-others-erasure.ts). The PostgreSQL twin is
  *   postgres-kysely/methods/account-records-erasure.ts.
  * @structure eraseAccountRecords(db, name, ghiis, actors, pseudonym) · eraseRecordsOfIdentities(db, ids) ·
- *   eraseNamedPlaces(db, name, ghiis, upTo)
+ *   eraseNamedPlaces(db, name, ghiis, upTo, pseudonym)
  * @usage eraseAccountRecords(this.db, name, ghiis, actors, pseudonym);
  * @version-history
  *   v1.6.0 — 2026-12-26 — The names `<account>/<name>` its uninstalls wrote down are deleted.
+ *   v1.6.0 — 2026-12-25 — The marks, contact links, labels and approvals of other people lose the name, in the
+ *     erasure and in the pass after its commit (security review portion 59, F-e8f33f27eb, F-29bd08f5de,
+ *     F-1b581e15b8, C3).
  *   v1.5.0 — 2026-12-25 — removedActors: the rows of an agent removed before the account go too (change-prover).
  *   v1.4.3 — 2026-12-25 — eraseRecordsOfIdentities is a function of its own, for what removed apps of
  *     erased accounts left (repos/erased-app-remains.ts; security review, decisions of portions 53 and 54).
@@ -31,6 +35,8 @@
 import type Database from 'better-sqlite3';
 import { ERASED_ACCOUNT_RECORDS, ERASED_ACCOUNT_CLEARED, ERASED_COUNTERPARTY_TABLES, RECEIVER_PRINCIPAL_COLUMNS, erasedIdentities, receiverPrincipalPatterns, threadWithoutAccount } from '../../../erased-account-records.js';
 import { isPartyIdentity, partyIdentities } from '../../../erased-party.js';
+import { eraseNamesInOthersRecords } from './named-in-others-erasure.js';
+import { renameDoersOf } from './names-left-in-others.js';
 
 /** Every receiver principal of the person that a row or an audit row names. The list is fixed, never a caller's. */
 function receiverPrincipals(db: Database.Database, name: string, ghiis: string[]): string[] {
@@ -79,9 +85,13 @@ function eraseAcceptances(db: Database.Database, name: string, ghiis: string[], 
   return exact.reduce((n, v) => n + del('= ?', v), 0) + suffixPatterns.reduce((n, p) => n + del("LIKE ? ESCAPE '\\'", p), 0);
 }
 
-/** The two above once more, after the erasure's commit: rows last changed up to `upTo`, or every row when it is null. */
-export function eraseNamedPlaces(db: Database.Database, name: string, ghiis: string[], upTo: string | null): number {
-  return eraseThreadMembership(db, name, ghiis, upTo) + eraseAcceptances(db, name, ghiis, upTo);
+/**
+ * The two above and the names in other people's records once more, after the erasure's commit: rows last
+ * changed up to `upTo`, or every row when it is null.
+ */
+export function eraseNamedPlaces(db: Database.Database, name: string, ghiis: string[], upTo: string | null, pseudonym: string): number {
+  return eraseThreadMembership(db, name, ghiis, upTo) + eraseAcceptances(db, name, ghiis, upTo)
+    + renameDoersOf(db, name, ghiis, pseudonym, upTo) + eraseNamesInOthersRecords(db, name, ghiis, pseudonym, upTo);
 }
 
 /** Name the person by the pseudonym in the usage rows of other accounts (ERASED_COUNTERPARTY_TABLES). */
@@ -112,7 +122,7 @@ export function stopUsageRuns(db: Database.Database): void {
 }
 
 /**
- * Delete or pseudonymise every row of the 28 columns that names one of these identities. The caller ran
+ * Delete or pseudonymise every row of the listed columns that names one of these identities. The caller ran
  * stopUsageRuns first in the same transaction. Returns the rows touched.
  */
 export function eraseRecordsOfIdentities(db: Database.Database, ids: Array<{ identity: string; replacement: string }>): number {
@@ -133,7 +143,7 @@ export function eraseRecordsOfIdentities(db: Database.Database, ids: Array<{ ide
 }
 
 /**
- * The agents and apps of the person that one of the 28 columns names and `known` does not: an agent
+ * The agents and apps of the person that one of the listed columns names and `known` does not: an agent
  * removed before the account has no record to list it by, and an agent of the next holder of the name
  * would have the same identity. The tables and columns come from the fixed list, never from a caller.
  */
@@ -145,7 +155,10 @@ function removedActors(db: Database.Database, name: string, ghiis: string[], kno
   return [...new Set(found)].filter(id => isPartyIdentity(id, name, ghiis) && !known.includes(id)).sort();
 }
 
-/** Delete or pseudonymise every row of the 28 columns that names the person. Returns the rows touched. */
+/**
+ * Delete or pseudonymise every row of the listed columns that names the person, and take the name out of
+ * the values of other people's records. Returns the rows touched.
+ */
 export function eraseAccountRecords(
   db: Database.Database, name: string, ghiis: string[], listed: string[], pseudonym: string,
 ): number {
@@ -163,5 +176,5 @@ export function eraseAccountRecords(
       touched += db.prepare(`UPDATE ${c.sqlite} SET ${c.column} = ? WHERE ${c.column} = ?`).run(replacement, identity).changes;
     }
   }
-  return touched;
+  return touched + eraseNamesInOthersRecords(db, name, ghiis, pseudonym);
 }

@@ -3646,6 +3646,7 @@
           "erasure_name_reserved": "Reserved usernames of deleted accounts",
           "erased_lock_holders": "Locks possibly held by deleted accounts",
           "erased_group_members": "Group chat memberships possibly of deleted accounts",
+          "erased_account_names": "Records possibly naming deleted accounts",
           "lost_workspaces": "Inaccessible workspaces after an account deletion",
           "workspace_write_role": "Member writes in restricted spaces",
           "row_label_address": "Row classifications whose row is not certain",
@@ -3707,6 +3708,7 @@
             "lost_workspaces": "Until 5 December 2026, a workspace's settings were kept in the account of the person who made it. When that account was deleted, the settings went with it, and the workspace stopped opening for everyone. What the members wrote is still stored. Rebuild: the server writes new settings from what the stored documents and records show, and the shared place itself holds them from now on. The workspace's name, its description, the rules of its spaces and the members' roles are lost for good. So after a rebuild, the owners and admins of the shared place open the workspace, rename it and give the roles again. Leave as it is: nothing changes, and the workspace stays closed. A workspace made after the update cannot be lost this way.",
             "workspace_write_role": "A space in a workspace says who may write in it: every member, only the workspace's creator and the organism's admins, or only the organism's admins. Until 21 November 2026 the server kept that rule only in row spaces. Now it keeps it in every space. Members have already written in the spaces below, so these work as before until you choose. Apply the rule: those members can no longer write in the space. Let members write: the space changes so that every member may write in it.",
             "erased_group_members": "These accounts are members of group chats, but somebody else who held the same username before may be the one who was added. Before 22 December 2026, deleting an account did not take it out of its group chats, and the username of a deleted account can be registered again. In each group below, somebody of that name wrote before the account was registered. A member reads everything that is written in the group. For each row, choose whether the account stays in the group. Nothing changes until you choose. At start, the server already took out the members whose account no longer exists.",
+            "erased_account_names": "Other people's records name these accounts, but the records were written before the account was registered, so they may mean somebody else who held the same username before. Before 25 December 2026, deleting an account did not take its name out of questions to people who know, reactions to messages, classifications, approval requests and the notes of who archived, deleted or invited, and the username of a deleted account can be registered again. For each account, choose whom the older records mean. Nothing changes until you choose. At start, the server already took out the names that no account uses now.",
             "erased_lock_holders": "These locks were set before the account that holds the username now was registered. A lock decides what every account may write under its key, and the account that holds it can change or remove it. Before 8 November 2026, deleting an account did not take its locks from the username. So a lock below may be a deleted account's, and the account that registered the same name later holds it now. For each lock, choose whose it is. Nothing changes until you choose. At start, the server already took from every account the locks whose username no account uses now.",
             "subdomain_site_origin": "An app that another person published also opens at an address on your own domain. For each address, choose where the app opens from now on. Until you choose, everything works as before.",
             "platform_fee_records": "Before 27 October 2026, any account could write a money fee record into its own memory, and the Economy page counted it in the fees owed to you. For each record below, choose whether it counts. Nothing is deleted, and until you choose, every record counts as before."
@@ -3723,6 +3725,7 @@
             "platform_fee": "Leave out",
             "schema_lock": "Detach from the account",
             "group_member": "Remove from the group",
+            "names_in_records": "Detach from the account",
             "lost_workspace": "Rebuild",
             "space_write_role": "Apply the rule",
             "erasure_reserved_name": "Run again"
@@ -3732,6 +3735,7 @@
             "platform_fee": "Count",
             "schema_lock": "Keep with this account",
             "group_member": "Keep in the group",
+            "names_in_records": "Keep with this account",
             "lost_workspace": "Leave as it is",
             "space_write_role": "Let members write",
             "erasure_reserved_name": "Keep reserved"
@@ -3740,6 +3744,7 @@
             "subdomain": "Use only the app's own address? {line} A visitor who opens it at your own domain is taken to the app's own address, where the app works as before.",
             "platform_fee": "Leave this record out of your money fees? {line} The record stays, and the Economy page no longer counts it.",
             "group_member": "Remove this account from the group chat? {line} The account and its agents no longer read or write in the group. What they already received stays with them. The person who manages the group can add them again.",
+            "names_in_records": "Detach the older records from this account? {line} The records stay, but a pseudonym or an empty field replaces the name. Two things are deleted: an approval request that nobody has decided, and a reaction to a message. Records written after the account was registered do not change. This cannot be undone.",
             "schema_lock": "Take this lock from the account? {line} The lock stays in force, but no account holds it. You can still change or remove it.",
             "lost_workspace": "Rebuild this workspace? {line} The server writes new settings from the stored documents and records. Nothing is deleted. Afterwards the owners and admins of the shared place can open it.",
             "space_write_role": "Apply the rule to this space? {line} After this, a member the rule does not name can no longer write in it.",
@@ -3765,6 +3770,7 @@
             "subdomain": "{label}: the app {app}, published by {owner}",
             "platform_fee": "{amount} in the memory of {owner} ({key}), seller {seller}, buyer {buyer}",
             "group_member": "The account {account}, registered on {registered}, is a member of the group chat {thread}. Somebody of the same name wrote in it before that.",
+            "names_in_records": "The account {account}, registered on {registered}. Older records of other people that name it: {rows}.",
             "schema_lock": "The lock on {pattern}, held by {holder} since {setAt}. The account {account} was registered on {registered}.",
             "lost_workspace": "The workspace {ws} in {organism}: {records} stored items, in the spaces {spaces}",
             "space_write_role": "The space {space} in the workspace {workspace} of {organism}. Only its creator or admins may write in it. These members have written there: {writers}.",

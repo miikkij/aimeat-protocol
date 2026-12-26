@@ -22,6 +22,8 @@
  * @usage
  *   const rec = await readWorkspaceMetaRecord(storage, orgId, wsId, 'meta.manifest', config.nodeId);
  * @version-history
+ *   2026-12-26 — workspaceRegistrations reads past a registry record whose `workspaces` is no list and a creator
+ *     that is no text (security review portion 59, change-prover).
  *   2026-12-25 — A registry entry declares archivedBy, which an account erasure replaces (place-held.ts;
  *     security review portion 59).
  *   v1.4.0 — 2026-12-11 — In a workspace the organism holds, a current organism creator's or admin's
@@ -123,11 +125,12 @@ export async function workspaceRegistrations(
   const found = new Map<string, WorkspaceRegistration[]>();
   for (const record of items) {
     if (record.key !== regKey) continue;
-    const list = ((record.value as { workspaces?: WorkspaceRegistryEntry[] } | null)?.workspaces) ?? [];
-    for (const entry of list) {
+    // Any account may store a value under the key, so its shape is asked, not assumed.
+    const list = (record.value as { workspaces?: unknown } | null)?.workspaces;
+    for (const entry of (Array.isArray(list) ? list as Array<WorkspaceRegistryEntry | null> : [])) {
       if (!entry || typeof entry.id !== 'string') continue;
       const all = found.get(entry.id) ?? [];
-      all.push({ entry, record, creator: entry.createdBy ?? bareOwnerOf(record.ownerGaii) });
+      all.push({ entry, record, creator: typeof entry.createdBy === 'string' ? entry.createdBy : bareOwnerOf(record.ownerGaii) });
       found.set(entry.id, all);
     }
   }

@@ -11,6 +11,8 @@
  * @structure eraseNamesInOthersRecords(db, name, ghiis, pseudonym, upTo?)
  * @usage eraseNamesInOthersRecords(this.db, name, ghiis, pseudonym);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A column that holds no JSON stays as it is and stops no erasure (security review
+ *     portion 59, change-prover).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, F-e8f33f27eb, F-29bd08f5de, F-1b581e15b8, C3).
  */
 import type Database from 'better-sqlite3';
@@ -20,9 +22,24 @@ import {
   type ApprovalNames, type ErasedNames, type LabelNames,
 } from '../../../erased-names.js';
 import type { Reactions } from '../../../board-changes.js';
+import { logger } from '../../../../utils/logger.js';
 
-const parsed = <T>(text: string | null): T | null => (text === null ? null : JSON.parse(text) as T);
 const stored = (value: unknown): string | null => (value === null || value === undefined ? null : JSON.stringify(value));
+
+/**
+ * The value of a JSON column, `none` when it is empty, and how the value is written back. A text that is no
+ * JSON reads as `none` and is written back as it was. The parse error quotes the text, so the log names the
+ * column alone.
+ */
+function jsonColumn<T>(column: string, text: string | null, none: T): { value: T; write: (next: T) => string | null } {
+  if (text === null) return { value: none, write: stored };
+  try {
+    return { value: (JSON.parse(text) as T | null) ?? none, write: stored };
+  } catch {
+    logger.warn('owner-erasure: a column of another person\'s record holds no JSON and stays as it is', { column });
+    return { value: none, write: () => text };
+  }
+}
 
 /** `column LIKE ?` once per pattern, joined with OR. The columns are fixed names, never a caller's. */
 const likeAny = (columns: string[], patterns: string[]): { test: string; values: string[] } => ({
@@ -37,7 +54,7 @@ function eraseMarks(db: Database.Database, patterns: string[], who: ErasedNames)
   const rows = db.prepare(`SELECT boardId, id, reactions FROM board_posts WHERE ${named.test}`).all(...named.values) as Array<{ boardId: string; id: string; reactions: string }>;
   let touched = 0;
   for (const r of rows) {
-    const left = withoutPartyMarks(parsed<Reactions>(r.reactions) ?? {}, who);
+    const left = withoutPartyMarks(jsonColumn<Reactions>('board_posts.reactions', r.reactions, {}).value, who);
     if (!left) continue;
     touched += db.prepare('UPDATE board_posts SET reactions = ? WHERE boardId = ? AND id = ?').run(JSON.stringify(left), r.boardId, r.id).changes;
   }
@@ -51,12 +68,12 @@ function eraseLabelNames(db: Database.Database, exact: string[], suffix: string[
     .all(...exact, ...agents.values, ...named.values) as Array<{ id: string; setBy: string; suggestion: string | null; history: string; updatedAt: string }>;
   let touched = 0;
   for (const r of rows) {
-    const left = labelWithoutParty({
-      setBy: r.setBy, suggestion: parsed<LabelNames['suggestion']>(r.suggestion), history: parsed<LabelNames['history']>(r.history) ?? [], updatedAt: r.updatedAt,
-    }, who);
+    const suggestion = jsonColumn<LabelNames['suggestion']>('content_labels.suggestion', r.suggestion, null);
+    const history = jsonColumn<LabelNames['history']>('content_labels.history', r.history, []);
+    const left = labelWithoutParty({ setBy: r.setBy, suggestion: suggestion.value, history: history.value, updatedAt: r.updatedAt }, who);
     if (!left) continue;
     touched += db.prepare('UPDATE content_labels SET setBy = ?, suggestion = ?, history = ? WHERE id = ?')
-      .run(left.setBy, stored(left.suggestion), JSON.stringify(left.history), r.id).changes;
+      .run(left.setBy, suggestion.write(left.suggestion), history.write(left.history), r.id).changes;
   }
   return touched;
 }
@@ -71,12 +88,13 @@ function eraseApprovalNames(db: Database.Database, exact: string[], suffix: stri
     .all(...exact, ...exact, ...agents.values, ...named.values) as ApprovalRow[];
   let touched = 0;
   for (const r of rows) {
-    const left = approvalWithoutParty({ ...r, arguments: parsed<Record<string, unknown>>(r.arguments) }, who);
+    const args = jsonColumn<ApprovalNames['arguments']>('pending_approvals.arguments', r.arguments, null);
+    const left = approvalWithoutParty({ ...r, arguments: args.value }, who);
     if (!left) continue;
     touched += left === 'delete'
       ? db.prepare('DELETE FROM pending_approvals WHERE id = ?').run(r.id).changes
       : db.prepare('UPDATE pending_approvals SET actor = ?, decidedBy = ?, prompt = ?, resolutionNote = ?, arguments = ? WHERE id = ?')
-        .run(left.actor, left.decidedBy, left.prompt, left.resolutionNote, stored(left.arguments), r.id).changes;
+        .run(left.actor, left.decidedBy, left.prompt, left.resolutionNote, args.write(left.arguments), r.id).changes;
   }
   return touched;
 }

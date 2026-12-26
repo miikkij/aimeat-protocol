@@ -289,6 +289,7 @@ describe('erasure-map.ts names every erasure step', () => {
       'src/storage/providers/sqlite/methods/owner-cascade.ts', 'src/storage/providers/sqlite/methods/identity.ts',
       'src/storage/providers/sqlite/repos/cortex-erasure.ts', 'src/storage/providers/sqlite/repos/credential-erasure.ts',
       'src/storage/providers/sqlite/repos/eco-app-erasure.ts', 'src/storage/providers/sqlite/repos/schema-lock-erasure.ts',
+      'src/storage/providers/sqlite/repos/named-in-others-erasure.ts',
     ];
     const tables = new Set<string>();
     for (const f of files) for (const m of readFileSync(f, 'utf8').matchAll(/DELETE FROM ([a-z_]+)/g)) tables.add(m[1]);

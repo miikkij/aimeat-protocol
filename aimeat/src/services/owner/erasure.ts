@@ -30,6 +30,8 @@
  * @structure eraseOwner(storage, nodeId, name, config) → { agentsDeleted, deletionLog }
  * @usage const { deletionLog } = await eraseOwner(storage, config.nodeId, name, config);
  * @version-history
+ *   2026-12-26 — The storage cascade gets the account's GHII from here: it read the profiles alone, and an account
+ *     whose profile was deleted first has none (security review portion 59, change-prover).
  *   2026-12-25 — The account's row is held before the first step (holdAccountForErasure), so a write that
  *     gives a right or stores a credential lands before the erasure reads or is refused after it
  *     (security review portion 58, C1 and C2).
@@ -1021,7 +1023,7 @@ export async function eraseOwner(
     }, deletionLog, storage, failed);
 
     // 3. The per-identity cascade, agents, GHIIs and the owner record.
-    await storage.deleteOwner(name);
+    await storage.deleteOwner(name, ghii);
     // 3a. A step that failed left rows under the name: the erasure finishes for the person, and the name
     // stays reserved until the steps run again and succeed (erasure-pending.ts; Jouni, 2026-12-15).
     if (failed.length) {

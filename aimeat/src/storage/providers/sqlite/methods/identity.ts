@@ -8,6 +8,8 @@
  * @structure identityMethods
  * @usage Object.assign(SqliteStorage.prototype, identityMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — deleteOwner takes the account's GHII and erases by it beside the profiles', so an account whose
+ *     profile was deleted first leaves no name behind (security review portion 59, change-prover).
  *   2026-12-25 — deleteOwner: the classification audit's reader is pseudonymised by eraseAccountRecords, which
  *     finds the agents removed earlier too (security review portion 58, F-f6a955a43e).
  *   2026-12-25 — updateOwner and updateAgent read the row they write with no await between them, and keep
@@ -233,7 +235,7 @@ export const identityMethods = {
     return updated;
   },
 
-  async deleteOwner(this: SqliteStorage, name: string): Promise<boolean> {
+  async deleteOwner(this: SqliteStorage, name: string, ghii?: string): Promise<boolean> {
     const txn = this.db.transaction(() => {
       // 0. The work this person is a party to, settled before the per-identity passes below delete
       // what they find: open work is cancelled and the requester's held morsels go back, finished
@@ -241,6 +243,8 @@ export const identityMethods = {
       // pseudonym for the whole erasure, so the other side's books still see one party. The agents
       // are named too, for an account whose agents no GHII pattern would find.
       const ghiiRows = this.db.prepare('SELECT ghii FROM ghiis WHERE ownerName = ?').all(name) as { ghii: string }[];
+      // A person may delete the profile first and the account after it.
+      if (ghii && !ghiiRows.some(r => r.ghii === ghii)) ghiiRows.push({ ghii });
       const agentRows = this.db.prepare('SELECT gaii FROM agents WHERE owner = ?').all(name) as { gaii: string }[];
       const agentGaiis = agentRows.map(r => r.gaii);
       // The ecosystem apps the person connected act for them under `eco:<app>#<name>@<node>`, as agents do.
@@ -317,9 +321,9 @@ export const identityMethods = {
       // So do the other side's ledger lines: the person's own went with the passes above, and the
       // lines in other people's ledgers name them by the same pseudonym (repos/ledger-erasure.ts).
       pseudonymiseLedgerParty(this.db, erasedAccountParty(name, ghiiRows.map(r => r.ghii), pseudonym, actors));
-      // The 28 identity columns the cascade left as they were: the person's own rows go, and the rows
-      // somebody else or the law keeps name them by the same pseudonym (repos/account-records-erasure.ts;
-      // QA audit 2026-10-14, K3).
+      // The identity columns of ERASED_ACCOUNT_RECORDS: the person's own rows go, and the rows somebody
+      // else or the law keeps name them by the same pseudonym (repos/account-records-erasure.ts; QA audit
+      // 2026-10-14, K3). The names in the values of other people's records too (repos/named-in-others-erasure.ts).
       eraseAccountRecords(this.db, name, ghiiRows.map(r => r.ghii), actors, pseudonym);
 
       // 4. Delete GHII records for this owner

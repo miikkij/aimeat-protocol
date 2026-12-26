@@ -195,6 +195,7 @@
     "0190_cortex_parts_visibility.sql": "b9371db11bbc9312596764432ad0117351a708dc2e4708a56b053d63f95be4b7",
     "0191_released_name_since.sql": "b35783c7431f15d729cc7067426f6c4d0c226438532382b27d2df4d487c12ebb",
     "0192_ledger_id_once.sql": "95f7976d942fc3a533ff70419335600ec2638bcfb3e3a64dce3d95b96727e1ba",
-    "0193_gallery_erased_names.sql": "473f4369e8868a18144b63232f06bcc3d3168c4ba092e3e29eca2bb7324697e6"
+    "0193_gallery_erased_names.sql": "473f4369e8868a18144b63232f06bcc3d3168c4ba092e3e29eca2bb7324697e6",
+    "0194_memory_removed_by_index.sql": "4c929a56135fc5e3a9849b8c0e7d1d21b6c6b761fef2afc523aa290a95d04a27"
   }
 }

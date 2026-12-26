@@ -7,6 +7,8 @@
  * @structure DirectMessageRepository — message + contact-consent methods, mirrored across SQLite + Mongo.
  * @usage import type { DirectMessageRepository } from '../interface.js'; (composed into Storage)
  * @version-history
+ *   2026-12-25 -- eraseNamedPlaces takes the name out of other people's records too, and the erasure's
+ *     pseudonym for it (security review portion 59, C3).
  *   2026-12-25 -- The retry lists take `round`, changeMessageAttachments, and listConversationsInvitingMailbox
  *     takes `after` (security review portion 59).
  *   2026-12-24 -- createDirectMessage and settleContactState take an account hold: nothing is stored for an
@@ -243,12 +245,14 @@ export interface DirectMessageRepository {
   listConversationRecords(opts?: { after?: string; limit?: number }): Promise<ConversationRecord[]>;
   /**
    * Take an erased account, its agents and its apps out of the members and invitations of the group
-   * threads, and delete the acceptances of them. The erasure does this in its transaction; this call
-   * after the commit takes what was written beside it. `holderSince` answers when the account that has
-   * the name now was made, or null when nobody has it. It is asked once the rows are held, and a row
-   * changed after that time stays as it is, because it may name the new holder.
+   * threads, delete the acceptances of them, and take the name out of other people's marks, contact links,
+   * labels and approvals. The erasure does this in its transaction; this call after the commit takes what
+   * was written beside it. `holderSince` answers when the account that has the name now was made, or null
+   * when nobody has it. It is asked once the rows are held, and a row changed after that time stays as it
+   * is, because it may name the new holder; so does a mark on a post, which holds no time. `pseudonym` is
+   * the erasure's, for what stays; a new one is drawn without it.
    */
-  eraseNamedPlaces(name: string, ghii: string, holderSince: () => Promise<string | null>): Promise<number>;
+  eraseNamedPlaces(name: string, ghii: string, holderSince: () => Promise<string | null>, pseudonym?: string): Promise<number>;
   /** Every group thread `identity` is a participant of, newest first. */
   listConversationsForParticipant(identity: string): Promise<ConversationRecord[]>;
   /** listConversationsForParticipant for many identities: keyed by identity (every input present,

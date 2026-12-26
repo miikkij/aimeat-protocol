@@ -7,6 +7,7 @@
  *   RevokedToken tables. These are the methods the server's anonymous-identity bootstrap and the
  *   register→token→request path exercise. Mappers are module-local (row → *Record).
  * @version-history
+ *   2026-12-26 — deleteOwner takes the account's GHII, for an account without a profile (security review portion 59).
  *   2026-12-25 — An agent's empty permission list is read as empty, and createAgent stores no list when it
  *     is given none, both as on SQLite; updateGHII stores `semantic` (security review portion 58, C5).
  *   2026-12-25 — countOwners.
@@ -236,9 +237,9 @@ export const identityMethods = {
    * telemetry, OAuth tokens and push subscriptions behind. The table list now lives in
    * ./owner-cascade.ts next to the SQLite one it mirrors.
    */
-  async deleteOwner(this: PostgresKyselyStorage, name: string): Promise<boolean> {
+  async deleteOwner(this: PostgresKyselyStorage, name: string, ghii?: string): Promise<boolean> {
     try {
-      return await this.transaction(() => deleteOwnerCascade(this.db, name), { againOnDeadlock: true });
+      return await this.transaction(() => deleteOwnerCascade(this.db, name, ghii), { againOnDeadlock: true });
     } catch (err) { throw dbError('deleteOwner', err); }
   },
 

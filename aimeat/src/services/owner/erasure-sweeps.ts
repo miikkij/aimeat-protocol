@@ -12,6 +12,8 @@
  * @structure ErasedAccount · SweepOutcome · lineAfterCommit(storage, name) · sweepAfterCommit(storage, account, outcome, config?)
  * @usage await sweepAfterCommit(storage, { nodeId, name, ghii, agents, heldNotices }, { failed, deletionLog }, config);
  * @version-history
+ *   2026-12-25 — The marks, contact links, labels and approvals of other people that a write beside the
+ *     cascade put the name into (security review portion 59, F-e8f33f27eb, F-29bd08f5de, F-1b581e15b8, C3).
  *   2026-12-25 — The counters' sweep covers the record of sources per app (visibility/app-sources.ts).
  *   2026-12-24 — What a team's record took in the person's name beside the cascade (team/erasure.ts).
  *   2026-12-24 — lineAfterCommit is exported, for the erasure's late steps outside the sweeps (security
@@ -230,10 +232,11 @@ export async function sweepAfterCommit(storage: Storage, account: ErasedAccount,
   //    (conversation/group-manage.ts withoutErasedSince, message/alias.ts refreshSupportParticipants).
   //    No line is read before it: a message in a thread changes the thread's time, so a line made the
   //    sweep pass over a thread in use. The storage asks for the holder while it holds the rows.
+  //    The marks, contact links, labels and approvals in other people's records are in the same call.
   const places = await storage.eraseNamedPlaces(name, ghii, async () => {
     const holder = await storage.getOwner(name);
     return holder && !isErasureReservation(holder) ? holder.createdAt : null;
-  }).catch(err => { failed.push('named_places_after_commit'); logger.warn('owner-erasure: the group threads and acceptances were not swept after the commit', { name, error: String(err) }); return 0; });
+  }, account.pseudonym).catch(err => { failed.push('named_places_after_commit'); logger.warn('owner-erasure: the group threads, the acceptances and the names in other people\'s records were not swept after the commit', { name, error: String(err) }); return 0; });
   if (places) deletionLog.push(`named_places_after_commit:${places}`);
   //    The invitations it sent: a request of the account that was writing one beside the cascade. The next
   //    holder's own invitations are sent after the line and stay.

@@ -33,9 +33,11 @@
  *   - cascadeDeleteIdentityData, deleteInstalledCortexesDb, deleteEcosystemAppsDb,
  *     deleteAccountCredentialsDb — what goes with one identity, and the account's cortexes, ecosystem
  *     apps and credentials, in identity-erasure.ts, exported again here
- *   - deleteOwnerCascade(db, name) — agents + GHIIs through the cascade, then the owner-level tables
+ *   - deleteOwnerCascade(db, name, ghii) — agents + GHIIs through the cascade, then the owner-level tables
  * @usage Called by identityMethods.deleteOwner inside one db.transaction().
  * @version-history
+ *   2026-12-26 — deleteOwnerCascade takes the account's GHII and erases by it beside the profiles', so an account
+ *     whose profile was deleted first leaves no name behind (security review portion 59, change-prover).
  *   2026-12-25 — The classification audit's reader is pseudonymised by eraseAccountRecordsDb with the other
  *     columns that name the person, which finds the agents removed earlier too (security review portion 58,
  *     F-f6a955a43e).
@@ -210,9 +212,10 @@ export async function pseudonymiseProvenanceOwnerDb(
 /**
  * Delete an owner and everything owner-scoped underneath. Runs every agent GAII and every GHII
  * through {@link cascadeDeleteIdentityData}, then clears the tables keyed by the owner NAME.
+ * `ghii` is the account's identity on this node, which no profile row may be left to name.
  * Returns true when an Owner row was actually removed.
  */
-export async function deleteOwnerCascade(db: Db, name: string): Promise<boolean> {
+export async function deleteOwnerCascade(db: Db, name: string, ghii?: string): Promise<boolean> {
   // First: a write that is made for this account (account-hold.ts) is stored before anything below
   // reads, or waits for this transaction and sees that the account is gone.
   await lockOwnerDb(db, name);
@@ -222,6 +225,8 @@ export async function deleteOwnerCascade(db: Db, name: string): Promise<boolean>
   // other side's books still see one party. The agents are named too, for an account whose agents
   // no GHII pattern would find.
   const ghiis = await db.selectFrom('Ghii').select('ghii').where('ownerName', '=', name).execute();
+  // A person may delete the profile first and the account after it.
+  if (ghii && !ghiis.some(g => g.ghii === ghii)) ghiis.push({ ghii });
   const agents = await db.selectFrom('Agent').select('gaii').where('owner', '=', name).execute();
   // The ecosystem apps the person connected act for them under `eco:<app>#<name>@<node>`, as agents do.
   const ecoApps = await db.selectFrom('EcosystemApp').select('geai').where('owner', '=', name).execute();
@@ -284,9 +289,9 @@ export async function deleteOwnerCascade(db: Db, name: string): Promise<boolean>
   // So do the other side's ledger lines: the person's own went with the passes above, and the lines
   // in other people's ledgers name them by the same pseudonym.
   await pseudonymiseLedgerPartyDb(db, erasedAccountParty(name, ghiis.map(g => g.ghii), pseudonym, actors));
-  // The 28 identity columns the cascade left as they were: the person's own rows go, and the rows
-  // somebody else or the law keeps name them by the same pseudonym (../../../erased-account-records.ts;
-  // QA audit 2026-10-14, K3).
+  // The identity columns of ERASED_ACCOUNT_RECORDS: the person's own rows go, and the rows somebody else
+  // or the law keeps name them by the same pseudonym (../../../erased-account-records.ts; QA audit
+  // 2026-10-14, K3). The names in the values of other people's records too (named-in-others-erasure.ts).
   await eraseAccountRecordsDb(db, name, ghiis.map(g => g.ghii), actors, pseudonym);
 
   await db.deleteFrom('Ghii').where('ownerName', '=', name).execute();
