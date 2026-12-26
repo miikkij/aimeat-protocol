@@ -16,7 +16,7 @@
  * @version-history
  *   v1.0.1 — 2026-10-20 — The visitor's home is registered as a live peer: since the credential check
  *     binds a visitor to its live peer, a visitor with none answers 401 before the route is reached
- *     (secaudit 2026-10, federated-visitor-not-bound-to-live-peer). The route's 403 is still what is asserted.
+ *     (secaudit 2026-10, federated-visitor-not-bound-to-live-peer). The route's refusal is still what is asserted.
  *   v1.0.0 — 2026-10-16 — Initial (QA audit F13-03).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
@@ -102,13 +102,13 @@ afterAll(async () => {
 });
 
 describe('PUT /v1/flags/:id on an organism flag', () => {
-    it('refuses a visitor from another node signed in under the admin\'s name (403), and the flag stays open', async () => {
+    it('refuses a visitor from another node signed in under the admin\'s name (404), and the flag stays open', async () => {
         const visitor = await issueJWT({
             sub: ADMIN, owner: ADMIN, node: 'aimeat-unit-002-elsewhere', roles: ['owner'], scopes: [],
             federated: true, homeNode: 'aimeat-unit-002-elsewhere', homeUrl: 'https://elsewhere.test',
         }, 3600);
         const r = await review('flag-visitor', visitor);
-        expect(r.status, JSON.stringify(r.body)).toBe(403);
+        expect(r.status, JSON.stringify(r.body)).toBe(404);
         expect((await storage.getFlag('flag-visitor'))?.status).toBe('active');
     });
 

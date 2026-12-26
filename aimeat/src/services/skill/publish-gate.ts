@@ -22,6 +22,8 @@
  *   const summary = await publishSkill(..., { visibility: ask ? undefined : visibility });
  *   const asked = ask ? await fileSkillAsk(ctx, gate, ask, summary) : {};
  * @version-history
+ *   2026-12-26 — A new skill bound to an unlisted app with an access code is kept to the owner: a public
+ *     one put the app's name and its owner in the skill library (consumer accounts, open item 4).
  *   2026-12-26 — The request to make a skill public names the older versions that come back with it
  *     (version-levels.ts; security review portion 62, F-d4572fb810), and userSkillState answers when the
  *     skill was published.
@@ -40,7 +42,7 @@
  *   v1.0.0 — 2026-10-18 — Initial (plan doc-mvcn6c7e4e5q, V4).
  */
 import type { AimeatConfig } from '../../config.js';
-import type { Storage } from '../../storage/interface.js';
+import { appListingOf, type Storage } from '../../storage/interface.js';
 import { isRaiseToPublic } from '../publish-gate.js';
 import type { PublishAsk } from '../publish-requests/ask.js';
 import { fileAskForDoor, doorPublishAsk, type DoorAsk, type DoorGate } from '../publish-requests/door.js';
@@ -104,12 +106,17 @@ export const BOUND_SKILL_OWNER_NOTE =
 export const BOUND_SKILL_OWNER_APP_NOTE =
   'This skill is bound to an app that only you open, so the skill is kept to you (visibility "owner"). Name a visibility to change that.';
 
+/** What a publish answer says when the bound app is unlisted and has an access code. */
+export const BOUND_SKILL_CODED_APP_NOTE =
+  'This skill is bound to an app that is in no list and opens with an access code, so the skill is kept to you (visibility "owner"): a public skill would name the app in the skill library. Name a visibility to change that.';
+
 /**
  * The level a publish asks for. A NEW user skill bound to an app (metadata.binding) and published
  * with no visibility asks for 'public', because it is the app's operating guide and is written for the
  * app's users. It then goes through the closed-node level and the publish gate like any 'public'. When
  * the app's own setting opens it only to signed-in people or to one organism, the skill takes the
- * level that admits the same people (boundAppAudienceLevel), not 'public'. An
+ * level that admits the same people (boundAppAudienceLevel), not 'public'; an unlisted app with an access
+ * code keeps it at 'owner'. An
  * explicit level, a skill already in the registry, a skill bound to no app and every other scope keep
  * what they asked for (undefined: the registry's default). A caller the gate would refuse outright
  * (nobody to ask) also keeps the default, so the default never refuses a publish that passed before.
@@ -141,8 +148,9 @@ export async function boundSkillLevel<V>(
  * The skill level that admits the bound app's audience and no one outside it, when the app's own
  * setting closes it: 'signed-in' → 'members' (any account of this node), 'organism:<id>' → that
  * organism, or 'owner' when the publisher is not in it (the organism level is refused to a publisher
- * outside it, and the default never refuses a publish), 'owner' → 'owner'. Null for an app open to anyone or not found,
- * which keeps the public default (decision d of security review portion 23, 2026-12-17).
+ * outside it, and the default never refuses a publish), 'owner' → 'owner'. An app in no list that opens with an access
+ * code → 'owner' too, unless it is one organism's: only those with the address and the code know of it, and the skill
+ * library would name it to everybody. Null for an app open to anyone or not found, which keeps the public default (decision d of security review portion 23, 2026-12-17).
  */
 async function boundAppAudienceLevel(
   ctx: Ctx, binding: string, owner: string, accessor: SkillAudienceAccessor,
@@ -151,6 +159,9 @@ async function boundAppAudienceLevel(
   if (!BINDING_RE.test(binding) || bindingOwner(binding) !== owner) return null;
   const app = await resolveAppTarget(ctx.storage, (await resolveBindingRef(ctx.storage, binding)).slice('app:'.length));
   const access = appAccessOf(app);
+  if (app?.accessCode && appListingOf(app) === 'unlisted' && (access === 'anyone' || access === 'signed-in')) {
+    return { visibility: 'owner', note: BOUND_SKILL_CODED_APP_NOTE };
+  }
   if (access === 'anyone') return null;
   if (access === 'signed-in') return { visibility: 'members', note: BOUND_SKILL_MEMBERS_NOTE };
   if (access === 'owner') return { visibility: 'owner', note: BOUND_SKILL_OWNER_APP_NOTE };

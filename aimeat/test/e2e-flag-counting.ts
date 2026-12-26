@@ -10,14 +10,14 @@
  *     - A memory record: one unreviewed flag from another account leaves the record in its owner's
  *       discovery and librarian search, and the counter the owner sees still says 1. A flag the
  *       operator actions hides it; the same flag dismissed brings it back. The reporter cannot action
- *       their own flag (403), so a review stays somebody else's decision.
+ *       their own flag (404), so a review stays somebody else's decision.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-flag-counting
  * @version-history
  *   v1.0.0 — 2026-10-31 — Initial (secaudit2026oct31w2 round 10, W2-8 and W2-9).
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
@@ -136,9 +136,9 @@ await test('one unreviewed flag from another account leaves the record in its ow
     assert(found.librarian, 'one unreviewed flag removed the record from its owner\'s librarian search');
 });
 
-await test('the reporter cannot action their own flag to hide the record: 403', async () => {
+await test('the reporter cannot action their own flag to hide the record: 404', async () => {
     const r = await json(`/v1/flags/${encodeURIComponent(memoryFlagId)}`, { method: 'PUT', token: flagger.token, body: JSON.stringify({ status: 'actioned' }) });
-    assert(r.status === 403, `the reporter reviewing their own flag: ${r.status} ${short(r.body)}`);
+    expectHiddenFromOther(r, 'the reporter reviewing their own flag');
     const found = await ownerFinds();
     assert(found.discover, 'the record left discovery after a refused review');
 });

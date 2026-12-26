@@ -2252,7 +2252,7 @@
     "e2e-skill-bound-public": {
       "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: POST /v1/skills (2).",
       "rows": {
-        "write-no-readback :: POST /v1/skills": 2
+        "write-no-readback :: POST /v1/skills": 1
       }
     },
     "e2e-skills": {

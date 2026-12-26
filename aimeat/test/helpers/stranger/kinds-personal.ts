@@ -311,7 +311,7 @@ export const peopleKinds: Kind[] = [
         ],
     },
     {
-        name: 'welcome page of an organism\'s members', inPublic: true,
+        name: 'welcome page of an organism\'s members',
         make: async (w) => {
             const org = await makeOrganism(w, `Page readers ${w.word}`, CLOSED);
             await w.post('/v1/portfolio/config', w.alice.token, { enabled: true, access: `organism:${org}` }, 'PUT');

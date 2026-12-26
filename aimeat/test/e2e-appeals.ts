@@ -55,7 +55,7 @@ import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
 import { registerOwner, ownerToken, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
 
@@ -257,12 +257,23 @@ await test('4. Appealing a flag that does not exist is a 404, not a silent creat
     assert(body.error?.code === 'NOT_FOUND', `code: ${body.error?.code}`);
 });
 
+/** The refusal of a flag or an appeal the caller may not act on says nothing a missing id does not (Jouni, 2026-12-26). */
+async function expectSameAsMissing(refused: { status: number; body: any }, id: string, ask: (id: string) => Promise<{ status: number; body: any }>): Promise<void> {
+    const gone = `${id.split('-')[0]}-0000000000000000`;
+    const missing = await ask(gone);
+    expectHiddenFromOther(refused, 'somebody else\'s flag or appeal');
+    assert(refused.body.error?.code === 'NOT_FOUND', `code: ${refused.body.error?.code}`);
+    const said = (r: { status: number; body: any }, asked: string) => JSON.stringify([r.status, r.body.error]).replaceAll(asked, '<id>');
+    assert(said(refused, id) === said(missing, gone), `the two answers differ: ${said(refused, id)} and ${said(missing, gone)}`);
+}
+
 await test('5. A different owner cannot appeal a flag against somebody else\'s agent', async () => {
     const { status, body } = await json(`/v1/flags/${flagAgent}/appeal`, {
         method: 'POST', headers: authed(bToken), body: JSON.stringify({ reason: 'not my agent, but I would like it back' }),
     });
-    assert(status === 403, `expected 403, got ${status}`);
-    assert(body.error?.code === 'ACCESS_DENIED', `code: ${body.error?.code}`);
+    await expectSameAsMissing({ status, body }, flagAgent, (id) => json(`/v1/flags/${id}/appeal`, {
+        method: 'POST', headers: authed(bToken), body: JSON.stringify({ reason: 'not my agent, but I would like it back' }),
+    }));
 });
 
 await test('6. The agent\'s owner appeals, and the appeal is recorded as pending', async () => {
@@ -451,8 +462,9 @@ await test('21. A plain owner cannot decide somebody else\'s appeal', async () =
     const { status, body } = await json(`/v1/appeals/${appealAgent}/review`, {
         method: 'POST', headers: authed(bToken), body: JSON.stringify({ decision: 'overturned' }),
     });
-    assert(status === 403, `expected 403, got ${status}`);
-    assert(body.error?.code === 'FORBIDDEN', `code: ${body.error?.code}`);
+    await expectSameAsMissing({ status, body }, appealAgent, (id) => json(`/v1/appeals/${id}/review`, {
+        method: 'POST', headers: authed(bToken), body: JSON.stringify({ decision: 'overturned' }),
+    }));
 });
 
 await test('22. The admin of the organism the content belongs to may review its appeal', async () => {
@@ -571,21 +583,17 @@ const review = (token: string, id: string, decision = 'overturned') => json(`/v1
 });
 
 await test('27. An agent attached to the organism is refused, though its owner created the organism', async () => {
-    const { status, body } = await review(attachedAgentOfC.token, appealAgenda);
-    assert(status === 403, `expected 403, got ${status}: ${JSON.stringify(body.error ?? body.data)}`);
-    assert(body.error?.code === 'FORBIDDEN', `code: ${body.error?.code}`);
+    await expectSameAsMissing(await review(attachedAgentOfC.token, appealAgenda), appealAgenda, (id) => review(attachedAgentOfC.token, id));
     assert((await queue()).find(a => a.id === appealAgenda)?.status === 'pending', 'the refused agent decided the appeal');
 });
 
 await test('28. A plain member of the organism is refused', async () => {
-    const { status, body } = await review(bToken, appealAgenda);
-    assert(status === 403 && body.error?.code === 'FORBIDDEN', `expected 403 FORBIDDEN, got ${status} ${body.error?.code}`);
+    await expectSameAsMissing(await review(bToken, appealAgenda), appealAgenda, (id) => review(bToken, id));
     assert((await queue()).find(a => a.id === appealAgenda)?.status === 'pending', 'the refused member decided the appeal');
 });
 
 await test('29. An owner outside the organism is refused', async () => {
-    const { status, body } = await review(dToken, appealAgenda);
-    assert(status === 403 && body.error?.code === 'FORBIDDEN', `expected 403 FORBIDDEN, got ${status} ${body.error?.code}`);
+    await expectSameAsMissing(await review(dToken, appealAgenda), appealAgenda, (id) => review(dToken, id));
 });
 
 await test('30. The creator\'s own agent, not attached to the organism, decides the appeal', async () => {

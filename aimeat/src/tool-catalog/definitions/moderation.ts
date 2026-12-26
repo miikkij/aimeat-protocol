@@ -38,7 +38,7 @@ export const moderationTools = [
     },
     {
         name: 'aimeat_admin_flag_review',
-        description: 'Operator-only. Decide one content flag: "dismissed" (the flag was wrong, and the content shows again once no other active flags hide it) or "actioned" (the flag stands). The content\'s owner can appeal the decision. Read the flag with aimeat_admin_flags first, and tell the person what you decided. Refusals: VALIDATION_ERROR (another status), NOT_FOUND, FORBIDDEN (not an operator). Same as PUT /v1/flags/:id.',
+        description: 'Operator-only. Decide one content flag: "dismissed" (the flag was wrong, and the content shows again once no other active flags hide it) or "actioned" (the flag stands). The content\'s owner can appeal the decision. Read the flag with aimeat_admin_flags first, and tell the person what you decided. Refusals: VALIDATION_ERROR (another status), NOT_FOUND (no such flag, or your owner is not an operator), ALREADY_REVIEWED (someone else decided it at the same moment). Same as PUT /v1/flags/:id.',
         caller: 'operator', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Admin: Decide a Flag', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
@@ -52,7 +52,7 @@ export const moderationTools = [
     },
     {
         name: 'aimeat_flag_appeal',
-        description: 'Appeal a flag against your owner\'s content, or against content you made, when the person says the flag is wrong. Give the flag id and the reason in the person\'s words. A flag is appealed once; the operator, or the organism\'s creator or an admin for content inside an organism, upholds or overturns it, and an overturned flag stops hiding the content. Refusals: VALIDATION_ERROR (no reason, or over 10 000 characters), NOT_FOUND, ACCESS_DENIED (not your owner\'s content), ALREADY_APPEALED. Same as POST /v1/flags/:flagId/appeal.',
+        description: 'Appeal a flag against your owner\'s content, or against content you made, when the person says the flag is wrong. Give the flag id and the reason in the person\'s words. A flag is appealed once; the operator, or the organism\'s creator or an admin for content inside an organism, upholds or overturns it, and an overturned flag stops hiding the content. Refusals: VALIDATION_ERROR (no reason, or over 10 000 characters), NOT_FOUND (no such flag, or not your owner\'s content), ALREADY_APPEALED. Same as POST /v1/flags/:flagId/appeal.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Appeal a Flag', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
@@ -81,7 +81,7 @@ export const moderationTools = [
     },
     {
         name: 'aimeat_appeal_review',
-        description: 'Decide one pending appeal your owner decides: "upheld" (the flag stays and the content stays hidden) or "overturned" (the flag is dismissed and the content shows again). `note` says why, for the person who appealed. Ask your owner before you decide unless they told you how. Refusals: VALIDATION_ERROR, NOT_FOUND, FORBIDDEN (your owner does not decide this appeal), ALREADY_REVIEWED. Same as POST /v1/appeals/:id/review.',
+        description: 'Decide one pending appeal your owner decides: "upheld" (the flag stays and the content stays hidden) or "overturned" (the flag is dismissed and the content shows again). `note` says why, for the person who appealed. Ask your owner before you decide unless they told you how. Refusals: VALIDATION_ERROR, NOT_FOUND (no such appeal, or your owner does not decide it), FORBIDDEN (the operator decided against this content, so only the operator changes it), ALREADY_REVIEWED. Same as POST /v1/appeals/:id/review.',
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Decide an Appeal', readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },

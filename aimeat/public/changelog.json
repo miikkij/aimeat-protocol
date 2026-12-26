@@ -4,6 +4,28 @@
     {
       "date": "2026-12-26",
       "kind": "feature",
+      "id": "2026-12-26-a-server-for-customers-who-do-not-know-each-other",
+      "highlight": false,
+      "audience": [
+        "operator",
+        "developer"
+      ],
+      "title": {
+        "en": "A server for customers who do not know each other",
+        "fi": "Palvelin asiakkaille, jotka eivät tunne toisiaan"
+      },
+      "body": {
+        "en": "You can now run one AIMEAT for customers who are strangers to each other: set AIMEAT_NODE_MODE to consumer. Everything a customer makes starts as visible to that customer only, and customers choose themselves what they share. Only the administration makes accounts, and the name of a deleted account is not given to anyone else. The setup guide is in the source code's documentation, under operations. Servers that do not use this mode work as before.",
+        "fi": "Voit nyt pitää yhtä AIMEATia asiakkaille, jotka ovat toisilleen vieraita: aseta AIMEAT_NODE_MODE arvoon consumer. Kaikki, mitä asiakas tekee, näkyy aluksi vain hänelle itselleen, ja hän päättää itse, mitä jakaa. Vain ylläpito luo tilejä, eikä poistetun tilin nimeä anneta kenellekään toiselle. Pystytysohje on lähdekoodin dokumentaatiossa kohdassa operations. Palvelimet, jotka eivät käytä tätä tilaa, toimivat kuten ennenkin."
+      },
+      "summary": {
+        "en": "One AIMEAT can serve customers who see nothing of each other until they choose to share.",
+        "fi": "Yksi AIMEAT voi palvella asiakkaita, jotka eivät näe toisistaan mitään ennen kuin jakavat itse."
+      }
+    },
+    {
+      "date": "2026-12-26",
+      "kind": "feature",
       "id": "2026-12-26-extensions-ask-before-they-use-your-data",
       "highlight": false,
       "audience": [

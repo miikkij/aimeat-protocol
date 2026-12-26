@@ -14,6 +14,7 @@
  *   - Phase 3: who reads a withdrawn version, and who puts it back
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-withdraw
  * @version-history
+ *   2026-12-27 — Phase 2: the copy's extension stays in another account's list of extensions, switched off.
  *   2026-12-26 — Phase 3: the author and who has it installed read a withdrawn version, and only an operator
  *     puts back one an operator withdrew (security review portion 63, U4-2, U4-3).
  *   2026-12-15 — Rule 2b: after a withdraw refused for a short reason, the holder's extension is still active.
@@ -99,6 +100,10 @@ await test('The author withdraws the version: the copy\'s extension is off and i
     assert(r.status === 200 && r.body.data.withdrawal.version === version && r.body.data.copies_here === 1, `withdraw: ${r.status} ${JSON.stringify(r.body)}`);
     const ext = await json(`/v1/extensions/${encodeURIComponent(extName)}`);
     assert(ext.body.data.extension.status === 'inactive', `switched off: ${JSON.stringify(ext.body.data.extension?.status)}`);
+    // It ran for everybody since the install, so it is no draft: another account still finds it, switched off.
+    const listed = await json('/v1/extensions', { headers: authed(outsiderToken) });
+    const row = (listed.body.data.extensions as any[]).find(e => e.stored_name === extName || e.name === extName);
+    assert(row?.status === 'inactive', `another account's list: ${JSON.stringify(row ?? null)}`);
     const notes = await json('/v1/notifications?limit=100', { headers: authed(holderToken) });
     const told = (notes.body.data.notifications as any[]).filter(n => n.type === 'package_version_withdrawn');
     assert(told.length === 1 && String(told[0].body).includes(REASON), `told once: ${JSON.stringify(told)}`);

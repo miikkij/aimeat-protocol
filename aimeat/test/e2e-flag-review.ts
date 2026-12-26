@@ -27,7 +27,7 @@
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { makeAgent, type McpAgent } from './helpers/mcp-session.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, test } from './helpers/harness.js';
 
 const NODE_ID = process.env.E2E_NODE_ID ?? 'aimeat-local-001-dev';
 
@@ -154,21 +154,24 @@ await test('GET /v1/flags is refused to a plain owner (403) and served to the op
 
 console.log('\nPhase 2 — who is refused');
 
-await test('A plain owner is refused (403), and the flag is still open', async () => {
+await test('A plain owner is refused as for a missing flag (404), and the flag is still open', async () => {
     const r = await review(flagOrgA1, 'dismissed', other.token);
-    assert(r.status === 403 && r.body.error?.code === 'FORBIDDEN', `${r.status} ${short(r.body)}`);
+    const missing = await review('flag-does-not-exist', 'dismissed', other.token);
+    assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `${r.status} ${short(r.body)}`);
+    assert(r.body.error.message.replace(flagOrgA1, '<id>') === missing.body.error.message.replace('flag-does-not-exist', '<id>'),
+        `the two answers differ: ${short(r.body)} and ${short(missing.body)}`);
     const f = await flagState(flagOrgA1);
     assert(f && f.status !== 'dismissed' && !f.reviewedBy, `the flag changed: ${short(f)}`);
 });
 
-await test('The reporter cannot review the flag they filed (403)', async () => {
+await test('The reporter cannot review the flag they filed (404)', async () => {
     const r = await review(flagOrgA1, 'actioned', reporter.token);
-    assert(r.status === 403, `${r.status} ${short(r.body)}`);
+    assert(r.status === 404, `${r.status} ${short(r.body)}`);
 });
 
-await test('The organism admin\'s own agent is refused on the organism\'s flag (403), holding social:write and memory:*', async () => {
+await test('The organism admin\'s own agent is refused on the organism\'s flag (404), holding social:write and memory:*', async () => {
     const r = await review(flagOrgA1, 'dismissed', adminAgent.token);
-    assert(r.status === 403 && r.body.error?.code === 'FORBIDDEN', `the admin's agent moderated in the admin's name: ${r.status} ${short(r.body)}`);
+    assert(r.status === 404 && r.body.error?.code === 'NOT_FOUND', `the admin's agent moderated in the admin's name: ${r.status} ${short(r.body)}`);
     const f = await flagState(flagOrgA1);
     assert(f && f.status !== 'dismissed' && !f.reviewedBy, `the flag changed: ${short(f)}`);
 });
@@ -182,16 +185,16 @@ await test('The organism admin dismisses a flag on their organism\'s memory; rev
     assert(f?.status === 'dismissed' && f.reviewedBy === admin.name, `read back: ${short(f)}`);
 });
 
-await test('The organism admin is refused on another organism\'s flag (403)', async () => {
+await test('The organism admin is refused on another organism\'s flag (404)', async () => {
     const r = await review(flagOrgB, 'dismissed', admin.token);
-    assert(r.status === 403, `admin of A reviewed a flag of B: ${r.status} ${short(r.body)}`);
+    expectHiddenFromOther(r, 'admin of A reviewed a flag of B');
     const f = await flagState(flagOrgB);
     assert(f && f.status !== 'dismissed', `the flag of B changed: ${short(f)}`);
 });
 
-await test('The organism admin is refused on a flag outside any organism (403)', async () => {
+await test('The organism admin is refused on a flag outside any organism (404)', async () => {
     const r = await review(flagAgent, 'dismissed', admin.token);
-    assert(r.status === 403, `admin reviewed a non-organism flag: ${r.status} ${short(r.body)}`);
+    assert(r.status === 404, `admin reviewed a non-organism flag: ${r.status} ${short(r.body)}`);
 });
 
 console.log('\nPhase 4 — the operator');
@@ -210,7 +213,7 @@ await test('The operator\'s agent holding operator:admin reviews a flag; one wit
     const without = await makeAgent(BASE, operator, ['social:write', 'memory:*']);
     const statusOf = async () => ((await json('/v1/flags?per_page=100', { token: operator.token })).body.data as any[]).find(f => f.id === flagOrgA2)?.status;
     const refused = await review(flagOrgA2, 'actioned', without.token);
-    assert(refused.status === 403, `operator's agent without operator:admin: ${refused.status} ${short(refused.body)}`);
+    assert(refused.status === 404, `operator's agent without operator:admin: ${refused.status} ${short(refused.body)}`);
     assert(await statusOf() !== 'actioned', 'the refused review changed the flag');
     const ok = await review(flagOrgA2, 'actioned', withWord.token);
     assert(ok.status === 200 && ok.body.data?.status === 'actioned', `operator's agent with operator:admin: ${ok.status} ${short(ok.body)}`);

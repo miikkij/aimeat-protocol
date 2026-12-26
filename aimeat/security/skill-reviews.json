@@ -549,7 +549,7 @@
         "aimeat/src/routes/extensions/instances.ts",
         "aimeat/src/services/extension/schedules.ts"
       ],
-      "digest": "sha256:1bbaa5fb789ae8b96d6cb500"
+      "digest": "sha256:5b87dd805c09af7374bb62d9"
     },
     "node:aimeat-workspace-contracts": {
       "reviewedOn": "2026-12-26",
@@ -1147,7 +1147,7 @@
       "aimeat/src/services/extension/ctx-contract.ts": "dd8cadd7d4f90d94",
       "aimeat/src/services/extension/manifest.ts": "c06849267abf0266",
       "aimeat/src/services/extension-access/paywall.ts": "82c007aa7885c096",
-      "aimeat/src/routes/extensions/crud.ts": "c683dd49125f95b5",
+      "aimeat/src/routes/extensions/crud.ts": "26f2a3c7823f687b",
       "aimeat/src/routes/extensions/instances.ts": "18c5a9dda30bd241",
       "aimeat/src/services/extension/schedules.ts": "3c5a787804581161"
     },

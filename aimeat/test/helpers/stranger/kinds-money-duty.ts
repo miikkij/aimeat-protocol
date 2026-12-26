@@ -10,6 +10,7 @@
  * @structure closedAppOf · checksOf · dutyKinds
  * @usage import { dutyKinds } from './kinds-money-duty.js';
  * @version-history
+ *   2026-12-27 -- The reported and the appealed content is in an organism of alice's, where she decides.
  *   2026-12-26 -- Initial (consumer accounts phase 3).
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -51,6 +52,13 @@ const openChecks = async (w: World): Promise<string> => {
 };
 const customer = (name: string) => ({ kind: 'person', name, birthDate: '1980-02-03', country: 'FI', nationality: 'FI', purpose: 'Bookkeeping', sourceOfFunds: 'Salary', pep: 'no' });
 const K = '/v1/kyc/{org}';
+/** The key of a private record in a closed organism of alice's, whose reports and appeals she decides as its creator. */
+async function judgedRecord(w: World, word: string): Promise<string> {
+    const key = `organism.${await makeOrganism(w, `${word} ${w.S}`, CLOSED)}.${word}.${w.S}`;
+    await w.post('/v1/memory', w.alice.token, { key, value: { a: w.word }, visibility: 'private' });
+    w.memo.set(word, key);
+    return key;
+}
 const checkBodies: Record<string, { body: unknown }> = {
     [`PUT ${K}/settings`]: { body: { reviewMonths: { low: 24, medium: 18, high: 6 } } },
     [`POST ${K}/customers`]: { body: customer('Another customer') },
@@ -316,29 +324,27 @@ export const dutyKinds: Kind[] = [
         // A report is stored as it is sent, so dave can report a record that he cannot read.
         name: 'a report of content',
         make: async (w) => {
-            await w.post('/v1/memory', w.alice.token, { key: `reported.${w.S}`, value: { a: w.word }, visibility: 'private' });
-            const real: string = (await w.post('/v1/flags', w.dave.token, { targetType: 'memory', targetId: `${w.aliceAt}::reported.${w.S}`, reason: 'inappropriate', description: w.word })).id;
+            const key = await judgedRecord(w, 'reported');
+            const real: string = (await w.post('/v1/flags', w.dave.token, { targetType: 'memory', targetId: `${w.aliceAt}::${key}`, reason: 'inappropriate', description: w.word })).id;
             return { real, made: madeUp(real) };
         },
         under: (p) => p === '/v1/flags/{id}' || p === '/v1/flags/{flagId}/appeal', params: (_w, id) => ({ id, flagId: id }),
         fill: () => ({ 'PUT /v1/flags/{id}': { body: { status: 'dismissed' } }, 'POST /v1/flags/{flagId}/appeal': { body: { reason: 'It is a note of my own.' } } }),
         args: (_w, props, id, tool) => (tool === 'aimeat_flag_appeal' ? pick(props, id, ['flag_id']) : null),
-        read: (w) => `/v1/memory/reported.${w.S}`,
-        designed: [{ what: /: (PUT \/v1\/flags\/\{id\}|POST \/v1\/flags\/\{flagId\}\/appeal|aimeat_flag_appeal)$/, why: 'OPEN, not by design: another change holds the file. The reason is in Platform Development Notes doc-my4m49ho92pg.' }],
+        read: (w) => `/v1/memory/${w.memo.get('reported')}`,
     },
     {
         name: 'an appeal against a report',
         make: async (w) => {
-            await w.post('/v1/memory', w.alice.token, { key: `appealed.${w.S}`, value: { a: w.word }, visibility: 'private' });
-            const flag: string = (await w.post('/v1/flags', w.dave.token, { targetType: 'memory', targetId: `${w.aliceAt}::appealed.${w.S}`, reason: 'inappropriate', description: w.word })).id;
+            const key = await judgedRecord(w, 'appealed');
+            const flag: string = (await w.post('/v1/flags', w.dave.token, { targetType: 'memory', targetId: `${w.aliceAt}::${key}`, reason: 'inappropriate', description: w.word })).id;
             const real: string = (await w.post(`/v1/flags/${flag}/appeal`, w.alice.token, { reason: w.word })).id;
             return { real, made: madeUp(real) };
         },
         under: (p) => p === '/v1/appeals/{id}/review', params: (_w, id) => ({ id }),
         fill: () => ({ 'POST /v1/appeals/{id}/review': { body: { decision: 'upheld', note: 'It stays' } } }),
         args: (_w, props, id, tool) => (tool === 'aimeat_appeal_review' ? pick(props, id, ['appeal_id']) : null),
-        read: (w) => `/v1/memory/appealed.${w.S}`,
-        designed: [{ what: /: (POST \/v1\/appeals\/\{id\}\/review|aimeat_appeal_review)$/, why: 'OPEN, not by design: another change holds the file. The reason is in Platform Development Notes doc-my4m49ho92pg.' }],
+        read: (w) => `/v1/memory/${w.memo.get('appealed')}`,
     },
     {
         name: 'content that somebody may report',

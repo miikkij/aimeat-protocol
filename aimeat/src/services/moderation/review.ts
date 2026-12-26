@@ -16,12 +16,21 @@
  *   operator, or the organism's creator or an admin, in person or through one of their own agents
  *   (services/archive.ts archiveRoleOf); an agent attached to the organism decides nothing. What the
  *   operator decided against the content, only the operator changes (standsByOperator).
+ *
+ *   A MISSING ID AND ONE THE CALLER MAY NOT ACT ON HAVE ONE ANSWER (404 NOT_FOUND, flagNotFound and
+ *   appealNotFound), so nobody learns from an id that somebody's content was flagged. The message says
+ *   who may act, in both cases, for a caller who expected to be allowed.
  * @structure ModerationAuth · Refusal · listFlagsForReview · standsByOperator · reviewFlag · getContentOwner ·
  *   appealFlag · listAppealsFor · reviewAppeal
  * @usage
  *   const out = await reviewAppeal({ storage, config }, req.auth!, id, { decision, note });
  *   if (!out.ok) res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   v1.5.0 — 2026-12-27 — The owner of the content is compared by account, so an agent appeals a flag on what
+ *     its owner made in person, and the owner one on what an ecosystem app of theirs made. Before, only an
+ *     agent's own record admitted its owner, and the flag_actioned notice sends people to their AI.
+ *   v1.4.0 — 2026-12-26 — A caller who may not act on a flag or an appeal gets the answer of a missing id,
+ *     404 NOT_FOUND, in place of 403 (consumer accounts, open item 7; Jouni, 2026-12-26).
  *   v1.3.0 — 2026-12-26 — An organism's admin no longer changes a decision the operator made against the
  *     content, on the flag or on its appeal (403 FORBIDDEN); an admin's overturn dismisses the flag only
  *     as it was read (security review portion 72, F-ce18dfd800).
@@ -46,6 +55,7 @@ import { notify } from '../notify.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
 import { actsForOperatorAccount, isOperatorCaller, operatorOverride } from '../operator/override.js';
 import { archiveRoleOf } from '../archive.js';
+import { isNodeAccount } from '../audience.js';
 import { resolveOrganismForFlag, inAppealOrder } from '../moderation-flags.js';
 
 /** The caller as a token carries it: what req.auth and an MCP session's caller().auth both hold. */
@@ -60,6 +70,16 @@ export interface ModerationAuth {
 interface Deps { storage: Storage; config: AimeatConfig }
 export interface Refusal { ok: false; status: number; code: string; message: string }
 const refuse = (status: number, code: string, message: string): Refusal => ({ ok: false, status, code, message });
+
+/** A flag that does not exist, and one the caller may not review: one answer. */
+const flagNotFound = (id: string): Refusal => refuse(404, 'NOT_FOUND', `Flag not found: ${id}. The answer is the same for a flag that you may not review: `
+    + 'the operator reviews any flag, and an admin of an organism reviews, in person, the flags on content inside it.');
+/** A flag that does not exist, and one on content that is not the caller's: one answer. */
+const flagToAppealNotFound = (id: string): Refusal => refuse(404, 'NOT_FOUND', `Flag not found: ${id}. The answer is the same for a flag on content that is not yours: `
+    + 'the owner of the content, one of their agents or the operator appeals a flag.');
+/** An appeal that does not exist, and one the caller may not decide: one answer. */
+const appealNotFound = (id: string): Refusal => refuse(404, 'NOT_FOUND', `Appeal not found: ${id}. The answer is the same for an appeal that you may not decide: `
+    + 'the operator decides any appeal, and the creator or an admin of an organism decides those on content inside it.');
 
 export const VALID_REVIEW_STATUSES = ['dismissed', 'actioned'] as const;
 
@@ -103,7 +123,7 @@ export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, n
         return refuse(400, 'VALIDATION_ERROR', `Invalid status. Must be one of: ${VALID_REVIEW_STATUSES.join(', ')}`);
     }
     const existing = await storage.getFlag(id);
-    if (!existing) return refuse(404, 'NOT_FOUND', `Flag not found: ${id}`);
+    if (!existing) return flagNotFound(id);
 
     // Phase 2.4 — Allow organism admins to moderate flags within their organism
     //
@@ -133,7 +153,7 @@ export async function reviewFlag(deps: Deps, auth: ModerationAuth, id: string, n
             }
         }
     }
-    if (!isOperator && !isOrganismAdmin) return refuse(403, 'FORBIDDEN', 'Only operators or organism admins can moderate flags');
+    if (!isOperator && !isOrganismAdmin) return flagNotFound(id);
     if (!isOperator && await standsByOperator(storage, existing)) return refuse(403, 'FORBIDDEN', OPERATOR_DECIDED);
 
     const now = new Date().toISOString();
@@ -234,29 +254,24 @@ export async function appealFlag(deps: Deps, auth: ModerationAuth, flagId: strin
     if (reason.length > 10_000) return refuse(400, 'VALIDATION_ERROR', 'reason must be 10000 characters or fewer');
 
     const flag = await storage.getFlag(flagId);
-    if (!flag) return refuse(404, 'NOT_FOUND', `Flag not found: ${flagId}`);
+    if (!flag) return flagToAppealNotFound(flagId);
 
     // Verify the caller is the content owner. An owner session's `sub` is the bare account
     // name while memory is owned by the GHII, so the resolved identity is compared as well.
     const caller = auth.sub;
     const contentOwner = await getContentOwner(storage, flag.targetType, flag.targetId);
 
-    // Also check by owner name (for owner-level tokens)
-    const callerOwner = auth.owner;
-    let isOwner = contentOwner === caller || contentOwner === resolveIdentity(auth, config.nodeId);
+    const callerIdentity = resolveIdentity(auth, config.nodeId);
+    let isOwner = contentOwner === caller || contentOwner === callerIdentity;
 
-    // If content owner is an agent GAII, check if the caller's owner matches the agent's owner
-    if (!isOwner && contentOwner) {
-        const agent = await storage.getAgent(contentOwner);
-        if (agent && agent.owner === callerOwner) isOwner = true;
-    }
+    // The same account on this node: the person, their agents and their apps appeal for one another. The
+    // node is part of the comparison, so a namesake from another node is not the account.
+    if (!isOwner && contentOwner && isNodeAccount(auth)) isOwner = ownerGhiiOf(contentOwner) === ownerGhiiOf(callerIdentity);
 
     // Operators can also appeal on behalf of content owners. Admission is decided here without a
     // write; the operator trail is written only once the appeal is going to be created, so a
     // refused attempt (409 below) leaves none (secaudit 2026-10-10 I5).
-    if (!isOwner && !(await isOperatorCaller(storage, auth))) {
-        return refuse(403, 'ACCESS_DENIED', 'Only the content owner can appeal a flag');
-    }
+    if (!isOwner && !(await isOperatorCaller(storage, auth))) return flagToAppealNotFound(flagId);
 
     // The check for an earlier appeal and the insert run under the run lock of this flag, so two
     // appeals sent at once store one (security review portion 61a, coherence C2).
@@ -347,7 +362,7 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
         return refuse(400, 'VALIDATION_ERROR', 'decision is required and must be "upheld" or "overturned"');
     }
     const appeal = await storage.getAppeal(id);
-    if (!appeal) return refuse(404, 'NOT_FOUND', `Appeal not found: ${id}`);
+    if (!appeal) return appealNotFound(id);
 
     // The organism's creator or an admin reviews an appeal on that organism's content, in person or
     // through one of their own agents, by the rule archiving asks (services/archive.ts
@@ -371,7 +386,7 @@ export async function reviewAppeal(deps: Deps, auth: ModerationAuth, id: string,
             }
         }
     }
-    if (!isOperator && !isOrganismAdmin) return refuse(403, 'FORBIDDEN', 'Only operators or organism admins can review appeals');
+    if (!isOperator && !isOrganismAdmin) return appealNotFound(id);
 
     // Must be pending
     if (appeal.status !== 'pending') {

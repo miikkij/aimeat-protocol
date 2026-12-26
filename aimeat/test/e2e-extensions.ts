@@ -16,7 +16,7 @@ const ADMIN_PW = process.env.AIMEAT_ADMIN_PASSWORD ?? 'test-admin-pw';
 // Helper: sign a message with a base64 private key, return base64 signature
 import * as ed from '@noble/ed25519';
 import { createHash } from 'node:crypto';
-import { registerOwner, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
+import { registerOwner, setupOperator, ownerSignIn, OWNER_PASSWORD } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
 ed.hashes.sha512 = (m: Uint8Array) =>
     new Uint8Array(createHash('sha512').update(m).digest());
@@ -148,14 +148,32 @@ await test('POST /v1/extensions \u2014 install echo extension', async () => {
     assert(body.data?.extension?.status === 'inactive', 'status is inactive after install');
 });
 
-await test('GET /v1/extensions \u2014 echo appears in list', async () => {
-    const { status, body } = await json('/v1/extensions');
+await test('GET /v1/extensions \u2014 echo appears in its owner\'s list, and to their agent', async () => {
+    const { status, body } = await json('/v1/extensions', { headers: { Authorization: `Bearer ${ownerToken}` } });
     assert(status === 200, `status ${status}`);
     assert(body.ok === true, 'ok');
+    const toAgent = await json('/v1/extensions', { headers: { Authorization: `Bearer ${agentToken}` } });
+    assert(toAgent.body.data.extensions.some((e: any) => e.name === 'test-echo'), 'the owner\'s agent does not see what its owner installed');
     const echoExt = body.data.extensions.find((e: any) => e.name === 'test-echo');
     assert(echoExt, 'test-echo found in extensions list');
     assert(echoExt.status === 'inactive', 'status is inactive');
     assert(echoExt.actionCount === 1, 'has 1 action');
+});
+
+// An extension nobody has activated is its owner's draft: another account and a signed-out reader do not
+// see it in the list, and `total` does not count it (consumer accounts, open item 3; Jouni, 2026-12-26).
+const listedTo = async (token?: string): Promise<boolean> => {
+    const { status, body } = await json('/v1/extensions', token ? { headers: { Authorization: `Bearer ${token}` } } : {});
+    assert(status === 200, `status ${status}`);
+    assert(body.data.total === body.data.extensions.length, `total ${body.data.total} for ${body.data.extensions.length} listed`);
+    return body.data.extensions.some((e: any) => e.name === 'test-echo');
+};
+const stranger = (await registerOwner(BASE, `extlist${Date.now()}`)).token;
+await test('GET /v1/extensions \u2014 one never activated is listed to nobody but its owner and the operator', async () => {
+    assert(!(await listedTo(stranger)), 'another account sees an extension that was never activated');
+    assert(!(await listedTo()), 'a signed-out reader sees an extension that was never activated');
+    const operator = await setupOperator(BASE, process.env.AIMEAT_ADMIN_PASSWORD ?? '', `extop${Date.now()}`);
+    assert(await listedTo(operator.token), 'the operator does not see it');
 });
 
 // ─── Phase 2: Extension Activation ───
@@ -186,6 +204,14 @@ await test('GET /v1/extensions/test-echo \u2014 verify status is active', async 
     assert(body.ok === true, 'ok');
     assert(body.data?.extension?.status === 'active', 'status is active');
     assert(body.data?.extension?.activatedAt, 'has activatedAt timestamp');
+    assert(await listedTo(stranger) && await listedTo(), 'an active extension is in everyone\'s list');
+});
+
+await test('GET /v1/extensions \u2014 one switched off after its use stays in everyone\'s list', async () => {
+    const at = { method: 'POST', headers: { Authorization: `Bearer ${ownerToken}` } };
+    assert((await json('/v1/extensions/test-echo/deactivate', at)).status === 200, 'deactivate');
+    assert(await listedTo(stranger), 'a deactivated extension left the list');
+    assert((await json('/v1/extensions/test-echo/activate', at)).status === 200, 'activate again');
 });
 
 // ─── Cross-owner authorization (TARGET-020) ───

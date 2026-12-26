@@ -60,7 +60,6 @@ const extensionTool = (tool: string) => tool.startsWith('aimeat_extension_') && 
 const REDIRECT = 'the answer is a redirect to /v1/apps/{owner}/{filename}, built from the caller\'s own name with no lookup; the target is asked in kinds-core.ts';
 /** A guide for alice's app `file`, bound to it. */
 const boundSkill = (w: World, file: string, name: string) => `---\nname: ${name}-${w.S}\ndescription: How to use the closed app of the stranger E2E.\nmetadata:\n  binding: "app:${w.alice.name}/${file}"\n---\n\n# Guide\n\nSteps.\n`;
-const GUIDE_IS_PUBLIC = 'the guide has a level of its own, and boundSkillLevel (services/skill/publish-gate.ts) made it public: "it is the app\'s operating guide and is written for the app\'s users". The library lists it with its binding';
 /** The questions that name an app alice closed.`ext` is what the name is asked with after `prefix-S`. */
 function closedAppKind(name: string, prefix: string, ext: string, by: keyof typeof CLOSED_BY): Kind {
     const fromApp = (w: World, id: string, own: string) => ({
@@ -96,7 +95,6 @@ function closedAppKind(name: string, prefix: string, ext: string, by: keyof type
             return /^aimeat_designbook_(keep|adopt)$/.test(tool) ? pick(props, id, ['filename']) : null;
         },
         read: (w) => `/v1/apps/${w.alice.name}/${prefix}-${w.S}.html/legal`,
-        designed: by === 'code' ? [{ what: /: GET \/v1\/skills$/, why: GUIDE_IS_PUBLIC }] : [],
         blind: [
             { what: /^GET \/v1\/apps\/me\/\{filename\}\/legal$/, why: REDIRECT },
             { what: /^GET \/v1\/apps\/me\/\{filename\}\/audit$/, why: REDIRECT },
@@ -249,9 +247,8 @@ export const packageKinds: Kind[] = [
     // The same questions with the app's whole file name and with the name people use, which the node resolves.
     closedAppKind('app only its owner opens', 'closed-own', '.html', 'owner'),
     closedAppKind('app only its owner opens by its short name', 'closed-short', '', 'owner'),
-    // The skill of such an app is public when its publisher names no visibility, so alice is in the lists.
-    { ...closedAppKind('app for sale behind a code', 'closed-coded', '.html', 'code'), inPublic: true },
-    { ...closedAppKind('app for sale behind a code by its short name', 'closed-coded-short', '', 'code'), inPublic: true },
+    closedAppKind('app for sale behind a code', 'closed-coded', '.html', 'code'),
+    closedAppKind('app for sale behind a code by its short name', 'closed-coded-short', '', 'code'),
     {
         // The page of an extension is public by design, so its name is no secret. What its owner keeps
         // beside the page is asked by the kind after the next.

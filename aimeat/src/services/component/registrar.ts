@@ -15,6 +15,7 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-27 — A package's extension that goes live at its install carries the day it did (activatedAt).
  *   2026-12-26 — Removing a memory component leaves a record the node trusts, a credential and a due
  *     diligence record where they are, whatever the component's list names (internal/memory-part-removal.ts;
  *     security review portion 72).
@@ -447,6 +448,7 @@ export async function registerComponent(
           // A package component is live as soon as its package is installed; there is no separate
           // activate step in that flow.
           status: roleHeld ? 'inactive' : 'active',
+          ...(roleHeld ? {} : { activatedAt: new Date().toISOString() }),
           ...(input.codeWriter ? { installedByPrincipal: input.codeWriter } : {}),
         }));
         await aggregateExtensionNow(config, storage, registeredAs); // its tools answer when the install does

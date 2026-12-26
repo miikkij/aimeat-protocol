@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:40d3358a0e8562b831dae035"
+      "digest": "sha256:adf4e40c99a66b6e373dac88"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-26",
@@ -1262,8 +1262,8 @@
       "aimeat/src/services/moderation-flags.ts": "a2c8b40dc43479d2",
       "aimeat/src/routes/flags.ts": "2885badc326a894c",
       "aimeat/src/routes/appeals.ts": "e3ec1a2c083b14de",
-      "aimeat/src/services/moderation/review.ts": "b8fbd11e82168a78",
-      "aimeat/src/tool-catalog/definitions/moderation.ts": "349c3f0c583be447"
+      "aimeat/src/services/moderation/review.ts": "98097c869119c31e",
+      "aimeat/src/tool-catalog/definitions/moderation.ts": "9967655d3759a731"
     },
     "14. Economy, marketplace and payments": {
       "aimeat/src/tool-catalog/definitions/commerce.ts": "132d536b0b28cf8e",

@@ -7,11 +7,13 @@
  *   REST route runs (services/moderation/review.ts). Holds:
  *     1. the operator's agent holding operator:admin lists the flags and decides one; an agent of the
  *        operator without the word, and an organism admin's agent, are not offered the two tools;
- *     2. an agent appeals a flag on content it made, once; another owner's agent is refused;
+ *     2. an agent appeals a flag on content it made, once, and a flag on its owner's own content;
+ *        another owner's agent is refused both;
  *     3. the organism creator's own agent lists the appeals on the organism's content and overturns
  *        one, which dismisses the flag; another owner's agent may neither list nor decide it.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=moderation-mcp
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=moderation-mcp
  * @version-history
+ *   2026-12-27 — 2c: an owner's agent appeals the flag on a record the owner made in person.
  *   2026-12-15 — Rule 2b: the flag is read after the refused second review.
  *   v1.1.0 — 2026-12-14 — 2a-2b: aimeat_flag_appeal read back on the operator's GET /v1/appeals (pending, its reason);
  *     the refused appeal is not listed.
@@ -121,9 +123,23 @@ await test('2a. The agent appeals the flag on content it made, and a second appe
 await test('2b. Another owner\'s agent cannot appeal it', async () => {
   const s = await openSession(BASE, otherAgent.token, 'e2e-moderation-appeal-other');
   const r = await callTool(s, 'aimeat_flag_appeal', { flag_id: flagOnOrgContent, reason: 'not mine' });
-  assert(r.isError && /^ACCESS_DENIED: /.test(r.text), `other owner: ${r.text.slice(0, 200)}`);
+  assert(r.isError && /^NOT_FOUND: /.test(r.text), `other owner: ${r.text.slice(0, 200)}`);
   const ops = await json('/v1/appeals?status=pending', { token: operator.token });
   assert(!JSON.stringify(ops.body.data ?? {}).includes('not mine'), 'the refused appeal is on the operator\'s list');
+});
+
+await test('2c. An owner\'s agent appeals the flag on a record the owner made in person; another owner\'s agent does not', async () => {
+  const key = `moderation.own.${stamp}`;
+  const mem = await json('/v1/memory', { method: 'POST', token: creator.token, body: JSON.stringify({ key, value: { note: 'written by the person' }, visibility: 'public' }) });
+  assert(mem.status === 201, `owner memory ${mem.status} ${short(mem.body)}`);
+  const flagId = await fileFlag(reporter, 'memory', `${creator.name}@${NODE_ID}::${key}`);
+  const stranger = await callTool(await openSession(BASE, otherAgent.token, 'e2e-moderation-own-other'), 'aimeat_flag_appeal', { flag_id: flagId, reason: 'not mine either' });
+  assert(stranger.isError && /^NOT_FOUND: /.test(stranger.text), `other owner: ${stranger.text.slice(0, 200)}`);
+  const r = await callTool(await openSession(BASE, creatorAgent.token, 'e2e-moderation-own'), 'aimeat_flag_appeal', { flag_id: flagId, reason: 'My owner says the note is accurate.' });
+  assert(!r.isError && r.data.status === 'pending' && r.data.flagId === flagId, `the owner's agent: ${r.text.slice(0, 300)}`);
+  const ops = await json('/v1/appeals?status=pending', { token: operator.token });
+  const rows = ((ops.body.data?.appeals ?? ops.body.data ?? []) as any[]).filter((x: any) => x.flagId === flagId);
+  assert(rows.length === 1 && rows[0].reason === 'My owner says the note is accurate.', `the operator reads: ${short(rows)}`);
 });
 
 console.log('\n3. The organism creator\'s agent decides an appeal');
@@ -144,7 +160,7 @@ await test('3b. Another owner\'s agent may neither list nor decide it', async ()
   const list = await callTool(s, 'aimeat_appeals', {});
   assert(list.isError && /^FORBIDDEN: /.test(list.text), `list: ${list.text.slice(0, 200)}`);
   const r = await callTool(s, 'aimeat_appeal_review', { appeal_id: orgAppeal, decision: 'overturned' });
-  assert(r.isError && /^FORBIDDEN: /.test(r.text), `review: ${r.text.slice(0, 200)}`);
+  assert(r.isError && /^NOT_FOUND: /.test(r.text), `review: ${r.text.slice(0, 200)}`);
 });
 
 await test('3c. The creator\'s agent overturns it: the appeal is decided and the flag dismissed', async () => {

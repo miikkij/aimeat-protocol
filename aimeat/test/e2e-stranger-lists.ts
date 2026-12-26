@@ -89,8 +89,6 @@ console.log('\n=== What the lists show a stranger ===\n');
 
 const w = await openWorld('sl');
 const eve = await registerOwner(BASE, `sle${w.S}`);
-// An installed extension is in the node's public list with its owner, so no workspace gets one here.
-w.memo.set('extension', 'none');
 const only = process.env.STRANGER_KINDS?.split(',');
 const kinds = Object.values(strangerKinds).flat().filter((k) => !k.inPublic && (!only || only.includes(k.name)));
 /** What may stand in no answer, and what it is. */

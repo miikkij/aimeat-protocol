@@ -10,9 +10,11 @@
  *
  *   What stays as it was: an explicit visibility wins, a skill already in the registry keeps the
  *   level it has when republished without one, and a skill bound to no app is `owner`. Another
- *   owner cannot read a bound skill the author kept at `owner`.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=skill-bound-public
+ *   owner cannot read a bound skill the author kept at `owner`. A skill bound to an UNLISTED app with an
+ *   access code starts as its owner's alone: a public one would name the app in the skill library.
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=skill-bound-public
  * @version-history
+ *   2026-12-26 — The guide of an unlisted app with a code (consumer accounts, open item 4).
  *   v1.0.0 — 2026-11-21 — Initial (pitfall round B5).
  */
 import { randomBytes } from 'node:crypto';
@@ -74,6 +76,47 @@ await test('EDGE: a skill already in the registry keeps its level on a republish
   assert(r.status === 201 && r.body.data.skill.visibility === 'owner' && r.body.data.visibility_default === undefined,
     `republish: ${JSON.stringify(r.body.data?.skill?.visibility)}`);
   expectRefusal(await read(name, bob.token), 404, 'NOT_FOUND');
+});
+
+await test('An unlisted app with an access code: its new guide is the owner\'s alone, over REST and MCP, and a named level wins', async () => {
+  const appOf = async (part: string, settings: Record<string, unknown>) => {
+    const filename = `${part}-${stamp}.html`;
+    const page = Buffer.from('<!DOCTYPE html><html><head><title>t</title></head><body>quiz</body></html>').toString('base64');
+    const made = await json('/v1/apps', { method: 'POST', headers: auth(alice.token), body: JSON.stringify({ filename, content: page, mime_type: 'text/html', name: part, description: part, category: 'utility' }) });
+    assert(made.status === 201, `app ${made.status}: ${JSON.stringify(made.body?.error)}`);
+    const set = await json(`/v1/apps/${filename}`, { method: 'PATCH', headers: auth(alice.token), body: JSON.stringify(settings) });
+    assert(set.status === 200, `settings ${set.status}: ${JSON.stringify(set.body?.error)}`);
+    return (name: string) => md(name, true).replace(`quiz-${stamp}.html`, filename);
+  };
+  const inLibrary = async (name: string, token?: string) =>
+    JSON.stringify((await json(`/v1/skills?scope=user&owner=${alice.name}`, { headers: token ? auth(token) : {} })).body ?? {}).includes(name);
+
+  const coded = await appOf('coded', { access_code: 'sekret99', listing: 'unlisted' });
+  const rest = await publish({ skill_md: coded(`coded-rest-${stamp}`) });
+  assert(rest.status === 201 && rest.body.data.skill.visibility === 'owner', `REST: ${rest.status} ${JSON.stringify(rest.body.data?.skill?.visibility ?? rest.body?.error)}`);
+  assert(/access code/.test(rest.body.data.visibility_default ?? ''), `the answer says why: ${JSON.stringify(rest.body.data.visibility_default)}`);
+  const s = await openSession(BASE, agent.token, 'skill-bound-coded');
+  const mcp = await callTool(s, 'aimeat_skill_publish', { skill_md: coded(`coded-mcp-${stamp}`) });
+  assert(!mcp.isError && mcp.data.skill?.visibility === 'owner', `MCP: ${mcp.text.slice(0, 300)}`);
+  for (const name of [`coded-rest-${stamp}`, `coded-mcp-${stamp}`]) {
+    expectHiddenFromOther(await read(name, bob.token), `another owner reads ${name}`);
+    assert(!(await inLibrary(name, bob.token)) && !(await inLibrary(name)), `the library lists ${name} to a stranger`);
+    assert((await read(name, alice.token)).status === 200 && await inLibrary(name, alice.token), `the author reads and lists ${name}`);
+  }
+  const named = await publish({ skill_md: coded(`coded-open-${stamp}`), visibility: 'public' });
+  assert(named.status === 201 && named.body.data.skill.visibility === 'public', `a named level wins: ${JSON.stringify(named.body.data?.skill?.visibility)}`);
+  assert(await inLibrary(`coded-open-${stamp}`, bob.token), 'the library does not list the public one, so its silence about the others proves nothing');
+
+  // A code alone, or unlisted alone, keeps the default: the first app is in the lists, the second opens to anyone with its address.
+  for (const [part, settings] of [['codeonly', { access_code: 'sekret99' }], ['unlisted', { listing: 'unlisted' }]] as const) {
+    const guide = await appOf(part, settings);
+    const r = await publish({ skill_md: guide(`${part}-guide-${stamp}`) });
+    assert(r.status === 201 && r.body.data.skill.visibility === 'public', `${part}: ${JSON.stringify(r.body.data?.skill?.visibility ?? r.body?.error)}`);
+  }
+  // An app for signed-in people, unlisted and behind a code, is no more to be named to every account.
+  const members = await appOf('codedmembers', { open_to: 'signed-in', access_code: 'sekret99', listing: 'unlisted' });
+  const m = await publish({ skill_md: members(`coded-members-${stamp}`) });
+  assert(m.status === 201 && m.body.data.skill.visibility === 'owner', `signed-in: ${JSON.stringify(m.body.data?.skill?.visibility ?? m.body?.error)}`);
 });
 
 await test('EDGE: a skill bound to no app stays at owner when no visibility is named', async () => {

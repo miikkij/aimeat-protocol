@@ -40,6 +40,7 @@
  *     { existing, ownerName, actor, isOperator });
  *   if (!out.ok) return refuse(out.code, out.message);
  * @version-history
+ *   2026-12-27 — Switching off an extension that ran without a day of activation writes the day it was installed.
  *   2026-12-26 — An install whose name another one took since it was placed is placed once more, so two
  *     accounts that install one free name at the same moment both get one; the second got a 500.
  *   2026-12-26 — An install whose account is erased before its first version is kept answers 410 too, and a
@@ -451,7 +452,11 @@ export async function deactivateExtension(
     deps: ExtensionLifecycleDeps,
     name: string,
 ): Promise<ExtensionRecord | null> {
-    const updated = await deps.storage.updateExtension(name, { status: 'inactive' });
+    // One that runs without a day of activation came from a package install before 2026-12-27. The day it
+    // was installed is the day it went live, and without one the list would take it for a draft (listed-to.ts).
+    const before = await deps.storage.getExtension(name);
+    const wentLive = before?.status === 'active' && !before.activatedAt ? { activatedAt: before.installedAt } : {};
+    const updated = await deps.storage.updateExtension(name, { status: 'inactive', ...wentLive });
     await removeExtensionSchedules(deps, name);
     emitChange('extensions');
     return updated;

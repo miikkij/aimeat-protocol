@@ -6,6 +6,8 @@
  *   inspect, action-script get/patch, uninstall (DELETE), activate/deactivate. Extracted from
  *   src/routes/extensions.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — GET /v1/extensions lists an extension that was never activated only to the account that
+ *     installed it and to an operator (services/extension/listed-to.ts).
  *   2026-12-26 — GET :name shows the config values an owner set only to that account and the operator
  *     (services/extension/config-shown.ts).
  *   2026-12-26 — `used_by` names the apps the app list shows the reader and the cortexes they may see;
@@ -114,6 +116,7 @@ import { carriedConfigAnswer } from '../../services/extension/owner-config.js';
 import { shownConfig } from '../../services/extension/config-shown.js';
 import { ExtensionInstallSchema, validateBody } from '../../models/schemas.js';
 import { getExtSecretKeys, maskSecretFields } from '../../services/extension/secrets.js';
+import { extensionsListedTo } from '../../services/extension/listed-to.js';
 import { usesSecretsOf } from '../../services/extension/secret-uses.js';
 import { sharedVaultNames } from '../../services/extension/shared-vault-secrets.js';
 import { withoutFirstUseKeep } from '../../services/extension/first-use-keep.js';
@@ -179,11 +182,12 @@ export function registerExtensionCrudRoutes(router: Router, config: AimeatConfig
       // Lean: the answer names each action's id and method, never its script, so the scripts stay in
       // the database. This route answers without a sign-in, and a full read parsed every script of
       // every extension on each request (F-fdfde3c3bf; check:unbounded-lists holds it).
-      const extensions = await storage.listExtensions({ lean: true });
+      const operator = await isOperatorCaller(storage, req.auth);
+      const extensions = extensionsListedTo(await storage.listExtensions({ lean: true }), { auth: req.auth, operator });
       // Who calls each extension (apps and cortexes), from the dependency map: one read for the list.
       // An app or a cortex the reader may not see is not named; the counts go to everyone.
       const deps = await dependencyIndex(storage);
-      const { visible, cortexes } = await namesForReader(storage, config.nodeId, { auth: req.auth, operator: await isOperatorCaller(storage, req.auth) });
+      const { visible, cortexes } = await namesForReader(storage, config.nodeId, { auth: req.auth, operator });
       res.json(success(config.nodeId, {
         extensions: extensions.map(ext => ({
           // `name` as the manifest gives it, plus `owner`, `full_name` and `stored_name` (services/component/address.ts).

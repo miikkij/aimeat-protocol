@@ -68053,8 +68053,9 @@ paths:
         Set a flag to dismissed or actioned. Allowed for the node operator (in person, or the
         operator's agent holding operator:admin), and for an admin of the organism whose memory the
         flag points at (a memory flag whose key starts with organism.<id>.), signed in as the account
-        holder in person. An organism admin's agent, an app, an ecosystem principal and a visitor
-        signed in from another node get 403 on the organism branch. The reviewer and the time are
+        holder in person. Everyone else, the reporter and an organism admin's agent included, gets
+        404 NOT_FOUND, the answer of a flag that does not exist, so an id does not tell that
+        somebody's content was flagged. The reviewer and the time are
         stored on the flag (reviewedBy, reviewedAt). The decision is written only on the status the
         review read: when another reviewer decided the flag at the same moment, the second answers
         409 ALREADY_REVIEWED and changes nothing. A later review decides the flag again. A flag the
@@ -72806,8 +72807,8 @@ paths:
       summary: Appeal a flag
       description: |
         Appeal a quality flag that has been actioned against the user's content.
-        The user must be the owner of the flagged resource. Only flags with
-        status 'actioned' or 'reviewed' can be appealed.
+        The caller is the owner of the flagged content, one of their agents, or the operator. Anyone
+        else gets 404 NOT_FOUND, the answer of a flag that does not exist. A flag is appealed once.
       tags: [Appeals]
       security:
         - BearerAuth: []
@@ -72910,9 +72911,10 @@ paths:
         dismisses it. The operator decides any appeal. An appeal on an organism's content is also
         decided by that organism's creator or an admin, in person or through one of their own
         agents, by the rule archiving asks: an agent attached to the organism is a member there,
-        whoever its owner is, and is refused. A plain member and anyone outside the organism are
-        refused with 403 FORBIDDEN. So is an organism's creator or admin when the operator actioned
-        the flag: that appeal is the operator's to decide. An appeal already decided answers 409
+        whoever its owner is, and may not decide. That agent, a plain member and anyone outside the
+        organism get 404 NOT_FOUND, the answer of an appeal that does not exist. An organism's
+        creator or admin gets 403 FORBIDDEN when the operator actioned the flag: that appeal is the
+        operator's to decide. An appeal already decided answers 409
         ALREADY_REVIEWED, and so does an overturn when the flag was decided again at the same moment;
         the appeal then stays pending.
       tags: [Appeals]
@@ -76480,6 +76482,9 @@ paths:
       description: |
         Returns all installed extensions with their name, version, description,
         status, action count, and federation settings. No authentication required (Tier 0).
+        An extension that was never activated is listed only to the account that installed it
+        (the person, their agents and their apps) and to the operator, and `total` counts what the
+        reader sees. One that has been active stays in the list when it is switched off.
         Two extensions can have the same `name`; `full_name` tells them apart and is the address to use.
       tags: [Extensions]
       responses:
@@ -77655,6 +77660,8 @@ paths:
                     skill is `owner`, except a NEW user skill bound to an app (metadata.binding): it
                     asks for `public`, through the closed-node level and the publish gate like any
                     public, and the answer's `data.visibility_default` says so when it was stored public.
+                    When the app is unlisted and has an access code, the new skill is `owner`, because a
+                    public one would name the app in the skill library; `data.visibility_default` says so.
                     A skill already in the registry keeps its level.
                 organism:
                   type: string
