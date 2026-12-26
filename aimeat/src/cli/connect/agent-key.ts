@@ -22,6 +22,7 @@
  *
  * @structure
  *   - key store: storeAgentKey / getAgentKey / deleteAgentKey / listAllAgentKeys / hasAgentKey
+ *   - own credential: isOwnCredential
  *   - crypto: generateAgentKey / signCompact
  *   - credentials: mintAgentToken / resolveToken
  * @usage
@@ -29,6 +30,10 @@
  *   const jws = await signCompact(card, key.privateKey, key.kid);
  *   const token = await resolveToken(agent, owner, nodeUrl);
  * @version-history
+ *   2026-12-26 — storeAgentKey records the key as this machine's own credential unless `own: false`,
+ *     and isOwnCredential says whether every credential file of an agent is recorded, so the node's
+ *     word releases a held command only for a credential this machine wrote (security review U7,
+ *     decision item 1; F-305a37f2d7, F-bc236e4794).
  *   2026-12-26 — mintAgentToken reads the node's answer with readText up to 64 kB and gives the fetch a
  *     15 s timeout (security review portion 74, F-3e24e21153). keyPath builds a path only from names
  *     that are one plain path segment (keychain.ts pathSegmentName; F-60fc9865b1).
@@ -59,6 +64,7 @@ import { randomUUID } from 'node:crypto';
 import { CompactSign, importJWK, calculateJwkThumbprint, generateKeyPair, exportJWK } from 'jose';
 import { getToken } from './keychain.js';
 import { parseTokenFilename, pathSegmentName } from './keychain.js';
+import { recordOwnCredential, isRecordedCredential, type CredentialKind } from './command-trust.js';
 import { readText } from '../../utils/read-capped.js';
 import { logger } from '../../utils/logger.js';
 import { deriveNodeMlDsaKey, mlDsaJws } from '../../auth/node-pq-key.js';
@@ -125,7 +131,13 @@ interface StoredKey { privateKey: string; publicKey: string; kid: string; gaii: 
 /** A key on disk, with the identity it belongs to. */
 export interface AgentKeyRecord extends AgentKey { gaii: string; nodeId: string }
 
-export async function storeAgentKey(agent: string, owner: string, record: AgentKeyRecord): Promise<void> {
+/**
+ * Write the agent's key, and record it as this machine's own credential (command-trust.ts) unless
+ * `own` is false. An enrolment passes `own: false` when the identity whose socket carried the offer
+ * holds a credential this machine did not write: the key is still the enrolled agent's, but the
+ * node's word on that agent must not release a held command (security review U7, decision item 1).
+ */
+export async function storeAgentKey(agent: string, owner: string, record: AgentKeyRecord, opts: { own?: boolean } = {}): Promise<void> {
   const doc: StoredKey = {
     privateKey: record.privateKey, publicKey: record.publicKey, kid: record.kid,
     gaii: record.gaii, nodeId: record.nodeId,
@@ -135,6 +147,27 @@ export async function storeAgentKey(agent: string, owner: string, record: AgentK
   prepareConnectorHome(getConfigDir());
   ensurePrivateDir(keysDir());
   writePrivateFile(keyPath(agent, owner), JSON.stringify(doc));
+  if (opts.own !== false) recordOwnCredential('key', record.privateKey);
+}
+
+/**
+ * True when this machine wrote the credential it serves the agent with: at least one of its key
+ * (`keys/`) and its bearer (`tokens/`) is on disk, and every one that is has its hash in the machine's
+ * record (command-trust.ts recordOwnCredential, adoptExistingCredentials). A file that cannot be read,
+ * or a name that is not one path segment, is not own. Only the node's word on a held command asks
+ * this (program-report.ts, enrolment.ts); serving the agent does not.
+ */
+export async function isOwnCredential(agent: string, owner: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  try {
+    const present: Array<{ kind: CredentialKind; secret: string | null }> = [];
+    if (hasAgentKey(agent, owner)) present.push({ kind: 'key', secret: (await getAgentKey(agent, owner))?.privateKey ?? null });
+    const token = await getToken(agent, owner);
+    if (token) present.push({ kind: 'token', secret: token });
+    return present.length > 0 && present.every(p => p.secret !== null && isRecordedCredential(p.kind, p.secret, env));
+  } catch (err) {
+    logger.warn('agent-key: the credential of this agent could not be read, so it is not counted as this machine\'s own', { agent, owner, error: String(err) });
+    return false;
+  }
 }
 
 export async function getAgentKey(agent: string, owner: string): Promise<AgentKeyRecord | null> {

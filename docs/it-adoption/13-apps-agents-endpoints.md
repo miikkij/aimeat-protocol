@@ -152,7 +152,7 @@ The connector is the `aimeat` command-line program run on a workstation or serve
 | Local listener | `127.0.0.1` on a random port. It admits only a loopback Host header, no `Origin` header, and the per-start secret from `serve.json` | `aimeat/src/cli/connect/mcp/local-server.ts`, [Connector forward tunnel](../connector-forward-tunnel.md) |
 | Network | Outbound only, to the node: one WebSocket per agent to `/v1/connect/tunnel` when the node has `AIMEAT_CONNECT_TUNNEL_ENABLED=true` (off by default), else HTTPS calls | [Connector forward tunnel](../connector-forward-tunnel.md), `aimeat/.env.example` |
 | Credentials | Agent tokens and keys in the connector folder: `AIMEAT_HOME`, else `.aimeat` in the folder the command ran in. Files 0600, folders 0700, a `.gitignore` of `*` | `aimeat/src/cli/connect/home-dir.ts`, `aimeat/src/cli/connect/keychain.ts` |
-| Trust record | `~/.config/aimeat/trusted-commands.json`, outside every connector folder | `aimeat/src/cli/connect/command-trust.ts` |
+| Trust record | `~/.config/aimeat/trusted-commands.json`, outside every connector folder. It holds a hash of each command the person approved and of each agent credential this computer's connector wrote itself | `aimeat/src/cli/connect/command-trust.ts` |
 | Name reported to the node | `AIMEAT_INSTALL_NAME`, else the computer's host name | `aimeat/src/cli/connect/install-id.ts` |
 | Local AI tool settings | `aimeat connect client <goose, claude-code, cursor, vscode, claude-desktop>` writes the tool's MCP settings and a launcher that supplies the token at run time; the settings file holds no token. AIMEAT Desktop's Connect button writes Claude Desktop's entry itself, for an AIMEAT on the same computer, and keeps the agent's token and key in `~/.aimeat-desktop/claude/` | `aimeat/src/cli/connect/clients/index.ts`, `aimeat-desktop/src-tauri/src/claude_desktop.rs` |
 
@@ -162,6 +162,7 @@ An agent's configuration can name a `runner` (started for each task) and a `wake
 
 - A command that the connector's own connect flow wrote is trusted by that act. A command that arrived in a folder from somewhere else (a cloned project, an archive) does not run; the connector names it and says that `aimeat connect` in that folder takes it into use (`aimeat/src/cli/connect/command-trust.ts`).
 - The connector reports each agent's programs to the node. On the node, the owner, or an agent of the owner holding `agent:write`, allows or stops each one (`aimeat_connector_program_set`, `aimeat/src/routes/agents-v2/connectors.ts`). The node sends no command: the computer acts only on a hash of a command it holds itself (`aimeat/src/cli/connect/command-trust.ts`).
+- The node's word releases a held command only for an agent whose credential this computer's connector wrote (`isOwnCredential`, `aimeat/src/cli/connect/agent-key.ts`). A received folder that brings its own token or key keeps its commands held, whatever the node answers, until the person runs `aimeat connect` in it. Credentials an install already had are taken in once, at the first start after the update, when their files are older than that start and than the release's cut-off. An older connector version that rewrites the trust record drops these hashes; the held commands then wait for `aimeat connect` again, and commands that already run keep running.
 
 ### What IT needs to know about workstations
 

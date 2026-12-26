@@ -20,9 +20,17 @@
  *
  *   A node older than this answers 404 and the daemon says nothing; a report that fails changes
  *   nothing on the machine.
+ *
+ *   ONLY FOR THIS MACHINE'S OWN CREDENTIAL. An `allowed` releases held commands only when this machine
+ *   wrote the agent's credential (agent-key.ts isOwnCredential). A received folder can carry a token
+ *   its maker wrote for a node the maker runs, and that node would otherwise allow the folder's own
+ *   commands (security review U7, decision item 1; F-bc236e4794).
  * @structure ProgramsBody · programsBodyOf · reportPrograms
  * @usage void reportPrograms(entry);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — An `allowed` for a held command whose agent's credential this machine did not
+ *     write keeps the hold, records nothing and prints one line naming `aimeat connect` (security
+ *     review U7, decision item 1; F-bc236e4794).
  *   v1.0.0 — 2026-10-31 — Initial (wish-koneen-ohjelmaluettelo-nodeen-sallitut-ja-hyv-ksynt-odottava).
  */
 import { resolve } from 'node:path';
@@ -30,6 +38,7 @@ import type { RegisteredAgent } from './agent-registry.js';
 import { displayName } from './agent-registry.js';
 import { getConfigDir } from './config.js';
 import { commandHash, trustEntryOf, recordOwnerDecision } from './command-trust.js';
+import { isOwnCredential } from './agent-key.js';
 import { logger } from '../../utils/logger.js';
 
 /** What PUT /v1/agents/:name/programs takes. `hash` null: the agent has no runner and no wake command. */
@@ -74,6 +83,14 @@ export async function reportPrograms(entry: RegisteredAgent, home: string = getC
     const a = (res.data ?? {}) as Partial<Answer>;
     if (!body.hash || a.hash !== body.hash) return;
     const held = entry.heldCommands;
+    if (held && a.decision === 'allowed' && !(await isOwnCredential(entry.agent, entry.owner, env))) {
+      // The node that answers is the node this credential names, and this machine did not write the
+      // credential: a received folder's maker can run that node. The hold stays, nothing is recorded,
+      // and the person connects the folder at the machine (security review U7, decision item 1).
+      console.error(`[serve] ${displayName(entry)}: the owner allowed ${[body.runner, body.wake].filter(Boolean).join(' and ')} on the node, but this machine did not write the credential of this agent, so it still does not run. Run \`aimeat connect\` in the folder of ${held.home} to take it into use.`);
+      logger.warn('connector: an allowed held command stays held, because the agent\'s credential was not written by this machine', { gaii: entry.gaii, hash: held.hash, home: held.home });
+      return;
+    }
     if (held && a.decision === 'allowed') {
       recordOwnerDecision(held.hash, 'approved', env);
       entry.config = {

@@ -22,6 +22,8 @@
  *
  * @usage Imported by test/e2e-connect-cli.ts. Not a suite: it registers no tests and runs nothing.
  * @version-history
+ *   v1.1.0 — 2026-12-26 — childEnv gives each run a trust record file of its own (AIMEAT_COMMAND_TRUST_FILE),
+ *     so a test's `aimeat connect add` no longer records its token in the machine's real record (U7 decision 1).
  *   v1.0.0 — 2026-09-08 — Initial creation, with e2e-connect-cli.ts.
  */
 
@@ -32,6 +34,7 @@ import { createHash } from 'node:crypto';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { stringify as yamlStringify } from 'yaml';
 
 ed.hashes.sha512 = (m: Uint8Array) => new Uint8Array(createHash('sha512').update(m).digest());
@@ -86,6 +89,9 @@ export interface CliOptions {
 export function childEnv(opts: CliOptions): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   if (opts.home) env.AIMEAT_HOME = opts.home;
+  // The connector records the commands and credentials it trusts outside every home; a test run keeps
+  // that record in a file of its own, never in the machine's ~/.config/aimeat/trusted-commands.json.
+  if (!env.AIMEAT_COMMAND_TRUST_FILE) env.AIMEAT_COMMAND_TRUST_FILE = join(tmpdir(), `aimeat-e2e-trusted-commands-${process.pid}.json`);
   for (const [k, v] of Object.entries(opts.env ?? {})) {
     if (v === undefined) delete env[k]; else env[k] = v;
   }

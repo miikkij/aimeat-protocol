@@ -22,6 +22,10 @@
  *     config (or synthesize one from the global config for legacy installs)
  *
  * @version-history
+ *   2026-12-26 -- loadAllAgents also adopts once the credentials a home already had
+ *     (command-trust.ts adoptExistingCredentials), so the node's word on a held command counts for the
+ *     credentials an install had before this machine recorded its own (security review U7, decision
+ *     item 1; F-305a37f2d7, F-bc236e4794).
  *   2026-12-26 -- heldNodeUrl and sameOrigin moved unchanged from auth.ts, with heldForNode beside
  *     them, so every command that reuses a held credential asks one rule (security review portion 74,
  *     coherence C1). perAgentDir and legacyPerAgentDir build a path only from names that are one plain
@@ -71,7 +75,7 @@ import { parse, stringify } from 'yaml';
 import { listAllTokens, parseTokenFilename, pathSegmentName } from './keychain.js';
 import { listAllAgentKeys } from './agent-key.js';
 import { gaiiFromToken, isGaii } from './agent-gaii.js';
-import { heldBackCommands, trustWrittenCommands, adoptExistingCommands, type HeldCommands } from './command-trust.js';
+import { heldBackCommands, trustWrittenCommands, adoptExistingCommands, adoptExistingCredentials, type HeldCommands } from './command-trust.js';
 import { logger } from '../../utils/logger.js';
 
 // Connector home resolution (directory-scoped, home-dir.ts):
@@ -459,6 +463,9 @@ export async function loadAllAgents(): Promise<LoadedAgent[]> {
   // The once-only adoption of the commands this install already had (command-trust.ts), before any
   // file is read or migrated, so the move to the per-owner layout copies trusted commands.
   adoptExistingCommands(getConfigDir());
+  // And once, the credentials it already had, so the node's word on a held command still counts for
+  // them (command-trust.ts adoptExistingCredentials; security review U7, decision item 1).
+  adoptExistingCredentials(getConfigDir());
   const credentials = await listAllTokens();
   const keyed = await listAllAgentKeys();
   if (credentials.length === 0 && keyed.length === 0) return [];

@@ -35,6 +35,9 @@
  *     discovery-file lifecycle, signal handling.
  * @usage Called by mcp/server.ts `runServe()` when `--http`/`--daemon` is set.
  * @version-history
+ *   2026-12-26 -- attachNewAgent carries the commands an enrolment held back into the registry entry, so
+ *     an agent enrolled over a credential this machine did not write reports them as waiting (security
+ *     review U7, decision item 1; F-305a37f2d7).
  *   2026-12-26 -- `POST /local/call/:tool` takes the agent from the body's `agent_name` when no header or
  *     `?agent=` names one, and refuses when the two name different agents; the field was admitted and
  *     ignored, so the call ran as the primary agent (secaudit 2026-12 p75, F-445ad4b39d). An exit listener
@@ -477,7 +480,7 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
     registry.remove(gaii);
   }
 
-  async function attachNewAgent(a: { agent: string; owner: string; gaii: string; config: AimeatPerAgentConfig }): Promise<void> {
+  async function attachNewAgent(a: { agent: string; owner: string; gaii: string; config: AimeatPerAgentConfig; heldCommands?: RegisteredAgent['heldCommands'] }): Promise<void> {
     // By GAII: another owner's agent of the same name is a different identity and must still attach.
     const already = registry.get(a.gaii);
     if (already) {
@@ -501,7 +504,9 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
       detachAgent(a.gaii);
     }
     const client = new AimeatClient(a.config.node_url, undefined, { agent: a.agent, owner: a.owner });
-    const entry: RegisteredAgent = { gaii: a.gaii, agent: a.agent, owner: a.owner, client, config: a.config };
+    // The commands the enrolment held back go with the entry, so the programs report names them as
+    // waiting and the owner's decision acts on them (../enrolment.ts, ../program-report.ts).
+    const entry: RegisteredAgent = { gaii: a.gaii, agent: a.agent, owner: a.owner, client, config: a.config, heldCommands: a.heldCommands ?? null };
     registry.add(entry);
     await attachRegistered(entry);
     void reportPrograms(entry);

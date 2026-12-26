@@ -10,6 +10,10 @@
  *   commands names each one in the log (secaudit2026oct26, mtime-cutoff-not-bound-to-update).
  * @usage cd aimeat && pnpm exec vitest run test/unit/connect-enrol-held-notice.test.ts
  * @version-history
+ *   v1.0.2 -- 2026-12-26 -- Setup only: the receiving identity holds a key this machine wrote, and the
+ *     receiver names its agent. An offer carried by a credential this machine did not write no longer
+ *     takes a held command into use (connect-own-credential.test.ts); the assertions are unchanged
+ *     (security review U7, decision item 1; F-305a37f2d7).
  *   v1.0.1 -- 2026-10-30 -- The adopted config is dated before any release that keeps a trust record;
  *     the assertions are unchanged (secaudit2026oct26 round 8c, connector-04).
  *   v1.0.0 -- 2026-10-27 -- Initial (secaudit2026oct26, node-offer-trusts-held-commands).
@@ -31,7 +35,7 @@ let trustFile = '';
 const saved: Record<string, string | undefined> = {};
 const setEnv = (k: string, v: string) => { saved[k] = process.env[k]; process.env[k] = v; };
 
-beforeEach(() => {
+beforeEach(async () => {
   sandbox = mkdtempSync(join(tmpdir(), 'aimeat-enrol-held-'));
   home = join(sandbox, 'home');
   trustFile = join(sandbox, 'trust', 'trusted-commands.json');
@@ -42,6 +46,10 @@ beforeEach(() => {
   setEnv('AIMEAT_COMMAND_TRUST_FILE', trustFile);
   mkdirSync(join(home, 'agents', 'alice', 'concierge'), { recursive: true });
   writeFileSync(join(home, 'agents', 'alice', 'concierge', 'config.yaml'), yamlStringify({ node_url: URL_A, runner: RUNNER }));
+  // The identity that carries the offer has a key this machine wrote, as an anchor's is (anchor.ts):
+  // the offer is then the owner's approval on the node (security review U7, decision item 1). Setup.
+  const { generateAgentKey, storeAgentKey } = await import('../../src/cli/connect/agent-key.js');
+  await storeAgentKey('receiver-bot', 'alice', { ...(await generateAgentKey()), gaii: `receiver-bot#alice@${NODE_A}`, nodeId: NODE_A });
 });
 
 afterEach(() => {
@@ -58,7 +66,7 @@ async function enrol() {
   const out = await handleEnrolOffer(
     { grant_id: 'g1', owner: 'alice', node_id: NODE_A, node_url: URL_A, node_public_key: KEY_A, agents },
     {
-      receiver: { gaii: `receiver-bot#alice@${NODE_A}`, owner: 'alice', config: { node_url: URL_A } },
+      receiver: { agent: 'receiver-bot', gaii: `receiver-bot#alice@${NODE_A}`, owner: 'alice', config: { node_url: URL_A } },
       readNodeCard: async () => ({ ok: true as const, nodeId: NODE_A, publicKey: KEY_A }),
       forward: async () => ({ status: 200, body: { ok: true, data: { enrolled: agents.map(a => ({ name: a.name, gaii: a.gaii, access_token: 't', expires_in: 3600 })) } } }),
       attach: async (a: { config: { runner?: unknown } }) => { attached.push(a); },

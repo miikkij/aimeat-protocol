@@ -54,10 +54,31 @@
  *
  *   KNOWN RESIDUAL. Adoption reads file times. An archive that keeps the times of its files, older
  *   than that release and than this machine's first start, is adopted as an existing install would be.
+ *
+ *   THE NODE'S WORD NEEDS THIS MACHINE'S CREDENTIAL (security review U7, decision item 1; F-305a37f2d7,
+ *   F-bc236e4794). A received folder can carry a credential its maker wrote for a node the maker runs,
+ *   and that node's `allowed` (program-report.ts) or enrolment offer (enrolment.ts) released the
+ *   folder's held commands. So the record also keeps a hash of every credential this connector wrote
+ *   itself (`credentials`: keychain.ts storeToken, agent-key.ts storeAgentKey), and the node's word
+ *   releases a held command only for an agent whose credential files are all recorded
+ *   (agent-key.ts isOwnCredential). The hash is of the secret alone, so a home moved on the same
+ *   machine stays own and a file replaced by hand does not. The credentials an install had before
+ *   this rule are adopted once (adoptExistingCredentials): a file whose latest of ctime, mtime and
+ *   birth time is older than both `credentialsSince` (the first start of this version, written then)
+ *   and CREDENTIAL_ADOPTION_CUTOFF. An archive tool sets mtime and not ctime, so a received folder
+ *   is not adopted by its file times. An older connector version that rewrites the record drops the
+ *   two fields: its credentials stop counting as own until `aimeat connect`, which fails closed.
  * @structure HeldCommands · TrustHow · commandTrustFile · commandHash · isTrustedCommand · trustEntryOf ·
- *   recordOwnerDecision · trustWrittenCommands · adoptExistingCommands · heldBackCommands · heldNotices
+ *   recordOwnerDecision · trustWrittenCommands · adoptExistingCommands · heldBackCommands · heldNotices ·
+ *   CredentialKind · CREDENTIAL_ADOPTION_CUTOFF · credentialHash · recordOwnCredential ·
+ *   isRecordedCredential · adoptExistingCredentials
  * @usage adoptExistingCommands(home); const { config, held } = heldBackCommands(perAgent, home);
  * @version-history
+ *   v2.5.0 -- 2026-12-26 -- The record keeps a hash of each credential this connector wrote
+ *     (credentialHash, recordOwnCredential, isRecordedCredential) and adopts once the credentials an
+ *     install had (adoptExistingCredentials, by the latest of ctime, mtime and birth time); readTrust
+ *     keeps the two new fields, so a command write does not erase them (security review U7, decision
+ *     item 1; F-305a37f2d7, F-bc236e4794).
  *   v2.4.0 -- 2026-10-31 -- The owner allows or stops a command on the node: trustEntryOf and
  *     recordOwnerDecision, and a `stopped` hash is recorded but not trusted
  *     (wish-koneen-ohjelmaluettelo-nodeen-sallitut-ja-hyv-ksynt-odottava).
@@ -110,7 +131,15 @@ export interface HeldCommands {
  * into use, and it is not trusted (program-report.ts).
  */
 export type TrustHow = 'connected' | 'adopted' | 'approved' | 'stopped';
-interface TrustRecord { firstRunAt?: string; hashes: Record<string, { at: string; how: TrustHow }> }
+/** How a credential hash came to be recorded: this connector wrote the file, or the once-only adoption took it. */
+type CredentialHow = 'written' | 'adopted';
+interface TrustRecord {
+  firstRunAt?: string;
+  hashes: Record<string, { at: string; how: TrustHow }>;
+  /** The first start of the version that records credentials: the adoption takes only files older than this. */
+  credentialsSince?: string;
+  credentials?: Record<string, { at: string; how: CredentialHow }>;
+}
 
 /** Where the trusted commands are recorded: outside every connector home. */
 export function commandTrustFile(env: NodeJS.ProcessEnv = process.env): string {
@@ -211,7 +240,13 @@ function readTrust(file: string): TrustRecord | null {
   if (!existsSync(file)) return null;
   try {
     const v = JSON.parse(readFileSync(file, 'utf-8')) as Partial<TrustRecord>;
-    return { ...(typeof v.firstRunAt === 'string' ? { firstRunAt: v.firstRunAt } : {}), hashes: v.hashes && typeof v.hashes === 'object' ? v.hashes : {} };
+    // Every field is kept, so a write of one kind of hash does not erase the other kind.
+    return {
+      ...(typeof v.firstRunAt === 'string' ? { firstRunAt: v.firstRunAt } : {}),
+      hashes: v.hashes && typeof v.hashes === 'object' ? v.hashes : {},
+      ...(typeof v.credentialsSince === 'string' ? { credentialsSince: v.credentialsSince } : {}),
+      ...(v.credentials && typeof v.credentials === 'object' ? { credentials: v.credentials } : {}),
+    };
   } catch (err) {
     // A record that does not parse has no hashes and no firstRunAt. Adoption adopts nothing from it
     // and writes no firstRunAt, so every command is held until `aimeat connect` takes it into use;
@@ -395,4 +430,117 @@ export function heldNotices(agents: Array<{ agent: string; owner: string; heldCo
     const here = held.programs ? ` In this directory it starts ${[held.programs.runner, held.programs.wake].filter(Boolean).join(' and ')}.` : '';
     return `The settings in ${held.home} name ${cmds} for ${names.join(', ')}, but nobody connected this folder through the connector, so the command does not run.${here} Run \`aimeat connect\` in this folder to connect it.`;
   });
+}
+
+// ── Credentials this connector wrote (security review U7, decision item 1) ─────────────────────
+
+/** A bearer in `tokens/<agent>@<owner>.token`, or an agent key in `keys/<agent>@<owner>.key`. */
+export type CredentialKind = 'token' | 'key';
+
+/**
+ * The time of the change that made this connector record its credentials. The once-only adoption
+ * takes only a credential file older than this as well as older than the record's credentialsSince,
+ * so a fresh install of a later version adopts no credential it did not write. Fixed: a later value
+ * would adopt what arrived in between.
+ */
+export const CREDENTIAL_ADOPTION_CUTOFF: string | null = '2026-12-26T20:00:00.000Z';
+
+/** sha256 of the secret, with its kind and a version in front. The secret itself is never stored. */
+export function credentialHash(kind: CredentialKind, secret: string): string {
+  return createHash('sha256').update(`aimeat-credential/v1\0${kind}\0${secret}`).digest('hex');
+}
+
+/**
+ * Record that this connector wrote a credential (keychain.ts storeToken, agent-key.ts storeAgentKey).
+ * Never throws: a record that cannot be written leaves the credential not own, so a held command
+ * waits for `aimeat connect`, and the write of the credential itself goes on.
+ */
+export function recordOwnCredential(kind: CredentialKind, secret: string, env: NodeJS.ProcessEnv = process.env): void {
+  if (!secret) return;
+  const file = commandTrustFile(env);
+  try {
+    const now = new Date().toISOString();
+    const record = readTrust(file) ?? { firstRunAt: now, credentialsSince: now, hashes: {} };
+    // The first write of this version on a machine whose record an earlier version made: the
+    // adoption takes only credentials older than this. A record without firstRunAt (one that could
+    // not be read) gets none, and adopts nothing, as for commands.
+    if (record.firstRunAt && !record.credentialsSince) record.credentialsSince = now;
+    record.credentials = { ...(record.credentials ?? {}), [credentialHash(kind, secret)]: { at: now, how: 'written' } };
+    writeTrust(file, record);
+  } catch (err) {
+    logger.warn('connector: the record of this machine\'s credentials could not be written; a held command waits for `aimeat connect`', { file, error: String(err) });
+  }
+}
+
+/** True when this machine recorded the credential as its own: written by it, or adopted once. */
+export function isRecordedCredential(kind: CredentialKind, secret: string, env: NodeJS.ProcessEnv = process.env): boolean {
+  const credentials = readTrust(commandTrustFile(env))?.credentials ?? {};
+  return Object.prototype.hasOwnProperty.call(credentials, credentialHash(kind, secret));
+}
+
+/** The file times the adoption reads. birthtimeMs is 0 on a file system that keeps none. */
+export interface CredentialFileTimes { ctimeMs: number; mtimeMs: number; birthtimeMs?: number }
+
+/** The secret of one credential file, as the connector reads it to serve the agent; null when it holds none. */
+function credentialSecretOf(kind: CredentialKind, path: string): string | null {
+  const text = readFileSync(path, 'utf-8');
+  if (kind === 'token') return text.trim() || null;
+  const key = (JSON.parse(text) as { privateKey?: unknown }).privateKey;
+  return typeof key === 'string' && key ? key : null;
+}
+
+/**
+ * The once-only adoption of the credentials an install already had. The first start of this version
+ * writes `credentialsSince`, and every credential file of this home whose latest time (ctime, mtime,
+ * birth time) is older than that and than `cutoff` is recorded as own. ctime is the time the file
+ * arrived on this machine and no archive tool sets it, so a received folder is not adopted by the
+ * times it carries. A record that exists but cannot be read, or has no firstRunAt, adopts nothing
+ * and gets no credentialsSince. `stat` is for tests. Never throws.
+ */
+export function adoptExistingCredentials(
+  home: string, env: NodeJS.ProcessEnv = process.env,
+  opts: { cutoff?: string | null; stat?: (path: string) => CredentialFileTimes } = {},
+): void {
+  const file = commandTrustFile(env);
+  try {
+    const found = readTrust(file);
+    if (found && !found.firstRunAt) {
+      logger.warn('connector: the record of trusted commands has no first-start time, so no credential is adopted; a held command runs after `aimeat connect` in its folder', { file });
+      return;
+    }
+    const now = new Date().toISOString();
+    const record: TrustRecord = found ?? { firstRunAt: now, hashes: {} };
+    let changed = !found;
+    if (!record.credentialsSince) { record.credentialsSince = now; changed = true; }
+    const cutoff = opts.cutoff === undefined ? CREDENTIAL_ADOPTION_CUTOFF : opts.cutoff;
+    const cut = cutoff ? Date.parse(cutoff) : NaN;
+    const since = Date.parse(record.credentialsSince);
+    const before = Number.isNaN(cut) ? since : Math.min(since, cut);
+    const stat = opts.stat ?? ((p: string) => statSync(p));
+    const credentials = { ...(record.credentials ?? {}) };
+    for (const [dir, ext, kind] of [['tokens', '.token', 'token'], ['keys', '.key', 'key']] as const) {
+      const folder = join(home, dir);
+      if (!existsSync(folder)) continue;
+      for (const name of readdirSync(folder)) {
+        if (!name.endsWith(ext)) continue;
+        const path = join(folder, name);
+        try {
+          const t = stat(path);
+          if (Math.max(t.ctimeMs, t.mtimeMs, t.birthtimeMs || 0) >= before) continue;
+          const secret = credentialSecretOf(kind, path);
+          if (!secret) continue;
+          const hash = credentialHash(kind, secret);
+          if (credentials[hash]) continue;
+          credentials[hash] = { at: now, how: 'adopted' };
+          changed = true;
+          logger.info('connector: a credential this home already had is adopted as this machine\'s own', { path, home: resolve(home), credentialsSince: record.credentialsSince });
+        } catch (err) {
+          logger.warn('connector: a credential file could not be read for adoption; it is not this machine\'s own', { path, error: String(err) });
+        }
+      }
+    }
+    if (changed) writeTrust(file, { ...record, credentials });
+  } catch (err) {
+    logger.warn('connector: the credentials of this home could not be adopted', { home, error: String(err) });
+  }
 }

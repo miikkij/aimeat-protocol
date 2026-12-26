@@ -8,6 +8,9 @@
  * @structure One file per agent. `listAllTokens()` scans the directory and parses
  *   filenames so the multi-agent serve loop can load every credential at once.
  * @version-history
+ *   2026-12-26 -- storeToken records a hash of the token as this machine's own credential
+ *     (command-trust.ts recordOwnCredential), so the node's word releases a held command only for a
+ *     credential this machine wrote (security review U7, decision item 1; F-305a37f2d7, F-bc236e4794).
  *   2026-12-26 -- isPathSegmentName / pathSegmentName: tokenPath and keyPath build a path only from
  *     an agent and an owner name that are one plain path segment, and parseTokenFilename returns null
  *     for any other, so a name from a node's answer or a received folder places no file outside its
@@ -32,6 +35,7 @@ import { join } from 'node:path';
 import { logger } from '../../utils/logger.js';
 import { writePrivateFile, ensurePrivateDir } from '../../utils/private-file.js';
 import { getConfigDir, prepareConnectorHome } from './home-dir.js';
+import { recordOwnCredential } from './command-trust.js';
 
 function tokensDir(): string {
   const dir = join(getConfigDir(), 'tokens');
@@ -73,6 +77,9 @@ export async function storeToken(agent: string, owner: string, token: string): P
   prepareConnectorHome(getConfigDir());
   ensurePrivateDir(tokensDir());
   writePrivateFile(tokenPath(agent, owner), token);
+  // This machine wrote it: the node's word may release a held command for this agent
+  // (command-trust.ts, security review U7 decision item 1). The hash is of the text as it is read back.
+  recordOwnCredential('token', token.trim());
 }
 
 export async function getToken(agent: string, owner: string): Promise<string | null> {

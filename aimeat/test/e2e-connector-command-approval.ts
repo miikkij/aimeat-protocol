@@ -7,16 +7,25 @@
  *   was held by unit tests on the functions (test/unit/connect-command-trust*.test.ts), and
  *   e2e-connector-programs.ts holds the node's half with the test as the connector. Nothing ran the
  *   real `aimeat connect serve` on a folder that came from somewhere else. This suite does:
- *     1. a connector home whose agent config names a runner nobody connected through the connector
- *        (a fresh machine, no trust record, the config file newer than the release that keeps one):
- *        the daemon holds the runner back, reports it to the node as waiting, and the owner is asked;
+ *     1. a connector home this machine connected with `aimeat connect add`, whose agent config then
+ *        got a runner by hand, which nobody connected through the connector (the config file newer
+ *        than the record's first start and than the release that keeps one): the daemon holds the
+ *        runner back, reports it to the node as waiting, and the owner is asked;
  *     2. a task for that agent does not start the runner;
  *     3. the owner allows it on the node: the daemon hears it over its tunnel, records the approval
  *        in the machine's own record, and the next task runs the runner;
- *     4. the owner stops it on the node: the daemon records the stop, and the next task does not run.
+ *     4. the owner stops it on the node: the daemon records the stop, and the next task does not run;
+ *     5. a second folder whose token and runner were written by hand, as a received folder's are: the
+ *        owner's `allowed` on the node keeps the hold, nothing is recorded, and a task does not run it,
+ *        because this machine did not write the credential (security review U7, decision item 1).
  *   The trust record is a file of this suite's own (AIMEAT_COMMAND_TRUST_FILE), outside the home.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=connector-command-approval
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=connector-command-approval
  * @version-history
+ *   v1.2.0 — 2026-12-26 — The setup connects the agent with the real `aimeat connect add` instead of a
+ *     token written by hand, and its first record check reads "no command recorded" instead of "no
+ *     record": the node's word releases a held command only for a credential this machine wrote, and a
+ *     hand-written token was the received-folder case. The assertions of 1 to 4 are unchanged. Part 5
+ *     is that case (security review U7, decision item 1; F-305a37f2d7, F-bc236e4794).
  *   v1.1.2 — 2026-12-22 — The daemon's start is awaited with waitForDaemon (test/helpers/wait-for-daemon.ts), not a limit of its own.
  *   v1.1.1 — 2026-11-20 — 1 waits for the row's request_id as well as its waiting status: the server
  *     writes them in two steps, and the full sweep on GitHub read the row between them (setup race,
@@ -33,6 +42,7 @@ import { nodeEntryArgs } from './helpers/node-entry.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { waitForDaemon } from './helpers/wait-for-daemon.js';
+import { runCli, approveDeviceRequest } from './helpers/connect-cli.js';
 import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -45,6 +55,8 @@ const trustFile = join(root, 'machine', 'trusted-commands.json');
 const markers = join(root, 'markers');
 const script = join(root, 'runner.mjs');
 const AGENT = 'runbot';
+const home2 = join(root, 'received-folder', '.aimeat');
+const AGENT2 = 'runbot2';
 
 let owner!: { name: string; token: string };
 let gaii = '';
@@ -66,15 +78,15 @@ async function waitFor<T>(what: string, fn: () => Promise<T | null | undefined |
   throw new Error(`timed out waiting for ${what}\n--- daemon output ---\n${daemonOut.slice(-3000)}`);
 }
 
-async function startDaemon(): Promise<void> {
+async function startDaemon(h: string = home): Promise<void> {
   daemon = spawn('node', [...nodeEntryArgs(), 'connect', 'serve', '--http'], {
     cwd: process.cwd(),
-    env: { ...process.env, AIMEAT_HOME: home, AIMEAT_COMMAND_TRUST_FILE: trustFile },
+    env: { ...process.env, AIMEAT_HOME: h, AIMEAT_COMMAND_TRUST_FILE: trustFile },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   daemon.stdout?.on('data', (d) => { daemonOut += d.toString(); });
   daemon.stderr?.on('data', (d) => { daemonOut += d.toString(); });
-  const disc = await waitForDaemon(daemon, home, () => daemonOut);
+  const disc = await waitForDaemon(daemon, h, () => daemonOut);
   daemonBase = `http://127.0.0.1:${disc.port}`;
   daemonSecret = disc.secret;
 }
@@ -86,27 +98,27 @@ async function stopDaemon(): Promise<void> {
     if (!exited) daemon.kill('SIGKILL');
   }
   daemon = null;
+  daemonBase = '';
 }
 
-/** This agent's program row on the owner's connector list. */
-async function programRow(): Promise<any> {
+/** An agent's program row on the owner's connector list. */
+async function programRow(name: string = AGENT): Promise<any> {
   const r = await json('/v1/agents/v2/connectors', { headers: auth(owner.token) });
   for (const c of (r.body?.data?.connectors as any[]) ?? []) {
-    const row = (c.programs ?? []).find((p: any) => p.agent === AGENT);
+    const row = (c.programs ?? []).find((p: any) => p.agent === name);
     if (row) return { ...row, connector: c.id };
   }
   return null;
 }
-async function newTask(title: string): Promise<string> {
-  const r = await json(`/v1/agents/${AGENT}/tasks`, { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ title, description: title }) });
+async function newTask(title: string, name: string = AGENT): Promise<string> {
+  const r = await json(`/v1/agents/${name}/tasks`, { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ title, description: title }) });
   assert(r.status === 201, `task: ${r.status} ${JSON.stringify(r.body?.error)}`);
   return r.body.data.task.id as string;
 }
 const ran = (taskId: string) => existsSync(join(markers, `${taskId}.txt`));
-const trustOf = (hash: string): any => {
-  if (!existsSync(trustFile)) return null;
-  return (JSON.parse(readFileSync(trustFile, 'utf-8')) as { hashes?: Record<string, any> }).hashes?.[hash] ?? null;
-};
+const recordOf = (): { hashes?: Record<string, any> } | null =>
+  (existsSync(trustFile) ? JSON.parse(readFileSync(trustFile, 'utf-8')) : null);
+const trustOf = (hash: string): any => recordOf()?.hashes?.[hash] ?? null;
 
 console.log('\n=== A command a folder brings waits for the owner ===\n');
 
@@ -123,14 +135,22 @@ try {
     // The runner writes a file named after the task and prints the result: the proof that it ran.
     writeFileSync(script, `import { writeFileSync } from 'node:fs';\nimport { join } from 'node:path';\n`
       + `writeFileSync(join(${JSON.stringify(markers)}, process.env.AIMEAT_TASK_ID + '.txt'), 'ran');\nconsole.log('ran ' + process.env.AIMEAT_TASK_ID);\n`, 'utf-8');
-    mkdirSync(join(home, 'tokens'), { recursive: true });
+    // This machine connects the agent with the real `aimeat connect add`, so the credential is one it
+    // wrote; the node's word releases a held command only for such a credential (security review U7,
+    // decision item 1). The runner is written into the settings after the connect: a runner already
+    // there is taken into use by the connect itself (auth.ts). Setup, not the behaviour under test.
+    const connecting = runCli(['connect', 'add', '--url', BASE, '--owner', owner.name, '--agent', AGENT],
+      { home, env: { AIMEAT_COMMAND_TRUST_FILE: trustFile }, timeoutMs: 90_000 });
+    await approveDeviceRequest(owner.token, AGENT, 40_000);
+    const connected = await connecting;
+    assert(connected.code === 0, `aimeat connect add: exit ${connected.code}\n${connected.out.slice(-1500)}`);
     mkdirSync(join(home, 'agents', owner.name, AGENT), { recursive: true });
-    writeFileSync(join(home, 'tokens', `${AGENT}@${owner.name}.token`), agent.token, 'utf-8');
     writeFileSync(join(home, 'agents', owner.name, AGENT, 'config.yaml'), yamlStringify({
       agent: AGENT, owner: owner.name, node_url: BASE, primary: true,
       runner: { command: process.execPath, args: [script] },
     }), 'utf-8');
-    assert(!existsSync(trustFile), 'no trust record on this machine yet');
+    // The connect wrote the record with the credential's hash; no command is in it yet.
+    assert(Object.keys(recordOf()?.hashes ?? {}).length === 0, `no command recorded on this machine yet: ${JSON.stringify(recordOf()?.hashes)}`);
     await startDaemon();
     await waitFor('the agent online', async () => ((await local('/local/status')).body?.data?.agents as any[] ?? [])
       .find((a) => a.gaii === gaii && a.tunnel_status === 'online'));
@@ -192,6 +212,40 @@ try {
     const id = await newTask('after the owner stopped it');
     await sleep(6_000);
     assert(!ran(id), 'a stopped runner ran');
+  });
+
+  console.log('\n5. A received folder whose credential this machine did not write');
+  await test('5. The owner allows a received folder\'s runner on the node: it stays held, nothing is recorded, and a task does not run it', async () => {
+    // A second folder on the same machine, as it arrives from someone else: its maker wrote the
+    // token and the runner by hand, for a node the maker controls. Here the maker is the owner of
+    // this suite, which is the case the rule must hold for: the node's `allowed` is the word of the
+    // node the token names (security review U7, decision item 1; F-bc236e4794).
+    await stopDaemon();
+    daemonOut = '';
+    const agent2 = await makeAgent(BASE, owner, ['*'], AGENT2);
+    mkdirSync(join(home2, 'tokens'), { recursive: true });
+    mkdirSync(join(home2, 'agents', owner.name, AGENT2), { recursive: true });
+    writeFileSync(join(home2, 'tokens', `${AGENT2}@${owner.name}.token`), agent2.token, 'utf-8');
+    writeFileSync(join(home2, 'agents', owner.name, AGENT2, 'config.yaml'), yamlStringify({
+      agent: AGENT2, owner: owner.name, node_url: BASE, primary: true,
+      runner: { command: process.execPath, args: [script] },
+    }), 'utf-8');
+    await startDaemon(home2);
+    const row = await waitFor('the received folder\'s waiting row with its question to the owner', async () => {
+      const r = await programRow(AGENT2); return r?.status === 'waiting' && r.request_id ? r : null;
+    });
+    const hash2 = row.hash as string;
+    const d = await json(`/v1/publish-requests/${row.request_id}/decision`, { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ decision: 'approve' }) });
+    assert(d.status === 200, `approve: ${d.status} ${JSON.stringify(d.body?.error)}`);
+    // The daemon heard the decision and kept the hold.
+    await waitFor('the daemon keeping the hold', async () => /did not write the credential/.test(daemonOut));
+    assert(/aimeat connect/.test(daemonOut), `the daemon names \`aimeat connect\`:\n${daemonOut.slice(-1500)}`);
+    assert(trustOf(hash2) === null, `the machine records nothing for it: ${JSON.stringify(trustOf(hash2))}`);
+    assert((await programRow(AGENT2))?.applied !== true, `the node does not show it as applied: ${JSON.stringify(await programRow(AGENT2))}`);
+    const id = await newTask('after the owner allowed the received folder\'s runner', AGENT2);
+    await sleep(6_000);
+    assert(!ran(id), 'the received folder\'s runner ran on the node\'s word');
+    assert(trustOf(hash2) === null, 'still nothing recorded after the task');
   });
 } finally {
   await stopDaemon();

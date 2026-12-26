@@ -10,10 +10,12 @@
  *      it runs and records `stopped`, which the once-only adoption does not take back and a connect
  *      at the machine does; an older "no" changes nothing.
  * @version-history
+ *   2026-12-26 -- Setup only: in "an allowed hash it holds", the agent's token is one storeToken wrote in
+ *     the test's home; the assertions are unchanged (security review U7, decision item 1; F-bc236e4794).
  *   2026-12-17 -- Two agents under one hash: the agent that asked and each agent's text (F-9a22ea9dc4).
  *   v1.0.0 -- 2026-10-31 -- Initial.
  */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -21,6 +23,7 @@ import { programStatusOf, programViewsOf, programTextsOf, type StoredAgentProgra
 import { reportPrograms, programsBodyOf } from '../../src/cli/connect/program-report.js';
 import { commandHash, isTrustedCommand, trustEntryOf, trustWrittenCommands, adoptExistingCommands } from '../../src/cli/connect/command-trust.js';
 import type { RegisteredAgent } from '../../src/cli/connect/agent-registry.js';
+import { storeToken } from '../../src/cli/connect/keychain.js';
 
 const HASH = 'a'.repeat(64);
 const stored = (over: Partial<StoredAgentPrograms> = {}): StoredAgentPrograms => ({
@@ -102,6 +105,17 @@ describe('2. what the connector does with the answer', () => {
   }
 
   it('an allowed hash it holds is taken into use and recorded approved', async () => {
+    // Setup: the agent's token is one this machine wrote (storeToken), in this home and with this
+    // record; the node's word releases a held command only for such a credential
+    // (connect-own-credential.test.ts; security review U7, decision item 1, F-bc236e4794).
+    const before = { home: process.env.AIMEAT_HOME, trust: process.env.AIMEAT_COMMAND_TRUST_FILE };
+    process.env.AIMEAT_HOME = home;
+    process.env.AIMEAT_COMMAND_TRUST_FILE = env.AIMEAT_COMMAND_TRUST_FILE;
+    onTestFinished(() => {
+      if (before.home === undefined) delete process.env.AIMEAT_HOME; else process.env.AIMEAT_HOME = before.home;
+      if (before.trust === undefined) delete process.env.AIMEAT_COMMAND_TRUST_FILE; else process.env.AIMEAT_COMMAND_TRUST_FILE = before.trust;
+    });
+    await storeToken('a', 'me', 'written.by.this.machine');
     const hash = commandHash(home, RUNNER, undefined, sandbox);
     const { entry, sent } = agent({ node_url: 'http://x' }, { hash, home: resolve(home), runner: RUNNER }, b => ({ hash: b.hash, decision: b.status === 'waiting' ? 'allowed' : null, decided_at: '2026-10-31T11:00:00.000Z' }));
     await reportPrograms(entry, home, env, sandbox);

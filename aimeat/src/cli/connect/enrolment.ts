@@ -55,6 +55,10 @@
  *     ? handleEnrolOffer(frame.input, { receiver: entry, ...deps }).then(r => tunnel.replyInvoke(frame.id, r.ok, r.result))
  *     : inv.handleInvoke(frame)
  * @version-history
+ *   2026-12-26 -- An enrolment takes held commands into use and records its keys as this machine's own
+ *     only when this machine wrote the credential of the identity whose socket carried the offer; on
+ *     another, the settings are written untrusted and the agent is attached with its commands held
+ *     (security review U7, decision item 1; F-305a37f2d7).
  *   2026-10-27 -- An enrolment that takes a held runner or wake command into use prints one line
  *     naming the command and the owner's approval on the node, and logs it (secaudit2026oct26,
  *     node-offer-trusts-held-commands; designed use, decision 2026-10-27).
@@ -69,11 +73,11 @@
  *   v1.0.0 — 2026-08-31 — Initial (Agent v2, V1).
  */
 import {
-  saveConnectedAgentConfig, loadPerAgentConfig, peekPerAgentConfig, fallbackConfigFor, getConfigDir, type AimeatPerAgentConfig,
+  saveConnectedAgentConfig, savePerAgentConfig, loadPerAgentConfig, peekPerAgentConfig, fallbackConfigFor, getConfigDir, type AimeatPerAgentConfig,
 } from './config.js';
-import { heldBackCommands, enrolmentTookHeldNotice } from './command-trust.js';
+import { heldBackCommands, enrolmentTookHeldNotice, heldNotices, type HeldCommands } from './command-trust.js';
 import {
-  generateAgentKey, signCompact, storeAgentKey, cacheToken, getAgentKey, hasAgentKey, type AgentKey,
+  generateAgentKey, signCompact, storeAgentKey, cacheToken, getAgentKey, hasAgentKey, isOwnCredential, type AgentKey,
 } from './agent-key.js';
 import { getToken } from './keychain.js';
 import { gaiiFromToken, gaiiParts } from './agent-gaii.js';
@@ -127,6 +131,8 @@ interface EnrolledAgent {
 /** The identity whose socket carried the offer. Structural: the daemon's RegisteredAgent fits it. */
 export interface EnrolReceiver {
   gaii: string;
+  /** The bare name its credential files are kept under; read from `gaii` when absent. */
+  agent?: string;
   owner: string;
   config: { node_url: string };
 }
@@ -136,8 +142,11 @@ export interface EnrolDeps {
   receiver: EnrolReceiver;
   /** Forward a request over the daemon's existing tunnel, so it authenticates as this daemon. */
   forward(method: string, path: string, opts: { body?: unknown }): Promise<{ status: number; body: unknown }>;
-  /** Bring one newly credentialled agent into the live registry and give it its own tunnel. */
-  attach(entry: { agent: string; owner: string; gaii: string; config: AimeatPerAgentConfig }): Promise<void>;
+  /**
+   * Bring one newly credentialled agent into the live registry and give it its own tunnel.
+   * `heldCommands` names the runner and wake command taken out of `config`, which the agent is not to run.
+   */
+  attach(entry: { agent: string; owner: string; gaii: string; config: AimeatPerAgentConfig; heldCommands?: HeldCommands | null }): Promise<void>;
   /** The connector's own version, for the card's runtime block. */
   version?: string;
   /** Read a node's card at an address this connector uses. Defaults to fetchNodeCard. */
@@ -308,6 +317,14 @@ export async function handleEnrolOffer(offer: unknown, deps: EnrolDeps): Promise
     return card.ok && card.nodeId === proven.nodeId && card.publicKey === proven.publicKey;
   };
 
+  // 0c: WHOSE CREDENTIAL CARRIED THE OFFER, read once before any write. The offer is the word of the
+  // node the receiver's credential names; when this machine did not write that credential (a folder
+  // received from somewhere else), the enrolment is not the person's connect: what it writes takes
+  // no held command into use and its keys are not this machine's own (security review U7, decision
+  // item 1; F-305a37f2d7).
+  const receiverAgent = deps.receiver.agent ?? gaiiParts(deps.receiver.gaii)?.agent ?? '';
+  const ownReceiver = await isOwnCredential(receiverAgent, deps.receiver.owner);
+
   const held = (await Promise.all(offer.agents.map(a => heldForAnotherNode(a.name, offer.owner, a.gaii, receiverUrl, isProvenNode))))
     .filter((h): h is string => h !== null);
   if (held.length) {
@@ -392,7 +409,9 @@ export async function handleEnrolOffer(offer: unknown, deps: EnrolDeps): Promise
       continue;
     }
     try {
-      await storeAgentKey(e.name, offer.owner, { ...prep.key, gaii: e.gaii, nodeId: offer.node_id });
+      // Own only when the receiver's credential is: otherwise the node that offered could enrol a held
+      // agent's name here, and its next `allowed` on that agent would release (program-report.ts).
+      await storeAgentKey(e.name, offer.owner, { ...prep.key, gaii: e.gaii, nodeId: offer.node_id }, { own: ownReceiver });
       if (e.access_token) cacheToken(e.name, offer.owner, e.access_token, e.expires_in ?? 3600);
       // WHAT THIS AGENT ALREADY HAD SURVIVES. The agent, the owner and the mode are the NODE's --
       // identity comes from the credential written just above, and the mode is served by
@@ -413,19 +432,29 @@ export async function handleEnrolOffer(offer: unknown, deps: EnrolDeps): Promise
       // An enrolment the person approved is a connect: what it keeps is recorded as trusted (command-trust.ts).
       // A runner or wake command that was held until now is taken into use by that approval, and
       // the daemon says so, on its console and in its log (decision 2026-10-27).
-      const { held } = heldBackCommands(perAgent, getConfigDir());
-      saveConnectedAgentConfig(e.name, offer.owner, perAgent);
-      if (held) {
+      const { config: heldBack, held } = heldBackCommands(perAgent, getConfigDir());
+      // A receiver whose credential this machine did not write: the settings are written as they
+      // are, nothing is recorded as trusted, and a held command stays held until `aimeat connect`
+      // in the folder takes it into use (security review U7, decision item 1).
+      if (ownReceiver) saveConnectedAgentConfig(e.name, offer.owner, perAgent);
+      else savePerAgentConfig(e.name, offer.owner, perAgent);
+      const log = held ? {
+        gaii: e.gaii, home: held.home,
+        runner: held.runner ? [held.runner.command, ...(held.runner.args ?? [])].join(' ') : null,
+        wake: held.wakeCommand ?? null,
+      } : {};
+      if (held && ownReceiver) {
         console.error(enrolmentTookHeldNotice(e.gaii, held));
-        logger.info('enrolment: the owner\'s approval on the node took held commands into use', {
-          gaii: e.gaii, home: held.home,
-          runner: held.runner ? [held.runner.command, ...(held.runner.args ?? [])].join(' ') : null,
-          wake: held.wakeCommand ?? null,
-        });
+        logger.info('enrolment: the owner\'s approval on the node took held commands into use', log);
+      } else if (held) {
+        for (const line of heldNotices([{ agent: e.name, owner: offer.owner, heldCommands: held }])) console.error(line);
+        logger.info('enrolment: held commands stay held, because the credential that carried the offer was not written by this machine', { ...log, receiver: deps.receiver.gaii });
       }
       // The identity the node just confirmed, carried straight through: the registry keys by it
       // and must never have to assemble one from a name.
-      await deps.attach({ agent: e.name, owner: offer.owner, gaii: e.gaii, config: perAgent });
+      await deps.attach(held && !ownReceiver
+        ? { agent: e.name, owner: offer.owner, gaii: e.gaii, config: heldBack, heldCommands: held }
+        : { agent: e.name, owner: offer.owner, gaii: e.gaii, config: perAgent });
       attached.push(e.name);
     } catch (err) {
       logger.warn('enrolment: agent enrolled but could not be attached', { agent: e.name, error: String(err) });
