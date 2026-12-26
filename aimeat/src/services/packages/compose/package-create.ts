@@ -26,6 +26,7 @@
  * @version-history
  *   2026-12-26 — The version pages a write walks carry no component content (F-a0f1331112, security review
  *     portion 63).
+ *   2026-12-26 — A new version's extension keeps an ODPS address the stored version has (package-validate.ts).
  *   2026-12-25 — A version, a status and a group change of a package the caller has no relation to answer
  *     as on a missing one (package-read.ts knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-25 — A package version is stored only while its author's account stands, 410 ACCOUNT_GONE
@@ -471,7 +472,7 @@ export async function addPackageVersion(
     // Omitted components carry the stored ones, which this write does not change, so they are not checked.
     const problems = over ? [`${ceiling.code}: ${ceiling.message}`]
         : given === undefined || given === null ? []
-            : Array.isArray(given) ? await validatePackageComponents(deps, given, { owner: anyVersion.author, packageName: anyVersion.name })
+            : Array.isArray(given) ? await validatePackageComponents(deps, given, { owner: anyVersion.author, packageName: anyVersion.name, storedComponents: anyVersion.components })
                 : ['components is a list of components, or omitted to keep the previous version\'s.'];
     if (problems.length && !input.dryRun) return packageInvalidRefusal(problems);
 

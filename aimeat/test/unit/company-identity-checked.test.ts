@@ -11,6 +11,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
+import { standingAccount } from '../helpers/standing-account.js';
 import { loadConfig } from '../../src/config.js';
 import { registerCompanyTools } from '../../src/mcp/companies.js';
 import { createCompany, updateCompany, type NewCompanyInput } from '../../src/services/company/company-service.js';
@@ -19,7 +20,12 @@ import type { Storage } from '../../src/storage/interface.js';
 const NODE = 'n1';
 const OWNER = `alice@${NODE}`;
 const open: SqliteStorage[] = [];
-const store = (): Storage => { const s = new SqliteStorage(':memory:'); open.push(s); return s as unknown as Storage; };
+const store = async (): Promise<Storage> => {
+  const s = new SqliteStorage(':memory:');
+  open.push(s);
+  await standingAccount(s as unknown as Storage, OWNER);
+  return s as unknown as Storage;
+};
 afterEach(() => { while (open.length) open.pop()!.close(); });
 
 const TOO_LONG: Array<[keyof NewCompanyInput, string, number]> = [
@@ -39,7 +45,7 @@ function tools(storage: Storage): Map<string, Handler> {
 
 describe('a company detail that does not fit is refused, never cut', () => {
   it.each(TOO_LONG)('%s', async (key, wire, max) => {
-    const s = store();
+    const s = await store();
     const long = 'A'.repeat(max + 1);
     const said = new RegExp(`${wire}.*${max}.*${max + 1}`, 's');
     await expect(createCompany(s, OWNER, { name: 'Acme One', [key]: long })).rejects.toMatchObject({ code: 'INVALID_COMPANY', statusCode: 400, message: expect.stringMatching(said) });
@@ -51,7 +57,7 @@ describe('a company detail that does not fit is refused, never cut', () => {
   });
 
   it('a country is its two-letter code, and an address is an email address', async () => {
-    const s = store();
+    const s = await store();
     await expect(createCompany(s, OWNER, { name: 'Acme One', country: 'Finland' })).rejects.toMatchObject({ code: 'INVALID_COMPANY', message: expect.stringMatching(/country.*two-letter/s) });
     await expect(createCompany(s, OWNER, { name: 'Acme One', email: 'not an address' })).rejects.toMatchObject({ code: 'INVALID_COMPANY', message: expect.stringMatching(/email/) });
     const c = await createCompany(s, OWNER, { name: 'Acme One', country: 'FI', email: 'info@acme.example' });
@@ -59,7 +65,7 @@ describe('a company detail that does not fit is refused, never cut', () => {
   });
 
   it('the tool answers with the same words, and stores nothing', async () => {
-    const s = store();
+    const s = await store();
     const t = tools(s);
     const made = await t.get('aimeat_company_create')!({ name: 'Acme One', country: 'Finland' });
     expect(made.isError).toBe(true);
@@ -74,7 +80,7 @@ describe('a company detail that does not fit is refused, never cut', () => {
 
 describe('what keeps working', () => {
   it('an IBAN written with spaces is stored whole', async () => {
-    const s = store();
+    const s = await store();
     const c = await createCompany(s, OWNER, { name: 'Acme One', iban: 'FI21 1234 5600 0007 85' });
     expect(c.iban).toBe('FI21 1234 5600 0007 85');
     // 31 characters without the spaces, 38 with them.
@@ -83,14 +89,14 @@ describe('what keeps working', () => {
   });
 
   it('an empty value clears the field', async () => {
-    const s = store();
+    const s = await store();
     const c = await createCompany(s, OWNER, { name: 'Acme One', city: 'Turku', country: 'FI', email: 'info@acme.example' });
     const after = await updateCompany(s, OWNER, c.id, { city: '', country: null, email: ' ' });
     expect(after).toMatchObject({ city: null, country: null, email: null });
   });
 
   it('a value stored before the check can be sent back unchanged with another field', async () => {
-    const s = store();
+    const s = await store();
     const c = await createCompany(s, OWNER, { name: 'Acme One' });
     await s.patchCompany(c.id, { country: 'Fi nland', email: 'old address', updatedAt: new Date().toISOString() });
     const after = await updateCompany(s, OWNER, c.id, { country: 'Fi nland', email: 'old address', city: 'Turku' });

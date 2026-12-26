@@ -27,6 +27,8 @@
  *   const problems = await validatePackageComponents({ storage, config }, components, { owner, packageName });
  *   if (problems.length) return packageInvalidRefusal(problems);
  * @version-history
+ *   2026-12-26 — An extension keeps an ODPS address the stored version or a verified export has; a new one is
+ *     http or https (`storedComponents`, `restoring`; security review U8).
  *   v1.2.0 — 2026-12-14 — A skill component's `meta.skill.visibility` is "organism" or absent, and its
  *     `meta.skill.organism` an organism key (package-skill-component.ts; fourth chat walk C5); an install
  *     bundle whose package's skill names an organism the bundle does not make is a problem.
@@ -79,6 +81,10 @@ export interface PackageValidateOptions {
      * the group this write creates or extends is always among them.
      */
     writingGroupIds?: string[];
+    /** The components of the version stored now: an extension keeps an ODPS address it has there. */
+    storedComponents?: readonly { id: string; type: string; content: string }[];
+    /** The package is a copy of one a node stored (a signed export), so its ODPS addresses stay as they are. */
+    restoring?: boolean;
 }
 
 /** The component fields the checks read; a request body or a parsed ZIP has this shape before normalising. */
@@ -178,7 +184,14 @@ function extensionProblems(deps: PackageValidateDeps, opts: PackageValidateOptio
     if (!EXT_NAME_PATTERN.test(registeredAs)) {
         return [`${label(id)}: the extension would be installed as "${registeredAs}", which is not a valid extension name (lowercase letters, digits and hyphens, at most 128 characters). Use a component id and a package name of lowercase letters, digits and hyphens.`];
     }
-    const odps = odpsWriteRefusal(extensionOdpsKey(registeredAs), built.record, null);
+    const refusal = (stored: unknown) => odpsWriteRefusal(extensionOdpsKey(registeredAs), built.record, stored, { restoring: opts.restoring });
+    let odps = refusal(null);
+    const before = odps && opts.storedComponents?.find(c => c.id === id && c.type === 'extension');
+    if (before) {
+        const old = extensionPartsOf(before.content);
+        const was = buildExtensionRecordFromManifest(old.manifest ?? '', old.scripts ?? {}, deps.config, opts.owner, new Date().toISOString(), false);
+        if (was.ok) odps = refusal(was.record);
+    }
     return odps ? [`${label(id)}: ${odps.code}: ${odps.message}`] : [];
 }
 

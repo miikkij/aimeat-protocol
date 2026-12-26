@@ -22,6 +22,7 @@
  * @version-history
  *   2026-12-26 — A package the caller may not know of answers as a missing one, its version in the
  *     words, and whether a version is published is asked after that (consumer accounts phase 3).
+ *   2026-12-26 — A stored package installs with an ODPS address from before the http(s) rule (component/registrar.ts).
  *   2026-12-25 — What the package expects is asked for the installing account, whose own
  *     `<owner>/<name>` counts (package-expects.ts).
  *   2026-12-26 — A stopped install takes its parts back with takeBackParts (package-remove.ts), an app's
@@ -470,6 +471,7 @@ export async function installPackage(
         type: comp.type,
         registeredAs,
         content: comp.content,
+        odpsFrom: { stored: true },
         label: comp.label,
         owner,
         ownerGaii,

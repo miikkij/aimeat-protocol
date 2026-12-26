@@ -17,6 +17,7 @@
  * @version-history
  *   2026-12-26 — A package's CSM and MSM are stored while the installing account stands, as its
  *     extension and cortex are (security review portion 65).
+ *   2026-12-26 — `odpsFrom`: a stored package's extension installs with an ODPS address from before the http(s) rule.
  *   2026-12-25 — The lock limit a refusal names is the account's own number (accountLockMax).
  *   2026-12-26 — The prompts of a package's cortex part are public, or with cortex.private_parts on the
  *     installing account's alone; an update keeps what the replaced cortex had (services/cortex/parts.ts).
@@ -118,7 +119,7 @@ import { buildExtensionRecordFromManifest, EXT_NAME_PATTERN } from '../extension
 import { extensionPartsOf } from '../extension/component-content.js';
 import { aggregateExtensionNow } from '../capabilities/aggregator.js';
 import YAML from 'yaml';
-import type { Storage, PackageComponentType, CortexComponent, CortexActivationArtifacts, CortexExtensionRecord } from '../../storage/interface.js';
+import type { Storage, PackageComponentType, CortexComponent, CortexActivationArtifacts, CortexExtensionRecord, ExtensionRecord } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { currentNodeId, localAccountName } from '../../utils/gaii.js';
 import { bindExtensionProviderKeys } from '../ai/key-binding.js';
@@ -275,6 +276,7 @@ export interface ComponentRegistrationInput {
   configValues?: Record<string, unknown>;
   /** An extension's config before an update replaced it, so the owner's values and secrets carry over. */
   previousConfig?: Record<string, unknown>;
+  odpsFrom?: { stored?: boolean; replaced?: ExtensionRecord | null }; // the content is a stored package's own; the extension it replaces (exchange/odps-write.ts)
   /** The install a skill component belongs to, and each app component's name in it (package-skill-component.ts). */
   packageContext?: { groupId: string; instanceId: string; appNames: Map<string, string> };
   /** The installing account as it was when the install or the update started; absent: read here. */
@@ -403,7 +405,7 @@ export async function registerComponent(
           };
         }
 
-        const odps = odpsWriteRefusal(extensionOdpsKey(registeredAs), built.record, null);
+        const odps = odpsWriteRefusal(extensionOdpsKey(registeredAs), built.record, input.odpsFrom?.replaced ?? null, { restoring: input.odpsFrom?.stored });
         if (odps) return { success: false, componentId, registeredAs, error: `${odps.code}: ${odps.message}` };
 
         // The node-wide and per-owner extension ceilings a direct install asks (install/quotas.ts),

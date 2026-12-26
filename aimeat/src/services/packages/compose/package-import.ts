@@ -23,6 +23,7 @@
  *   import { importParsedPackage } from './package-import.js';
  *   const out = await importParsedPackage({ storage, config }, caller, { parsed, via: 'zip' });
  * @version-history
+ *   2026-12-26 — An extension keeps an ODPS address its stored version or a verified export has (package-validate.ts).
  *   2026-12-25 — An imported or pulled package is stored only while the account it is for stands, 410
  *     ACCOUNT_GONE (services/account/late-write.ts; security review portion 60).
  *   2026-12-21 — The count and the total size are checkCeilings, the ceilings create asks: an import or
@@ -159,16 +160,20 @@ export async function importParsedPackage(
     // (package-validate.ts; aimeat-apps RELEASE.md V1). A ZIP is a write by the person who uploads it.
     // A pull is not checked here: its bytes are the signed copy of a package another node already
     // holds, and the install on this node still runs its own checks.
+    // An ODPS address from before the http(s) rule stays in a ZIP whose attestation a known node signed (an
+    // export of a package stored there), and where this person's stored version of the package has it.
+    const packageGroupId = `${parsed.name}::${owner}`;
+    const existingGroup = await storage.listVersions(packageGroupId, 1, 0);
     if (input.via === 'zip') {
-        const found = await validatePackageComponents(deps, parsed.components, { owner, packageName: parsed.name });
+        const found = await validatePackageComponents(deps, parsed.components, {
+            owner, packageName: parsed.name, restoring: !!input.upstream?.verifiedAt, storedComponents: existingGroup.versions[0]?.components,
+        });
         if (found.length && !dryRun) return packageInvalidRefusal(found);
         problems.push(...found);
     }
 
     // Same name by a DIFFERENT author is a refusal; by the same author it is a new version. The
     // group id carries the owner, so the second case can only mean this person's own package.
-    const packageGroupId = `${parsed.name}::${owner}`;
-    const existingGroup = await storage.listVersions(packageGroupId, 1, 0);
     const conflict = refused(existingGroup.total > 0 && existingGroup.versions[0].author !== owner ? {
         ok: false, status: 409, code: 'CONFLICT',
         message: `Package "${parsed.name}" already exists by a different author`,

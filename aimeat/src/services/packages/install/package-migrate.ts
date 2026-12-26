@@ -31,6 +31,8 @@
  * @version-history
  *   2026-12-26 — Another account's install answers as one that does not exist (instance-known-to.ts;
  *     consumer accounts phase 3).
+ *   2026-12-26 — An update installs a stored version with an ODPS address from before the http(s) rule, and
+ *     content sent here keeps an address the installed extension has (component/registrar.ts).
  *   2026-12-26 — An update keeps whether the parts of a cortex take its visibility (registrar.ts
  *     `replacedCortex`).
  *   2026-12-26 — An update whose account is erased while it runs takes back every part it registered
@@ -102,7 +104,7 @@
 import type { AimeatConfig } from '../../../config.js';
 import type {
     Storage, InstalledComponent, PackageComponentType, PackageRecord,
-    PackageInstanceRecord,
+    PackageInstanceRecord, ExtensionRecord,
 } from '../../../storage/interface.js';
 import {
     registerComponent, validateComponentContent, deleteComponent, computeHash,
@@ -429,6 +431,10 @@ async function migrateNow(
     let lackingComponent = '';
     let suppliedCode = '';
 
+    /** The target version's content is stored already; content sent here is compared with the extension it replaces. */
+    const odpsFrom = (content: unknown, comp: { content: string } | undefined, replaced: ExtensionRecord | null) =>
+        ({ stored: !!comp && (content ?? comp.content) === comp.content, replaced });
+
     // Refuse content this node will not accept BEFORE anything is deleted. `replace` and `custom`
     // both delete the existing component and then register the new one.
     for (const action of actions) {
@@ -502,6 +508,7 @@ async function migrateNow(
             type: compType,
             registeredAs: nameFor(compId, compType),
             content: proposed,
+            odpsFrom: odpsFrom(action.content, targetComp, existingComp?.type === 'extension' ? await storage.getExtension(nameFor(compId, compType)) : null),
             label: targetComp?.label ?? compId,
             owner,
             ownerGaii: ownerGhii,
@@ -611,6 +618,7 @@ async function migrateNow(
                     type,
                     registeredAs,
                     content: newContent,
+                    odpsFrom: odpsFrom(action.content, targetComp, previousExtension),
                     label: targetComp?.label ?? compId,
                     owner,
                     ownerGaii: ownerGhii,
@@ -671,6 +679,7 @@ async function migrateNow(
                     type: targetComp.type,
                     registeredAs,
                     content: targetComp.content,
+                    odpsFrom: { stored: true },
                     label: targetComp.label,
                     owner,
                     ownerGaii: ownerGhii,
