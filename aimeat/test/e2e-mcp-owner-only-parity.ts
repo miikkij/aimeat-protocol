@@ -269,7 +269,7 @@ await test('4b. group add member: on both surfaces for alice\'s groups, on neith
     const mcpBob = await callTool(workerMcp, 'aimeat_group_add_member', { group_id: bobGroup, identifier: operator.ghii, identifier_type: 'ghii' });
     assert(mcpBob.isError, `node MCP on bob's group: ${mcpBob.text.slice(0, 200)}`);
     const restBob = await rest('POST', `/v1/groups/${bobGroup}/members`, worker.token, { identifier: operator.ghii, identifier_type: 'ghii' });
-    assert(restBob.status === 403, `REST on bob's group: ${restBob.status} ${short(restBob.body.error)}`);
+    assert(restBob.status === 404, `REST on bob's group: ${restBob.status} ${short(restBob.body.error)}`);
     const bobs = await rest('GET', `/v1/groups/${bobGroup}`, bob.token);
     assert(!JSON.stringify(bobs.body.data).includes(operator.ghii), `a member landed in bob's group: ${short(bobs.body.data)}`);
 });

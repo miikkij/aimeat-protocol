@@ -399,6 +399,14 @@ await test('5c. Over MCP the propose answer says go on or wait', async () => {
 console.log('\n6. Deleting shared records for good is its own permission (ruling B)');
 let purgerAgent!: Agent;
 let wsPurger!: Agent;
+let ownOrganismId = '';
+async function ownOrganism(): Promise<string> {
+  if (ownOrganismId) return ownOrganismId;
+  const made = await json('/v1/organisms', { method: 'POST', headers: auth(owner.token), body: JSON.stringify({ name: 'Permission words', type: 'project', join_policy: 'invite_only', visibility: 'private' }) });
+  assert(made.status === 201, `organism ${made.status}: ${JSON.stringify(made.body?.error)}`);
+  return (ownOrganismId = made.body.data.organism.id as string);
+}
+
 // Since 2026-10-12 the batch delete of workspace records puts them in the bin and asks memory:delete
 // (ruling decision-4-0-0-siivouksen-23-avointa-p-t-st-suositusten-mukaan, item 9); 6c below holds the
 // two removals that stay final on memory:purge.
@@ -406,11 +414,19 @@ await test('6a. memory:delete passes the workspace records delete (into the bin)
   const deleter = await newAgent(owner, 'deleter', ['memory:read', 'memory:delete']);
   const purger = purgerAgent = await newAgent(owner, 'purger', ['memory:read', 'memory:purge']);
   const body = JSON.stringify({ namespace: 'shared.notes', ids: ['x'] });
-  const refused = await json('/v1/organisms/no-such-organism/workspace/records/delete', { method: 'POST', headers: auth(purger.token), body });
+  // The owner's own organism: an id the caller may not know answers 404 before any permission is asked.
+  const org = await ownOrganism();
+  const note = { key: `organism.${org}.shared.notes.x`, value: { text: 'kept' }, visibility: 'private' };
+  const wrote = await json('/v1/memory', { method: 'POST', headers: auth(owner.token), body: JSON.stringify(note) });
+  assert(wrote.status === 201, `the record: ${wrote.status} ${JSON.stringify(wrote.body?.error)}`);
+  const refused = await json(`/v1/organisms/${org}/workspace/records/delete`, { method: 'POST', headers: auth(purger.token), body });
   assert(refused.status === 403, `memory:purge alone ${refused.status}`);
-  // Past the permission check, the request meets the next one: the organism does not exist.
-  const passed = await json('/v1/organisms/no-such-organism/workspace/records/delete', { method: 'POST', headers: auth(deleter.token), body });
-  assert(passed.status === 404, `memory:delete ${passed.status}: ${JSON.stringify(passed.body?.error)}`);
+  const kept = await json(`/v1/memory/${note.key}`, { headers: auth(owner.token) });
+  assert(kept.status === 200 && JSON.stringify(kept.body.data).includes('kept'), `the refused delete took the record: ${kept.status}`);
+  const passed = await json(`/v1/organisms/${org}/workspace/records/delete`, { method: 'POST', headers: auth(deleter.token), body });
+  assert(passed.status === 200, `memory:delete ${passed.status}: ${JSON.stringify(passed.body?.error)}`);
+  const gone = await json(`/v1/memory/${note.key}`, { headers: auth(owner.token) });
+  assert(gone.status === 404, `the record after the delete: ${gone.status}`);
 });
 
 await test('6b. An agent holding memory:purge has every task wait, whatever its setting', async () => {
@@ -423,19 +439,19 @@ await test('6b. An agent holding memory:purge has every task wait, whatever its 
 await test('6c. Removing rows or a whole workspace needs memory:purge beside organism:write (REST)', async () => {
   const writer = await newAgent(owner, 'ws-writer', ['organism:read', 'organism:write']);
   const both = wsPurger = await newAgent(owner, 'ws-purger', ['organism:read', 'organism:write', 'memory:purge']);
-  const rows = '/v1/organisms/no-such-organism/workspace/rows/notes';
-  const calls: Array<[string, string]> = [
-    ['one row', `${rows}/r1?ws=ws-none`],
-    ['rows before a date', `${rows}?ws=ws-none&before=2026-01-01T00:00:00.000Z`],
-    ['the whole workspace', '/v1/organisms/no-such-organism/workspace'],
+  const own = `/v1/organisms/${await ownOrganism()}`;
+  // The last number is what the agent with both words gets: no such workspace, or the removal.
+  const calls: Array<[string, string, number]> = [
+    ['one row', '/workspace/rows/notes/r1?ws=ws-none', 404],
+    ['rows before a date', '/workspace/rows/notes?ws=ws-none&before=2026-01-01T00:00:00.000Z', 404],
+    ['the whole workspace', '/workspace', 200],
   ];
-  for (const [what, url] of calls) {
-    const refused = await json(url, { method: 'DELETE', headers: auth(writer.token) });
+  for (const [what, path, status] of calls) {
+    const refused = await json(own + path, { method: 'DELETE', headers: auth(writer.token) });
     assert(refused.status === 403, `${what}, organism:write alone: ${refused.status}`);
     assert(JSON.stringify(refused.body).includes('memory:purge'), `${what}: the refusal names memory:purge: ${JSON.stringify(refused.body?.error)}`);
-    // Past the permission check, the request meets the next one: the organism does not exist.
-    const passed = await json(url, { method: 'DELETE', headers: auth(both.token) });
-    assert(passed.status === 404, `${what}, with memory:purge: ${passed.status}: ${JSON.stringify(passed.body?.error)}`);
+    const passed = await json(own + path, { method: 'DELETE', headers: auth(both.token) });
+    assert(passed.status === status, `${what}, with memory:purge: ${passed.status}: ${JSON.stringify(passed.body?.error)}`);
   }
 });
 

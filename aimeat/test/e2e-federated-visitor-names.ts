@@ -282,7 +282,7 @@ async function run() {
         const key = `organism.${organismId}.shared.vn-${stamp}`;
         for (const [who, token] of [['the visitor named like the owner', visitorToken], ['the control visitor', strangerToken]] as const) {
             const r = await json('/v1/memory', as(token, { method: 'POST', body: JSON.stringify({ key, value: { by: who }, visibility: 'private' }) }));
-            assert(r.status === 403, `${who} wrote into the owner's organism: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data).slice(0, 200)}`);
+            assert(r.status === 404, `${who} wrote into the owner's organism: ${r.status} ${JSON.stringify(r.body?.error ?? r.body?.data).slice(0, 200)}`);
         }
         const own = await json('/v1/memory', as(alice.token, { method: 'POST', body: JSON.stringify({ key, value: { by: 'the owner' }, visibility: 'private' }) }));
         assert(own.status === 201, `positive control: the owner writes into her organism: ${own.status} ${JSON.stringify(own.body?.error)}`);

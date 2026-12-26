@@ -2316,12 +2316,10 @@
       }
     },
     "e2e-task-start": {
-      "reason": "JUDGED 2026-12-15, classed 2026-12-25. R-right: POST /v1/organisms/{id}/workspace/records/delete; W-answer: PATCH /v1/agents/{name}/task-start, PATCH /v1/agents/{name}/task-start-floor (2), POST /v1/agents/{name}/tasks (3).",
+      "reason": "JUDGED 2026-12-15, classed 2026-12-25. W-answer: PATCH /v1/agents/{name}/task-start-floor (2), POST /v1/agents/{name}/tasks (2).",
       "rows": {
-        "refusal-no-read :: POST /v1/organisms/{id}/workspace/records/delete": 1,
-        "write-no-readback :: PATCH /v1/agents/{name}/task-start": 1,
         "write-no-readback :: PATCH /v1/agents/{name}/task-start-floor": 2,
-        "write-no-readback :: POST /v1/agents/{name}/tasks": 3
+        "write-no-readback :: POST /v1/agents/{name}/tasks": 2
       }
     },
     "e2e-team-changes": {

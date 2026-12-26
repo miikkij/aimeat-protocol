@@ -320,7 +320,7 @@ async function run(): Promise<void> {
         const decide = await call(`/v1/companies/${companyId}/bookings/${firstBooking}/decision`, { token: B.token, body: { decision: 'cancel' } });
         for (const r of [list, view, put, decide]) assert(r.status === 404 && !r.text.includes(mail('x')), `B on A's company: ${show(r)}`);
         const stolen = await rows(B.token);
-        assert(stolen.status === 403 && !stolen.text.includes('Booker'), `B reads A's rows: ${show(stolen)}`);
+        assert(stolen.status === 404 && !stolen.text.includes('Booker'), `B reads A's rows: ${show(stolen)}`);
         assert((await call('/v1/companies/' + companyId + '/bookings')).status === 401, 'the list without a session');
     });
 

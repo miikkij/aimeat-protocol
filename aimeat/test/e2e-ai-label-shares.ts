@@ -16,7 +16,7 @@
  *     - the owner's compliance report: the shared pages counted public, the rule stated
  *       (`shares-open-only`), and another owner's report not counting them;
  *     - the front page's layout read carries `freeform_provenance`; a Design Book part its record.
- *   A non-member is refused the member read (403), and an anonymous caller the report (401).
+ *   A non-member is told the organism is not found (404), and an anonymous caller the report (401).
  * @version-history
  *   v1.0.0 — 2026-10-16 — Initial (the AI label on every public page).
  */
@@ -24,7 +24,7 @@
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { hostRequest } from './helpers/host-request.js';
-import { assert, BASE, finish, test } from './helpers/harness.js';
+import { assert, expectHiddenFromOther, BASE, finish, test } from './helpers/harness.js';
 
 const PORT = new URL(BASE).port;
 const PAGE_HOST = `pages.localhost:${PORT}`;
@@ -153,7 +153,7 @@ await test('another owner\'s report counts none of them, and a non-member is ref
   const r = await call('/v1/compliance/report/mine', { token: B.token });
   assert(r.status === 200 && r.body.data?.derived?.ai_transparency?.public_total === 0, `B's report: ${JSON.stringify(r.body.data?.derived?.ai_transparency)}`);
   const read = await call(`/v1/organisms/${orgId}/workspace?ws=${ws}`, { token: B.token });
-  assert(read.status === 403, `non-member read: ${read.status}`);
+  expectHiddenFromOther(read, 'a non-member reads the workspace');
   const anonymous = await call('/v1/compliance/report/mine');
   assert(anonymous.status === 401, `anonymous report: ${anonymous.status}`);
 });

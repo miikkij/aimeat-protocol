@@ -18,7 +18,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-03 — Initial (aimeat-apps RELEASE.md V1).
  */
-import { BASE, test, assert, finish } from './helpers/harness.js';
+import { BASE, test, assert, expectHiddenFromOther, finish } from './helpers/harness.js';
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
 import { buildTestZip, uploadZipTo } from './helpers/package-zip.js';
 
@@ -116,9 +116,10 @@ await test('a new version: dry_run lists a dependency cycle and writes no versio
     assert(Array.isArray(list) && list.length === 1, `versions: ${JSON.stringify(versions.body.data).slice(0, 300)}`);
 });
 
-await test('a second owner cannot dry-run a version of the first owner\'s group (403)', async () => {
+await test('a second owner cannot dry-run a version of the first owner\'s group (404)', async () => {
     const r = await call('POST', `/v1/packages/${enc(`${validName}::${alice.name}`)}/versions`, bob.token, { components: valid, dry_run: true });
-    assert(r.status === 403 && r.body.error?.code === 'FORBIDDEN', `got ${r.status} ${JSON.stringify(r.body.error ?? r.body).slice(0, 200)}`);
+    expectHiddenFromOther(r, 'another owner dry-runs a version');
+    assert(r.body.error?.code === 'NOT_FOUND', `got ${JSON.stringify(r.body.error ?? r.body).slice(0, 200)}`);
 });
 
 await test('import: ?dry_run=true lists a ZIP\'s bogus component and writes nothing; without it, 400 PACKAGE_INVALID', async () => {

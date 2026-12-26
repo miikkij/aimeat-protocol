@@ -383,7 +383,7 @@ await test('E8 a declared comment is recorded as declared', async () => {
     `not recorded as declared: ${JSON.stringify(c.body.data.ai_provenance)}`);
 });
 
-await test('E8 → a declaration the agent may not make is 403 and no comment lands; B is refused 403', async () => {
+await test('E8 → a declaration the agent may not make is 403 and no comment lands; B is told 404', async () => {
   const c = await call(`/v1/organisms/${orgId}/comments`, { token: plain.token, body: {
     ws, space: 'page', instance_id: 'd1', body: 'REFUSED-E8', ai_provenance: { level: 'original' },
   } });
@@ -391,7 +391,7 @@ await test('E8 → a declaration the agent may not make is 403 and no comment la
   const thread = await call(`/v1/organisms/${orgId}/comments?ws=${ws}&space=page&instance_id=d1`, { token: A.token });
   assert(!JSON.stringify(thread.body.data).includes('REFUSED-E8'), 'the refused comment landed');
   const other = await call(`/v1/organisms/${orgId}/comments`, { token: B.token, body: { ws, space: 'page', instance_id: 'd1', body: 'B' } });
-  assert(other.status === 403, `another owner commented: ${other.status}`);
+  assert(other.status === 404, `another owner commented: ${other.status}`);
 });
 
 // ── E11: in-place edits ──────────────────────────────────────────────────────────────────────────

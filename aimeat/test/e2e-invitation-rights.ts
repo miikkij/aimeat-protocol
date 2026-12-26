@@ -362,7 +362,7 @@ await test('15. An erased account\'s emailed, named and contact invitations open
     const mail = await accept(link, viaMail);
     assert(mail.status === 404, `emailed: ${mail.status} ${JSON.stringify(mail.body.error ?? mail.body.data)}`);
     const named = await acceptName(viaName);
-    assert(named.status === 404 && named.body.error?.code === 'NO_INVITATION', `named: ${named.status} ${JSON.stringify(named.body.error)}`);
+    assert(named.status === 404 && named.body.error?.code === 'NOT_FOUND', `named: ${named.status} ${JSON.stringify(named.body.error)}`);
     const contact = await json(`/v1/invitations/${contactLink}/accept`, { method: 'POST', body: JSON.stringify({ username: `ivrc14${Date.now()}`, password: PASSWORD }) });
     assert(contact.status === 404, `contact: ${contact.status} ${JSON.stringify(contact.body.error ?? contact.body.data)}`);
     for (const kind of ['', '/email']) {

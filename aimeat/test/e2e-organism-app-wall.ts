@@ -9,7 +9,7 @@
  *       author, opens and today's opens as counts, and capabilities; a public app and an app opened to
  *       another organism are not on it, nor one its owner made unlisted;
  *     - an open of an app shows in its counts;
- *     - DENIAL: an outsider is refused (403 ACCESS_DENIED), an unknown organism is 404, no token 401;
+ *     - DENIAL: an outsider and an unknown organism are one 404, no token 401;
  *     - a member's agent reads the same over MCP;
  *     - the entry page is served as a page, and the skill it names is served.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=organism-app-wall
@@ -101,11 +101,11 @@ await test('An open of an app shows in its count', async () => {
 
 await test('DENIAL: an outsider is refused, an unknown organism is not found, and no token is not signed in', async () => {
   const outsider = await wallOf(orgId, carol.token);
-  expectRefusal(outsider, 403, 'ACCESS_DENIED');
+  expectRefusal(outsider, 404, 'NOT_FOUND');
   const unknown = await wallOf(`org-none-${STAMP}`, bob.token);
   expectRefusal(unknown, 404, 'NOT_FOUND');
   const anonymous = await json<Body>(`/v1/organisms/${orgId}/apps`);
-  assert(outsider.status === 403 && anonymous.status === 401, `refusals: ${outsider.status}, ${anonymous.status}`);
+  assert(anonymous.status === 401, `no token: ${anonymous.status}`);
   assert(!JSON.stringify(outsider.body).includes(A_APP), 'the refusal names no app');
 });
 
@@ -117,7 +117,7 @@ await test('A member\'s agent reads the same wall over MCP; an outsider\'s agent
   const stranger = await makeAgent(BASE, carol, ['*'], `walcg${STAMP.slice(-5)}`);
   const s2 = await openSession(BASE, stranger.token, 'org wall outsider');
   const t2 = await callTool(s2, 'aimeat_organism_apps', { organism_id: orgId });
-  assert(t2.isError && t2.text.includes('ACCESS_DENIED'), `outsider over MCP: ${t2.text.slice(0, 200)}`);
+  assert(t2.isError && t2.text.includes('NOT_FOUND'), `outsider over MCP: ${t2.text.slice(0, 200)}`);
 });
 
 await test('The entry page is served as a page, and the skill it names is served', async () => {

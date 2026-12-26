@@ -18,7 +18,7 @@
 import { randomBytes } from 'node:crypto';
 import { registerOwner } from './helpers/owner-login.js';
 import { makeAgent, openSession, callTool } from './helpers/mcp-session.js';
-import { BASE, assert, expectRefusal, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectHiddenFromOther, expectRefusal, finish, json, test } from './helpers/harness.js';
 
 const stamp = Date.now().toString(36) + randomBytes(2).toString('hex');
 const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
@@ -63,8 +63,8 @@ await test('FAILURE CASE: an explicit visibility wins, and another owner cannot 
   const r = await publish({ skill_md: md(name, true), visibility: 'owner' });
   assert(r.status === 201 && r.body.data.skill.visibility === 'owner' && r.body.data.visibility_default === undefined,
     `explicit owner: ${JSON.stringify(r.body.data?.skill?.visibility)} ${JSON.stringify(r.body.data?.visibility_default)}`);
-  expectRefusal(await read(name, bob.token), 403, 'FORBIDDEN');
-  expectRefusal(await read(name), 403, 'FORBIDDEN');
+  expectHiddenFromOther(await read(name, bob.token), 'another owner reads the skill');
+  expectRefusal(await read(name), 404, 'NOT_FOUND');
   assert((await read(name, alice.token)).status === 200, 'the author still reads their own skill');
 });
 
@@ -73,7 +73,7 @@ await test('EDGE: a skill already in the registry keeps its level on a republish
   const r = await publish({ skill_md: md(name, true).replace('press start', 'press start, then read the score') });
   assert(r.status === 201 && r.body.data.skill.visibility === 'owner' && r.body.data.visibility_default === undefined,
     `republish: ${JSON.stringify(r.body.data?.skill?.visibility)}`);
-  expectRefusal(await read(name, bob.token), 403, 'FORBIDDEN');
+  expectRefusal(await read(name, bob.token), 404, 'NOT_FOUND');
 });
 
 await test('EDGE: a skill bound to no app stays at owner when no visibility is named', async () => {
@@ -81,7 +81,7 @@ await test('EDGE: a skill bound to no app stays at owner when no visibility is n
   const r = await publish({ skill_md: md(name, false) });
   assert(r.status === 201 && r.body.data.skill.visibility === 'owner' && r.body.data.visibility_default === undefined,
     `unbound: ${JSON.stringify(r.body.data?.skill?.visibility)}`);
-  expectRefusal(await read(name, bob.token), 403, 'FORBIDDEN');
+  expectRefusal(await read(name, bob.token), 404, 'NOT_FOUND');
 });
 
 finish();

@@ -79,7 +79,7 @@ await test('group members: added and removed through the dispatch, read back by 
     const theirs = await json(`/v1/groups/${groupId}/members`, {
         method: 'POST', headers: auth(otherAgent), body: JSON.stringify({ identifier: `${B.name}@${NODE_ID}`, identifier_type: 'ghii' }),
     });
-    assert(theirs.status === 403, `another owner's agent added a member: ${theirs.status} ${short(theirs.body)}`);
+    assert(theirs.status === 404, `another owner's agent added a member: ${theirs.status} ${short(theirs.body)}`);
     assert(!(await memberIds()).includes(`${B.name}@${NODE_ID}`), 'the refused add changed nothing');
     const removed = await cli('aimeat_group_remove_member', agentToken, { group_id: groupId, identifier: ownerGhii() });
     assert(removed.ok === true, `remove: ${short(removed)}`);

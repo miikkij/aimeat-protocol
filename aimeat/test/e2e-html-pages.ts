@@ -172,7 +172,7 @@ await test('an end date in the past is refused, and a target that is not one is 
 
 await test('only the workspace creator or an admin may share: an outsider is refused', async () => {
   const r = await call(`/v1/organisms/${orgId}/workspace/share?ws=${ws}`, { token: B.token, method: 'PUT', body: { public: true } });
-  assert(r.status === 403, `outsider share: ${r.status}`);
+  assert(r.status === 404, `outsider share: ${r.status}`);
 });
 
 await test('the public read hands out the page with its frame address and its text, never its namespace', async () => {

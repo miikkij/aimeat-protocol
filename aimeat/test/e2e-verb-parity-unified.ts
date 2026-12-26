@@ -118,7 +118,7 @@ await test('3b. an agent without consent:groups is refused, and another owner\'s
     assert(bobs.status === 201, `bob's group ${bobs.status} ${short(bobs.body.error)}`);
     bobGroupId = bobs.body.data.group.id;
     const cross = await rest('PATCH', memberPath(bobGroupId), worker.token, { permissions: { read: true, write: true } });
-    assert(cross.status === 403, `another owner's group: expected 403, got ${cross.status}`);
+    assert(cross.status === 404, `another owner's group: expected 404, got ${cross.status}`);
     const perms = await bobsPermissions();
     assert(perms?.write === true, `alice's group is unchanged by the refused call: ${short(perms)}`);
 });

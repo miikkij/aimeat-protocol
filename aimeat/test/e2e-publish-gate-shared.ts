@@ -186,7 +186,7 @@ await test('Organism: PUT keeps the level and applies the rest; an organism edit
     assert(d.status === 409 && d.body.error.code === 'OUTDATED', `approve: ${d.status} ${JSON.stringify(d.body.error)}`);
     assert((await call(`/v1/organisms/${id}`)).status === 404, 'still private');
     const other = await call(`/v1/organisms/${id}`, { token: B.token, method: 'PUT', body: { visibility: 'public' } });
-    assert(other.status === 403, `another owner changes A's organism: ${other.status}`);
+    assert(other.status === 404, `another owner changes A's organism: ${other.status}`);
 });
 
 await test('Organism: the agent with publish:public and the owner in person create it public at once', async () => {

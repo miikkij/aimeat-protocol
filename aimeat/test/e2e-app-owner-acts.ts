@@ -178,15 +178,15 @@ await test('d: a new skill bound to an organism app, no level named, is read by 
     assert(/organism/.test(String(r.body.data.visibility_default)), `the answer says why: ${short(r.body.data.visibility_default)}`);
     const member = await readSkill(name, erin.token);
     assert(member.status === 200 && member.body.data.skill?.name === name, `erin reads it: ${member.status} ${short(member.body?.error)}`);
-    expectRefusal(await readSkill(name, carol.token), 403, 'FORBIDDEN');
-    expectRefusal(await readSkill(name), 403, 'FORBIDDEN');
+    expectRefusal(await readSkill(name, carol.token), 404, 'NOT_FOUND');
+    expectRefusal(await readSkill(name), 404, 'NOT_FOUND');
 });
 
 await test('d (MCP): the owner\'s agent publishes a bound skill with no level, and it takes the organism too', async () => {
     const name = `oa-org-mcp-${stamp}`;
     const r = await callTool(aliceSession, 'aimeat_skill_publish', { skill_md: skillMd(name, ORGAPP) });
     assert(!r.isError && r.data.skill?.visibility === `organism:${orgId}`, `MCP publish: ${r.text.slice(0, 300)}`);
-    expectRefusal(await readSkill(name, carol.token), 403, 'FORBIDDEN');
+    expectRefusal(await readSkill(name, carol.token), 404, 'NOT_FOUND');
     assert((await readSkill(name, erin.token)).status === 200, 'erin reads the MCP-published guide');
 });
 
@@ -195,7 +195,7 @@ await test('d: a skill bound to a signed-in app takes members: a signed-in outsi
     const r = await publishSkill(name, SIGNED);
     assert(r.status === 201 && r.body.data.skill.visibility === 'members', `members: ${r.status} ${short(r.body.data?.skill?.visibility ?? r.body?.error)}`);
     assert((await readSkill(name, carol.token)).status === 200, 'carol, signed in, reads it');
-    expectRefusal(await readSkill(name), 403, 'FORBIDDEN');
+    expectRefusal(await readSkill(name), 404, 'NOT_FOUND');
 });
 
 await test('d use kept: a named public level stays public, and an app open to anyone keeps the public default', async () => {

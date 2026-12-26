@@ -100,7 +100,7 @@ await test('v05 the organism\'s report is for its creator; a member and an outsi
     const asMember = await json(`/v1/organisms/${teamId}/value`, { headers: auth(bob.token) });
     assert(asMember.status === 403 && asMember.body?.error?.code === 'ACCESS_DENIED', `a member is refused: ${asMember.status} ${JSON.stringify(asMember.body).slice(0, 160)}`);
     const asOutsider = await json(`/v1/organisms/${teamId}/value`, { headers: auth(outsider.token) });
-    expectRefusal(asOutsider, 403, 'ACCESS_DENIED');
+    expectRefusal(asOutsider, 404, 'NOT_FOUND');
     const bad = await json(`/v1/organisms/${teamId}/value?from=yesterday`, { headers: auth(alice.token) });
     expectRefusal(bad, 400, 'INVALID_INPUT');
 });
@@ -230,7 +230,7 @@ await test('v14 a member reads the report of a workspace they may read, and of n
     const open = await json(`/v1/organisms/${teamId}/value?ws=open`, { headers: auth(bob.token) });
     assert(open.status === 200 && open.body.data.scope === 'organism', `bob reads the open workspace's report: ${open.status} ${JSON.stringify(open.body).slice(0, 200)}`);
     expectRefusal(await json(`/v1/organisms/${teamId}/value?ws=deals`, { headers: auth(bob.token) }), 403, 'ACCESS_DENIED');
-    expectRefusal(await json(`/v1/organisms/${teamId}/value?ws=open`, { headers: auth(outsider.token) }), 403, 'ACCESS_DENIED');
+    expectRefusal(await json(`/v1/organisms/${teamId}/value?ws=open`, { headers: auth(outsider.token) }), 404, 'NOT_FOUND');
     // The same rule at the send: bob's report of the private workspace is skipped and says why.
     const key = 'reports.sub.deals-week';
     await json('/v1/memory', {

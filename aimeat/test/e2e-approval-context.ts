@@ -165,7 +165,7 @@ await test('t07 a member who may not read the workspace sees the approval withou
     const held = asBob.list.filter(x => x.action === 'agent-policy:publish');
     assert(held.length > 0 && held.every(x => x.context === undefined), `no description for bob: ${JSON.stringify(held.map(x => x.context))}`);
     const asCarol = await json(`/v1/organisms/${orgId}/approvals?status=pending`, { headers: auth(carol.token) });
-    expectRefusal(asCarol, 403, 'ACCESS_DENIED');
+    expectRefusal(asCarol, 404, 'NOT_FOUND');
 });
 
 await test('t08 the publish review gate keeps a person\'s note, and the approval is described', async () => {

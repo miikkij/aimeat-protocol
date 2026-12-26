@@ -15,7 +15,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-24 — Initial.
  */
-import { BASE, assert, finish, json, test } from './helpers/harness.js';
+import { BASE, assert, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { registerOwner } from './helpers/owner-login.js';
 import { callTool, makeAgent, openSession, type McpSession } from './helpers/mcp-session.js';
 
@@ -123,7 +123,7 @@ await test('a workspace workflow\'s question shows the person the published text
 
 await test('a person outside the organism is refused and reads neither text', async () => {
     const r = await json(indexPath(), { headers: auth(bob.token) });
-    assert(r.status === 403, `bob ${r.status}: ${short(r.body)}`);
+    expectHiddenFromOther(r, 'a person outside the organism reads the index');
     assert(!/Published|Before versions/.test(JSON.stringify(r.body)), `bob read: ${short(r.body)}`);
 });
 

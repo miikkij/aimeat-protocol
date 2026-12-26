@@ -1475,21 +1475,21 @@ const SCRIPT_THROW = `export default async function(ctx, input) {
     // The raw write skipped it, so a non-member's job stored a copy at a workspace key the memory
     // route refuses it with 403, and the workspace read then served that copy (record v66).
     let orgId = '';
-    await test('20a. A non-member\'s job naming an organism.* result key is refused 403 at the start, as POST /v1/memory is', async () => {
+    await test('20a. A non-member\'s job naming an organism.* result key is told at the start that it is not found, as POST /v1/memory tells', async () => {
         const o = await json('/v1/organisms', { method: 'POST', headers: auth(a.token), body: JSON.stringify({ name: `AI jobs ${Date.now()}`, description: 'x', type: 'project', join_policy: 'invite', visibility: 'private' }) });
         assert(o.status === 201, `organism ${o.status}: ${JSON.stringify(o.body?.error)}`);
         orgId = o.body.data.organism.id;
         const key = `organism.${orgId}.shared.aijob`;
         const control = await json('/v1/memory', { method: 'POST', headers: auth(b.token), body: JSON.stringify({ key, value: 'x', visibility: 'private' }) });
-        assert(control.status === 403, `the memory route lets the non-member write: ${control.status}`);
+        assert(control.status === 404, `the memory route lets the non-member write: ${control.status}`);
         const seenBefore = completionsSeen;
         const r = await startJob(b, { prompt: 'Overwrite the shared record.', result_key: key });
-        assert(r.status === 403, `expected 403, got ${r.status}: ${JSON.stringify(r.body?.error ?? r.body?.data)}`);
-        assert(/member/i.test(r.body.error.message ?? ''), `message: ${r.body.error.message}`);
+        const none = await startJob(b, { prompt: 'Overwrite the shared record.', result_key: 'organism.org-nobody-has.shared.aijob' });
+        assert(r.status === 404 && none.status === 404 && none.body?.error?.code === r.body.error.code, `the private and the missing organism are one 404: ${none.status} ${JSON.stringify(none.body?.error)} / ${JSON.stringify(r.body.error)}`);
         await sleep(300);
         assert(completionsSeen === seenBefore, 'the provider was called for a refused job');
         const stored = await readMemory(b, key);
-        assert(stored.status === 403 && stored.body?.error?.code === 'ACCESS_DENIED', `the non-member's copy exists: ${stored.status}`);
+        assert(stored.status === 404 && stored.body?.error?.code === 'NOT_FOUND', `the non-member's copy exists: ${stored.status}`);
     });
 
     await test('20b. Control: the organism\'s creator lands a job\'s answer at a shared organism key', async () => {

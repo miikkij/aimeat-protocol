@@ -153,7 +153,7 @@ await test('SECURITY: a sibling agent deletes the skill and publishes other text
     const d = await approve(id);
     assert(d.status === 409, `the approval of the old request: ${d.status} ${short(d.body)}`);
     const anon = await anonSkill(name);
-    expectRefusal(anon, 403, 'FORBIDDEN');
+    expectRefusal(anon, 404, 'NOT_FOUND');
 });
 
 await test('KEPT: the asker republishes the skill while its request waits, asks again, and that request applies', async () => {

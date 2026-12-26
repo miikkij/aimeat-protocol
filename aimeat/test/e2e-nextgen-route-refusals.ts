@@ -159,7 +159,9 @@ await test('5. a mandate: making and signing are the account holder\'s own; a pr
 });
 
 await test('6. a handover: reading a place\'s handover needs organism:read; a topic\'s decision is the account holder\'s own', async () => {
-    const read = await call('GET', `/v1/organisms/${X}/handover`, agent.token);
+    const org = await call('POST', '/v1/organisms', alice.token, { name: `Handover ${stamp}`, type: 'project', join_policy: 'invite_only', visibility: 'private' });
+    assert(org.status === 201, `alice's organism: ${org.status} ${org.code}`);
+    const read = await call('GET', `/v1/organisms/${org.data.organism.id}/handover`, agent.token);
     assert(read.status === 403 && read.code === 'SCOPE_DENIED', `GET handover: ${read.status} ${read.code}`);
     const decided = await call('POST', `/v1/handover/topics/${X}/decide`, agent.token, {});
     assert(decided.status === 403 && decided.code === 'ACCESS_DENIED', `POST handover decide by an agent: ${decided.status} ${decided.code}`);

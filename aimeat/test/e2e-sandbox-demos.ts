@@ -180,7 +180,7 @@ await test('an owner outside the demo organism reads none of it, and no SSO conn
     const outsider = await registerOwner(BASE, `sdout${STAMP}`);
     const who: DemoOwner = { name: outsider.name, token: outsider.token };
     const groups = await get(who, `/v1/organisms/${team().organism}/groups`);
-    expectRefusal(groups, 403, 'ACCESS_DENIED');
+    expectRefusal(groups, 404, 'NOT_FOUND');
     const sso = await get(who, '/v1/admin/sso/connections');
     expectRefusal(sso, 403);
 });
