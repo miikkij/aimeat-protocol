@@ -20,6 +20,10 @@
  *   waited for longer: the order above still holds, so the limit is never passed, and the two early
  *   refusals can then happen.
  *
+ *   A MAIL THAT LEFT HAS ITS ROW. After the delivery a failed call to the lock or the counter is logged
+ *   and passed over: the row is written, and the caller is not told that the send failed. A place that
+ *   could not be given back ends with its window (IN_FLIGHT_MS).
+ *
  *   THE COMPANY IS COUNTED BY ITS ID. It was counted by the organism the company names, which its
  *   owner may set to any value, so the count started again with every change.
  *
@@ -35,7 +39,8 @@
  *   } finally { await places.giveBack(); }
  * @version-history
  *   v1.1.0 — 2026-12-26 — A send is not refused while the allowance has room for it: the decision, and the
- *     row of a sent mail with the return of its place, run under one lock per account.
+ *     row of a sent mail with the return of its place, run under one lock per account. A lock or a
+ *     counter that fails after the delivery does not keep the row from being written.
  *   v1.0.1 — 2026-12-23 — Every place taken moves the end of the running sends' window, so the count of
  *     the sends under way does not start again beside them (security review portion 37, change-prover).
  *   v1.0.0 — 2026-12-22 — Initial: the place is taken before the send, a company is counted by its id
@@ -45,6 +50,8 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { takeLock, windowCounter } from '../ephemeral-claims.js';
+import { errorFields } from '../../utils/error-fields.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * How many daily allowances one account may send through the node's shared address in 24 hours, over
@@ -67,10 +74,21 @@ const LOCK_WAIT_MS = 10_000;
 const inFlight = windowCounter('mail-daily-in-flight');
 const sharedSent = windowCounter('mail-daily-shared');
 
+const accountLock = (bookOwner: string) =>
+  takeLock('mail-daily-book', bookOwner, { standMs: LOCK_STANDS_MS, waitMs: LOCK_WAIT_MS });
+
 /** Run `work` while no other send of the account decides or settles (at the latest after LOCK_WAIT_MS). */
 async function alone<T>(bookOwner: string, work: () => Promise<T>): Promise<T> {
-  const lock = await takeLock('mail-daily-book', bookOwner, { standMs: LOCK_STANDS_MS, waitMs: LOCK_WAIT_MS });
+  const lock = await accountLock(bookOwner);
   try { return await work(); } finally { if (lock) await lock.release(); }
+}
+
+/** One step of the count after the mail has left: its failure is logged, never passed to the caller. */
+async function afterDelivery<T>(step: string, work: () => Promise<T>): Promise<T | null> {
+  try { return await work(); } catch (err) {
+    logger.warn('The daily mail count failed on one step after a delivery; the mail is logged as sent', { step, ...errorFields(err) });
+    return null;
+  }
 }
 
 export interface DailyPlaces {
@@ -123,11 +141,14 @@ export function dailyPlaces(config: AimeatConfig, storage: Storage): DailyPlaces
       return false;
     }),
     sharedWentOut() { shared = null; },
-    settle: (bookOwner, writeSentRow) => alone(bookOwner, async () => {
-      const row = await writeSentRow();
-      await giveRunningBack();
-      return row;
-    }),
+    async settle(bookOwner, writeSentRow) {
+      const lock = await afterDelivery('take the lock', () => accountLock(bookOwner));
+      try {
+        const row = await writeSentRow();
+        await afterDelivery('give the place back', giveRunningBack);
+        return row;
+      } finally { if (lock) await afterDelivery('release the lock', lock.release); }
+    },
     async giveBack() {
       await giveRunningBack();
       await giveSharedBack();
