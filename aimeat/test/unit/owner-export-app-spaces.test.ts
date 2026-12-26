@@ -2,7 +2,7 @@
  * @file test/unit/owner-export-app-spaces.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A person's data export carries the app spaces they own (services/owner-export/app-spaces.ts),
+ * @description A person's data export carries the app spaces they own (services/owner-export/internal/app-spaces.ts),
  *   over a real SQLite storage and the export's own section generator (account-sections.ts): the keys of
  *   both sides with their values, the files' metadata with the address of their bytes, the rows of every
  *   row space with `mine` and never the author; a key and a file outside the space's prefixes and

@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-12-17 — Initial (wish-k-yt-n-valvonta-demonodella-hy-kk-v-n-ja-haitallisen-k-yt-n-, slice 6).
  */
 import { describe, it, expect } from 'vitest';
-import { BUILTIN_RULES } from '../../src/services/usage-watch/rules-builtin.js';
+import { BUILTIN_RULES } from '../../src/services/usage-watch/internal/rules-builtin.js';
 import { fromSigma, toSigma } from '../../src/services/usage-watch/sigma.js';
 import { stixBundle } from '../../src/services/usage-watch/stix.js';
 import type { WatchFinding } from '../../src/services/usage-watch/types.js';

@@ -24,7 +24,7 @@ import type { CallerContext } from '../caller-context.js';
 import { MATTERS_WRITE_SCOPE } from '../../utils/scope-coverage.js';
 import { listMine } from '../matters/store.js';
 import type { Matter } from '../matters/types.js';
-import { getRule, listRules, mayWrite } from './store.js';
+import { getRule, listRules, mayWrite } from './internal/store.js';
 import { LOOK_AGAIN_DAYS, MAX_APPROVED, MISFITS_TO_LOOK, type LearnedRule, type RuleCheck, type RuleDeps } from './types.js';
 
 const CHECKS_SHOWN = 20;

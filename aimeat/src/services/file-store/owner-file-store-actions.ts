@@ -37,12 +37,12 @@ import type { StorageFileRecord } from '../../storage/interface.js';
 import { notify } from '../notify.js';
 import { emitChange } from '../event-bus.js';
 import { listOperatorGhiis } from '../operators.js';
-import { storeFor } from './file-store-specs.js';
+import { storeFor } from './internal/file-store-specs.js';
 import { choiceIdOf, nodeTarget, ownerTarget, resolveChoice } from './file-store-resolver.js';
 import { checkOf, probeStore, type FileStoreResult } from './file-store-admin.js';
 import { readNodeStores } from './node-file-stores.js';
 import { placeKey, placeOf, readStoreInput, sameTarget, storeNameProblem, whereOf } from './store-target.js';
-import { browserAccessView, checkBrowserAccess } from './browser-access.js';
+import { browserAccessView, checkBrowserAccess } from './internal/browser-access.js';
 import {
   approvalOf, defaultEntry, entryNamed, LEGACY_STORE_NAME, ownerEntryStoreId, ownerMayUse, ownerStoreMode, ownerStoreSpec,
   readApprovals, readOwnerStores, sealCredential, UNCHANGED, updateApprovals, updateOwnerStores,

@@ -5,7 +5,7 @@
  * @description The two rules that every write of many records at once asks of one entry before it reads
  *   anything: whether the writer may write that key, and which visibility word a copy from outside
  *   this node can restore. The bulk write and the import (routes/memory/bulk.ts) and the records of a
- *   home move (services/identity/moved-record.ts) ask them here, so a key refused by one is refused
+ *   home move (services/identity/internal/moved-record.ts) ask them here, so a key refused by one is refused
  *   by all of them.
  * @structure batchKeyRefusal(roles, gaii, key) · restoredVisibility(word)
  * @usage const refused = batchKeyRefusal(['owner'], ghii, key);

@@ -29,9 +29,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/exposure/sources-places.ts",
+    "from": "src/services/exposure/internal/sources-places.ts",
     "to": "src/services/workspace/operations/public-collectors.ts",
-    "unresolvedTo": "../workspace/operations/public-collectors.js",
+    "unresolvedTo": "../../workspace/operations/public-collectors.js",
     "dependencyTypes": [
       "local",
       "import"
@@ -239,9 +239,9 @@
   },
   {
     "type": "dependency",
-    "from": "src/services/publish-requests/apply-organism.ts",
+    "from": "src/services/publish-requests/internal/apply-organism.ts",
     "to": "src/services/organism/operations/privacy.ts",
-    "unresolvedTo": "../organism/operations/privacy.js",
+    "unresolvedTo": "../../organism/operations/privacy.js",
     "dependencyTypes": [
       "local",
       "import"

@@ -6,7 +6,7 @@
  *   services/help/): whether it is on, the defaults a new member gets, the morsels a helper earns,
  *   the times a question lives, and the report about what was asked. Its own file because config.ts
  *   and config-types.ts are at the line ceiling. The rows that make these editable are in
- *   services/config/schema-help.ts.
+ *   services/config/internal/schema-help.ts.
  *
  *   MORSELS ARE A PACER, NOT A PAYMENT. A helper earns them for a solved question; they buy nothing,
  *   and the operator decides whether and how many (Jouni, 2026-11-14).

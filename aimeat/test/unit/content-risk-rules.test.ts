@@ -14,7 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { detectRiskRules, RULE_PATTERNS, MAX_SCAN_CHARS } from '../../src/services/content/risk-rules.js';
 import { RISK_KINDS, type RiskKind } from '../../src/services/content/risk-types.js';
 import { unsafeRegexReason } from '../../src/services/classification/regex-safety.js';
-import { riskTextOf } from '../../src/services/content/risk-text.js';
+import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
 
 const ALL = RISK_KINDS;
 const kindsOf = (text: string, kinds: readonly RiskKind[] = ALL) => [...new Set(detectRiskRules(text, kinds).marks.map((m) => m.kind))];

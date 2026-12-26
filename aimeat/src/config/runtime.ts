@@ -6,7 +6,7 @@
  *   used, so the admin Config tab never showed them and a value saved there could not reach them:
  *   the usage meter's windows and batches, the write tally's flush interval, the log level, the proxy
  *   trust, and the node's key material. They are loaded here like every other setting, have rows in
- *   services/config/schema-runtime.ts, and their code reads the config.
+ *   services/config/internal/schema-runtime.ts, and their code reads the config.
  *
  *   Found 2026-10-25, when check:config-coverage was widened from src/config*.ts to all of src/.
  *   Also here: the site key-value pairs, which the loader read from every AIMEAT_SITE_KV_<NAME>

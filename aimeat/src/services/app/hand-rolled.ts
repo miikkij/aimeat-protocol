@@ -34,7 +34,7 @@
  *   2026-12-19 — handRolledLibraries: the libraries whose job a page does by hand, for the dependency
  *     map (toKind hand) and the count beside a library on the Libraries page.
  *   2026-12-17 — withoutStrings's reader moved to utils/quoted-runs.ts blankQuotedRuns by extraction,
- *     shared with services/extension/email.ts and services/provenance-embed/pdf.ts (portion 24).
+ *     shared with services/extension/email.ts and services/provenance-embed/internal/pdf.ts (portion 24).
  *   2026-12-17 — withoutStrings blanks the string literals in one pass; the pattern it replaces was
  *     quadratic on a script of unclosed escaped literals (secaudit 2026-12, portion 24, F-943ecf5717).
  *     Same output, exported for its unit test.

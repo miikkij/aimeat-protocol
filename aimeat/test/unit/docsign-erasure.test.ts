@@ -36,7 +36,7 @@ import { sha256Hex } from '../../src/services/docsign/statement.js';
 import { createRequest, signRequest, cancelRequest, deleteRequest, getRequest, listRequests, lookupWithNodeKey } from '../../src/services/docsign/records.js';
 import type { DocSignRecord } from '../../src/services/docsign/records.js';
 import { createAcceptanceRequest, openSigningLink, signByLink } from '../../src/services/docsign/email-link.js';
-import { recordSections } from '../../src/services/owner-export/erased-store-records.js';
+import { recordSections } from '../../src/services/owner-export/internal/erased-store-records.js';
 import { listKeysOf } from '../../src/services/docsign/internal/request-store.js';
 import { accountMark, isSameAccount, requireAccount } from '../../src/services/docsign/internal/account-mark.js';
 import { emailIdentity } from '../../src/services/docsign/email-party.js';

@@ -18,7 +18,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { BoardRecord, Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createBoardReply, deleteBoardPost } from '../../src/services/boards/post.js';
-import { deliverBoardPost } from '../../src/services/boards/subscribers.js';
+import { deliverBoardPost } from '../../src/services/boards/internal/subscribers.js';
 import { MAX_CALLBACKS_PER_ACCOUNT, subscribeToBoard } from '../../src/services/boards/subscriptions.js';
 import { setBoardVisibility } from '../../src/services/boards/visibility.js';
 

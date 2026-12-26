@@ -13,7 +13,7 @@
  *   every account, and switching it on asks first with the same sentence.
  *
  *   NOTHING IS COMPUTED HERE. The block `agents_visible` of the page's one read
- *   (GET /v1/admin/sso/connections, services/sso/agents-visible.ts) says whether each works now, the
+ *   (GET /v1/admin/sso/connections, services/sso/internal/agents-visible.ts) says whether each works now, the
  *   value that switches the event kind, each connection's address, the last event sent and the two
  *   examples. A switch saves the ordinary setting (PUT /v1/admin/config) and the page reads again;
  *   the operator's AI changes the same settings with aimeat_admin_config_set.

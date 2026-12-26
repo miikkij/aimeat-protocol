@@ -494,7 +494,7 @@ AIMEAT_CONNECT_REDIRECT_URI=                # default: <baseUrl>/v1/connections/
 AIMEAT_CONNECT_PUBLISH_HISTORY_RETENTION_DAYS=365   # 30..3650: how long a finished publish or calendar event stays in the history
 ```
 
-Every one of these is shown in the admin dashboard's Config tab (`aimeat/src/services/config/schema-connections.ts`).
+Every one of these is shown in the admin dashboard's Config tab (`aimeat/src/services/config/internal/schema-connections.ts`).
 The client ids and the redirect address change there without a restart. The client secrets show
 only whether they are set, and a new value takes effect after a restart.
 
@@ -519,7 +519,7 @@ unset or empty offers neither. Add the delegated Graph permission `Calendars.Rea
 and `Calendars.ReadWrite` for writing to the app registration first. It behaves like the Google list
 below: a service left out still works with a person's own Entra app, a connection already made keeps
 working, and a change takes effect at the next start (`src/services/connections/providers.ts`,
-`src/services/config/schema-connections.ts`).
+`src/services/config/internal/schema-connections.ts`).
 
 **Offer only what the Google app declares.** `AIMEAT_CONNECT_GOOGLE_SERVICES` (the Config tab's
 `connections.google_services`) lists the services the node's own Google app offers, out of

@@ -36,7 +36,7 @@ const { noteAnswer } = await import('../../src/services/workflow/internal/step-o
 const { searchOrganismContent } = await import('../../src/services/organism/operations/search.js');
 const { readerFor, readerForAgent } = await import('../../src/services/classification/reader.js');
 const { flushContentRisk } = await import('../../src/services/content/risk-intake.js');
-const { listRiskItemsFor, releaseHeldFor } = await import('../../src/services/content/risk-hold.js');
+const { listRiskItemsFor, releaseHeldFor } = await import('../../src/services/content/internal/risk-hold.js');
 const { INJECTION, NODE, ORG, PHRASE, ROOT, WS, ghii, makeRiskWorld } = await import('../helpers/content-risk-world.js');
 
 let w: Awaited<ReturnType<typeof makeRiskWorld>>;

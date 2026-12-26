@@ -219,7 +219,7 @@ Middleware: `rateLimit()` in `src/middleware/rate-limit.ts`. The bucket key is t
 | `AIMEAT_RL_REGISTRATION_INVITES` | Registration invitations sent | one hour | `rlRegistrationInvites` |
 | `AIMEAT_RL_OPENROUTER` | Calls to the OpenRouter proxy | one minute | `rlOpenrouter` |
 
-The other per-area limits (GHII, flags, appeals, admin setup, federation, catalogue, auth challenge) are `rate_limits.*` rows in `src/services/config/schema-rate-limits.ts`, each with its own environment variable.
+The other per-area limits (GHII, flags, appeals, admin setup, federation, catalogue, auth challenge) are `rate_limits.*` rows in `src/services/config/internal/schema-rate-limits.ts`, each with its own environment variable.
 
 Sign-in attempts and password lockout have their own settings: `AIMEAT_LOGIN_RATE_LIMIT_MAX` (`loginRateLimitMax`) and `AIMEAT_PASSWORD_LOCKOUT_ATTEMPTS` (`passwordLockoutAttempts`), both in `src/config.ts`. The lockout counts only with `AIMEAT_SIGN_IN_LOCKOUT=on` (`signInLockout`); it is off by default (Jouni, 2026-11-02).
 

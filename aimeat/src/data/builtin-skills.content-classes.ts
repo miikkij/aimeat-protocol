@@ -12,7 +12,7 @@
  *   the two things that matter most: read the facts before reading a file again, and never turn on
  *   a step that spends the owner's AI key without asking.
  *
- *   WHAT IT MUST AGREE WITH. The pipeline, the stages and the service (services/content/pipeline.ts,
+ *   WHAT IT MUST AGREE WITH. The pipeline, the stages and the service (services/content/internal/pipeline.ts,
  *   ai-stages.ts, service.ts), the settings (settings.ts) and the built-in classes
  *   (data/content-classes.ts). security/skill-reviews.json watches those files.
  * @structure CONTENT_CLASSES_SKILL_ENTRY

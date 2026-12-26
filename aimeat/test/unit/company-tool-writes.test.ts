@@ -6,7 +6,7 @@
  *   sent and nothing else (tool-dispatch/tool-call-defs-companies.ts); the node's own tools tell the
  *   owner's pages after the write (mcp/companies.ts); the company page uses the account's file quota
  *   (services/company/company-portfolio.ts); and the account export holds the register checks, the
- *   signatories and the e-invoice account's id without its key (services/owner-export/export-records.ts).
+ *   signatories and the e-invoice account's id without its key (services/owner-export/internal/export-records.ts).
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-tool-writes.test.ts
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 79).
@@ -21,7 +21,7 @@ import { agentSessionCaller } from '../../src/services/caller-context.js';
 import { companyPortfolioKey, publishCompanyPortfolio } from '../../src/services/company/company-portfolio.js';
 import { createCompany } from '../../src/services/company/company-service.js';
 import { onChangeEvent, type ChangeEvent } from '../../src/services/event-bus.js';
-import { exportAccountRecords } from '../../src/services/owner-export/export-records.js';
+import { exportAccountRecords } from '../../src/services/owner-export/internal/export-records.js';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import { companyCliTools } from '../../src/tool-dispatch/tool-call-defs-companies.js';
 

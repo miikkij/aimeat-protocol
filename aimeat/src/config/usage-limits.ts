@@ -86,7 +86,7 @@ export type UsageLimitName = keyof typeof USAGE_LIMIT_DEFAULTS;
 
 /**
  * Each usage limit as a setting: its config key, the tier it sets, its environment variable, its
- * place on the Config tab and the sentence the tab shows. services/config/schema-rate-limits.ts makes
+ * place on the Config tab and the sentence the tab shows. services/config/internal/schema-rate-limits.ts makes
  * the rows from this list and services/config/rate-limit-sync.ts copies the keys into the tiers.
  */
 export const USAGE_LIMIT_SETTINGS = [

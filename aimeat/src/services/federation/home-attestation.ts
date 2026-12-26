@@ -69,7 +69,7 @@ export interface HomeAttestation {
    */
   ghii_created_at?: string;
   /**
-   * The person's persistent identifier (services/identity/person-log.ts, federation phase 4): the
+   * The person's persistent identifier (services/identity/internal/person-log.ts, federation phase 4): the
    * visited node finds their member account by it, so it survives a change of address or of home.
    * Optional: a home node before phase 4 does not send it.
    */

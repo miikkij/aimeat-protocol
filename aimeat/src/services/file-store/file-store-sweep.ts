@@ -39,11 +39,11 @@
  */
 import { formatBlobRef, nodeStoreId, type BlobStore } from '../../storage/blob/blob-types.js';
 import { logger } from '../../utils/logger.js';
-import { nodeStoreSpec, storeFor } from './file-store-specs.js';
+import { nodeStoreSpec, storeFor } from './internal/file-store-specs.js';
 import { listOwnerStores, ownerStoreSpec, type FileStoreCtx } from './owner-file-store.js';
 import { nodeEntrySpec, nodeEntryStoreId, readNodeStores } from './node-file-stores.js';
 import { placeKey, targetOfSpec } from './store-target.js';
-import { takeTurns } from './store-turns.js';
+import { takeTurns } from './internal/store-turns.js';
 
 /** A day: an object this young may be one whose row is still being written. */
 export const SWEEP_MIN_AGE_MS = 24 * 60 * 60 * 1000;

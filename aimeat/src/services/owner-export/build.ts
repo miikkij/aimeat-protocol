@@ -45,8 +45,8 @@ import { VolumeWriter, type ExportVolume } from './zip-volumes.js';
 import { fileBelongsToPart, PART_WHAT, type ExportPartId } from './parts.js';
 import type { ExportJob } from './job-store.js';
 import { exportFolderPath } from './folders.js';
-import { ownedAppSpaces, spaceFileRecords, spaceKeyPages, spaceRowPages } from './app-spaces.js';
-import { appFolders, appIdentitiesOf, NODE_NOTES } from './ecosystem-app-data.js';
+import { ownedAppSpaces, spaceFileRecords, spaceKeyPages, spaceRowPages } from './internal/app-spaces.js';
+import { appFolders, appIdentitiesOf, NODE_NOTES } from './internal/ecosystem-app-data.js';
 import { SPACE_FILE_PREFIX } from '../app-space/prefixes.js';
 
 export interface BuildDeps { storage: Storage; config: AimeatConfig }

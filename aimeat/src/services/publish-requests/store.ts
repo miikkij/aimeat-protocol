@@ -145,13 +145,13 @@ import { stableStringify } from '../../utils/stable-json.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { logger } from '../../utils/logger.js';
 import { PUBLISH_REQUEST_DAYS, publishRequestExpired } from './policy.js';
-import { announcePart } from './parts.js';
-import { publishRequestLink } from './request-link.js';
+import { announcePart } from './internal/parts.js';
+import { publishRequestLink } from './internal/request-link.js';
 import { mayStand } from '../ai-standing/words.js';
 import { standingPageUrl } from '../ai-standing/page.js';
 import { PUBLISH_PUBLIC_SCOPE } from '../../utils/scope-coverage.js';
-import { publicUpdateItemView, publicUpdateRevision, publicUpdateSentence, type PublicUpdateItem } from './public-update-types.js';
-import { announcePublicUpdate } from './public-update-notice.js';
+import { publicUpdateItemView, publicUpdateRevision, publicUpdateSentence, type PublicUpdateItem } from './internal/public-update-types.js';
+import { announcePublicUpdate } from './internal/public-update-notice.js';
 import { dropHeldContent } from './public-update-content.js';
 
 /** The path of the "Allow always" section for publish:public, as a notice's link. */
@@ -165,7 +165,7 @@ const MAX_WAITING = 20;
 const ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 // What kind of content a request makes public: moved to kinds.ts at the 800-line limit, re-exported here.
-import type { PublishKind } from './kinds.js';
+import type { PublishKind } from './internal/kinds.js';
 export type { PublishKind };
 // Where a request is stored: records.ts, the one reader and writer of the record.
 import { listRequestRecords, readRequestRecord, writeRequestRecord } from './records.js';

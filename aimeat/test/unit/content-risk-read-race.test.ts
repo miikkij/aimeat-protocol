@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A read that marks an item never overwrites the entry another point kept for the same
- *   words (services/content/risk-core.ts markText): when an AI reads a message before the shared-write
+ *   words (services/content/internal/risk-core.ts markText): when an AI reads a message before the shared-write
  *   point has marked it, the read's own marks are queued after the shared write's, and the read used
  *   to replace that entry, dropping its writer (which a hold's exemption and an erasure read) and its
  *   point. Seen as a flaky e2e-content-risk on Postgres. On a real SQLite storage.
@@ -15,7 +15,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';
-import { markText } from '../../src/services/content/risk-core.js';
+import { markText } from '../../src/services/content/internal/risk-core.js';
 import { getRiskMarks } from '../../src/services/content/risk-store.js';
 
 const SQLITE_PATH = `./test/.riskrace-${process.pid}.db`;

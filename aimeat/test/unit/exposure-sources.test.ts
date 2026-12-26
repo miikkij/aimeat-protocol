@@ -15,7 +15,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { KINDS, EXPOSURE_ITEM_CAP, levelOfVisibility, createExposureContext } from '../../src/services/exposure/exposure-types.js';
-import { EXPOSURE_SOURCES, sourceFor } from '../../src/services/exposure/exposure-sources.js';
+import { EXPOSURE_SOURCES, sourceFor } from '../../src/services/exposure/internal/exposure-sources.js';
 import { buildExposureReport, NODE_SIGNED_IN_NOTE } from '../../src/services/exposure/exposure-report.js';
 import type { Storage } from '../../src/storage/interface.js';
 import type { AimeatConfig } from '../../src/config.js';

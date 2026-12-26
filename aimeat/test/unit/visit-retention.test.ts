@@ -40,7 +40,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage, UsageCallRecord, UsageRollupRow } from '../../src/storage/interface.js';
 import { USAGE_FOLDED_VISITOR, APP_VISIT_ROLLUP_CUTS, APP_USE_CUT } from '../../src/storage/interface.js';
 import { pendingRollupDeltas } from '../../src/services/usage/rollup-engine.js';
-import { CUTS } from '../../src/services/usage/rollup-cuts.js';
+import { CUTS } from '../../src/services/usage/internal/rollup-cuts.js';
 import { readAppVisitors, type AppVisitorsReport } from '../../src/services/app/visitors.js';
 import {
   runVisitRetentionJob, visitNameCutoffDay, ACCOUNT_ACTIVITY_CUTS,

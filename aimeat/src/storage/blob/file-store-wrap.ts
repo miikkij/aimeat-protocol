@@ -332,7 +332,7 @@ export async function adoptStorageObject(storage: Storage, file: StorageFileReco
 
 /**
  * Give an existing file new content, only while the row is still the version `expect` names (an approved
- * change to a public file, services/publish-requests/apply-public-update.ts). The bytes go where a new
+ * change to a public file, services/publish-requests/internal/apply-public-update.ts). The bytes go where a new
  * write of this owner would put them: a new object in the owner's store when the store takes the file,
  * else the row. The row write is conditional (moveStorageFileBytes with `content`): when the row changed
  * after it was checked, nothing is written, the new object is removed, and the answer is false. When it

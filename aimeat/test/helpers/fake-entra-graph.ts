@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description One local HTTP server that plays Entra ID's token endpoint and Microsoft Graph's sendMail
- *   for the node's Graph mail transport (services/email/graph-transport.ts), so a test drives the real
+ *   for the node's Graph mail transport (services/email/internal/graph-transport.ts), so a test drives the real
  *   transport over real HTTP. The node reaches it through AIMEAT_EMAIL_ENTRA_AUTHORITY and
  *   AIMEAT_EMAIL_GRAPH_URL, the settings a national cloud uses.
  *

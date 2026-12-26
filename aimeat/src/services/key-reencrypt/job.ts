@@ -47,8 +47,8 @@ import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { recordOperatorNodeAct } from '../operator/access-audit.js';
-import { REENCRYPT_SOURCES, type RowPlan, type SourceCtx } from './sources.js';
-import { addTally, emptyTally, type Tally } from './reseal.js';
+import { REENCRYPT_SOURCES, type RowPlan, type SourceCtx } from './internal/sources.js';
+import { addTally, emptyTally, type Tally } from './internal/reseal.js';
 
 export const REENCRYPT_KEY = 'key-rotation.reencrypt';
 const LEASE = 'key-reencrypt';

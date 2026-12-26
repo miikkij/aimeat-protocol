@@ -20,7 +20,7 @@
 import { describe, it, expect } from 'vitest';
 import { openWorkbook } from '../../src/services/table-file/xlsx-rows.js';
 import { previewSheets, readSheet } from '../../src/services/table-file/reader.js';
-import { extractDocxText } from '../../src/services/file-text/docx.js';
+import { extractDocxText } from '../../src/services/file-text/internal/docx.js';
 import { normalisePdfText } from '../../src/services/file-text/index.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
 import { inline, partsOf, sheetXml } from '../helpers/xlsx-parts.js';

@@ -12,7 +12,7 @@ import { createDeflate, deflateSync } from 'node:zlib';
 import PDFDocument from 'pdfkit';
 import type { AimeatConfig } from '../../src/config.js';
 import { pdfDecodesWithin } from '../../src/services/file-text/pdf-budget.js';
-import { readPdfFacts } from '../../src/services/content/extract-pdf.js';
+import { readPdfFacts } from '../../src/services/content/internal/extract-pdf.js';
 import { extractFileText } from '../../src/services/file-text/index.js';
 
 /** `size` bytes of spaces, deflated a megabyte at a time so the test never holds them. */

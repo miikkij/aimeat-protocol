@@ -1893,7 +1893,7 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The organism workspace registry index, each entry gated by canReadWorkspace."
     },
-    "src/services/content/classes.ts": {
+    "src/services/content/internal/classes.ts": {
       "reads": {
         "getMemory": 2
       },
@@ -1915,7 +1915,7 @@
       },
       "why": "Reviewed 2026-10-20 (wish-sis-ll-n-purku-luokittelu-ja-owl), the node's own read: the length of an arrived memory record, to decide whether to inspect it; nothing is shown or sent from here, and the inspection reads it again through the classification reader (pipeline.ts)."
     },
-    "src/services/content/item-access.ts": {
+    "src/services/content/internal/item-access.ts": {
       "reads": {
         "listStorageFilesForOwners": 1,
         "getStorageFileMeta": 1,
@@ -1936,7 +1936,7 @@
       },
       "why": "Reviewed 2026-12-23 (security review portion 41), the node's own read during an account erasure: the keys, without values, of the shared fingerprints and the content settings of workspaces, held by system@<node>, to give the pseudonym to those that name the erased person. Nothing is shown to anyone."
     },
-    "src/services/content/pipeline.ts": {
+    "src/services/content/internal/pipeline.ts": {
       "reads": {
         "getStorageFileMeta": 1,
         "getStorageFile": 1,
@@ -1951,7 +1951,7 @@
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: the holder and key of the records the bin sweep is about to remove, and the names of the workspaces' meta.contentrisk records held by system@<node>, to settle the risk marks of deleted records. No value is used, and nothing is answered to anyone."
     },
-    "src/services/content/risk-core.ts": {
+    "src/services/content/internal/risk-core.ts": {
       "reads": {
         "getMemory": 2
       },
@@ -1963,7 +1963,7 @@
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: the current copies of the one organism item a write is about, only when the value written is null or has nothing but an id, to decide whether the item is held from the writer. The answer is a refusal or none; no word, holder or version of the item is answered."
     },
-    "src/services/content/risk-entry.ts": {
+    "src/services/content/internal/risk-entry.ts": {
       "reads": {
         "getWorkspaceRow": 1,
         "getMemory": 1,
@@ -1978,7 +1978,7 @@
       },
       "why": "Written 2026-11-21 (content risk marks), the node's own read during an account erasure: which contentclass.risk records of persons and which meta.contentrisk records of workspaces exist, listed without their values, to give the pseudonym to the entries naming the erased person. The entries hold no words of any content, and nothing is shown to anyone. 2026-12-23 (security review portion 41): every workspace's record on the node, a page at a time, also of an organism the person left."
     },
-    "src/services/content/risk-excerpts.ts": {
+    "src/services/content/internal/risk-excerpts.ts": {
       "reads": {
         "getStorageFileMeta": 1,
         "getStorageFile": 1,
@@ -1986,13 +1986,13 @@
       },
       "why": "Written 2026-11-22 (content risk acceptance), a read that is classified in its caller: the words of a marked item, read for the list of the person who decides it (risk-hold.ts listRiskItemsFor: the caller's own items and those of the workspaces they run) to show the phrase each mark found. Each read answers the item's label address (`target`), and the list passes the words through the caller's classification reader (readerFor(caller.auth).show) before it shows any; an item the reader may not see, or a row whose space cannot be named, shows no words."
     },
-    "src/services/content/risk-held.ts": {
+    "src/services/content/internal/risk-held.ts": {
       "reads": {
         "listMemoryKeysByPrefix": 1
       },
       "why": "Written 2026-12-23 (security review portion 41), the node's own read: the keys and holders, without values, of one workspace document's version records, to name who published it last when its provenance names nobody. The answer decides only whether the document is held from the reader; no key and no holder is answered."
     },
-    "src/services/content/risk-hold.ts": {
+    "src/services/content/internal/risk-hold.ts": {
       "reads": {
         "getMemoryByKeysAnyOwner": 1
       },
@@ -2019,7 +2019,7 @@
       },
       "why": "Written 2026-11-21 (content risk marks), the node's own read: whether a person's contentclass.risk or a workspace's meta.contentrisk record exists before an entry of it is changed or removed. The entries hold no words of any content. 2026-12-23 (security review portion 41): isInMemoryBin asks whether one key is in the deleted-memory bin and answers yes or no; no value of the record is used."
     },
-    "src/services/content/risk-label.ts": {
+    "src/services/content/internal/risk-label.ts": {
       "reads": {
         "getMemoryByKeysAnyOwner": 1
       },
@@ -2037,7 +2037,7 @@
       },
       "why": "Written 2026-11-21 (content risk marks), the node's own read: the content risk marks of an item (the risk field of the owner's contentclass.facts shard, a person's contentclass.risk, a workspace's meta.contentrisk held by system@<node>). The marks hold no words of the content; a reader gets them only beside content its own read path passed through its classification reader (risk-read.ts)."
     },
-    "src/services/content/scan.ts": {
+    "src/services/content/internal/scan.ts": {
       "reads": {
         "listStorageFilesForOwners": 1,
         "listMemory": 1
@@ -2051,19 +2051,19 @@
       },
       "why": "Reviewed 2026-11-14, the node's own read: sourceFor decides which record an agent's facts, inspect or correct request names. The first read asks whether the agent holds a record of its own under the key; the second asks whether the owner's record exists and whether the owner-scope memory rule admits the agent (memory:read-as-owner, or a record kept at owner, members or public visibility). Nothing from either record is answered here; a refused or absent record answers as absent, and the item is read again by pipeline.ts loadItem through the caller's classification reader before anything is read from it. 2026-12-24: listMemory reads which keys a scan's prefix reaches in the caller's own namespace, to find whose content risk rules apply to them (prefixAsksModel). Only the keys are used, and nothing of a record is answered or sent."
     },
-    "src/services/content/settings.ts": {
+    "src/services/content/internal/settings.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-10-20 (wish-sis-ll-n-purku-luokittelu-ja-owl), the node's own read: the owner's own contentclass.settings record."
     },
-    "src/services/content/shared-profile-settings.ts": {
+    "src/services/content/internal/shared-profile-settings.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-11-03 (wish-sormenj-lki-jaetuksi-yksi-per-ty-tilan-asiakirja-ja-ty-tilan), the node's own read: one boolean setting (autoProfile) of a workspace or an organism, held by the node's system@ identity. No content of an item."
     },
-    "src/services/content/shared-profile.ts": {
+    "src/services/content/internal/shared-profile.ts": {
       "reads": {
         "getMemory": 1,
         "listAllMemory": 1
@@ -2813,7 +2813,7 @@
       },
       "why": "Reviewed 2026-10-17 (plan doc-mvcn6c7e4e5q, V6.1), checked: the person's own memory META rows (key, visibility, tags; no value) for their exposure report. Every item made from a row carries its content address and passes the caller's classification reader in exposure-report.ts before it is listed; a hidden one is only counted."
     },
-    "src/services/exposure/sources-records.ts": {
+    "src/services/exposure/internal/sources-records.ts": {
       "reads": {
         "listStorageFilesForOwners": 1,
         "getMemory": 1
@@ -3324,13 +3324,13 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: Migration-settled marker records."
     },
-    "src/services/identity/move-copy.ts": {
+    "src/services/identity/internal/move-copy.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-12-25 (security review portion 53), the node's own read: whether the account already holds a record of the key that a home move brings, and whether it says the same. The value is compared and stays here; the answer is only held, refused or taken. No other principal's record is read."
     },
-    "src/services/identity/move-files.ts": {
+    "src/services/identity/internal/move-files.ts": {
       "reads": {
         "readStorageFileRange": 1,
         "getStorageFileMeta": 2,
@@ -3358,7 +3358,7 @@
       },
       "why": "Reviewed 2026-12-14 (federation phase 4, 4.2), the node's own read: the move records under the system identity __person_identity__ (who asked a move, its state, dates and counts), one record and the lists of moves out and in for the round. No content of the account."
     },
-    "src/services/identity/moved-made.ts": {
+    "src/services/identity/internal/moved-made.ts": {
       "reads": {
         "getMemory": 2
       },
@@ -3954,7 +3954,7 @@
       },
       "why": "Moved from routes/owners/export.ts on 2026-11-26 with the same reasons (TARGET-082 V1, reviewed 2026-09-29): the memory pages pass presentMemories with the classification reader and the credential mask, the account's service namespace included (B6), and organism content is named in classified_organism_content (decided 2026-09-30). The file reads are metadata only."
     },
-    "src/services/owner-export/app-spaces.ts": {
+    "src/services/owner-export/internal/app-spaces.ts": {
       "reads": {
         "listMemory": 1
       },
@@ -3967,7 +3967,7 @@
       },
       "why": "Reviewed 2026-11-26: the person's own data export. The files read are those of the account and its agents, the parts the person chose, copied into their own ZIP; their memory pages pass the classification reader through account-sections.ts. No other account's file is read."
     },
-    "src/services/owner-export/ecosystem-app-data.ts": {
+    "src/services/owner-export/internal/ecosystem-app-data.ts": {
       "reads": {
         "getMemory": 1,
         "listStorageFiles": 1
@@ -4330,31 +4330,31 @@
       },
       "why": "Reviewed 2026-09-29 (TARGET-082 V4), the node's own read: The node's own public activity events. 2026-11-19: the third read is erasePublicActivityOf, which reads the same public events at an account erasure to remove or rename the ones naming the person; nothing is served to anyone."
     },
-    "src/services/publish-requests/apply-company.ts": {
+    "src/services/publish-requests/internal/apply-company.ts": {
       "reads": {
         "getStorageFileMeta": 1
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4), the node's own read: the metadata (when it was written) of the company's own page, compared with the request before the address is pointed at it. No content is read or returned."
     },
-    "src/services/publish-requests/apply-file.ts": {
+    "src/services/publish-requests/internal/apply-file.ts": {
       "reads": {
         "getStorageFileMeta": 1
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4), the node's own read: the approved file's metadata (no bytes) is read only to compare its created_at, size and visibility with the request before making it public; nothing is returned to anyone."
     },
-    "src/services/publish-requests/apply-knowledge.ts": {
+    "src/services/publish-requests/internal/apply-knowledge.ts": {
       "reads": {
         "getMemory": 3
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4), the node's own read: an approved knowledge request reads the owner's manifest and the named entries only to compare their versions and visibilities with the request before making them public, then re-reads the manifest between its own writes. Nothing read is returned to anyone."
     },
-    "src/services/publish-requests/apply-memory.ts": {
+    "src/services/publish-requests/internal/apply-memory.ts": {
       "reads": {
         "getMemory": 1
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvcn6c7e4e5q, V4.3), the node's own read: the approved record is read only to compare its version and visibility with the request before making it public; its value goes back into the same record and is returned to nobody."
     },
-    "src/services/publish-requests/apply-public-update.ts": {
+    "src/services/publish-requests/internal/apply-public-update.ts": {
       "reads": {
         "getMemory": 2,
         "getStorageFileMeta": 1,
@@ -4376,13 +4376,13 @@
       },
       "why": "Reviewed 2026-10-18 (plan doc-mvdipuyqraas, L3.3), the node's own read: an approved request's record or file is read for its current level and workspace binding, to hold the approval to the label's audience cap before the applier runs; nothing is returned to anyone."
     },
-    "src/services/publish-requests/content-digests.ts": {
+    "src/services/publish-requests/internal/content-digests.ts": {
       "reads": {
         "getStorageFile": 1
       },
       "why": "Reviewed 2026-12-14, the node's own read: storedFileDigest reads a stored file's bytes only to compute their sha256, which a file publish request stores at filing and the approval compares; the bytes are returned to nobody."
     },
-    "src/services/publish-requests/parts.ts": {
+    "src/services/publish-requests/internal/parts.ts": {
       "reads": {
         "listMemory": 1
       },

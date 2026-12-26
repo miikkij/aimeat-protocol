@@ -75,7 +75,7 @@ describe('public intake forms and conversations', () => {
   };
   const riskItems = async () => Object.keys(((await storage.getMemory(SYSTEM, workspaceRiskKey(ORG, WS)))?.value as { items?: object } | undefined)?.items ?? {});
   const fingerprint = (namespace: string, id: string) => storage.getMemory(SYSTEM, sharedProfileKeyOf(ORG, WS, namespace, id));
-  /** A member made the shared fingerprint of this record (services/content/shared-profile.ts). */
+  /** A member made the shared fingerprint of this record (services/content/internal/shared-profile.ts). */
   const fingerprintOf = (namespace: string, id: string) =>
     put(sharedProfileKeyOf(ORG, WS, namespace, id), { doc: { key: `${ROOT}.${namespace}.${id}.latest` } }, SYSTEM);
   const leftOf = async (id: string) => {

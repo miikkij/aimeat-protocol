@@ -20,9 +20,9 @@ import { DEFAULT_SETTINGS, writeSettings } from '../../src/services/company-publ
 import { appendRows, readRows, type RowCaller } from '../../src/services/workspace-rows/row-service.js';
 import { readerForCaller } from '../../src/services/classification/reader.js';
 import { contentRiskAfterWrite } from '../../src/services/content/risk-intake.js';
-import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/risk-hold.js';
+import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { heldFromReader } from '../../src/services/content/risk-read.js';
-import { riskTextOf } from '../../src/services/content/risk-text.js';
+import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
 import { INJECTION, NODE, ORG, PHRASE, WS, aiOf, ghii } from '../helpers/content-risk-world.js';
 import { makeMembers, type Members } from '../helpers/content-risk-members.js';
 

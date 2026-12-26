@@ -2,7 +2,7 @@
  * @file test/unit/provenance-embed-pdf-linear.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description Marking a PDF with its provenance (services/provenance-embed/pdf.ts markPdf) reads an
+ * @description Marking a PDF with its provenance (services/provenance-embed/internal/pdf.ts markPdf) reads an
  *   information dictionary of unclosed string values in linear time (secaudit 2026-12, portion 24, the
  *   rest of F-943ecf5717).
  *
@@ -18,7 +18,7 @@
  *   v1.0.0 — 2026-12-17 — Initial (secaudit 2026-12, portion 24).
  */
 import { describe, expect, it } from 'vitest';
-import { markPdf, withoutKey } from '../../src/services/provenance-embed/pdf.js';
+import { markPdf, withoutKey } from '../../src/services/provenance-embed/internal/pdf.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
 
 const KB = 1024;

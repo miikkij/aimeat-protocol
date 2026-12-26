@@ -12,7 +12,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { ZipArchive } from 'archiver';
-import { markArchive, archiveSlot, ArchiveBusyError } from '../../src/services/provenance-embed/archive.js';
+import { markArchive, archiveSlot, ArchiveBusyError } from '../../src/services/provenance-embed/internal/archive.js';
 
 const ALICE = 'alice@n';
 const BOB = 'bob@n';

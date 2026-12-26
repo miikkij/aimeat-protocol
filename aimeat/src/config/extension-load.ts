@@ -7,7 +7,7 @@
  *   may hold, the number of instances one extension may have, and the ctx.email messages one
  *   account's extensions may send in an hour, and how many request-driven runs may be in progress
  *   at once, on the node and per account, and what one extension may keep about one person. Each is a row on the admin Config
- *   tab (services/config/schema-extension-load.ts), read on every use, so a saved value applies to
+ *   tab (services/config/internal/schema-extension-load.ts), read on every use, so a saved value applies to
  *   the next run. 0 is "no limit" on every one of them. Beside them, under which name a new extension
  *   or cortex is stored (extensionComponentNames).
  *

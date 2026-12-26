@@ -30,9 +30,9 @@ import { proposeSignatories } from '../../src/services/company-verification/sign
 import { signedCopyOp } from '../../src/services/compliance/agreements-sign.js';
 import { readAgreement, writeNewAgreement } from '../../src/services/compliance/agreements.js';
 import { AgreementSchema } from '../../src/services/compliance/internal/agreements-schemas.js';
-import { inspectSource } from '../../src/services/content/pipeline.js';
-import { makeSharedProfile } from '../../src/services/content/shared-profile.js';
-import { describeItem } from '../../src/services/content/ai-stages.js';
+import { inspectSource } from '../../src/services/content/internal/pipeline.js';
+import { makeSharedProfile } from '../../src/services/content/internal/shared-profile.js';
+import { describeItem } from '../../src/services/content/internal/ai-stages.js';
 import { checkDefinition, functionRef, type AiFunctionDefinition, type AiFunctionRecord } from '../../src/services/ai-functions/definition.js';
 import { functionRecords, rowFor, upsertRow } from '../../src/services/ai-functions/store.js';
 import { runAiFunction } from '../../src/services/ai-functions/run.js';

@@ -7,7 +7,7 @@
  *   a key of a signed-in part and a file of a public folder written and deleted, by the domain
  *   `appspace:<appId>/keys:<key>` or `.../files:<path>`, never the value; it does not hear a builders'
  *   key or a draft key, which the owner's stream hears.
- *   THE DATA EXPORT (services/owner-export/app-spaces.ts). The owner's GET /v1/owners/:name/export
+ *   THE DATA EXPORT (services/owner-export/internal/app-spaces.ts). The owner's GET /v1/owners/:name/export
  *   carries `app_spaces`: the app with its keys of both sides and their values, its files with the
  *   address of their bytes (which serves them to the owner), and the row another person appended with
  *   `mine` false and no author; that person's own export carries no space of this app.

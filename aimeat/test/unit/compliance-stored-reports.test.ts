@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import { parseReportRetentionDays } from '../../src/config/data-access.js';
-import { DATA_ACCESS_CONFIG_FIELDS } from '../../src/services/config/schema-data-access.js';
+import { DATA_ACCESS_CONFIG_FIELDS } from '../../src/services/config/internal/schema-data-access.js';
 import { eraseAccountFromCompliance } from '../../src/services/compliance/account-erasure.js';
 import { monthsOwed } from '../../src/services/compliance/monthly-job.js';
 import { listStoredReports, readStoredReport, reportKeyFor, systemGhiiFor, USECASES_KEY } from '../../src/services/compliance/register.js';

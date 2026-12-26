@@ -6,7 +6,7 @@
  *   picture past the publish gate; the developer's one-press decision, 2026-10-21). A gated public image
  *   job stores its picture private (run-op.ts) and its answer's record private, and the owner decides
  *   both with one press: the picture's request is filed AFTER the record's, as a part of it
- *   (services/publish-requests/parts.ts). When the record asked nothing (it is public already, the
+ *   (services/publish-requests/internal/parts.ts). When the record asked nothing (it is public already, the
  *   write failed, the job was cancelled), the picture's request is filed on its own, as an upload's is.
  * @structure fileJobPictureRequest(deps, pending, recordRequestId?)
  * @usage await fileJobPictureRequest({ storage, config }, outcome.picturePublish, written.requestId);

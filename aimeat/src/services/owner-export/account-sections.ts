@@ -55,18 +55,18 @@ import { presentMemories } from '../classification/present-memory.js';
 import type { ContentReader } from '../classification/reader.js';
 import { memoryTarget } from '../classification/labels.js';
 import { scopeOrganism } from '../classification/policy.js';
-import { exportExtraSections, exportAgentMessages } from './export-sections.js';
-import { exportAccountRecords } from './export-records.js';
+import { exportExtraSections, exportAgentMessages } from './internal/export-sections.js';
+import { exportAccountRecords } from './internal/export-records.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
 import { historyForExport } from '../account/verification-history.js';
 import { ownerRunRecords } from '../workflow/run-store.js';
-import { appSpaceHead, ownedAppSpaces, spaceFilePages, spaceKeyPages, spaceRowPages } from './app-spaces.js';
-import { ExportList } from './export-list.js';
-import { recordSections } from './erased-store-records.js';
-import { tableSections } from './erased-store-tables.js';
-import { agentCascadeFields, cascadeSections } from './erased-store-cascade.js';
-import { appIdentitiesOf, ecosystemAppEntries, NODE_NOTES } from './ecosystem-app-data.js';
+import { appSpaceHead, ownedAppSpaces, spaceFilePages, spaceKeyPages, spaceRowPages } from './internal/app-spaces.js';
+import { ExportList } from './internal/export-list.js';
+import { recordSections } from './internal/erased-store-records.js';
+import { tableSections } from './internal/erased-store-tables.js';
+import { agentCascadeFields, cascadeSections } from './internal/erased-store-cascade.js';
+import { appIdentitiesOf, ecosystemAppEntries, NODE_NOTES } from './internal/ecosystem-app-data.js';
 
 export { ExportList };
 

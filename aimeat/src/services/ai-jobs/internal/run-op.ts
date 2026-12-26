@@ -223,7 +223,7 @@ async function runJobOpNow(
             // reader it was made public for, so the picture follows the record's visibility.
             publicVisibility: wantsPublic,
             // The picture's request is filed by service.ts once the record's own request exists, as a
-            // part of it (publish-requests/parts.ts): one item, one notification, one press.
+            // part of it (publish-requests/internal/parts.ts): one item, one notification, one press.
             ...(ask?.kind === 'ask' ? { publishGate: { requester: ask.requester }, deferRequest: true } : {}),
         });
         return {

@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description readImageFacts hands a picture's XMP packet to exifr's parser only when the packet is
- *   well-formed and of normal depth (services/content/xmp-shape.ts), because exifr's element search
+ *   well-formed and of normal depth (services/content/internal/xmp-shape.ts), because exifr's element search
  *   rescans the rest of the packet for every opening that never closes. A packet of many unclosed tags
  *   answers quickly with an error; a real packet gives its creator tool and AI mark as before
  *   (secaudit2026oct26, readImageFacts:superlinear-svg-and-xmp-patterns-on-arrival).
@@ -15,8 +15,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { crc32 } from 'node:zlib';
-import { readImageFacts } from '../../src/services/content/extract-image.js';
-import { xmpIsBounded, XMP_MAX_DEPTH } from '../../src/services/content/xmp-shape.js';
+import { readImageFacts } from '../../src/services/content/internal/extract-image.js';
+import { xmpIsBounded, XMP_MAX_DEPTH } from '../../src/services/content/internal/xmp-shape.js';
 import { threadCpuMs } from '../helpers/thread-cpu.js';
 
 const TRAINED = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';

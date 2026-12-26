@@ -15,9 +15,9 @@ import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '
 import { setMemoryRemovalHooks } from '../../src/services/memory/removal-hooks.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { contentAfterMemoryRemove, contentAfterMemoryRestore, flushContentIntake } from '../../src/services/content/intake.js';
-import { hashText } from '../../src/services/content/risk-core.js';
-import { riskTextOf } from '../../src/services/content/risk-text.js';
-import { listRiskItemsFor, type RiskItem, type RiskItemStatus } from '../../src/services/content/risk-hold.js';
+import { hashText } from '../../src/services/content/internal/risk-core.js';
+import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
+import { listRiskItemsFor, type RiskItem, type RiskItemStatus } from '../../src/services/content/internal/risk-hold.js';
 import { heldFromReaderMany, recordRiskItem, riskForRead } from '../../src/services/content/risk-read.js';
 import { contentRiskAfterWrite, flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { ORG, ROOT, SYSTEM, WS, aiOf, ghii, makeRiskWorld, type RiskWorld } from './content-risk-world.js';

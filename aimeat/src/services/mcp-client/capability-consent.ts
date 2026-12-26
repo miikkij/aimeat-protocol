@@ -56,7 +56,7 @@ import { readPublishRequest, effectiveState, approveUrl, type PublishRequester }
 
 /** The record, in the caller's account GHII namespace. Service-owned (utils/reserved-keys.ts). */
 export const MCP_CAPABILITY_CONSENTS_PREFIX = 'mcp-capability-consents.';
-/** The publish-request kind the account holder answers (publish-requests/apply-mcp-capability-use.ts). */
+/** The publish-request kind the account holder answers (publish-requests/internal/apply-mcp-capability-use.ts). */
 export const MCP_CAPABILITY_USE_KIND = 'mcp-capability-use';
 /** The word an agent of the account holds to answer: the one that calls a remote MCP server at all. */
 const APPROVE_SCOPE = 'mcp:use';

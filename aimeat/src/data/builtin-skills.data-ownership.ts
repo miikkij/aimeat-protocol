@@ -52,7 +52,7 @@
  *     (security review, item 51.3).
  *   2026-12-25 — Section 6: the lines of the erasure step are joined, so SKILL.md is 500 lines again.
  *   2026-12-25 — Section 6: what a home move does with stored secrets and with workflows that start by
- *     themselves (services/identity/moved-made.ts; security review portion 53).
+ *     themselves (services/identity/internal/moved-made.ts; security review portion 53).
  *   2026-12-24 — Section 6: the server deletes the chat program's own copy of the conversations when that
  *     program stops (services/goose/process-store.ts).
  *   2026-12-24 — Section 6: the person deletes the account on the Data Wallet page and confirms it there;
@@ -248,7 +248,7 @@
  *     utils/reserved-keys.ts, services/memory-bin.ts, routes/memory/bulk.ts).
  *   2026-10-21 — Section 4: a delete settles the record's waiting publish requests `outdated`, and an
  *     approval is refused when the record's content changed after the request (secaudit 2026-10,
- *     services/memory-bin.ts, services/publish-requests/apply-memory.ts).
+ *     services/memory-bin.ts, services/publish-requests/internal/apply-memory.ts).
  *   2026-10-20 — Section 5: a restore passes the visibility rules a write passes, so putting a public
  *     record back can answer PUBLISH_NOT_ALLOWED or LABEL_CAPS_AUDIENCE, or come back at members on a
  *     closed node. Each is named, because an agent that cannot explain the refusal reads it as the

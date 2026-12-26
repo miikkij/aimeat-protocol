@@ -2,7 +2,7 @@
  * @file test/unit/person-log.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A person's persistent identifier and its log (services/identity/person-log.ts and
+ * @description A person's persistent identifier and its log (services/identity/internal/person-log.ts and
  *   person-store.ts, federation phase 4, 4.1): a valid log is read; a changed entry, a log of another
  *   identifier, a second move key, a move the home signs when the person holds a move key, and an
  *   entry out of order are refused; a move the move key signs is taken; a node keeps a copy only
@@ -26,7 +26,7 @@ import { loadConfig } from '../../src/config.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
 import {
   PERSON_LOG_KIND, entryHash, personIdOf, verifyPersonLog, type PersonLog, type PersonLogEntry,
-} from '../../src/services/identity/person-log.js';
+} from '../../src/services/identity/internal/person-log.js';
 import {
   createMoveKey, forgetHomeLog, homeLogOf, keepRemoteLog, personOfId, remoteLogOf,
 } from '../../src/services/identity/person-store.js';

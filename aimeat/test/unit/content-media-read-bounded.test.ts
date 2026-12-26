@@ -29,10 +29,10 @@ import { fileURLToPath } from 'node:url';
 import { webcrypto } from 'node:crypto';
 import * as zlib from 'node:zlib';
 import type { AimeatConfig } from '../../src/config.js';
-import { readImageFacts } from '../../src/services/content/extract-image.js';
-import { readC2pa } from '../../src/services/content/extract-c2pa.js';
-import { readTechnicalFacts } from '../../src/services/content/technical.js';
-import { mediaReadLimits } from '../../src/services/content/media-read-bounded.js';
+import { readImageFacts } from '../../src/services/content/internal/extract-image.js';
+import { readC2pa } from '../../src/services/content/internal/extract-c2pa.js';
+import { readTechnicalFacts } from '../../src/services/content/internal/technical.js';
+import { mediaReadLimits } from '../../src/services/content/internal/media-read-bounded.js';
 
 // ── builders ──
 
@@ -270,9 +270,9 @@ async function runIsolated(fn: 'image' | 'c2pa' | 'technical', bytes: Buffer, mi
     resourceLimits: { maxOldGenerationSizeMb: heapMb },
     workerData: {
       tsx: req.resolve('tsx/esm/api'),
-      image: new URL('../../src/services/content/extract-image.ts', import.meta.url).href,
-      c2pa: new URL('../../src/services/content/extract-c2pa.ts', import.meta.url).href,
-      technical: new URL('../../src/services/content/technical.ts', import.meta.url).href,
+      image: new URL('../../src/services/content/internal/extract-image.ts', import.meta.url).href,
+      c2pa: new URL('../../src/services/content/internal/extract-c2pa.ts', import.meta.url).href,
+      technical: new URL('../../src/services/content/internal/technical.ts', import.meta.url).href,
       warm: png(2, 2), fn, bytes, mime, limits, config,
     },
   });

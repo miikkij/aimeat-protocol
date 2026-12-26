@@ -6,7 +6,7 @@
  *   every other account: unused MCP client registrations, the email form of device authorization,
  *   the per-app labels a removed app holds, and the private SMTP hosts a company may send through.
  *   Its own file because config.ts and config-types.ts are at the line ceiling. Each limit has a
- *   value that turns it off (0, or false), and each is a row in services/config/schema-node-limits.ts,
+ *   value that turns it off (0, or false), and each is a row in services/config/internal/schema-node-limits.ts,
  *   so it is set from the Config tab or through chat (PUT /v1/admin/config).
  * @structure NodeLimitsConfig · nodeLimitsDefaults()
  * @usage
@@ -155,7 +155,7 @@ export interface NodeLimitsConfig {
   realtimeEchatMaxRooms: number;
   /**
    * The most shared documents one realtime room keeps the latest state of for late joiners
-   * (services/realtime/yjs.ts). AIMEAT_REALTIME_MAX_DOCS_PER_ROOM, default 64; 0 is no limit.
+   * (services/realtime/internal/yjs.ts). AIMEAT_REALTIME_MAX_DOCS_PER_ROOM, default 64; 0 is no limit.
    */
   realtimeMaxDocsPerRoom: number;
   /**

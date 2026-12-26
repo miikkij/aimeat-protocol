@@ -10,7 +10,7 @@
  *
  *   ONE GATE, SEVERAL WRITE PATHS. A write that raises a record to public, by a caller the node asks
  *   the owner about, stores the record at the level it had (a new one: private) and then files a
- *   request of kind 'memory' that services/publish-requests/apply-memory.ts applies on approval.
+ *   request of kind 'memory' that services/publish-requests/internal/apply-memory.ts applies on approval.
  * @structure MemoryPublishWriter · memoryWriterAsk · keptMemoryLevel · MemoryCapRefusal ·
  *   memoryCapRefusal · fileMemoryPublishRequest · MemoryPublishFiled
  * @usage

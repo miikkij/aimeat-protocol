@@ -26,7 +26,7 @@ import type { AddressInfo } from 'node:net';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { BoardSubscriptionRecord, Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { deliverBoardPost } from '../../src/services/boards/subscribers.js';
+import { deliverBoardPost } from '../../src/services/boards/internal/subscribers.js';
 import { subscribeToBoard } from '../../src/services/boards/subscriptions.js';
 import { boardPostsPage } from '../../src/services/boards/posts-page.js';
 import { keepBoardReadersOnce } from '../../src/services/boards/read-scope.js';

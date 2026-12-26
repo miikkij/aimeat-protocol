@@ -17,12 +17,12 @@ import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '
 import { writeWorkspaceRecord } from '../../src/services/workspace/write.js';
 import { movePlaceContent } from '../../src/services/workspace/place-held.js';
 import { settleWorkspaceRisks } from '../../src/services/content/risk-bin.js';
-import { hashText, markText } from '../../src/services/content/risk-core.js';
-import { releaseHeldFor } from '../../src/services/content/risk-hold.js';
+import { hashText, markText } from '../../src/services/content/internal/risk-core.js';
+import { releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { recordRiskItem, riskForRead } from '../../src/services/content/risk-read.js';
 import { markFp } from '../../src/services/content/risk-rules.js';
 import { getRiskMarks, putRiskMarks } from '../../src/services/content/risk-store.js';
-import { riskTextOf } from '../../src/services/content/risk-text.js';
+import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
 import type { ContentRisk, RiskMarks } from '../../src/services/content/risk-types.js';
 import { INJECTION, ORG, PHRASE, ROOT, SYSTEM, aiOf, ghii } from '../helpers/content-risk-world.js';
 import { KEY, doc, hashOf, makeMembers, refOf, type Members } from '../helpers/content-risk-members.js';

@@ -31,7 +31,7 @@ import { presentMemories } from '../classification/present-memory.js';
 import { ownerScopeView, readsAsOwner, READ_AS_OWNER_SCOPE } from '../owner/scope-read.js';
 import { organismReadableRecords } from '../place/namespace-access.js';
 import { noteServiceRead } from '../operator-services/read-log.js';
-import { diffJson, type JsonChange } from './diff.js';
+import { diffJson, type JsonChange } from './internal/diff.js';
 import { keepsHistory, HISTORY_KEEP } from '../context/history-keys.js';
 
 /** The most versions one listing returns. */

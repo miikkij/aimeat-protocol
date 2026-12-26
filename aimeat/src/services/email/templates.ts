@@ -53,7 +53,7 @@
  *     (username + freshly issued password) emailed on a provisioned-code account's first sign-in (TARGET-011).
  */
 import { escapeHtml as esc } from '../../utils/html-escape.js';
-import { linkedTextHtml, linkedTextPlain } from './text-links.js';
+import { linkedTextHtml, linkedTextPlain } from './internal/text-links.js';
 
 // ── i18n strings ─────────────────────────────────────────
 

@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A credit card payment that only the seller's own Stripe account attests does not record
  *   the buyer as an adult by itself; the buyer confirms "I paid with my own card" with one press, in
- *   person (commerce/card-adult-ask.ts, publish-requests/apply-card-adult.ts, policy.ts in_person;
+ *   person (commerce/card-adult-ask.ts, publish-requests/internal/apply-card-adult.ts, policy.ts in_person;
  *   secaudit2026oct26 round 8c, commerce-07, Jouni's option A 2026-10-30). Stripe is answered by a
  *   stand-in for safeFetch; the decisions go through decidePublishRequest, the function behind the
  *   REST route, the MCP tool and the CLI twin.
@@ -34,7 +34,7 @@ import { readAdult, recordAdult } from '../../src/services/adult-assurance.js';
 import { listPublishRequests, type PublishRequest } from '../../src/services/publish-requests/store.js';
 import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
 import { approvalDecisionRefusal } from '../../src/services/publish-requests/policy.js';
-import { applyCardAdultConfirm } from '../../src/services/publish-requests/apply-card-adult.js';
+import { applyCardAdultConfirm } from '../../src/services/publish-requests/internal/apply-card-adult.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 
 const NODE = 'unit-card-adult';

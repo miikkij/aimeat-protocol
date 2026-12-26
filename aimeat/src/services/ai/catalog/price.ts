@@ -161,7 +161,7 @@ export function cataloguedTextPrice(
 /**
  * The price of one text call in the usage ledger: the reported cost, then the catalogue's price as for
  * a call the node makes itself, then the old table. With no price anywhere the cost is null, never a
- * guess. services/usage/metering.ts records with it, and services/usage/reported-use.ts prices a call
+ * guess. services/usage/metering.ts records with it, and services/usage/internal/reported-use.ts prices a call
  * under its own model's name before it counts the call under the common one.
  */
 export function ledgerTextPrice(input: Parameters<typeof priceUsd>[0]): ReturnType<typeof priceUsd> {

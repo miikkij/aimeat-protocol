@@ -5,13 +5,13 @@
  * @description The publish gate at the doors that make the owner's welcome page (the portfolio) public
  *   (plan doc-mvcn6c7e4e5q, V4 and V3.10). Public, for the page, is switched on AND open to anyone
  *   (`access`, services/page/access.ts), as the exposure report counts it
- *   (services/exposure/sources-places.ts portfolioSource). A change is a raise when the page was not
+ *   (services/exposure/internal/sources-places.ts portfolioSource). A change is a raise when the page was not
  *   public before it and is public after it: switching on a page open to anyone, or opening a page that
  *   is on to anyone. Switching on a page that opens for signed-in people only is no raise.
  *
  *   On an ask the door applies everything but the one change the request is about: the switch when the
  *   page is off (the page CONTENT is stored, the page stays off), else `access`. The applier
- *   (publish-requests/apply-portfolio.ts) makes that change as the owner through the write
+ *   (publish-requests/internal/apply-portfolio.ts) makes that change as the owner through the write
  *   PUT /v1/portfolio/config makes. The request carries when the stored page was written, so a page
  *   replaced after the request is not made public by its approval.
  * @structure PortfolioChange · portfolioRaiseAsk · filePortfolioAsk

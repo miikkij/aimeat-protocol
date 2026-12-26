@@ -28,7 +28,7 @@ import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { registerAgentHandbook } from '../../src/routes/prompts-agent-handbook.js';
 import { agentDirectivesRouter } from '../../src/routes/agent-directives.js';
 import { seedSystemPrompts } from '../../src/services/prompts/seeder.js';
-import * as store from '../../src/services/learned-rules/store.js';
+import * as store from '../../src/services/learned-rules/internal/store.js';
 
 const WRITTEN = 'Answer in Finnish.';
 const LEARNED = 'Never promise a delivery date.';

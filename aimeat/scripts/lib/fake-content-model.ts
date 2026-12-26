@@ -72,7 +72,7 @@ function wordLabels(words: string): { genre: string; mark: string; firm: boolean
 }
 
 /**
- * The fingerprint's labels as the decision model gives them (src/services/content/profile-labels.ts):
+ * The fingerprint's labels as the decision model gives them (src/services/content/internal/profile-labels.ts):
  * a choice per genre and mark, a five-level score per certainty and axis, from each section's words.
  */
 function profileDecideAnswer(body: Record<string, unknown>, ids: string[]): Record<string, unknown> {
@@ -144,7 +144,7 @@ function readDocumentFields(text: string): Record<string, unknown> {
 }
 
 /**
- * The stand-in fingerprint (src/services/content/profile.ts): every section the prompt carries is
+ * The stand-in fingerprint (src/services/content/internal/profile.ts): every section the prompt carries is
  * labelled from its own words, so a test can predict the answer. A link or "lähde"/"source" makes
  * it `+`, "päätettiin"/"decided" a decision resting on the meeting (`~`), a digit a fact, and
  * anything else an opinion with no grounds (`?`). Two topics: the first half and the second.

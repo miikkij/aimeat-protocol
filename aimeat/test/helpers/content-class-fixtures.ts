@@ -11,8 +11,8 @@
  */
 import { createRequire } from 'node:module';
 import { deflateSync, crc32 } from 'node:zlib';
-import { buildXmp } from '../../src/services/provenance-embed/xmp.js';
-import { markPng } from '../../src/services/provenance-embed/raster.js';
+import { buildXmp } from '../../src/services/provenance-embed/internal/xmp.js';
+import { markPng } from '../../src/services/provenance-embed/internal/raster.js';
 
 function chunk(type: string, data: Buffer): Buffer {
   const len = Buffer.alloc(4);
@@ -38,7 +38,7 @@ export function aiMarkedPng(): Buffer {
 
 /**
  * A HEIF that exifr opens, whose second top-level box declares length 0: exifr's box walk stays on
- * that offset until the media read time limit ends it (services/content/media-read-bounded.ts).
+ * that offset until the media read time limit ends it (services/content/internal/media-read-bounded.ts).
  */
 export function heifZeroBox(): Buffer {
   const ftyp = Buffer.alloc(24);

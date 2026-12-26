@@ -30,9 +30,9 @@ vi.mock('../../src/services/decide/service.js', () => ({
 }));
 let transcript = '';
 
-const { classifyItem, describeItem, extractClass, proposeClass, redactedStart, startOf } = await import('../../src/services/content/ai-stages.js');
-const { detectRiskModel } = await import('../../src/services/content/risk-model.js');
-const { profileItem, MAX_PROFILE_CHARS } = await import('../../src/services/content/profile.js');
+const { classifyItem, describeItem, extractClass, proposeClass, redactedStart, startOf } = await import('../../src/services/content/internal/ai-stages.js');
+const { detectRiskModel } = await import('../../src/services/content/internal/risk-model.js');
+const { profileItem, MAX_PROFILE_CHARS } = await import('../../src/services/content/internal/profile.js');
 const { DEFAULT_SETTINGS } = await import('../../src/services/content/types.js');
 
 const ctx = {

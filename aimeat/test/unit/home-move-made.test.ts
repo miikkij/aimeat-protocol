@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The workflows and data products of a person who moves their home
- *   (services/identity/moved-made.ts). Two nodes in one process: what the person made arrives and is
+ *   (services/identity/internal/moved-made.ts). Two nodes in one process: what the person made arrives and is
  *   saved by the service that keeps it, a workflow with its timer off; what names something that is
  *   not here stays at the old home and is named; what an old home adds to a definition is not taken;
  *   and the old home removes its copy with its timers.
@@ -29,7 +29,7 @@ import { callerFromAuth } from '../../src/services/caller-context.js';
 import { defineProduct } from '../../src/services/dataproduct/service.js';
 import { confirmArrived, moveStatus } from '../../src/services/identity/move-new.js';
 import { getMoveIn, putMoveIn } from '../../src/services/identity/move-store.js';
-import { resumeCopies } from '../../src/services/identity/move-copy.js';
+import { resumeCopies } from '../../src/services/identity/internal/move-copy.js';
 import { saveWorkflow } from '../../src/services/workflow/store.js';
 
 let w: MoveWorld;

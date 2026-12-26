@@ -2,7 +2,7 @@
  * @file test/unit/usage-watch-model-assist.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A model's second view of a finding (services/usage-watch/model-assist.ts): what the
+ * @description A model's second view of a finding (services/usage-watch/internal/model-assist.ts): what the
  *   model reads holds the rule, the reason and the kinds of acts and never an address, an account, an
  *   agent, a user agent or a target; an answer outside the classes or a confidence outside 0 to 1 is
  *   not read; with the setting off nothing is asked.
@@ -13,7 +13,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('../../src/services/ai/completion.js', () => ({ completeForOwner: vi.fn() }));
 import { completeForOwner } from '../../src/services/ai/completion.js';
-import { assessFinding, parseView, promptFor } from '../../src/services/usage-watch/model-assist.js';
+import { assessFinding, parseView, promptFor } from '../../src/services/usage-watch/internal/model-assist.js';
 import type { WatchFinding } from '../../src/services/usage-watch/types.js';
 
 const f: WatchFinding = {

@@ -15,11 +15,11 @@ import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
 import { settleWorkspaceRisks } from '../../src/services/content/risk-bin.js';
 import { eraseContentRiskOf } from '../../src/services/content/risk-erasure.js';
-import { hashText } from '../../src/services/content/risk-core.js';
-import { riskTextOf } from '../../src/services/content/risk-text.js';
+import { hashText } from '../../src/services/content/internal/risk-core.js';
+import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
 import { markFp } from '../../src/services/content/risk-rules.js';
 import { fitRiskItems, getRiskMarks, putRiskMarks, RECORD_LIMIT_BYTES } from '../../src/services/content/risk-store.js';
-import { acceptRiskFor, releaseHeldFor, unacceptRiskFor } from '../../src/services/content/risk-hold.js';
+import { acceptRiskFor, releaseHeldFor, unacceptRiskFor } from '../../src/services/content/internal/risk-hold.js';
 import { recordRiskItem, riskForRead } from '../../src/services/content/risk-read.js';
 import { contentRiskAfterWrite } from '../../src/services/content/risk-intake.js';
 import type { RiskMarks } from '../../src/services/content/risk-types.js';

@@ -25,7 +25,7 @@ export interface ErasedAppRemainsRepository {
    * Every identity `eco:<app>#<owner>@<nodeId>` that holds something or is named in one of the columns of
    * storage/removed-app-columns.ts and has no ecosystem app record. One small read per column. It reads
    * the apps living accounts removed too: the caller decides by the account name. With `owner`, only
-   * that account's (the account export, services/owner-export/ecosystem-app-data.ts).
+   * that account's (the account export, services/owner-export/internal/ecosystem-app-data.ts).
    */
   listRemovedAppIdentities(nodeId: string, owner?: string): Promise<string[]>;
 

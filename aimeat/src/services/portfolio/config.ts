@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description Where an owner's welcome page (the portfolio) and its switch live, and the writes of
  *   the switch. Moved out of routes/portfolio.ts by pure extraction, so a service (the publish
- *   request applier, services/publish-requests/apply-portfolio.ts) switches the page on through the
+ *   request applier, services/publish-requests/internal/apply-portfolio.ts) switches the page on through the
  *   same function PUT /v1/portfolio/config uses, without importing a route. routes/portfolio.ts
  *   re-exports every name for its importers.
  *

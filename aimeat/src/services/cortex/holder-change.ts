@@ -26,7 +26,7 @@
  *     holder hears the answer either way and reads the question as pending.
  *   - The library route asks heldForRequest(): a lib request whose page is one of those apps
  *     (its Origin or Referer, matched to this node's app addresses) answers 404 until the app's owner
- *     allowed it (publish-requests/apply-cortex-holder.ts). Every other request is served as before.
+ *     allowed it (publish-requests/internal/apply-cortex-holder.ts). Every other request is served as before.
  *
  *   NO DEAD END (rule 1: the owner always has a way to release the hold).
  *   - While an app is held and no question waits for its owner (none could be filed, the question

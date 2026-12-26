@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description A person's persistent identifier over REST (federation phase 4, 4.1, plan
- *   doc-mxmp8be9l8tj; services/identity/person-log.ts):
+ *   doc-mxmp8be9l8tj; services/identity/internal/person-log.ts):
  *     GET /v1/identity                          the caller's own identifier, home and log
  *     GET /v1/federation/person/{id}/log        node to node: the log of a person whose home is or was here
  *

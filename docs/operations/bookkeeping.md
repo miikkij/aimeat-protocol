@@ -20,7 +20,7 @@ An invoice sent with `delivery_method: "finvoice"` goes to an e-invoice operator
 They are also on the admin Config page (`commerce.finvoice_*`). There the operator, the key, the
 Maventa company id and the vendor key can be changed; a new operator takes effect after a restart.
 The gateway address is set in the environment only, because the key is sent there
-(`aimeat/src/services/config/schema-features.ts`). Without an operator, sending as an e-invoice
+(`aimeat/src/services/config/internal/schema-features.ts`). Without an operator, sending as an e-invoice
 answers 503 `FINVOICE_OPERATOR_NOT_CONFIGURED`, and the person can still send by email or by hand.
 Formats and the adapter: `aimeat/src/services/finance/finvoice-operator.ts`.
 

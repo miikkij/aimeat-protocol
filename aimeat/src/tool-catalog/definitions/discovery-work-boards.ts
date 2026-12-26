@@ -57,7 +57,7 @@
  *   2026-12-05 — aimeat_admin_sso_update takes mcp_issuer, mcp_jwks_uri, mcp_groups, mcp_groups_claim and
  *     mcp_tenant: the identity provider this server trusts for MCP access (services/sso/ema/trust.ts).
  *   2026-12-05 — aimeat_admin_sso_list names agents_visible: the security events of the kind agent and
- *     the read-only agent list, and the setting that switches each (services/sso/agents-visible.ts).
+ *     the read-only agent list, and the setting that switches each (services/sso/internal/agents-visible.ts).
  *   2026-12-05 — aimeat_admin_agents: view "inventory" (the AI tools people of this node use, with
  *     state, q, limit and cursor) and actions "import" (csv) and "invite" (program, owners); the tool
  *     writes now (readOnlyHint false).

@@ -2,7 +2,7 @@
  * @file test/unit/content-scan-app-ai-use.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The risk step of a content scan an app or an agent started (services/content/scan.ts, service.ts
+ * @description The risk step of a content scan an app or an agent started (services/content/internal/scan.ts, service.ts
  *   scanFor), under a prefix that reaches several workspaces: no model is asked after the owner took ai:use
  *   away, and an app's start that calls a model counts one call against the account's AI call limit.
  * @usage cd aimeat && pnpm exec vitest run test/unit/content-scan-app-ai-use.test.ts

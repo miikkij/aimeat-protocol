@@ -5,7 +5,7 @@
  *   v1.0.0 — 2026-11-09 — Initial.
  */
 import { describe, it, expect } from 'vitest';
-import { diffJson } from '../../src/services/memory-versions/diff.js';
+import { diffJson } from '../../src/services/memory-versions/internal/diff.js';
 
 describe('diffJson', () => {
     it('says nothing for equal values, whatever the key order', () => {

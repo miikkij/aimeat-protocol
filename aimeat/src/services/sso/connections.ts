@@ -48,8 +48,8 @@ import { deleteDirectoryGroups } from './directory-groups.js';
 import { samlKey, scimExternalKey, scimUserKey } from './identity-keys.js';
 import { adoptedMarkerKey } from './adoption-notice.js';
 import { mcpAccessFromInput, viewMcpAccess, type McpAccessInput } from './ema/trust.js';
-import { forgetIssuerKeys } from './ema/jwks.js';
-import { tellOrganismOfBinding, type ConnectionBinder } from './organism-binding.js';
+import { forgetIssuerKeys } from './ema/internal/jwks.js';
+import { tellOrganismOfBinding, type ConnectionBinder } from './internal/organism-binding.js';
 
 /** Raw SCIM bearer prefix — recognisable in an IdP console and in a leaked log alike. */
 const SCIM_TOKEN_PREFIX = 'aimeat_scim_';
@@ -171,7 +171,7 @@ const counted = (n: number, word: string): string => `${n} ${word}${n === 1 ? ''
 /**
  * Create a connection. The id is permanent: URL segment, externalIdentities key and Audience.
  * `binder` names the principal that acted, for the notice an organism's owners get when the
- * connection is bound to an organism the binder does not hold (services/sso/organism-binding.ts);
+ * connection is bound to an organism the binder does not hold (services/sso/internal/organism-binding.ts);
  * without it the account `createdBy` is that principal.
  */
 export async function createSsoConnection(
@@ -233,7 +233,7 @@ export async function createSsoConnection(
  * Update the mutable half: name, domains, organism binding, visibility, IdP-initiated, and the MCP
  * half. Anyone who may manage connections, an agent holding the permission included, changes each
  * of them live (Jouni, 2026-12-15). `by` names who acts: a new organism binding tells the
- * organism's owners when `by` does not hold the organism (services/sso/organism-binding.ts).
+ * organism's owners when `by` does not hold the organism (services/sso/internal/organism-binding.ts).
  */
 export async function updateSsoConnectionAdmin(
   config: AimeatConfig, storage: Storage, id: string, input: SsoConnectionInput, by?: ConnectionBinder,

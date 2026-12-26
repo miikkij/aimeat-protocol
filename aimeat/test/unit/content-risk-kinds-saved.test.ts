@@ -15,7 +15,7 @@ import type { AimeatConfig } from '../../src/config-types.js';
 import { contentClassDefaults } from '../../src/config/content-class.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { applyConfigChanges } from '../../src/services/config/apply.js';
-import { resolveRisk } from '../../src/services/content/risk-settings.js';
+import { resolveRisk } from '../../src/services/content/internal/risk-settings.js';
 import { RISK_KINDS } from '../../src/services/content/risk-types.js';
 
 const PATH = 'content_risk.kinds';

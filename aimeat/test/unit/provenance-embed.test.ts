@@ -18,10 +18,10 @@ import yauzl from 'yauzl';
 import { ZipArchive } from 'archiver';
 import PDFDocument from 'pdfkit';
 import { getDocumentProxy, getMeta } from 'unpdf';
-import { buildXmp } from '../../src/services/provenance-embed/xmp.js';
-import { markPng, markJpeg } from '../../src/services/provenance-embed/raster.js';
-import { markPdf } from '../../src/services/provenance-embed/pdf.js';
-import { markArchive } from '../../src/services/provenance-embed/archive.js';
+import { buildXmp } from '../../src/services/provenance-embed/internal/xmp.js';
+import { markPng, markJpeg } from '../../src/services/provenance-embed/internal/raster.js';
+import { markPdf } from '../../src/services/provenance-embed/internal/pdf.js';
+import { markArchive } from '../../src/services/provenance-embed/internal/archive.js';
 
 const COMPOSITE = 'http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia';
 const xmp = buildXmp({

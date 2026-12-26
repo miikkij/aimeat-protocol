@@ -99,7 +99,7 @@ export interface MemoryWriteInput {
      * The app mark the written value carries (MemoryRecord.writtenByApp), null for none, when the
      * bytes were written by someone other than this caller: an approved held change of a public
      * record is written as the owner and keeps the mark of the app that wrote it
-     * (publish-requests/apply-public-update.ts). Left out, the caller's own app marks it, and a
+     * (publish-requests/internal/apply-public-update.ts). Left out, the caller's own app marks it, and a
      * `valueUnchanged` write keeps the record's mark.
      */
     writtenByApp?: string | null;

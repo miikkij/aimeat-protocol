@@ -19,14 +19,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
 import type { AimeatConfig } from '../../src/config.js';
-import { buildXmp } from '../../src/services/provenance-embed/xmp.js';
-import { markJpeg, markPng } from '../../src/services/provenance-embed/raster.js';
-import { contentKindOf } from '../../src/services/content/kind.js';
-import { readTechnicalFacts } from '../../src/services/content/technical.js';
-import { readC2pa } from '../../src/services/content/extract-c2pa.js';
-import { probeVideo, videoAudio, videoFrames } from '../../src/services/content/extract-video.js';
-import { aiMarksOf } from '../../src/services/content/provenance-read.js';
-import { measureText } from '../../src/services/content/extract-text.js';
+import { buildXmp } from '../../src/services/provenance-embed/internal/xmp.js';
+import { markJpeg, markPng } from '../../src/services/provenance-embed/internal/raster.js';
+import { contentKindOf } from '../../src/services/content/internal/kind.js';
+import { readTechnicalFacts } from '../../src/services/content/internal/technical.js';
+import { readC2pa } from '../../src/services/content/internal/extract-c2pa.js';
+import { probeVideo, videoAudio, videoFrames } from '../../src/services/content/internal/extract-video.js';
+import { aiMarksOf } from '../../src/services/content/internal/provenance-read.js';
+import { measureText } from '../../src/services/content/internal/extract-text.js';
 
 const IPTC = 'http://cv.iptc.org/newscodes/digitalsourcetype/';
 

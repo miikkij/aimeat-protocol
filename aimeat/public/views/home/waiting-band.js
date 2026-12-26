@@ -81,7 +81,7 @@ function whoOf(item) {
 
 /**
  * The kinds of publish request that make something public; the others ask a permission that makes
- * nothing public (src/services/publish-requests/kinds.ts). A kind not listed here reads as a permission.
+ * nothing public (src/services/publish-requests/internal/kinds.ts). A kind not listed here reads as a permission.
  */
 const MAKES_PUBLIC = new Set([
   'memory', 'file', 'workspace-share', 'app', 'organism', 'board', 'skill', 'package', 'knowledge',

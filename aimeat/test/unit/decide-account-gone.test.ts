@@ -34,7 +34,7 @@ import { decideForOwner } from '../../src/services/decide/service.js';
 import { testDecideKey } from '../../src/services/decide/key-test.js';
 import { startDecideRun, getDecideRun } from '../../src/services/decide/runs.js';
 import { putRule } from '../../src/services/decide/rules.js';
-import { inspectSource } from '../../src/services/content/pipeline.js';
+import { inspectSource } from '../../src/services/content/internal/pipeline.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { runBatch, type RunState } from '../../src/services/refinery/pipeline.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';

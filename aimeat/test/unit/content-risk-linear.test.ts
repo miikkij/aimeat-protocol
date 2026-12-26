@@ -15,7 +15,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { detectRiskRules, excerptOf, MAX_SCAN_CHARS, RULE_PATTERNS } from '../../src/services/content/risk-rules.js';
-import { looksLikeSecretValue, maskSecretValues } from '../../src/services/content/risk-secrets.js';
+import { looksLikeSecretValue, maskSecretValues } from '../../src/services/content/internal/risk-secrets.js';
 import { RISK_KINDS } from '../../src/services/content/risk-types.js';
 
 /**

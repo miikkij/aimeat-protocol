@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description What the node knows of an item is answered under the item's own read rule
- *   (services/content/item-access.ts, marked-item-access.ts), on a real SQLite storage: the
+ *   (services/content/internal/item-access.ts, marked-item-access.ts), on a real SQLite storage: the
  *   classification label, the word that reads the kind, the owner-scope rule and the item still being
  *   stored, for the facts, the kept text, the list, a correction, the marked items, the proposals and
  *   a scan's state (security review portion 41, F-833d3bb048, F-9240ab0ad0, F-311bc316f7,
@@ -19,8 +19,8 @@ import type { ContentLabelRow, Storage } from '../../src/storage/interface.js';
 import { callerFromAuth, type CallerContext } from '../../src/services/caller-context.js';
 import { fileTarget, memoryTarget } from '../../src/services/classification/labels.js';
 import { putFacts, putText, sourceIdOf } from '../../src/services/content/facts-store.js';
-import { addProposal } from '../../src/services/content/classes.js';
-import { hashText } from '../../src/services/content/risk-core.js';
+import { addProposal } from '../../src/services/content/internal/classes.js';
+import { hashText } from '../../src/services/content/internal/risk-core.js';
 import { detectRiskRules } from '../../src/services/content/risk-rules.js';
 import { RISK_KINDS } from '../../src/services/content/risk-types.js';
 import {

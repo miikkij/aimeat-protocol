@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description What the Vault page, the pickup page and the deposit page share: the words (x), the
  *   REST calls (the routes of src/routes/secret-shares.ts, which call the same service functions as
- *   the MCP tools), and the helpers that turn a share view (services/secret-shares/view.ts) into the
+ *   the MCP tools), and the helpers that turn a share view (services/secret-shares/internal/view.ts) into the
  *   reader's words: its format, protection, how long it lasts, who may pick it up, its state and
  *   its tone, one event, a check result and a refusal code.
  *

@@ -64,7 +64,7 @@ import { roleCallsFor } from '../../services/federation/network/role-calls.js';
 const FederatedLoginBody = z.object({
   attestation: z.string().min(1).max(8192),
   signature: z.string().min(1).max(512),
-  /** The person's log (services/identity/person-log.ts), when the client has it; else this node asks the home. */
+  /** The person's log (services/identity/internal/person-log.ts), when the client has it; else this node asks the home. */
   person_log: z.object({ id: z.string().max(64), entries: z.array(z.object({
     text: z.string().max(16384), signature: z.string().max(512), signer: z.enum(['home', 'move']), possession: z.string().max(512).optional(),
   }).strict()).min(1).max(64) }).strict().optional(),

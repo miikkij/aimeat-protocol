@@ -214,7 +214,7 @@ The first count, on 2026-10-12 at `9902b6287` (node 3.26.1), was 209 requirement
 | COL-13 | met | `aimeat/src/services/boards/post.ts` (`DEFAULT_TTL_HOURS`, `createBoardPost`, `createBoardReply`); sweep `aimeat/src/services/job-seeding.ts` (`core:board-post-ttl-cleanup` in `seedCoreScheduledJobs`) | |
 | COL-14 | met | `aimeat/src/services/boards/write.ts` (`reactToBoardPost`) | |
 | COL-15 | met | `aimeat/src/services/boards/moderation.ts` (`hiddenBoardPostIds`); threshold `aimeat/src/config.ts` (`autoHideThreshold` in `loadConfig`) | |
-| COL-16 | met | `aimeat/src/services/boards/subscribers.ts` (`notifyBoardSubscribers`) | The SHOULD is not met: the push has no signature. |
+| COL-16 | met | `aimeat/src/services/boards/internal/subscribers.ts` (`notifyBoardSubscribers`) | The SHOULD is not met: the push has no signature. |
 | COL-17 | met | `aimeat/src/services/boards/post.ts` (`boardPostPrice`, `createBoardPost`) | The code calls it a post cost and an anti-flood price; see PACE-11. |
 | COL-18 | met | `aimeat/src/services/message/send.ts` (`sendDirectMessage`); `aimeat/src/routes/messages.ts` (the `GET /v1/messages/requests`, `POST /v1/messages/requests/:contactId/accept` and `POST /v1/messages/contacts/:contactId/block` routes) | |
 | COL-19 | met | `aimeat/src/services/message/delivery.ts` (`deliverDirectMessage`, `startMessageRetryJob`); `aimeat/src/routes/federation-sync/messaging.ts` (the `POST /v1/federation/message` route) | |

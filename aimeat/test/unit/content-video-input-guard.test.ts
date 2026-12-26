@@ -13,7 +13,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import * as video from '../../src/services/content/extract-video.js';
+import * as video from '../../src/services/content/internal/extract-video.js';
 
 const has = (bin: string): boolean => {
   try { execFileSync(bin, ['-version'], { stdio: 'ignore', windowsHide: true }); return true; } catch { return false; }

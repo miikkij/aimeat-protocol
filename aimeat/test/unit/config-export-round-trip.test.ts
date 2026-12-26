@@ -22,7 +22,7 @@ import { loadConfig } from '../../src/config.js';
 import type { AimeatConfig } from '../../src/config.js';
 import { ALL_CONFIG_MAP, CONFIG_FIELDS, readConfigField, type ConfigFieldDef } from '../../src/services/config/schema.js';
 import { loadFileSource } from '../../src/services/config/loader.js';
-import { ownerEndpointAllowed } from '../../src/services/file-store/file-store-specs.js';
+import { ownerEndpointAllowed } from '../../src/services/file-store/internal/file-store-specs.js';
 import { runConfigExport } from '../../src/cli/config-export.js';
 import { classifyValues } from '../../src/cli/config-import.js';
 

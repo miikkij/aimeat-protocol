@@ -60,7 +60,7 @@ import { decideWorkspaceRead, isOrgManager } from '../place/access.js';
 import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { ClassificationError, rolesOf, type ClassificationDeps, type LabelActor } from './label-core.js';
 import { ownerOfScope, scopeOrganism } from './policy.js';
-import { parseRowKey } from './row-address.js';
+import { parseRowKey } from './internal/row-address.js';
 
 /** The containers a label can be set on, in the order the surfaces list them. */
 export const CONTAINER_KINDS = ['organism', 'workspace', 'board', 'app'] as const;

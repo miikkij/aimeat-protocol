@@ -50,7 +50,7 @@ import {
   filePublishRequest, approveUrl, memoryValueDigest,
   type PublishRequest, type PublishRequestDraft, type PublishRequester, type PublishStoreCtx,
 } from './store.js';
-import { userSkillContent, cortexContentDigest, storedFileDigest } from './content-digests.js';
+import { userSkillContent, cortexContentDigest, storedFileDigest } from './internal/content-digests.js';
 import { logger } from '../../utils/logger.js';
 import { noteStandingUse } from '../ai-standing/use.js';
 import { PUBLISH_PUBLIC_SCOPE } from '../../utils/scope-coverage.js';

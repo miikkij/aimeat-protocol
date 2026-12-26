@@ -6,7 +6,7 @@
  *   v1.0.0 — 2026-11-09 — Initial: a person's context is read as its text, not as JSON.
  */
 import { describe, it, expect } from 'vitest';
-import { memoryValueText } from '../../src/services/content/pipeline.js';
+import { memoryValueText } from '../../src/services/content/internal/pipeline.js';
 
 describe('memoryValueText', () => {
     it('reads a context as its name, summary, core and material, never its field names', () => {

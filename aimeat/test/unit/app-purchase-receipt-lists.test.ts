@@ -18,7 +18,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, type TestStorage } from './erasure-test-kit.js';
 import type { AppPurchaseRecord } from '../../src/storage/interface.js';
 import { purchaseReceiptsOf } from '../../src/services/app/purchase-receipts.js';
-import { exportExtraSections } from '../../src/services/owner-export/export-sections.js';
+import { exportExtraSections } from '../../src/services/owner-export/internal/export-sections.js';
 
 requirePostgresWhenAsked('app-purchase-receipt-lists');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);

@@ -70,7 +70,7 @@
  *   2026-11-04 — requireCas() deleted: setMemoryIfVersion and createMemoryIfAbsent are required on
  *     Storage, so the guarded write calls them directly (codebase analysis 2026-11-03, item D-e).
  *   v1.4.0 — 2026-11-03 — deleteWorkspaceInstance also removes the document's shared fingerprint
- *     once no copy of its published version is left (services/content/shared-profile.ts).
+ *     once no copy of its published version is left (services/content/internal/shared-profile.ts).
  *   v1.3.0 — 2026-09-29 — A landed record is scheduled for write-time classification
  *     (services/classify-on-write.ts, TARGET-082 V3).
  *   v1.2.0 — 2026-09-24 — `onLanded`: what the caller stores only if the record lands, run after the
@@ -334,7 +334,7 @@ export async function workspaceInstanceHasRows(storage: Storage, args: { base: s
 
 /**
  * The shared fingerprint of a document goes when no copy of its published version is left
- * (services/content/shared-profile.ts). The content risk marks of each copy (bare, draft, published) go
+ * (services/content/internal/shared-profile.ts). The content risk marks of each copy (bare, draft, published) go
  * when that holder's own row is gone (content/risk-holder.ts); a copy of another member that stays keeps
  * its own. A copy goes into the bin, and so does what was decided on its marks: a restore brings both back.
  * The fingerprint is keyed by namespace and id, which the base alone cannot split, so the fingerprints

@@ -55,12 +55,12 @@ import {
   memoryValueDigest, requesterName, effectiveState, settlePublishRequest,
   type PublishRequest, type PublishRequester, type PublishStoreCtx,
 } from './store.js';
-import { refreshPublicUpdateNotice } from './public-update-notice.js';
+import { refreshPublicUpdateNotice } from './internal/public-update-notice.js';
 import { HELD_OWNER_TAG, sweepHeldPublicUpdates } from './public-update-content.js';
 import {
   PUBLIC_UPDATE_MAX_ITEMS, heldFileKey, heldMemoryKey, previewOf, publicUpdateItemId, publicUpdateName, publicUpdateTitle,
   systemNamespace, type PublicUpdateItem,
-} from './public-update-types.js';
+} from './internal/public-update-types.js';
 
 /** How long a held memory value lives at most: the request record's own lifetime (store.ts). */
 const HELD_HOURS = 30 * 24;

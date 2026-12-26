@@ -37,7 +37,7 @@ import { decidePublishRequest, listPublishRequestsFor, readPublishRequestFor } f
 import { PUBLISH_PUBLIC_SCOPE } from '../../src/utils/scope-coverage.js';
 import { filePublishRequest, listPublishRequests, readPublishRequest } from '../../src/services/publish-requests/store.js';
 import { heldContentOfOwner } from '../../src/services/publish-requests/public-update-content.js';
-import { heldMemoryKey, systemNamespace } from '../../src/services/publish-requests/public-update-types.js';
+import { heldMemoryKey, systemNamespace } from '../../src/services/publish-requests/internal/public-update-types.js';
 import { movePublishRequestsOnce } from '../../src/services/publish-requests/records.js';
 import { serviceMoveStepKey } from '../../src/services/service-records.js';
 import { claimLapsed, killedDuring } from '../helpers/killed-during.js';

@@ -46,7 +46,7 @@
  *     for content risks as a shared document and a comment are: only receivers, bookings and the refinery
  *     asked for it, so a workspace that holds marked writes held no row of a member (security review portion 41).
  *   2026-12-22 — A row's label is looked up at the space's namespace, so a rename of the space or a slash
- *     in its name no longer takes the label off its rows (classification/row-address.ts).
+ *     in its name no longer takes the label off its rows (classification/internal/row-address.ts).
  *   2026-12-13 — Cleanup (review portion 7 remarks 18 and 19): the rowSpaceSchema comment no longer names
  *     the receivers as its callers, and the unused re-exports of retentionOf and ROW_SCHEMA_REFUSAL are gone.
  *   2026-12-13 — RowCaller.passesPlaceStop replaces companyBooking and names why a booking write passes a

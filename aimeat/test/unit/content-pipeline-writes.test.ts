@@ -36,11 +36,11 @@ vi.mock('../../src/services/decide/service.js', async (orig) => ({
   decideForOwner: async () => ({ answers: {}, decision_id: 'dec-1', model: 'test-decide' }),
 }));
 
-const { inspectSource } = await import('../../src/services/content/pipeline.js');
+const { inspectSource } = await import('../../src/services/content/internal/pipeline.js');
 const { getFacts, putFacts, sourceIdOf, listFacts } = await import('../../src/services/content/facts-store.js');
 const { correctFor, scanFor, scanStatusFor, textFor } = await import('../../src/services/content/service.js');
-const { listClasses, listProposals } = await import('../../src/services/content/classes.js');
-const { describeItem } = await import('../../src/services/content/ai-stages.js');
+const { listClasses, listProposals } = await import('../../src/services/content/internal/classes.js');
+const { describeItem } = await import('../../src/services/content/internal/ai-stages.js');
 const { installContentIntake, flushContentIntake, pendingContentIntake } = await import('../../src/services/content/intake.js');
 const { deleteMemoryRecord, restoreMemoryRecord } = await import('../../src/services/memory/bin.js');
 const { writeStorageFile } = await import('../../src/services/stored-files/write.js');

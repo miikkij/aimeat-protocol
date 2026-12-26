@@ -560,7 +560,7 @@ export interface PackageGroupUpdateInput {
 /**
  * Change a group's description, tags or visibility on every version of it. The body of PATCH
  * /v1/packages/:groupId, and what an approved publish request calls to make the group public
- * (services/publish-requests/apply-package.ts), so both take the same author check and the same
+ * (services/publish-requests/internal/apply-package.ts), so both take the same author check and the same
  * visibility check. Answers the newest published version, else the newest one, as the route did.
  */
 export async function updatePackageGroup(

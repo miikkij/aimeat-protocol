@@ -261,10 +261,10 @@ export async function collectWorkspace(
     if (rel.startsWith('meta.sections.')) { out.sections[rel.slice('meta.sections.'.length)] = r.value; continue; }
     if (rel.startsWith('access.')) continue;   // access requests are not workspace content
     // The shared fingerprints and their setting are the node's own, derived from the documents
-    // (services/content/shared-profile.ts); the node an export lands on makes its own.
+    // (services/content/internal/shared-profile.ts); the node an export lands on makes its own.
     if (rel.startsWith('meta.fingerprint.') || rel === 'meta.contentclass') continue;
     // The content risk marks name each marked item and who wrote it. The product shows them to the
-    // workspace's creator and the organism's managers only (services/content/risk-hold.ts), and the
+    // workspace's creator and the organism's managers only (services/content/internal/risk-hold.ts), and the
     // organism bundle runs for any active member, so the export asks the same (coherence review
     // 2026-12-13, C3).
     if (rel === 'meta.contentrisk' && !(await seesRiskMarks())) continue;

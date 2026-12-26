@@ -62,11 +62,11 @@ import { ipRateKey, type LimitCaller } from '../../middleware/rate-limit.js';
 import { SECRETS_MANAGE_SCOPE } from '../../utils/scope-coverage.js';
 import { normalizeSecretHost, putOwnerSecret, SECRET_MAX_BYTES, SECRET_NAME_RE, type SecretSummary } from '../owner/secrets.js';
 import { hmacMatches, normalizeCode, refuse, SHARE_ID_RE, type ShareRefusal } from './rules.js';
-import { scopeRefusal, shareRolesOf } from './access.js';
-import { recipeHost } from './check.js';
-import { record } from './events.js';
-import { tellMaker } from './notices.js';
-import { shareView, publicCard, type ShareView, type ShareCard } from './view.js';
+import { scopeRefusal, shareRolesOf } from './internal/access.js';
+import { recipeHost } from './internal/check.js';
+import { record } from './internal/events.js';
+import { tellMaker } from './internal/notices.js';
+import { shareView, publicCard, type ShareView, type ShareCard } from './internal/view.js';
 import type { ShareDeps, ShareResult } from './rules.js';
 
 const CODE_WINDOW_MS = 15 * 60 * 1000;

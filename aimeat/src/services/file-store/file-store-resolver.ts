@@ -41,7 +41,7 @@ import { wrapStorageWithFileStores, type FileStoreResolver, type FileStoreTarget
 import { storeTakesFile, takesOrDefault, type StoreTakes } from '../../storage/blob/store-takes.js';
 import { envStoreTakes } from './store-target.js';
 import { localAccountOf, ownerGhiiOf } from '../../utils/gaii.js';
-import { nodeStoreSpec, storeFor } from './file-store-specs.js';
+import { nodeStoreSpec, storeFor } from './internal/file-store-specs.js';
 import {
   defaultEntry, entryNamed, LEGACY_STORE_NAME, ownerMayUse, ownerStoreSpec, readOwnerStores,
   type FileStoreCtx, type OwnerStoreEntry,

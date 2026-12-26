@@ -13,9 +13,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { commentRiskItems, heldFromReader, heldFromReaderMany, riskForRead, type ReadItem } from '../../src/services/content/risk-read.js';
-import { markText } from '../../src/services/content/risk-core.js';
+import { markText } from '../../src/services/content/internal/risk-core.js';
 import { contentRiskAfterWrite, contentRiskTextOf, flushContentRisk } from '../../src/services/content/risk-intake.js';
-import { acceptRiskFor, listRiskItemsFor, releaseHeldFor } from '../../src/services/content/risk-hold.js';
+import { acceptRiskFor, listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { getRiskMarks, type RiskSubject } from '../../src/services/content/risk-store.js';
 import { INJECTION, ORG, PHRASE, WS, aiOf, ghii, makeRiskWorld, personOf, type RiskWorld } from '../helpers/content-risk-world.js';
 

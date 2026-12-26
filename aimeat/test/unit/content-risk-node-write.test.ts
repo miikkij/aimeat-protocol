@@ -19,12 +19,12 @@ import { pulseInstanceServer } from '../../src/services/living/pulse.js';
 import { organismNamespace } from '../../src/services/place/own-namespace.js';
 import { appendRows, type RowCaller } from '../../src/services/workspace-rows/row-service.js';
 import { movePlaceContent } from '../../src/services/workspace/place-held.js';
-import { markText } from '../../src/services/content/risk-core.js';
-import { acceptRiskFor, releaseHeldFor } from '../../src/services/content/risk-hold.js';
+import { markText } from '../../src/services/content/internal/risk-core.js';
+import { acceptRiskFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { keepDecisionOverNodeWrite } from '../../src/services/content/risk-node-write.js';
 import { heldFromReader } from '../../src/services/content/risk-read.js';
 import { getRiskMarks, type RiskSubject } from '../../src/services/content/risk-store.js';
-import { riskTextOf } from '../../src/services/content/risk-text.js';
+import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
 import { INJECTION, ORG, PHRASE, ROOT, WS, aiOf, ghii } from '../helpers/content-risk-world.js';
 import { KEY, doc, hashOf, makeMembers, refOf, type Members } from '../helpers/content-risk-members.js';
 

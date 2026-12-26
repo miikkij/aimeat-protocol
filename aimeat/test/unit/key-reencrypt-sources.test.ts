@@ -2,7 +2,7 @@
  * @file test/unit/key-reencrypt-sources.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The re-encrypt job's list of places (services/key-reencrypt/sources.ts) is held to the
+ * @description The re-encrypt job's list of places (services/key-reencrypt/internal/sources.ts) is held to the
  *   code: every file under src/ that seals a value with the data key (calls encrypt() or
  *   encryptBound() of services/encryption.ts) is named in SEALED_BY, with the job's source that
  *   reseals what it stores or the reason it has none, and every source named there exists. A new
@@ -15,7 +15,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { REENCRYPT_SOURCES, SEALED_BY } from '../../src/services/key-reencrypt/sources.js';
+import { REENCRYPT_SOURCES, SEALED_BY } from '../../src/services/key-reencrypt/internal/sources.js';
 
 const ROOT = join(__dirname, '..', '..');
 
@@ -48,7 +48,7 @@ function sealingFiles(): string[] {
 describe('the re-encrypt job knows every place a value is sealed with the data key', () => {
   it('every sealing file is named in SEALED_BY', () => {
     const missing = sealingFiles().filter(f => !(f in SEALED_BY));
-    expect(missing, `files that seal with the data key and are not in services/key-reencrypt/sources.ts SEALED_BY: add the source that reseals what they store, or the reason they store nothing`).toEqual([]);
+    expect(missing, `files that seal with the data key and are not in services/key-reencrypt/internal/sources.ts SEALED_BY: add the source that reseals what they store, or the reason they store nothing`).toEqual([]);
   });
 
   it('every file in SEALED_BY still seals, and every source it names exists', () => {

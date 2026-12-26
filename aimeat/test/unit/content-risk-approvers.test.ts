@@ -12,9 +12,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { commentRiskItems, riskForRead } from '../../src/services/content/risk-read.js';
-import { approversOf, isApprover, markText } from '../../src/services/content/risk-core.js';
+import { approversOf, isApprover, markText } from '../../src/services/content/internal/risk-core.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
-import { acceptRiskFor, releaseHeldFor, unacceptRiskFor } from '../../src/services/content/risk-hold.js';
+import { acceptRiskFor, releaseHeldFor, unacceptRiskFor } from '../../src/services/content/internal/risk-hold.js';
 import { getRiskMarks, type RiskSubject } from '../../src/services/content/risk-store.js';
 import { INJECTION, ORG, WS, aiOf, ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 

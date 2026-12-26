@@ -21,7 +21,7 @@ import type { AddressInfo } from 'node:net';
 import { relocateStorageFile, wrapStorageWithFileStores, type FileStoreTarget } from '../../src/storage/blob/file-store-wrap.js';
 import { formatBlobRef, type S3Spec } from '../../src/storage/blob/blob-types.js';
 import { putInPieces } from '../../src/storage/blob/blob-pieces.js';
-import { storeFor } from '../../src/services/file-store/file-store-specs.js';
+import { storeFor } from '../../src/services/file-store/internal/file-store-specs.js';
 import { startFakeS3 } from '../helpers/fake-s3.js';
 import { sweepStore } from '../../src/services/file-store/file-store-sweep.js';
 import { createStorage } from '../../src/storage/storage-factory.js';

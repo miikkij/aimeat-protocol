@@ -39,7 +39,7 @@ import type {
   Storage, UsageCallRecord, AgentUsageEvent, UsageRollupDelta,
 } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
-import { cutsForStream, type UsageCut, type UsageDim } from './rollup-cuts.js';
+import { cutsForStream, type UsageCut, type UsageDim } from './internal/rollup-cuts.js';
 import { usageSettings } from './usage-settings.js';
 import { usageEventsStored } from './metering.js';
 import { storeWaitingCalls } from './usage-buffer.js';

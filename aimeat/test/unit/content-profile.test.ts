@@ -2,7 +2,7 @@
  * @file test/unit/content-profile.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The fingerprint's pure parts (src/services/content/profile.ts): the text is cut into
+ * @description The fingerprint's pure parts (src/services/content/internal/profile.ts): the text is cut into
  *   the same sections every time (at headings, small pieces merged, large ones split at blank lines,
  *   at most 24), and the tag says the genre and mark shares, the topics with their marks and the
  *   leaning in the three default views.
@@ -12,7 +12,7 @@
  *   v1.0.0 — 2026-11-02 — Initial.
  */
 import { describe, expect, it } from 'vitest';
-import { segmentText, fingerprintTag, PROFILE_PROMPT } from '../../src/services/content/profile.js';
+import { segmentText, fingerprintTag, PROFILE_PROMPT } from '../../src/services/content/internal/profile.js';
 import type { ContentProfile } from '../../src/services/content/types.js';
 
 const words = (n: number, w = 'sana') => Array.from({ length: n }, (_, i) => `${w}${i}`).join(' ');

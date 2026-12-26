@@ -63,7 +63,7 @@ secret keeps opening at every step.
    reads each stored secret, opens it, seals it again with key 1 and writes it back only over the
    value it read, a batch at a time. It runs in the background, one process at a time, and a restarted
    process takes it up again from the last batch it finished. Every secret opens while it runs. The
-   places it covers are listed in `aimeat/src/services/key-reencrypt/sources.ts`, and a unit test fails
+   places it covers are listed in `aimeat/src/services/key-reencrypt/internal/sources.ts`, and a unit test fails
    when code that stores a sealed value is not on that list.
 6. Read its status (the same page, `aimeat_admin_key_reencrypt`, or `GET
    /v1/admin/encryption/reencrypt`). A value that opens with neither key is never changed or deleted:

@@ -6,12 +6,12 @@
  *   doc-mvcn6c7e4e5q, V4 and V3.10): PUT /v1/companies/:id/front-page, PUT /v1/companies/:id/portfolio
  *   and their MCP tools. The address is public when it serves something AND opens to anyone (its
  *   `frontPageAccess`, services/page/access.ts), as the exposure report counts it
- *   (services/exposure/sources-places.ts companySource). So pointing an address that serves nothing
+ *   (services/exposure/internal/sources-places.ts companySource). So pointing an address that serves nothing
  *   ('none') at a page open to anyone is a raise, and so is opening a served front page to anyone.
  *
  *   On an ask the door applies everything but the one change the request is about: the front page
  *   when the address serves nothing (the company's own page CONTENT is stored), else the access. The
- *   applier (publish-requests/apply-company.ts) makes that change as the owner through setFrontPage.
+ *   applier (publish-requests/internal/apply-company.ts) makes that change as the owner through setFrontPage.
  *   The request carries when the company's page was written (a 'portfolio' front page) or when the
  *   company record last changed, so nothing the owner did not see goes out.
  * @structure CompanyChange · companyFrontPageAsk · fileCompanyAsk · GateCaller · setCompanyFrontPageGated ·

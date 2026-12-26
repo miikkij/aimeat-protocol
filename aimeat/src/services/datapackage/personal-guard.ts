@@ -31,7 +31,7 @@
  *   product run cannot confirm on their own: their confirmed publish of a package with no recorded
  *   confirmation is published below public, and one datapackage publish request asks the owner
  *   (publish-ask.ts fileDatapackageAsk, `personal`). The approval records the confirmation on the
- *   service's record (publish-requests/apply-datapackage.ts), so the package's later versions pass.
+ *   service's record (publish-requests/internal/apply-datapackage.ts), so the package's later versions pass.
  * @structure personalRowsFor · AskedPlacement · placementWhileAsked · personalPublicGuard · PERSONAL_DATA_PUBLIC
  * @usage
  *   const guard = await personalPublicGuard(deps, ownerGhii, name, visibility, producer, input.confirmPersonalPublic, trusted.personalPublicConfirmed);

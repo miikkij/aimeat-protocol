@@ -14,7 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { correctionsOf, lookAgain, triesOf } from '../../src/services/learned-rules/view.js';
 import { HANDSHAKE_CHARS, mayHearRules, rulesText } from '../../src/services/learned-rules/index-line.js';
-import { ruleIdFor, ruleIdOf } from '../../src/services/learned-rules/store.js';
+import { ruleIdFor, ruleIdOf } from '../../src/services/learned-rules/internal/store.js';
 import { isRuleId, LOOK_AGAIN_DAYS, MAX_APPROVED, MAX_RULE, MAX_WHEN, type LearnedRule, type RuleBy, type RuleCheck } from '../../src/services/learned-rules/types.js';
 import type { Matter } from '../../src/services/matters/types.js';
 

@@ -31,7 +31,7 @@ vi.mock('../../src/services/operators.js', () => ({
 }));
 
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
-const { publishRequestLink } = await import('../../src/services/publish-requests/request-link.js');
+const { publishRequestLink } = await import('../../src/services/publish-requests/internal/request-link.js');
 const { documentLink } = await import('../../src/services/notifications/links.js');
 const { notifyGrantIssued } = await import('../../src/services/membership-notify.js');
 const { tellOwner } = await import('../../src/services/internet-opening/opening-notify.js');

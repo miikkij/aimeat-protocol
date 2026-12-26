@@ -51,7 +51,7 @@ import { decryptBound, encryptBound, getEncryptionKey } from '../encryption.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { logger } from '../../utils/logger.js';
 import { specFromTarget, type StoreTarget } from './store-target.js';
-import type { BrowserAccess } from './browser-access.js';
+import type { BrowserAccess } from './internal/browser-access.js';
 
 export interface FileStoreCtx { storage: Storage; config: AimeatConfig }
 

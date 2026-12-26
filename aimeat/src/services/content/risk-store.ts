@@ -59,7 +59,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { UNCHANGED } from '../record-cas.js';
-import { updateOwnRecord } from './classes.js';
+import { updateOwnRecord } from './internal/classes.js';
 import { isBinnedOnly, marksOnlyFacts, shardKeyOf, sourceIdOf } from './facts-store.js';
 import { workspaceItemOfKey, systemOwnerOf } from './shared-profile-key.js';
 import { bindOld, entryOfWords, idsAtKey, memoryPartsOf, readRisk, updateRiskRecord } from './risk-holder.js';

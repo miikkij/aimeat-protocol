@@ -1,6 +1,6 @@
 /**
  * @file test/unit/file-store-browser-access.test.ts
- * @description The browser check of a file store (services/file-store/browser-access.ts) against a local
+ * @description The browser check of a file store (services/file-store/internal/browser-access.ts) against a local
  *   HTTP server that answers the CORS preflight as a store with a rule for every origin, for the node's
  *   own origin only, for none, or not at all would. It proves the four answers, that the app origin is
  *   asked from a made-up subdomain and reported as the wildcard, that an Azure preflight names the
@@ -17,7 +17,7 @@ import type { AzureSpec, S3Spec } from '../../src/storage/blob/blob-types.js';
 
 vi.mock('../../src/services/push.js', () => ({}));
 
-const { checkBrowserAccess, browserAccessView, corsRuleFor } = await import('../../src/services/file-store/browser-access.js');
+const { checkBrowserAccess, browserAccessView, corsRuleFor } = await import('../../src/services/file-store/internal/browser-access.js');
 
 const NODE = 'http://node.test';
 type Mode = 'all' | 'own' | 'none' | 'drop';

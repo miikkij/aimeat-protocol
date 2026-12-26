@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The operator identity block (OperatorConfig, OperatorType): who runs this node, as the
  *   privacy policy, the terms and a data processing agreement name them. Moved verbatim from
- *   config-types.ts, which re-exports both, so services/config/schema-operator.ts can name the keys
+ *   config-types.ts, which re-exports both, so services/config/internal/schema-operator.ts can name the keys
  *   without importing config-types.ts (that import closed a cycle through services/config/sealing.ts).
  * @structure OperatorType · OperatorConfig
  * @usage import type { OperatorConfig } from './types-operator.js';

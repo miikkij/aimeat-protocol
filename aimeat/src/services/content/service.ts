@@ -58,31 +58,31 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CallerContext } from '../caller-context.js';
-import { itemsSeen, ownsPlace, readsRecord, readWord, seesItem, seesWholeAccount } from './item-access.js';
-import { openRef, riskItemsAsSeen, type RiskItemView } from './marked-item-access.js';
+import { itemsSeen, ownsPlace, readsRecord, readWord, seesItem, seesWholeAccount } from './internal/item-access.js';
+import { openRef, riskItemsAsSeen, type RiskItemView } from './internal/marked-item-access.js';
 import { allowAddressFor, heldNotOnToken, renewTokenText } from '../permission-ask.js';
 import { noteAgentRefusal } from '../agent/refusals.js';
 import { requireAiCallTurnOnNode } from '../account/limits.js';
-import { inspectSource, stagesToRun, ContentError, type InspectResult } from './pipeline.js';
-import { startScan, getScan, runningScanOf, startedBy, type ScanOptions, type ScanState } from './scan.js';
-import { correctFacts, type KeptCorrections } from './correct.js';
+import { inspectSource, stagesToRun, ContentError, type InspectResult } from './internal/pipeline.js';
+import { startScan, getScan, runningScanOf, startedBy, type ScanOptions, type ScanState } from './internal/scan.js';
+import { correctFacts, type KeptCorrections } from './internal/correct.js';
 import { getFacts, keptTextOf, getProfileDetail, listFacts, coverage, sourceIdOf, isStale, type FactsFilter } from './facts-store.js';
-import { readSettings, writeSettings } from './settings.js';
-import { fingerprintTag } from './profile.js';
+import { readSettings, writeSettings } from './internal/settings.js';
+import { fingerprintTag } from './internal/profile.js';
 import {
   isWorkspaceDocKey, sharedViewFor, makeSharedProfile, correctSharedProfile, listSharedProfiles,
   type SharedMeta, type SharedListItem,
-} from './shared-profile.js';
-import { sharedSettingsFor, updateSharedSettingsFor, type SharedProfileSettings } from './shared-profile-settings.js';
-import { resolveForHome } from './risk-core.js';
+} from './internal/shared-profile.js';
+import { sharedSettingsFor, updateSharedSettingsFor, type SharedProfileSettings } from './internal/shared-profile-settings.js';
+import { resolveForHome } from './internal/risk-core.js';
 import { homeOf, type RiskHome } from './risk-store.js';
 import {
   listRiskItemsFor, acceptRiskFor, unacceptRiskFor, releaseHeldFor, DECIDE_WORD, type RiskItemStatus,
-} from './risk-hold.js';
+} from './internal/risk-hold.js';
 import type { ResolvedRisk } from './risk-types.js';
 import {
   listClasses, setOwnerClass, removeOwnerClass, listProposals, decideProposal, owlOntology, ContentClassError,
-} from './classes.js';
+} from './internal/classes.js';
 import {
   AI_STAGES, STAGE_NAMES, type ContentFacts, type ContentSource, type ContentSettings, type ContentClass, type ClassProposal,
   type StageName, type ContentKind, type ProfileSection, type ContentProfile,

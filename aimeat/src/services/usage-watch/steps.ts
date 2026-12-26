@@ -63,7 +63,7 @@ import { UNCHANGED } from '../record-cas.js';
 import { updateFinding } from './findings-store.js';
 import { autoStepsOf, isLoopbackNetwork, stepPolicyOf, stepsFor } from './steps-policy.js';
 import { holds, MAX_STEPS, personOf, readSteps, startStepsSync, stopperOf, stopStepOn, writeSteps } from './steps-store.js';
-import { normalTarget } from './steps-target.js';
+import { normalTarget } from './internal/steps-target.js';
 import { NEVER_AUTOMATIC, STEP_KINDS, type StepKind, type StepPolicyItem, type WatchFinding, type WatchStep } from './types.js';
 
 /** The one implementation that stops and starts an agent (../agent/stop.ts). */

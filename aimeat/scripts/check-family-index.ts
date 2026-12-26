@@ -27,6 +27,7 @@
  * @usage
  *   cd aimeat && pnpm check:family-index
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The family's internal/ is part of the family.
  *   v1.0.0 — 2026-11-04 — Initial (codebase analysis 2026-11-03, item D-g).
  */
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -36,7 +37,7 @@ import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The indexes this check holds, relative to aimeat/. The family is the index's own folder. */
+/** The indexes this check holds, relative to aimeat/. The family is the index's own folder with its internal/. */
 const FAMILIES = ['src/services/classification/index.ts'];
 
 interface Edge { to: string; runtime: boolean; reexport: boolean }
@@ -96,7 +97,7 @@ function importsOf(file: string): Edge[] {
 function checkFamily(indexRel: string): { problems: string[]; exported: number; reached: number } {
   const index = path.join(ROOT, indexRel);
   const famDir = path.dirname(index) + path.sep;
-  const inFamily = (f: string): boolean => f.startsWith(famDir) && !f.slice(famDir.length).includes(path.sep);
+  const inFamily = (f: string): boolean => f.startsWith(famDir) && !f.slice(famDir.length).replace(`internal${path.sep}`, '').includes(path.sep);
   const problems: string[] = [];
   if (!existsSync(index)) return { problems: [`${indexRel} does not exist`], exported: 0, reached: 0 };
 

@@ -2,7 +2,7 @@
  * @file test/unit/content-risk-settings.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The content risk settings' layers (services/content/risk-settings.ts): the node's
+ * @description The content risk settings' layers (services/content/internal/risk-settings.ts): the node's
  *   defaults, a missing field following the layer above, a person turning the marks off for their own
  *   part, a locked organism holding a floor under a workspace and a person's own AIs, the operator's
  *   floor holding for everyone, the operator's AI limit, the switch that turns everything off, who pays
@@ -11,7 +11,7 @@
  *   v1.0.0 — 2026-11-21 — Initial (wish-sis-ll-n-riskimerkinn-t-merkit-n-metadatalla-alkuper-ist-ei-).
  */
 import { describe, expect, it } from 'vitest';
-import { resolveRisk, checkRiskLayer, lenientRiskLayer } from '../../src/services/content/risk-settings.js';
+import { resolveRisk, checkRiskLayer, lenientRiskLayer } from '../../src/services/content/internal/risk-settings.js';
 import { RISK_KINDS } from '../../src/services/content/risk-types.js';
 
 const NODE = {

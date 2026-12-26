@@ -32,9 +32,9 @@ const { factsViewFor, inspectFor, listFactsFor, correctFor, settingsFor, updateS
 const { sharedProfileKeyOf } = await import('../../src/services/content/shared-profile-key.js');
 const { eraseOwner } = await import('../../src/services/owner/erasure.js');
 const { flushContentRisk } = await import('../../src/services/content/risk-intake.js');
-const { markText } = await import('../../src/services/content/risk-core.js');
+const { markText } = await import('../../src/services/content/internal/risk-core.js');
 const { getRiskMarks } = await import('../../src/services/content/risk-store.js');
-const { riskTextOf } = await import('../../src/services/content/risk-text.js');
+const { riskTextOf } = await import('../../src/services/content/internal/risk-text.js');
 const { callerFromAuth } = await import('../../src/services/caller-context.js');
 const { createCompany } = await import('../../src/services/company/company-service.js');
 const { proposeSignatories } = await import('../../src/services/company-verification/signatories.js');

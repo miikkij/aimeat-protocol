@@ -150,7 +150,7 @@ The registration mode decides who gets an account. Three more settings decide ho
 signs in. All three default to how a node behaved before they existed, so on a new node nothing is
 required and every password account signs in with its password, Entra or not. Each one changes on the
 admin Config tab, with `PUT /v1/admin/config` or with `aimeat_admin_config_set`, without a restart
-(`aimeat/src/services/sign-in-policy.ts`, `aimeat/src/services/config/schema-access.ts`).
+(`aimeat/src/services/sign-in-policy.ts`, `aimeat/src/services/config/internal/schema-access.ts`).
 
 | Setting | Values | What it does |
 |---|---|---|

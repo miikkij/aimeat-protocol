@@ -24,13 +24,13 @@ import type { BlobStore } from '../../storage/blob/blob-types.js';
 import { relocateStorageFile, type FileStoreTarget } from '../../storage/blob/file-store-wrap.js';
 import { emitChange } from '../event-bus.js';
 import { logger } from '../../utils/logger.js';
-import { nodeStoreSpec, storeFor } from './file-store-specs.js';
+import { nodeStoreSpec, storeFor } from './internal/file-store-specs.js';
 import { choiceIdOf, nodeTarget, ownerTarget, resolveChoice } from './file-store-resolver.js';
 import { listOwnerStores, ownerStoreMode, readApprovals, type FileStoreCtx } from './owner-file-store.js';
 import { nodeEntryNamed, nodeEntrySpec, nodeEntryStoreId, nodeStoreView, readNodeStores, updateNodeStores } from './node-file-stores.js';
 import { envStoreTakes, placeOf, targetOfSpec, whereOf } from './store-target.js';
 import { storeTakesFile, takesOrDefault, takesView } from '../../storage/blob/store-takes.js';
-import { browserAccessView, checkBrowserAccess } from './browser-access.js';
+import { browserAccessView, checkBrowserAccess } from './internal/browser-access.js';
 
 export type FileStoreResult<T> = { ok: true; data: T } | { ok: false; status: number; code: string; message: string };
 

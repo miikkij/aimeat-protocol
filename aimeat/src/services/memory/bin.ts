@@ -251,7 +251,7 @@ function ownerIdentityBehind(deps: MemoryBinDeps, req: MemoryBinRequest): string
  * removes under its owner exactly what it may write there: `memory:write-as-owner`, and
  * `memory:write-reserved` as well for a key the server reads and trusts. An EXCHANGE listing, need or bid
  * is removed without the second word: deleting the record is how it leaves the public list
- * (services/exposure/sources-market.ts), and no contract is made from one that is gone.
+ * (services/exposure/internal/sources-market.ts), and no contract is made from one that is gone.
  */
 function mayActUnderOwner(req: MemoryBinRequest, act: 'delete' | 'restore'): boolean {
   const scopes = req.scopes ?? [];

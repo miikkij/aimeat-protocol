@@ -26,7 +26,7 @@
  *     lookup keyed by the text's character (code scanning #1896).
  *   v1.0.0 — 2026-12-17 — Initial: services/app/hand-rolled.ts withoutStrings's one-pass reader, moved
  *     here by extraction and given the open and close characters as arguments, for
- *     services/extension/email.ts and services/provenance-embed/pdf.ts (secaudit 2026-12, portion 24).
+ *     services/extension/email.ts and services/provenance-embed/internal/pdf.ts (secaudit 2026-12, portion 24).
  */
 
 /** A character `.` in a pattern does not match: `\n`, `\r`, U+2028, U+2029. */

@@ -138,13 +138,13 @@ for (const tag of ['en', 'fi', 'es']) {
 
 // ── 4. Settings no code reads ──
 /** Config plumbing: reading a key here is not using the setting. */
-const PLUMBING = /^src[\\/](config[^\\/]*\.ts|config[\\/][^\\/]*\.ts|services[\\/]config[\\/][^\\/]*\.ts|utils[\\/]env-config[\\/]|cli[\\/]init-wizard[\\/]|generated[\\/])|[\\/]__tests__[\\/]/;
+const PLUMBING = /^src[\\/](config[^\\/]*\.ts|config[\\/][^\\/]*\.ts|services[\\/]config[\\/](?:internal[\\/])?[^\\/]*\.ts|utils[\\/]env-config[\\/]|cli[\\/]init-wizard[\\/]|generated[\\/])|[\\/]__tests__[\\/]/;
 /**
  * Rows whose config key is not read by name, with the reason each is still a live setting.
  * An entry here is an answer, not a backlog: delete it when the code starts reading the key.
  */
 const READ_ANOTHER_WAY: Record<string, string> = {
-  'file_store.prefix': 'read through nodeFilePrefix() in config/file-store.ts, which services/file-store/file-store-specs.ts calls: an empty folder means aimeat/<node id>/files/',
+  'file_store.prefix': 'read through nodeFilePrefix() in config/file-store.ts, which services/file-store/internal/file-store-specs.ts calls: an empty folder means aimeat/<node id>/files/',
   'decide.jeff_key': 'the provider reads AIMEAT_DECIDE_JEFF_KEY from the environment by name (services/decide/providers.ts); the row shows whether it is set',
   'decide.laya_key': 'the provider reads AIMEAT_DECIDE_LAYA_KEY from the environment by name; the row shows whether it is set',
   'decide.von_key': 'the provider reads AIMEAT_DECIDE_VON_KEY from the environment by name; the row shows whether it is set',

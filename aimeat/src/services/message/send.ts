@@ -41,7 +41,7 @@
  *     (E2E audit M075).
  *   v1.15.0 — 2026-11-19 — A first message from a co-member of an organism nobody joins on their own
  *     (approval or invitation, not archived, the sending agent admitted) is accepted, not a request
- *     (contact/shared-organism.ts). A block still wins, as for a colleague.
+ *     (contact/internal/shared-organism.ts). A block still wins, as for a colleague.
  *   v1.14.0 — 2026-11-14 — `kind` takes the help kinds, and a reply into a question's thread is the
  *     helper's answer (services/help/thread-reply.ts noteThreadReply); `helpHandled` skips that check.
  *   v1.13.0 — 2026-11-03 — An address whose node part is not a node id is refused RECIPIENT_NOT_FOUND

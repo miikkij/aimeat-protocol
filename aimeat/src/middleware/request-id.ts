@@ -25,7 +25,7 @@
  *   2026-12-23 — The context carries appGrant, a getter over req.auth: the app grant of the request
  *     (security review portion 38). And route, the method and route pattern of the request.
  *   2026-12-17 — The context carries client, a getter over the request's address and user agent, which
- *     the usage watch reads when a call made in the request is recorded (services/usage-watch/events.ts).
+ *     the usage watch reads when a call made in the request is recorded (services/usage-watch/internal/events.ts).
  *   2026-12-15 — credentialIds carries the MCP OAuth grant id (`mcp_grant`) too (F-fedea8f2e4).
  *   2026-12-13 — The context carries credentialIds, a getter over req.auth like `gaii`: the session,
  *     app grant and personal access token ids a presigned upload URL minted in the request carries
@@ -102,7 +102,7 @@ export function requestIdMiddleware() {
       },
       // Read when a node-to-node check runs, after the body was parsed (services/signed-node-request.ts).
       signedRequest: () => req as unknown as SignedRequestView,
-      // Read when the usage watch is told of a call made in this request (services/usage-watch/events.ts).
+      // Read when the usage watch is told of a call made in this request (services/usage-watch/internal/events.ts).
       get client() {
         return { ip: req.ip ?? req.socket?.remoteAddress ?? '', ua: String(req.headers['user-agent'] ?? '').slice(0, 200) };
       },

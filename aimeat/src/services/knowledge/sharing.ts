@@ -5,7 +5,7 @@
  * @description Who reads a knowledge package and each of its entries: the two writes behind PATCH
  *   /v1/knowledge/:id/sharing and PATCH /v1/knowledge/:id/entries/:entryKey/visibility, moved out of
  *   routes/knowledge/sharing.ts so an approved publish request makes a package or an entry public
- *   through the same code (services/publish-requests/apply-knowledge.ts; plan doc-mvcn6c7e4e5q, V4).
+ *   through the same code (services/publish-requests/internal/apply-knowledge.ts; plan doc-mvcn6c7e4e5q, V4).
  *
  *   The callers validate first (services/audience-write.ts); these functions write. The manifest is
  *   the record the knowledge views read, and its memory tier follows the package's audience

@@ -17,7 +17,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, type TestStorage } from './erasure-test-kit.js';
 import { loadConfig } from '../../src/config.js';
 import type { PendingApprovalRecord } from '../../src/storage/interface.js';
-import { tableSections } from '../../src/services/owner-export/erased-store-tables.js';
+import { tableSections } from '../../src/services/owner-export/internal/erased-store-tables.js';
 import { CASCADE_TABLES_IN_EXPORT, ERASURE_STEPS_IN_EXPORT } from '../../src/services/owner-export/erasure-map.js';
 
 requirePostgresWhenAsked('owner-export-open-questions');

@@ -23,7 +23,7 @@ import type { Storage, MemoryRecord, ScheduledJobRecord } from '../../src/storag
 import { Scheduler } from '../../src/services/scheduler.js';
 import { releaseProcessLease } from '../../src/services/process-lease.js';
 import { runtimeConfigFromEnv, shutdownTimes } from '../../src/config/runtime.js';
-import { RUNTIME_CONFIG_FIELDS } from '../../src/services/config/schema-runtime.js';
+import { RUNTIME_CONFIG_FIELDS } from '../../src/services/config/internal/schema-runtime.js';
 
 const NODE = 'aimeat-overlap-unit';
 const SYSTEM = `system@${NODE}`;

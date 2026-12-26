@@ -2,7 +2,7 @@
  * @file test/unit/content-shared-profile.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A workspace document's shared fingerprint (src/services/content/shared-profile.ts) and
+ * @description A workspace document's shared fingerprint (src/services/content/internal/shared-profile.ts) and
  *   a person's correction (profile.ts correctSections, keepCorrections). The end-to-end path is
  *   test/e2e-content-class.ts test 13; this file proves what the node can no longer produce for a
  *   suite to read: a reader's OWN fingerprint of a workspace document, kept in their facts before
@@ -55,8 +55,8 @@ vi.mock('../../src/services/content/facts-store.js', async (orig) => {
 });
 
 const TEXT = '# Sivu\n\n## Yksi\nensimmäinen osio';
-const { sharedViewFor } = await import('../../src/services/content/shared-profile.js');
-const { correctSections, keepCorrections } = await import('../../src/services/content/profile.js');
+const { sharedViewFor } = await import('../../src/services/content/internal/shared-profile.js');
+const { correctSections, keepCorrections } = await import('../../src/services/content/internal/profile.js');
 const { sourceIdOf } = await import('../../src/services/content/facts-store.js');
 
 const axes = { fakta: 0.5, konkr: 0.5, aika: 0, toim: 0, yks: 0.5, varm: 0.5 };

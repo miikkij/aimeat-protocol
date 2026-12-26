@@ -41,7 +41,7 @@
  */
 import { truncateIp } from '../../utils/ip-precision.js';
 import { testWithin, unsafeRegexReason } from '../../utils/regex-safety.js';
-import { BUILTIN_RULES } from './rules-builtin.js';
+import { BUILTIN_RULES } from './internal/rules-builtin.js';
 import {
   CLASSES, SEVERITIES, SEVERITY_RANK, type EvidenceLine, type Matcher, type WatchClass, type WatchEvent,
   type WatchRule, type WatchRuleSetting, type WatchSeverity,

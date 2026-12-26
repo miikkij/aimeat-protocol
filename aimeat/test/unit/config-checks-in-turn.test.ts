@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { changeNodeSettings } from '../../src/services/config/admin-view.js';
 import { credentialSettingRefusal } from '../../src/services/operator-services/config-write.js';
-import { BUILTIN_RULES } from '../../src/services/usage-watch/rules-builtin.js';
+import { BUILTIN_RULES } from '../../src/services/usage-watch/internal/rules-builtin.js';
 import { saveCustomRule } from '../../src/services/usage-watch/save-rule.js';
 import { importConsulValues } from '../../src/services/config/consul-import.js';
 import { applyConfigChanges, resetConfigValue } from '../../src/services/config/apply.js';

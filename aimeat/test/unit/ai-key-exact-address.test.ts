@@ -279,7 +279,7 @@ describe('the source', () => {
     'services/extension/secrets.ts', 'services/mcp-client/credential.ts', 'services/owner/secrets.ts',
     'services/secret-shares/pickup.ts', 'services/totp.ts', 'utils/app-protect.ts',
     // Seals every stored value again under the node's new key and sends none of them.
-    'services/key-reencrypt/reseal.ts',
+    'services/key-reencrypt/internal/reseal.ts',
   ];
 
   it('one file opens a stored AI key, and it has no form without the address', () => {

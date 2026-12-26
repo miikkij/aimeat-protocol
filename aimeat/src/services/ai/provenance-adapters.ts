@@ -37,7 +37,7 @@
  *     ai-autonomous. The draft words it used ('none', 'ai-generated', 'autonomous') are not values
  *     of the report, so a page marked with them declared nothing.
  *   v1.2.0 — 2026-10-20 — fromIptc(): the reading direction, what a digital source type a file carries
- *     says about AI involvement, for the content class pipeline (services/content/provenance-read.ts).
+ *     says about AI involvement, for the content class pipeline (services/content/internal/provenance-read.ts).
  *   v1.1.0 — 2026-10-18 — iptcComposite(): the value for a work combined from several pieces, for
  *     provenance written into exported files (services/provenance-embed/; Comicland v3 A-8).
  *   v1.0.0 — 2026-08-01 — TARGET-058 Phase 1. Mapping is the truth table in
@@ -139,7 +139,7 @@ const IPTC_TERM_VERDICT: Readonly<Record<string, IptcAiVerdict>> = Object.freeze
 /**
  * The verdict a digital source type value says, read from a file's XMP or a C2PA action: a full
  * NewsCodes URI or the bare term, and the C2PA alias `c2pa.trainedAlgorithmicData`. 'unknown' for a
- * value the vocabulary does not have (services/content/provenance-read.ts reads files with it).
+ * value the vocabulary does not have (services/content/internal/provenance-read.ts reads files with it).
  */
 export function fromIptc(value: string): IptcAiVerdict {
   const v = value.trim();

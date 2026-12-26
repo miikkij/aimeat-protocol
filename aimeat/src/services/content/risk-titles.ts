@@ -21,8 +21,8 @@
 import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { heldFromReaderMany, type RiskReader } from './risk-read.js';
-import { riskTextOf } from './risk-text.js';
-import { placeOfItem } from './risk-held.js';
+import { riskTextOf } from './internal/risk-text.js';
+import { placeOfItem } from './internal/risk-held.js';
 
 /** What the hold decision reads of a listed record. */
 export type ListedRecord = Pick<MemoryRecord, 'ownerGaii' | 'key' | 'value' | 'aiProvenanceId'>;

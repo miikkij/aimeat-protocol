@@ -2,7 +2,7 @@
  * @file test/unit/row-label-address-move.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description A workspace row's label address (services/classification/row-address.ts) and the start
+ * @description A workspace row's label address (services/classification/internal/row-address.ts) and the start
  *   step that carries the labels stored under the space's display name to it
  *   (services/classification/row-address-move.ts), on both storage providers.
  *
@@ -26,7 +26,7 @@ import { randomUUID } from 'node:crypto';
 import { rmSync, existsSync } from 'node:fs';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { ContentLabelRow, OrganismRecord, Storage, WorkspaceRowRecord } from '../../src/storage/interface.js';
-import { isRowSpaceTarget, parseRowKey, rowSpaceOf, rowSpaceTarget, rowTarget } from '../../src/services/classification/row-address.js';
+import { isRowSpaceTarget, parseRowKey, rowSpaceOf, rowSpaceTarget, rowTarget } from '../../src/services/classification/internal/row-address.js';
 import {
   BEFORE_PREFIX, moveRowLabelsOnce, settleRowLabelsOnce, ROW_ADDRESS_INCIDENT_TYPE, ROW_ADDRESS_STEP_KEY,
 } from '../../src/services/classification/row-address-move.js';

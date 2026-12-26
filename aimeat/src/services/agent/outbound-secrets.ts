@@ -9,7 +9,7 @@
  *
  *   EACH VALUE IS SEALED TO ITS ROW (encryptBound), so a value copied to another agent or another target
  *   does not open. The re-encrypt job of a data key change reseals them with the same contexts
- *   (services/key-reencrypt/sources.ts).
+ *   (services/key-reencrypt/internal/sources.ts).
  *
  *   WHERE THEY OPEN. The webhook secret where a delivery is signed (webhook-dispatcher.ts, and the test
  *   route in routes/agent-webhook.ts). The credentials and the token where a delivery is sent

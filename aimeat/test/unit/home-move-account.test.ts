@@ -34,7 +34,7 @@ import { getMoveIn, getMoveOut, movedAgent } from '../../src/services/identity/m
 import { receivePersonMoved } from '../../src/services/identity/moved-notice.js';
 import { createMoveKey, homeLogOf, storedHomeLog } from '../../src/services/identity/person-store.js';
 import { vouchedPerson } from '../../src/services/identity/person-vouch.js';
-import { recordSections } from '../../src/services/owner-export/erased-store-records.js';
+import { recordSections } from '../../src/services/owner-export/internal/erased-store-records.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { deactivateOwner, reactivateOwner } from '../../src/services/owner/lifecycle.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';

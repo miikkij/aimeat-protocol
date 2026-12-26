@@ -44,7 +44,7 @@ import type {
   Storage, UsageCallRecord, UsageRollupRow, UsageRollupDelta, UsageRollupFilter,
 } from '../../storage/interface.js';
 import { USAGE_ROLLUP_READ_MAX } from '../../storage/types/usage.js';
-import { findCut, type UsageDim } from './rollup-cuts.js';
+import { findCut, type UsageDim } from './internal/rollup-cuts.js';
 import { pendingRollupDeltas } from './rollup-engine.js';
 import { readWithWaitingCalls } from './usage-buffer.js';
 import { usageSettings } from './usage-settings.js';

@@ -44,7 +44,7 @@ import { safeUnzip, ZipSecurityError, type SafeZipLimits } from '../safe-zip.js'
 import { logger } from '../../utils/logger.js';
 import { previewTable } from '../table-file/read-bounded.js';
 import { TableFileError, count } from '../table-file/contract.js';
-import { extractDocxText, trimSpacesAndTabsEnd } from './docx.js';
+import { extractDocxText, trimSpacesAndTabsEnd } from './internal/docx.js';
 
 /** What came out, and anything the reader has to be told about it. */
 export interface ExtractedText {

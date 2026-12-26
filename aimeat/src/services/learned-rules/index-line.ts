@@ -25,7 +25,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
 import { isGEAI, localAccountOf } from '../../utils/gaii.js';
-import { listRules } from './store.js';
+import { listRules } from './internal/store.js';
 import { lookAgain } from './view.js';
 import type { LearnedRule } from './types.js';
 

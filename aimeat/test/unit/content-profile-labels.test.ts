@@ -2,7 +2,7 @@
  * @file test/unit/content-profile-labels.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The fingerprint's two ways (src/services/content/profile.ts, profile-labels.ts): the
+ * @description The fingerprint's two ways (src/services/content/internal/profile.ts, profile-labels.ts): the
  *   decision model labels and the text model writes when the node lets it; a refusal from the
  *   decision service, or content_class.profile_labels 'model', gives the text model all of it; a
  *   long document's questions are split across decisions of at most 200 questions.
@@ -18,8 +18,8 @@ const complete = vi.fn();
 vi.mock('../../src/services/decide/service.js', () => ({ decideForOwner: (...a: unknown[]) => decide(...a) }));
 vi.mock('../../src/services/ai/completion.js', () => ({ completeForOwner: (...a: unknown[]) => complete(...a) }));
 
-const { profileItem, PROFILE_PROMPT, PROFILE_TEXT_PROMPT } = await import('../../src/services/content/profile.js');
-const { labelQuestions, chunkSections } = await import('../../src/services/content/profile-labels.js');
+const { profileItem, PROFILE_PROMPT, PROFILE_TEXT_PROMPT } = await import('../../src/services/content/internal/profile.js');
+const { labelQuestions, chunkSections } = await import('../../src/services/content/internal/profile-labels.js');
 const { DEFAULT_SETTINGS } = await import('../../src/services/content/types.js');
 
 const words = (n: number) => Array.from({ length: n }, (_, i) => `sana${i}`).join(' ');

@@ -38,7 +38,7 @@ vi.mock('../../src/services/component/versions.js', async (importOriginal) => {
 
 const { SqliteStorage } = await import('../../src/storage/providers/sqlite/index.js');
 const { loadConfig } = await import('../../src/config.js');
-const { applyExtensionDecision } = await import('../../src/services/publish-requests/apply-extension-decision.js');
+const { applyExtensionDecision } = await import('../../src/services/publish-requests/internal/apply-extension-decision.js');
 const { memoryValueDigest } = await import('../../src/services/publish-requests/store.js');
 
 const config = { ...loadConfig().config, nodeId: 'n' };

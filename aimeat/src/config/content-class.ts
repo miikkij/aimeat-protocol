@@ -18,7 +18,7 @@
  *   attachment, the refinery.
  *
  *   A PICTURE'S OR VIDEO'S METADATA is read in a worker under a time and a memory limit
- *   (media_read_seconds, media_read_memory_mb; 0 is no limit; services/content/media-read-bounded.ts).
+ *   (media_read_seconds, media_read_memory_mb; 0 is no limit; services/content/internal/media-read-bounded.ts).
  * @structure ContentClassMode · ContentClassConfig · parseContentClassMode() · contentClassDefaults()
  * @usage
  *   import { contentClassDefaults } from './content-class.js';
@@ -65,20 +65,20 @@ export interface ContentClassConfig {
   pdfTextMemoryMb: number;
   /**
    * The time limit, in seconds, for reading a picture's or video's metadata with exifr and c2pa-ts
-   * (services/content/media-read-bounded.ts). 0 is no limit.
+   * (services/content/internal/media-read-bounded.ts). 0 is no limit.
    */
   mediaReadSeconds: number;
   /** The memory limit, in MB, for the same read. 0 is no limit. */
   mediaReadMemoryMb: number;
   /**
-   * The model the fingerprint (the profile stage, services/content/profile.ts) runs on when the
+   * The model the fingerprint (the profile stage, services/content/internal/profile.ts) runs on when the
    * owner named none of their own (contentclass.settings models.profile). Empty: the owner's text
    * model and defaults. The default is the model the instruction was measured on and chosen for.
    */
   contentClassProfileModel: string;
   /**
    * Who labels the fingerprint's sections: 'auto' (the decision model when the decision service is
-   * on, and the text model writes only headings, claims and topics; services/content/profile-labels.ts)
+   * on, and the text model writes only headings, claims and topics; services/content/internal/profile-labels.ts)
    * or 'model' (the text model does all of it).
    */
   contentClassProfileLabels: 'auto' | 'model';
@@ -122,7 +122,7 @@ function behaviourOr(v: unknown, fallback: ContentRiskBehaviour, read = false): 
 /**
  * A comma list of kinds as configured, unknown names dropped; empty (no name at all) or absent: every
  * kind. The one reading of the setting: of the environment here, and of the value the operator saved in
- * nodeRiskLayer (services/content/risk-settings.ts).
+ * nodeRiskLayer (services/content/internal/risk-settings.ts).
  */
 export function riskKindsOr(v: unknown): string {
   const given = typeof v === 'string' ? v.split(',').map((s) => s.trim()).filter(Boolean) : [];

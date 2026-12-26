@@ -63,14 +63,14 @@ import { emitChange, onMemoryWrittenEvent, isRemoteEvent, type MemoryWriteEvent 
 import { setMemoryRemovalHooks } from '../memory/removal-hooks.js';
 import { callerFromAuth } from '../caller-context.js';
 import { setStorageFileHooks } from '../stored-files/write.js';
-import { inspectSource, isTextValue, memoryValueText } from './pipeline.js';
-import { readSettings } from './settings.js';
+import { inspectSource, isTextValue, memoryValueText } from './internal/pipeline.js';
+import { readSettings } from './internal/settings.js';
 import { removeFactsOf, sourceIdOf, whereSourceIs } from './facts-store.js';
 import { NOT_READ_PREFIXES, OWN_FILE_PREFIX } from './own-files.js';
 import { riskBackFromBin, settleRiskOf } from './risk-bin.js';
 import { getRiskMarks, homeOf } from './risk-store.js';
-import { makeSharedProfile } from './shared-profile.js';
-import { autoProfileOn } from './shared-profile-settings.js';
+import { makeSharedProfile } from './internal/shared-profile.js';
+import { autoProfileOn } from './internal/shared-profile-settings.js';
 import { workspaceDocOfKey } from './shared-profile-key.js';
 import type { ContentSource } from './types.js';
 import { ErasureHolds, type ErasedAccount } from '../erasure/holds.js';

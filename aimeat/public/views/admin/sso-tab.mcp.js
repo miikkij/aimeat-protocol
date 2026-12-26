@@ -13,7 +13,7 @@
  *
  *   THE SWITCH IS THE NODE'S, NOT THE CONNECTION'S. `mcp.enterprise_managed_auth` decides for every
  *   connection at once; the operator, or an operator's agent holding operator:admin, switches it on
- *   and off (services/config/schema-enterprise-managed-auth.ts). It is drawn here because this is
+ *   and off (services/config/internal/schema-enterprise-managed-auth.ts). It is drawn here because this is
  *   where the operator reads what it does.
  *
  *   ONE READ, TWO WRITES. The connection and the node block come from the page's own reads

@@ -5,7 +5,7 @@
  * @description Text from outside in a prompt: between two tags, and named as data. Whoever wrote the
  *   text chose its words, so they may be written as instructions to the model; a closing tag among
  *   them is changed, so the block ends where this function ends it. The sentence and the tags are the
- *   ones services/content/ai-stages.ts puts around an item, so every model is told the same way.
+ *   ones services/content/internal/ai-stages.ts puts around an item, so every model is told the same way.
  * @structure dataBlock(tag, what, words)
  * @usage dataBlock('message', 'the email message and its attachments', text)
  * @version-history

@@ -2,7 +2,7 @@
  * @file e2e-iam-generated-extension.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description services/iam/generate-extension.ts, which turns an app's IAM spec into an installable
+ * @description services/iam/internal/generate-extension.ts, which turns an app's IAM spec into an installable
  *   gate, had one of its seven functions covered. It runs from exactly one place: defineAppIam()
  *   generates the extension only when the app_id names an app (`owner/file`), and defineAppIam has
  *   one door, the MCP tool aimeat_iam_define. No REST route reaches it, so this suite speaks MCP.

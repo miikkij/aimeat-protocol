@@ -5,7 +5,7 @@
  * @description Where stored files keep their bytes: in the node's database (the default), or in one S3
  *   or Azure Blob store the operator sets for the whole node; and whether a person may connect a
  *   store of their own for their own files. Its own file because config.ts and config-types.ts are at
- *   the line ceiling. The rows are in services/config/schema-file-store.ts: everything except the
+ *   the line ceiling. The rows are in services/config/internal/schema-file-store.ts: everything except the
  *   credentials changes from the Config tab or through chat (PUT /v1/admin/config); the credentials
  *   come from the environment only, as the SMTP password does.
  * @structure FileStoreKind · OwnerFileStores · FileStoreConfig · FILE_KINDS · normalizePrefix · nodeFilePrefix ·

@@ -53,7 +53,7 @@ export interface SecretShareRecipients {
 }
 
 /** What the node learned about a deposited secret from the service it belongs to (a bundled recipe,
- *  services/secret-shares/check.ts). Never contains the secret. */
+ *  services/secret-shares/internal/check.ts). Never contains the secret. */
 export interface SecretShareCheck {
   service: string;
   ok: boolean;

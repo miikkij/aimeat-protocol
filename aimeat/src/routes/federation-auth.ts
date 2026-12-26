@@ -198,7 +198,7 @@ export function federationAuthRouter(config: AimeatConfig, storage: Storage, pee
             if (!ghiiRecord) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Your account record was not found on this node.')); return; }
 
             // The persistent identifier goes into what this home signs, so the visited node finds the
-            // person's member account by it (federation phase 4, services/identity/person-log.ts).
+            // person's member account by it (federation phase 4, services/identity/internal/person-log.ts).
             const personId = (await homeLogOf(storage, config, ghiiRecord.ghii)).id;
             const signed = await signHomeAttestation(storage, config, { ghiiRecord, audience, personId });
             if (!signed) { res.status(500).json(error(config.nodeId, 'INTERNAL', 'Node keys not available')); return; }

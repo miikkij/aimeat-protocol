@@ -18,7 +18,7 @@
  * @structure SharedRowSpace · sharedRowSpace · rowSpaceIcs
  * @usage const open = await sharedRowSpace(deps, orgId, ws, space, share); if (open) … rowSpaceIcs(deps, orgId, ws, open, reader, name)
  * @version-history
- *   2026-12-22 — A row's label is looked up at the space's namespace (classification/row-address.ts).
+ *   2026-12-22 — A row's label is looked up at the space's namespace (classification/internal/row-address.ts).
  *   2026-12-13 — The space opens only for the share's own entry of that name, set to true: a space named
  *     after a key every object inherits (`constructor`) was served with no entry (security audit
  *     2026-12-13, F-2a3ddeb8d8).

@@ -27,7 +27,7 @@ import { createWebhookDispatcher } from '../../src/services/webhook-dispatcher.j
 import { setPushTarget, listPushTargets } from '../../src/services/agent/v2-messaging-ops.js';
 import { deliverToPushTargets } from '../../src/services/agent/v2-messaging.js';
 import { AimeatA2ARequestHandler } from '../../src/services/a2a/handler.js';
-import { REENCRYPT_SOURCES } from '../../src/services/key-reencrypt/sources.js';
+import { REENCRYPT_SOURCES } from '../../src/services/key-reencrypt/internal/sources.js';
 import { getEncryptionKey } from '../../src/services/encryption.js';
 
 requirePostgresWhenAsked('agent-outbound-secrets');

@@ -14,7 +14,7 @@
  *   2026-10-27 — Initial (secaudit2026oct26).
  */
 import { describe, expect, it } from 'vitest';
-import { readSvgFacts } from '../../src/services/content/extract-image.js';
+import { readSvgFacts } from '../../src/services/content/internal/extract-image.js';
 import { cpuMs } from '../helpers/thread-cpu.js';
 
 const TRAINED = 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia';

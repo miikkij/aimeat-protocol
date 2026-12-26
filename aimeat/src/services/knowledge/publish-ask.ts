@@ -10,7 +10,7 @@
  *   On an ask the route writes the rest of the change, keeps the package at its audience (a new one
  *   unlisted, 'owner') and each entry at its visibility (a new one 'private'), and then files ONE
  *   request here naming the package, the manifest's version and each entry kept back with its
- *   record's version. The applier (services/publish-requests/apply-knowledge.ts) makes the package
+ *   record's version. The applier (services/publish-requests/internal/apply-knowledge.ts) makes the package
  *   public when `change.field` is 'audience', and the named entries public either way, only when
  *   nothing named changed since.
  * @structure KnowledgeAskTarget · knowledgePublishAsk · fileKnowledgeAsk · entryVersions

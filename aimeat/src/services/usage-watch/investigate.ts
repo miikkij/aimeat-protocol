@@ -36,9 +36,9 @@ import { readUsageCalls } from '../usage/calls-read.js';
 import { recordUsageCall } from '../usage/usage-buffer.js';
 import { getFinding, listFindings, readCorrections, recordCorrection, storeStatus, updateFinding, type FindingFilter } from './findings-store.js';
 import { currentRules, watchStatus } from './watch.js';
-import { exportFinding } from './export.js';
+import { exportFinding } from './internal/export.js';
 import { siemSendsKind, siemStatus } from '../node-admin/siem-export.js';
-import { actorKindOf, principalId } from './events.js';
+import { actorKindOf, principalId } from './internal/events.js';
 import { noticeHeldBack } from './steps-store.js';
 import { CLASSES, type EvidenceLine, type WatchClass, type WatchFinding } from './types.js';
 

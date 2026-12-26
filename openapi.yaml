@@ -7555,7 +7555,7 @@ components:
     ContentSharedFingerprint:
       type: object
       description: >
-        About a published workspace document's one shared fingerprint (src/services/content/shared-profile.ts),
+        About a published workspace document's one shared fingerprint (src/services/content/internal/shared-profile.ts),
         beside the profile itself in facts.profile.
       properties:
         stale: { type: boolean, description: A newer version of the document was published since it was made. }

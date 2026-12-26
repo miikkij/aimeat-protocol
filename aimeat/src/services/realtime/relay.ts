@@ -32,8 +32,8 @@ import { peerFetch } from '../../utils/peer-fetch.js';
 import { isHomePeer } from '../federation/tiers.js';
 import { cached } from '../cache.js';
 import { rateBuckets } from '../rate-buckets.js';
-import type { RealtimeMessage } from './types.js';
-import { PeerRate, realtimeMaxPayload } from './peer-socket.js';
+import type { RealtimeMessage } from './internal/types.js';
+import { PeerRate, realtimeMaxPayload } from './internal/peer-socket.js';
 
 type PeerRooms = Array<Record<string, unknown>>;
 

@@ -18,7 +18,7 @@ import PDFDocument from 'pdfkit';
 import type { AimeatConfig } from '../../src/config.js';
 import { pdfDecodeMeasure, pdfDecodesWithin } from '../../src/services/file-text/pdf-budget.js';
 import { extractFileText } from '../../src/services/file-text/index.js';
-import { readPdfFacts } from '../../src/services/content/extract-pdf.js';
+import { readPdfFacts } from '../../src/services/content/internal/extract-pdf.js';
 
 const MB = 1024 * 1024;
 const TEXT = 'BT /F1 12 Tf 10 100 Td (Hello escaped filter) Tj ET';

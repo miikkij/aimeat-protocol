@@ -20,7 +20,7 @@
  *   `owner`, owner-mail-address.ts provenOwnerAddress). When the address is not proven at the first
  *   sign-in, the issued password is kept sealed with the node's data key (encryption.ts encryptBound) in the
  *   pseudo-owner namespace NS_HELD, one record per account under HELD_KEY_PREFIX, which the data key's
- *   re-encrypt job lists (key-reencrypt/sources.ts), and the login response says so
+ *   re-encrypt job lists (key-reencrypt/internal/sources.ts), and the login response says so
  *   (`email_held`, `email_note`). When the account then proves its address (routes/ghii/web-verify.ts,
  *   routes/ghii/recovery.ts), sendHeldKeyCredentials mails it once and deletes the record. A record is
  *   deleted unsent when the account's password changed since it was issued (the mailed password would
@@ -110,7 +110,7 @@ export const NS_HELD = 'key-credentials-held';
 
 /**
  * The key of an account's held record is this prefix and its GHII. The prefix is what lets the data
- * key's re-encrypt job (key-reencrypt/sources.ts) list every held record, since it lists memory by key
+ * key's re-encrypt job (key-reencrypt/internal/sources.ts) list every held record, since it lists memory by key
  * prefix.
  */
 export const HELD_KEY_PREFIX = 'key-credentials-held.';

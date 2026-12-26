@@ -433,7 +433,7 @@
         "count": 2,
         "why": "UNREVIEWED"
       },
-      "src/services/iam/generate-extension.ts": {
+      "src/services/iam/internal/generate-extension.ts": {
         "count": 1,
         "why": "UNREVIEWED"
       },
@@ -459,7 +459,7 @@
       }
     },
     "caller-built": {
-      "src/services/boards/subscribers.ts": {
+      "src/services/boards/internal/subscribers.ts": {
         "count": 1,
         "why": "The session a stored subscription would read its board with, rebuilt from the subscriber's record when a post lands: no request and no MCP session exists then, and the scopes are the agent's stored ones (security review portion 32, F-387fdb6ded)."
       },
@@ -820,7 +820,7 @@
         "count": 2,
         "why": "Verifies two outside JWTs, neither signed by this node: the issuer's SD-JWT with that issuer's key, and the holder's Key Binding JWT with the key the credential names in cnf.jwk (EU wallet holder binding, 2026-11-19)."
       },
-      "src/services/sso/ema/assertion.ts": {
+      "src/services/sso/ema/internal/assertion.ts": {
         "count": 1,
         "why": "Verifies an identity assertion (ID-JAG) signed by the identity provider an SSO connection names, with a public key from that connection's JWKS address; the node signs nothing here."
       },
@@ -875,11 +875,11 @@
         "count": 1,
         "why": "The setup restart starts the node itself again with process.env as it runs: the new process must get exactly the environment the unit gives node, LD_PRELOAD and NODE_OPTIONS included, and two variables of its own (the parent's pid, the setup code's digest)."
       },
-      "src/services/content/extract-video.ts": {
+      "src/services/content/internal/extract-video.ts": {
         "count": 1,
         "why": "ffprobe/ffmpeg through execFile with no `env`: it inherits the unit's LD_PRELOAD, MALLOC_CONF and NODE_OPTIONS. Not seen to fail; if it does under systemd, give it browserLaunchEnv(process.env)."
       },
-      "src/services/content/media-read-bounded.ts": {
+      "src/services/content/internal/media-read-bounded.ts": {
         "count": 2,
         "why": "Its own spawn() function starts a ContainedWorker (services/isolation/contained-worker.ts), which removes NODE_OPTIONS; no child process is started here."
       },

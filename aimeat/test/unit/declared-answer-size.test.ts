@@ -15,7 +15,7 @@ import {
   TOOL_ANSWER_CHARS_DEFAULT, CLIENT_RESULT_CEILING_CHARS, toolAnswerBudgetChars, declaredResultChars,
 } from '../../src/models/answer-budget.js';
 import { RESULT_SIZE_META_KEY, withDeclaredAnswerSize } from '../../src/mcp/declared-answer-size.js';
-import { NODE_LIMITS_CONFIG_FIELDS } from '../../src/services/config/schema-node-limits.js';
+import { NODE_LIMITS_CONFIG_FIELDS } from '../../src/services/config/internal/schema-node-limits.js';
 
 describe('mcp.tool_answer_chars', () => {
   it('defaults to 250 000 characters, and the environment sets another value', () => {

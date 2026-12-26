@@ -1,13 +1,13 @@
 /**
  * @file test/unit/exposure-classification.test.ts
- * @description lowerTo (services/exposure/exposure-classification.ts): the widest level each exposed
+ * @description lowerTo (services/exposure/internal/exposure-classification.ts): the widest level each exposed
  *   kind's own setting can take within a classification's audience cap, which the What others can see
  *   page sends to the route that changes the item (plan doc-mvdipuyqraas, L4.1). Each answer is a
  *   level the kind can store, and never wider than the cap.
  * @version-history v1.0.0 -- 2026-10-18 -- Initial (plan doc-mvdipuyqraas, L4.1).
  */
 import { describe, expect, it } from 'vitest';
-import { lowerTo } from '../../src/services/exposure/exposure-classification.js';
+import { lowerTo } from '../../src/services/exposure/internal/exposure-classification.js';
 import { capAllows, type AudienceLevel } from '../../src/services/classification/audience-levels.js';
 import { KINDS } from '../../src/services/exposure/exposure-types.js';
 

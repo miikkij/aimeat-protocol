@@ -20,7 +20,7 @@
  *   (services/approval-standard.ts, publish-requests/store.ts, kind 'accountant-grant'): the client gets
  *   a notice with Allow and Don't allow, sees it pending on GET /v1/publish-requests/:id and the MCP tool
  *   aimeat_publish_requests, and an agent of the client holding finance:write may answer it. Allow
- *   (publish-requests/apply-accountant-grant.ts) dates the entry now and records it as confirmed;
+ *   (publish-requests/internal/apply-accountant-grant.ts) dates the entry now and records it as confirmed;
  *   Don't allow (declineAccountantGrant) removes it from the client's list, as the client's own revoke
  *   does. An entry that changed holder since the question, or is gone, ends the question `outdated`.
  * @structure ACCOUNTANT_GRANT_ASK_STEP_KEY · askUncertainAccountantGrantsOnce · declineAccountantGrant

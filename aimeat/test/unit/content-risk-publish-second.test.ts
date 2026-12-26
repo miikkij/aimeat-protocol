@@ -13,9 +13,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createOrganismGate } from '../../src/services/workspace/operations/gate.js';
-import { markText } from '../../src/services/content/risk-core.js';
+import { markText } from '../../src/services/content/internal/risk-core.js';
 import { getRiskMarks } from '../../src/services/content/risk-store.js';
-import { riskTextOf } from '../../src/services/content/risk-text.js';
+import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
 import { INJECTION, ORG, PHRASE, ROOT, WS, ghii } from '../helpers/content-risk-world.js';
 import { KEY, doc, hashOf, makeMembers, type Members } from '../helpers/content-risk-members.js';
 

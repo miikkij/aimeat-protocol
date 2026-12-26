@@ -16,7 +16,7 @@
       "count": 1,
       "reason": "public/data/everything.html, a file shipped with the code, read once per process at the first request; every process reads the same file (2026-12-23)."
     },
-    "src/services/classification/label-descriptions.ts :: map :: SHIPPED_ENGLISH": {
+    "src/services/classification/internal/label-descriptions.ts :: map :: SHIPPED_ENGLISH": {
       "count": 1,
       "reason": "A constant table of the shipped labels' English descriptions, built once from the code. A second process builds the same table; nothing breaks (2026-12-23)."
     },
@@ -1084,11 +1084,11 @@
       "count": 1,
       "reason": "The removals of facts this process does one after another; a removal of another process is stored on the record's version, so neither undoes the other."
     },
-    "src/services/content/read-turns.ts :: map :: held": {
+    "src/services/content/internal/read-turns.ts :: map :: held": {
       "count": 1,
       "reason": "How many files each account has in this process's memory; a second process bounds its own memory with its own count."
     },
-    "src/services/content/read-turns.ts :: let :: total": {
+    "src/services/content/internal/read-turns.ts :: let :: total": {
       "count": 1,
       "reason": "How many files this process holds for reading, the sum of its own counts."
     },
@@ -1096,19 +1096,19 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/content/media-read-bounded.ts :: interval :: start": {
+    "src/services/content/internal/media-read-bounded.ts :: interval :: start": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/content/media-read-bounded.ts :: let :: nextId": {
+    "src/services/content/internal/media-read-bounded.ts :: let :: nextId": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/content/media-read-bounded.ts :: let :: paths": {
+    "src/services/content/internal/media-read-bounded.ts :: let :: paths": {
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/content/scan.ts :: map :: scans": {
+    "src/services/content/internal/scan.ts :: map :: scans": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1392,7 +1392,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/file-store/file-store-specs.ts :: map :: cache": {
+    "src/services/file-store/internal/file-store-specs.ts :: map :: cache": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -1420,7 +1420,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/owner-export/ecosystem-app-data.ts :: set :: NODE_NOTES": {
+    "src/services/owner-export/internal/ecosystem-app-data.ts :: set :: NODE_NOTES": {
       "count": 1,
       "reason": "A constant list of one key, the node's own note of a removed app, that no code writes to; every process has the same one (2026-12-25)."
     },
@@ -2032,7 +2032,7 @@
       "count": 1,
       "reason": "DEBT"
     },
-    "src/services/usage/rollup-cuts.ts :: map :: BY_STREAM": {
+    "src/services/usage/internal/rollup-cuts.ts :: map :: BY_STREAM": {
       "count": 1,
       "reason": "DEBT"
     },
@@ -2292,11 +2292,11 @@
       "count": 1,
       "reason": "the SiteService of this process; a second process has its own front-page cache, so a page stored there is served here until siteCacheTtlSeconds runs out"
     },
-    "src/services/content/risk-core.ts :: map :: noticeWindow": {
+    "src/services/content/internal/risk-core.ts :: map :: noticeWindow": {
       "count": 1,
       "reason": "Each process counts its own content risk notices per recipient, so N active processes allow N times the hourly limit; one active process plus a standby keeps it."
     },
-    "src/services/content/risk-core.ts :: map :: payerNotice": {
+    "src/services/content/internal/risk-core.ts :: map :: payerNotice": {
       "count": 1,
       "reason": "When this process last told a workspace's managers that its model check has no payer; a second process may tell them once more."
     },
@@ -2324,7 +2324,7 @@
       "count": 1,
       "reason": "A function, not data: risk-read.ts sets it when it is loaded, in every process, so a second process has the same one."
     },
-    "src/services/content/risk-held.ts :: map :: cache": {
+    "src/services/content/internal/risk-held.ts :: map :: cache": {
       "count": 1,
       "reason": "The rules' marks for a hash are the same in every process; a second process computes its own once."
     },
@@ -2363,8 +2363,8 @@
     "src/services/auth-audit.ts :: let :: precisionFrom": { "count": 1, "reason": "The running config the address precision is read from; every process binds the same config at boot." },
     "src/services/auth-audit.ts :: let :: faultWarned": { "count": 1, "reason": "The path and fault this process warned of, so a wrong refusal log path is one line in its log; a second process says it once in its own (2026-12-23)." },
     "src/services/auth-audit.ts :: let :: liveLog": { "count": 1, "reason": "The running config the refusal log's path and ceiling are read from; every process binds the same config and writes its own lines." },
-    "src/services/usage-watch/act-shape.ts :: let :: patterns": { "count": 1, "reason": "The path patterns of the API contract, read once from the file in the package; every process reads the same file (2026-12-23)." },
-    "src/services/usage-watch/model-assist.ts :: let :: saidUntil": { "count": 1, "reason": "The hour this process has logged as full, so its log says it once; a second process logs its own (2026-12-23)." },
+    "src/services/usage-watch/internal/act-shape.ts :: let :: patterns": { "count": 1, "reason": "The path patterns of the API contract, read once from the file in the package; every process reads the same file (2026-12-23)." },
+    "src/services/usage-watch/internal/model-assist.ts :: let :: saidUntil": { "count": 1, "reason": "The hour this process has logged as full, so its log says it once; a second process logs its own (2026-12-23)." },
     "src/services/usage-watch/steps.ts :: let :: taking": { "count": 1, "reason": "The order this process takes its own findings' steps in, so a burst does not use up its own attempts. A second process writes beside it, and the record's version decides every write (2026-12-23)." },
     "src/services/usage-watch/watch.ts :: let :: sweptAt": { "count": 1, "reason": "When this process last dropped the counts whose time has passed; a second process drops its own (2026-12-23)." },
     "src/services/usage-watch/findings-store.ts :: let :: bound": { "count": 1, "reason": "The storage this process writes findings to; every process binds the same at boot." },
@@ -2390,7 +2390,7 @@
     "src/services/notifications/operator-alerts.ts :: map :: mailedAt": { "count": 1, "reason": "The immediate alert emails this process sent in the last hour, per alert. N processes allow N times the hourly limit; the alerts past it go into the one daily email, which is claimed in the record." },
     "src/services/security-incident.ts :: set :: openedListeners": { "count": 1, "reason": "This process's listeners on the incidents it records (the operator alerts). An incident is recorded in one process, so it is told once." },
     "src/services/usage-watch/findings-store.ts :: interval :: startFindingsFlush": { "count": 1, "reason": "Each process writes the findings it made every two seconds; the day record merges them by id on its version." },
-    "src/services/usage-watch/model-assist.ts :: let :: faults": { "count": 1, "reason": "A count of model faults for this process's log only." },
+    "src/services/usage-watch/internal/model-assist.ts :: let :: faults": { "count": 1, "reason": "A count of model faults for this process's log only." },
     "src/services/usage-watch/rules-engine.ts :: map :: regexCache": { "count": 1, "reason": "A cache of compiled patterns; each process compiles its own." },
     "src/services/usage-watch/rules-engine.ts :: set :: BUILTIN_IDS": { "count": 1, "reason": "A constant built from the code; every process builds the same." },
     "src/services/usage-watch/steps-enforce.ts :: let :: bound": { "count": 1, "reason": "The running config whether steps hold is read from; every process binds the same at boot." },

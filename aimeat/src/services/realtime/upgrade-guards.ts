@@ -43,9 +43,9 @@ import type { AimeatConfig } from '../../config.js';
 import { ipRateKey } from '../../middleware/rate-limit.js';
 import { logger } from '../../utils/logger.js';
 import type { RealtimeManager, RealtimeRoom } from './manager.js';
-import { ECHAT_ANONYMOUS_CREATOR } from './yjs.js';
+import { ECHAT_ANONYMOUS_CREATOR } from './internal/yjs.js';
 
-export { realtimeMaxPayload } from './peer-socket.js';
+export { realtimeMaxPayload } from './internal/peer-socket.js';
 
 /** Express's compiled trust-proxy function (app.get('trust proxy fn')): is the address at hop `i` a trusted proxy? */
 export type TrustProxyFn = (address: string, hop: number) => boolean;

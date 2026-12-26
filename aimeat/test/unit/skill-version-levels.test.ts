@@ -15,7 +15,7 @@ import type { AimeatConfig } from '../../src/config.js';
 import { publishSkill, resolveSkillRef, setSkillVisibility, SKILL_STORE_BYTES } from '../../src/services/skills.js';
 import { closeVersionsOfNarrowedSkillsOnce } from '../../src/services/skill/versions-close-once.js';
 import { fileSkillAsk } from '../../src/services/skill/publish-gate.js';
-import { applySkillPublish } from '../../src/services/publish-requests/apply-skill.js';
+import { applySkillPublish } from '../../src/services/publish-requests/internal/apply-skill.js';
 import type { PublishRequest } from '../../src/services/publish-requests/store.js';
 
 const NODE = 'node-test';

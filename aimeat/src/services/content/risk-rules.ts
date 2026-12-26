@@ -48,7 +48,7 @@
  */
 import { createHash } from 'node:crypto';
 import { RISK_KINDS, type RiskKind, type RiskMark } from './risk-types.js';
-import { SECRET_RULES, maskedSlice, maskSecretValues, ruleMatches, type RuleMatch, type SecretRule } from './risk-secrets.js';
+import { SECRET_RULES, maskedSlice, maskSecretValues, ruleMatches, type RuleMatch, type SecretRule } from './internal/risk-secrets.js';
 
 /** The most of a text the rules read. A memory value holds at most 1024 kB. */
 export const MAX_SCAN_CHARS = 1_000_000;

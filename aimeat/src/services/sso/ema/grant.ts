@@ -18,7 +18,7 @@
  *        (the draft, 9.1; revision 06 makes it a MUST when the assertion is not key-bound). Then the
  *        operator's list of approved programs (agents.approved_clients; invalid_grant with reason
  *        CLIENT_NOT_APPROVED), and a limit per client.
- *     4. The assertion is validated (services/sso/ema/assertion.ts; a limit per issuer inside it).
+ *     4. The assertion is validated (services/sso/ema/internal/assertion.ts; a limit per issuer inside it).
  *     5. The assertion's `jti` is spent, in one storage statement (services/assertion-spend.ts), so
  *        of two requests carrying one assertion exactly one goes on. Spent before the account is
  *        read: a valid assertion that fails a later step is used up as well.
@@ -81,8 +81,8 @@ import { agentListingTags } from '../../content-defaults.js';
 import { newAgentClearance } from '../../agent/clearance.js';
 import { serviceNameRefusal } from '../../operator-services/service-key.js';
 import { agentPageUrl } from '../../permission-ask.js';
-import { verifyIdJag, MAX_ASSERTION_CHARS, type IdJagClaims, type IdJagTrust } from './assertion.js';
-import { issuerKeys } from './jwks.js';
+import { verifyIdJag, MAX_ASSERTION_CHARS, type IdJagClaims, type IdJagTrust } from './internal/assertion.js';
+import { issuerKeys } from './internal/jwks.js';
 import { groupCeiling } from './scopes.js';
 import { mcpAccessLive } from './trust.js';
 import { samlKey, scimExternalKey, scimUserKey } from '../identity-keys.js';

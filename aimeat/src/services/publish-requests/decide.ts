@@ -58,12 +58,12 @@ import {
   type PublishRequest, type PublishRequestFail, type PublishStoreCtx,
 } from './store.js';
 import { publishDecisionRefusal, approvalDecisionRefusal, publishRequestExpired } from './policy.js';
-import { PUBLISH_APPLIERS, PUBLISH_DECLINERS } from './appliers.js';
+import { PUBLISH_APPLIERS, PUBLISH_DECLINERS } from './internal/appliers.js';
 import { accountGhii } from './ask.js';
 import { requestCapRefusal } from './cap-recheck.js';
-import { publicUpdateRevision } from './public-update-types.js';
-import { refreshPublicUpdateNotice } from './public-update-notice.js';
-import { connectorProgramDetail } from './apply-connector-program.js';
+import { publicUpdateRevision } from './internal/public-update-types.js';
+import { refreshPublicUpdateNotice } from './internal/public-update-notice.js';
+import { connectorProgramDetail } from './internal/apply-connector-program.js';
 
 /**
  * A request as it is read: summarizePublishRequest, and for a question about a program on a computer,

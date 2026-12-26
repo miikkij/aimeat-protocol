@@ -36,7 +36,7 @@ const { openEntryStream, INFLATE_STEP } = await import('../../src/services/compr
 const { safeUnzip, ZipSecurityError } = await import('../../src/services/safe-zip.js');
 const { parseZip, ZipValidationError, RATIO_FLOOR_BYTES } = await import('../../src/services/packages/compose/package-zip.js');
 const { parseExtensionZip } = await import('../../src/services/upload/zip.js');
-const { markArchive } = await import('../../src/services/provenance-embed/archive.js');
+const { markArchive } = await import('../../src/services/provenance-embed/internal/archive.js');
 
 const MB = 1024 * 1024;
 

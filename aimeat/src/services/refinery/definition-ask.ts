@@ -27,7 +27,7 @@
  *   go into a request of kind `refinery-definition` under the approval standard
  *   (services/approval-standard.ts): the owner gets a notice with Allow and Don't allow that names
  *   what changes, the writer sees the request pending, and hears the answer either way. The applier
- *   (publish-requests/apply-refinery-definition.ts) writes the asked fields as the owner.
+ *   (publish-requests/internal/apply-refinery-definition.ts) writes the asked fields as the owner.
  *
  *   WHOSE NAMES. The question repeats what it says to the one who asked, so a mailbox is named by its
  *   label only when it is the owner's or an agent's of the owner, and an organism only when the owner

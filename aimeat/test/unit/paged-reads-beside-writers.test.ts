@@ -30,7 +30,7 @@ import { binnedRowsBefore } from '../../src/services/content/risk-bin.js';
 import { isInMemoryBin } from '../../src/services/content/risk-keys.js';
 import { filesSharedPlacesUse, keepPlaceFiles } from '../../src/services/workspace/operations/place-files.js';
 import { bindOld } from '../../src/services/content/risk-holder.js';
-import { hashText } from '../../src/services/content/risk-entry.js';
+import { hashText } from '../../src/services/content/internal/risk-entry.js';
 import { NS_PRODUCT_PURCHASE, endProductPurchasesByCharge, eraseProductPurchasesOf } from '../../src/commerce/product-sale.js';
 import { NS_PURCHASE, sweepGuestPurchases } from '../../src/commerce/membership-guest.js';
 import { NS_PLACE_PURCHASE, sweepPlacePurchases } from '../../src/services/packages/sale/package-place-purchase.js';

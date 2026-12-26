@@ -40,7 +40,7 @@ import type { Storage } from '../../storage/interface.js';
 import { listSsoConnectionViews, getSsoConnectionView, type SsoConnectionView } from './connections.js';
 import { logger } from '../../utils/logger.js';
 import { presetsFor } from '../scope/token-presets.js';
-import { buildAgentsVisible } from './agents-visible.js';
+import { buildAgentsVisible } from './internal/agents-visible.js';
 
 /**
  * Where one connection stands, as one word.

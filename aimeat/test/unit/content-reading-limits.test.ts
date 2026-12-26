@@ -14,13 +14,13 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as zlib from 'node:zlib';
 import type { Storage } from '../../src/storage/interface.js';
-import { readImageFacts } from '../../src/services/content/extract-image.js';
-import { readTechnicalFacts } from '../../src/services/content/technical.js';
-import { xmpIsBounded } from '../../src/services/content/xmp-shape.js';
-import { inspectSource } from '../../src/services/content/pipeline.js';
+import { readImageFacts } from '../../src/services/content/internal/extract-image.js';
+import { readTechnicalFacts } from '../../src/services/content/internal/technical.js';
+import { xmpIsBounded } from '../../src/services/content/internal/xmp-shape.js';
+import { inspectSource } from '../../src/services/content/internal/pipeline.js';
 import { getFacts, sourceIdOf } from '../../src/services/content/facts-store.js';
 import { contentAfterStore, flushContentIntake } from '../../src/services/content/intake.js';
-import * as video from '../../src/services/content/extract-video.js';
+import * as video from '../../src/services/content/internal/extract-video.js';
 import { ghii, makeRiskWorld, type RiskWorld } from '../helpers/content-risk-world.js';
 
 function chunk(type: string, data: Buffer): Buffer {

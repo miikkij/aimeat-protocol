@@ -89,7 +89,7 @@ export async function datapackageGateOf(
  * File the request for the version just published. A filing that fails is a warning on the success answer.
  * `personal`: the producer confirmed a public package from personal data on its own (./store.ts
  * personalAsk); the request says so (`target.personal_data`), and its approval records the owner's
- * confirmation (publish-requests/apply-datapackage.ts).
+ * confirmation (publish-requests/internal/apply-datapackage.ts).
  */
 export async function fileDatapackageAsk(
   ctx: PublishStoreCtx, owner: string, requester: PublishRequester, ownerGhii: string, name: string, contentHash: string, from: string,

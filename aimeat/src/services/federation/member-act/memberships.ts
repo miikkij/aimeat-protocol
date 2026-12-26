@@ -188,7 +188,7 @@ export async function forgetMemberNode(storage: Storage, ownerGhii: string, node
 }
 
 /**
- * The map the person's old home kept, taken here after a home move (services/identity/move-copy.ts). It is
+ * The map the person's old home kept, taken here after a home move (services/identity/internal/move-copy.ts). It is
  * merged by node, because a node may have told this one its list while the copy ran: an entry that is here
  * stays, as the newer word, and the old home's map adds the nodes this one does not name. `thisNode` gets no
  * entry: the person's organisms here are local now. An organism another node holds here goes in as a claim.

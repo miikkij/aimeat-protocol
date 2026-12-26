@@ -17,7 +17,7 @@ import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { NODE, holdFirst, now, people, settledOrWaiting, twoProviders, type TestStorage } from './erasure-test-kit.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 import { bindFileToWorkspace } from '../../src/services/record-files.js';
-import { cascadeSections } from '../../src/services/owner-export/erased-store-cascade.js';
+import { cascadeSections } from '../../src/services/owner-export/internal/erased-store-cascade.js';
 import type { ContentLabelRow } from '../../src/storage/types/content-labels.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 

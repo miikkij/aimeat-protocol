@@ -630,7 +630,7 @@ await test('a declared IAM spec generates a gate that installs and runs', async 
 });
 
 await test('the generated gate stores NOTHING, so it has nothing to leak', async () => {
-    const { generateIamExtension } = await import('../src/services/iam/generate-extension.js');
+    const { generateIamExtension } = await import('../src/services/iam/internal/generate-extension.js');
     const gen = generateIamExtension({
         appId: `${owner.name}/${APP}`,
         levels: [{ level: 0, key: 'admin', label: 'A', capabilities: ['*'] }],
@@ -647,7 +647,7 @@ await test('the generated gate stores NOTHING, so it has nothing to leak', async
 // its guides and only charges for the corpus, so a gate that can only say "member or nothing" would
 // have turned every visitor into a refusal the moment it was regenerated.
 await test('defaultRole: a signed-in stranger holds the public tier, an anonymous caller holds nothing', async () => {
-    const { generateIamExtension } = await import('../src/services/iam/generate-extension.js');
+    const { generateIamExtension } = await import('../src/services/iam/internal/generate-extension.js');
     const APP2 = 'public-tier.html';
     await json('/v1/apps', {
         method: 'POST', headers: auth(owner.token),
@@ -783,7 +783,7 @@ await test('a declared carry plan makes a bare approval actually carry the membe
 // app had to retype them — and NUOTTA did not, so the select rendered empty and Approve posted no
 // role at all, which the node refused with a 400. A gate that enforces a vocabulary should state it.
 await test('the generated gate states its role vocabulary, and versions where it is told to', async () => {
-    const { generateIamExtension } = await import('../src/services/iam/generate-extension.js');
+    const { generateIamExtension } = await import('../src/services/iam/internal/generate-extension.js');
     const APP3 = 'vocab.html';
     await json('/v1/apps', {
         method: 'POST', headers: auth(owner.token),
@@ -892,7 +892,7 @@ await test('rosterVisibility members: a member reads the roster, and only the pa
 // paying member no access to the introduction a passer-by could read. Nobody decided that; it fell
 // out of listing each tier separately, which is how anyone would write it.
 await test('capabilities accumulate down the ladder: a member holds what a guest holds', async () => {
-    const { generateIamExtension } = await import('../src/services/iam/generate-extension.js');
+    const { generateIamExtension } = await import('../src/services/iam/internal/generate-extension.js');
     const APP5 = 'ladder.html';
     await json('/v1/apps', {
         method: 'POST', headers: auth(owner.token),

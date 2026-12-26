@@ -14,7 +14,7 @@ import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, people, now, NODE, type People } from './erasure-test-kit.js';
-import { tableSections } from '../../src/services/owner-export/erased-store-tables.js';
+import { tableSections } from '../../src/services/owner-export/internal/erased-store-tables.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import type { AimeatConfig } from '../../src/config.js';
 import type { ExtensionInstanceRecord, Storage } from '../../src/storage/interface.js';

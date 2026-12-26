@@ -19,7 +19,7 @@ import { loadConfig, applyConfigOverrides, type AimeatConfig } from '../../src/c
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { ALL_CONFIG_MAP } from '../../src/services/config/schema.js';
-import { RATE_LIMIT_CONFIG_FIELDS } from '../../src/services/config/schema-rate-limits.js';
+import { RATE_LIMIT_CONFIG_FIELDS } from '../../src/services/config/internal/schema-rate-limits.js';
 import { ConfigProvenance, bindConfigProvenance } from '../../src/services/config/provenance.js';
 import { FOLLOWS_GLOBAL, RATE_LIMIT_KEYS, syncRateLimitTiers } from '../../src/services/config/rate-limit-sync.js';
 import { applyConfigChanges, resetConfigValue } from '../../src/services/config/apply.js';

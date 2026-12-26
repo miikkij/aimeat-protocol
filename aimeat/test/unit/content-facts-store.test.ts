@@ -15,7 +15,7 @@ import { randomUUID } from 'node:crypto';
 import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig } from '../../src/config.js';
-import type { ContentWriter } from '../../src/services/content/classes.js';
+import type { ContentWriter } from '../../src/services/content/internal/classes.js';
 import {
   FACT_SHARDS, coverage, deleteFacts, deleteText, getFacts, getText, listFacts, putFacts, putText, shardKeyOf, sourceHash, sourceIdOf,
 } from '../../src/services/content/facts-store.js';

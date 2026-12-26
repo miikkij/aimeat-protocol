@@ -14,7 +14,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { deflateSync } from 'node:zlib';
-import { decodeMeasure } from '../../src/services/file-text/pdf-filters.js';
+import { decodeMeasure } from '../../src/services/file-text/internal/pdf-filters.js';
 
 const MB = 1024 * 1024;
 /** The chunk the decoders hand on; a count may pass the limit by at most this much. */

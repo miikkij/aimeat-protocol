@@ -64,7 +64,7 @@ const DIRECT = [/process\.env\.(AIMEAT_[A-Z0-9_]+)/g, /process\.env\[\s*['"`](AI
 const BY_NAME = /\(\s*['"`](AIMEAT_[A-Z0-9_]+)['"`]/g;
 
 /** The files that declare rows rather than read settings. */
-const isSchemaFile = (rel: string): boolean => /^src\/services\/config\/(schema|field-def)[^/]*\.ts$/.test(rel);
+const isSchemaFile = (rel: string): boolean => /^src\/services\/config\/(?:internal\/)?(schema|field-def)[^/]*\.ts$/.test(rel);
 /** The config loader: reading process.env is its job, before the database layer is applied. */
 const isLoader = (rel: string): boolean => /^src\/config(?:[^/]*|\/[^/]*)\.ts$/.test(rel);
 /**

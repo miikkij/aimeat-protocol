@@ -18,7 +18,7 @@ import { parseAzureConnection } from '../../src/storage/blob/azure-client.js';
 import { formatBlobRef, parseBlobRef, nodeStoreId, ownerStoreId, type BlobStore } from '../../src/storage/blob/blob-types.js';
 import { uriEncode } from '../../src/storage/blob/blob-http.js';
 import { wrapStorageWithFileStores, relocateStorageFile, type FileStoreTarget } from '../../src/storage/blob/file-store-wrap.js';
-import { azureSpecFrom } from '../../src/services/file-store/file-store-specs.js';
+import { azureSpecFrom } from '../../src/services/file-store/internal/file-store-specs.js';
 import { nodeFilePrefix, normalizePrefix } from '../../src/config/file-store.js';
 import type { Storage, StorageFileRecord } from '../../src/storage/interface.js';
 

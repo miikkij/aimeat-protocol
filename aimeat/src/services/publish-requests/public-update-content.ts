@@ -29,7 +29,7 @@ import { logger } from '../../utils/logger.js';
 import { listRequestRecords, readRequestRecord } from './records.js';
 import {
   HELD_FILE_ROOT, heldFilePrefix, heldKeyOf, heldMemoryPrefix, systemNamespace, type PublicUpdateItem,
-} from './public-update-types.js';
+} from './internal/public-update-types.js';
 
 type Ctx = { storage: Storage; config: Pick<AimeatConfig, 'nodeId'> };
 

@@ -20,7 +20,7 @@
  *   THE ONE PRESS (services/approval-standard.ts). The pulse does not call the model for the config
  *   (the ledger says `derive-waiting`, the config's status carries `ai_spend_request`), and a request
  *   of kind `living-ai-spend` asks the owner in plain words; an agent of the owner holding ai:use may
- *   answer. Allow (publish-requests/apply-living-ai-spend.ts): that writer may spend for this config,
+ *   answer. Allow (publish-requests/internal/apply-living-ai-spend.ts): that writer may spend for this config,
  *   and the next pulse runs as before. Don't allow, or no answer before the request expires: the
  *   pulse keeps not calling the model for that writer's config, and does not ask again. The owner's own
  *   save of the config, or ai:use given to the writer, lets it run.

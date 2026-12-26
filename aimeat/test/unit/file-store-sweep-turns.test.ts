@@ -26,8 +26,8 @@ let clock = START;
 const stores: Partial<Record<BlobSpec['kind'], BlobStore>> = {};
 
 vi.mock('../../src/services/push.js', () => ({}));
-vi.mock('../../src/services/file-store/file-store-specs.js', async (original) => ({
-  ...await original<typeof import('../../src/services/file-store/file-store-specs.js')>(),
+vi.mock('../../src/services/file-store/internal/file-store-specs.js', async (original) => ({
+  ...await original<typeof import('../../src/services/file-store/internal/file-store-specs.js')>(),
   storeFor: (spec: BlobSpec) => stores[spec.kind],
 }));
 

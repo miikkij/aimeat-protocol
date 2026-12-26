@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description The publish gate at the doors that make an app public (plan doc-mvcn6c7e4e5q, V4).
  *
- *   PUBLIC, FOR AN APP, means what the exposure report calls public (services/exposure/sources-places.ts
+ *   PUBLIC, FOR AN APP, means what the exposure report calls public (services/exposure/internal/sources-places.ts
  *   appSource): anyone may open it AND anyone finds it. That is three facts together: listed (not
  *   community, not unlisted), no access code, and `open_to` anyone (services/app/access.ts). A change is
  *   a raise when the app was not public before it and is public after it. So listing an app that keeps
@@ -13,7 +13,7 @@
  *
  *   ON AN ASK a settings door applies the change WITHOUT the one field that would have made the app
  *   public (services/app/settings-gate.ts), and files a request for that field. The applier
- *   (publish-requests/apply-app.ts) later makes that one change as the owner, through the same
+ *   (publish-requests/internal/apply-app.ts) later makes that one change as the owner, through the same
  *   settings function the PATCH uses.
  *
  *   A FIRST PUBLISH (and a fork, which is the first publish of a new app) takes the node's new-app
@@ -65,7 +65,7 @@ export function appIsPublic(app: AppExposureFacts): boolean {
 }
 
 /**
- * Who reads an app, as the exposure report counts it (services/exposure/sources-places.ts appSource):
+ * Who reads an app, as the exposure report counts it (services/exposure/internal/sources-places.ts appSource):
  * private behind an access code or when only its owner opens it, the level `open_to` names when it is not anyone, and otherwise public
  * when it is listed and link when it is found only by its address. The level its label's audience cap
  * is held against (plan doc-mvdipuyqraas, L3.5).

@@ -70,7 +70,7 @@ import { isSameOwner, ownerGhiiOf } from '../../utils/gaii.js';
 import { contentRiskAfterWrite, contentRiskMessageText } from '../content/risk-intake.js';
 import { dropPersonRiskEntry } from '../content/risk-keys.js';
 import { emitChange } from '../event-bus.js';
-import { notifyBoardSubscribers } from './subscribers.js';
+import { notifyBoardSubscribers } from './internal/subscribers.js';
 import { boardOrganismAudience, organismBoardAdmits, boardReadRefusal } from './read-access.js';
 import { keepsBoard, managesBoard, operatorActsOnBoard, wrotePost, type BoardSessionAuth } from './keeper.js';
 import { knowsBoard } from './known-to.js';

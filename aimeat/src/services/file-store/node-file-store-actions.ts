@@ -19,7 +19,7 @@
  *   v1.0.0 — 2026-10-30 — Initial (wish-useampi-tiedostos-il-yksi-oletus-ja-tallentaja-voi-valita-s-).
  */
 import { emitChange } from '../event-bus.js';
-import { nodeStoreSpec, storeFor } from './file-store-specs.js';
+import { nodeStoreSpec, storeFor } from './internal/file-store-specs.js';
 import { probeStore, type FileStoreResult } from './file-store-admin.js';
 import { FILE_STORE_DOMAIN } from './owner-file-store-actions.js';
 import { UNCHANGED, type FileStoreCtx } from './owner-file-store.js';
@@ -28,7 +28,7 @@ import {
   updateNodeStores, type NodeFileStores, type NodeStoreEntry,
 } from './node-file-stores.js';
 import { placeKey, readStoreInput, sameTarget, storeNameProblem, targetOfSpec, whereOf } from './store-target.js';
-import { checkBrowserAccess } from './browser-access.js';
+import { checkBrowserAccess } from './internal/browser-access.js';
 import { readTakesInput, takesOrDefault } from '../../storage/blob/store-takes.js';
 
 const fail = (status: number, code: string, message: string) => ({ ok: false as const, status, code, message });

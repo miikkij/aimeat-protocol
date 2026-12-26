@@ -37,7 +37,7 @@ import { withdrawPackage } from '../../src/services/datapackage/withdraw.js';
 import { recordDatapackageAudiencesOnce, trustedPackageOf } from '../../src/services/datapackage/audience-record.js';
 import { datapackageGateOf } from '../../src/services/datapackage/publish-ask.js';
 import { makeExtensionDataPackage } from '../../src/services/datapackage/ext-capability.js';
-import { applyDatapackagePublish } from '../../src/services/publish-requests/apply-datapackage.js';
+import { applyDatapackagePublish } from '../../src/services/publish-requests/internal/apply-datapackage.js';
 import { latestKey } from '../../src/services/datapackage/contract.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { defineProduct, runStored } from '../../src/services/dataproduct/service.js';

@@ -28,7 +28,7 @@ describe('check:load-dependent-timing, rule inflate-step', () => {
       '  });',
       '}',
     ].join('\n');
-    expect(found(old, 'src/services/file-text/pdf-filters.ts')).toEqual(['4 inflate-step', '4 inflate-step']);
+    expect(found(old, 'src/services/file-text/internal/pdf-filters.ts')).toEqual(['4 inflate-step', '4 inflate-step']);
   });
 
   it('stays quiet for the fixed text, which takes its step from inflateStep', () => {

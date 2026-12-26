@@ -27,12 +27,12 @@ import { NOTIF_PREFIX } from '../../src/services/notify.js';
 import { listSecurityIncidents, securityOwner } from '../../src/services/security-incident.js';
 import { onUsageRecorded } from '../../src/services/usage/usage-buffer.js';
 import { findingsOfPerson } from '../../src/services/usage-watch/bundle.js';
-import { findingFields } from '../../src/services/usage-watch/export.js';
+import { findingFields } from '../../src/services/usage-watch/internal/export.js';
 import {
   FINDINGS_PREFIX, MAX_PER_DAY, flushFindings, getFinding, listFindings, queueFinding, resetFindingsStoreForTest, startFindingsFlush, stopFindingsFlush, updateFinding,
 } from '../../src/services/usage-watch/findings-store.js';
 import { confirmFinding, logLook } from '../../src/services/usage-watch/investigate.js';
-import { assessFinding, promptFor } from '../../src/services/usage-watch/model-assist.js';
+import { assessFinding, promptFor } from '../../src/services/usage-watch/internal/model-assist.js';
 import { effectiveRules, RuleCounter, validateRule, validateRuleSetting } from '../../src/services/usage-watch/rules-engine.js';
 import { toSigma } from '../../src/services/usage-watch/sigma.js';
 import { configureSteps, stepsForFinding } from '../../src/services/usage-watch/steps.js';

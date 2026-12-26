@@ -47,7 +47,7 @@ import type { Storage } from '../../storage/interface.js';
 import { deletedMemoryPages } from '../../storage/memory-pages.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { shownMemoryValue } from '../secret/records.js';
-import { madeFrom } from './risk-entry.js';
+import { madeFrom } from './internal/risk-entry.js';
 import { binnedRisk, workspaceRiskKey } from './risk-keys.js';
 import { workspaceItemOfKey } from './shared-profile-key.js';
 import type { RiskMarks } from './risk-types.js';

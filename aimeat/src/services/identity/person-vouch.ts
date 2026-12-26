@@ -21,7 +21,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import { peerFetch } from '../../utils/peer-fetch.js';
-import { verifyPersonLog, type PersonLog, type PersonState } from './person-log.js';
+import { verifyPersonLog, type PersonLog, type PersonState } from './internal/person-log.js';
 import { keepRemoteLog, remoteLogOf } from './person-store.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };

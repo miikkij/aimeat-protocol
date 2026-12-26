@@ -26,7 +26,7 @@ vi.mock('../../src/data/eudi-test-roots.js', async () => {
   return { EUDI_TEST_ROOTS_B64: [cert.toString('base64')] };
 });
 
-const { readPdfFacts } = await import('../../src/services/content/extract-pdf.js');
+const { readPdfFacts } = await import('../../src/services/content/internal/extract-pdf.js');
 const { plainPdf } = await import('../fixtures/docsign/pdf-sign.js');
 const { buildCmsX, makeCertX } = await import('../fixtures/docsign/trust-fixtures.js');
 const { der, parts } = await import('../fixtures/docsign/cms-forms.js');

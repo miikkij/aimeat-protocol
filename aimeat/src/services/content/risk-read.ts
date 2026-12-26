@@ -67,17 +67,17 @@ import type { Storage, MemoryRecord } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import { ownerGhiiOf } from '../../utils/gaii.js';
 import { cleanWhy, excerptOf } from './risk-rules.js';
-import { hashText, resolveForHome, openMarks } from './risk-core.js';
-import { entryFor } from './risk-entry.js';
+import { hashText, resolveForHome, openMarks } from './internal/risk-core.js';
+import { entryFor } from './internal/risk-entry.js';
 import { contentRiskAfterRead } from './risk-intake.js';
-import { wordsOf } from './risk-excerpts.js';
+import { wordsOf } from './internal/risk-excerpts.js';
 import { setHeldFromWriter } from './risk-echo.js';
-import { HoldRead, placeOfItem, rulesFor, type HoldAnswer, type ItemPlace, type ReadItem, type RiskReader } from './risk-held.js';
+import { HoldRead, placeOfItem, rulesFor, type HoldAnswer, type ItemPlace, type ReadItem, type RiskReader } from './internal/risk-held.js';
 import { entryIdOf, homeOf, isPartial, getRiskMarksMany, type RiskHome, type RiskSubject } from './risk-store.js';
-import { isTextFile, riskTextOf } from './risk-text.js';
+import { isTextFile, riskTextOf } from './internal/risk-text.js';
 import type { ContentRisk, ResolvedRisk, RiskMark, RiskMarks } from './risk-types.js';
 
-export type { ReadItem, RiskReader } from './risk-held.js';
+export type { ReadItem, RiskReader } from './internal/risk-held.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 

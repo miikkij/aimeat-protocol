@@ -221,7 +221,7 @@ export const ALLOWED: Record<string, Record<string, string>> = {
   },
 
   // ── Outside the service: the pointer is read for display, freshness or the record's own input ──
-  'src/services/publish-requests/apply-datapackage.ts': {
+  'src/services/publish-requests/internal/apply-datapackage.ts': {
     'readPointer(ctx, ownerGhii, name)': 'Tells a deleted package and hands the pointer to trustedAudienceOf; the version, the audience and the answered address are the record\'s.',
   },
   'src/services/discovery/sources/dataset-source.ts': {

@@ -8,7 +8,7 @@
  *   THE SETTING COMES FIRST. `agents.operator_stop_all` decides whether the operator may stop other
  *   people's agents at all (ruling of 2026-12-05: off by default, and every owner sees whether it
  *   is on). The row says what each value means for every owner, and the operator switches it here,
- *   signed in themselves; an AI may switch it off and not on (services/config/schema-access.ts).
+ *   signed in themselves; an AI may switch it off and not on (services/config/internal/schema-access.ts).
  *   While it is off the three buttons are disabled and a line says why.
  *
  *   THE BUTTONS. "Stop all agents" (POST /v1/agent-stop { reach: node }) asks first. "Drill: dry

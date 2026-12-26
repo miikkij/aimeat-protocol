@@ -31,7 +31,7 @@
  *   WHERE. One record per held schedule under `system@<nodeId>`: HOLD_PREFIX + id, value
  *   { request_id, by, at, input (fingerprint), previous_input }.
  *   It goes with the schedule (forget.ts) and with the account (owner/erasure.ts), and the account's
- *   export has it on the schedule's row (owner-export/export-records.ts).
+ *   export has it on the schedule's row (owner-export/internal/export-records.ts).
  * @structure HOLD_PREFIX · instructionHoldNeeded · holdInstruction · readInstructionHold · dropInstructionHold ·
  *   clearInstructionHold · instructionHoldAtFire
  * @usage

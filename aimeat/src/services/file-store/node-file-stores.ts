@@ -36,7 +36,7 @@ import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { logger } from '../../utils/logger.js';
 import { placeOf, specFromTarget, whereOf, type StoreTarget } from './store-target.js';
 import { FILE_STORE_PRINCIPAL, FILE_STORE_TAG, type FileStoreCtx } from './owner-file-store.js';
-import { browserAccessView, type BrowserAccess } from './browser-access.js';
+import { browserAccessView, type BrowserAccess } from './internal/browser-access.js';
 
 export const NODE_STORES_KEY = 'file-store.node-stores';
 /** The kinds the environment's store is named by, and the place a file in no store is in. */

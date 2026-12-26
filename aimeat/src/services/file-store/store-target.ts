@@ -24,7 +24,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { BlobSpec } from '../../storage/blob/blob-types.js';
 import { normalizePrefix } from '../../config/file-store.js';
 import { takesOrDefault, type StoreTakes } from '../../storage/blob/store-takes.js';
-import { azureSpecFrom, ownerEndpointAllowed } from './file-store-specs.js';
+import { azureSpecFrom, ownerEndpointAllowed } from './internal/file-store-specs.js';
 
 /** The rule of the store the environment names: file_store.min_mb and file_store.kinds. */
 export function envStoreTakes(config: Pick<AimeatConfig, 'fileStoreMinMb' | 'fileStoreKinds'>): StoreTakes {

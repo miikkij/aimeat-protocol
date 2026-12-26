@@ -41,7 +41,7 @@ import { ledgerTextPrice } from '../ai/catalog/price.js';
 import { emitChange } from '../event-bus.js';
 import { evaluateBudgetAlerts } from '../ledger/budget-alerts.js';
 import { dailyKeyScope, TELEMETRY_SOURCE } from './key-scope.js';
-import { reportedCost, reportedText, reportedTokens, withDayNames } from './reported-use.js';
+import { reportedCost, reportedText, reportedTokens, withDayNames } from './internal/reported-use.js';
 import { logger } from '../../utils/logger.js';
 import { ErasureHolds } from '../erasure/holds.js';
 

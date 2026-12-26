@@ -10,7 +10,7 @@
  *   THREE CALLERS. A publish (services/app/publish.ts) and a fork (services/app/lifecycle.ts forkApp)
  *   ask isAnnounceable with the stored app and announce only when it holds. A settings change
  *   (services/app/settings.ts applyOwnerSettingsUpdate, which PATCH /v1/apps/:filename,
- *   aimeat_app_manage and an approved publish request through publish-requests/apply-app.ts all run)
+ *   aimeat_app_manage and an approved publish request through publish-requests/internal/apply-app.ts all run)
  *   calls announceAppBecamePublic with the app before and after the change: an app that was not
  *   public and is now is announced then, once. "Once": an app whose link is in the retained feed
  *   already is not announced again, so taking an app off the list and back does not repeat it.

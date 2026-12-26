@@ -14,10 +14,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { registerCoreResources } from '../../src/mcp/core-resources.js';
 import { readerFor, readerForAgent } from '../../src/services/classification/reader.js';
-import { markText } from '../../src/services/content/risk-core.js';
-import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/risk-hold.js';
+import { markText } from '../../src/services/content/internal/risk-core.js';
+import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
-import { riskTextOf } from '../../src/services/content/risk-text.js';
+import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
 import { collectWorkspaceSummary } from '../../src/services/structure/overview.js';
 import { WS_EXPORT_VERSION } from '../../src/services/workspace/operations/export.js';
 import { restoreWorkspace } from '../../src/services/workspace/operations/import.js';

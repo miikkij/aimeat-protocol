@@ -15,7 +15,7 @@ import { setWorkspaceShareOp, readShareMetaOf } from '../../src/services/workspa
 import { searchOrganismContent } from '../../src/services/organism/operations/search.js';
 import { readerForAgent } from '../../src/services/classification/reader.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
-import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/risk-hold.js';
+import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { INJECTION, ORG, ROOT, WS, ghii, makeRiskWorld } from '../helpers/content-risk-world.js';
 
 let w: Awaited<ReturnType<typeof makeRiskWorld>>;

@@ -13,7 +13,7 @@
  *   v1.0.0 — 2026-11-06 — Initial.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { stagesToRun } from '../../src/services/content/pipeline.js';
+import { stagesToRun } from '../../src/services/content/internal/pipeline.js';
 import { contentAfterStore, flushContentIntake, pendingContentIntake } from '../../src/services/content/intake.js';
 import { DEFAULT_SETTINGS, type ContentSettings } from '../../src/services/content/types.js';
 import type { Storage } from '../../src/storage/interface.js';

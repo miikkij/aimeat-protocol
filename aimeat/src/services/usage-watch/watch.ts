@@ -39,12 +39,12 @@ import { logger } from '../../utils/logger.js';
 import { requestContext } from '../../utils/request-context.js';
 import { onUsageRecorded } from '../usage/usage-buffer.js';
 import { onAuthFailureRecorded } from '../auth-audit.js';
-import { fromRefusal, fromResponse, fromSignal, fromUsageCall, type SignalInput, type WatchContext } from './events.js';
+import { fromRefusal, fromResponse, fromSignal, fromUsageCall, type SignalInput, type WatchContext } from './internal/events.js';
 import { queueFinding, startFindingsFlush, stopFindingsFlush } from './findings-store.js';
-import { exportFinding, watchExportFailures } from './export.js';
+import { exportFinding, watchExportFailures } from './internal/export.js';
 import { configureSteps, stepsForFinding, type SetAgentStopped } from './steps.js';
 import { configureEnforce } from './steps-enforce.js';
-import { assessFinding } from './model-assist.js';
+import { assessFinding } from './internal/model-assist.js';
 import { raiseOperatorAlert } from '../notifications/operator-alerts.js';
 
 /** Whether the config handed in is the node's whole config (it carries the step policy). */

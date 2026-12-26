@@ -34,7 +34,7 @@ const { configureSiem, setListedTargets, siemEmit, flushSiem } = await import('.
 const { deleteEventTarget, listEventTargets, setEventTarget, testEventTarget, MAX_TARGETS } = await import('../../src/services/node-admin/event-targets/service.js');
 const { EVENT_TARGETS_KEY, readTargets, stopEventTargetsSync } = await import('../../src/services/node-admin/event-targets/store.js');
 const { securityOwner } = await import('../../src/services/security-incident.js');
-const { REENCRYPT_SOURCES } = await import('../../src/services/key-reencrypt/sources.js');
+const { REENCRYPT_SOURCES } = await import('../../src/services/key-reencrypt/internal/sources.js');
 const { getEncryptionKey } = await import('../../src/services/encryption.js');
 
 const NODE = 'aimeat-test-targets';

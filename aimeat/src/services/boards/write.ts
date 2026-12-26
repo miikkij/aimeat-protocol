@@ -650,7 +650,7 @@ export async function setBoardMembers(
 
     // A standing subscription is not standing access: an identity taken off the roster that the
     // board no longer serves loses its subscription with it. Delivery asks the read rule again
-    // anyway (services/boards/subscribers.ts), so this keeps the stored rows honest rather than
+    // anyway (services/boards/internal/subscribers.ts), so this keeps the stored rows honest rather than
     // being the only check.
     const shutOut = remove.names.filter(gaii => !boardVisibleTo(updated, gaii));
     await storage.deleteBoardSubscriptionsOf(updated.id, shutOut)

@@ -30,8 +30,8 @@ import type { Storage } from '../../storage/interface.js';
 import type { PeerInfo } from '../federation.js';
 import { updateRecord, type UNCHANGED } from '../record-cas.js';
 import { PERSON_GAII, storedHomeLog } from './person-store.js';
-import { verifyPersonLog } from './person-log.js';
-import type { LeftAtHome } from './move-left.js';
+import { verifyPersonLog } from './internal/person-log.js';
+import type { LeftAtHome } from './internal/move-left.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
 
 /** An unconfirmed request is dropped after this many days. */

@@ -5,7 +5,7 @@
  * @description An app's version of a public package made from personal data waits, stored only,
  *   while the package stays on its public version (`target.previous`); the owner's approval moves
  *   `latest` to it, and is refused as outdated when the package got a new version after the request
- *   (services/publish-requests/apply-datapackage.ts, 2026-12-15). Here the owner publishes a newer
+ *   (services/publish-requests/internal/apply-datapackage.ts, 2026-12-15). Here the owner publishes a newer
  *   version by hand while the approval runs: after the approval's check and before it writes the
  *   pointer. Expected: the owner's newer version stays `latest`. SqliteStorage(':memory:').
  * @usage cd aimeat && pnpm exec vitest run test/unit/datapackage-approval-race.test.ts

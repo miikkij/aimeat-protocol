@@ -24,7 +24,7 @@ import { createTransport, type Transporter } from 'nodemailer';
 import type { AimeatConfig } from '../../config.js';
 import type { EmailTransportKind } from '../../config/smtp.js';
 import { entraTokenSource, loadEntraCertificate } from './entra-app-token.js';
-import { graphScope, graphTransport } from './graph-transport.js';
+import { graphScope, graphTransport } from './internal/graph-transport.js';
 import { MailTransportError, mailTransportHealth } from './transport-health.js';
 
 type SmtpConfig = Pick<AimeatConfig, 'smtpHost' | 'smtpPort' | 'smtpSecure' | 'smtpUser' | 'smtpPass'

@@ -48,7 +48,7 @@
  *     (secaudit2026oct26, pdf-budget.ts:pdfDecodesWithin:filter-detection-bypass).
  *   v1.0.0 — 2026-10-25 — Initial (secaudit2026oct22, pdf.js decoded size on arrival).
  */
-import { decodeMeasure, normaliseFilter, type PdfFilter } from './pdf-filters.js';
+import { decodeMeasure, normaliseFilter, type PdfFilter } from './internal/pdf-filters.js';
 import { logger } from '../../utils/logger.js';
 
 /** What the text and metadata streams of one PDF may decode to in all. */

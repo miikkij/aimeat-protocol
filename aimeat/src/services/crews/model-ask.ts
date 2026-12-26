@@ -15,7 +15,7 @@
  *   agents set any choice at once, as before.
  *
  *   WHAT AN APPROVAL WRITES. Exactly the choice that was asked, checked again (crew-menu.ts
- *   checkLlmChoice), for the same agent, as the owner (publish-requests/apply-crew-model.ts).
+ *   checkLlmChoice), for the same agent, as the owner (publish-requests/internal/apply-crew-model.ts).
  * @structure isAppCaller · needsOwnerForChoice · askOwnerForCrewModel
  * @usage
  *   if (needsOwnerForChoice(caller.roles, valid)) return { ok: true, key, cleared: false, ...await askOwnerForCrewModel(ctx, ...) };

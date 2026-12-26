@@ -2,7 +2,7 @@
  * @file test/unit/classification-decide-reach.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description What an agent holding classification:decide decides on (services/classification/decides-on.ts):
+ * @description What an agent holding classification:decide decides on (services/classification/internal/decides-on.ts):
  *   content it may read. A record private to its owner, content above the clearance the owner set on it,
  *   and the policy that clearance is read from stay with the owner, and no app makes an audience exception.
  * @structure one suite on an in-memory SQLite storage

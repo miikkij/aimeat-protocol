@@ -12,9 +12,9 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { commentRiskItems, riskForRead } from '../../src/services/content/risk-read.js';
-import { markText } from '../../src/services/content/risk-core.js';
+import { markText } from '../../src/services/content/internal/risk-core.js';
 import { contentRiskAfterWrite, flushContentRisk } from '../../src/services/content/risk-intake.js';
-import { acceptRiskFor } from '../../src/services/content/risk-hold.js';
+import { acceptRiskFor } from '../../src/services/content/internal/risk-hold.js';
 import { getRiskMarks, workspaceRiskKey, RECORD_LIMIT_BYTES, type RiskSubject } from '../../src/services/content/risk-store.js';
 import { eraseContentRiskOf } from '../../src/services/content/risk-erasure.js';
 import { forgetAgentOwnerRecords } from '../../src/services/agent/forget-owner-records.js';

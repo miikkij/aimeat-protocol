@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { startFakeEntraGraph, type FakeEntraGraph } from '../helpers/fake-entra-graph.js';
 import { selfSignedCertificate } from '../helpers/self-signed-cert.js';
 import { entraTokenSource, loadEntraCertificate } from '../../src/services/email/entra-app-token.js';
-import { graphScope, graphTransport, GRAPH_MAX_REQUEST_BYTES } from '../../src/services/email/graph-transport.js';
+import { graphScope, graphTransport, GRAPH_MAX_REQUEST_BYTES } from '../../src/services/email/internal/graph-transport.js';
 import { createNodeTransport, graphSettingsMissing, nodeFromAddress, mailTransportStatus } from '../../src/services/email/node-transport.js';
 import { mailTransportHealth, resetMailTransportHealth } from '../../src/services/email/transport-health.js';
 import { createEmailService } from '../../src/services/email.js';

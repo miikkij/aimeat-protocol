@@ -47,7 +47,7 @@ import type { Storage, ContentLabelRow, ContentLabelTarget, ContentLabelKind } f
 import type { AimeatConfig } from '../../config.js';
 import { labelById, type ClassificationLabel, type ClassificationPolicy } from './defaults.js';
 import { isSetLabel, labelsFor, targetId } from './label-rows.js';
-import { rowSpaceOf } from './row-address.js';
+import { rowSpaceOf } from './internal/row-address.js';
 import { containersOf, type ContainerFrom } from './containers.js';
 import { policyFor } from './policy.js';
 

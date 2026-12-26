@@ -438,7 +438,7 @@ async function invokeAdmitted(args: ExtensionInvokeArgs): Promise<ExtensionInvok
     return { kind: 'refused', status: 404, code: 'NOT_FOUND', message: `Action "${actionId}" not found in extension "${extName}"` };
   }
   // The definition a caller checked before it asked for this run (a person's approved decision,
-  // publish-requests/apply-extension-decision.ts): the run uses this very record, so a definition
+  // publish-requests/internal/apply-extension-decision.ts): the run uses this very record, so a definition
   // that no longer passes the check runs nothing.
   if (args.expectAction && !args.expectAction(action)) {
     return { kind: 'refused', status: 409, code: 'ACTION_CHANGED', message: `Action "${actionId}" of extension "${extName}" changed after it was checked; nothing ran.` };

@@ -5,7 +5,7 @@
  * @description The publish gate for a stored file (plan doc-mvcn6c7e4e5q, V4): an upload or a
  *   visibility change that makes a file public, by a caller the node asks the owner about, stores the
  *   file at the level it had (a new one: private) and files a request of kind 'file', which
- *   services/publish-requests/apply-file.ts applies on approval. The decision is
+ *   services/publish-requests/internal/apply-file.ts applies on approval. The decision is
  *   services/publish-gate.ts; this file maps a stored file onto it.
  *
  *   TWO SHAPES OF CALLER. A route or an MCP tool hands its caller object and the gate asks now. A
@@ -25,7 +25,7 @@
  *   v1.4.0 — 2026-12-13 — publicFileUpdateAsker: new bytes for a file that is public already wait for
  *     the owner when the gate asks the writer (publish-requests/public-update.ts).
  *   v1.3.0 — 2026-10-21 — fileFilePublishRequest takes `partOf`: the request is filed as a part of a
- *     waiting request (publish-requests/parts.ts).
+ *     waiting request (publish-requests/internal/parts.ts).
  *   v1.2.0 — 2026-10-18 — fileCapRefusal: a file given a level wider than its label allows is refused
  *     with 409 LABEL_CAPS_AUDIENCE before the publish gate (plan doc-mvdipuyqraas, L3.2).
  *   v1.1.0 — 2026-10-18 — closedFileLevel: on a node that shows its content to signed-in accounts
@@ -176,7 +176,7 @@ export type FilePublishFiled =
 
 /**
  * File the request for a file that was stored (or kept) at the level it had. `partOf` files it as a
- * part of a waiting request (publish-requests/parts.ts): the picture of a gated public image job.
+ * part of a waiting request (publish-requests/internal/parts.ts): the picture of a gated public image job.
  */
 export async function fileFilePublishRequest(
     ctx: PublishStoreCtx, requester: PublishRequester,

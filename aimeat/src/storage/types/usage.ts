@@ -284,7 +284,7 @@ export const USAGE_FOLDED_VISITOR = '(signed-in)';
 
 /**
  * The rollup cuts whose rows are app visits and nothing else: keyed by the visitor's account AND by
- * the surface, and folded only where `surface = 'app'`. services/usage/rollup-cuts.ts declares them;
+ * the surface, and folded only where `surface = 'app'`. services/usage/internal/rollup-cuts.ts declares them;
  * test/unit/visit-retention.test.ts fails when a new cut keyed by a person is left undecided.
  */
 export const APP_VISIT_ROLLUP_CUTS = ['call.app.visitor', 'call.owner.tool', 'call.owner.surface'] as const;

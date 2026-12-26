@@ -21,7 +21,7 @@ import {
 } from '../../src/services/node-admin/event-targets/sender.js';
 import { configureSiem, setListedTargets, siemEmit } from '../../src/services/node-admin/siem-export.js';
 import type { SiemEvent, SiemKind } from '../../src/services/node-admin/siem-wire.js';
-import { watchExportFailures } from '../../src/services/usage-watch/export.js';
+import { watchExportFailures } from '../../src/services/usage-watch/internal/export.js';
 
 const NODE = 'test-node';
 const event = (n: number, kind: SiemKind = 'operator', fields: Record<string, unknown> = {}): SiemEvent => ({ kind, at: '2026-12-23T10:00:00.000Z', node: NODE, fields: { act: 'config.set', n, ...fields } });

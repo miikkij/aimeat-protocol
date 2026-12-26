@@ -35,11 +35,11 @@ import {
   requestDeadline, secretHmac, hmacMatches, DEFAULT_SHARE_MAX_BYTES, SHARE_MAX_BYTES_CEILING, MAX_E2E_KEYS,
   SHARE_ID_RE, MAX_PEOPLE, type ShareRefusal, type ShareContent, type ShareDeps, type ShareResult,
 } from './rules.js';
-import { admittedMemberships, organismRefusal, scopeRefusal, shareRolesOf } from './access.js';
-import { recipeFor, runCheck } from './check.js';
-import { record } from './events.js';
-import { shareView, publicCard, type ShareView, type ShareCard } from './view.js';
-import { tellRecipients, tellDepositors, tellMaker } from './notices.js';
+import { admittedMemberships, organismRefusal, scopeRefusal, shareRolesOf } from './internal/access.js';
+import { recipeFor, runCheck } from './internal/check.js';
+import { record } from './internal/events.js';
+import { shareView, publicCard, type ShareView, type ShareCard } from './internal/view.js';
+import { tellRecipients, tellDepositors, tellMaker } from './internal/notices.js';
 
 export type { ShareDeps, ShareResult };
 

@@ -65,8 +65,8 @@ import {
   type ExposureContext, type ExposureFound, type ExposureItem, type ExposureKind, type ExposureLevel,
   KINDS, LEVELS, EXPOSURE_ITEM_CAP, closeAs,
 } from './exposure-types.js';
-import { EXPOSURE_SOURCES } from './exposure-sources.js';
-import { classifyExposure, type ItemClassification } from './exposure-classification.js';
+import { EXPOSURE_SOURCES } from './internal/exposure-sources.js';
+import { classifyExposure, type ItemClassification } from './internal/exposure-classification.js';
 
 /** An item as the report lists it: with its classification where classification is on. */
 export type ReportedItem = ExposureItem & { classification?: ItemClassification };

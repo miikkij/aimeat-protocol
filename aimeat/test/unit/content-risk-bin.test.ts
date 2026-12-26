@@ -20,11 +20,11 @@ import { deleteMemoryRecord, restoreMemoryRecord, type MemoryBinRequest } from '
 import { memoryRemoved, setMemoryRemovalHooks } from '../../src/services/memory/removal-hooks.js';
 import { sweepMemoryBin } from '../../src/services/memory-bin-sweep.js';
 import { contentAfterMemoryRemove, contentAfterMemoryRestore, flushContentIntake } from '../../src/services/content/intake.js';
-import { hashText, markText } from '../../src/services/content/risk-core.js';
-import { riskTextOf } from '../../src/services/content/risk-text.js';
-import { acceptRiskFor, listRiskItemsFor, releaseHeldFor } from '../../src/services/content/risk-hold.js';
+import { hashText, markText } from '../../src/services/content/internal/risk-core.js';
+import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
+import { acceptRiskFor, listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { inspectFor, releaseFor } from '../../src/services/content/service.js';
-import { inspectSource } from '../../src/services/content/pipeline.js';
+import { inspectSource } from '../../src/services/content/internal/pipeline.js';
 import { pruneFactsOfGoneItems } from '../../src/services/content/leftovers.js';
 import { allFacts, getFacts, pruneFacts, sourceIdOf } from '../../src/services/content/facts-store.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';

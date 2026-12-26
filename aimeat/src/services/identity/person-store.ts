@@ -35,7 +35,7 @@ import { updateRecord, UNCHANGED } from '../record-cas.js';
 import {
   PERSON_LOG_KIND, extendsLog, personIdOf, verifyPersonLog,
   type PersonLog, type PersonLogEntry, type PersonState, type SignedLogEntry,
-} from './person-log.js';
+} from './internal/person-log.js';
 
 /** The system identity person logs live under. Not an owner: no person holds these records. */
 export const PERSON_GAII = '__person_identity__';

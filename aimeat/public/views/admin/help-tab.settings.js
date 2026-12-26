@@ -3,7 +3,7 @@
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
  * @description The Settings view of Admin › Ask someone who knows: the help.* config rows
- *   (services/config/schema-help.ts), grouped as the design canvas board "Asetukset-apu" (2026-11-14)
+ *   (services/config/internal/schema-help.ts), grouped as the design canvas board "Asetukset-apu" (2026-11-14)
  *   groups them, read from GET /v1/admin/config?section=help and saved with one PUT /v1/admin/config.
  *   Every setting has its question mark (`help.<setting>`), whose words are in explain.help.*.
  * @structure GROUPS · SettingControl · HelpSettings

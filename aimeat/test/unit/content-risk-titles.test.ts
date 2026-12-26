@@ -18,7 +18,7 @@ import type { MemoryRecord, PendingApprovalRecord, AgentTaskRecord } from '../..
 import { recordTaskEvent } from '../../src/services/agent/task-write.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { readerFor, readerForAgent } from '../../src/services/classification/reader.js';
-import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/risk-hold.js';
+import { listRiskItemsFor, releaseHeldFor } from '../../src/services/content/internal/risk-hold.js';
 import { flushContentRisk } from '../../src/services/content/risk-intake.js';
 import { scanOrganismDanglingRefs } from '../../src/services/dangling-refs.js';
 import { createMemorySource } from '../../src/services/discovery/sources/memory-source.js';

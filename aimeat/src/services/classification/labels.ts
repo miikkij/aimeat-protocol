@@ -146,9 +146,9 @@ import {
   type ClassificationDeps, type LabelActor,
 } from './label-core.js';
 import { carriedLabel, currentRow, labelAddressOf, memoryTarget, targetId } from './label-rows.js';
-import { assertDecidesOn, decidesOn } from './decides-on.js';
-import { isRowSpaceTarget, parseRowKey } from './row-address.js';
-import { namedRowTarget, NOT_A_READER, type NamedRow } from './row-target.js';
+import { assertDecidesOn, decidesOn } from './internal/decides-on.js';
+import { isRowSpaceTarget, parseRowKey } from './internal/row-address.js';
+import { namedRowTarget, NOT_A_READER, type NamedRow } from './internal/row-target.js';
 import {
   assertMayLabelContainer, containerTargetOf, isContainerKind, resolveContainer, CONTAINER_KINDS,
 } from './containers.js';
@@ -158,7 +158,7 @@ import { resolveAppFilename } from '../app/app-ref.js';
 
 export { ClassificationError, isAppActor, isOwnerPerson, appNameOf, type ClassificationDeps, type LabelActor } from './label-core.js';
 export { documentKeyOf, memoryTarget, labelAddressOf, documentContentKeys, labelsFor, targetId } from './label-rows.js';
-export { rowTarget, rowSpaceTarget } from './row-address.js';
+export { rowTarget, rowSpaceTarget } from './internal/row-address.js';
 
 /** How many changes a label row keeps; the oldest go first (TARGET-082 review finding 7). */
 const HISTORY_MAX = 50;

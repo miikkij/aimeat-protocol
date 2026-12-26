@@ -45,7 +45,7 @@ import { emitChange } from '../event-bus.js';
 import { getStorageTotalBytes } from '../quota.js';
 import { storeTargetOf } from './file-store-resolver.js';
 import type { FileStoreCtx } from './owner-file-store.js';
-import { takeTurns, type StoreWork } from './store-turns.js';
+import { takeTurns, type StoreWork } from './internal/store-turns.js';
 
 /** At most this many files move in one run. */
 export const RETURN_MAX_PER_RUN = 20000;

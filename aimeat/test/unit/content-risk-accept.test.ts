@@ -12,9 +12,9 @@
  */
 import { describe, expect, it } from 'vitest';
 import { detectRiskRules, markFp } from '../../src/services/content/risk-rules.js';
-import { openMarks } from '../../src/services/content/risk-core.js';
+import { openMarks } from '../../src/services/content/internal/risk-core.js';
 import { riskRefOf, contentRiskWarning } from '../../src/services/content/risk-read.js';
-import { acceptRiskFor } from '../../src/services/content/risk-hold.js';
+import { acceptRiskFor } from '../../src/services/content/internal/risk-hold.js';
 import { RISK_KINDS } from '../../src/services/content/risk-types.js';
 import type { CallerContext } from '../../src/services/caller-context.js';
 import type { Storage } from '../../src/storage/interface.js';

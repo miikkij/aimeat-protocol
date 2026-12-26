@@ -16,7 +16,7 @@ import { SignJWT, generateKeyPair } from 'jose';
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { exchangeIdJag, type EmaRequest } from '../../src/services/sso/ema/grant.js';
-import { ID_JAG_TYP, verifyIdJag } from '../../src/services/sso/ema/assertion.js';
+import { ID_JAG_TYP, verifyIdJag } from '../../src/services/sso/ema/internal/assertion.js';
 
 const NODE_ID = 'aimeat-local-001-dev';
 const AUDIENCE = 'https://node.example';

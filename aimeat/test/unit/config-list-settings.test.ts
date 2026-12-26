@@ -45,7 +45,7 @@ const LIST_PATHS = [
 const NAME_LIST_PATHS: Record<string, string> = {
     // Who besides the operators hears that a report of Ask someone who knows is ready (config/help.ts).
     'help.report_recipients': 'alice',
-    // The AI programs the operator approves, by their inventory ids (config/schema-approved-clients.ts).
+    // The AI programs the operator approves, by their inventory ids (config/internal/schema-approved-clients.ts).
     'agents.approved_client_list': 'claude-desktop',
 };
 /** List rows that are set in the environment only: a stored key is sent only to these hosts. */

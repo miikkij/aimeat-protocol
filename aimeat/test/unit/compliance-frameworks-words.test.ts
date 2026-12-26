@@ -16,7 +16,7 @@ import { FRAMEWORK_WORDS } from '../../src/data/compliance-frameworks-words.js';
 import { COMPLIANCE_DOMAINS, DOMAIN_REQUIRES } from '../../src/data/compliance-domains.js';
 import { CLASSIFICATION_PACKS } from '../../src/data/classification-packs.js';
 import { DEFAULT_LABELS } from '../../src/services/classification/defaults.js';
-import { SHIPPED_DESCRIPTIONS, shippedDescriptions } from '../../src/services/classification/label-descriptions.js';
+import { SHIPPED_DESCRIPTIONS, shippedDescriptions } from '../../src/services/classification/internal/label-descriptions.js';
 import { aiEvidenceInLanguage, appAiSignals } from '../../src/services/compliance/app-signals.js';
 import type { DataMap } from '../../src/services/data-map/data-map-types.js';
 

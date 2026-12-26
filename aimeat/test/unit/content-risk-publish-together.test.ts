@@ -17,14 +17,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MemoryRecord } from '../../src/storage/interface.js';
 import { createOrganismGate } from '../../src/services/workspace/operations/gate.js';
 import { movePlaceContent } from '../../src/services/workspace/place-held.js';
-import { markText } from '../../src/services/content/risk-core.js';
-import { acceptRiskFor } from '../../src/services/content/risk-hold.js';
+import { markText } from '../../src/services/content/internal/risk-core.js';
+import { acceptRiskFor } from '../../src/services/content/internal/risk-hold.js';
 import { memoryIdOf, updateRiskRecord } from '../../src/services/content/risk-holder.js';
 import { contentRiskWaiting } from '../../src/services/content/risk-intake.js';
 import { checkPublished, publishRiskEntries } from '../../src/services/content/risk-publish.js';
 import { getRiskMarks, workspaceRiskKey } from '../../src/services/content/risk-store.js';
 import { detectRiskRules } from '../../src/services/content/risk-rules.js';
-import { riskTextOf } from '../../src/services/content/risk-text.js';
+import { riskTextOf } from '../../src/services/content/internal/risk-text.js';
 import { INJECTION, ORG, PHRASE, ROOT, WS, ghii } from '../helpers/content-risk-world.js';
 import { KEY, doc, hashOf, makeMembers, refOf, type Members } from '../helpers/content-risk-members.js';
 

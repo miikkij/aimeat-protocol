@@ -25,7 +25,7 @@
 import type { SecurityIncidentValue } from '../security-incident.js';
 import { decodeUriSegment } from '../../utils/uri-decode.js';
 import { renamer } from '../incident/person-names.js';
-import { isPrefixWord, isRouteWord } from './act-shape.js';
+import { isPrefixWord, isRouteWord } from './internal/act-shape.js';
 import type { EvidenceLine, WatchFinding, WatchStep } from './types.js';
 
 export interface Person { name: string; ghii: string }

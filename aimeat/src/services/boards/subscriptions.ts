@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: MIT
  * @description A board subscription: made, ended with the app that made it, and listed for its holder.
  *   POST /v1/boards/:boardId/subscribe, aimeat_board_subscribe and GET /v1/boards/subscriptions call it.
- *   The delivery to it is services/boards/subscribers.ts.
+ *   The delivery to it is services/boards/internal/subscribers.ts.
  *
  *   A subscription with a callback address makes the node send to that address for as long as it stands.
  *   So it asks more than following a board does: the permission to write on boards (an app or agent; the

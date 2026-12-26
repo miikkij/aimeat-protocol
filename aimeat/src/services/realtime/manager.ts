@@ -66,11 +66,11 @@ import {
   emitChange, onAccountErasedEvent, offAccountErasedEvent, onAccountSessionsCloseEvent, offAccountSessionsCloseEvent,
   type AccountErasedEvent, type AccountSessionsCloseEvent,
 } from '../event-bus.js';
-import { keepYjsSnapshot, saveYjsSnapshots } from './yjs.js';
+import { keepYjsSnapshot, saveYjsSnapshots } from './internal/yjs.js';
 
 /** Live domain for "the room list moved": a room appeared or closed, or a player came or went. */
 const ROOMS_DOMAIN = 'realtime-rooms';
-import { allowBacklog, sendFrame, PeerRate, FLOOD_CLOSE } from './peer-socket.js';
+import { allowBacklog, sendFrame, PeerRate, FLOOD_CLOSE } from './internal/peer-socket.js';
 import { peerNameOf } from './room-input.js';
 import { discoverPeerRooms, FederationRelays, ROOM_HISTORY_MAX } from './relay.js';
 import { isKeptOut, keepOut, letBackIn, newRemovals, NOBODY, REENTRY_WAIT_MS, REMOVED_CLOSE, type PeerWho, type Reentry } from './removal.js';
@@ -81,7 +81,7 @@ import type {
   RoomChatEntry,
   CreateRoomOpts,
   RealtimeStats,
-} from './types.js';
+} from './internal/types.js';
 
 // Re-export the wire + internal types so existing importers keep working.
 export type {
@@ -90,7 +90,7 @@ export type {
   RealtimeRoom,
   CreateRoomOpts,
   RealtimeStats,
-} from './types.js';
+} from './internal/types.js';
 
 /** What a socket is closed with when joinRoom refuses it. */
 const JOIN_REFUSED_CLOSE = {

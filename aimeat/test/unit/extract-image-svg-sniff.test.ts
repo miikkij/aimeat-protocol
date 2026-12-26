@@ -14,7 +14,7 @@
  *   v1.0.0 — 2026-10-22 — Initial.
  */
 import { describe, expect, it } from 'vitest';
-import { readImageFacts } from '../../src/services/content/extract-image.js';
+import { readImageFacts } from '../../src/services/content/internal/extract-image.js';
 import { cpuMsAsync } from '../helpers/thread-cpu.js';
 
 const OCTET = 'application/octet-stream';

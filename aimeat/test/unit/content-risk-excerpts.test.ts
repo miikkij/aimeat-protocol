@@ -2,16 +2,16 @@
  * @file test/unit/content-risk-excerpts.test.ts
  * @author Jouni Miikki
  * SPDX-License-Identifier: MIT
- * @description The words behind a kept content risk entry (services/content/risk-excerpts.ts): every id
+ * @description The words behind a kept content risk entry (services/content/internal/risk-excerpts.ts): every id
  *   form an entry is kept under reads back to its subject, the phrase shown is the match itself and not
  *   the text around it, an accepted mark says so, and words that changed since the marks give no phrase.
  * @version-history
  *   v1.0.0 — 2026-11-22 — Initial (wish-riskimerkinn-t-oma-sis-lt-ei-merkitse-ja-ihminen-voi-hyv-ksy).
  */
 import { describe, expect, it } from 'vitest';
-import { subjectFromEntry, marksWithWords } from '../../src/services/content/risk-excerpts.js';
+import { subjectFromEntry, marksWithWords } from '../../src/services/content/internal/risk-excerpts.js';
 import { detectRiskRules } from '../../src/services/content/risk-rules.js';
-import { hashText } from '../../src/services/content/risk-core.js';
+import { hashText } from '../../src/services/content/internal/risk-core.js';
 import { RISK_KINDS, type RiskMarks } from '../../src/services/content/risk-types.js';
 
 const person = { kind: 'person' as const, owner: 'alice@n' };

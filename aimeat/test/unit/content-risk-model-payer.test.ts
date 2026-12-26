@@ -9,7 +9,7 @@
  * @usage cd aimeat && pnpm exec vitest run test/unit/content-risk-model-payer.test.ts
  * @version-history
  *   v1.0.1 — 2026-12-23 — The row is labelled at its space's namespace, the address a row's label has since
- *     2026-12-22 (classification/row-address.ts); the setup still used the space's display name.
+ *     2026-12-22 (classification/internal/row-address.ts); the setup still used the space's display name.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 41).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,8 +25,8 @@ vi.mock('../../src/services/ai/completion.js', async (orig) => ({
   },
 }));
 
-const { markText } = await import('../../src/services/content/risk-core.js');
-const { sharedSettingsFor } = await import('../../src/services/content/shared-profile-settings.js');
+const { markText } = await import('../../src/services/content/internal/risk-core.js');
+const { sharedSettingsFor } = await import('../../src/services/content/internal/shared-profile-settings.js');
 const { flushContentRisk } = await import('../../src/services/content/risk-intake.js');
 const { getRiskMarks, putRiskMarks } = await import('../../src/services/content/risk-store.js');
 const { commentRiskItems, riskForRead } = await import('../../src/services/content/risk-read.js');

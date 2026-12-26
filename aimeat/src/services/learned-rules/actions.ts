@@ -25,7 +25,7 @@ import { CHECK_RESULTS, LEARNED_RULE_ACTS, type CheckResult, type LearnedRuleAct
 import { notify } from '../notify.js';
 import { openMatter } from '../matters/store.js';
 import { MatterRefusal } from '../matters/types.js';
-import { byOf, changeRule, getRule, listRules, mayApprove, mayWrite, proposeRecord, removeRule, ruleIdFor, ruleWithWords } from './store.js';
+import { byOf, changeRule, getRule, listRules, mayApprove, mayWrite, proposeRecord, removeRule, ruleIdFor, ruleWithWords } from './internal/store.js';
 import { rulePath, ruleView } from './view.js';
 import {
   RuleRefusal, line, text, MAX_ALL, MAX_APPROVED, MAX_CASE, MAX_CASES, MAX_CHECKS, MAX_NOTE, MAX_PROPOSED,

@@ -15,14 +15,14 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 
 const keySet = vi.hoisted(() => ({ keys: [] as unknown[] }));
-vi.mock('../../src/services/sso/ema/jwks.js', () => ({ issuerKeys: async () => keySet.keys }));
+vi.mock('../../src/services/sso/ema/internal/jwks.js', () => ({ issuerKeys: async () => keySet.keys }));
 
 import { SqliteStorage } from '../../src/storage/providers/sqlite/index.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { generateKeyPair as nodeKeyPair } from '../../src/auth/keypair.js';
 import { initNodeKeys } from '../../src/auth/jwt.js';
 import { exchangeIdJag, type EmaRequest } from '../../src/services/sso/ema/grant.js';
-import { ID_JAG_TYP } from '../../src/services/sso/ema/assertion.js';
+import { ID_JAG_TYP } from '../../src/services/sso/ema/internal/assertion.js';
 import { samlKey } from '../../src/services/sso/identity-keys.js';
 import { provisionOwner } from '../../src/services/owner/provisioning.js';
 

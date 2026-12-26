@@ -342,7 +342,7 @@ export function operatorServiceProblem(v: unknown): string | null {
   return null;
 }
 
-/** The setting row's check (services/config/schema-access.ts). */
+/** The setting row's check (services/config/internal/schema-access.ts). */
 export function isOperatorServiceList(v: unknown): v is OperatorServiceEntry[] {
   return operatorServiceProblem(v) === null;
 }

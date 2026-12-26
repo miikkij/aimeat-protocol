@@ -15,7 +15,7 @@ import type { Storage } from '../../storage/interface.js';
 import { recordAccountEvent } from '../account/events.js';
 import { ownerRefuses, recordIssuedAt } from '../../auth/credential-age.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { backupComputers } from './store.js';
+import { backupComputers } from './internal/store.js';
 
 /** `backup-computer:<owner>/<id>@<node>`: who asked for an export this computer asked for. */
 export function computerPrincipal(owner: string, id: string, nodeId: string): string {

@@ -30,8 +30,8 @@ import { parseBlobRef } from '../../storage/blob/blob-types.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { isValidGHII } from '../../utils/gaii.js';
 import { serviceNamespaceOf } from '../../utils/service-namespace.js';
-import { measureAppSpaces } from './app-spaces.js';
-import { appIdentitiesOf } from './ecosystem-app-data.js';
+import { measureAppSpaces } from './internal/app-spaces.js';
+import { appIdentitiesOf } from './internal/ecosystem-app-data.js';
 
 export const EXPORT_PARTS = ['memories', 'ai_provenance', 'app_code', 'files', 'files_own_store'] as const;
 export type ExportPartId = (typeof EXPORT_PARTS)[number];

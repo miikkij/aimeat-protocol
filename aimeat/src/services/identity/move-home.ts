@@ -49,18 +49,18 @@ import { revokeOwnerCredentials } from '../owner/lifecycle.js';
 import { loadOwnerAgents } from '../db/owner-identity.js';
 import { FEDERATION_ADDRESSES_KEY, FEDERATION_PROVIDER, PERSON_PROVIDER } from '../federation/member-account/lookup.js';
 import { noticeDepsOf, sendMembershipNotice } from '../federation/member-act/memberships.js';
-import { PERSON_LOG_KIND, verifyPersonLog, type PersonLogEntry, type SignedLogEntry } from './person-log.js';
+import { PERSON_LOG_KIND, verifyPersonLog, type PersonLogEntry, type SignedLogEntry } from './internal/person-log.js';
 import { appendSignedEntry, homeLogOf, personOfId, storedHomeLog } from './person-store.js';
 import {
   daysFrom, dropMoveIn, dropMoveOut, getMoveOut, isServerLeave, listMoveIns, listMoveOuts, putMoveOut, KEPT_BACK_MAX, MOVE_FORWARD_DAYS, MOVE_PURGE_DAYS, MOVE_REQUEST_DAYS,
   type KeptBack, type MoveDeps, type MoveOut, type NotMoved, type PeerTold,
 } from './move-store.js';
 import { sendMove, type MoveMessage } from './move-wire.js';
-import { filesPage, purgeMovedFiles } from './move-files.js';
-import { resumeCopies } from './move-copy.js';
-import { leftAtHome, type LeftAtHome } from './move-left.js';
-import { recordStays } from './moved-record.js';
-import { isMadeByPerson, removeMade } from './moved-made.js';
+import { filesPage, purgeMovedFiles } from './internal/move-files.js';
+import { resumeCopies } from './internal/move-copy.js';
+import { leftAtHome, type LeftAtHome } from './internal/move-left.js';
+import { recordStays } from './internal/moved-record.js';
+import { isMadeByPerson, removeMade } from './internal/moved-made.js';
 import { filesSharedPlacesUse } from '../workspace/operations/place-files.js';
 import { UNCHANGED } from '../record-cas.js';
 

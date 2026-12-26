@@ -42,7 +42,7 @@ import { emitChange, emitRecordChange } from '../event-bus.js';
 import { allFacts, deleteFactsWhere, pruneFacts, SHARD_PREFIX } from './facts-store.js';
 import { isPipelineFileKey, OWN_FILE_PREFIX, PROFILE_PREFIX, TEXT_PREFIX } from './own-files.js';
 import { settlePersonRisk, settleWorkspaceRisks } from './risk-bin.js';
-import type { ContentDeps } from './classes.js';
+import type { ContentDeps } from './internal/classes.js';
 
 /** A `contentclass-` file younger than this is never removed: its facts entry may be about to name it. */
 export const MIN_AGE_MS = 60 * 60 * 1000;
