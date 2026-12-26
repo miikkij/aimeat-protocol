@@ -262,11 +262,24 @@ export function appToolSellableResolver(): SellableResolver {
       if (!toolName) throw new CommerceError('INVALID_ITEM', 400, 'App-tool line items need a tool name');
       requireOneUnit(ref, 'App-tool purchases are one call per line item; add multiple line items for multiple calls');
 
+      // A provider who GRANTED this buyer carries their calls, and the checkout honours that as every
+      // other call path does. Checked against the buyer's owner GHII — the identity a checkout is
+      // opened under — and never against the seller's other customers.
+      const { readGrantForCall } = await import('../services/metered/entitlements.js');
+      const granted = await readGrantForCall(
+        storage, `${buyerOwner}@${config.nodeId}`, `apptool:${sellerOwner}/${appId}`, toolName,
+      );
+      const carriedByProvider = granted?.state === 'active';
+
       // An app only its owner opens is a missing one to every buyer, one whose calls the provider
-      // carries included, before its tools are named.
+      // carries included. An app the operator hid opens no new sale of its tools, as the catalog and
+      // the shopping feed leave them out (services/app/purchase-gate.ts appSaleRefused); a buyer whose
+      // calls the provider carries buys nothing and goes on. Both are asked at the session's opening
+      // and at the completion re-resolve, before the tools are named, and both answer what an app that
+      // is not here answers.
+      const noManifest = () => new CommerceError('APP_TOOLS_NOT_FOUND', 404, `App "${appRef}" declares no tool manifest (${appToolsKey(appId)})`);
       const closed = sellerOwner === buyerOwner ? null : await appClosureOf(storage, { ownerName: sellerOwner, filename: appId });
-      const noApp = () => new CommerceError('APP_NOT_FOUND', 404, `No app ${appRef} on this node.`);
-      if (closed?.ownerOnly) throw noApp();
+      if (closed && (closed.ownerOnly || !carriedByProvider)) throw noManifest();
 
       const sellerGhii = `${sellerOwner}@${config.nodeId}`;
       const rec = await storage.getMemory(sellerGhii, appToolsKey(appId));
@@ -280,7 +293,7 @@ export function appToolSellableResolver(): SellableResolver {
           const parsed = AppToolsDocSchema.safeParse(rec.value);
           throw new CommerceError('INVALID_TOOL_MANIFEST', 422, `App "${appRef}" has a malformed tool manifest: ${parsed.success ? 'unreadable' : parsed.error.message}`);
         }
-        throw new CommerceError('APP_TOOLS_NOT_FOUND', 404, `App "${appRef}" declares no tool manifest (${appToolsKey(appId)})`);
+        throw noManifest();
       }
       const tool: AppTool | undefined = tools.find((t) => t.name === toolName);
       if (!tool) throw new CommerceError('TOOL_NOT_FOUND', 404, `Tool not found on app "${appRef}": ${toolName}`);
@@ -294,21 +307,7 @@ export function appToolSellableResolver(): SellableResolver {
         throw new CommerceError('MEMBERS_ONLY', 403, MEMBERS_ONLY_MESSAGE);
       }
 
-      // A provider who GRANTED this buyer carries their calls; the checkout is one of the doors that
-      // has to honour that, or "approved" would mean free everywhere except the one place a buyer is
-      // most likely to click. Checked against the buyer's owner GHII — the identity a checkout is
-      // opened under — and never against the seller's other customers.
-      const { readGrantForCall } = await import('../services/metered/entitlements.js');
-      const granted = await readGrantForCall(
-        storage, `${buyerOwner}@${config.nodeId}`, `apptool:${sellerOwner}/${appId}`, toolName,
-      );
-      const carriedByProvider = granted?.state === 'active';
-
       const isSelf = sellerOwner === buyerOwner || carriedByProvider;
-      // An app the operator hid opens no new sale of its tools, as the catalog and the shopping feed
-      // already leave them out (services/app/purchase-gate.ts appSaleRefused). Asked at the session's
-      // opening and at the completion re-resolve. The owner's own call is no sale and goes on.
-      if (!isSelf && closed) throw noApp();
       const currency = sessionCurrency(ref.currency);
       // The pacing amount reads an old morsel price (`price.morsels`) as pacing.
       const toll = isSelf ? 0 : resolvePacingToll(config, tool.tollMorsels, tool.price?.morsels);

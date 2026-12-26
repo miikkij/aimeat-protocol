@@ -16,6 +16,7 @@
  *   products, its membership and its tool as before, and the feed lists its product.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-app-hidden-sale
  * @version-history
+ *   2026-12-26 — 1d: a tool of the hidden app answers APP_TOOLS_NOT_FOUND, as an app that is not there does.
  *   2026-12-16 — 1f: the seller's own attempt to lift the hide is refused, then read back.
  *   2026-12-16 — Initial (security review portion 22).
  */
@@ -151,7 +152,7 @@ try {
   await test('1d. ATTACK: a checkout membership line and a checkout app-tool line are refused, and no session is kept', async () => {
     const before = (await sessionsOf(buyer2)).length;
     expectRefusal(await openCheckout(buyer2, membershipLine(CLUB)), 404, 'APP_NOT_FOUND');
-    expectRefusal(await openCheckout(buyer2, toolLine(CLUB)), 404, 'APP_NOT_FOUND');
+    expectRefusal(await openCheckout(buyer2, toolLine(CLUB)), 404, 'APP_TOOLS_NOT_FOUND');
     assert((await sessionsOf(buyer2)).length === before, 'no checkout session was kept');
   });
 
