@@ -12,10 +12,15 @@
  *
  *   ONLY THE PEOPLE WHO RUN THIS COMPUTER. The folders are on their disk, so another account here sees
  *   none of this. The computer answers only the AIMEAT it joined (askerRefusal).
+ *
+ *   A CHANGE HOLDS THERE WHEN THE JOINED AIMEAT HAS HEARD OF IT. A notice that did not arrive is sent
+ *   again until it does, and the person who changed the terms or ended the share is told meanwhile.
  * @structure folderShares · folderFiles · changeFolder · endFolder · startFolderWatch · stopFolderWatch ·
  *   tellFoldersChanged · cardsFor · pageFor · pieceFor
  * @usage const out = await changeFolder(deps, caller, 'ab12cd34ef56', { title, licence, audience, share: true });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A notice that did not arrive is sent again and the person is told; a piece is as
+ *     long as it was asked (security review, portion 80).
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
 import { mkdirSync, watch } from 'node:fs';
@@ -69,7 +74,7 @@ const parse = (v: unknown): HomeFolder => {
 };
 const recordOf = async (deps: FolderDeps, id: string): Promise<HomeFolder> => parse((await deps.storage.getMemory(systemOf(deps.config), keyOf(id)))?.value);
 
-interface Running { lists: Map<string, FolderFiles>; watches: Map<string, () => void>; end: () => void }
+interface Running { lists: Map<string, FolderFiles>; watches: Map<string, () => void>; end: () => void; again?: NodeJS.Timeout }
 // process-local: the lists this process read from the disk and its watches on the folders, keyed by node id. The disk is the source.
 const running = new Map<string, Running>();
 const runningOf = (nodeId: string): Running => {
@@ -241,8 +246,11 @@ export async function changeFolder(deps: FolderDeps, caller: CallerContext, id: 
   }, { tag: 'folder-share' });
   if (wrong) return wrong;
   if (keep || release) await listOf(deps, f, (await recordOf(deps, id)).keep, true);
-  await settle(deps);
-  return { ok: true, data: { folder: await viewOf(deps, caller, f) } };
+  const told = await settle(deps);
+  const folder = await viewOf(deps, caller, f);
+  // Words of a folder that is not shared concern nobody else.
+  if (!folder.shared_at) return { ok: true, data: { folder } };
+  return { ok: true, data: { folder, told, ...(told ? {} : { note: 'The AIMEAT you joined did not hear of this change yet. Until it does, everything there is as it was earlier, the audience and the licence too. This computer tells it again by itself.' }) } };
 }
 
 const REFUSED: Record<NonNullable<ChosenFolder['refusal']>, string> = {
@@ -260,12 +268,19 @@ export async function endFolder(deps: FolderDeps, caller: CallerContext, id: str
   if (no) return no;
   const f = await chosen(deps, id);
   if (!f) return NO_FOLDER;
+  const { keep, on } = await recordOf(deps, id);
   // The record first: from now on this computer answers nothing of the folder, whatever happens next.
   await deps.storage.bulkDeleteMemory([{ ownerGaii: systemOf(deps.config), key: keyOf(id) }]);
   await forgetChosen(deps.config, id);
   runningOf(deps.config.nodeId).lists.delete(id);
   const told = await settle(deps);
-  return { ok: true, data: { ended: id, told, ...(told ? {} : { note: 'The AIMEAT you joined was not reached. It removes the folder from its search when this computer connects to it next; nobody gets files of it meanwhile.' }) } };
+  if (told) return { ok: true, data: { ended: id, told } };
+  const kept = on ? keep.length : 0;
+  return { ok: true, data: {
+    ended: id, told, ...(kept ? { kept } : {}),
+    note: `The AIMEAT you joined was not reached. This computer tells it again by itself, and it removes the folder from its search when it hears. Nobody gets files from this computer meanwhile.${kept
+      ? ` ${kept === 1 ? 'The file that is kept there too' : `The ${kept} files that are kept there too`} can still be taken until then; to remove ${kept === 1 ? 'it' : 'them'} now, delete shared-folders/${id} from your files there.` : ''}`,
+  } };
 }
 
 /** The folders that are shared now, with their terms. */
@@ -295,7 +310,27 @@ async function settle(deps: FolderDeps): Promise<boolean> {
     })));
   }
   emitChange(FOLDERS_DOMAIN);
-  return tellFoldersChanged(deps);
+  return tellUntilHeard(deps);
+}
+
+/** How long after a notice that did not arrive the next one goes: a minute, five minutes, and then half an hour each time. */
+const AGAIN_MS = [60_000, 300_000, 1_800_000] as const;
+
+/** Tell the joined AIMEAT now, and when it was not reached, again later until it was. */
+async function tellUntilHeard(deps: FolderDeps, attempt = 0): Promise<boolean> {
+  const r = runningOf(deps.config.nodeId);
+  clearTimeout(r.again);
+  const told = await tellFoldersChanged(deps);
+  // One wait at a time: another change while this one was told has its own.
+  clearTimeout(r.again);
+  if (told || (await readLink(deps))?.state !== 'joined') return told;
+  r.again = setTimeout(() => runAsNode(deps.config.nodeId, () => {
+    // The watch ended meanwhile: nothing is told from here any more.
+    if (running.get(deps.config.nodeId) !== r) return;
+    tellUntilHeard(deps, attempt + 1).catch((err: unknown) => logger.warn('folder-share: the joined AIMEAT was not told of the folders', { error: String(err) }));
+  }), AGAIN_MS[Math.min(attempt, AGAIN_MS.length - 1)]);
+  r.again.unref();
+  return false;
 }
 
 async function changedOnDisk(deps: FolderDeps, f: ChosenFolder): Promise<void> {
@@ -303,7 +338,7 @@ async function changedOnDisk(deps: FolderDeps, f: ChosenFolder): Promise<void> {
   const now = await listOf(deps, f, (await recordOf(deps, f.id)).keep, true);
   if (now?.version === before) return;
   emitChange(FOLDERS_DOMAIN);
-  await tellFoldersChanged(deps);
+  await tellUntilHeard(deps);
 }
 
 /** Say to the joined AIMEAT that the folders changed; it asks for them. False when it was not reached. */
@@ -333,6 +368,7 @@ export function stopFolderWatch(nodeId: string): void {
   const r = running.get(nodeId);
   if (!r) return;
   r.end();
+  clearTimeout(r.again);
   for (const end of r.watches.values()) end();
   running.delete(nodeId);
 }
@@ -372,14 +408,14 @@ async function entryFor(deps: FolderDeps, id: string, fileId: string): Promise<{
   return s && entry ? { root: s.folder.path, entry } : null;
 }
 
-/** One piece of a file, while it is the one the asker was told about. */
-export async function pieceFor(deps: FolderDeps, id: string, fileId: string, ask: { from: number; size: number; modified: number }): Promise<Out<Buffer>> {
+/** One piece of a file, of at most `length` bytes, while it is the one the asker was told about. */
+export async function pieceFor(deps: FolderDeps, id: string, fileId: string, ask: { from: number; size: number; modified: number; length: number }): Promise<Out<Buffer>> {
   const found = await entryFor(deps, id, fileId);
   if (!found) return NOT_SHARED;
   const opened = await openShared(found.root, { p: found.entry.p, s: ask.size, m: ask.modified });
   if (!opened) return refuse(409, 'FILE_CHANGED', 'The file changed or went away after it was taken. Take it again.');
   try {
-    const length = Math.max(0, Math.min(FOLDER_LIMITS.piece, opened.size - ask.from));
+    const length = Math.max(0, Math.min(FOLDER_LIMITS.piece, ask.length, opened.size - ask.from));
     const piece = Buffer.allocUnsafe(length);
     let got = 0;
     while (got < length) {

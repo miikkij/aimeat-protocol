@@ -12,6 +12,7 @@
  * @structure addresses · join request · homeAnswers · REQUEST_HEADERS · limits · refusal and close codes
  * @usage if (!homeAnswers(method, path, headers)) answer 404;
  * @version-history
+ *   2026-12-26 — MAX_WAITING_BYTES (security review, portion 80).
  *   v1.1.0 — 2026-12-24 — A home computer answers for its shared folders.
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
@@ -119,6 +120,8 @@ export const CHUNK_BYTES = 256 * 1024;
 export const MAX_UNREAD_BYTES = 16 * 1024 * 1024;
 /** Requests one connection carries at a time. */
 export const MAX_IN_FLIGHT = 64;
+/** The most of the requests that may wait in memory for a computer to read them: four of the largest. */
+export const MAX_WAITING_BYTES = 4 * MAX_REQUEST_BYTES;
 /** How often the joined node pings, and how long either end waits before it ends a silent connection. */
 export const PING_MS = 30_000;
 export const SILENT_MS = 80_000;

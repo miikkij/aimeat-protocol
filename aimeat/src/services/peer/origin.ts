@@ -20,10 +20,11 @@
  *   WHERE IT LIVES. A system namespace, `federation-peer-origin`, which no principal can address
  *   (no identity resolves to a name without an `@`), the pattern package-entitlements.ts follows.
  *   Keys `origin.<nodeId>` and `pending.<nodeId>`.
- * @structure PeerOrigin · PendingPeer · pendingExpired() · recordPeerOrigin() · listPeerOrigins() · readPendingPeer() ·
+ * @structure PeerOrigin · PendingPeer · pendingExpired() · recordPeerOrigin() · listPeerOrigins() · readPeerOrigin() · readPendingPeer() ·
  *   writePendingPeer() · deletePendingPeer() · listPendingPeers() · pendingRegistrationView() · revokePeerApprovals() ·
  *   forgetPeer() · forgetPeerOriginForGood() · removalOf() · removedByOperator()
  * @version-history
+ *   2026-12-26 — readPeerOrigin: one peer's origin without reading every one (security review, portion 80).
  *   2026-12-24 — forgetPeerOriginForGood: an erased person's home computers leave no origin in the bin.
  *   2026-12-24 — The source `home-computer`: an account holder's own computer, proved by its signed request.
  *   v1.4.0 — 2026-12-23 — A removal by the operator always leaves a revoked peering request, also for a peer
@@ -112,6 +113,12 @@ export async function recordPeerOrigin(storage: Storage, origin: PeerOrigin): Pr
 /** Every recorded origin, by node id. */
 export async function listPeerOrigins(storage: Storage): Promise<Map<string, PeerOrigin>> {
     return new Map((await list<PeerOrigin>(storage, 'origin.')).map(o => [o.nodeId, o]));
+}
+
+/** The recorded origin of one peer. */
+export async function readPeerOrigin(storage: Storage, nodeId: string): Promise<PeerOrigin | undefined> {
+    const origin = (await storage.getMemory(NS_PEER_ORIGIN, originKey(nodeId)))?.value as PeerOrigin | undefined;
+    return origin?.nodeId === nodeId ? origin : undefined;
 }
 
 export async function readPendingPeer(storage: Storage, nodeId: string): Promise<PendingPeer | null> {

@@ -14708,9 +14708,11 @@ paths:
         payments do not. Allowing the same computer again answers 200 with the same record. Refusals:
         JOIN_REQUEST_INVALID and JOIN_REQUEST_ELSEWHERE (400), HOME_COMPUTERS_OFF (403),
         STOPPED_BY_OPERATOR (403, the operator suspended or banned this computer; it joins again after
-        they remove the peer or set it active),
+        they remove the peer or set it active; also when the identifier or the key is the one of a server the
+        operator removed),
         TOO_MANY_HOME_COMPUTERS and ALREADY_PEER (409; ALREADY_PEER also when the identifier is the one of
-        another server this AIMEAT knows through its networks or the federation's directory),
+        another server this AIMEAT knows through its networks or the federation's directory, the one of a
+        server whose people have accounts here, or a known one in another letter case),
         JOIN_REQUEST_EXPIRED (410), NETWORK_UNANSWERED (503, a network could not be asked; try later).
       security:
         - BearerAuth: []
@@ -15105,7 +15107,9 @@ paths:
         and needs a title, a licence and `visibility`; the first time only the person can (403
         PERSON_SHARES_FIRST), so an agent prepares the words. The files stay on this computer and are
         downloaded from it; `keep` stores the named ones on the joined AIMEAT too, in the person's own
-        storage there, and `release` removes them. Answers `{ folder }`. Refusals: INVALID_INPUT, TERMS_MISSING,
+        storage there, and `release` removes them. Answers `{ folder, told?, note? }`: for a shared folder
+        `told` is false when the joined AIMEAT did not hear of the change, which holds there only when it
+        does; the notice is sent again until it is heard. Refusals: INVALID_INPUT, TERMS_MISSING,
         NOT_IN_FOLDER, NOT_YOUR_ORGANISM and TOO_MANY_KEPT (400), FOLDER_NOT_SHAREABLE and NOT_JOINED (409).
         Needs `storage:write`. MCP: aimeat_reuse { action: folder }.
       security:
@@ -15140,9 +15144,10 @@ paths:
       summary: End a folder's share
       tags: [Federation]
       description: >
-        `{ ended, told, note? }`. The folder leaves the search and nobody gets files of it any more; the
+        `{ ended, told, kept?, note? }`. The folder leaves the search and nobody gets files of it any more; the
         copies kept on the joined AIMEAT are removed. The files on this computer stay. `told` is false when
-        the joined AIMEAT was not reached; it removes the folder when this computer connects next. Needs
+        the joined AIMEAT was not reached. The notice is then sent again until it is heard, and until that
+        the `kept` files that are stored there can still be taken by whoever found the folder. Needs
         `storage:write`.
       security:
         - BearerAuth: []

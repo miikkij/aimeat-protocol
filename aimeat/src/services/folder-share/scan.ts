@@ -12,6 +12,7 @@
  * @structure chosenFolders(config) · forgetChosen · walkFolder(root) · watchFolder · openShared
  * @usage const list = await walkFolder('C:\\Users\\alice\\Pictures\\Shared');
  * @version-history
+ *   v1.0.1 — 2026-12-26 — A file the list cannot name is left out and counted (security review, portion 80).
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
 import { constants, watch } from 'node:fs';
@@ -20,7 +21,7 @@ import { homedir } from 'node:os';
 import path from 'node:path';
 import type { AimeatConfig } from '../../config.js';
 import { logger } from '../../utils/logger.js';
-import { FOLDER_ID_RE, FOLDER_LIMITS, versionOf, type FileEntry } from './contract.js';
+import { FileEntrySchema, FOLDER_ID_RE, FOLDER_LIMITS, versionOf, type FileEntry } from './contract.js';
 import { folderLeftOut, folderRefusal, leftOut, within, type FolderRefusal, type LeftOutWhy } from './rules.js';
 
 /** A folder the person picked in the Desktop app. */
@@ -120,7 +121,12 @@ export async function walkFolder(root: string, keep: ReadonlySet<string> = new S
         // eslint-disable-next-line aimeat/no-silent-catch -- the file went away while the folder was read: it is not in the list
         try { const s = await lstat(path.join(root, p)); return s.isFile() ? { p, s: s.size, m: Math.floor(s.mtimeMs) } : null; } catch { return null; }
       }));
-      for (const f of facts) if (f) files.push(keep.has(f.p) ? { ...f, k: 1 } : f);
+      for (const f of facts) {
+        if (!f) continue;
+        // The reader refuses a whole page for one entry it cannot take: a time before 1970, a name such as "C: x".
+        if (!FileEntrySchema.safeParse(f).success) { leave('unreadable'); continue; }
+        files.push(keep.has(f.p) ? { ...f, k: 1 } : f);
+      }
     }
   }
   const too_many = files.length > max;

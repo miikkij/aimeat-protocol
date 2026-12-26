@@ -14,18 +14,31 @@
  *   with a private address is a computer such as the one that asks.
  *
  *   A hub that does not answer cannot say the name is free, so the join waits for it (`unanswered`).
- * @structure nameKnownElsewhere(deps, nodeId, publicKey)
+ *
+ *   nameHeldHere() asks the same of what this node holds itself: a server its operator removed, one whose
+ *   people have member accounts here, and an id that differs from a known one only in letter case.
+ * @structure nameKnownElsewhere(deps, nodeId, publicKey) · nameHeldHere(deps, nodeId, publicKey)
  * @usage const known = await nameKnownElsewhere(deps, r.node_id, r.public_key);
  * @version-history
+ *   2026-12-26 — nameHeldHere; ids are compared without letter case (security review, portion 80).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
 import type { AimeatConfig } from '../../config.js';
 import { isPrivateHost } from '../../config/private-host.js';
 import type { Storage } from '../../storage/interface.js';
+import { listPendingPeers, removedByOperator } from '../peer/origin.js';
 import { getActiveBook } from '../federation/book.js';
 import { liveMember } from '../federation/network/relay-hub.js';
 import { networkKeysOf } from '../federation/network/relay-send.js';
 import { listHubNetworks } from '../federation/network/store.js';
+
+/** What `managedBy` of a member account starts with; the home node's id follows (federation/member-account/account.ts). */
+const MANAGER = 'federation:';
+
+/** Node ids are compared without letter case: two that differ only in it read as the same server to a person. */
+const fold = (nodeId: string): string => nodeId.toLowerCase();
+/** The id as it was asked for, and as it is usually written. */
+const spellings = (nodeId: string): string[] => [...new Set([nodeId, fold(nodeId)])];
 
 /** `taken`: another server has the name. `unanswered`: a network this node is in could not be asked. Null: free. */
 export async function nameKnownElsewhere(
@@ -34,13 +47,44 @@ export async function nameKnownElsewhere(
   const { storage, config } = deps;
   const now = Date.now();
   // The networks this node runs, then the ones it is a member of.
-  const keys = (await listHubNetworks(storage)).map(n => liveMember(n, nodeId, now)?.publicKey).filter((k): k is string => !!k);
-  const asked = await networkKeysOf({ storage, config }, nodeId);
-  keys.push(...asked.keys);
+  const keys = (await listHubNetworks(storage))
+    .flatMap(n => n.members.filter(m => fold(m.nodeId) === fold(nodeId)).map(m => liveMember(n, m.nodeId, now)?.publicKey))
+    .filter((k): k is string => !!k);
+  let unanswered = false;
+  for (const id of spellings(nodeId)) {
+    const asked = await networkKeysOf({ storage, config }, id);
+    keys.push(...asked.keys);
+    unanswered ||= asked.unanswered;
+  }
   if (keys.some(k => k !== publicKey)) return 'taken';
   // The key it asks with is the one its network names: it is that server itself.
   if (keys.length > 0) return null;
-  const listed = (await getActiveBook(storage))?.nodes.find(n => n.node_id === nodeId);
-  if (listed && !isPrivateHost(listed.url)) return 'taken';
-  return asked.unanswered ? 'unanswered' : null;
+  const listed = (await getActiveBook(storage))?.nodes.find(n => fold(n.node_id) === fold(nodeId) && !isPrivateHost(n.url));
+  if (listed) return 'taken';
+  return unanswered ? 'unanswered' : null;
+}
+
+/**
+ * Whether the id, or the key, is one this node holds for a server of its own past or present:
+ * - `removed`: the operator removed that server and has not let it in again (removedByOperator);
+ * - `accounts`: people of that server have member accounts here, which its node id manages;
+ * - `variant`: a peer, a waiting peer or this node has the id in another letter case.
+ * An exact match with a peer is not asked here: that is the computer's own second approval.
+ */
+export async function nameHeldHere(
+  deps: { storage: Storage; config: Pick<AimeatConfig, 'nodeId'>; peers: ReadonlyMap<string, unknown> }, nodeId: string, publicKey: string,
+): Promise<'removed' | 'accounts' | 'variant' | null> {
+  const { storage, config, peers } = deps;
+  const same = (id: string): boolean => fold(id) === fold(nodeId);
+  const removedIds = (await storage.listPeeringRequests('revoked')).map(r => r.fromNodeId).filter((id): id is string => !!id && same(id));
+  for (const id of new Set([nodeId, ...removedIds])) {
+    if (await removedByOperator(storage, { nodeId: id, publicKey })) return 'removed';
+  }
+  for (const id of spellings(nodeId)) {
+    // A closed member account counts too: its home's notice opens or erases it.
+    if ((await storage.listOwnersManagedBy(MANAGER + id, { limit: 1 })).length) return 'accounts';
+  }
+  if ((await storage.countOpenOwnersByManager(MANAGER)).some(r => same(r.managedBy.slice(MANAGER.length)))) return 'accounts';
+  const known = [config.nodeId, ...peers.keys(), ...(await storage.listFederationPeers()).map(p => p.nodeId), ...(await listPendingPeers(storage)).map(p => p.nodeId)];
+  return known.some(id => id !== nodeId && same(id)) ? 'variant' : null;
 }

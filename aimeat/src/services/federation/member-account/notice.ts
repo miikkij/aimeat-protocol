@@ -32,6 +32,7 @@
  *   await keepAccountNotices(nodeId, 'alice', 'erased', managedBy, createdAt);                  // services/owner/erasure.ts
  *   const checked = await accountNoticeRefusal(config, peers, req.headers, req.body);
  * @version-history
+ *   2026-12-26 — And its notice about an account is refused (security review, portion 80).
  *   2026-12-24 — A home computer holds no member account, so it gets no account notice.
  *   v1.2.0 — 2026-12-23 — A notice is kept for each linked peer until it takes it; `account_created_at` when the name has
  *     a new holder (security review portion 46, F-d21cb8b769). A notice a later one replaced is not sent, and one
@@ -279,6 +280,7 @@ export async function accountNoticeRefusal(
     keyOf: (source) => {
       const peer = peers?.get(source);
       if (!peer || peer.status !== 'active' || !peer.publicKey) return { ok: false, status: 403, code: 'NOT_A_PEER', message: 'Only an active peer of this node sends an account notice.' };
+      if (isHomePeer(peer)) return { ok: false, status: 403, code: 'NOT_THEIR_HOME', message: 'A home computer holds no member account here, so it sends no account notice.' };
       if (source !== homeNode) return { ok: false, status: 403, code: 'NOT_THEIR_PERSON', message: 'A node speaks only for its own people.' };
       return { publicKey: peer.publicKey, pqPublicKey: peer.pqPublicKey ?? null, pqPinnedAt: peer.pqPinnedAt ?? null };
     },

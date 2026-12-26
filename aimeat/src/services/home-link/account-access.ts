@@ -18,6 +18,8 @@
  *   endEveryHomeAccount · accountAskRefusal · answerAccountAsk · noteHomeAccountUse
  * @usage const home = await homeAccountFor(deps, peer, { ghii, created_at, tool });
  * @version-history
+ *   2026-12-26 — answerAccountAsk names the organisms only while the permission may be used (security
+ *     review, portion 80).
  *   2026-12-25 — endEveryHomeAccount: a home move ends the permission of every home computer (security
  *     review, decisions of portions 53 and 54).
  *   v1.0.0 — 2026-12-24 — Initial (a home account connected to the person's account on the internet).
@@ -245,8 +247,10 @@ export async function answerAccountAsk(deps: HubDeps, asked: CheckedAccountAsk):
   }
   const access = liveAccess(at.record);
   if (!access || access.ghii !== ghii || sameTime(access.created_at, created_at) !== true) return none;
+  // The names of the account's organisms go only where homeAccountFor would let a call through.
+  const usable = enabled && !ownerRefuses(await storage.getOwner(localAccountName(at.ownerGhii)), recordIssuedAt(access.allowed_at));
   return {
     enabled, account: { ghii: at.ownerGhii, rights: access.rights, allowed_at: access.allowed_at },
-    organisms: await memberOrganisms(storage, localAccountName(at.ownerGhii)),
+    organisms: usable ? await memberOrganisms(storage, localAccountName(at.ownerGhii)) : [],
   };
 }

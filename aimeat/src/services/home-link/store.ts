@@ -9,12 +9,13 @@
  * @structure HomeAccess · HomeComputer · homeComputers(storage) · liveAccess · accessView · homeComputerOfPeer(storage, peer, origins?)
  * @usage const mine = await homeComputers(storage).list(ownerGhii);
  * @version-history
+ *   2026-12-26 — homeComputerOfPeer reads the one origin it needs (security review, portion 80).
  *   2026-12-24 — The permission of a home account to act in the account (`access`), and when it ends.
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
 import type { Storage } from '../../storage/interface.js';
 import { homeIdOf } from '../../utils/home-route.js';
-import { listPeerOrigins, type PeerOrigin } from '../peer/origin.js';
+import { readPeerOrigin, type PeerOrigin } from '../peer/origin.js';
 import { serviceRecords, type ServiceRecords } from '../service-records.js';
 import { HOME_ACCOUNT_IDLE_DAYS } from './account-contract.js';
 import type { HomeAccountRights } from './account-rights.js';
@@ -77,7 +78,7 @@ export async function homeComputerOfPeer(
   storage: Storage, peer: { nodeId: string; url: string }, origins?: Map<string, PeerOrigin>,
 ): Promise<{ id: string; ownerGhii: string; record: HomeComputer | null } | null> {
   const id = homeIdOf(peer.url);
-  const origin = (origins ?? await listPeerOrigins(storage)).get(peer.nodeId);
+  const origin = origins ? origins.get(peer.nodeId) : await readPeerOrigin(storage, peer.nodeId);
   if (!id || origin?.source !== 'home-computer') return null;
   const record = await homeComputers(storage).get(origin.by, id);
   return { id, ownerGhii: origin.by, record: record?.node_id === peer.nodeId ? record : null };

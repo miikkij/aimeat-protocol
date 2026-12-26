@@ -18,6 +18,9 @@
  * @structure approveHomeComputer · listHomeComputers · removeHomeComputer · endHomeComputer · forgetHomeComputersOf · settleHomePeers
  * @usage const out = await approveHomeComputer(deps, callerOf(req, …), body.request);
  * @version-history
+ *   2026-12-26 — A computer does not join under the id or key of a server the operator removed, under the id
+ *     of one whose people have accounts here, or under a known id in another letter case (security review,
+ *     portion 80).
  *   2026-12-24 — forgetHomeComputersOf leaves the computers of the next holder of the name (security review,
  *     item 51.4b).
  *   2026-12-24 — A computer in the list carries the permission of its home account (`account`).
@@ -39,7 +42,7 @@ import { notify } from '../notify.js';
 import { forgetPeerOriginForGood, listPeerOrigins, readPendingPeer, recordPeerOrigin } from '../peer/origin.js';
 import { computerNameOk, decodeJoinRequest, JOIN_WINDOW_MS, joinRequestText, type JoinRequest } from './contract.js';
 import type { HubDeps } from './hub.js';
-import { nameKnownElsewhere } from './known-names.js';
+import { nameHeldHere, nameKnownElsewhere } from './known-names.js';
 import { accessView, HOME_COMPUTERS_DOMAIN, homeComputerOfPeer, homeComputers, type HomeComputer } from './store.js';
 
 type Refusal = { ok: false; status: number; code: string; message: string };
@@ -84,12 +87,12 @@ export async function approveHomeComputer(deps: HubDeps, c: CallerContext, text:
   if (!read.ok) return read;
   // One at a time: for the account, so the limit counts each one, and for the node id, so two
   // accounts that allow the same computer at once do not both make its peer.
-  return serialByKey(`home-computer-node ${read.request.node_id}`, () => serialByKey(`home-computers ${c.ownerGhii}`, () => join(deps, c, read.request)));
+  return serialByKey(`home-computer-node ${read.request.node_id.toLowerCase()}`, () => serialByKey(`home-computers ${c.ownerGhii}`, () => join(deps, c, read.request)));
 }
 
 async function join(deps: HubDeps, c: CallerContext, r: JoinRequest): Promise<Outcome> {
   const { config, storage, peers } = deps;
-  if (r.node_id === config.nodeId) return refuse(400, 'SELF_NODE_ID', selfNodeIdMessage(config.nodeId));
+  if (r.node_id.toLowerCase() === config.nodeId.toLowerCase()) return refuse(400, 'SELF_NODE_ID', selfNodeIdMessage(config.nodeId));
   const store = homeComputers(storage);
   // The stored row too: another process of the node may have made it a moment ago.
   const existing = peers.get(r.node_id) ?? await storage.getFederationPeer(r.node_id);
@@ -103,6 +106,10 @@ async function join(deps: HubDeps, c: CallerContext, r: JoinRequest): Promise<Ou
     await removePeer(deps, r.node_id, { emergency: true, reason: 'home_computer_gone' });
   }
   if (await readPendingPeer(storage, r.node_id)) return refuse(409, 'ALREADY_PEER', `${r.node_id} is already waiting to be a peer of this AIMEAT. Its operator removes that first.`);
+  const held = await nameHeldHere(deps, r.node_id, r.public_key);
+  if (held === 'removed') return refuse(403, 'STOPPED_BY_OPERATOR', `The operator of this AIMEAT removed a server that had the identifier ${r.node_id} or the same key. The computer joins with an identifier and a key of its own, or the operator lets that server in again first.`);
+  if (held === 'accounts') return refuse(409, 'ALREADY_PEER', `${r.node_id} is the identifier of a server whose people have accounts on this AIMEAT. The computer takes another identifier.`);
+  if (held === 'variant') return refuse(409, 'ALREADY_PEER', `${r.node_id} differs only in letter case from an identifier this AIMEAT knows. The computer takes another identifier.`);
   const known = await nameKnownElsewhere(deps, r.node_id, r.public_key);
   if (known === 'taken') return refuse(409, 'ALREADY_PEER', `${r.node_id} is the identifier of another server this AIMEAT knows. The computer takes another identifier.`);
   if (known === 'unanswered') return refuse(503, 'NETWORK_UNANSWERED', `A network this AIMEAT is in did not answer whether ${r.node_id} is one of its servers. Try again later.`);

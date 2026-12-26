@@ -5,17 +5,19 @@
  * @description The joined node's end of one home computer's open connection: it sends a request as a
  *   frame and answers a Response whose body arrives in pieces. A request ends with an error, as a
  *   fetch does, when the connection closes, the caller's signal aborts, or the computer answers
- *   something that is not an answer. An answer nobody reads is ended at MAX_UNREAD_BYTES.
+ *   something that is not an answer. An answer nobody reads is ended at MAX_UNREAD_BYTES, and requests the
+ *   computer does not read are refused past MAX_WAITING_BYTES.
  * @structure HomeConnection(ws, opts) · send(request) · close(code, reason) · onLeave / onClose
  * @usage const c = new HomeConnection(ws, { onLeave, onClose }); setHomeTransport(id, r => c.send(r));
  * @version-history
  *   v1.1.0 — 2026-12-26 — The reason of a failed request is read only when it is a text; the exception
  *     left the message listener and ended the process (security review portion 62, F-c91fd7b017).
+ *   2026-12-26 — Requests that wait for a computer have a limit in bytes (security review, portion 80).
  *   v1.0.0 — 2026-12-24 — Initial (a home computer joins an AIMEAT on the internet).
  */
 import type { WebSocket } from 'ws';
 import type { HomeRequest } from '../../utils/home-route.js';
-import { MAX_IN_FLIGHT, MAX_REQUEST_BYTES, MAX_UNREAD_BYTES, SILENT_MS, requestHeaders } from './contract.js';
+import { MAX_IN_FLIGHT, MAX_REQUEST_BYTES, MAX_UNREAD_BYTES, MAX_WAITING_BYTES, SILENT_MS, requestHeaders } from './contract.js';
 import { decodeFrame, encodeFrame, pairsOf } from './frames.js';
 
 interface Pending {
@@ -36,6 +38,9 @@ export class HomeConnection {
   private next = 1;
   private closed = false;
   private lastHeard = Date.now();
+  /** A request was refused because too much waits for the computer; and what waited at the last round. */
+  private full = false;
+  private waitedBefore: number | null = null;
 
   constructor(private readonly ws: WebSocket, private readonly on: { leave: () => void; close: () => void }) {
     ws.on('message', (data: Buffer, isBinary: boolean) => { if (isBinary) this.receive(Buffer.isBuffer(data) ? data : Buffer.from(data)); });
@@ -45,9 +50,16 @@ export class HomeConnection {
     ws.once('close', () => this.end());
   }
 
-  /** Ping the computer, and end the connection when it has been silent too long. */
+  /**
+   * Ping the computer, and end the connection when it has been silent too long, or when requests were
+   * refused for the ones that wait and it has taken none of those since the previous round.
+   */
   beat(now = Date.now()): void {
     if (now - this.lastHeard > SILENT_MS) { this.ws.terminate(); return; }
+    const waiting = this.ws.bufferedAmount;
+    if (this.full && this.waitedBefore !== null && waiting >= this.waitedBefore) { this.ws.terminate(); return; }
+    this.waitedBefore = this.full ? waiting : null;
+    if (waiting < MAX_WAITING_BYTES / 2) this.full = false;
     if (this.ws.readyState === 1) this.ws.ping();
   }
 
@@ -62,6 +74,10 @@ export class HomeConnection {
     if (this.closed || this.ws.readyState !== 1) return Promise.reject(failed('The home computer is not connected.'));
     if (this.pending.size >= MAX_IN_FLIGHT) return Promise.reject(failed('The home computer has too many requests under way.'));
     if (rq.body.byteLength > MAX_REQUEST_BYTES) return Promise.reject(failed('The request is larger than a home computer takes.'));
+    if (this.ws.bufferedAmount > 0 && this.ws.bufferedAmount + rq.body.byteLength > MAX_WAITING_BYTES) {
+      this.full = true;
+      return Promise.reject(failed('The home computer has not read the requests sent to it. Try again later.'));
+    }
     const i = this.next++;
     return new Promise<Response>((resolve, reject) => {
       const signal = rq.signal ?? null;

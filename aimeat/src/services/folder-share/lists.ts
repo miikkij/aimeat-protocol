@@ -12,9 +12,18 @@
  *   THE RECORDS ARE IN THE SHARER'S SERVICE NAMESPACE, which no app and no agent writes, so nobody
  *   offers a folder in another person's name. They go when the person ends the share, when the computer
  *   is removed, when it has not connected for a month, and with the account.
+ *
+ *   NEW TERMS NEED NO NEW LIST. Who finds a folder and its licence are stored before the changed list is
+ *   read, with the old list beside them, so a list that cannot be read never keeps an earlier audience.
+ *
+ *   A COMPUTER RUNS WHATEVER ITS PERSON INSTALLED, so its answers have an end here: a list has as many
+ *   pages as its files need, a piece of a file is a whole piece, and notices that come while the folders
+ *   are being read are one more reading together.
  * @structure SharedFolder · syncFolders · sharedFolders · folderFilesOf · keptKeyOf · forgetFoldersOf · dropStaleFolders · onFolderNews
  * @usage await syncFolders(deps, peer);
  * @version-history
+ *   v1.1.0 — 2026-12-26 — New terms hold before the new list is read, a computer's answers have an end, and
+ *     the lists in memory are bounded by their size (security review, portion 80).
  *   v1.0.1 — 2026-12-25 — A copy whose file grew too large, and a computer removed during a sync, leave nothing.
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
@@ -25,6 +34,7 @@ import { listAllMemoryPages } from '../../storage/memory-pages.js';
 import { logger } from '../../utils/logger.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { ownerOfServiceNamespace } from '../../utils/service-namespace.js';
+import { SizedCache } from '../../utils/sized-cache.js';
 import { emitChange } from '../event-bus.js';
 import type { PeerInfo } from '../federation.js';
 import { homeComputerOfPeer } from '../home-link/store.js';
@@ -74,11 +84,21 @@ export function onFolderNews(hear: News): void { news.push(hear); }
 
 const TRIES = 3;
 
-/** Bring what is kept of a computer's folders in line with what it shares now. */
+// process-local: the reading of each computer's folders that has not started yet.
+const waiting = new Map<string, Promise<void>>();
+
+/**
+ * Bring what is kept of a computer's folders in line with what it shares now. A call that comes while
+ * another one waits its turn is that one: it has not asked the computer yet, so it sees the change too.
+ */
 export async function syncFolders(deps: ListDeps, peer: PeerInfo): Promise<void> {
   const { config, storage } = deps;
   if (!config.homeComputersEnabled || !config.homeComputersFolders) return;
-  await serialByKey(`home-folders ${config.nodeId} ${peer.nodeId}`, async () => {
+  const key = `home-folders ${config.nodeId} ${peer.nodeId}`;
+  const next = waiting.get(key);
+  if (next) return next;
+  const turn = serialByKey(key, async () => {
+    waiting.delete(key);
     const at = await homeComputerOfPeer(storage, peer);
     if (!at?.record) return;
     try {
@@ -88,6 +108,8 @@ export async function syncFolders(deps: ListDeps, peer: PeerInfo): Promise<void>
       if (!(await homeComputerOfPeer(storage, peer))?.record) await forgetFoldersOf(deps, at.ownerGhii, at.id);
     }
   });
+  waiting.set(key, turn);
+  await turn;
 }
 
 async function syncOnce(deps: ListDeps, peer: PeerInfo, whose: { ownerGhii: string; computer: string; name: string }): Promise<void> {
@@ -117,15 +139,23 @@ async function take(
   const row: SharedFolder = { card, computer, node_id: peer.nodeId, computer_name: whose.name, pages: was?.pages ?? 0, taken_at: new Date().toISOString(), kept: was?.kept ?? {} };
   let files: FileEntry[] | null = null;
   if (was?.card.version !== card.version) {
+    if (was) {
+      const { files: held, bytes, version } = was.card;
+      const terms: FolderCard = { ...card, files: held, bytes, version };
+      if (JSON.stringify(FolderCardSchema.parse(terms)) !== JSON.stringify(FolderCardSchema.parse(was.card))) await books(storage).put(ownerGhii, keyOf(computer, card.id), { ...row, card: terms });
+    }
     files = [];
+    // One page more than the files need, for a last page that is empty.
+    let pagesLeft = Math.ceil(card.files / FOLDER_LIMITS.page) + 1;
     for (let from: number | null = 0; from !== null;) {
+      if (pagesLeft-- <= 0) return endless(peer);
       const page: Awaited<ReturnType<typeof readPage>> = await readPage(deps, peer, card, from);
       if (!page.ok) {
         if (page.code !== 'LIST_CHANGED') logger.warn('folder-share: the list of a shared folder was not read', { peer: peer.nodeId, code: page.code });
         return page.code !== 'LIST_CHANGED';
       }
       files.push(...page.data.files);
-      if (files.length > FOLDER_LIMITS.files || (page.data.next !== null && page.data.next <= from)) return true;
+      if (files.length > FOLDER_LIMITS.files || (page.data.next !== null && (page.data.next <= from || !page.data.files.length))) return endless(peer);
       from = page.data.next;
     }
     row.pages = Math.ceil(files.length / FOLDER_LIMITS.page);
@@ -145,6 +175,12 @@ async function take(
   if (fresh.length) {
     for (const hear of news) await hear(deps, { ...row, ownerGhii }, fresh).catch((err: unknown) => logger.warn('folder-share: the news of a folder was not told', { error: String(err) }));
   }
+  return true;
+}
+
+/** The list goes on past what the computer said it holds: what was read is left, and asking again would not help. */
+function endless(peer: PeerInfo): true {
+  logger.warn('folder-share: the list of a shared folder goes on past its own number of files, so it was not taken in', { peer: peer.nodeId });
   return true;
 }
 
@@ -173,16 +209,17 @@ async function keepChosen(deps: ListDeps, peer: PeerInfo, ownerGhii: string, row
   await books(deps.storage).put(ownerGhii, keyOf(row.computer, row.card.id), row);
 }
 
-/** The address of one piece of a file at its computer. */
-export const piecePath = (folder: string, f: FileEntry, from: number): string =>
-  `${FOLDERS_PATH}/${folder}/files/${fileIdOf(folder, f.p)}?from=${from}&size=${f.s}&modified=${f.m}`;
+/** The address of one piece of a file at its computer. With `length`, no more than that; a computer from before it sends a whole piece. */
+export const piecePath = (folder: string, f: FileEntry, from: number, length?: number): string =>
+  `${FOLDERS_PATH}/${folder}/files/${fileIdOf(folder, f.p)}?from=${from}&size=${f.s}&modified=${f.m}${length === undefined ? '' : `&length=${length}`}`;
 
 /** One whole file from its computer, for a file small enough to be held in memory. Null when it was not given whole. */
 export async function wholeFile(deps: ListDeps, peer: { nodeId: string; url: string }, folder: string, f: FileEntry): Promise<Buffer | null> {
   const parts: Buffer[] = [];
   for (let from = 0; from < f.s;) {
     const piece = await askComputer(deps, peer, piecePath(folder, f, from));
-    if (!piece.ok || !piece.data.length || from + piece.data.length > f.s) return null;
+    // A computer sends whole pieces, and the last one to the end of the file.
+    if (!piece.ok || piece.data.length !== Math.min(FOLDER_LIMITS.piece, f.s - from)) return null;
     parts.push(piece.data);
     from += piece.data.length;
   }
@@ -200,20 +237,30 @@ export async function sharedFolders(deps: ListDeps): Promise<FolderRow[]> {
   });
 }
 
-// process-local: lists that were read, by their version. The stored records are the source.
-const read = new Map<string, FileEntry[]>();
-const LISTS_KEPT = 50;
+// process-local: lists that were read, by their version. The stored records are the source. An entry is an
+// object and its path, so a list of a hundred thousand files is some 20 MB.
+const read = new SizedCache<FileEntry[]>(128 * 1024 * 1024, files => files.reduce((n, f) => n + f.p.length + 100, 100));
+// process-local: the lists being read now, so readers at the same moment share one reading.
+const loading = new Map<string, Promise<FileEntry[]>>();
 
 /** The files of a folder, in the order of their paths. */
 export async function folderFilesOf(deps: ListDeps, row: FolderRow): Promise<FileEntry[]> {
-  const key = `${row.ownerGhii} ${row.computer} ${row.card.id} ${row.card.version}`;
+  const key = `${deps.config.nodeId} ${row.ownerGhii} ${row.computer} ${row.card.id} ${row.card.version}`;
   const known = read.get(key);
   if (known) return known;
+  let list = loading.get(key);
+  if (!list) {
+    list = readList(deps, row, key).finally(() => { loading.delete(key); });
+    loading.set(key, list);
+  }
+  return list;
+}
+
+async function readList(deps: ListDeps, row: FolderRow, key: string): Promise<FileEntry[]> {
   const pages = await Promise.all(Array.from({ length: row.pages }, (_, n) => pageBooks(deps.storage).get(row.ownerGhii, pageKey(row.computer, row.card, n))));
   const files = pages.flatMap(unpack);
   // A list that is being replaced at this moment is not whole, and is not kept.
   if (files.length !== row.card.files) return files;
-  if (read.size >= LISTS_KEPT) read.delete(read.keys().next().value!);
   read.set(key, files);
   return files;
 }

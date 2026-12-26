@@ -14,10 +14,16 @@
  *
  *   THE DAY'S LIMIT is of the account that downloads, and counts what came from other people's
  *   computers. The whole file is counted before its first byte, so downloads at the same moment cannot
- *   pass the limit together, and what was not sent is given back.
+ *   pass the limit together, and what was not sent is given back. A computer from before `length` sends a
+ *   whole piece for a part of one, and what it sent beyond the part is counted when it has come.
+ *
+ *   A COMPUTER HAS PLACES. AT_ONCE downloads pass from one computer at a time, and one account has at most
+ *   PER_READER of them, so another reader always finds one. A download that nobody reads ends.
  * @structure folderFor · findFolder · fileAddress · partAsked · openDownload · describeDownload · readFile · readTicket · dailyLimitOf · leftToday
  * @usage const got = await openDownload(deps, ticket, fileId, { range: req.headers.range }); got.data.stream.pipe(res);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A part of a file asks its own length, one account has a limited number of a
+ *     computer's places, and a download nobody reads ends (security review, portion 80).
  *   v1.1.0 — 2026-12-25 — An address works for an access token and an ecosystem app, and ends with the
  *     permission of whoever took it, an app's included.
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
@@ -35,7 +41,7 @@ import { logger } from '../../utils/logger.js';
 import { audienceAllows, isOrganismMember, type AudienceAuth } from '../audience.js';
 import { serviceRecords } from '../service-records.js';
 import { saverAuthority } from '../workflow/trigger-authority.js';
-import { fileIdOf, fileVersion, type FileEntry } from './contract.js';
+import { fileIdOf, fileVersion, FOLDER_LIMITS, type FileEntry } from './contract.js';
 import { folderFilesOf, keptKeyOf, piecePath, sharedFolders, standing, type FolderRow, type ListDeps } from './lists.js';
 import { mediaTypeOf } from './rules.js';
 import { askComputer } from './wire.js';
@@ -137,15 +143,34 @@ async function count(deps: ListDeps, ownerGhii: string, bytes: number): Promise<
   return fits;
 }
 
+/** Count bytes that have come already, past the limit too: the next download finds the day full. */
+async function countCame(deps: ListDeps, ownerGhii: string, bytes: number): Promise<void> {
+  if (!dailyLimitOf(deps) || bytes <= 0) return;
+  await days(deps).update(ownerGhii, 'day', live => ({ day: today(), bytes: (live?.day === today() ? live.bytes : 0) + bytes }));
+}
+
 async function giveBack(deps: ListDeps, ownerGhii: string, day: string, bytes: number): Promise<void> {
   if (!dailyLimitOf(deps) || bytes <= 0) return;
   await days(deps).update(ownerGhii, 'day', live => (live?.day === day ? { day, bytes: Math.max(0, live.bytes - bytes) } : live ?? { day: today(), bytes: 0 }), { existingOnly: true });
 }
 
 // process-local: a computer's connection is in one process, and so are the downloads through it.
+// Counted by the computer, and by the computer and the account that reads.
 const running = new Map<string, number>();
-/** Downloads from one computer at a time, so one busy reader does not fill a home connection. */
-const AT_ONCE = 6;
+/** Downloads from one computer at a time, so busy readers do not fill a home connection. */
+const AT_ONCE = 8;
+/** And of them for one account. */
+const PER_READER = 6;
+/** A download whose reader took nothing for this long ends. */
+const UNREAD_MS = 5 * 60_000;
+/** A piece is handed over in parts of this size, so a slow reader is seen to read. */
+const PART = 256 * 1024;
+
+const add = (key: string, n: 1 | -1): void => {
+  const now = (running.get(key) ?? 0) + n;
+  if (now > 0) running.set(key, now);
+  else running.delete(key);
+};
 
 export interface DownloadFacts {
   name: string; media_type: string; size: number;
@@ -231,14 +256,17 @@ async function openFile(deps: ListDeps, row: FolderRow, entry: FileEntry, owner:
   const peer = await deps.storage.getFederationPeer(row.node_id);
   const away = refuse(503, 'NOT_CONNECTED', `"${row.card.title}" is on ${localAccountName(row.ownerGhii)}'s own computer, and it is not connected now. Try again when it is.`);
   if (!peer || !standing(peer).connected) return away;
-  const at = running.get(row.node_id) ?? 0;
-  if (at >= AT_ONCE) return refuse(503, 'BUSY', 'Several files are on their way from this computer now. Try again in a moment.');
+  const places = [row.node_id, `${row.node_id} ${owner}`];
+  if ((running.get(places[0]!) ?? 0) >= AT_ONCE) return refuse(503, 'BUSY', 'Several files are on their way from this computer now. Try again in a moment.');
+  if ((running.get(places[1]!) ?? 0) >= PER_READER) return refuse(503, 'BUSY', `${PER_READER} files are on their way to you from this computer now, which is the most for one account at a time. Take the next one when one of them has arrived.`);
 
   const length = part.to - part.from + 1;
   const mine = localAccountName(row.ownerGhii) === owner;
   const readerGhii = `${owner}@${deps.config.nodeId}`;
-  running.set(row.node_id, at + 1);
-  const end = (): void => { const n = (running.get(row.node_id) ?? 1) - 1; if (n > 0) running.set(row.node_id, n); else running.delete(row.node_id); };
+  for (const p of places) add(p, 1);
+  const end = (): void => { for (const p of places) add(p, -1); };
+  // What a computer sent beyond the part that was asked took the connection too.
+  const beyond = async (bytes: number): Promise<void> => { if (!mine) await countCame(deps, readerGhii, bytes); };
   const day = today();
   let sent = 0;
   try {
@@ -252,26 +280,36 @@ async function openFile(deps: ListDeps, row: FolderRow, entry: FileEntry, owner:
     }
     // The first piece before the answer, so a refusal of the computer is an answer and not a broken file.
     const stop = new AbortController();
-    const first = length > 0 ? await piece(deps, peer, row, entry, part.from, part.to, stop.signal) : { ok: true as const, data: Buffer.alloc(0) };
+    const first = length > 0 ? await piece(deps, peer, row, entry, part.from, part.to, stop.signal, beyond) : { ok: true as const, data: Buffer.alloc(0) };
     if (!first.ok) {
       end();
       if (!mine) await giveBack(deps, readerGhii, day, length);
       return first.code === 'NOT_CONNECTED' ? away : first;
     }
-    const stream = Readable.from((async function* () {
+    let unread: NodeJS.Timeout | undefined;
+    // Starts again at each part the reader takes, and at the last one, which waits in the stream.
+    const wait = (): void => {
+      clearTimeout(unread);
+      unread = setTimeout(() => stream.destroy(new Error('Nobody read the file')), UNREAD_MS);
+      unread.unref();
+    };
+    const stream: Readable = Readable.from((async function* () {
       let next = first.data;
       for (;;) {
         // Counted before it is handed over: a reader that takes a piece and leaves has taken it.
         sent += next.length;
-        if (next.length) yield next;
+        for (let at = 0; at < next.length; at += PART) { wait(); yield next.subarray(at, at + PART); }
+        wait();
         if (sent >= length) return;
-        const got = await piece(deps, peer, row, entry, part.from + sent, part.to, stop.signal);
+        const got = await piece(deps, peer, row, entry, part.from + sent, part.to, stop.signal, beyond);
         // The reader sees a transfer that ended early, never a file with a piece of another version in it.
         if (!got.ok || !got.data.length) throw new Error(got.ok ? 'The computer sent nothing' : got.message);
         next = got.data;
       }
-    })(), { objectMode: false, highWaterMark: 256 * 1024 });
+    })(), { objectMode: false, highWaterMark: PART });
+    wait();
     stream.once('close', () => {
+      clearTimeout(unread);
       stop.abort();
       end();
       if (!mine) giveBack(deps, readerGhii, day, length - sent).catch((err: unknown) => logger.warn('folder-share: an unsent part was not given back to the day', { error: String(err) }));
@@ -285,7 +323,10 @@ async function openFile(deps: ListDeps, row: FolderRow, entry: FileEntry, owner:
 
 const megabytes = (n: number): string => (n / 1024 / 1024).toFixed(n < 10 * 1024 * 1024 ? 1 : 0);
 
-async function piece(deps: ListDeps, peer: { nodeId: string; url: string }, row: FolderRow, entry: FileEntry, from: number, to: number, signal: AbortSignal): Promise<{ ok: true; data: Buffer } | Refusal> {
-  const got = await askComputer(deps, peer, piecePath(row.card.id, entry, from), undefined, signal);
-  return got.ok ? { ok: true, data: got.data.subarray(0, to - from + 1) } : got;
+async function piece(deps: ListDeps, peer: { nodeId: string; url: string }, row: FolderRow, entry: FileEntry, from: number, to: number, signal: AbortSignal, beyond: (bytes: number) => Promise<void>): Promise<{ ok: true; data: Buffer } | Refusal> {
+  const length = Math.min(FOLDER_LIMITS.piece, to - from + 1);
+  const got = await askComputer(deps, peer, piecePath(row.card.id, entry, from, length), undefined, signal);
+  if (!got.ok) return got;
+  if (got.data.length > length) await beyond(got.data.length - length);
+  return { ok: true, data: got.data.subarray(0, length) };
 }

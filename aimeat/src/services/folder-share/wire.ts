@@ -12,6 +12,7 @@
  * @structure askComputer · askComputerJson · folderRequestRefusal · answerFolderAsk
  * @usage const list = await askComputerJson(deps, peer, FOLDERS_PATH, FolderListSchema);
  * @version-history
+ *   v1.0.1 — 2026-12-26 — `length` in the address of a piece: no more than that is sent (security review, portion 80).
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
 import type { z } from 'zod';
@@ -117,6 +118,9 @@ export async function answerFolderAsk(deps: FolderDeps, pathWithQuery: string): 
   const modified = whole(at.searchParams.get('modified'));
   if (!FILE_ID_RE.test(file)) return no;
   if (size === null || modified === null) return refuse(400, 'INVALID_INPUT', 'size and modified name the state of the file.');
-  const piece = await pieceFor(deps, folder, file, { from, size, modified });
+  // Left out by an AIMEAT from before it, which takes a whole piece.
+  const length = whole(at.searchParams.get('length') ?? String(FOLDER_LIMITS.piece));
+  if (length === null) return refuse(400, 'INVALID_INPUT', 'length is a whole number of bytes.');
+  const piece = await pieceFor(deps, folder, file, { from, size, modified, length });
   return piece.ok ? { ok: true, bytes: piece.data } : piece;
 }
