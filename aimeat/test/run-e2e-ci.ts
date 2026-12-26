@@ -12,6 +12,7 @@
  *   node --import tsx test/run-e2e-ci.ts --guards --production-settings   (the guard tier's lane)
  *   node --import tsx test/run-e2e-ci.ts --purpose --production-settings  (the purpose tier, same lane)
  * @version-history
+ *   2026-12-26 -- A local run on SQLite says that the PostgreSQL run comes first (Jouni, 2026-12-26).
  *   2026-12-26 -- Add e2e-extension-source-answer.ts: the source of a large extension is read whole, one answer at a time.
  *   2026-12-26 -- Add e2e-stranger-lists.ts: no list, search or tool shows a stranger another account's closed things.
  *   2026-12-26 -- Add e2e-stranger-work.ts, -market.ts, -money.ts, -network.ts and -personal.ts: the same for every other kind of thing.
@@ -977,7 +978,7 @@
  */
 
 import { execSync } from 'node:child_process';
-import { appendFileSync, readdirSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { platform } from 'node:os';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -4010,6 +4011,10 @@ async function main() {
     console.log(`  AIMEAT E2E Test Runner`);
     console.log(`  Server: ${TARGET.external ? BASE_URL + ' (external)' : `auto-start on :${TARGET.port}`}`);
     console.log(`  Storage: ${TARGET.dbType}${TARGET.dbType === 'sqlite' ? ` (${TARGET.dbPath})` : ''}`);
+    // Many suites' own headers still name .env.test.sqlite, so the run itself says which backend counts.
+    if (TARGET.dbType === 'sqlite' && !TARGET.external && !process.env.CI && existsSync('.env.test.postgres-kysely')) {
+        console.log('  ! PostgreSQL comes first: SQLite alone proves nothing for production. Same command with --env-file=.env.test.postgres-kysely');
+    }
     if (process.env[PRODUCTION_LANE_ENV] === '1') {
         const kept = suites.filter(s => PRODUCTION_LANE_EXCEPTIONS[basename(s, '.ts')]).length;
         console.log(`  Settings: production (test, dev and anonymous mode off, shipped agent scopes, admin setup closed, production rate limits); ${kept} suite(s) keep a relaxed setting`);

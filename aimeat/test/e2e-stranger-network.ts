@@ -11,7 +11,7 @@
  *   PORTS (scripts/lib/e2e-ports.ts locks them for this suite; test/helpers/stranger/kinds-network-2.ts binds them): the
  *   connection provider on 28388 and suitePort(32600, BASE).
  * @structure one test per kind · the routes another AIMEAT signs · an MCP client's consent · trust figures · alice's own writes
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-stranger-network
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-stranger-network
  *   STRANGER_KINDS=<name>,<name> keeps to those kinds while developing.
  * @version-history
  *   2026-12-26 -- Initial (consumer accounts phase 3).

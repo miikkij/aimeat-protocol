@@ -8,7 +8,7 @@
  *   one thing, so they are read whole: each closed thing holds a word that stands nowhere else, and no list
  *   a stranger reads may hold it.
  * @structure one test per kind · the lists · alice's own writes
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-stranger-market
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-stranger-market
  *   STRANGER_KINDS=<name>,<name> keeps to those kinds while developing.
  * @version-history
  *   2026-12-26 -- Initial (consumer accounts phase 3).

@@ -141,7 +141,7 @@ Release tags and CI builds. When he asks for a release, the full test run its re
 
 ## Gates
 
-- **E2E on both backends.** `postgres-kysely` is the production backend and `sqlite` is the fast local one; both must pass in CI and the nightly. While developing, run the suites your change can plausibly affect and nothing else. **`pnpm ready` runs no suite, so the ones you ran are the last before `main`** (`pnpm test:e2e:reach` names them); CI runs the guard tier after the push and the nightly the full sweep. Never start a sweep by hand. A release's run is `pnpm nightly:preflight --dispatch`. If he says to go with lighter testing only, that is the instruction. A failure in an area you touched means not done. A failure elsewhere: confirm it pre-exists on `main`, mention it, leave it. New features ship with E2E tests (happy path plus a failure mode). Never report done without having run them. → `docs/coding-guidelines/testing-requirements.md`
+- **E2E on both backends.** **A session's E2E run is on PostgreSQL (`postgres-kysely`), the production backend, and that run is the one that counts** (Jouni, 2026-12-26). SQLite comes after it, for a change under `src/storage/` or in SQL, and alone only on a machine without PostgreSQL. CI and the nightly run both. While developing, run the suites your change can plausibly affect and nothing else. **`pnpm ready` runs no suite, so the ones you ran are the last before `main`** (`pnpm test:e2e:reach` names them); CI runs the guard tier after the push and the nightly the full sweep. Never start a sweep by hand. A release's run is `pnpm nightly:preflight --dispatch`. If he says to go with lighter testing only, that is the instruction. A failure in an area you touched means not done. A failure elsewhere: confirm it pre-exists on `main`, mention it, leave it. New features ship with E2E tests (happy path plus a failure mode). Never report done without having run them. → `docs/coding-guidelines/testing-requirements.md`
 - **The IT adoption package (`docs/it-adoption/`) stays true to the code**, in the same commit as the change that would make a page false → `feature-documentation.md`, row 15.
 - **Shared code has one home per kind.** Served browser libs, cortex libs, extensions and library packs each have their own authoring rules and their own build. → skill `aimeat-library-authoring`
 - **Subagents run on Opus.** `model: "opus"` or omit it.
@@ -182,8 +182,8 @@ Name the pass-criterion before accepting a checkpoint, then verify against that 
 
 ## Commands
 
-From the project root; the root `package.json` proxies to `aimeat/`. The full sweep is `pnpm test:e2e:postgres-kysely` and `pnpm test:e2e:sqlite` (see Gates for when). `pnpm check:importmap` holds the `spa.html` importmap to the absolute imports. A single suite during iteration (relative paths, so `cd` first):
+From the project root; the root `package.json` proxies to `aimeat/`. The full sweep is `pnpm test:e2e:postgres-kysely` and `pnpm test:e2e:sqlite` (see Gates for when). `pnpm check:importmap` holds the `spa.html` importmap to the absolute imports. A single suite during iteration, on PostgreSQL also where a suite's own header still names `.env.test.sqlite` (relative paths, so `cd` first):
 
 ```bash
-cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-onboarding
+cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=agent-onboarding
 ```

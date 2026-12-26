@@ -18,7 +18,7 @@
  *   PORTS (scripts/lib/e2e-ports.ts locks them for this suite; test/helpers/stranger/kinds-network-2.ts binds them): the
  *   connection provider on 28388 and suitePort(32600, BASE).
  * @structure setup · admin · lists · searches · writes · tools
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-stranger-lists
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-stranger-lists
  *   STRANGER_KINDS=board,skill keeps to those kinds while developing. STRANGER_BLAME=1 names the kind whose making put
  *   alice in a list, when a list shows her.
  * @version-history

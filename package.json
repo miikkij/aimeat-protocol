@@ -63,7 +63,7 @@
     "lint": "cd aimeat && pnpm lint",
     "test": "cd aimeat && pnpm test",
     "test:unit": "cd aimeat && pnpm test",
-    "test:e2e": "cd aimeat && pnpm test:e2e:sqlite",
+    "test:e2e": "cd aimeat && pnpm test:e2e:postgres-kysely",
     "test:e2e:postgres-kysely": "cd aimeat && pnpm test:e2e:postgres-kysely",
     "test:e2e:sqlite": "cd aimeat && pnpm test:e2e:sqlite",
     "test:browser": "cd aimeat && pnpm test:browser",

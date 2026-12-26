@@ -94,7 +94,7 @@ This is the shape the tracked source files use:
  *   path traversal, XSS prevention, and CORS enforcement.
  *
  *   THE REFUSALS, and why each one is here: <one line per refusal the suite proves>.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=security
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=security
  * @version-history
  *   v1.0.0 - 2026-03-13 - Initial security test suite.
  */

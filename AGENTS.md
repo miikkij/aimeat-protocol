@@ -47,7 +47,7 @@ Run from the repository root unless the line says `aimeat/`.
 | Claimed E2E port (40251-40499), from `aimeat/` | `AIMEAT_E2E_PORT=<port> pnpm test:env:init --force` |
 | Before an edit | `pnpm rules:for <files>`, then read every rule file it names |
 | Look at a change, from `aimeat/` | `pnpm sandbox` (own node, own port; a reload or one curl, never a restart of the shared dev server) |
-| One E2E suite, from `aimeat/` | `pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=<suite>` |
+| One E2E suite, from `aimeat/`, PostgreSQL first | `pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=<suite>` |
 | Commit with a body | write the message to a file, `bash scripts/git-commit.sh <file>` (Git Bash, never the WSL `bash`) |
 
 Read the Lifecycle Central board and claim the area and the port before the first edit (skill

@@ -19,7 +19,7 @@
  *   page in a browser, a listed app behind a code, a room by its link, and an unlisted agent by its
  *   address on a node that has not switched the hiding on.
  * @structure setup · one test per kind · designed uses
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-stranger-answers
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-stranger-answers
  *   STRANGER_KINDS=board,skill keeps to those kinds while developing.
  * @version-history
  *   2026-12-26 -- Every kind has content, so each question reaches alice's thing; the kinds are in four files.

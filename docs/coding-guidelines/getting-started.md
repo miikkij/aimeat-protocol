@@ -120,8 +120,8 @@ time:
 
 ```bash
 # From aimeat/, after pnpm test:env:init:
-pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=<suite>
 pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=<suite>
+pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=<suite>
 ```
 
 `<suite>` is a file name from `aimeat/test/` with or without the `e2e-` prefix, for example

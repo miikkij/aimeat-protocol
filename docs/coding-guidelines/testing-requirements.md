@@ -6,13 +6,12 @@
 
 The rule itself is in [CLAUDE.md](../../CLAUDE.md), section "Gates": E2E on both backends, targeted suites rather than the full sweep, new features ship with tests, and a failure in an area you touched means the work is not done. In practice:
 
-- **Both backends must pass.** PostgreSQL + Kysely (`.env.test.postgres-kysely`) is the production backend; SQLite (`.env.test.sqlite`) is the fast local one. A session runs its area's suites on one of them, and on both for a change under `src/storage/`; CI's guard tier and the nightly sweep run both. There is no other test backend: the Prisma providers were removed on 2026-07-16 and the in-memory test commands on 2026-10-11.
+- **PostgreSQL first, and both must pass (Jouni, 2026-12-26).** PostgreSQL + Kysely (`.env.test.postgres-kysely`) is the production backend, so a session runs its area's suites there, and a result on SQLite does not replace it. SQLite (`.env.test.sqlite`) comes after it, for a change under `src/storage/` or in SQL, and alone only on a machine without PostgreSQL. The `@usage` line of many older suites names `.env.test.sqlite`: run those on PostgreSQL too. CI's guard tier and the nightly sweep run both. There is no other test backend: the Prisma providers were removed on 2026-07-16 and the in-memory test commands on 2026-10-11.
 - **Run the suites your change can plausibly affect.** `pnpm test:e2e:reach` names them and starts nothing; `--run` runs them. One or several by name:
   ```bash
   cd aimeat
   pnpm test:e2e:reach           # the suites most likely to find an error in it, at most two minutes
   pnpm test:e2e:reach --run     # and run them
-  pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-onboarding
   pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=agent-onboarding --test=agent-skill-bundle
   ```
   For a change scoped to one layer (CLI only, one route, one view), say which suites you ran and why the others were not needed.
@@ -46,14 +45,14 @@ Both E2E steps in `.github/workflows/ci.yml` had `continue-on-error: true` from 
 So a named tier runs on every push instead. CI runs after the push has landed on main and stops nothing by itself; its state is printed by the session-start hook and the pre-push hook, and a red run stops no push (Jouni, 2026-12-25). `GUARD_SUITES` in `test/run-e2e-ci.ts`, run with `--guards`:
 
 ```bash
-pnpm test:e2e:guards:sqlite
 pnpm test:e2e:guards:postgres-kysely
+pnpm test:e2e:guards:sqlite
 ```
 
 The current suite list is `GUARD_SUITES` in the runner. It prints both suite and assertion totals. The suite count is stated in `.claude/rules/testing.md` and in `ci.yml`, and `pnpm check:doc-counts` holds both to the runner. The guard scripts run the suites over several lanes (`--workers=` in `package.json`: each lane has a node, a port and a database of its own, and every suite is alone on an empty node). Membership is one question: **does a failure here mean a principal can reach money, an identity, or another account's data that they must not?** Everything in it asserts a refusal or an isolation boundary.
 
 - **It runs on the production-settings lane** (`--production-settings`, which the guard scripts pass): every suite's node runs test mode, dev mode and anonymous mode off, the shipped default agent scopes, the admin setup route closed after the first operator and the production rate limits keyed by the caller. A suite that still needs a relaxed setting is listed in `PRODUCTION_LANE_EXCEPTIONS` in `test/run-e2e-production-lane.ts` with the group it keeps and why; the list only shrinks, and a suite leaves it the way a suite joins the tier. The full sweep keeps the relaxed settings. `test/e2e-production-posture.ts` adds what a loopback lane cannot have: a node on the public profile.
-- **Where it runs**: CI runs it on `main` after every push. `pnpm ready` does not run the tier and runs no other suite (Rule 1, "The order"). `pnpm test:e2e:guards:sqlite` runs it here, for a change that touches the identity layer. Not on every commit and not on every push: a day of iterative work is twenty commits, and a tier on each of them is a day lost. The pre-push hook does not run it. CI runs it on every push to `main` as well, but a green `pnpm ready` is what "done" needs; do not wait for CI.
+- **Where it runs**: CI runs it on `main` after every push. `pnpm ready` does not run the tier and runs no other suite (Rule 1, "The order"). `pnpm test:e2e:guards:postgres-kysely` runs it here, for a change that touches the identity layer. Not on every commit and not on every push: a day of iterative work is twenty commits, and a tier on each of them is a day lost. The pre-push hook does not run it. CI runs it on every push to `main` as well, but a green `pnpm ready` is what "done" needs; do not wait for CI.
 - **A suite you fixed can be promoted into the tier after three consecutive identical green runs on each backend**, alone on a freshly cleaned test database. That is how the advisory sweep shrinks.
 - **A suite cannot be in the tier if its result depends on what ran before it.** `e2e-money-audit` and `e2e-zip-security` were held out for a day on that basis and are in now: the dependency turned out to be a defect, not a property. See the rule below.
 - **A suite that boots its own node must say where that node's data goes.** Some suites call `createServer()` themselves, and `config.ts` defaults `sqlitePath` to `./data/aimeat.db`, the developer's working node. `e2e-money-audit` had been registering its accounts there for months (242 owners measured on 2026-08-15, 241 of them its own), and because the first owner on a node is promoted to operator and nobody else ever is, its first run took that role permanently and every run after it failed the same 18 assertions. The runner pins `AIMEAT_SQLITE_PATH` now, so a suite has to opt OUT of the test database rather than opt in. **A node a suite starts itself follows the run's backend:** `ownNodeDb(tag)` from `test/helpers/own-node-db.ts` gives it a PostgreSQL database of its own beside the run's (emptied before use) on a PostgreSQL run and a SQLite file of its own on a SQLite run. Until 2026-10-16 43 suites pinned SQLite for their own nodes, so the PostgreSQL run tested SQLite for them. `pnpm check:own-node-backend` refuses a new suite that pins SQLite for a node and lists the ones left with the reason.
@@ -64,8 +63,8 @@ The current suite list is `GUARD_SUITES` in the runner. It prints both suite and
 The guard tier proves a hole is closed; every suite in it asserts a refusal. It cannot see a fix that also removes a designed use. The October 2026 audit's second wave fixed 21 holes and, in the same change, took away more than a dozen designed uses (bring your own key through a shared extension, the owner's agents reading the owner's packages, the App Catalog popups in anonymous mode, old app-made schedules) with both backends green, because no suite that ran asserted the use (`docs/pitfalls.md` §126, security DNA invariant 20). The purpose tier is the other half: `PURPOSE_SUITES` in `test/run-e2e-ci.ts`, run with `--purpose` on the same production-settings lane:
 
 ```bash
-pnpm test:e2e:purpose:sqlite
 pnpm test:e2e:purpose:postgres-kysely
+pnpm test:e2e:purpose:sqlite
 ```
 
 - **CI runs it on every push to `main`**, on both backends, in the jobs `purpose-sqlite` and `purpose-postgres` beside the guard tier (since 2026-12-25; before that no automatic run did). For a security fix, run it yourself before `pnpm ready`. The suites are `PURPOSE_SUITES`, and the runner prints how many they are and the assertion total.
@@ -196,7 +195,6 @@ pnpm test
 
 # The E2E suites the change reaches, or one by name (the normal check during iteration)
 pnpm test:e2e:reach --run
-pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-onboarding
 pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=agent-onboarding
 
 # The finish line for a piece of work, after the last commit (Rule 1, "The order")
@@ -258,10 +256,10 @@ A suite that starts every node it talks to itself, and never reads `E2E_BASE`, t
 
 1. Create `test/e2e-my-feature.ts` as a copy of `test/e2e-model-suite.ts`. Give it the standard file header with its `--test=` command under `@usage`.
 2. Add `'test/e2e-my-feature.ts'` to `ALL_SUITES` in `test/run-e2e-ci.ts`, and add a version-history line to the runner's header. Do not add it to `GUARD_SUITES`; a suite earns that (Rule 1b). A new designed capability also gets its purpose test (Rule 1c).
-3. Run it on both backends:
+3. Run it on both backends, PostgreSQL first:
    ```bash
-   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=my-feature
    pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=my-feature
+   pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=my-feature
    ```
 
 A suite needs no `package.json` script. `pnpm check:package-scripts` refuses a script that points at a missing file.
@@ -271,7 +269,7 @@ A suite needs no `package.json` script. `pnpm check:package-scripts` refuses a s
 | Backend | Env file | Notes |
 |---------|----------|-------|
 | **PostgreSQL + Kysely** | `.env.test.postgres-kysely` | **Production backend; must always pass.** Migrations run on boot; the runner empties the database between suites. |
-| **SQLite** | `.env.test.sqlite` | **First-class; must always pass.** Fast iteration on the same SQL code path. |
+| **SQLite** | `.env.test.sqlite` | **First-class; must always pass.** Run after PostgreSQL, never in its place. |
 
 Both env files come from `pnpm test:env:init`. The runner (`test/run-e2e-ci.ts`) starts the node, runs the requested suites, and stops it.
 
@@ -284,7 +282,7 @@ Default is **scoped, not exhaustive**: run the minimum that gives confidence in 
 | Situation | What to Run |
 |-----------|-------------|
 | After any code change | `pnpm typecheck` (plus `typecheck:frontend` or `typecheck:sdk` for those areas) and `pnpm lint` |
-| After changing a single route or service | `--test=<suite>` for the affected suites on SQLite |
+| After changing a single route or service | `--test=<suite>` for the affected suites on PostgreSQL |
 | After changing a CLI subcommand | The CLI's own integration test, if any. Server suites do not exercise CLI code. |
 | After changing the storage layer | The affected suites and storage conformance on both backends; `pnpm ready` runs no suite after them (Rule 1, "The order") |
 | Before claiming a feature is done | The affected suites, then `pnpm check:fast` once, then `pnpm ready` (Rule 1, "The order") |

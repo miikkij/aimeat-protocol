@@ -11,8 +11,8 @@ suite, and pass the same gate the maintainers pass.
   machine lacks; [A new machine](docs/coding-guidelines/getting-started.md#a-new-machine) has the
   whole path, including a PostgreSQL account other than the CI one and CodeQL without the GitHub CLI.
 - **Git.** On Windows, run the commands below in Git Bash or PowerShell; both work.
-- **PostgreSQL 16 or 17** only if your change touches storage or you want to run the production backend.
-  SQLite needs no server, and it is the default for everything below.
+- **PostgreSQL 16 or 17.** It is the production backend, and tests run on it first. Without a PostgreSQL
+  server you can still work: SQLite needs none, and CI runs your change on both.
 
 ## Set up
 
@@ -55,12 +55,13 @@ run `pnpm dev`. See [Getting started](docs/coding-guidelines/getting-started.md)
 Run the suites your change can reach, one at a time, from `aimeat/`:
 
 ```bash
-pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=agent-onboarding
+pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=agent-onboarding
 pnpm exec vitest run test/unit/<file>.test.ts
 ```
 
-`--test=` takes a suite's file name from `aimeat/test/`, with or without the `e2e-` prefix. Use
-`.env.test.postgres-kysely` instead to run the same suite on PostgreSQL. A new feature ships with
+`--test=` takes a suite's file name from `aimeat/test/`, with or without the `e2e-` prefix. The
+command runs on PostgreSQL. Run it with `.env.test.sqlite` too when your change touches storage, and
+instead when you have no PostgreSQL server. A new feature ships with
 an E2E suite: the happy path and one failure. See
 [Testing requirements](docs/coding-guidelines/testing-requirements.md).
 
@@ -82,7 +83,7 @@ The last two read what changed since `origin/main`. `pnpm test:e2e:reach` withou
 suites and starts nothing. If your fork's `origin/main` is behind the upstream repository, name the
 other commit: `pnpm test:e2e:reach upstream/main --run`. Without the maintainers' coverage map it finds
 suites by the routes and tools you changed, and it names every changed file it found no suite for. When
-you changed sign-in, permissions or whose data somebody sees, run `pnpm test:e2e:guards:sqlite` too.
+you changed sign-in, permissions or whose data somebody sees, run `pnpm test:e2e:guards:postgres-kysely` too.
 Three green commands are what the maintainers accept as done.
 
 ## What the git hooks check

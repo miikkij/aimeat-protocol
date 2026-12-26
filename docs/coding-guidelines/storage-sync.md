@@ -103,8 +103,8 @@ cd aimeat
 pnpm typecheck
 
 # The suite that exercises the record, on both backends (.env.test.* come from `pnpm test:env:init`):
-pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=<suite>
 pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=<suite>
+pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=<suite>
 
 # When the work is finished, after the last commit:
 pnpm check:fast

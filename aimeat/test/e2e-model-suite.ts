@@ -9,7 +9,7 @@
  *   status (expectRefusal), the cross-owner refusal tried on the other owner's REAL record with the
  *   owner's own read of the same address as the control, the owners deleted at the end, and finish(),
  *   which prints the line the runner reads.
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=model-suite
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=model-suite
  * @version-history
  *   v1.1.0 - 2026-11-15 - On the shared harness; the cross-owner refusal has its control (the owner
  *     reads the same address), so a path that addresses nothing can no longer pass it (E2E report of

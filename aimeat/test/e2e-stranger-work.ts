@@ -12,7 +12,7 @@
  *   differs from call to call, or because one action of the tool is the question: work for a private
  *   action, an agent that connects under the name of an unlisted one, and a capability test asked of one.
  * @structure one test per kind · work for a private action · an unlisted agent's name · alice's own writes
- * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-stranger-work
+ * @usage cd aimeat && pnpm exec node --env-file=.env.test.postgres-kysely --import tsx test/run-e2e-ci.ts --test=e2e-stranger-work
  *   STRANGER_KINDS=<name>,<name> keeps to those kinds while developing.
  * @version-history
  *   2026-12-26 -- Initial (consumer accounts phase 3).
