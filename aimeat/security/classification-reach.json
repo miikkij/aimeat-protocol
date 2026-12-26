@@ -886,10 +886,10 @@
     },
     "src/services/agent/workplace.ts": {
       "reads": {
-        "getMemory": 2,
+        "getMemory": 3,
         "listMemory": 1
       },
-      "why": "Reviewed 2026-10-11, the node's own read: the workplace record (reserved prefix) to update it, and a completed task's result records to change their visibility from private to the workspace the owner named. The value is written back untouched and shown to nobody here; who may read it afterwards is still decided per reader by the record's own classification label at read time."
+      "why": "Since 2026-12-26 (security review portion 80) an approved move reads the workplace record once more, to make the move on the record as it is. Reviewed 2026-10-11, the node's own read: the workplace record (reserved prefix) to update it, and a completed task's result records to change their visibility from private to the workspace the owner named. The value is written back untouched and shown to nobody here; who may read it afterwards is still decided per reader by the record's own classification label at read time."
     },
     "src/services/agents/remove-task.ts": {
       "reads": {
@@ -4799,6 +4799,14 @@
       },
       "why": "Reviewed 2026-11-02, checked: a scheduled task's deliverable, read under its agent for the owner who commissioned it; it goes to that owner's own bell, and to their e-mail only after passing leave (external, e-mail), as ecosystem-automation-notify.ts does. A record that stays behind is logged by key and goes to the bell only."
     },
+    "src/services/team/erasure.ts": {
+      "reads": {
+        "getMemory": 1,
+        "listAllMemory": 1,
+        "deletedMemoryPages": 2
+      },
+      "why": "Written 2026-12-27 (security review portion 80), the node's own read: at an account's erasure the work records of every team, the live ones and the ones in the bin, and a deleted team or onboarding record are read to put the pseudonym in the fields that name the account. Nothing is shown or sent."
+    },
     "src/services/team/handovers.ts": {
       "reads": {
         "listAllMemory": 1
@@ -5252,11 +5260,11 @@
       "reads": {
         "listMemoryMeta": 1,
         "listAllMemory": 2,
-        "getMemory": 1,
+        "getMemory": 2,
         "listStorageFiles": 1,
         "getStorageFileMeta": 1
       },
-      "why": "2026-12-25 (security review portion 53): filesSharedPlacesUse lists the same records for the same file references before a home move removes the person's files from the old home; it answers only whether a file of the person is used, and nothing is shown or sent. Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's own files, and the records of one organism's workspaces for their file references, so a referenced file stays with the organism. Nothing is shown or sent. 2026-12-13 (coherence review C6): getMemory reads a record again when another write came first, to rewrite its addresses on the version it holds."
+      "why": "2026-12-27 (security review portion 80): rewriteBinnedRow reads a record that was restored beside an erasure, to rewrite it as the live one it is; nothing is shown. 2026-12-25 (security review portion 53): filesSharedPlacesUse lists the same records for the same file references before a home move removes the person's files from the old home; it answers only whether a file of the person is used, and nothing is shown or sent. Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's own files, and the records of one organism's workspaces for their file references, so a referenced file stays with the organism. Nothing is shown or sent. 2026-12-13 (coherence review C6): getMemory reads a record again when another write came first, to rewrite its addresses on the version it holds."
     },
     "src/services/workspace/operations/public-collectors.ts": {
       "reads": {
@@ -5307,10 +5315,10 @@
         "listMemoryMeta": 2,
         "listAllMemory": 1,
         "getMemory": 3,
-        "listMemoryHistory": 1,
-        "listAllMemoryByKeyShape": 1
+        "listAllMemoryByKeyShape": 1,
+        "deletedMemoryPages": 1
       },
-      "why": "Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's rows in organisms' key spaces and their earlier versions, moved to the organism and, at an erasure, rewritten with the pseudonym. Since 2026-12-11 also at a lowered role (placeKeepsDemotedMeta): the account's own organism-level meta rows, listed by key only to move the ones that count. Since 2026-12-25 (security review portion 59) an erasure also reads the workspace registries that name the person, to replace who archived a workspace. Nothing is shown or sent."
+      "why": "Since 2026-12-27 (security review portion 80) an erasure also reads the records in the bin that organisms hold, to put the pseudonym in those the person wrote. Written 2026-12-06 (NextGen 2026-12, shared work stays), the node's own read at a leave or an erasure: the departing account's rows in organisms' key spaces and their earlier versions, moved to the organism and, at an erasure, rewritten with the pseudonym. Since 2026-12-11 also at a lowered role (placeKeepsDemotedMeta): the account's own organism-level meta rows, listed by key only to move the ones that count. Since 2026-12-25 (security review portion 59) an erasure also reads the workspace registries that name the person, to replace who archived a workspace. Nothing is shown or sent."
     },
     "src/services/workspace/provision.ts": {
       "reads": {

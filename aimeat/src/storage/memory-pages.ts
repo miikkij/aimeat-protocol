@@ -15,11 +15,13 @@
  *
  *   A sweep that reads each record by itself needs only the keys, and must not hold every value at
  *   once: eachMemoryMetaPage gives the same pages without the values, one page at a time.
- * @structure listAllMemoryPages · deletedMemoryPages · eachMemoryMetaPage · MEMORY_PAGE_SIZE
+ *   memoryVersionPages reads every kept earlier version of one record; listMemoryHistory answers the newest 200.
+ * @structure listAllMemoryPages · deletedMemoryPages · memoryVersionPages · eachMemoryMetaPage · MEMORY_PAGE_SIZE
  * @usage const fees = await listAllMemoryPages(storage, { prefix: 'commerce.platform-fee.' });
  *   for await (const page of deletedMemoryPages(storage, { prefix }, 100)) if (page.some(isIt)) return true;
  *   for await (const page of eachMemoryMetaPage(storage, { prefix: 'agent-goals.' })) { ... }
  * @version-history
+ *   2026-12-27 — memoryVersionPages, for an erasure that changes every kept version (security review portion 80).
  *   2026-12-26 — eachMemoryMetaPage, the keys-only pages a sweep reads (security review portion 71,
  *     F-adeeedabc0: the goal sweep read only the first 5000 keys).
  *   2026-12-25 — deletedMemoryPages (security review portion 59, F-bc9dc1a667).
@@ -27,7 +29,7 @@
  *   2026-10-16 — Initial (QA audit S8-10, F06c-01).
  */
 import type { MemoryRecord, Storage } from './interface.js';
-import type { BinPosition } from './repositories/memory.repository.js';
+import type { BinPosition, MemoryVersionRecord } from './repositories/memory.repository.js';
 
 /** Rows per page. Large enough that a page costs one round trip, small enough to bound one answer. */
 export const MEMORY_PAGE_SIZE = 1000;
@@ -70,6 +72,20 @@ export async function* deletedMemoryPages(
     const last = items.at(-1);
     if (!last?.deletedAt || items.length < pageSize) return;
     after = { deletedAt: last.deletedAt, ownerGaii: last.ownerGaii, key: last.key };
+  }
+}
+
+/**
+ * Every kept earlier version of one record, oldest first, `pageSize` at a time (at most 1000). It reads the
+ * holder's versions from this key on (listMemoryHistoryOfOwner) and ends at the first one of another key.
+ */
+export async function* memoryVersionPages(storage: Storage, ownerGaii: string, key: string, pageSize: number): AsyncGenerator<MemoryVersionRecord[]> {
+  for (let version = -1; ;) {
+    const rows = await storage.listMemoryHistoryOfOwner(ownerGaii, { after: { key, version }, limit: pageSize });
+    const mine = rows.filter(r => r.key === key);
+    if (mine.length) yield mine;
+    if (mine.length < pageSize) return;
+    version = mine.at(-1)!.version;
   }
 }
 

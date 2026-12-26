@@ -16,16 +16,22 @@
  *   (`owner`, `by`, `for`, `shared_by`), and the next holder of the name would have it. Such a record
  *   keeps its time and takes the next version, so an edit made beside it is not lost, and a decision on its content risk marks stays with it.
  *
- *   Only fields that hold an account are read. A text somebody wrote stays as it was written. In the work
+ *   Only fields that hold an account are read. A name inside a text (a title, a note, a reason) stays as it is,
+ *   because that text is content that another person wrote, and the erasure changes no one else's words. In the work
  *   records a member may have typed the name another way (`Alice`), which the team reads as the account
  *   (matters-read.ts sameAccount): that counts only where the person was a member, because elsewhere it can
  *   be somebody else's name.
+ *
+ *   A record in the deleted-memory bin and every kept earlier version follow the same rule, because a restore
+ *   brings them back. The record stays in the bin and ends there when it would have ended.
  *
  *   Called twice by services/owner: in the erasure's transaction, and after the commit up to a line, for
  *   what another request wrote meanwhile (owner/internal/erasure-sweeps.ts).
  * @structure forgetPersonInTeams
  * @usage const n = await forgetPersonInTeams(storage, config, { name, ghii, emailHash }, pseudonym);
  * @version-history
+ *   v1.4.0 — 2026-12-27 — The records in the bin, a deleted team record and onboarding record included, and every
+ *     kept version, also past the newest 200 (security review portion 80).
  *   v1.3.0 — 2026-12-26 — The work records of the team that others wrote, and their earlier versions
  *     (security review portion 80).
  *   v1.2.1 — 2026-12-26 — An end date under an address is read by the invitation it was given for (end-day.ts).
@@ -34,17 +40,18 @@
  *   v1.1.0 — 2026-12-24 — The permission to use AI on an organism's material (ai-permission/record.ts).
  *   v1.0.0 — 2026-12-24 — Initial.
  */
-import type { Storage } from '../../storage/interface.js';
+import type { MemoryRecord, Storage } from '../../storage/interface.js';
+import { deletedMemoryPages, memoryVersionPages } from '../../storage/memory-pages.js';
 import type { AimeatConfig } from '../../config.js';
 import { TEAM_WS, teamKitFor, teamTypeOf } from '../../data/team-kit.js';
 import { UNCHANGED, updateRecord } from '../record-cas.js';
 import { renameInAiPermissions } from '../ai-permission/record.js';
 import type { NodeWrite } from '../content/risk-node-write.js';
-import { keepDecisions, rewriteRowOnVersion } from '../workspace/operations/place-files.js';
+import { keepDecisions, rewriteBinnedRow, rewriteRowOnVersion } from '../workspace/operations/place-files.js';
 import { literacyKey } from './onboarding.js';
 import { accountEndKey, addressOfEndKey, dropEndDay, holderOfAddress, holderOfDay } from './end-day.js';
 import { sameAccount } from './matters-read.js';
-import { readTeamRecordWithVersion, teamOrganisms, updateTeamRecord, type TeamRecord } from './record.js';
+import { asTeam, readTeamRecordWithVersion, teamOrganisms, teamRecordKey, updateTeamRecord, type TeamRecord } from './record.js';
 import { renameInUses } from './tools-store.js';
 
 /** The fields of these records whose value is an account or its principal. */
@@ -104,10 +111,16 @@ export async function forgetPersonInTeams(
 ): Promise<number> {
   const is = (v: unknown): boolean => typeof v === 'string' && (v === person.name || v === person.ghii || v.endsWith(`#${person.ghii}`));
   const rename = renamer(is, pseudonym, opts.line);
+  const work = (id: string, team: TeamRecord): Promise<number> => {
+    const names = opts.memberOf?.has(id) ? (v: unknown) => is(v) || sameAccount(v, person.name) : is;
+    return forgetInWork(storage, workSpacesOf(id, team), names, pseudonym, opts);
+  };
+  const live = new Set<string>();
   let changed = 0;
   for await (const { id } of teamOrganisms(storage, 'include')) {
     const read = await readTeamRecordWithVersion(storage, id);
     if (!read) continue;
+    live.add(id);
     const days = await daysByAddress(storage, id, read.team, person);
     const next = structuredClone(read.team);
     forgetInTeam(next, person, days, is, rename);
@@ -116,8 +129,25 @@ export async function forgetPersonInTeams(
       changed++;
     }
     if (await forgetInOnboarding(storage, read.ownerGaii, id, rename)) changed++;
-    const names = opts.memberOf?.has(id) ? (v: unknown) => is(v) || sameAccount(v, person.name) : is;
-    changed += await forgetInWork(storage, workSpacesOf(id, read.team), names, pseudonym, opts);
+    changed += await work(id, read.team);
+  }
+  // A team record in the bin comes back with a restore, and its team with it: the work of a team that has no
+  // other record is read by it.
+  for await (const page of deletedMemoryPages(storage, { prefix: 'organism.' }, WORK_PAGE)) {
+    for (const rec of page) {
+      const id = rec.key.split('.')[1] ?? '';
+      const team = rec.key === teamRecordKey(id) ? asTeam(rec.value) : null;
+      if (!team && rec.key !== literacyKey(id)) continue;
+      const days = team ? await daysByAddress(storage, id, team, person) : [];
+      const patchOf = (cur: MemoryRecord): { value: unknown } | null => {
+        const before = team ? asTeam(cur.value) : cur.value;
+        const next = team && before ? structuredClone(before as TeamRecord) : rename(before);
+        if (team && next) forgetInTeam(next as TeamRecord, person, days, is, rename);
+        return JSON.stringify(next) === JSON.stringify(before) ? null : { value: next };
+      };
+      if (await rewriteBinnedRow(storage, rec, patchOf, [])) changed++;
+      if (team && !live.has(id)) changed += await work(id, team);
+    }
   }
   return changed + await renameInUses(storage, rename) + await renameInAiPermissions(storage, rename);
 }
@@ -135,8 +165,9 @@ function workSpacesOf(orgId: string, team: TeamRecord): string[] {
 }
 
 /**
- * The person's name in the work records under these prefixes, whoever wrote them: each is written on the
- * version it was read at, and read again when another write came first. Answers how many changed.
+ * The person's name in the work records under these prefixes, whoever wrote them, in the bin too: each is
+ * written on the version it was read at, and read again when another write came first. Every kept version
+ * of a record follows. Answers how many records changed.
  */
 async function forgetInWork(storage: Storage, prefixes: string[], names: (v: unknown) => boolean, pseudonym: string, opts: ForgetOpts): Promise<number> {
   const { line } = opts;
@@ -153,26 +184,35 @@ async function forgetInWork(storage: Storage, prefixes: string[], names: (v: unk
   };
   const writes: NodeWrite[] = [];
   let changed = 0;
+  const forget = async (rec: MemoryRecord, rewrite: typeof rewriteRowOnVersion): Promise<void> => {
+    if (patchOf(rec)) {
+      if (await rewrite(storage, rec, patchOf, writes)) changed++;
+      else {
+        const now = await storage.getMemory(rec.ownerGaii, rec.key);
+        if (now && patchOf(now)) throw new Error(`the record ${rec.key} kept changing`);
+      }
+    }
+    if (!rec.trackable) return;
+    for await (const versions of memoryVersionPages(storage, rec.ownerGaii, rec.key, WORK_PAGE)) {
+      for (const h of versions) {
+        const value = line && h.recordedAt > line ? null : renamed(h.value);
+        if (value) await storage.setMemoryHistoryValue(rec.ownerGaii, rec.key, h.version, value, h.actor ?? null);
+      }
+    }
+  };
+  const decided = async (): Promise<void> => { if (opts.config) await keepDecisions({ storage, config: opts.config }, writes, true); };
   for (const prefix of prefixes) {
     for (let after: { key: string; ownerGaii: string } | undefined; ;) {
       const { items } = await storage.listAllMemory({ prefix, limit: WORK_PAGE, after, archived: 'include' });
-      for (const rec of items) {
-        if (patchOf(rec)) {
-          if (await rewriteRowOnVersion(storage, rec, patchOf, writes)) changed++;
-          else {
-            const now = await storage.getMemory(rec.ownerGaii, rec.key);
-            if (now && patchOf(now)) throw new Error(`the record ${rec.key} kept changing`);
-          }
-        }
-        if (!rec.trackable) continue;
-        for (const h of await storage.listMemoryHistory(rec.ownerGaii, rec.key)) {
-          const value = line && h.recordedAt > line ? null : renamed(h.value);
-          if (value) await storage.setMemoryHistoryValue(rec.ownerGaii, rec.key, h.version, value, h.actor ?? null);
-        }
-      }
-      if (opts.config) await keepDecisions({ storage, config: opts.config }, writes, true);
+      for (const rec of items) await forget(rec, rewriteRowOnVersion);
+      await decided();
       if (items.length < WORK_PAGE) break;
       after = items.at(-1);
+    }
+    // After the live records, so one that is deleted meanwhile is met here.
+    for await (const items of deletedMemoryPages(storage, { prefix }, WORK_PAGE)) {
+      for (const rec of items) await forget(rec, rewriteBinnedRow);
+      await decided();
     }
   }
   return changed;

@@ -13,6 +13,7 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.7.0 — 2026-12-27 — rewriteBinnedMemory: a new value for a record that stays in the bin (security review portion 80).
  *   v1.6.0 — 2026-12-26 — skillVersionBytes, and a kept skill version in the bin counts no bytes of the
  *     memory quota (Jouni, 2026-12-26; security review portion 81).
  *   v1.5.0 — 2026-12-26 — archivedMemoryBytes, and an archived row in the bin counts no bytes, as on
@@ -27,9 +28,11 @@
  *     erased or the writer leaves).
  */
 import type Database from 'better-sqlite3';
+import type { MemoryRecord } from '../../../types/commerce.js';
 import type { BinnedMemoryRow, TaggedKeysPage } from '../../../repositories/memory-holder.repository.js';
 import { globPrefix } from '../../../key-prefix.js';
 import { skillVersionKeySql } from '../../../memory-totals.js';
+import { searchValueText } from '../../../search-text.js';
 
 /** What these methods use of SqliteStorage. */
 interface HolderHost { db: Database.Database }
@@ -77,6 +80,14 @@ export const memoryHolderMethods = {
       gone++;
     }
     return gone;
+  },
+
+  async rewriteBinnedMemory(this: HolderHost, record: MemoryRecord): Promise<boolean> {
+    const value = JSON.stringify(record.value);
+    return this.db.prepare(
+      'UPDATE memory SET value = ?, tags = ?, byteSize = ?, searchValues = ?, version = version + 1 WHERE ownerGaii = ? AND key = ? AND version = ? AND deletedAt IS NOT NULL',
+    ).run(value, JSON.stringify(record.tags), Buffer.byteLength(value, 'utf8'), searchValueText(record.value, record.key),
+      record.ownerGaii, record.key, record.version).changes > 0;
   },
 
   async reassignMemoryOwner(this: HolderHost, fromOwner: string, toOwner: string, keys: string[]): Promise<string[]> {

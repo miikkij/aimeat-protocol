@@ -187,7 +187,7 @@ export const TEAM_NAME_MAX = 120;
  * reach the AIs of every member (index-line.ts). So each name is read as one line of the setup's
  * length, and the skill only when its ref is one (skill/refs.ts).
  */
-function asTeam(value: unknown): TeamRecord | null {
+export function asTeam(value: unknown): TeamRecord | null {
     if (!value || typeof value !== 'object') return null;
     const v = value as Partial<TeamRecord>;
     if (v.type !== TEAM_RECORD_TYPE || !v.workspaces || !v.language) return null;

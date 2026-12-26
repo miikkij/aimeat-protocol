@@ -42,6 +42,8 @@
  *   await placeKeepsRemovedAgentContent({ storage, config }, agent.gaii);   // before an agent is deleted
  *   await placeKeepsDemotedMeta({ storage, config }, organism.id, account, 'member');   // before a role is lowered
  * @version-history
+ *   2026-12-27 — An erasure reaches the organism's records in the bin (scrubPlaceWriter) and every kept version of a
+ *     record, also past the newest 200 (scrubVersions; security review portion 80).
  *   2026-12-26 — The schema locks are handed over without reading their schemas (security review portion 72).
  *   2026-12-26 — keepOrganismLocks: at an erasure the locks the person set on any key of an organism become
  *     the organism's; a lock their active cortex set was deleted with it (Jouni; security review U4-18).
@@ -81,6 +83,7 @@ import { randomUUID } from 'node:crypto';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, MemoryRecord, ConsentRecord } from '../../storage/interface.js';
 import type { MemoryMetaRow } from '../../storage/repositories/memory.repository.js';
+import { deletedMemoryPages, memoryVersionPages } from '../../storage/memory-pages.js';
 import { erasedPartyPseudonym, isPartyIdentity } from '../../storage/erased-party.js';
 import { ACCOUNT_NAME_FIELDS, mapJsonStrings } from '../../storage/erased-names.js';
 import { logger } from '../../utils/logger.js';
@@ -99,7 +102,7 @@ import {
 import { isNodeReservedPart } from '../place/record-key.js';
 import { wsPattern, wsRoleOf } from '../place/roles.js';
 import type { NodeWrite } from '../content/risk-node-write.js';
-import { keepDecisions, keepPlaceFiles, rewriteRowOnVersion } from './operations/place-files.js';
+import { keepDecisions, keepPlaceFiles, rewriteBinnedRow, rewriteRowOnVersion } from './operations/place-files.js';
 
 type Deps = { storage: Storage; config: AimeatConfig };
 
@@ -152,6 +155,9 @@ interface HeldRow { identity: string; meta: MemoryMetaRow; place: PlaceKey }
 
 /** How many writer-tagged rows scrubPlaceWriter reads in one page. */
 const SCRUB_PAGE = 500;
+
+/** What the holder of every row an organism holds itself begins with. */
+const ORGANISM_HOLDERS = organismNamespace('');
 const registryKeyOf = (orgId: string): string => `organism.${orgId}.meta.workspaces`;
 /**
  * A registry record as this file changes it. Any account may store a value under the key, so what is no list
@@ -407,12 +413,7 @@ async function moveInOrganism(
     await keepDecisions(deps, renamed);
     // The archived earlier values of a trackable key moved with the row: at an erasure their
     // identity fields, and the actor each one records, take the pseudonym too.
-    if (pseudonym !== undefined && rec.trackable) {
-      for (const h of await storage.listMemoryHistory(ns, key)) {
-        const actor = h.actor && (identities.has(h.actor) || h.actor === who.name) ? pseudonym : h.actor ?? null;
-        await storage.setMemoryHistoryValue(ns, key, h.version, scrubIdentities(h.value, who, pseudonym), actor);
-      }
-    }
+    if (pseudonym !== undefined) await scrubVersions(storage, rec, who, pseudonym);
   }
   await keepDecisions(deps, renamed, true);
   if (movedRows || adopt.length || files) {
@@ -421,6 +422,22 @@ async function moveInOrganism(
     });
   }
   return { workspaces: adopt.length, rows: movedRows, grants, files };
+}
+
+/**
+ * At an erasure: the identity fields and the recorded actor of every kept earlier version of a record the
+ * organism holds take the pseudonym.
+ */
+async function scrubVersions(storage: Storage, rec: MemoryRecord, who: Departing, pseudonym: string): Promise<void> {
+  if (!rec.trackable) return;
+  for await (const page of memoryVersionPages(storage, rec.ownerGaii, rec.key, SCRUB_PAGE)) {
+    for (const h of page) {
+      const actor = h.actor && (who.identities.includes(h.actor) || h.actor === who.name) ? pseudonym : h.actor ?? null;
+      const value = scrubIdentities(h.value, who, pseudonym);
+      if (actor === (h.actor ?? null) && JSON.stringify(value) === JSON.stringify(h.value)) continue;
+      await storage.setMemoryHistoryValue(rec.ownerGaii, rec.key, h.version, value, actor);
+    }
+  }
 }
 
 /**
@@ -533,7 +550,8 @@ async function scrubRegistryArchivers(storage: Storage, who: Departing, pseudony
 /**
  * At an erasure: the rows organisms hold already that name this account as their writer (moved when
  * the account left an organism earlier) take the pseudonym, in the tag and in the value's identity
- * fields, and so do the registry entries it archived. Returns how many rows changed.
+ * fields, their kept versions and the ones in the bin too, and so do the registry entries it archived.
+ * Returns how many rows changed.
  */
 export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: string): Promise<number> {
   const { storage } = deps;
@@ -544,6 +562,10 @@ export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: st
   const tags = who.identities.map(writtenByTag);
   let changed = await scrubRegistryArchivers(storage, who, pseudonym);
   const renamed: NodeWrite[] = [];
+  const patchOf = (cur: MemoryRecord): { tags: string[]; value: unknown } => ({
+    tags: [...withoutWriterTag(cur.tags), writtenByTag(pseudonym)],
+    value: scrubIdentities(cur.value, who, pseudonym),
+  });
   let after: { ownerGaii: string; key: string } | undefined;
   for (;;) {
     const page = await storage.listOrganismHeldKeysTagged(tags, { limit: SCRUB_PAGE, ...(after ? { after } : {}) });
@@ -552,16 +574,22 @@ export async function scrubPlaceWriter(deps: Deps, who: Departing, pseudonym: st
       const rec = await storage.getMemory(m.ownerGaii, m.key);
       if (!rec) continue;
       // On the version read here, as in the move above.
-      const done = await rewriteRowOnVersion(storage, rec, cur => ({
-        tags: [...withoutWriterTag(cur.tags), writtenByTag(pseudonym)],
-        value: scrubIdentities(cur.value, who, pseudonym),
-      }), renamed);
-      if (done) changed++;
+      if (await rewriteRowOnVersion(storage, rec, patchOf, renamed)) changed++;
+      await scrubVersions(storage, rec, who, pseudonym);
       await keepDecisions(deps, renamed);
     }
     await keepDecisions(deps, renamed, true);
     if (page.length < SCRUB_PAGE) break;
     after = page[page.length - 1];
+  }
+  // A record in the bin comes back with a restore.
+  for await (const page of deletedMemoryPages(storage, { ownerPrefix: ORGANISM_HOLDERS, prefix: 'organism.' }, SCRUB_PAGE)) {
+    for (const rec of page) {
+      if (!isAnOrganismNamespace(rec.ownerGaii) || !rec.tags.some(t => tags.includes(t))) continue;
+      if (await rewriteBinnedRow(storage, rec, patchOf, renamed)) changed++;
+      await scrubVersions(storage, rec, who, pseudonym);
+    }
+    await keepDecisions(deps, renamed, true);
   }
   return changed;
 }

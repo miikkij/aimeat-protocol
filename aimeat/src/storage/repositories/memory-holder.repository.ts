@@ -17,6 +17,8 @@
  * @structure MemoryHolderRepository · TaggedKeysPage · BinnedMemoryRow
  * @usage implemented by both storage providers (methods/memory-holder.ts); called through Storage.
  * @version-history
+ *   v1.4.0 — 2026-12-27 — rewriteBinnedMemory: an erased account's name leaves a record in the bin, and the
+ *     record stays there (security review portion 80).
  *   v1.3.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
  *     read past the first page with `skip` (services/memory/bin-room.ts).
  *   v1.2.0 — 2026-12-06 — listOrganismHeldKeysTagged reads one page (limit, after): a departing writer's
@@ -26,6 +28,8 @@
  *   v1.0.0 — 2026-12-05 — Initial (a workspace and its content stay when the writer's account is
  *     erased or the writer leaves).
  */
+
+import type { MemoryRecord } from '../types/commerce.js';
 
 /** One page of listOrganismHeldKeysTagged: at most `limit` rows, after the (holder, key) `after` names. */
 export interface TaggedKeysPage {
@@ -87,6 +91,15 @@ export interface MemoryHolderRepository {
    * grace window of the oldest deletes when the bin is full. Returns how many went.
    */
   purgeBinnedMemory(ownerGaii: string, keys: string[]): Promise<number>;
+
+  /**
+   * Store the value and the tags of `record` in the row that is in the bin at `record.version`, as its next
+   * version. The row stays in the bin, deleted when and by whom it was, and keeps every other field and its
+   * time; a write through setMemory would bring it back. No earlier version is kept of what it replaces.
+   * False when that row is not in the bin at that version: restored, purged or written meanwhile. For the
+   * erasure only (services/workspace/operations/place-files.ts rewriteBinnedRow).
+   */
+  rewriteBinnedMemory(record: MemoryRecord): Promise<boolean>;
 }
 
 /** One record in the bin, without its value. */

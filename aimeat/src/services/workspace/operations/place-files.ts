@@ -37,10 +37,12 @@
  *   erased account whose file did not move is rewritten to the erasure's pseudonym for the same
  *   reason, so it points at nobody.
  * @structure rewriteRow(storage, rec, patch) · rewriteRowOnVersion(storage, rec, patchOf, changed) ·
+ *   rewriteBinnedRow(storage, rec, patchOf, changed) ·
  *   keepDecisions(deps, changed, last) · keepPlaceFiles(deps, who, orgId, { ownRowKeys, pseudonym }) ·
  *   filesSharedPlacesUse(storage, who)
  * @usage await keepPlaceFiles({ storage, config }, who, orgId, { ownRowKeys, pseudonym });   // from place-held.ts, after the rows moved
  * @version-history
+ *   2026-12-27 — rewriteBinnedRow: the same for a record in the bin, which stays there (security review portion 80).
  *   2026-12-25 — Both scans page by the last row read, so a record another writer deletes between two pages
  *     hides no other record (security review portion 59, F-bc9dc1a667).
  *   2026-12-24 — filesSharedPlacesUse: which of a person's files shared places show, for a home move, which
@@ -169,6 +171,20 @@ export async function rewriteRowOnVersion(
   }
   if (cur) logger.warn('place-files: other writes overtook every rewrite of a record; its addresses were left as they are', { key: rec.key });
   return false;
+}
+
+/**
+ * rewriteRowOnVersion for a record in the deleted-memory bin: it stays there, deleted when and by whom it
+ * was. One that was restored between the read and this write is rewritten as the live record it is again.
+ */
+export async function rewriteBinnedRow(
+  storage: Storage, rec: MemoryRecord, patchOf: (cur: MemoryRecord) => { value?: unknown; tags?: string[] } | null, changed: NodeWrite[],
+): Promise<boolean> {
+  const patch = patchOf(rec);
+  if (!patch) return false;
+  if (await storage.rewriteBinnedMemory({ ...rec, ...patch })) return true;
+  const live = await storage.getMemory(rec.ownerGaii, rec.key);
+  return live ? rewriteRowOnVersion(storage, live, patchOf, changed) : false;
 }
 
 /** How many changed values wait in memory before their content risk decisions are taken along. */

@@ -151,6 +151,32 @@ describe.each(names)('%s: history and files at an erasure, and the organism\'s o
     expect(await s.listMemoryHistory(owner, tracked)).toEqual([]);
   });
 
+  it('what the organism holds from an earlier leave loses the name in the bin and in every kept version', async () => {
+    const s = providers.get(provider)!;
+    const { org, alice, bob, root } = await seed(s);
+    const ns = organismNamespace(org), left = `${alice}@${NODE}`;
+    const put = (key: string, writer: string, value: unknown, trackable = false) => s.setMemory({
+      key, ownerGaii: ns, value, visibility: 'private', tags: ['kept', `written-by:${writer}`], ttlHours: null, version: 1, createdAt: now, updatedAt: now, ...(trackable ? { trackable } : {}),
+    });
+    const [hers, his, tracked] = ['hers', 'his', 'tracked'].map(n => `${root}.shared.notes.${n}.latest`);
+    await put(hers!, left, { id: 'hers', markdown: `By ${alice}.`, author: alice });
+    await put(his!, `${bob}@${NODE}`, { id: 'his', markdown: 'Bob.', author: bob });
+    for (let n = 1; n <= 205; n++) await put(tracked!, left, { n, author: alice }, true);
+    for (const key of [hers!, his!]) await s.deleteMemory(ns, key, `${bob}@${NODE}`);
+    const bin = async () => Object.fromEntries((await s.listDeletedMemory(ns)).map(r => [r.key, r]));
+    const before = await bin();
+    await eraseOwner(s, NODE, alice, CONFIG);
+    const after = await bin();
+    expect(after[his!]).toEqual(before[his!]);
+    const row = after[hers!]!;
+    const gone = (row.value as { author: string }).author;
+    expect(gone).toMatch(/^erased:/);
+    expect(row).toEqual({ ...before[hers!], version: before[hers!]!.version + 1, tags: ['kept', `written-by:${gone}`], value: { id: 'hers', markdown: `By ${alice}.`, author: gone } });
+    const versions = await s.listMemoryHistory(ns, tracked!, { limit: 1000 });
+    expect(versions.length).toBe(204);
+    expect(new Set(versions.map(v => (v.value as { author: string }).author))).toEqual(new Set([gone]));
+  }, 60_000);
+
   it('a file a record references becomes the organism\'s and its address is rewritten everywhere; an unreferenced file goes', async () => {
     const s = providers.get(provider)!;
     const { org, alice, bob, root } = await seed(s);

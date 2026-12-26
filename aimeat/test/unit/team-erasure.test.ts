@@ -9,6 +9,8 @@
  *   the name is left as it was written.
  * @usage cd aimeat && pnpm exec vitest run test/unit/team-erasure.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-27 — The records in the bin, a deleted team record included, and every kept version of a
+ *     record, also past the newest 200 (security review portion 80).
  *   v1.1.0 — 2026-12-26 — The work records that others wrote: whose they are, what stays, the line, an edit
  *     beside the erasure and the earlier versions (security review portion 80).
  *   v1.0.0 — 2026-12-24 — Initial.
@@ -25,6 +27,7 @@ import { forgetPersonInTeams } from '../../src/services/team/erasure.js';
 import { addOrganismMember } from '../../src/services/invitations.js';
 import { literacyKey } from '../../src/services/team/onboarding.js';
 import { readTeamRecord, readTeamRecordWithVersion, updateTeamRecord } from '../../src/services/team/record.js';
+import { memoryVersionPages } from '../../src/storage/memory-pages.js';
 import { usesOfTeam, writeUse } from '../../src/services/team/tools-store.js';
 
 requirePostgresWhenAsked('team-erasure');
@@ -181,6 +184,108 @@ describe.each(names)('%s', (backend) => {
     expect(versions.find(v => (v.value as { title: string }).title === 'Fourth')).toMatchObject({ value: { owner: 'erased:two' } });
     expect((await read())['items/a.latest']).toEqual({ id: 'a', title: 'Fifth', owner: p.bob });
   });
+
+  /** The one row at a key in the bin. */
+  const binned = async (s: Storage, key: string) => (await s.listAllDeletedMemory({ prefix: key, limit: 10 })).items.find(r => r.key === key);
+  const itemKey = async (s: Storage, id: string, name: string) => `organism.${id}.w.${(await readTeamRecord(s, id))!.workspaces.shared}.shared.items.${name}`;
+
+  it('work in the bin says so no more either, stays in the bin as it was, and its words stay', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const id = await team(s, p);
+    const notes = `${p.alice} knows the supplier`;
+    await work(s, p, id, {
+      'items/a.latest': { id: 'a', title: 'Order the parts', owner: p.alice, notes },
+      'items/c.latest': { id: 'c', title: 'Pay the rent', owner: p.bob },
+    });
+    const [a, c] = [await itemKey(s, id, 'a.latest'), await itemKey(s, id, 'c.latest')];
+    for (const key of [a, c]) await s.deleteMemory(p.bobGhii, key, p.bobGhii);
+    const [aWas, cWas] = [(await binned(s, a))!, (await binned(s, c))!];
+
+    await eraseOwner(s, NODE, p.alice, config);
+
+    const row = (await binned(s, a))!;
+    const gone = (row.value as { owner: string }).owner;
+    expect(gone).toMatch(/^erased:/);
+    expect(row).toEqual({ ...aWas, version: aWas.version + 1, value: { id: 'a', title: 'Order the parts', owner: gone, notes } });
+    expect(await binned(s, c), 'another member\'s record').toEqual(cWas);
+    expect(await s.getMemory(p.bobGhii, a), 'still deleted').toBeNull();
+    expect(await s.restoreMemory(p.bobGhii, a)).toBe(true);
+    expect((await s.getMemory(p.bobGhii, a))!.value).toEqual(row.value);
+  });
+
+  it('a deleted team record comes back without the name, and so does the work of its team', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const id = await team(s, p);
+    const read = await work(s, p, id, { 'items/a.latest': { id: 'a', title: 'Order the parts', owner: p.alice } });
+    const holder = (await readTeamRecordWithVersion(s, id))!.ownerGaii;
+    const keys = [`organism.${id}.meta.team`, literacyKey(id)];
+    for (const key of keys) await s.deleteMemory(holder, key, p.bobGhii);
+    await eraseOwner(s, NODE, p.alice, config);
+    expect(await readTeamRecord(s, id), 'the team record stays in the bin').toBeNull();
+    for (const key of keys) expect(await s.restoreMemory(holder, key)).toBe(true);
+    const kept = await everything(s, id);
+    expect(JSON.stringify([kept.team, kept.onboarding]).replaceAll(`what ${p.alice} wrote`, '')).not.toContain(p.alice);
+    expect(kept.team).toMatchObject({ leadsPending: [{ who: 'dora' }], until: { 'account:dora': '2027-01-01' }, intake: { takes: `what ${p.alice} wrote`, receivers: [p.bob] } });
+    expect((await read())['items/a.latest'].owner).toMatch(/^erased:/);
+  });
+
+  it('a record that is restored beside the erasure loses the name as a live one', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const id = await team(s, p);
+    const read = await work(s, p, id, { 'items/a.latest': { id: 'a', title: 'First', owner: p.alice } });
+    const key = await itemKey(s, id, 'a.latest');
+    await s.deleteMemory(p.bobGhii, key, p.bobGhii);
+    const real = s.rewriteBinnedMemory.bind(s);
+    s.rewriteBinnedMemory = async (record) => {
+      if (record.key === key) await s.restoreMemory(p.bobGhii, key);
+      return real(record);
+    };
+    try {
+      await forgetPersonInTeams(s, config, { name: p.alice, ghii: p.aliceGhii }, 'erased:one');
+    } finally { s.rewriteBinnedMemory = real; }
+    expect(await read()).toEqual({ 'items/a.latest': { id: 'a', title: 'First', owner: 'erased:one' } });
+  });
+
+  it('usage: work in the bin that was written after the line belongs to the next holder of the name', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const id = await team(s, p);
+    await work(s, p, id, { 'items/new.latest': { id: 'new', title: 'New', owner: p.alice } }, LATER);
+    const key = await itemKey(s, id, 'new.latest');
+    await s.deleteMemory(p.bobGhii, key, p.bobGhii);
+    const was = await binned(s, key);
+    await forgetPersonInTeams(s, config, { name: p.alice, ghii: p.aliceGhii }, 'erased:one', { line: '2027-01-01T00:00:00.000Z' });
+    expect(await binned(s, key)).toEqual(was);
+  });
+
+  it('every kept version loses the name, also past the newest 200, of a live record and of one in the bin', async () => {
+    const s = storageOf(backend);
+    const p = await people(s);
+    const id = await team(s, p);
+    const names = ['live.latest', 'deleted.latest'];
+    await work(s, p, id, Object.fromEntries(names.map(n => [`items/${n}`, { id: n, title: 'v0', owner: p.alice }])));
+    const keys = await Promise.all(names.map(n => itemKey(s, id, n)));
+    for (const key of keys) {
+      const first = (await s.getMemory(p.bobGhii, key))!;
+      await s.transaction(async () => {
+        for (let n = 1; n <= 405; n++) await s.setMemory({ ...first, value: { id: key, title: `v${n}`, owner: n % 2 ? p.bob : p.alice }, trackable: true });
+      });
+    }
+    await s.deleteMemory(p.bobGhii, keys[1]!, p.bobGhii);
+    await forgetPersonInTeams(s, config, { name: p.alice, ghii: p.aliceGhii }, 'erased:one');
+    for (const key of keys) {
+      const owners: string[] = [], titles: string[] = [];
+      for await (const page of memoryVersionPages(s, p.bobGhii, key, 100)) {
+        for (const v of page) { owners.push((v.value as { owner: string }).owner); titles.push((v.value as { title: string }).title); }
+      }
+      expect(owners.length, 'more than the newest 200').toBeGreaterThan(400);
+      expect([...new Set(owners)].sort(), key).toEqual([p.bob, 'erased:one'].sort());
+      expect(new Set(titles).size, 'each version is read once').toBe(titles.length);
+    }
+  }, 60_000);
 
   it('the name goes from every record of the team, and what was done and when stays', async () => {
     const s = storageOf(backend);

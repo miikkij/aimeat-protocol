@@ -13,6 +13,7 @@
  * @structure provs · onEach / same · cases
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/storage-conformance-quota-sums.test.ts
  * @version-history
+ *   2026-12-27 — rewriteBinnedMemory (security review portion 80).
  *   2026-12-22 — listBinnedMemory and purgeBinnedMemory (security review portion 34).
  *   2026-12-22 — Initial.
  */
@@ -104,6 +105,30 @@ describe('the sums a quota reads, on both providers', () => {
       all: ['b.two', 'a.one', 'a.three'], two: ['b.two', 'a.one'], skipped: ['a.one'], prefix: ['a.one', 'a.three'], counted: true, created: true,
       gone: 1, left: ['b.two'], live: [true, true], history: 0, none: 0,
     });
+  });
+
+  it('rewriteBinnedMemory changes the value of a record that stays in the bin, on the version that was read', async () => {
+    const r = await onEach(async (s, p) => {
+      const who = `frank${p}@n`;
+      await put(s, who, 'gone', 100); await put(s, who, 'live', 100);
+      await s.deleteMemory(who, 'gone', who);
+      const was = (await s.listDeletedMemory(who))[0]!;
+      const next = { ...was, value: { x: `harbour${p}` }, tags: ['kept'] };
+      const wrong = await s.rewriteBinnedMemory({ ...next, version: was.version + 1 });
+      const done = await s.rewriteBinnedMemory(next);
+      const again = await s.rewriteBinnedMemory(next);
+      const live = await s.rewriteBinnedMemory({ ...(await s.getMemory(who, 'live'))!, value: { x: 'z' } });
+      const now = (await s.listDeletedMemory(who))[0]!;
+      const same = JSON.stringify({ ...now, value: 0, tags: 0, version: 0 }) === JSON.stringify({ ...was, value: 0, tags: 0, version: 0 });
+      const bytes = await s.binnedMemoryBytes(who) === Buffer.byteLength(JSON.stringify(next.value));
+      const inBin = (await s.searchText(`harbour${p}`, { ownerGaiis: [who] })).length;
+      await s.restoreMemory(who, 'gone');
+      return {
+        wrong, done, again, live, same, bytes, inBin, version: now.version, tags: now.tags, stored: JSON.stringify(now.value) === JSON.stringify(next.value),
+        found: (await s.searchText(`harbour${p}`, { ownerGaiis: [who] })).map(h => h.record.key), untouched: JSON.stringify((await s.getMemory(who, 'live'))!.value).length,
+      };
+    });
+    expect(r).toEqual({ wrong: false, done: true, again: false, live: false, same: true, bytes: true, inBin: 0, version: 2, tags: ['kept'], stored: true, found: ['gone'], untouched: 108 });
   });
 
   it('memoryTotalsOver and fileTotalsOver name who holds more, the fullest first, with a limit', async () => {

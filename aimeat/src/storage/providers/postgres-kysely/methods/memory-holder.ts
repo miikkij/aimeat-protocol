@@ -12,6 +12,7 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.7.0 — 2026-12-27 — rewriteBinnedMemory: a new value for a record that stays in the bin (security review portion 80).
  *   v1.6.0 — 2026-12-26 — skillVersionBytes, and a kept skill version in the bin counts no bytes of the
  *     memory quota (Jouni, 2026-12-26; security review portion 81).
  *   v1.5.1 — 2026-12-26 — reassignMemoryOwner moves the rows and their versions in one transaction.
@@ -28,7 +29,8 @@
  */
 import { sql, type Kysely } from 'kysely';
 import type { DB } from '../db-types.js';
-import { jsonb } from '../helpers.js';
+import { buildSearchBlob, byteSize, jsonb } from '../helpers.js';
+import type { MemoryRecord } from '../../../types/commerce.js';
 import type { BinnedMemoryRow, TaggedKeysPage } from '../../../repositories/memory-holder.repository.js';
 import { likePrefix } from '../../../key-prefix.js';
 import { isSkillVersionKey, skillVersionKeySql } from '../../../memory-totals.js';
@@ -93,6 +95,18 @@ export const memoryHolderMethods = {
       gone += rows.length;
     }
     return gone;
+  },
+
+  async rewriteBinnedMemory(this: HolderHost, record: MemoryRecord): Promise<boolean> {
+    const r = await this.db.updateTable('Memory')
+      .set({
+        value: jsonb(record.value), tags: record.tags ?? [], byteSize: byteSize(record.value), searchBlob: buildSearchBlob(record),
+        version: sql<number>`"version" + 1`,
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any)
+      .where('ownerGaii', '=', record.ownerGaii).where('key', '=', record.key).where('version', '=', record.version).where('deletedAt', 'is not', null)
+      .executeTakeFirst();
+    return Number(r.numUpdatedRows ?? 0) > 0;
   },
 
   async reassignMemoryOwner(this: HolderHost, fromOwner: string, toOwner: string, keys: string[]): Promise<string[]> {

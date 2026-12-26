@@ -65,6 +65,7 @@
  *   2026-12-24 — Section 6: the person deletes the account on the Data Wallet page and confirms it there;
  *     aimeat_account_delete tells what would happen (services/owner/erasure-preview.ts).
  *   2026-12-24 — Section 6: a home account's permission ends with the erasure too.
+ *   2026-12-27 — Section 6: so do a team's records in the bin and their earlier versions.
  *   2026-12-24 — Section 6: the records a team keeps name the pseudonym (services/team/erasure.ts),
  *     and so does who wrote down a permission to use AI (services/ai-permission/record.ts).
  *   2026-12-24 — Section 6: erasure ends the join of the person's home computers (services/home-link/ops.ts).
@@ -690,7 +691,7 @@ let knowledge age, and you should offer them, not wait to be asked:
   Every other Security page entry that names them, and the node's record of the notices its operator sent
   them, names the pseudonym too, and a refused upload of theirs that was kept with an entry is deleted.
   What the usage watch recorded about them names the pseudonym, and a limit it held on their account ends
-  with the account. In the records of a team (who decided, sent, took or returned work, which apps the team uses, who wrote down a permission to use AI on its material) their name becomes the pseudonym, and what was done and when stays. The counts of what their AI made and what happened to it, and of what
+  with the account. In the records of a team (who decided, sent, took or returned work, which apps the team uses, who wrote down a permission to use AI on its material) their name becomes the pseudonym, in deleted records and earlier versions too, and what was done and when stays. The counts of what their AI made and what happened to it, and of what
   data of theirs passed through, go too; where an agent of theirs made a record in someone else's
   namespace or a group's workspace, that record's count stays with a pseudonym as its maker. The
   content risk marks of what they wrote into someone else's place (a message, a post, a comment, a
