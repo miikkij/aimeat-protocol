@@ -11,6 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
+import { requirePostgresWhenAsked } from './postgres-arm.js';
 import { twoProviders, people, holdFirst, NODE, type People, type TestStorage } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
@@ -23,6 +24,7 @@ vi.mock('../../src/services/node/context.js', async (importOriginal) => ({
 }));
 const { runInactivityNudgeJob } = await import('../../src/services/inactivity-nudge.js');
 
+requirePostgresWhenAsked('inactivity-nudge-late');
 const { names, storageOf } = twoProviders(['sqlite', ...(process.env.DATABASE_URL ? ['postgres-kysely'] : [])]);
 const config: AimeatConfig = { ...loadConfig({}).config, nodeId: NODE, inactivityNudge: true };
 const DAY = 86_400_000;

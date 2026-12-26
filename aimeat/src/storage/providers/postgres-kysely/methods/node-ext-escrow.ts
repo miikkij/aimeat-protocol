@@ -9,7 +9,8 @@
  *   through the shared `jsonb()` param helper; status/visibility unions are DB strings.
  * @version-history
  *   2026-12-26 — deleteCortexExtension takes the cortex's library files with the record, in one
- *     transaction, as the SQLite provider does (security review portion 65).
+ *     transaction, as the SQLite provider does, and runs again when an erasure of the installer's
+ *     account deletes the same rows at that moment (security review portion 65).
  *   2026-12-25 — CortexExtensionRecord.partsFollowVisibility (migration 0190).
  *   2026-12-25 — nameSince of an extension and a cortex is written at creation and read (migration 0189).
  *   2026-12-25 — The instances of an account are also those its agents made, in the list for its data
@@ -244,13 +245,14 @@ export const nodeExtEscrowMethods = {
   async deleteCortexExtension(this: PostgresKyselyStorage, name: string): Promise<boolean> {
     // The record first: an install of the same name waits on its unique name until this commits, so the
     // files it writes after its insert are never the ones deleted here. this.transaction joins one that
-    // is open. Without a record no file goes, as on SQLite.
+    // is open. Without a record no file goes, as on SQLite. An erasure of the installer's account deletes
+    // the files first, so the two can wait for each other: the one that loses runs again.
     return this.transaction(async () => {
       const r = await this.db.deleteFrom('CortexExtension').where('name', '=', name).executeTakeFirst();
       if (Number(r.numDeletedRows ?? 0) === 0) return false;
       await this.db.deleteFrom('CortexLibFile').where('extName', '=', name).execute();
       return true;
-    });
+    }, { againOnDeadlock: true });
   },
   async setCortexLibFile(this: PostgresKyselyStorage, extName: string, libName: string, content: string): Promise<void> {
     await this.db.insertInto('CortexLibFile').values({ extName, libName, content })
