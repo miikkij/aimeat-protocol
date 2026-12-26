@@ -147,7 +147,7 @@ describe('the harvest queue names only parts the caller reads (F-9b64898ceb)', (
     await edge('bob/app.html', 'alice-private', old);
     const out = await harvestQueue(deps(), person('bob'));
     expect(out).toMatchObject({ ok: true });
-    expect(JSON.stringify((out as { data: { behind_urgent: unknown } }).data.behind_urgent)).not.toContain('alice');
+    expect(JSON.stringify((out as unknown as { data: { behind_urgent: unknown } }).data.behind_urgent)).not.toContain('alice');
   });
 
   it('use kept: the caller\'s own part behind an urgent version is named', async () => {

@@ -9,11 +9,25 @@
  *   portion 70, F-ff406441fb). The parts are bounded, and an item's text is read once.
  * @usage AIMEAT_VITEST_NO_LOCK=1 node node_modules/vitest/vitest.mjs run test/unit/reuse-find-parts-bound.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The bound counts the rankings and the text reads bestFirst makes (a spy on
+ *     purpose-match), not the milliseconds they took (check:unit-clock-bounds).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 70, F-ff406441fb).
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { bestFirst, REUSE_FIND_PARTS_MAX } from '../../src/services/reuse/find.js';
 import type { ReuseItem } from '../../src/services/reuse/contract.js';
+import { purposeQuery } from '../../src/services/discovery/purpose-match.js';
+
+/** The work bestFirst asks of purpose-match: one rankByPurpose per ranked part, one prepareText per item read. */
+const work = vi.hoisted(() => ({ ranks: 0, reads: 0 }));
+vi.mock('../../src/services/discovery/purpose-match.js', async (importOriginal) => {
+    const real = await importOriginal<typeof import('../../src/services/discovery/purpose-match.js')>();
+    return {
+        ...real,
+        rankByPurpose: ((...args: Parameters<typeof real.rankByPurpose>) => { work.ranks++; return real.rankByPurpose(...args); }) as typeof real.rankByPurpose,
+        prepareText: ((...args: Parameters<typeof real.prepareText>) => { work.reads++; return real.prepareText(...args); }) as typeof real.prepareText,
+    };
+});
 
 const WORDS = ['forest', 'river', 'city', 'price', 'weather', 'school', 'traffic', 'energy', 'water', 'housing', 'sauna', 'lake'];
 
@@ -31,14 +45,24 @@ describe('reuse find: the alternatives of a query', () => {
         const found = Array.from({ length: 3000 }, (_, i) => item(i));
         const many = Array.from({ length: 160 }, (_, i) => `${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + ((i * 5) % 26))}`).join(',');
         expect(many.length).toBeLessThanOrEqual(500);
-        const t0 = performance.now();
-        bestFirst(found, `forest, metsä, ${many}`);
-        const manyMs = performance.now() - t0;
-        const t1 = performance.now();
+        const q = `forest, metsä, ${many}`;
+        // The old shape ranked every part the query held (q.split(...).filter(purposeQuery), one
+        // rankByPurpose each, and each ranking read every item's text again): 162 rankings here.
+        const oldRanks = q.split(/[,;\n]/).filter(p => purposeQuery(p)).length;
+        expect(oldRanks).toBeGreaterThan(REUSE_FIND_PARTS_MAX);
+        work.ranks = 0; work.reads = 0;
+        bestFirst(found, q);
+        const manyWork = { ...work };
+        work.ranks = 0; work.reads = 0;
         bestFirst(found, 'forest, metsä, river, joki');
-        const fewMs = performance.now() - t1;
-        // Bounded parts: within a small multiple of a normal two-language query, never a hundred times it.
-        expect(manyMs).toBeLessThan(Math.max(fewMs * 8, 400));
+        const fewWork = { ...work };
+        // Bounded parts: never more rankings than the bound, so a long query ranks no more often than
+        // the bound lets a normal one; an item's text is read once per search, whatever the parts.
+        expect(manyWork.ranks).toBeLessThanOrEqual(REUSE_FIND_PARTS_MAX);
+        expect(manyWork.ranks).toBeLessThan(oldRanks);
+        expect(fewWork.ranks).toBe(4);
+        expect(manyWork.reads).toBe(found.length);
+        expect(fewWork.reads).toBe(found.length);
     });
 
     it('a two-language query still ranks by the part an item answers best', () => {

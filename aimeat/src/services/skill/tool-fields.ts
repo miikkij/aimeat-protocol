@@ -21,10 +21,13 @@
  *
  *   WHAT IT DOES NOT DO. It refuses nothing: the answer names the fields and the publish stands, as
  *   the Agent Skills issues of an existing skill do (standardIssues).
- * @structure skillToolFieldIssues(storage, config, binding, fileTexts) → SkillToolFieldIssue[] · callFieldsIn(text, tool)
+ * @structure skillToolFieldIssues(storage, config, binding, fileTexts) → SkillToolFieldIssue[] · callFieldsIn(text, tool, closes?, stats?) · closingBraces(text) · FIELD_KEY_RE
  * @usage
  *   summary.toolFieldIssues = await skillToolFieldIssues(storage, config, storedBinding, fileTexts);
  * @version-history
+ *   v1.0.3 — 2026-12-26 — callFieldsIn takes an optional `stats` counter of the characters it reads, and
+ *     the field-name pattern is the exported FIELD_KEY_RE, so a test counts the work instead of timing it.
+ *     No change in what is read.
  *   v1.0.2 — 2026-12-26 — The braces of a file are matched in one forward pass (closingBraces), and a
  *     call inside another call's braces is not read again: a file of nested or unclosed openings made
  *     the read take time with the square of its size, on the publish and the freshness request path
@@ -71,6 +74,13 @@ export function closingBraces(text: string): Map<number, number> {
   return closes;
 }
 
+/**
+ * The field name at the start of one part of a call's input. `\s*(?:\?\s*)?`, not `\s*\??\s*`: the
+ * two runs of spaces in the old form backtracked with the square of a long run of spaces; both forms
+ * read the same names.
+ */
+export const FIELD_KEY_RE = /^\s*["']?([A-Za-z_][A-Za-z0-9_]*)["']?\s*(?:\?\s*)?(?::|$)/;
+
 /** Split on the commas that are not inside brackets, braces or quotes. */
 function topLevelParts(body: string): string[] {
   const parts: string[] = [];
@@ -92,22 +102,25 @@ function topLevelParts(body: string): string[] {
  * that does not start with a name (a spread `...`, a placeholder `<input>`) is skipped. A call of the
  * same tool written inside another call's braces is part of that call's input and is not read as a
  * call of its own, so each character is split once and the read stays linear in the text's size.
- * `closes` is `closingBraces(text)`, passed in when one text is read for several tools.
+ * `closes` is `closingBraces(text)`, passed in when one text is read for several tools. `stats`, when
+ * given, counts one step per call found and one per character of a call's input that is split.
  */
-export function callFieldsIn(text: string, tool: string, closes: Map<number, number> = closingBraces(text)): string[] {
+export function callFieldsIn(
+  text: string, tool: string, closes: Map<number, number> = closingBraces(text), stats?: { steps: number },
+): string[] {
   const found = new Set<string>();
   const re = new RegExp(`(?<![A-Za-z0-9_])${escapeRe(tool)}\`?\\s*\\{`, 'g');
   let readTo = -1;
   for (const m of text.matchAll(re)) {
+    if (stats) stats.steps++;
     const open = (m.index ?? 0) + m[0].length - 1;
     if (open < readTo) continue;
     const close = closes.get(open);
     if (close === undefined) continue;
     readTo = close;
+    if (stats) stats.steps += close - open - 1;
     for (const part of topLevelParts(text.slice(open + 1, close))) {
-      // `\s*(?:\?\s*)?`, not `\s*\??\s*`: the two runs of spaces in the old form backtracked with
-      // the square of a long run of spaces; both forms read the same names.
-      const key = /^\s*["']?([A-Za-z_][A-Za-z0-9_]*)["']?\s*(?:\?\s*)?(?::|$)/.exec(part)?.[1];
+      const key = FIELD_KEY_RE.exec(part)?.[1];
       if (key) found.add(key);
     }
   }
