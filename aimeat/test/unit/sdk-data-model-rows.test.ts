@@ -6,6 +6,7 @@
  *   devices and a deletion meet it. The table here answers as the node does: pages of at most 500, rows that
  *   changed since a moment, and a refusal when a row was written on another version than the stored one.
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The next person on the page, and another workspace opened while the rows come.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -15,18 +16,27 @@ import { rowStore, rowSpace } from '../../src/static/sdk-libs/data/model-rows.js
 interface Row { rowId: string; body: any; occurredAt: string; updatedAt: string }
 let table: Map<string, Row>;
 let clock: number;
+/** The workspace that is open, and what runs once when the next page of rows has been read. */
+let open: string;
+let onRead: (() => void) | null;
+let hiddenFrom: Record<string, string[]>;
+const signIn = (name: string) => { (globalThis as any).window = { AIMEAT: { auth: { getSession: () => (name ? { ghii: name + '@node-1' } : null) } } }; };
+const me = () => (globalThis as any).window?.AIMEAT.auth.getSession()?.ghii.split('@')[0] ?? '';
 let reads: { changedSince?: string; since?: string; rows: number }[];
 
 const tick = () => new Date(clock += 1000).toISOString();
 const seed = (id: string, body: any, at = tick()) => table.set(id, { rowId: id, body, occurredAt: at, updatedAt: at });
-const place = { where: async () => ({ orgId: 'o', wsId: 'w' }), domains: () => ['workspace:o/w'], files: () => ({}) };
+const place = { where: async () => ({ orgId: 'o', wsId: open }), domains: () => ['workspace:o/w'], files: () => ({}) };
 
 const rows = {
     async read(_o: string, _w: string, _s: string, q: { limit: number; cursor?: string; since?: string; changedSince?: string }) {
-        const all = [...table.values()].filter((r) => (!q.since || r.occurredAt >= q.since) && (!q.changedSince || r.updatedAt >= q.changedSince));
+        const all = [...table.values()].filter((r) => !(hiddenFrom[me()] ?? []).includes(r.rowId)).filter((r) => (!q.since || r.occurredAt >= q.since) && (!q.changedSince || r.updatedAt >= q.changedSince));
         const from = Number(q.cursor || 0);
         const page = all.slice(from, from + q.limit);
         reads.push({ changedSince: q.changedSince, since: q.since, rows: page.length });
+        const then = onRead;
+        onRead = null;
+        then?.();
         return { rows: structuredClone(page), cursor: from + q.limit < all.length ? String(from + q.limit) : null };
     },
     async stats() { return { rows: table.size }; },
@@ -40,7 +50,39 @@ const rows = {
 };
 const device = (opts = {}) => rowStore(rows, place, 'deal', opts);
 
-beforeEach(() => { table = new Map(); clock = Date.now() - 3600_000; reads = []; });
+beforeEach(() => { table = new Map(); clock = Date.now() - 3600_000; reads = []; open = 'w'; onRead = null; hiddenFrom = {}; signIn(''); });
+
+describe('whose rows a page shows', () => {
+    it('shows the next person on the page only what they may read', async () => {
+        seed('d1', { name: 'Boat' });
+        seed('d2', { name: 'Pay of the director' });
+        hiddenFrom = { bob: ['d2'] };
+        const page = device();
+        signIn('alice');
+        expect((await page.list()).map((r: any) => r.id)).toEqual(['d1', 'd2']);
+        signIn('bob');
+        expect((await page.list()).map((r: any) => r.id)).toEqual(['d1']);
+    });
+
+    it('asks again when the person changed while the rows came', async () => {
+        seed('d1', { name: 'Boat' });
+        seed('d2', { name: 'Pay of the director' });
+        hiddenFrom = { bob: ['d2'] };
+        const page = device();
+        signIn('alice');
+        onRead = () => signIn('bob');
+        expect((await page.list()).map((r: any) => r.id)).toEqual(['d1']);
+    });
+
+    it('refuses a save when another workspace was opened while it was made', async () => {
+        seed('d1', { name: 'Boat' });
+        const page = device();
+        await page.list();
+        await expect(page.guarded('d1', () => { open = 'w2'; throw Object.assign(new Error('changed'), { code: 'VERSION_CONFLICT' }); }, false))
+            .rejects.toMatchObject({ code: 'RECORD_CHANGED' });
+        expect(table.get('d1')!.body).toEqual({ name: 'Boat' });
+    });
+});
 
 describe('a kind kept in a row table', () => {
     it('reads every page once, and after that only what changed', async () => {

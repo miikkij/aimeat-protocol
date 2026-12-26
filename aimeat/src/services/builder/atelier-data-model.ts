@@ -19,6 +19,7 @@
  *   short") · ATELIER_RECORD_COMPONENTS (the catalogue's entries)
  * @usage body += ATELIER_DATA_MODEL_SECTION;   // part `patterns` (atelier-layers.ts)
  * @version-history
+ *   v1.6.1 — 2026-12-26 — `onChange` and `layout` of lineItems in the catalogue.
  *   v1.6.0 — 2026-12-25 — What a large app needs: fields and choices its settings add, a save that is told what
  *     changed, a refusal that asks, files in and out, messages, line items, built filters and dictation.
  *   v1.5.0 — 2026-12-25 — `tools` of a kind: what a chat AI or an agent may do with its records, with no extension.
@@ -97,7 +98,7 @@ export const ATELIER_RECORD_COMPONENTS: ReadonlyArray<{ id: string; summary: str
   },
   {
     id: 'lineItems',
-    summary: 'The rows inside one record, saved together: the lines of a quote or an invoice with their sums, the steps of a recipe. A column with `value` is calculated, and `products` fills a row from another kind.',
+    summary: 'The rows inside one record, saved together: the lines of a quote or an invoice with their sums, the steps of a recipe. A column with `value` is calculated, and `products` fills a row from another kind. `onChange: function (value, row)` of a column answers the other cells it changes, such as the price of the chosen product, and `layout: \'cards\'` draws each row as a block, for a row of many fields.',
     example: "AIMEAT.atelier.lineItems({ target: a.main, items: quote.lines, columns: [{ name: 'what', label: 'What', type: 'text', required: true }, { name: 'n', label: 'Quantity', type: 'number' }, { name: 'price', label: 'Price', type: 'money', currency: 'EUR' }, { name: 'sum', label: 'Total', type: 'money', currency: 'EUR', value: function (r) { return r.n * r.price; } }], onSave: function (rows) { return model.quote.save({ id: quote.id, lines: rows }); } });",
   },
 ];

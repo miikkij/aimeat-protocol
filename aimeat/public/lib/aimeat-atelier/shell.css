@@ -17,6 +17,7 @@
  *   fade, for every scroller in the kit) · shared primitives (ak-btn, ak-scroll, focus, ak-busy)
  * @usage  Imported by ../aimeat-atelier.css — never link this part directly.
  * @version-history
+ *   v0.83.0 — 2026-12-25 — A link drawn as a button (a.ak-btn) centres its words and has no underline.
  *   v0.73.1 — 2026-12-03 — While the sign-in card shows (.ak-app--gate), the bottom navigation is
  *     hidden, and on a window narrower than 1024px or lower than 701px the card stands at the top of
  *     the page, above the node's cookie notice.

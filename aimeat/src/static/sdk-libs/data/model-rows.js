@@ -19,11 +19,14 @@
  * @structure rowStore(rows, place, space, opts): Store
  * @usage const store = rowStore(AIMEAT.rows, place, 'crm.rows.contact', { at: 'day', days: 90 });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — What one person read is not shown to the next person on the page, an answer that comes
+ *     after another workspace was opened is asked again, and a save opened in the one is refused in the other.
  *   v1.1.0 — 2026-12-25 — `gone`: the field with which a shared table marks a deleted row. A deletion the
  *     table's schema refuses says so (NOT_DELETED).
  *   v1.0.0 — 2026-12-25 — Initial (wish-atelier-taso-2-tietomalli-lukee-ty-tilan-rivitaulut-dokument).
  */
 import { applyPatch, say } from './model-fields.js';
+import { accountNow } from '../_core/account-change.js';
 
 /** @typedef {import('./model-stores.js').Store} Store */
 
@@ -56,7 +59,13 @@ export function rowStore(rows, place, space, opts) {
   /** Every row as last read or saved, the emptied ones too. @type {Map<string, { rec: any, gone: boolean, hasId: boolean, version: string, at: string }>} */
   let known = new Map();
   let knownIn = '';
+  /** Whose reading it is: a table may hold rows that one member may read and another may not. */
+  let knownBy = '';
   let newest = '';
+  /** Whether what is known is of this workspace and of the person who is signed in. @param {string} here */
+  const isOf = function (here) { return knownIn === here && knownBy === accountNow(); };
+  /** @param {{ orgId: string, wsId: string }} w */
+  const nameOf = function (w) { return w.orgId + '/' + w.wsId; };
 
   /** The records, oldest first, as the other stores give theirs. */
   const live = function () {
@@ -89,10 +98,14 @@ export function rowStore(rows, place, space, opts) {
   /** @param {boolean} [all] */
   const read = async function (all) {
     const w = await place.where();
-    const here = w.orgId + '/' + w.wsId;
-    if (!all && knownIn === here && newest) {
+    const here = nameOf(w);
+    const who = accountNow();
+    // Another workspace was opened or another person signed in while the rows came: they are not the ones to show.
+    const moved = async function () { return nameOf(await place.where()) !== here || accountNow() !== who; };
+    if (!all && isOf(here) && newest) {
       const from = new Date(Date.parse(newest) - OVERLAP_MS).toISOString();
       const answers = await Promise.all([pages(w, from), opts.days ? null : rows.stats(w.orgId, w.wsId, space)]);
+      if (await moved() || !isOf(here)) return read(true);
       answers[0].forEach(take);
       if (opts.days) {
         const start = since() || '';
@@ -102,10 +115,12 @@ export function rowStore(rows, place, space, opts) {
       if (answers[1] && answers[1].rows === known.size) return live();
     }
     const found = await pages(w);
+    if (await moved()) return read(true);
     known = new Map();
     newest = '';
     found.forEach(take);
     knownIn = here;
+    knownBy = who;
     return live();
   };
 
@@ -115,6 +130,7 @@ export function rowStore(rows, place, space, opts) {
     // A row that names no time gets the moment of the write, so a change says again when it happened.
     const at = (!gone && opts.at && instant(rec[opts.at])) || (old && old.at) || new Date().toISOString();
     const done = await rows.append(w.orgId, w.wsId, space, body, { rowId: id, occurredAt: at, expectedUpdatedAt: old ? old.version : null });
+    if (!isOf(nameOf(w))) return;
     const version = (done.updated_at || {})[id] || '';
     known.set(id, { rec: rec, gone: gone, hasId: 'id' in body || (!!old && old.hasId), version: version, at: at });
     if (version > newest) newest = version;
@@ -123,8 +139,10 @@ export function rowStore(rows, place, space, opts) {
   /** Try on what is known, and again on the newest when the row had changed. @template T @param {(w: any) => Promise<T>} step @returns {Promise<T>} */
   const onNewest = async function (step) {
     const w = await place.where();
-    if (knownIn !== w.orgId + '/' + w.wsId) await read(true);
+    if (!isOf(nameOf(w))) await read(true);
     for (let n = 1; ; n++) {
+      // Another workspace was opened while this read: its rows are not what the save is made on.
+      if (!isOf(nameOf(w))) throw Object.assign(new Error(say('moved')), { code: 'RECORD_CHANGED' });
       try { return await step(w); } catch (e) {
         if (/** @type {any} */ (e).code !== 'VERSION_CONFLICT' || n >= TRIES) throw e;
         // A row deleted for good tells no change, so the last tries read everything.

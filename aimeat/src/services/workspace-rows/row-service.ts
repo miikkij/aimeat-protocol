@@ -837,7 +837,8 @@ export async function restoreRowRevision(
   await enforceQuota(deps, organismId, wsId, [record]);
   await rowWriteHold(deps, caller, organismId, wsId, { space: space.namespace, rowId, revisionId }, `restore row ${rowId} in ${space.name} to an earlier revision`);
   // The content the restore replaces is the one stored at the write, read in that same step.
-  const revisionKept = (await writeWithinQuota(deps, [record], ([current]) => planRestore(current, caller.identity, record, new Date().toISOString()))).length > 0;
+  const { revisions } = await writeWithinQuota(deps, [record], ([current]) => planRestore(current, caller.identity, record, new Date().toISOString()));
+  const revisionKept = revisions.length > 0;
   markWrittenRows(deps, caller, { organismId, wsId, namespace: space.namespace }, [record]);
   await sweepRevisions(deps, organismId, wsId, space);
   emitChange('organisms', undefined);

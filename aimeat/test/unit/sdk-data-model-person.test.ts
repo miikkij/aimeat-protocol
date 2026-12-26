@@ -10,6 +10,7 @@
  *   id, bob's list holds alice's late answer, and the picture of a record in workspace A is deleted
  *   while workspace B is open.
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The page's language is given: a machine in another language answered its own words.
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 56).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -92,7 +93,7 @@ async function model(kinds: unknown, opts?: any): Promise<any> {
                 delete: async (key: string) => { removedFiles.push(key); return { deleted: true }; },
             },
         },
-        __AIMEAT_SDK_CFG__: { nodeId: 'node-1', baseUrl: 'https://node.test' }, dispatchEvent() {}, location: g.location,
+        __AIMEAT_SDK_CFG__: { nodeId: 'node-1', baseUrl: 'https://node.test', defaultLocale: 'en' }, dispatchEvent() {}, location: g.location,
         addEventListener: (e: string, fn: (ev: any) => void) => { (windowHeard[e] ??= []).push(fn); },
     };
     // discover() reads each value over the public route.
