@@ -22,6 +22,8 @@
  * @structure sendReminder · sendDueReminders · settleInterrupted
  * @usage const { sent } = await sendDueReminders({ config, storage }, ownerGhii);
  * @version-history
+ *   v1.2.1 — 2026-12-26 — The node's own pass leaves a reminder that began to wait for its owner after the
+ *     pass read its list (security review portion 73, change-prover).
  *   v1.2.0 — 2026-12-26 — One owner's pass ends after ten minutes, so a slow mail server does not hold the
  *     others' reminders (security review portion 79).
  *   v1.1.0 — 2026-12-24 — A text written before a credit note waits for a new approval (Jouni, 2026-12-24).
@@ -60,8 +62,8 @@ const SENDING_STANDS_MS = 15 * 60_000;
 const PASS_MS = 10 * 60_000;
 /** The account sent its fill for now: nothing is wrong with the reminder. */
 const LIMITS = new Set(['DAILY_LIMIT', 'RATE_LIMITED']);
-/** The reminder is not there to be sent any more, or somebody else is sending it. */
-const NOT_NOW = new Set(['REMINDER_BEING_SENT', 'NO_REMINDER', 'NOT_OVERDUE', 'NOT_FOUND']);
+/** The reminder is not there to be sent any more, it waits for its owner, or somebody else is sending it. */
+const NOT_NOW = new Set(['REMINDER_BEING_SENT', 'REMINDER_WAITS_FOR_OWNER', 'NO_REMINDER', 'NOT_OVERDUE', 'NOT_FOUND']);
 
 export const REMINDERS_LINK = '/v1/profile?tab=pnl#pnl-reminders';
 
@@ -152,6 +154,8 @@ export async function sendReminder(deps: Deps, ownerGhii: string, invoiceId: str
     const credited = now ? creditedAfterText(now, inv) : null;
     refused = !now || now.state !== 'proposed' ? noReminder()
       : now.sending ? beingSent()
+        // The pass read its list before this step: a text that waits for the owner since then is not mailed by it.
+        : by.auto && now.auto !== true ? new FinanceError('REMINDER_WAITS_FOR_OWNER', 409, 'This reminder waits for its owner, so the node does not send it by itself.')
         // An approval that names no text may be of the text with the old sum, so after a credit note it is refused too.
         : sameAsShown(reminderTextHash(now, inv), by.textHash) && !(credited && !by.textHash) ? null
           : new FinanceError('REMINDER_CHANGED', 409, credited
