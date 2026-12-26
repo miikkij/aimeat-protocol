@@ -17,6 +17,7 @@
  *   import { storageChunkedUploadRouter } from './storage-files-chunked.js';
  *   router.use(storageChunkedUploadRouter(config, storage));   // before the wildcard routes
  * @version-history
+ *   2026-12-26 -- A session of another account answers 404 as a session that does not exist (uploadOf).
  *   2026-12-13 -- Init asks the label's audience cap (409 LABEL_CAPS_AUDIENCE) and the publish gate's
  *     refusal (403 PUBLISH_NOT_ALLOWED) before any chunk, as the presigned mint does before a URL, so a
  *     session complete would refuse no longer takes every chunk first (review in portions, unit M2, M2-12).
@@ -64,13 +65,13 @@
  *     other storage upload answer (AIMEAT.storage.uploadChunked had neither).
  *   v1.0.0 -- 2026-09-08 -- Extracted from routes/storage-files.ts, unchanged.
  */
-import { Router, type RequestHandler } from 'express';
+import { Router, type Request, type RequestHandler, type Response } from 'express';
 import type { AimeatConfig } from '../config.js';
 import type { Storage } from '../storage/interface.js';
 import { requireAuth, requireExternalPrincipal, requireScope } from '../auth/middleware.js';
 import { success, error } from '../middleware/envelope.js';
 import { emitRecordChange } from '../services/event-bus.js';
-import { resolveIdentity } from '../utils/gaii.js';
+import { isSameOwner, resolveIdentity } from '../utils/gaii.js';
 import { appOwnedKeyRefusal, groupBindingRefusal, writeStorageFile } from '../services/stored-files/write.js';
 import { pageKeyWriteRefusal, pageWriterOf } from '../services/stored-files/page-keys.js';
 import { organismVisibilityRefusal } from '../services/place/visibility.js';
@@ -94,6 +95,20 @@ function isAnonymousGaii(gaii: string): boolean {
 export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storage): Router {
     const router = Router();
     const resolve = (req: Express.Request) => resolveIdentity(req.auth!, config.nodeId);
+
+    // The session a request names, or null with the refusal sent. A session of another account answers as
+    // a session that does not exist; another identity of the same account is told that it is not its own.
+    const uploadOf = async (req: Request, res: Response, uploadId: string) => {
+        const upload = await storage.getChunkedUpload(uploadId);
+        const caller = resolve(req);
+        if (upload && upload.ownerGaii === caller) return upload;
+        if (upload && isSameOwner(upload.ownerGaii, caller)) {
+            res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not your upload'));
+        } else {
+            res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Upload not found or expired'));
+        }
+        return null;
+    };
 
     // Max chunked file size (configurable, default 5 GB)
     const MAX_CHUNKED_FILE_SIZE = config.storageMaxChunkedFileSizeGb * 1024 * 1024 * 1024;
@@ -272,15 +287,8 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
             return;
         }
 
-        const upload = await storage.getChunkedUpload(uploadId);
-        if (!upload) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Upload not found or expired'));
-            return;
-        }
-        if (upload.ownerGaii !== resolve(req)) {
-            res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not your upload'));
-            return;
-        }
+        const upload = await uploadOf(req, res, uploadId);
+        if (!upload) return;
 
         if (upload.totalChunks !== undefined && chunkIndex >= upload.totalChunks) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT',
@@ -357,15 +365,8 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
     // POST /v1/storage/upload/:id/complete — assemble chunks into final file
     router.post('/v1/storage/upload/:id/complete', requireAuth(), requireExternalPrincipal(), requireScope('storage:write'), async (req, res) => {
         const uploadId = req.params.id as string;
-        const upload = await storage.getChunkedUpload(uploadId);
-        if (!upload) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Upload not found or expired'));
-            return;
-        }
-        if (upload.ownerGaii !== resolve(req)) {
-            res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not your upload'));
-            return;
-        }
+        const upload = await uploadOf(req, res, uploadId);
+        if (!upload) return;
         if (upload.receivedChunks.size === 0) {
             res.status(400).json(error(config.nodeId, 'INVALID_INPUT', 'No chunks uploaded'));
             return;
@@ -464,15 +465,8 @@ export function storageChunkedUploadRouter(config: AimeatConfig, storage: Storag
     // DELETE /v1/storage/upload/:id — abort chunked upload
     router.delete('/v1/storage/upload/:id', requireAuth(), requireExternalPrincipal(), requireScope('storage:write'), async (req, res) => {
         const uploadId = req.params.id as string;
-        const upload = await storage.getChunkedUpload(uploadId);
-        if (!upload) {
-            res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Upload not found or expired'));
-            return;
-        }
-        if (upload.ownerGaii !== resolve(req)) {
-            res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Not your upload'));
-            return;
-        }
+        const upload = await uploadOf(req, res, uploadId);
+        if (!upload) return;
 
         await storage.deleteChunkedUpload(uploadId);
 

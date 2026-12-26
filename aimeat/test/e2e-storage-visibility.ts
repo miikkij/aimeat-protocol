@@ -6,6 +6,7 @@
  * @structure Phases 1-11, each a numbered `test()` against a live node on E2E_BASE.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=storage-visibility
  * @version-history
+ *   2026-12-26 — Test 31d: an upload of another account answers as one that does not exist (404); it was 403.
  *   2026-12-25 — Its agents hold the permissions they use by name, so it runs on production settings.
  *   2026-12-15 — Rule 2b: test 31d reads the completed chunked file back (the uploader's bytes only).
  *   2026-11-15 — Audit L118: test 54b takes storage:write back mid-upload and the next chunk is refused.
@@ -751,16 +752,16 @@ await test('31c. A checksum that does not match → 400 CHECKSUM_MISMATCH, and n
     await json(`/v1/storage/upload/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${agentAToken}` } });
 });
 
-await test('31d. Another person, a sibling agent and the owner may not PUT, complete or abort someone\'s upload (403 each); the upload survives', async () => {
+await test('31d. Another person, a sibling agent and the owner may not PUT, complete or abort someone\'s upload (404 to the other person, 403 inside the account); the upload survives', async () => {
     const init = await chunkInit(agentAToken, 'chunked-mine.bin', 100, 1);
     const id = init.body.data.upload_id;
-    for (const [who, token] of [['another person', owner2Token], ['a sibling agent', agentBToken], ['the owner', ownerToken]] as const) {
+    for (const [who, token, refused] of [['another person', owner2Token, 404], ['a sibling agent', agentBToken, 403], ['the owner', ownerToken, 403]] as const) {
         const put = await putChunk(token, id, 0, Buffer.alloc(10, 0x58));
-        assert(put.status === 403, `${who} PUT: ${put.status}`);
+        assert(put.status === refused, `${who} PUT: ${put.status}`);
         const done = await completeUpload(token, id);
-        assert(done.status === 403, `${who} complete: ${done.status}`);
+        assert(done.status === refused, `${who} complete: ${done.status}`);
         const del = await json(`/v1/storage/upload/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
-        assert(del.status === 403, `${who} abort: ${del.status}`);
+        assert(del.status === refused, `${who} abort: ${del.status}`);
     }
     assert((await putChunk(agentAToken, id, 0, Buffer.alloc(20, 0x4d))).status === 200, 'the uploader still sends');
     const done = await completeUpload(agentAToken, id);
