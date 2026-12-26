@@ -4224,10 +4224,10 @@
     },
     "src/services/peer/origin.ts": {
       "reads": {
-        "getMemory": 2,
+        "getMemory": 3,
         "listMemory": 2
       },
-      "why": "Reviewed 2026-10-01, the node's own read: how a federation peer arrived, the package registrations waiting for their node, and the markers of its Security page events, in the federation-peer-origin system namespace. No content of a person's."
+      "why": "Reviewed 2026-10-01 and 2026-12-26, the node's own read: how a federation peer arrived (every peer, or one by its id), the package registrations waiting for their node, and the markers of its Security page events, in the federation-peer-origin system namespace. No content of a person's."
     },
     "src/services/peer/replace-ask.ts": {
       "reads": {
@@ -4735,10 +4735,10 @@
     "src/services/surface-layout/service.ts": {
       "reads": {
         "getMemory": 3,
-        "listMemoryHistory": 1,
-        "listDeletedMemory": 1
+        "listDeletedMemory": 2,
+        "listMemoryHistory": 1
       },
-      "why": "Reviewed 2026-09-29 (TARGET-082 review), the node's own read: the node's layout records and their earlier versions. 2026-12-25: a layout write reads the node's own bin for the version number of a removed layout of the same page, so the history's numbers go on; no value is used or shown."
+      "why": "Reviewed 2026-09-29 (TARGET-082 review), the node's own read: the node's layout records and their earlier versions. 2026-12-25: a layout write reads the node's own bin for the version number of a removed layout of the same page, so the history's numbers go on; no value is used or shown. 2026-12-26: a new text on a page reads the names in the same bin, so it does not take the name of a removed one; only the keys are used."
     },
     "src/services/task/outcome.ts": {
       "reads": {
