@@ -23,6 +23,8 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=package-guards
  * @version-history
  *   2026-12-26 — A listing of another account's private package answers 404, as for one that does not exist.
+ *   2026-12-26 — Phase 3: an edit of an approved listing waits for the operator, an approval names the text it
+ *     read, and packages:publish alone edits and removes a listing (security review portion 63, U4-5, U4-15).
  *   2026-12-25 — An installer's lock is on their own records (Core 6.6), so it is read with their token, and
  *     another owner's lock on the same pattern is that owner's own; the old case asserted a refusal.
  *   2026-12-15 — Rule 2b: the installed key, the lock after a refused and an allowed removal, the version list after a
@@ -276,6 +278,47 @@ await test('The operator approves it, suspends it with a reason, and the reason 
     const one = await json(`/v1/templates/${listingId}`, { headers: authed(aToken) });
     const listing = one.body.data?.listing ?? one.body.data;
     assert(listing?.reviewComment === 'guards: the reason travels', `the reason is on the listing: ${JSON.stringify(one.body)}`);
+});
+
+// The agent holds packages:publish alone, the permission that also makes a listing.
+let bPublisherToken = '';
+
+await test('The publisher\'s edit of an approved listing waits: everybody reads the approved text until the operator approves the new one', async () => {
+    bPublisherToken = await newAgent(bToken, B, `guardpub${stamp}`, ['packages:publish']);
+    const back = await json(`/v1/templates/${listingId}/relist`, { method: 'POST', headers: authed(aToken), body: JSON.stringify({}) });
+    assert(back.status === 200, `relist: ${back.status} ${JSON.stringify(back.body)}`);
+    const publicTitle = async () => (await json(`/v1/templates/${listingId}`)).body.data?.listing?.title;
+    const edit = (title: string) => json(`/v1/templates/${listingId}`, { method: 'PATCH', headers: authed(bPublisherToken), body: JSON.stringify({ title }) });
+
+    const first = await edit('Mine, first edit');
+    assert(first.status === 200 && first.body.data.waiting_for_review === true, `the edit waits: ${first.status} ${JSON.stringify(first.body)}`);
+    const anon = (await json(`/v1/templates/${listingId}`)).body.data?.listing;
+    assert(anon?.title === 'Mine' && anon.proposedEdit === undefined, `an anonymous reader gets the approved text alone: ${JSON.stringify(anon)}`);
+
+    const pending = await json('/v1/templates/pending', { headers: authed(aToken) });
+    const read = (pending.body.data?.templates ?? []).find((l: any) => l.id === listingId);
+    assert(read?.proposedEdit?.changes?.title === 'Mine, first edit', `the operator's list has the edit: ${JSON.stringify(pending.body)}`);
+
+    // The publisher edits again after the operator read the first text.
+    const second = await edit('Mine, second edit');
+    assert(second.status === 200, `second edit: ${second.status} ${JSON.stringify(second.body)}`);
+    const stale = await json(`/v1/templates/${listingId}/approve`, { method: 'POST', headers: authed(aToken), body: JSON.stringify({ seen_at: read.updatedAt }) });
+    assert(stale.status === 409 && stale.body.error?.code === 'LISTING_CHANGED', `an approval of the text read before: ${stale.status} ${JSON.stringify(stale.body)}`);
+    assert(await publicTitle() === 'Mine', 'the refused approval changed the public text');
+
+    const now = (await json(`/v1/templates/${listingId}`, { headers: authed(aToken) })).body.data.listing;
+    const ok = await json(`/v1/templates/${listingId}/approve`, { method: 'POST', headers: authed(aToken), body: JSON.stringify({ seen_at: now.updatedAt }) });
+    assert(ok.status === 200, `approve: ${ok.status} ${JSON.stringify(ok.body)}`);
+    assert(await publicTitle() === 'Mine, second edit', `the approved edit is the public text: ${await publicTitle()}`);
+});
+
+await test('An agent with packages:publish alone removes the listing; one with app:write alone cannot', async () => {
+    const refused = await json(`/v1/templates/${listingId}`, { method: 'DELETE', headers: authed(bAgentToken) });
+    assert(refused.status === 403, `expected 403, got ${refused.status} ${JSON.stringify(refused.body)}`);
+    assert((await json(`/v1/templates/${listingId}`)).status === 200, 'the refused removal took the listing away');
+    const gone = await json(`/v1/templates/${listingId}`, { method: 'DELETE', headers: authed(bPublisherToken) });
+    assert(gone.status === 200, `remove: ${gone.status} ${JSON.stringify(gone.body)}`);
+    assert((await json(`/v1/templates/${listingId}`, { headers: authed(bToken) })).status === 404, 'the listing is still there after the removal');
 });
 
 console.log('\nPhase 4 — A new version asks packages:write');

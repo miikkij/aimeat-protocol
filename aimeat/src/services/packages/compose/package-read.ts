@@ -19,6 +19,9 @@
  *   import { getPackageFor } from './package-read.js';
  *   const pkg = await getPackageFor(storage, groupId, req.auth?.owner);
  * @version-history
+ *   2026-12-26 — packageVisibleTo: a draft and a withdrawn version are their author's; an account that has
+ *     the version installed or bought keeps reading it, and the operator reads a withdrawn one. The lists
+ *     follow (security review portion 63, decision U4-2).
  *   2026-12-26 — listPackagesFor and listPackageVersionsFor read no component content
  *     (storage/package-list-projection.ts; security review portion 63, F-a0f1331112).
  *   2026-12-25 — knowsPackage: the author-only acts answer a package the caller has no relation to as a
@@ -40,7 +43,7 @@
  */
 import type { Storage, PackageRecord, PackageFilter, PackageInstanceRecord } from '../../../storage/interface.js';
 import { parseAudience, audienceAllows, isNodeAccount, type AudienceAuth } from '../../audience.js';
-import { readAccountSale, activePurchase, currentPrice } from '../sale/package-account-entitlement.js';
+import { readAccountSale, activePurchase, accountEntitled, currentPrice } from '../sale/package-account-entitlement.js';
 import { operatorOverride, type OperatorAuth } from '../../operator/override.js';
 import type { AimeatConfig } from '../../../config.js';
 
@@ -64,21 +67,59 @@ function authorNameOf(caller: PackageReadCaller): string | undefined {
     return typeof caller === 'string' ? caller : caller?.owner;
 }
 
+/** The statuses that keep a version from its readers: a draft is not out yet, a withdrawn version was taken back. */
+const HELD_BACK = ['draft', 'withdrawn'] as const;
+
+/** Whether this version is held back, and as what. An archived one is judged by the status it was archived from. */
+function heldBackAs(pkg: PackageRecord): (typeof HELD_BACK)[number] | null {
+    const status = pkg.status === 'archived' ? pkg.archivedFrom : pkg.status;
+    return HELD_BACK.find(s => s === status) ?? null;
+}
+
 /**
  * The one visibility rule (plan doc-mvcn6c7e4e5q, V3.7): public to anyone, everything to its author,
  * 'members' and 'organism:<id>' to whom services/audience.ts admits, and private to nobody else.
+ *
+ * A draft and a withdrawn version are their author's (Jouni, 2026-12-26). Of the version's audience, an
+ * account that has it installed still reads it, and so does a buyer when it is withdrawn: they keep what
+ * they have. The operator, who may put a withdrawn version back, reads it on a path that passes `trail`.
  */
 export async function packageVisibleTo(
     storage: Storage, pkg: PackageRecord, caller: PackageReadCaller, trail?: OperatorTrailConfig,
 ): Promise<boolean> {
-    if (pkg.visibility === 'public') return true;
     const name = authorNameOf(caller);
     if (name !== undefined && name === pkg.author) return true;
+    const held = heldBackAs(pkg);
+    if (!(await inAudience(storage, pkg, caller, name, held === 'draft' ? undefined : trail))) return false;
+    if (!held || await holdsVersion(storage, pkg, caller, name)) return true;
+    if (held === 'draft') return false;
+    // Whom a private package's own rule admits is a buyer or the operator already.
+    if (pkg.visibility === 'private') return true;
+    return !!trail && typeof caller === 'object' && operatorOverride(storage, trail, caller as OperatorAuth, {
+        ownerOf: pkg.author, area: 'package', action: 'read', subject: `${pkg.name} ${pkg.version}`,
+    });
+}
+
+/** Whether the version's own visibility admits this caller, whatever its status. */
+async function inAudience(
+    storage: Storage, pkg: PackageRecord, caller: PackageReadCaller, name: string | undefined, trail?: OperatorTrailConfig,
+): Promise<boolean> {
+    if (pkg.visibility === 'public') return true;
     const audience = parseAudience(pkg.visibility);
     if (audience?.level === 'private') return soldTo(storage, pkg, caller, name, trail);
     if (!audience || audience.level === 'public') return false;
     const auth: AudienceAuth | undefined = typeof caller === 'string' ? { sub: caller, owner: caller } : caller;
     return audienceAllows(storage, audience, auth);
+}
+
+/** An account of this node with a copy of this very version installed, or with a purchase of a withdrawn one's package. */
+async function holdsVersion(
+    storage: Storage, pkg: PackageRecord, caller: PackageReadCaller, name: string | undefined,
+): Promise<boolean> {
+    if (!name || name.includes('@') || (typeof caller === 'object' && !isNodeAccount(caller))) return false;
+    const { instances } = await storage.listInstances({ owner: name, packageGroupId: pkg.packageGroupId, limit: 1000, offset: 0 });
+    if (instances.some(i => i.packageVersion === pkg.version && i.status !== 'removed')) return true;
+    return heldBackAs(pkg) === 'withdrawn' && accountEntitled(storage, pkg.packageGroupId, name);
 }
 
 /**
@@ -149,6 +190,10 @@ export interface PackageListQuery {
  *
  * The value is now decided here and never read from the request: your own list, or the public one.
  * A package is `private` or `public` and nothing else, so there is no third answer to lose.
+ *
+ * DRAFTS AND WITHDRAWN VERSIONS ARE LISTED TO THEIR AUTHOR ONLY. `?status=draft` answers the caller's own,
+ * and another author's answers none. The public list of archived versions leaves out the ones that were a
+ * draft or withdrawn when they were archived.
  */
 export async function listPackagesFor(
     storage: Storage,
@@ -159,12 +204,16 @@ export async function listPackagesFor(
     // A list is public or your own: a members or organism package is not listed to anyone but its
     // author (plan V3.7, "the public listing shows only public"); it is read and installed by id.
     const name = authorNameOf(caller);
-    const ownList = Boolean(name) && query.author === name;
+    const heldBack = HELD_BACK.some(s => s === status);
+    const author = heldBack ? query.author ?? name : query.author;
+    const ownList = Boolean(name) && author === name;
+    if (heldBack && !ownList) return { packages: [], total: 0 };
 
     const filter: PackageFilter = {
-        author: query.author,
+        author,
         category: query.category,
         status,
+        ...(ownList ? {} : { notArchivedFrom: HELD_BACK }),
         visibility: ownList ? undefined : 'public',
         search: query.search,
         // One row per package, at the version an install takes; every version is GET .../versions.
@@ -203,16 +252,26 @@ export async function getPackageVersionFor(
  * returned; the array is what survived the filter. They differ for a stranger reading a group that
  * holds both public and private versions, and that is the honest pair: the page is what you may
  * read, the total is how the pager was built. A group with no version the caller may see answers 0.
+ *
+ * With `trail` the operator's list has the withdrawn versions too, as one read on the operator trail.
  */
 export async function listPackageVersionsFor(
     storage: Storage, groupId: string, caller: PackageReadCaller,
-    paging: { limit?: number; offset?: number } = {},
+    paging: { limit?: number; offset?: number } = {}, trail?: OperatorTrailConfig,
 ): Promise<{ versions: PackageRecord[]; total: number }> {
     const limit = Math.min(200, Math.max(1, paging.limit ?? 50));
     const offset = Math.max(0, paging.offset ?? 0);
     const result = await storage.listVersions(groupId, limit, offset, { withoutContent: true });
-    const versions: PackageRecord[] = [];
-    for (const v of result.versions) if (await packageVisibleTo(storage, v, caller)) versions.push(v);
+    const visible = new Set<string>();
+    for (const v of result.versions) if (await packageVisibleTo(storage, v, caller)) visible.add(v.id);
+    const taken: PackageRecord[] = [];
+    for (const v of trail ? result.versions : []) {
+        if (!visible.has(v.id) && heldBackAs(v) === 'withdrawn' && await inAudience(storage, v, caller, authorNameOf(caller))) taken.push(v);
+    }
+    if (trail && taken.length && typeof caller === 'object' && await operatorOverride(storage, trail, caller as OperatorAuth, {
+        ownerOf: taken[0]!.author, area: 'package', action: 'read', subject: `${taken[0]!.name}: withdrawn versions`,
+    })) for (const v of taken) visible.add(v.id);
+    const versions = result.versions.filter(v => visible.has(v.id));
     // A group none of whose versions the caller may see counts none, as a missing group does. The
     // sample is a version off this page when the page itself is empty (an offset past the end).
     const sample = versions[0] ?? await storage.getLatestPublished(groupId) ?? (await storage.listVersions(groupId, 1, 0)).versions[0];

@@ -8,11 +8,13 @@
  *   - A listing with the status `listed` is the public gallery. Any other one (waiting for review,
  *     rejected, suspended) is read by its publisher, whoever acts for that account, and an operator.
  *   - The operator's review (who, when, the comment, the reason of a rejection) is between the operator
- *     and the publisher, so a listing shown to anybody else is without it.
+ *     and the publisher, so a listing shown to anybody else is without it. So is an edit that waits for
+ *     an operator or was rejected (`proposedEdit`, gallery-edit.ts): the rest read the approved text.
  * @structure ListingReader · managesListing(listing, reader) · listingOpenTo(listing, reader) ·
  *   listingFor(listing, reader)
  * @usage if (!listingOpenTo(listing, reader)) return notFound(); res.json({ listing: listingFor(listing, reader) });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — `proposedEdit` is for the publisher and an operator (security review portion 63, U4-5).
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 63, F-914a3432f6).
  */
 import type { TemplateListingRecord } from '../../../storage/interface.js';
@@ -42,5 +44,6 @@ export function listingFor(listing: TemplateListingRecord, reader: ListingReader
   delete shown.reviewComment;
   delete shown.reviewedBy;
   delete shown.reviewedAt;
+  delete shown.proposedEdit;
   return shown;
 }

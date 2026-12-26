@@ -21,6 +21,9 @@
  *   import { packagesRouter } from '../routes/packages.js';
  *   app.use(packagesRouter(config, storage));
  * @version-history
+ *   2026-12-26 — The versions list leaves out drafts and withdrawn versions a reader may not see, and the
+ *     two status routes let an operator put back a version an operator withdrew (security review portion
+ *     63, decisions U4-2 and U4-3).
  *   2026-12-26 — The package list, the versions list and the Packages page carry no component content
  *     (F-a0f1331112, security review portion 63).
  *   2026-12-25 — Propose, delete and archive answer a package the caller has no relation to as a missing
@@ -622,7 +625,7 @@ export function packagesRouter(
     const result = await listPackageVersionsFor(storage, groupId, req.auth, {
       limit: wholeQuery(req.query.limit, 50),
       offset: wholeQuery(req.query.offset, 0),
-    });
+    }, config);
 
     // No component content: one version's content is GET .../versions/:version.
     res.json(success(config.nodeId, { versions: result.versions.map(packageListRow), total: result.total }));
@@ -746,7 +749,7 @@ export function packagesRouter(
     const { status } = req.body ?? {};
 
     const out = await setPackageVersionStatus({ storage, config },
-      { owner: req.auth!.owner }, { groupId, version, status });
+      { owner: req.auth!.owner, isOperator: await isOperatorCaller(storage, req.auth) }, { groupId, version, status });
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message));
       return;
@@ -768,7 +771,7 @@ export function packagesRouter(
     const { status, version } = req.body ?? {};
 
     const out = await setPackageVersionStatus({ storage, config },
-      { owner: req.auth!.owner }, { groupId, version, status });
+      { owner: req.auth!.owner, isOperator: await isOperatorCaller(storage, req.auth) }, { groupId, version, status });
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message));
       return;

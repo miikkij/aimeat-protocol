@@ -24,6 +24,10 @@
  *   const out = await createPackageGroup({ storage, config }, caller, { name, components });
  *   if (!out.ok) return res.status(out.status).json(error(nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-26 — A version its author withdrew and serves again leaves the list of withdrawn versions other
+ *     nodes read (package-withdrawal-record.ts liftOwnWithdrawal; change-prover).
+ *   2026-12-26 — setPackageVersionStatus: a version an operator withdrew is put back only by an operator
+ *     (package-withdrawal-record.ts; security review portion 63, decision U4-3).
  *   2026-12-26 — The version pages a write walks carry no component content (F-a0f1331112, security review
  *     portion 63).
  *   2026-12-26 — A new version's extension keeps an ODPS address the stored version has (package-validate.ts).
@@ -96,6 +100,7 @@ import { saleVisibilityRefusal } from '../sale/package-account-entitlement.js';
 import { parseCatalog, catalogOf, withCatalog } from '../catalogue/package-catalog.js';
 import { validatePackageComponents, packageInvalidRefusal } from './internal/package-validate.js';
 import { knowsPackage } from './package-read.js';
+import { liftOwnWithdrawal, liftWithdrawal, operatorWithdrawal, type Withdrawal } from './package-withdrawal-record.js';
 import { generateVersion, nextSeedVersion } from './internal/package-version.js';
 
 /**
@@ -516,10 +521,13 @@ export async function addPackageVersion(
  *
  * Omitting the version takes the newest one, which is what a person means by "publish it". The
  * author check reads the author on the stored record.
+ *
+ * A version an operator withdrew goes back only by an operator, to the status it had (Jouni,
+ * 2026-12-26); its author may archive it. An operator changes no other status of another author.
  */
 export async function setPackageVersionStatus(
     deps: PackageCreateDeps,
-    caller: PackageCreateCaller,
+    caller: PackageCreateCaller & { isOperator?: boolean },
     input: PackageStatusInput,
 ): Promise<PackageWriteResult> {
     const { storage } = deps;
@@ -534,20 +542,59 @@ export async function setPackageVersionStatus(
         const which = input.version ? `Version ${input.version} not found for package ${groupId}` : `Package not found: ${groupId}`;
         return { ok: false, status: 404, code: 'NOT_FOUND', message: which };
     }
-    if (pkg.author !== caller.owner) {
+    const held = await operatorWithdrawal(storage, pkg);
+    if (pkg.author !== caller.owner && !(caller.isOperator && held)) {
         return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the package author can update version status' };
     }
     if (input.status !== undefined && !VALID_STATUSES.includes(input.status as PackageStatus)) {
         return { ok: false, status: 400, code: 'INVALID_INPUT', message: `status must be one of: ${VALID_STATUSES.join(', ')}` };
     }
 
-    const status = (input.status ?? pkg.status) as PackageStatus;
-    const updated = await storage.updatePackage(pkg.id, { status, updatedAt: new Date().toISOString() });
+    const updated = held && caller.isOperator && input.status !== undefined
+        ? await putBack(storage, pkg, held, caller.owner, input.status as PackageStatus)
+        : await setOwnVersionStatus(storage, pkg, held, input.status as PackageStatus | undefined);
     if (!updated) {
         return { ok: false, status: 404, code: 'NOT_FOUND', message: `Version ${pkg.version} not found for package ${groupId}` };
     }
+    if ('ok' in updated) return updated;
     emitChange('packages');
     return { ok: true, package: updated };
+}
+
+type StatusRefusal = Extract<PackageWriteResult, { ok: false }>;
+
+/** The author's own change. An operator's withdrawal, also one that lands beside this write, leaves only `archived`. */
+async function setOwnVersionStatus(
+    storage: Storage, pkg: PackageRecord, held: Withdrawal | null, status: PackageStatus | undefined,
+): Promise<PackageRecord | StatusRefusal | null> {
+    const refused = (w: Withdrawal): StatusRefusal => ({
+        ok: false, status: 403, code: 'WITHDRAWN_BY_OPERATOR',
+        message: `The operator of this AIMEAT withdrew version ${pkg.version}: ${w.reason} Only an operator puts it back. You can publish a new version.`,
+    });
+    if (status === 'archived') return await storage.archivePackage(pkg.id) ? storage.getPackage(pkg.id) : null;
+    if (held && status !== undefined && status !== pkg.status) return refused(held);
+    const updated = await storage.updatePackage(pkg.id, { ...(status ? { status } : {}), updatedAt: new Date().toISOString() });
+    const landed = status && !held ? await operatorWithdrawal(storage, pkg) : null;
+    if (!landed) {
+        // Served again, so other nodes are no longer told that it is withdrawn.
+        if (updated && (status === 'published' || status === 'beta')) await liftOwnWithdrawal(storage, pkg);
+        return updated;
+    }
+    await storage.updatePackage(pkg.id, { status: 'withdrawn', updatedAt: new Date().toISOString() });
+    return refused(landed);
+}
+
+/** An operator puts a withdrawn version back to the status it had. One its author archived since stays archived, and is the author's again. */
+async function putBack(
+    storage: Storage, pkg: PackageRecord, held: Withdrawal, by: string, status: PackageStatus,
+): Promise<PackageRecord | StatusRefusal | null> {
+    const was = held.was ?? 'published';
+    if (status !== was) {
+        return { ok: false, status: 400, code: 'INVALID_INPUT', message: `Version ${pkg.version} was ${was} when it was withdrawn. An operator puts it back to that status.` };
+    }
+    await liftWithdrawal(storage, pkg.packageGroupId, pkg.version, by);
+    const archivedSince = pkg.status === 'archived';
+    return storage.updatePackage(pkg.id, { ...(archivedSince ? { archivedFrom: was } : { status: was }), updatedAt: new Date().toISOString() });
 }
 
 export interface PackageGroupUpdateInput {

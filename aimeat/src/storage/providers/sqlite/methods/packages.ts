@@ -8,6 +8,8 @@
  * @version-history
  *   2026-12-26 — updateInstance `onlyWhile`: nothing is written when the stored component list is no
  *     longer the one the caller read (security review portion 73, F-985e55582c).
+ *   2026-12-26 — `archivedFrom`: archiving keeps the status the version had, and listPackages leaves out by
+ *     it with `notArchivedFrom` (migration 0200; security review portion 63, decision U4-2).
  *   2026-12-26 — listPackages and listVersions `withoutContent`: a list row carries no component
  *     content (security review portion 63, F-a0f1331112).
  *   2026-12-25 — updatePackage and updateInstance read the row they write with no await between them
@@ -35,7 +37,7 @@ import { PACKAGE_LIST_LIMITS as LIMIT, BUNDLE_SPEC_TEXT, BUNDLE_LEFT_OUT, listed
  * to read are chosen by id first: SQLite computes the result columns before it sorts, and `SELECT *` in a
  * sorted read carries the content of every candidate row.
  */
-const LISTED_COLUMNS = `p.id, p.packageGroupId, p.name, p.author, p.authorGhii, p.version, p.visibility, p.status, p.upstream,
+const LISTED_COLUMNS = `p.id, p.packageGroupId, p.name, p.author, p.authorGhii, p.version, p.visibility, p.status, p.archivedFrom, p.upstream,
   p.createdAt, p.updatedAt, substr(p.changelog, 1, ${LIMIT.text}) AS changelog, substr(p.description, 1, ${LIMIT.text}) AS description,
   substr(p.category, 1, ${LIMIT.label}) AS category,
   CASE WHEN length(p.tags) <= ${LIMIT.tags} THEN p.tags ELSE '[]' END AS tags,
@@ -83,6 +85,7 @@ export const packageMethods = {
       tags: JSON.parse(row.tags as string) as string[],
       visibility: row.visibility as PackageRecord['visibility'],
       status: row.status as PackageRecord['status'],
+      ...(row.archivedFrom ? { archivedFrom: row.archivedFrom as PackageRecord['status'] } : {}),
       components: JSON.parse(row.components as string) as PackageComponent[],
       manifest: row.manifest as string,
       ...(row.upstream ? { upstream: JSON.parse(row.upstream as string) as PackageRecord['upstream'] } : {}),
@@ -94,14 +97,14 @@ export const packageMethods = {
   async createPackage(this: SqliteStorage, record: PackageRecord): Promise<PackageRecord> {
     try {
       this.db.prepare(
-        `INSERT INTO packages (id, packageGroupId, name, author, authorGhii, version, changelog, description, category, tags, visibility, status, components, manifest, upstream, createdAt, updatedAt)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        `INSERT INTO packages (id, packageGroupId, name, author, authorGhii, version, changelog, description, category, tags, visibility, status, components, manifest, upstream, archivedFrom, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         record.id, record.packageGroupId, record.name, record.author,
         record.authorGhii, record.version, record.changelog, record.description,
         record.category, JSON.stringify(record.tags), record.visibility,
         record.status, JSON.stringify(record.components), record.manifest,
-        record.upstream ? JSON.stringify(record.upstream) : null,
+        record.upstream ? JSON.stringify(record.upstream) : null, record.archivedFrom ?? null,
         record.createdAt, record.updatedAt,
       );
     } catch (e) {
@@ -140,6 +143,10 @@ export const packageMethods = {
     if (filter.category) { conditions.push('category = ?'); params.push(filter.category); }
     if (filter.status) { conditions.push('status = ?'); params.push(filter.status); }
     if (filter.visibility) { conditions.push('visibility = ?'); params.push(filter.visibility); }
+    if (filter.notArchivedFrom?.length) {
+      conditions.push(`(status <> 'archived' OR archivedFrom IS NULL OR archivedFrom NOT IN (${filter.notArchivedFrom.map(() => '?').join(', ')}))`);
+      params.push(...filter.notArchivedFrom);
+    }
     if (filter.search) {
       conditions.push('(name LIKE ? OR description LIKE ? OR tags LIKE ?)');
       const s = `%${filter.search}%`;
@@ -198,12 +205,12 @@ export const packageMethods = {
     this.db.prepare(
       `UPDATE packages SET packageGroupId = ?, name = ?, author = ?, authorGhii = ?, version = ?,
        changelog = ?, description = ?, category = ?, tags = ?, visibility = ?, status = ?,
-       components = ?, manifest = ?, upstream = ?, updatedAt = ? WHERE id = ?`
+       components = ?, manifest = ?, upstream = ?, archivedFrom = ?, updatedAt = ? WHERE id = ?`
     ).run(
       merged.packageGroupId, merged.name, merged.author, merged.authorGhii, merged.version,
       merged.changelog, merged.description, merged.category, JSON.stringify(merged.tags),
       merged.visibility, merged.status, JSON.stringify(merged.components), merged.manifest,
-      merged.upstream ? JSON.stringify(merged.upstream) : null,
+      merged.upstream ? JSON.stringify(merged.upstream) : null, merged.archivedFrom ?? null,
       merged.updatedAt, id,
     );
     return merged;
@@ -211,14 +218,15 @@ export const packageMethods = {
 
   async archivePackage(this: SqliteStorage, id: string): Promise<boolean> {
     const result = this.db.prepare(
-      `UPDATE packages SET status = 'archived', updatedAt = ? WHERE id = ?`
+      `UPDATE packages SET archivedFrom = CASE WHEN status = 'archived' THEN archivedFrom ELSE status END,
+       status = 'archived', updatedAt = ? WHERE id = ?`
     ).run(new Date().toISOString(), id);
     return result.changes > 0;
   },
 
   async archivePackageGroup(this: SqliteStorage, groupId: string): Promise<number> {
     const result = this.db.prepare(
-      `UPDATE packages SET status = 'archived', updatedAt = ? WHERE packageGroupId = ? AND status != 'archived'`
+      `UPDATE packages SET archivedFrom = status, status = 'archived', updatedAt = ? WHERE packageGroupId = ? AND status != 'archived'`
     ).run(new Date().toISOString(), groupId);
     return result.changes;
   },

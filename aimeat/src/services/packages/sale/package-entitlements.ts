@@ -33,6 +33,9 @@
  * @usage
  *   const pkg = await entitledVersion(storage, groupId, nodeId, versionParam, nodeKey);
  * @version-history
+ *   2026-12-26 — A withdrawn row carries `round` when the version was put back and withdrawn again
+ *     (security review portion 63, decision U4-3). The row of a group with nothing to serve names a
+ *     withdrawn version, not a draft (U4-2).
  *   2026-12-26 — The public rows of the repository's listing are read without component content
  *     (F-a0f1331112, security review portion 63).
  *   2026-12-25 — A package the caller has no relation to answers as a missing one (package-read.ts
@@ -105,7 +108,7 @@ import { verifyPackageNode, fieldsOf } from '../peer/package-node-auth.js';
 import { bundleOfPackage } from '../../install/set-spec.js';
 import { linkPackagePeer, adoptPendingPeer } from '../peer/package-peer-register.js';
 import { nodeRequestSignedBy } from '../../signed-node-request.js';
-import { withdrawnVersions } from '../compose/package-withdrawals.js';
+import { withdrawnVersions } from '../compose/package-withdrawal-record.js';
 import { knowsPackage } from '../compose/package-read.js';
 import { NS_PACKAGE_ENTITLEMENTS, readGrants, writeGrant, listAllGrants } from './package-grant-shards.js';
 import { grantKeyFor, grantKeyView, grantKeyMismatchMessage, type GrantKeyView } from './package-grant-keys.js';
@@ -558,7 +561,7 @@ export interface RepositoryListingEntry {
     sold_by?: string;
     sold_by_url?: string;
     /** The group's withdrawn versions, each with the reason its author gave. */
-    withdrawn?: Array<{ version: string; reason: string; at: string }>;
+    withdrawn?: Array<{ version: string; reason: string; at: string; round?: number }>;
     /**
      * A private row only: how the node holds it, `bought` (a seller's group gives it) or `distributed`,
      * and the catalogue fields of the version it may have, so Get apps shows it with the same page as a
@@ -600,9 +603,13 @@ export async function repositoryListing(
     }
     for (const { groupId, entitlement } of await entitledGroupsOf(storage, nodeId, opts.nodeKey)) {
         // With every version withdrawn there is nothing to serve, and the row still goes out: it is
-        // how the customer node learns that the version it holds was withdrawn.
-        const pkg = await entitledVersion(storage, groupId, nodeId, undefined, opts.nodeKey)
-            ?? (Object.keys(await withdrawnVersions(storage, groupId)).length ? (await storage.listVersions(groupId, 1, 0)).versions[0] ?? null : null);
+        // how the customer node learns that the version it holds was withdrawn. It names a withdrawn
+        // version, never the group's newest one: that may be a draft, which is its author's.
+        let pkg = await entitledVersion(storage, groupId, nodeId, undefined, opts.nodeKey);
+        if (!pkg) {
+            const taken = Object.keys(await withdrawnVersions(storage, groupId)).sort().at(-1);
+            pkg = taken ? await storage.getPackageByGroupAndVersion(groupId, taken) : null;
+        }
         if (!pkg || seen.has(groupId)) continue;
         const entry = opts.entryOf ? await opts.entryOf(pkg) : null;
         out.push({
@@ -623,7 +630,7 @@ export async function repositoryListing(
     // (package-withdrawals.ts, package-upstream-refresh.ts).
     for (const row of out) {
         const w = Object.values(await withdrawnVersions(storage, row.group_id));
-        if (w.length) row.withdrawn = w.map(x => ({ version: x.version, reason: x.reason, at: x.at }));
+        if (w.length) row.withdrawn = w.map(x => ({ version: x.version, reason: x.reason, at: x.at, ...(x.round ? { round: x.round } : {}) }));
     }
     return out;
 }

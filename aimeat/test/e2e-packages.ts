@@ -14,6 +14,8 @@
  *   - Phase 8: Template Moderation Lifecycle
  * @version-history
  *   2026-12-26 — Another account's install answers a read, a removal, an update check and its status as one that does not exist (404).
+ *   2026-12-26 — A draft, and a version archived from draft, are read with the author's token; that nobody else
+ *     reads them is in e2e-package-withdraw.ts (security review portion 63, U4-2).
  *   2026-12-15 — Rule 2b: the draft status reads back on the package read; the agent's refused create reads 404.
  *   2026-12-03 — The malformed crew-def package is refused when written (PACKAGE_INVALID, RELEASE.md V1): setup no longer matched.
  *   2026-11-15 — Audit M214: the exported ZIP is imported by the second owner and must keep the
@@ -296,7 +298,7 @@ await test('List packages (GET /v1/packages) — default filters show published+
 });
 
 await test('List packages with status=draft shows our package', async () => {
-  const { status, body } = await json(`/v1/packages?status=draft&author=${ownerName}`);
+  const { status, body } = await json(`/v1/packages?status=draft&author=${ownerName}`, { headers: authed(ownerToken) });
   assert(status === 200, `Expected 200, got ${status}`);
   const found = body.data.packages.find((p: any) => p.packageGroupId === groupId);
   assert(found, 'Draft package should appear when filtering by status=draft + author');
@@ -528,7 +530,7 @@ await test('Archive first version (DELETE /v1/packages/:groupId/versions/:versio
 });
 
 await test('Archived version status is archived', async () => {
-  const { status, body } = await json(`/v1/packages/${encodedGroupId}/versions/${firstVersion}`);
+  const { status, body } = await json(`/v1/packages/${encodedGroupId}/versions/${firstVersion}`, { headers: authed(ownerToken) });
   assert(status === 200, `Expected 200, got ${status}`);
   assert(body.data?.status === 'archived', `Expected archived, got ${body.data?.status}`);
 });

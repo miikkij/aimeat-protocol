@@ -12,6 +12,8 @@
  * @structure packagesTools[] -- catalog entries, folded into definitions.ts
  * @usage import { packagesTools } from './packages.js';
  * @version-history
+ *   2026-12-26 — aimeat_package_status_set and aimeat_package_withdraw say who puts a withdrawn version back
+ *     (security review portion 63, decision U4-3).
  *   2026-12-25 — aimeat_package_instances drops scopeEnforcedFrom: packages:read applies.
  *   2026-12-25 — Every entry says whether its answer can hold another account's text (othersText).
  *   2026-12-17 — aimeat_package_install names an AI function among the parts that are code (security review portion 28, F-4e2821abe0).
@@ -253,7 +255,7 @@ export const packagesTools = [
         // could author a package and then neither see it (the list and get doors read published) nor
         // install it (install refuses anything else).
         name: 'aimeat_package_status_set',
-        description: 'Move one package version between draft, published, beta and archived. Only the author may. A beta version is served only to the customer nodes whose entitlement follows the beta channel (aimeat_package_entitlements).' + COMPONENT_PACKAGE_KIND,
+        description: 'Move one package version between draft, published, beta and archived. Only the author may. A version an operator withdrew goes back only by an operator, to the status it had. Only the author reads a draft. A beta version is served only to the customer nodes whose entitlement follows the beta channel (aimeat_package_entitlements).' + COMPONENT_PACKAGE_KIND,
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         // Not destructive: it changes who may reach a version, never its bytes, and archiving is
@@ -271,7 +273,7 @@ export const packagesTools = [
     },
     {
         name: 'aimeat_package_withdraw',
-        description: 'Withdraw a bad version of your package, with a reason. Nothing serves it again: not an install, not a pull, not a repository\'s customers. Every installed copy of it is told once and its extensions are switched off; on another node that happens at that node\'s daily check. Apps and records stay as they are. It cannot be undone: publish a fixed version, which managed copies receive as an ordinary update. The package\'s author, or an operator. The same as POST /v1/packages/:groupId/versions/:version/withdraw.' + COMPONENT_PACKAGE_KIND,
+        description: 'Withdraw a bad version of your package, with a reason. Nothing serves it again: not an install, not a pull, not a repository\'s customers. Every installed copy of it is told once and its extensions are switched off; on another node that happens at that node\'s daily check. Apps and records stay as they are. What it did to the installed copies cannot be undone: publish a fixed version, which managed copies receive as an ordinary update. The package\'s author, or an operator, and a version an operator withdrew is put back only by an operator. The same as POST /v1/packages/:groupId/versions/:version/withdraw.' + COMPONENT_PACKAGE_KIND,
         caller: 'agent', othersText: 'none',
         visibility: agentEverywhere,
         annotations: { title: 'Withdraw a Package Version', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },

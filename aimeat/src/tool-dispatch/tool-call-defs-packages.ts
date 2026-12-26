@@ -17,6 +17,7 @@
  * @structure packageTools[] -- the shell handler table, registered by tool-call.ts
  * @usage import { packageTools } from './tool-call-defs-packages.js';
  * @version-history
+ *   2026-12-26 -- aimeat_package_status_set says who puts a withdrawn version back (security review portion 63, U4-3).
  *   2026-12-12 -- aimeat_package_buy catalogue_buy and catalogue_renew forward auto_renew; catalogue_auto_renew over
  *     POST /v1/package-catalogue/auto-renew.
  *   2026-12-11 -- aimeat_package_buy catalogue_buy, catalogue_renew and catalogue_complete over POST
@@ -217,7 +218,7 @@ export const packageTools: ConnectCliToolDefinition[] = [
         // installable was a PATCH that no MCP or CLI surface carried. So publish could succeed and
         // leave a package its own author could neither see nor install.
         name: 'aimeat_package_status_set',
-        description: 'Move one package version between draft, published, beta and archived. Only the author may. A beta version goes only to beta-channel customer nodes.',
+        description: 'Move one package version between draft, published, beta and archived. Only the author may; a version an operator withdrew goes back only by an operator, to the status it had. A beta version goes only to beta-channel customer nodes.',
         input: {
             group_id: { type: 'string', required: true, description: 'Package group identifier.' },
             version: { type: 'string', description: 'Which version. Defaults to the newest one.' },

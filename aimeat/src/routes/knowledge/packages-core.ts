@@ -6,6 +6,7 @@
  *   (create/list/delete/broken-links). Extracted from src/routes/knowledge.ts to satisfy
  *   max-file-lines.
  * @version-history
+ *   2026-12-26 — A query parameter given twice answers 400 with its name (security review, decision U3-9).
  *   2026-12-23 — A link keeps the manifest's own record as the node's (declaredProvenanceIdFromNode; security review portion 38).
  *   2026-12-15 — GET /v1/knowledge/:id/entries: a package of the caller's own account with its entries and
  *     their values, through services/knowledge/package-read.ts, the read aimeat_knowledge_get answers. The
@@ -85,6 +86,7 @@ import type { Storage, KnowledgeManifest, MemoryLinkRecord, MemoryRecord } from 
 import { requireAuth, requireRole, requireScope } from '../../auth/middleware.js';
 import { refuseAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { success, error } from '../../middleware/envelope.js';
+import { singleQuery } from '../../middleware/single-query.js';
 import { emitChange } from '../../services/event-bus.js';
 import type { KnowledgeHelpers } from './helpers.js';
 import { loadServedProvenance, envelopeMeta, setProvenanceHeaders } from '../../services/ai/provenance-marks.js';
@@ -303,7 +305,7 @@ export function registerPackagesCoreRoutes(
   });
 
   /* ── GET /v1/knowledge/:id/links — List links for a package ── */
-  router.get('/v1/knowledge/:id/links', async (req, res) => {
+  router.get('/v1/knowledge/:id/links', singleQuery(config.nodeId, 'relation'), async (req, res) => {
     const packageId = req.params.id as string;
     const direction = (req.query.direction as string) ?? 'both';
     const relation = req.query.relation as string | undefined;

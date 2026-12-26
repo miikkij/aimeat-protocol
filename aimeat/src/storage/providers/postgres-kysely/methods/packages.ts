@@ -12,6 +12,8 @@
  * @version-history
  *   2026-12-26 — updateInstance `onlyWhile`: nothing is written when the stored component list is no
  *     longer the one the caller read (security review portion 73, F-985e55582c).
+ *   2026-12-26 — `archivedFrom`: archiving keeps the status the version had, and listPackages leaves out by
+ *     it with `notArchivedFrom` (migration 0200; security review portion 63, decision U4-2).
  *   2026-12-26 — listPackages and listVersions `withoutContent`: a list row carries no component
  *     content (security review portion 63, F-a0f1331112).
  *   v1.5.0 — 2026-12-05 — listPackages `latestPerGroup`: one row per group, the highest version.
@@ -53,6 +55,7 @@ function toPackage(r: Selectable<Package>): PackageRecord {
     tags: r.tags ?? [],
     visibility: (r.visibility ?? 'private') as PackageRecord['visibility'],
     status: (r.status ?? 'draft') as PackageRecord['status'],
+    ...(r.archivedFrom ? { archivedFrom: r.archivedFrom as PackageRecord['status'] } : {}),
     components: (r.components ?? []) as unknown as PackageComponent[],
     manifest: r.manifest ?? '',
     ...(r.upstream ? { upstream: r.upstream as unknown as PackageRecord['upstream'] } : {}),
@@ -67,7 +70,7 @@ function toPackage(r: Selectable<Package>): PackageRecord {
  */
 function listedRows(store: PostgresKyselyStorage) {
   return store.db.selectFrom('Package').select([
-    'id', 'packageGroupId', 'name', 'author', 'authorGhii', 'version', 'visibility', 'status', 'upstream', 'createdAt', 'updatedAt',
+    'id', 'packageGroupId', 'name', 'author', 'authorGhii', 'version', 'visibility', 'status', 'archivedFrom', 'upstream', 'createdAt', 'updatedAt',
     sql<string>`left("changelog", ${sql.lit(LIMIT.text)})`.as('changelog'),
     sql<string>`left("description", ${sql.lit(LIMIT.text)})`.as('description'),
     sql<string>`left("category", ${sql.lit(LIMIT.label)})`.as('category'),
@@ -127,6 +130,7 @@ export const packageMethods = {
         visibility: record.visibility, status: record.status, components: jsonb(record.components),
         manifest: record.manifest,
         upstream: record.upstream ? jsonb(record.upstream) : null,
+        archivedFrom: record.archivedFrom ?? null,
         createdAt: new Date(record.createdAt), updatedAt: new Date(record.updatedAt),
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } as any).returningAll().executeTakeFirstOrThrow();
@@ -161,6 +165,10 @@ export const packageMethods = {
     if (filter.category) q = q.where('category', '=', filter.category);
     if (filter.status) q = q.where('status', '=', filter.status);
     if (filter.visibility) q = q.where('visibility', '=', filter.visibility);
+    if (filter.notArchivedFrom?.length) {
+      const from = filter.notArchivedFrom;
+      q = q.where(eb => eb.or([eb('status', '<>', 'archived'), eb('archivedFrom', 'is', null), eb('archivedFrom', 'not in', from)]));
+    }
     if (filter.search) {
       const s = `%${filter.search}%`;
       q = q.where(eb => eb.or([eb('name', 'ilike', s), eb('description', 'ilike', s)]));
@@ -224,6 +232,7 @@ export const packageMethods = {
     if (updates.tags !== undefined) data.tags = updates.tags;
     if (updates.visibility !== undefined) data.visibility = updates.visibility;
     if (updates.status !== undefined) data.status = updates.status;
+    if (updates.archivedFrom !== undefined) data.archivedFrom = updates.archivedFrom;
     if (updates.components !== undefined) data.components = jsonb(updates.components);
     if (updates.manifest !== undefined) data.manifest = updates.manifest;
     if (updates.upstream !== undefined) data.upstream = updates.upstream ? jsonb(updates.upstream) : null;
@@ -234,13 +243,16 @@ export const packageMethods = {
 
   async archivePackage(this: PostgresKyselyStorage, id: string): Promise<boolean> {
     const r = await this.db.updateTable('Package')
-      .set({ status: 'archived', updatedAt: new Date() }).where('id', '=', id).executeTakeFirst();
+      .set({
+        archivedFrom: sql<string | null>`CASE WHEN "status" = 'archived' THEN "archivedFrom" ELSE "status" END`,
+        status: 'archived', updatedAt: new Date(),
+      }).where('id', '=', id).executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
   },
 
   async archivePackageGroup(this: PostgresKyselyStorage, groupId: string): Promise<number> {
     const r = await this.db.updateTable('Package')
-      .set({ status: 'archived', updatedAt: new Date() })
+      .set({ archivedFrom: sql<string>`"status"`, status: 'archived', updatedAt: new Date() })
       .where('packageGroupId', '=', groupId).where('status', '!=', 'archived').executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0);
   },

@@ -36,6 +36,8 @@
  *   follow through Stripe's events; the node decides when to charge.
  * @structure runAutoRenewals()
  * @version-history
+ *   2026-12-26 — The bookings of a renewal are written only while the seller's account stands (security review
+ *     portion U3).
  *   2026-12-25 — A renewal charged while the seller's account was erased is not carried out: its charge goes
  *     back, or the operator is told, and nothing is booked under the erased name.
  *   2026-12-23 — A charge is noted before it is asked for (commerce/renewal-notes.ts), so one a stopped process left
@@ -412,7 +414,7 @@ async function renewOne(deps: Deps, listed: Subscription, reference: string, clo
     await bookSessionlessSale(storage, config, {
         gross: amount, currency, sellerGhii, buyerRef: buyerGhii,
         ext: `package:${sub.group_id}`, action: 'renewal', trackingCode, handler: handler.id, reference,
-    });
+    }, accounts);
     if (pending || noted || again) await takeBackEarlierRefund({ storage, config }, { handler, seller, payment: trackingCode, amount });
     tellSellerOfRenewal(storage, config, {
         sellerGhii, buyerGhii, who: placeBuyerOf(sub) ? sub.node_id : sub.buyer, reference, amount, currency, what: `${title}: updates renewed`,

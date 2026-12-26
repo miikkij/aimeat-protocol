@@ -24,6 +24,9 @@
  *   aimeat_package_distribution.
  * @usage import { registerPackageTools } from './packages.js';
  * @version-history
+ *   2026-12-26 — aimeat_package_status_set says whether the caller is an operator, who puts back a version
+ *     an operator withdrew (security review portion 63, decision U4-3). aimeat_package_withdraw says the
+ *     same, so an operator's agent withdraws a bad version as the route already lets it.
  *   2026-12-23 — aimeat_package_get names the places an install makes in the language of the owner's
  *     account, as GET /v1/packages/:groupId does.
  *   2026-12-17 — aimeat_package_offer get asks isOfferAuthor, as the REST read does (secaudit portion 28, F-88fbe66a7a).
@@ -479,7 +482,7 @@ export function registerPackageTools(
 
     // Taking a bad version back: the same service POST /v1/packages/:groupId/versions/:version/withdraw calls.
     mcp.registerTool('aimeat_package_withdraw', { description: descriptionFor('aimeat_package_withdraw'), inputSchema: zodShapeFor('aimeat_package_withdraw'), annotations: annotationsFor('aimeat_package_withdraw') }, async ({ group_id, version, reason }) => {
-        const out = await withdrawVersion({ storage, config, scheduler: nodeContext().scheduler }, { owner: ownerOf(), isOperator: false }, { groupId: group_id, version, reason });
+        const out = await withdrawVersion({ storage, config, scheduler: nodeContext().scheduler }, { owner: ownerOf(), isOperator: await caller().operator() }, { groupId: group_id, version, reason });
         if (!out.ok) return { ...toolError(out.code, out.message) };
         return { content: [{ type: 'text' as const, text: JSON.stringify({ withdrawal: out.withdrawal, copies_here: out.copies_here, next_step: 'Publish a fixed version; managed copies receive it as an update.' }) }] };
     });
@@ -487,7 +490,7 @@ export function registerPackageTools(
     mcp.registerTool('aimeat_package_status_set', { description: descriptionFor('aimeat_package_status_set'), inputSchema: zodShapeFor('aimeat_package_status_set'), annotations: annotationsFor('aimeat_package_status_set') }, async ({ group_id, version, status }) => {
         const owner = ownerOf();
         const out = await setPackageVersionStatus({ storage, config },
-            { owner }, { groupId: group_id, version, status });
+            { owner, isOperator: await caller().operator() }, { groupId: group_id, version, status });
         if (!out.ok) {
             return {
                 content: [{ type: 'text' as const, text: `${out.code}: ${out.message}` }],

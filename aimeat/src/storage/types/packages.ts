@@ -6,6 +6,8 @@
  *   src/storage/types/apps.ts, which had passed the 800-line limit; re-exported from
  *   src/storage/interface.ts like every other types file.
  * @version-history
+ *   2026-12-26 — PackageRecord.archivedFrom and TemplateListingRecord.proposedEdit (migration 0200; security
+ *     review portion 63, decisions U4-2 and U4-5).
  *   2026-12-26 — PackageFilter.withoutContent: a list reads no component content (security review
  *     portion 63, F-a0f1331112).
  *   2026-12-21 — UpstreamRef.via: how a pull trusted its source (security review portion 29,
@@ -154,6 +156,11 @@ export interface PackageRecord {
    * (services/packages/compose/package-withdrawals.ts).
    */
   status: 'draft' | 'published' | 'beta' | 'archived' | 'withdrawn';
+  /**
+   * The status an archived version had when it was archived: an archived draft or withdrawn version keeps
+   * the readers it had (package-read.ts). Absent on one archived before 2026-12-26.
+   */
+  archivedFrom?: PackageRecord['status'];
 
   components: PackageComponent[];  // all components in this version
   manifest: string;                // full package YAML manifest (human-readable)
@@ -177,6 +184,8 @@ export interface PackageFilter {
    * it every version is a row of its own and `limit` counts versions.
    */
   latestPerGroup?: boolean;
+  /** For a public list: no version that was archived from a status in this list. */
+  notArchivedFrom?: ReadonlyArray<PackageRecord['status']>;
   /** For a list: the rows without their components' content (storage/package-list-projection.ts). */
   withoutContent?: boolean;
   limit?: number;
@@ -215,6 +224,18 @@ export interface TemplateListingRecord {
   reviewComment?: string;
   proposedAt?: string;
   proposedBy?: string;
+  /**
+   * The publisher's edit of an approved listing, beside the approved text until an operator decides
+   * (services/packages/catalogue/gallery-edit.ts). For the publisher and an operator only; null clears it.
+   */
+  proposedEdit?: {
+    state: 'waiting' | 'rejected';
+    changes: Partial<Pick<TemplateListingRecord, 'title' | 'description' | 'screenshots' | 'category' | 'tags'>>;
+    proposedAt: string;
+    /** Why an operator rejected it, and when. */
+    reason?: string;
+    reviewedAt?: string;
+  } | null;
 }
 
 export interface TemplateReview {

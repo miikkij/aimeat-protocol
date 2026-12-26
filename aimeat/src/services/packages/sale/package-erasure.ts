@@ -32,14 +32,19 @@
  *     pseudonym and the support addresses go; the terms stay, because the sales made on them read them;
  *   - the payments noted for a refund (package-place-payments, `paid.<YYYY-MM>`): the buyer of an
  *     account's purchase takes the pseudonym, so the refund of that payment ends no later holder's purchase.
+ *   - the withdrawn versions (package-withdrawals, `withdrawn.<group>`): who withdrew one and who put it
+ *     back take the pseudonym; the version, the reason and the times stay for whoever has a copy.
  *   The node's grants at a repository (package-entitlements, keyed by group and node) stay: a customer
  *   node keeps the versions it was given. A selling node's record of a place's purchase names the
  *   person only as the place gave it, and goes 30 days after it finished (package-place-purchase.ts);
  *   its order stays under the seller's bookkeeping duty, as a guest order does.
  * @structure PackageErasure · packageRecordsOf() · erasePackageRecordsOf(storage, person, pseudonym) ·
- *   scrubOffersOfErasedAuthors()
+ *   scrubOffersOfErasedAuthors() · scrubWithdrawalsOfErasedAccounts()
  * @usage const c = await erasePackageRecordsOf(storage, { name, identities: [ghii, ...agentGaiis] }, pseudonym);
  * @version-history
+ *   2026-12-26 — The withdrawn versions name no erased account, and the ones an earlier erasure left are
+ *     cleared by the daily package job (scrubWithdrawalsOfErasedAccounts; security review portion 63,
+ *     change-prover). The person's data export lists the versions they withdrew or put back.
  *   2026-12-17 — The offers of the person's packages (`offer.<group>`) take the pseudonym and lose the support
  *     addresses (F-88fbe66a7a); scrubOffersOfErasedAuthors does the same for an offer an earlier erasure left,
  *     on the evidence of the package's pseudonymised author column. packageRecordsOf gives a record keyed
@@ -62,9 +67,10 @@ import { NS_PLACE_BUYS, type PlaceBuy } from '../catalogue/internal/place-buy.js
 import { NS_PLACE_PAYMENTS } from './package-place-refund.js';
 import type { PackageOffer } from './package-offer.js';
 import { nameHeldSince } from '../../account/instance.js';
-import { ERASED_PARTY_PREFIX } from '../../../storage/erased-party.js';
+import { ERASED_PARTY_PREFIX, erasedPartyPseudonym } from '../../../storage/erased-party.js';
+import { allWithdrawals, renameInWithdrawals } from '../compose/package-withdrawal-record.js';
 
-export interface PackageErasure { sales: number; purchases: number; sellerLists: number; subscriptions: number; holders: number; requests: number; placeBuys: number; offers: number; payments: number }
+export interface PackageErasure { sales: number; purchases: number; sellerLists: number; subscriptions: number; holders: number; requests: number; placeBuys: number; offers: number; payments: number; withdrawals: number }
 
 type Holders = { nodes: Record<string, string> };
 type Requests = { requests: Record<string, SaleRequest> };
@@ -86,6 +92,8 @@ export interface PackageRecordsOfPerson {
   requests: SaleRequest[];
   /** The offers of the person's packages on this repository: the terms and the support addresses. */
   offers: PackageOffer[];
+  /** The package versions the person withdrew or put back, and which of the two is theirs. */
+  withdrawals: Array<{ groupId: string; version: string; reason: string; at: string; withdrawn: boolean; putBack: boolean }>;
 }
 
 /**
@@ -102,7 +110,7 @@ export async function packageRecordsOf(storage: Storage, person: { name: string;
   // secaudit portion 28, F-01817b7f39). The GHII is released with the name, so it counts the same.
   const held = (at: string | null | undefined): Promise<boolean> => nameHeldSince(storage, person.name, at);
   const theirs = async (who: string | undefined, at: string | null | undefined): Promise<boolean> => who !== undefined && mine.has(who) && held(at);
-  const out: PackageRecordsOfPerson = { sales: [], purchases: [], sellerList: null, subscriptions: null, heldNodes: {}, requests: [], offers: [] };
+  const out: PackageRecordsOfPerson = { sales: [], purchases: [], sellerList: null, subscriptions: null, heldNodes: {}, requests: [], offers: [], withdrawals: [] };
   for (const row of await storage.listMemory(NS_PACKAGE_ACCOUNT_SALES, { prefix: 'sale.' })) {
     const sale = parseSale(row.value);
     if (!sale) continue;
@@ -136,6 +144,10 @@ export async function packageRecordsOf(storage: Storage, person: { name: string;
   for (const row of await storage.listMemory(NS_PACKAGE_ENTITLEMENTS, { prefix: 'offer.' })) {
     const offer = row.value as PackageOffer | null;
     if (offer && Array.isArray(offer.terms) && await theirs(offer.author, offer.terms[0]?.createdAt)) out.offers.push(offer);
+  }
+  for (const { groupId, withdrawal: w } of await allWithdrawals(storage)) {
+    const withdrawn = await theirs(w.by, w.at), putBack = await theirs(w.lifted?.by, w.lifted?.at);
+    if (withdrawn || putBack) out.withdrawals.push({ groupId, version: w.version, reason: w.reason, at: w.at, withdrawn, putBack });
   }
   return out;
 }
@@ -176,7 +188,7 @@ export async function erasePackageRecordsOf(
   storage: Storage, person: { name: string; identities: string[] }, pseudonym: string,
 ): Promise<PackageErasure> {
   const mine = new Set([person.name, ...person.identities]);
-  const out: PackageErasure = { sales: 0, purchases: 0, sellerLists: 0, subscriptions: 0, holders: 0, requests: 0, placeBuys: 0, offers: 0, payments: 0 };
+  const out: PackageErasure = { sales: 0, purchases: 0, sellerLists: 0, subscriptions: 0, holders: 0, requests: 0, placeBuys: 0, offers: 0, payments: 0, withdrawals: 0 };
   const swap = (v: string | undefined): string | undefined => (v !== undefined && mine.has(v) ? pseudonym : v);
 
   // Account sales: the person as the author, and as a buyer on someone else's sale.
@@ -274,5 +286,29 @@ export async function erasePackageRecordsOf(
     }, { tag: 'package-offer' });
     out.offers++;
   }
+
+  // The withdrawn versions (package-withdrawals, `withdrawn.<group>`): who withdrew one and who put it back
+  // take the pseudonym. An author's own withdrawal is marked as the author's, so it does not read as an
+  // operator's when the package's author column has a pseudonym of its own (package-withdrawal-record.ts).
+  out.withdrawals = await renameInWithdrawals(storage, who => swap(who)!);
   return out;
+}
+
+/**
+ * The names an erasure from before 2026-12-26 left in the withdrawn versions. Such a name is held by no
+ * account, or by one registered after the withdrawal, which cannot have made it: it takes a pseudonym.
+ * Idempotent, so the daily package job runs it; answers how many withdrawals changed.
+ */
+export async function scrubWithdrawalsOfErasedAccounts(storage: Storage): Promise<number> {
+  const left = new Map<string, string>();
+  const pseudonyms = new Map<string, string>();
+  const idOf = (who: string, at: string): string => `${who} ${at}`;
+  for (const { withdrawal: w } of await allWithdrawals(storage)) {
+    for (const { by, at } of [w, ...(w.lifted ? [w.lifted] : [])]) {
+      if (by.startsWith(ERASED_PARTY_PREFIX) || await nameHeldSince(storage, by, at)) continue;
+      pseudonyms.set(by, pseudonyms.get(by) ?? erasedPartyPseudonym());
+      left.set(idOf(by, at), pseudonyms.get(by)!);
+    }
+  }
+  return left.size ? renameInWithdrawals(storage, (who, at) => left.get(idOf(who, at)) ?? who) : 0;
 }

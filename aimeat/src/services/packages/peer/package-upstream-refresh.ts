@@ -25,6 +25,8 @@
  * @usage
  *   const outcomes = await refreshInstalledPackages({ storage, config, peers }, { owner }, { notify: false });
  * @version-history
+ *   2026-12-26 — A withdrawn row's `round` is read: a version withdrawn again after it was put back is acted
+ *     on again (security review portion 63, decision U4-3).
  *   2026-12-25 — hasPackageSource: whether this node has a source to check, asked by the route and the MCP tool.
  *   2026-12-21 — The check reads every install the filter names, a page at a time
  *     (package-withdrawals.ts installedPages), not the first 1000 of the node (security review
@@ -154,11 +156,13 @@ async function repositoryNotices(deps: RefreshDeps, instances: PackageInstanceRe
     for (const [node, installs] of byNode) {
         const listing = await listRepositoryPackages(deps, node);
         if (!listing.ok) continue;
-        for (const row of listing.packages as Array<{ group_id?: string; updates_until?: string | null; sold_by?: string; sold_by_url?: string; withdrawn?: Array<{ version?: string; reason?: string }> }>) {
+        for (const row of listing.packages as Array<{ group_id?: string; updates_until?: string | null; sold_by?: string; sold_by_url?: string; withdrawn?: Array<{ version?: string; reason?: string; round?: number }> }>) {
             for (const w of Array.isArray(row.withdrawn) ? row.withdrawn : []) {
                 if (typeof w.version !== 'string' || typeof w.reason !== 'string') continue;
                 for (const { inst } of installs.filter(i => i.groupId === row.group_id && i.version === w.version)) {
-                    await actOnWithdrawn({ storage, config, scheduler: nodeContext().scheduler }, inst, { version: w.version, reason: w.reason.slice(0, 1000) });
+                    await actOnWithdrawn({ storage, config, scheduler: nodeContext().scheduler }, inst, {
+                        version: w.version, reason: w.reason.slice(0, 1000), ...(Number.isInteger(w.round) ? { round: w.round } : {}),
+                    });
                 }
             }
             if (!opts.notify) continue;

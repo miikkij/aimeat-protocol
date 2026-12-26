@@ -13,6 +13,7 @@
  *     a dry run lists it; a package within the ceilings is checked and written as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-group-reach.test.ts
  * @version-history
+ *   2026-12-26 — withdrawnVersions is imported from package-withdrawal-record.ts; no assertion changed.
  *   2026-12-25 — The setup makes alice's account; no assertion changed.
  *   2026-12-21 — Initial (security review portion 29).
  */
@@ -30,7 +31,8 @@ vi.mock('../../src/services/packages/peer/package-pull.js', async (importOrigina
 }));
 
 const { updatePackageGroup, createPackageGroup, addPackageVersion } = await import('../../src/services/packages/compose/package-create.js');
-const { withdrawVersion, withdrawnVersions } = await import('../../src/services/packages/compose/package-withdrawals.js');
+const { withdrawVersion } = await import('../../src/services/packages/compose/package-withdrawals.js');
+const { withdrawnVersions } = await import('../../src/services/packages/compose/package-withdrawal-record.js');
 const { refreshInstalledPackages } = await import('../../src/services/packages/peer/package-upstream-refresh.js');
 
 type TestStorage = Storage & { close(): void | Promise<void> };

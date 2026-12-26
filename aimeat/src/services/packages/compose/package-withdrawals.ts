@@ -7,8 +7,8 @@
  *
  *   WHAT A WITHDRAWAL IS. The package's author or an operator marks one version `withdrawn`, with a
  *   reason. From then on nothing serves it: install, the repository's channel and every pull read only
- *   published (and beta) versions. The reason is kept in one record per package group, in the system
- *   namespace `package-withdrawals` that no principal can address.
+ *   published (and beta) versions. The reason is kept in one record per package group
+ *   (package-withdrawal-record.ts). Who still reads the version is package-read.ts packageVisibleTo.
  *
  *   WHAT HAPPENS TO THE COPIES. Each installed copy of that version is told once, and the extensions it
  *   installed are switched off, because an extension is the part that runs by itself. Apps, records and
@@ -16,10 +16,14 @@
  *   owner decides. A copy on this node is reached at once; a copy on a customer node is reached by that
  *   node's daily check, which reads `withdrawn` on the repository's listing (package-upstream-refresh.ts).
  *
- *   ONE WAY. A withdrawn version is not published again; the author publishes a fixed version, which a
- *   managed copy then receives as an ordinary update.
- * @structure NS_PACKAGE_WITHDRAWALS · withdrawnVersions() · withdrawVersion() · actOnWithdrawn() · installedPages()
+ *   AFTER IT. The author publishes a fixed version, which a managed copy then receives as an ordinary
+ *   update. A version an operator withdrew goes back only by an operator; the author publishes again one
+ *   they withdrew themselves (package-create.ts setPackageVersionStatus; Jouni, 2026-12-26).
+ * @structure withdrawVersion() · actOnWithdrawn() · installedPages()
  * @version-history
+ *   2026-12-26 — The record moved to package-withdrawal-record.ts and is written before the status, with the
+ *     status the version had; a version withdrawn again after an operator put it back reaches its copies
+ *     again (security review portion 63, decision U4-3).
  *   2026-12-25 — A package the caller has no relation to answers as a missing one (package-read.ts
  *     knowsPackage; consumer accounts phase 1, row 7).
  *   2026-12-21 — The withdrawal record is written on its version (record-cas.ts updateRecord), so two
@@ -40,19 +44,9 @@ import { emitChange } from '../../event-bus.js';
 import { packageLink } from '../../notifications/links.js';
 import { resolveGhii } from '../../../utils/ghii-resolver.js';
 import { logger } from '../../../utils/logger.js';
-import { updateRecord } from '../../record-cas.js';
+import { operatorWithdrawal, recordWithdrawal, type Withdrawal } from './package-withdrawal-record.js';
 
-export const NS_PACKAGE_WITHDRAWALS = 'package-withdrawals';
-
-export interface Withdrawal { version: string; reason: string; by: string; at: string }
-
-const key = (groupId: string) => `withdrawn.${groupId}`;
 type Fail = { ok: false; status: number; code: string; message: string };
-
-/** The withdrawn versions of a group, by version. */
-export async function withdrawnVersions(storage: Storage, groupId: string): Promise<Record<string, Withdrawal>> {
-    return versionsOf((await storage.getMemory(NS_PACKAGE_WITHDRAWALS, key(groupId)))?.value);
-}
 
 type Deps = { storage: Storage; config: AimeatConfig; scheduler?: Scheduler | null };
 
@@ -73,16 +67,15 @@ export async function withdrawVersion(
     if (pkg.author !== caller.owner && !caller.isOperator) {
         return { ok: false, status: 403, code: 'FORBIDDEN', message: 'Only the package\'s author or an operator withdraws a version.' };
     }
-    if (pkg.status === 'withdrawn') return { ok: false, status: 409, code: 'ALREADY_WITHDRAWN', message: `Version ${input.version} was withdrawn already.` };
+    // Archived since an operator withdrew it: that withdrawal still stands.
+    if (pkg.status === 'withdrawn' || (pkg.status === 'archived' && await operatorWithdrawal(storage, pkg))) {
+        return { ok: false, status: 409, code: 'ALREADY_WITHDRAWN', message: `Version ${input.version} was withdrawn already.` };
+    }
     const now = new Date().toISOString();
+    // The record first: a status change of the author's that lands between the two writes reads it
+    // (package-create.ts setPackageVersionStatus).
+    const withdrawal = await recordWithdrawal(storage, pkg, { version: input.version, reason, by: caller.owner, at: now, was: pkg.status });
     await storage.updatePackage(pkg.id, { status: 'withdrawn', updatedAt: now });
-    const withdrawal: Withdrawal = { version: input.version, reason, by: caller.owner, at: now };
-    // On the record's version: two versions of one group withdrawn at the same moment both stay in it
-    // (F-1396f820f7). Before, the second write put back the copy it read and lost the first one's entry.
-    await updateRecord(storage, NS_PACKAGE_WITHDRAWALS, key(input.groupId),
-        (v): { groupId: string; versions: Record<string, Withdrawal> } => ({ groupId: input.groupId, versions: versionsOf(v) }),
-        cur => ({ groupId: input.groupId, versions: { ...cur.versions, [input.version]: withdrawal } }),
-        { tag: 'package-withdrawal' });
     emitChange('packages');
     // Every install of the group on this node, a page at a time: the first 1000 were all it reached,
     // and the version was picked after the limit (F-909a4fedca).
@@ -93,12 +86,6 @@ export async function withdrawVersion(
         copies++;
     }
     return { ok: true, withdrawal, copies_here: copies };
-}
-
-/** The versions map a stored withdrawal record holds, or an empty one. */
-function versionsOf(v: unknown): Record<string, Withdrawal> {
-    const versions = (v as { versions?: Record<string, Withdrawal> } | undefined)?.versions;
-    return versions && typeof versions === 'object' ? versions : {};
 }
 
 /** The installs a page holds; a page shorter than this is the last. */
@@ -123,12 +110,12 @@ export async function* installedPages(storage: Storage, filter: { owner?: string
 }
 
 /**
- * One installed copy of a withdrawn version: its extensions off, and its owner told once. Never
- * throws; a failure is logged and the next daily check tries again.
+ * One installed copy of a withdrawn version: its extensions off, and its owner told once for each
+ * withdrawal (`round`). Never throws; a failure is logged and the next daily check tries again.
  */
-export async function actOnWithdrawn(deps: Deps, inst: PackageInstanceRecord, w: { version: string; reason: string }): Promise<void> {
+export async function actOnWithdrawn(deps: Deps, inst: PackageInstanceRecord, w: { version: string; reason: string; round?: number }): Promise<void> {
     try {
-        if (!await firstNoticeFor(deps.storage, `${inst.id}:withdrawn`, w.version)) return;
+        if (!await firstNoticeFor(deps.storage, `${inst.id}:withdrawn`, (w.round ?? 1) > 1 ? `${w.version}#${w.round}` : w.version)) return;
         const off: string[] = [];
         for (const c of inst.installedComponents.filter(x => x.type === 'extension')) {
             if (await deactivateExtension({ storage: deps.storage, config: deps.config, scheduler: deps.scheduler ?? null }, c.registeredAs)) off.push(c.registeredAs);

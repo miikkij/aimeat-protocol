@@ -39,6 +39,8 @@
  * @version-history
  *   2026-12-26 — placeOffers tells the state of a purchase (its dates, its card and who renews it) only to
  *     an asker that signs with the key of the node that holds the package.
+ *   2026-12-26 — The seller's order, the fee, the shares and the income are one write, made only while the
+ *     seller's account stands (security review portion U3).
  *   2026-12-25 — Imports sellerKeyMode from commerce/psp-secrets.ts, where it moved.
  *   2026-12-25 — The sweep reads by the last row of each page (security review portion 59, F-bc9dc1a667).
  *   2026-12-25 — A payment made while the seller's account was erased goes back, or the operator is told, and
@@ -85,7 +87,8 @@ import { latePurchase, expiredAfterCollect, openPurchaseStale, refuseAfterPaidPa
 import { requireSellerOpen, sellerMaySell } from '../../../commerce/seller-open.js';
 import { sellerKeyMode } from '../../../commerce/psp-secrets.js';
 import { testRailRefusal } from '../../../commerce/seller-money-mode.js';
-import { bookSessionlessSale } from '../../../commerce/session-service.js';
+import { settleSessionlessSale } from '../../../commerce/session-service.js';
+import { AccountGoneError } from '../../account/late-write.js';
 import { isMoneyCurrency, percentFee } from '../../../commerce/money.js';
 import { commerceFeePercent } from '../../marketplace-fee.js';
 import { updateRecord, UNCHANGED } from '../../record-cas.js';
@@ -269,7 +272,7 @@ function record(p: PlacePurchase) {
 /** The order under the seller, beside its other orders, so the sale shows where the seller's sales show. */
 async function writeOrder(storage: Storage, config: AimeatConfig, p: PlacePurchase, sellerOwner: string, sellerGhii: string, trackingCode: string, handler: string): Promise<void> {
     const now = new Date().toISOString();
-    // The receipt's fee and net, by the rate and the function bookSessionlessSale books with.
+    // The receipt's fee and net, by the rate and the function settleSessionlessSale books with.
     const fee = isMoneyCurrency(p.currency) ? percentFee(p.amount, commerceFeePercent(config)) : 0;
     const order = {
         ...asCheckout(p), status: 'completed', buyerOwner: '', buyerGhii: '',
@@ -455,8 +458,14 @@ export async function completePlacePurchase(
     }
     const kept = { updates_until: result.updates_until ?? null, ...(result.auto_renew !== undefined ? { auto_renew: result.auto_renew } : {}), renewed: result.renewed === true };
     await updateRecord(storage, NS_PLACE_PURCHASE, keyOf(id), parse, cur => (cur ? { ...cur, result: kept } : UNCHANGED), { tag: 'package-sale' });
-    const ordered = await ctx.accounts.claim([priced.sellerGhii], () => writeOrder(storage, config, p, sellerOwner, priced.sellerGhii, collected.trackingCode, handler.id));
-    if (ordered === 'gone') {
+    // The order and its bookings are one write, held against the erasure of the seller's account.
+    try {
+        await settleSessionlessSale(storage, config, {
+            gross: p.amount, currency: p.currency, sellerGhii: priced.sellerGhii, buyerRef,
+            ext: `package:${p.groupId}`, action: p.act === 'renew' ? 'renewal' : 'sale', trackingCode: collected.trackingCode, handler: handler.id, reference: p.id,
+        }, () => ctx.accounts.write([priced.sellerGhii], () => writeOrder(storage, config, p, sellerOwner, priced.sellerGhii, collected.trackingCode, handler.id)));
+    } catch (err) {
+        if (!(err instanceof AccountGoneError)) throw err;
         // The seller's account was erased while the repository answered: there is no seller to pay. The
         // payment goes back, and with it the purchase it paid for. A renewed package stays: earlier payments hold it.
         const { refund, failure } = await giveBack('The seller\'s account was deleted before the sale was stored', 'the seller\'s account was deleted while the package was granted', 'the');
@@ -467,10 +476,6 @@ export async function completePlacePurchase(
         await markFailed(failure);
         throw new CommerceError('FULFILLMENT_FAILED', 502, failure);
     }
-    await bookSessionlessSale(storage, config, {
-        gross: p.amount, currency: p.currency, sellerGhii: priced.sellerGhii, buyerRef,
-        ext: `package:${p.groupId}`, action: p.act === 'renew' ? 'renewal' : 'sale', trackingCode: collected.trackingCode, handler: handler.id, reference: p.id,
-    });
     return { status: 'delivered', already: false, result: kept };
 }
 

@@ -21,7 +21,8 @@
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
  *   2026-12-26 — A package the caller may not know of answers as a missing one, its version in the
- *     words, and whether a version is published is asked after that (consumer accounts phase 3).
+ *     words, and whether a version is published is asked after that (consumer accounts phase 3; security
+ *     review portion 63, decision U4-2).
  *   2026-12-26 — A stored package installs with an ODPS address from before the http(s) rule (component/registrar.ts).
  *   2026-12-25 — What the package expects is asked for the installing account, whose own
  *     `<owner>/<name>` counts (package-expects.ts).
