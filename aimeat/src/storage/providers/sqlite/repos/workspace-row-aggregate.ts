@@ -7,9 +7,11 @@
  *   with json_extract and a parameter path; a field name never reaches the SQL text unless it is one of
  *   the three index columns. The median reads its numbers and is computed here, the same way on both
  *   providers, so the answers cannot drift.
- * @structure aggregateRows · medianOf
+ * @structure columnNumber · aggregateRows · medianOf
  * @usage import { aggregateRows } from '../repos/workspace-row-aggregate.js';
  * @version-history
+ *   2026-12-26 — A measure over an index column reads a number's text as the number, by PostgreSQL's rule;
+ *     it answered no number at all (security review portion 59, decision D7).
  *   v1.0.0 — 2026-11-20 — Initial (wish-ai-n-hy-ty-n-kyy-kulu-hy-ty-ja-k-yt-n-rytmi, phase 1).
  */
 import type Database from 'better-sqlite3';
@@ -24,6 +26,17 @@ function fieldExpr(field: string, args: unknown[]): string {
   if (/^k[123]$/.test(field)) return field;
   args.push(`$.${field}`);
   return 'json_extract(body, ?)';
+}
+
+/**
+ * The number an index column's text says, or null when it says none. The rule is the one of fieldNumber
+ * in ../../postgres-kysely/methods/workspace-rows.ts, and the two change together: digits, one minus
+ * before them and one point between them, at most 308 characters. A plus, an exponent and white space are
+ * no number. It is the SQL function aimeat_column_number (../index.ts) and not a CAST, because SQLite's
+ * CAST reads '12a' as 12 and does not always give the nearest double, as PostgreSQL and Number() do.
+ */
+export function columnNumber(text: unknown): number | null {
+  return typeof text === 'string' && text.length <= 308 && /^-?[0-9]+([.][0-9]+)?$/.test(text) ? Number(text) : null;
 }
 
 function periodExpr(period: WorkspaceRowAggregateQuery['period']): string | null {
@@ -64,8 +77,10 @@ export function aggregateRows(db: Database.Database, q: WorkspaceRowAggregateQue
   const valueArgs: unknown[] = [];
   const valueExpr = fieldExpr(q.field, valueArgs);
   // A number only: a string, a boolean or an absent field is not summed and does not count as a value.
-  const num = `CASE WHEN typeof(${valueExpr}) IN ('integer', 'real') THEN ${valueExpr} END`;
-  const numArgs = /^k[123]$/.test(q.field) ? [] : [...valueArgs, ...valueArgs];
+  // An index column holds text, so there it is the text of a number (columnNumber).
+  const inColumn = /^k[123]$/.test(q.field);
+  const num = inColumn ? `aimeat_column_number(${valueExpr})` : `CASE WHEN typeof(${valueExpr}) IN ('integer', 'real') THEN ${valueExpr} END`;
+  const numArgs = inColumn ? [] : [...valueArgs, ...valueArgs];
 
   if (q.op === 'median') {
     const sql = `SELECT ${periodSel} AS period, ${num} AS v FROM workspace_rows WHERE ${where.join(' AND ')} LIMIT ?`;

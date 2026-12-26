@@ -6,6 +6,7 @@
  *   domain and the outbound door). Split from schema-tables-3.ts at the max-file-lines
  *   boundary; idempotent (IF NOT EXISTS), applied after part 3.
  * @version-history
+ *   2026-12-26 — idx_wsrows_space_future: the workspace rows dated in the future. Mirrors Postgres 0195.
  *   2026-12-08 — The five app space steps moved to schema-app-space-tables.ts (applyAppSpaceTables), with
  *     applyAppSpaceReadSchema: app_identity.lastReadAt, lastWriteAt, unusedAt. Mirrors Postgres 0159.
  *   2026-12-08 — applyAppOrganismSchema: app_identity.organismId. Mirrors Postgres 0158.
@@ -619,6 +620,10 @@ export function applySchemaTables4(db: Database.Database): void {
       ON workspace_rows(organismId, wsId, namespace, k2, occurredAt DESC) WHERE k2 <> '';
     CREATE INDEX IF NOT EXISTS idx_wsrows_space_k3
       ON workspace_rows(organismId, wsId, namespace, k3, occurredAt DESC) WHERE k3 <> '';
+    -- The rows dated later than their last write, for the retention by count (FUTURE_ROW in
+    -- repos/workspace-rows.ts, the same condition word for word). Mirrors Postgres 0195.
+    CREATE INDEX IF NOT EXISTS idx_wsrows_space_future
+      ON workspace_rows(organismId, wsId, namespace, updatedAt, id) WHERE (occurredAt > updatedAt OR substr(occurredAt, 1, 1) = '+');
     -- The quota gate's read: COUNT(*) and SUM(bytes) per organism, or per workspace inside it.
     CREATE INDEX IF NOT EXISTS idx_wsrows_org_ws ON workspace_rows(organismId, wsId);
 

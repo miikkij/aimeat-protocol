@@ -11,8 +11,9 @@
  *
  *   RETENTION IS TWO METHODS, not one, because the two questions differ. `deleteWorkspaceRowsBefore`
  *   answers "nothing older than N days", which keys on `createdAt` — a retention promise is about
- *   how long we keep a row. `trimWorkspaceRows` answers "at most N rows", which keys on the same
- *   order the reads use. A space may declare either, both, or neither.
+ *   how long we keep a row. `trimWorkspaceRows` answers "at most N rows", which keys on the order the
+ *   reads use, except that a row dated in the future counts by its last write. A space may declare
+ *   either, both, or neither.
  * @structure
  *   - appendWorkspaceRows(rows)               -- bulk insert, one statement
  *   - getWorkspaceRow(...)                    -- one row by its caller-visible id
@@ -28,6 +29,8 @@
  *   - deleteWorkspaceRowsOf(org, ws?)         -- a deleted workspace's or organism's rows and revisions
  * @usage import type { WorkspaceRowRepository } from './repositories/workspace-row.repository.js';
  * @version-history
+ *   2026-12-26 — trimWorkspaceRows: a row dated in the future counts by its last write (security review
+ *     portion 59, decision D2).
  *   2026-12-25 — appendWorkspaceRowsWithinQuota takes a planning function in place of a finished list of
  *     revisions, called with the rows as read in the write's own transaction (F-63d646ffbc, F-9b6bed5acf).
  *   2026-12-13 — appendWorkspaceRowsWithinQuota: the quota check and the write of an append as one
@@ -99,7 +102,11 @@ export interface WorkspaceRowRepository {
     organismId: string, wsId: string, namespace: string, before: string,
   ): Promise<number>;
 
-  /** Retention by count: everything past the newest `keep`, in the read order. Returns the count. */
+  /**
+   * Retention by count: the oldest rows past `keep`, at most 5000 in one call. Returns the count. A row
+   * counts by the earlier of `occurredAt` and `updatedAt`, then by `id`: one dated in the future leaves
+   * by when it was last written. The reads keep ordering by `occurredAt`.
+   */
   trimWorkspaceRows(
     organismId: string, wsId: string, namespace: string, keep: number,
   ): Promise<number>;

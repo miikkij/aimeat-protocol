@@ -15,6 +15,8 @@
  *   row's history of when it first arrived is not rewritten by the re-run.
  * @structure append / get / getByIds / instants / list / delete / deleteBefore / trim / stats / usage
  * @version-history
+ *   2026-12-26 — trimWorkspaceRows removes by the earlier of occurredAt and updatedAt: a row dated in the
+ *     future never left and pushed every new row out (security review portion 59, decision D2).
  *   v1.3.0 — 2026-12-25 — workspaceRowInstants: the updatedAt of the rows a write is about to replace.
  *   v1.2.0 — 2026-10-22 — updatedBy is written and read, and getWorkspaceRowsByIds answers what an
  *     append is about to replace (secaudit 2026-10, v80). The revisions are in
@@ -201,16 +203,39 @@ export function deleteWorkspaceRowsBefore(
   return res.changes;
 }
 
+/**
+ * A row dated later than its last write. Both columns hold what toISOString() gives, which sorts as text
+ * by time, except a year past 9999 ('+012026-…'), which is later than any write. The condition of the
+ * partial index idx_wsrows_space_future (../schema-tables-4.ts), word for word, or SQLite does not use it.
+ */
+const FUTURE_ROW = "(occurredAt > updatedAt OR substr(occurredAt, 1, 1) = '+')";
+
 export function trimWorkspaceRows(
   db: Database.Database, organismId: string, wsId: string, namespace: string, keep: number,
 ): number {
   const w = spaceWhere(organismId, wsId, namespace);
   const run = db.transaction(() => {
+    const { held } = db.prepare(`SELECT count(*) AS held FROM workspace_rows WHERE ${w.sql}`).get(...w.params) as { held: number };
+    const over = Math.min(held - Math.max(keep, 0), 5000);
+    if (over <= 0) return 0;
+    // A row counts by the earlier of occurredAt and updatedAt, so one dated in the future leaves by when
+    // it was last written; updatedAt and not createdAt, because a row that is written again keeps its
+    // createdAt. The `over` rows to remove are among the `over` oldest by occurredAt and the `over`
+    // oldest future rows by updatedAt, and an index holds each of the two in its order: a sort of the
+    // whole space took 390 ms at 100 000 rows. The same statement as in
+    // ../../postgres-kysely/methods/workspace-rows.ts.
     const ids = (db.prepare(
-      `SELECT id FROM workspace_rows WHERE ${w.sql}
-       ORDER BY occurredAt DESC, id DESC LIMIT 5000 OFFSET ?`
-    ).all(...w.params, Math.max(keep, 0)) as Array<{ id: string }>).map(r => r.id);
-    if (!ids.length) return 0;
+      `WITH by_occurred AS (
+         SELECT id, occurredAt, updatedAt FROM workspace_rows WHERE ${w.sql} AND substr(occurredAt, 1, 1) <> '+'
+         ORDER BY occurredAt, id LIMIT ?
+       ), by_updated AS (
+         SELECT id, occurredAt, updatedAt FROM workspace_rows WHERE ${w.sql} AND ${FUTURE_ROW}
+         ORDER BY updatedAt, id LIMIT ?
+       )
+       SELECT id FROM (SELECT * FROM by_occurred UNION SELECT * FROM by_updated)
+       ORDER BY CASE WHEN ${FUTURE_ROW} THEN updatedAt ELSE occurredAt END, id
+       LIMIT ?`
+    ).all(...w.params, over, ...w.params, over, over) as Array<{ id: string }>).map(r => r.id);
     const holes = ids.map(() => '?').join(',');
     db.prepare(`DELETE FROM workspace_rows WHERE id IN (${holes})`).run(...ids);
     return ids.length;

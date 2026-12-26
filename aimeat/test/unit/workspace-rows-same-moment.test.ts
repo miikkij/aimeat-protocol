@@ -12,6 +12,8 @@
  *   Beside each: the use that keeps working as it was.
  * @usage cd aimeat && pnpm exec vitest run test/unit/workspace-rows-same-moment.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — SQLite reads a number in an index column as PostgreSQL does, so both databases
+ *     give one answer here. The old lines expected no number on SQLite (portion 59, decision 7).
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -224,8 +226,7 @@ describe.each(names)('a measure over the rows never fails on one number: %s', wh
 
   it('an index column of 400 digits, before or after the point, is no number', async () => {
     const of = await measured([{ k1: '10' }, { k1: '20.5' }, { k1: '9'.repeat(400) }, { k1: `0.${'0'.repeat(400)}1` }, { k1: 'text' }]);
-    // SQLite reads an index column as text, so no measure over it has a number there.
-    const want = (value: number) => [{ period: null, value: which === 'sqlite' ? null : value, rows: 5 }];
+    const want = (value: number) => [{ period: null, value, rows: 5 }];
     expect(await of('sum', 'k1')).toEqual(want(30.5));
     expect(await of('avg', 'k1')).toEqual(want(15.25));
     expect(await of('median', 'k1')).toEqual(want(15.25));
@@ -235,7 +236,6 @@ describe.each(names)('a measure over the rows never fails on one number: %s', wh
   });
 
   it('an index column at the largest accepted length is still a number', async () => {
-    if (which === 'sqlite') return; // no index column is a number there
     const of = await measured([{ k1: '9'.repeat(308) }, { k1: `-${'9'.repeat(307)}` }, { k1: `0.${'0'.repeat(305)}1` }]);
     expect((await of('max', 'k1'))[0].value).toBe(Number('9'.repeat(308)));
     expect((await of('sum', 'k1'))[0].value).toBe(Number('9'.repeat(308)) - Number('9'.repeat(307)));

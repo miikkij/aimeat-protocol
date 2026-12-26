@@ -17,6 +17,8 @@
  *   deleteWorkspaceRowsOf (a deleted workspace's or organism's rows and revisions)
  * @usage Object.assign(PostgresKyselyStorage.prototype, workspaceRowMethods) in ../index.ts
  * @version-history
+ *   2026-12-26 — trimWorkspaceRows removes by the earlier of occurredAt and updatedAt: a row dated in the
+ *     future never left and pushed every new row out (security review portion 59, decision D2; migration 0195).
  *   2026-12-25 — appendWorkspaceRowsWithinQuota compares the version a write names, and gives each row a later one.
  *   2026-12-25 — appendWorkspaceRowsWithinQuota reads the rows it replaces after its lock and plans the
  *     revisions from them (F-63d646ffbc, F-9b6bed5acf). aggregateWorkspaceRows: an index column of more
@@ -54,6 +56,13 @@ import {
   type WorkspaceRowQuotaAnswer, type WorkspaceRowReplacementPlan,
 } from '../../../workspace-row-quota.js';
 
+/**
+ * A row dated later than its last write. Both columns hold what toISOString() gives, which sorts as text
+ * by time, except a year past 9999 ('+012026-…'), which is later than any write. The condition of the
+ * partial index WorkspaceRow_space_future_idx (migration 0195), or PostgreSQL does not use it.
+ */
+const FUTURE_ROW = sql`("occurredAt" > "updatedAt" OR substr("occurredAt", 1, 1) = '+')`;
+
 /** The SQL that reads a field as text: an index column by name, a body path by #>> and a parameter. */
 function fieldText(field: string) {
   if (!WORKSPACE_ROW_FIELD.test(field)) throw new Error(`INVALID_FIELD: ${field}`);
@@ -65,7 +74,8 @@ function fieldText(field: string) {
  * The SQL that reads a field as a number, or NULL when it is not a number. An index column is a text a
  * writer chose, and the cast raises for the whole statement on a value outside double precision (22003):
  * at most 308 characters of digits are always inside it, and a longer text is no number. A body number
- * was a JavaScript number when it was written, so it is always inside.
+ * was a JavaScript number when it was written, so it is always inside. columnNumber in
+ * ../../sqlite/repos/workspace-row-aggregate.ts is the same rule for an index column; the two change together.
  */
 function fieldNumber(field: string) {
   if (!WORKSPACE_ROW_FIELD.test(field)) throw new Error(`INVALID_FIELD: ${field}`);
@@ -285,13 +295,27 @@ export const workspaceRowMethods = {
     this: PostgresKyselyStorage, organismId: string, wsId: string, namespace: string, keep: number,
   ): Promise<number> {
     return this.transaction(async () => {
-      const overflow = await this.db.selectFrom('WorkspaceRow').select('id')
-        .where('organismId', '=', organismId)
-        .where('wsId', '=', wsId)
-        .where('namespace', '=', namespace)
-        .orderBy('occurredAt', 'desc').orderBy('id', 'desc')
-        .offset(Math.max(keep, 0)).limit(5000).execute();
-      const ids = overflow.map(r => r.id);
+      // A row counts by the earlier of occurredAt and updatedAt, so one dated in the future leaves by when
+      // it was last written; updatedAt and not createdAt, because a row that is written again keeps its
+      // createdAt. The rows to remove are among as many oldest by occurredAt and as many oldest future
+      // rows by updatedAt, and an index holds each of the two in its order: a sort of the whole space took
+      // a second at 100 000 rows. The same statement as in ../../sqlite/repos/workspace-rows.ts. The count
+      // is in the statement, so two trims at one moment choose the same rows and never remove too many.
+      const space = sql`"organismId" = ${organismId} AND "wsId" = ${wsId} AND "namespace" = ${namespace}`;
+      const overflow = await sql<{ id: string }>`
+        WITH over_keep AS MATERIALIZED (
+          SELECT GREATEST(0, LEAST(5000, count(*) - ${Math.max(keep, 0)}::bigint)) AS n FROM "WorkspaceRow" WHERE ${space}
+        ), by_occurred AS (
+          SELECT "id", "occurredAt", "updatedAt" FROM "WorkspaceRow" WHERE ${space} AND substr("occurredAt", 1, 1) <> '+'
+          ORDER BY "occurredAt", "id" LIMIT (SELECT n FROM over_keep)
+        ), by_updated AS (
+          SELECT "id", "occurredAt", "updatedAt" FROM "WorkspaceRow" WHERE ${space} AND ${FUTURE_ROW}
+          ORDER BY "updatedAt", "id" LIMIT (SELECT n FROM over_keep)
+        )
+        SELECT "id" FROM (SELECT * FROM by_occurred UNION SELECT * FROM by_updated) AS candidates
+        ORDER BY CASE WHEN ${FUTURE_ROW} THEN "updatedAt" ELSE "occurredAt" END, "id"
+        LIMIT (SELECT n FROM over_keep)`.execute(this.db);
+      const ids = overflow.rows.map(r => r.id);
       if (!ids.length) return 0;
       await this.db.deleteFrom('WorkspaceRow').where('id', 'in', ids).execute();
       return ids.length;

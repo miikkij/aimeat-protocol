@@ -15,6 +15,8 @@
  *   held by `pnpm check:storage-file-parity`.
  * @usage new SqliteStorage(dbPath) — dbPath may be ':memory:' or a file path.
  * @version-history
+ *   2026-12-26 — The SQL function aimeat_column_number, the number a workspace row's index column holds as
+ *     text (security review portion 59, decision D7).
  *   2026-12-25 — Every asynchronous method but the named reads waits for another request's open transaction
  *     (transaction-guard.ts). The guard named the writes by their first word, and a spend, a take or a
  *     claim did not wait (security review portion 58, coherence C6).
@@ -180,6 +182,7 @@ import { usageMethods } from './methods/usage.js';
 import { walletMethods } from './methods/wallet.js';
 import { workMethods } from './methods/work.js';
 import { workspaceRowMethods } from './methods/workspace-rows.js';
+import { columnNumber } from './repos/workspace-row-aggregate.js';
 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-declaration-merging -- intentional class+interface merge: the interface below declares the methods Object.assign installs on the prototype.
 export class SqliteStorage {
@@ -221,6 +224,7 @@ export class SqliteStorage {
     this.db.pragma('foreign_keys = ON');
     // SQLite's own lower() folds A to Z only; PostgreSQL's folds Å, Ä and Ö too.
     this.db.function('aimeat_lower', { deterministic: true }, (v: unknown) => (v === null ? null : String(v).toLowerCase()));
+    this.db.function('aimeat_column_number', { deterministic: true }, columnNumber);
     // A test lane only (docs/pitfalls.md §7): SQLite then returns a query with no ORDER BY in the
     // reverse of its usual order, which is how SQLite's own documentation says to find code that
     // depends on an order it was never promised. PostgreSQL promises none either, and a pick of "the

@@ -126,7 +126,8 @@ for ever with knowledge that no longer applies.
   levels (organism, workspace, space, record). Archived content is read-only and leaves overviews,
   lists and search, and stays readable by key (`aimeat/src/services/archive.ts`).
 - **Row retention:** a workspace row space declares `retention: { maxRows, maxDays }` in its manifest,
-  and older rows go as new ones are appended (`aimeat/src/services/workspace-rows/row-space.ts`).
+  and older rows go as new ones are appended (`aimeat/src/services/workspace-rows/row-space.ts`). Under
+  `maxRows` a row's age is when it happened; a row dated in the future counts by when it was last written.
 - **Logs the node keeps about people:** the consent audit (`AIMEAT_CONSENT_AUDIT_RETENTION_DAYS`), the
   execution log (`AIMEAT_EXECUTION_LOG_RETENTION_DAYS`), decision records (`AIMEAT_DECIDE_RETENTION_DAYS`),
   the classification audit, and visit statistics are pruned by scheduled jobs. Board posts expire.
