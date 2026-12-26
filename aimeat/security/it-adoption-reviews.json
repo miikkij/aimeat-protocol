@@ -336,7 +336,7 @@
         "aimeat/src/services/agent/stop-state.ts",
         "aimeat/src/services/packages/catalogue/place-buy.ts"
       ],
-      "digest": "sha256:be7f4ddae4d87d203f8c5d66"
+      "digest": "sha256:ec44700062dcd018c0d7ef12"
     },
     "README.md": {
       "reviewedOn": "2026-12-11",

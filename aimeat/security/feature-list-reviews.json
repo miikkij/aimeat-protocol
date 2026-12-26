@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:99a044c1b895c35bc608897d"
+      "digest": "sha256:4e39245a4c1fb455523d77d8"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-26",
@@ -275,7 +275,7 @@
         "aimeat/src/services/moderation",
         "aimeat/src/tool-catalog/definitions/moderation.ts"
       ],
-      "digest": "sha256:8538c60be9f0935da01a54df"
+      "digest": "sha256:f33ee488cf3208b81d564bbb"
     },
     "14. Economy, marketplace and payments": {
       "reviewedOn": "2026-12-26",
@@ -1131,8 +1131,8 @@
       "aimeat/src/routes/ai-jobs.ts": "c61235a204dcaa4d",
       "aimeat/src/routes/calibrator.ts": "32cddc001776de08",
       "aimeat/src/routes/living.ts": "4f2279b6abaa5375",
-      "aimeat/src/tool-catalog/definitions/ai-models.ts": "d4b3c06bf0b8a07e",
-      "aimeat/src/tool-catalog/definitions/decide.ts": "bb9c959a364bd054"
+      "aimeat/src/tool-catalog/definitions/ai-models.ts": "89c88b4702662114",
+      "aimeat/src/tool-catalog/definitions/decide.ts": "9050e89c3b58da99"
     },
     "10. Apps": {
       "aimeat/src/services/app/config.ts": "28a0058e0aa54b59",
@@ -1259,8 +1259,8 @@
       "aimeat/src/services/moderation-flags.ts": "a2c8b40dc43479d2",
       "aimeat/src/routes/flags.ts": "2ca2b2eb6fa311b9",
       "aimeat/src/routes/appeals.ts": "7bcd674e560cc7c7",
-      "aimeat/src/services/moderation/review.ts": "fe04936e6b75ea7a",
-      "aimeat/src/tool-catalog/definitions/moderation.ts": "ae6a9716b37aa0a0"
+      "aimeat/src/services/moderation/review.ts": "7fcd5589cad68a74",
+      "aimeat/src/tool-catalog/definitions/moderation.ts": "349c3f0c583be447"
     },
     "14. Economy, marketplace and payments": {
       "aimeat/src/tool-catalog/definitions/commerce.ts": "9d2ca0d16d13afa3",
