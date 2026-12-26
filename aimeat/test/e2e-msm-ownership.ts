@@ -70,7 +70,8 @@ await test('Setup: owners A and B, an operator', async () => {
 
 await test('1 The account that registered an integration deletes it; another account is refused', async () => {
     const name = await msm(A, `weather-one-${stamp}`);
-    expectRefusal(await remove(name, B.token), 403, 'FORBIDDEN');
+    const refused = await remove(name, B.token);
+    expectRefusal(refused, 403, 'FORBIDDEN');
     assert(await readable(name) === 200, 'the integration is still there');
     const own = await remove(name, A.token);
     assert(own.status === 200 && own.body.data.deleted === true, `A's delete: ${show(own)}`);
@@ -91,7 +92,8 @@ await test('2 The next account of an erased name does not delete what the erased
     const next = { name: cName, token: tok.body.data.token as string };
     try {
         // The new account does not delete C's integration.
-        expectRefusal(await remove(name, next.token), 403, 'FORBIDDEN');
+        const refused = await remove(name, next.token);
+        expectRefusal(refused, 403, 'FORBIDDEN');
         const list = await call('/v1/msm', { token: B.token });
         assert(list.status === 200 && JSON.stringify(list.body).includes(name), `B still finds it in the list: ${show(list)}`);
         assert(await readable(name) === 200, 'everyone still reads it');

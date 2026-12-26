@@ -71,6 +71,7 @@
  * @usage const m = doorReach(recordFields(files), loadFacts({ build: true }).facts, declaredInputs);
  *   const unread = unreadParams(facts, declaredInputs);
  * @version-history
+ *   v2.4.0 — 2026-12-26 — The account check before a write (services/account/late-write.ts) is plumbing.
  *   v2.3.0 — 2026-11-21 — unreadParams(): a parameter a connector or CLI tool declares that no handler
  *     of the route it calls reads (docs/pitfalls.md §44), as `unread:<field> <surface>:<tool>`.
  *   v2.2.0 — 2026-11-12 — A writing route that reads no record field is measured too: its twins by the
@@ -101,12 +102,15 @@ export const GENERIC_CALLERS = 12;
  * A call that says nothing about which job a unit does, however few tools make it: a lookup
  * (`storage.getAgent` linked 21 doors to 10 unrelated tools on 2026-09-14; the service lookup
  * `requireOwnCompany` made aimeat_company_update a twin of the invoice routes), or a utility,
- * middleware or auth helper (`utils/gaii.ts` linked 10). A shared job is a shared service or a
+ * middleware or auth helper (`utils/gaii.ts` linked 10), and the check that an account is still there
+ * before a write (`services/account/late-write.ts`), which every kind of write makes: it named
+ * aimeat_capabilities_invoke the twin of the sign-in routes. A shared job is a shared service or a
  * shared write. A function callee reads `file#line#name`.
  */
 const LOOKUP = '(get|list|has|count|find|search|read|resolve|require|is|load|fetch)(?![a-z])';
 export function isPlumbing(callee: string): boolean {
     return /^src\/(utils|middleware|auth)\//.test(callee)
+        || /^src\/services\/account\/late-write\.ts#/.test(callee)
         || new RegExp(`^storage\\.${LOOKUP}`).test(callee)
         || new RegExp(`#${LOOKUP}[A-Za-z0-9_]*$`).test(callee);
 }

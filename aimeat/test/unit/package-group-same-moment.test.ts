@@ -156,7 +156,7 @@ describe.each(names)('a one-member group at the same moment: %s', which => {
     expect((await s.getDistributionGroup(g.id))?.id).toBe(g.id);
   }, 60_000);
 
-  it.each([['packages', 'a package'], ['members', 'a member']] as const)('storage: a group that is empty of %s is deleted, and one that gets %s beside the delete stays', async of => {
+  it.each([['packages', 'a package'], ['members', 'a member']] as const)('storage: a group that is empty of %s is deleted, and one that gets %s beside the delete stays', async (of, _what) => {
     const s = storageOf(which);
     const x = setting(s);
     const add = (groupId: string) => (of === 'packages' ? s.putDistributionPackage(x.dist(groupId, x.A)) : s.putDistributionMember(x.member(groupId)));

@@ -47,6 +47,7 @@ console.log('\n=== The app catalogue and the store lists, as people read them ==
 const run = Date.now().toString(36);
 const alice = await registerOwner(BASE, `alicecr${run}`);
 const bob = await registerOwner(BASE, `bobcr${run}`);
+const carol = await registerOwner(BASE, `carolcr${run}`);
 const TAG = `garden${run}`;
 const files = (r: { body: any }) => (r.body.data?.apps ?? []).map((a: any) => a.filename).sort();
 const publish = (token: string, filename: string, more: Record<string, unknown> = {}) => json('/v1/apps', token, {
@@ -119,6 +120,8 @@ await test('the purchase and the sales lists keep their fields and their total, 
         && typeof q.operator_share_morsels === 'number', `alice's row: ${JSON.stringify(sold.body.data)}`);
     const receipt = await json(`/v1/app-store/purchases/${p.transaction_id}`, bob.token);
     assert(receipt.status === 200 && Buffer.from(receipt.body.data.app_content, 'base64').toString().includes(file), `the receipt holds the app: ${receipt.status}`);
+    const other = await json(`/v1/app-store/purchases/${p.transaction_id}`, carol.token);
+    assert(other.status === 403 && !JSON.stringify(other.body).includes('app_content'), `carol does not read bob's receipt: ${other.status} ${JSON.stringify(other.body.error)}`);
     const none = await json('/v1/app-store/sales', bob.token);
     assert(none.status === 200 && none.body.data.total === 0, `bob sold nothing: ${JSON.stringify(none.body.data)}`);
 });

@@ -10,6 +10,7 @@
     "listAgents": "DEBT: AgentRepository.listAgents() reads the whole table, with no limit or cursor",
     "listAgentV2PushConfigs": "DEBT: AgentV2MessagingRepository.listAgentV2PushConfigs(owner, principal) returns every match for its scope, with no limit or cursor",
     "listAppDraftFilenames": "DEBT: AppRepository.listAppDraftFilenames(ownerGaii) returns every match for its scope, with no limit or cursor",
+    "listAppDrafts": "Read by one account's own data export only (services/account/export-sections.ts and parts.ts), which owes the person every draft the account has; the rows come without the page bytes, and the drafts of one account are bounded by its storage quota.",
     "listAppGrants": "DEBT: AppGrantRepository.listAppGrants() reads the whole table, with no limit or cursor",
     "listAppGrantsByOwner": "DEBT: AppGrantRepository.listAppGrantsByOwner(owner) returns every match for its scope, with no limit or cursor",
     "listAppVersions": "DEBT: AppRepository.listAppVersions(ownerGaii, filename) returns every match for its scope, with no limit or cursor",

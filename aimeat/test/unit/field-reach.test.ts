@@ -246,6 +246,9 @@ describe('isPlumbing', () => {
         // The lookup that made aimeat_company_update a twin of the invoice routes (2026-09-14).
         expect(isPlumbing('src/services/company/company-service.ts#75#requireOwnCompany')).toBe(true);
         expect(isPlumbing('src/services/issues.ts#10#issueRefund')).toBe(false);
+        // The account check before a write had made aimeat_capabilities_invoke a twin of the sign-in routes (2026-12-26).
+        expect(isPlumbing('src/services/account/late-write.ts#60#accountsNow')).toBe(true);
+        expect(isPlumbing('src/services/account/erase.ts#60#eraseAccount')).toBe(false);
     });
 });
 

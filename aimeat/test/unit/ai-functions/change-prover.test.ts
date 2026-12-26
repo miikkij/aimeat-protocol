@@ -8,12 +8,14 @@
  *   A plain local run without DATABASE_URL checks SQLite only.
  * @usage cd aimeat && pnpm exec vitest run test/unit/ai-functions/change-prover.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — Each owner has an account, as on a running node; no assertion changes.
  *   v1.0.0 — 2026-12-12 — Initial (change-prover run).
  */
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { rmSync, existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from '../postgres-arm.js';
+import { standingAccount } from '../../helpers/standing-account.js';
 import { createStorage } from '../../../src/storage/storage-factory.js';
 import type { Storage } from '../../../src/storage/interface.js';
 import type { AimeatConfig } from '../../../src/config.js';
@@ -67,6 +69,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
   it('two publishes of a new version at the same moment keep both versions, or refuse one', async () => {
     const prov = p(); if (!prov) return;
     const owner = `alice${randomUUID().slice(0, 6)}`;
+    await standingAccount(prov.storage, owner);
     const ghii = `${owner}@${NODE}`;
     const caller = { gaii: ghii, isOperator: false };
     const deps = { storage: prov.storage, config };
@@ -91,6 +94,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
   it('two creates of the same name at the same moment answer one 201 and one 409, and the record matches the row', async () => {
     const prov = p(); if (!prov) return;
     const owner = `bob${randomUUID().slice(0, 6)}`;
+    await standingAccount(prov.storage, owner);
     const ghii = `${owner}@${NODE}`;
     const caller = { gaii: ghii, isOperator: false };
     const deps = { storage: prov.storage, config };
@@ -113,6 +117,7 @@ describe.each([['sqlite'], ['postgres-kysely']])('%s', (backend) => {
   it('a cached result is not answered after the function was removed and made again with another prompt', async () => {
     const prov = p(); if (!prov) return;
     const owner = `carol${randomUUID().slice(0, 6)}`;
+    await standingAccount(prov.storage, owner);
     const ghii = `${owner}@${NODE}`;
     const caller = { gaii: ghii, isOperator: false };
     const deps = { storage: prov.storage, config };
