@@ -14,6 +14,7 @@
  *   person's own consent, the agent's, another account's and the revoke were green before and after.
  * @usage cd aimeat && pnpm exec vitest run test/unit/consent-account-holders.test.ts
  * @version-history
+ *   2026-12-26 — Another person's revoke is answered as for a consent that does not exist (services/consent/known-to.ts).
  *   2026-12-13 — Initial (security review F-61ff514be6).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -126,7 +127,7 @@ describe('the consents an account holds, whichever of its identities gave them',
   it('the person in person revokes the token\'s consent; another person is refused', async () => {
     const refused = await revokeConsent(deps(), { ownerGaii: bob.ghii, scopes: [], roles: ['owner'] }, ids.pat);
     expect(refused.ok).toBe(false);
-    if (!refused.ok) expect(refused.code).toBe('ACCESS_DENIED');
+    if (!refused.ok) expect(refused.code).toBe('NOT_FOUND');
     const done = await revokeConsent(deps(), { ownerGaii: alice.ghii, scopes: [], roles: ['owner'] }, ids.pat);
     expect(done.ok).toBe(true);
     expect((await s.getConsent(ids.pat))?.status).toBe('revoked');

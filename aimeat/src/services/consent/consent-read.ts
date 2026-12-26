@@ -26,6 +26,8 @@
  *   const consents = await listConsentsFor(storage, callerOf(req, config.nodeId, storage), { status });
  *   const read = await consentRecordFor(storage, config, callerOf(req, config.nodeId, storage), id);
  * @version-history
+ *   v1.3.3 — 2026-12-26 — consentRecordFor answers 'missing' for a consent the caller has no relation
+ *     to (known-to.ts).
  *   v1.3.2 — 2026-12-23 — consentHolderOf writes the owner's feed line for an agent admitted on
  *     consent:read-as-owner (security review portion 38, F-910faa33af).
  *   v1.3.1 — 2026-12-06 — consentRecordFor reads a role grant filed under an organism for the
@@ -46,6 +48,7 @@ import { accountHoldsConsent, listAccountConsents, managesPlaceConsent } from '.
 import { operatorOverride } from '../operator/override.js';
 import { CONSENT_READ_AS_OWNER_SCOPE } from '../../utils/scope-coverage.js';
 import { noteStandingUse } from '../ai-standing/use.js';
+import { knowsConsent } from './known-to.js';
 
 export { CONSENT_READ_AS_OWNER_SCOPE };
 
@@ -95,7 +98,8 @@ export async function consentRecordFor(
     }
     const admitted = await operatorOverride(storage, config, caller.auth,
         { ownerOf: record.ownerGaii, area: 'consent', action: 'read', subject: record.id });
-    return admitted ? { status: 'ok', record } : { status: 'refused' };
+    if (admitted) return { status: 'ok', record };
+    return { status: await knowsConsent(storage, record, caller.principal, caller.auth) ? 'refused' : 'missing' };
 }
 
 /**

@@ -41,6 +41,7 @@
  *   AIMEAT_PORT=<a free port> AIMEAT_DB_PATH=test/.test-e2e-setup-verification.db \
  *     node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-setup-and-verification
  * @version-history
+ *   2026-12-26 — Test 23: a receipt of somebody else's consent is answered as for a consent that does not exist.
  *   2026-12-25 — A test without its precondition is a skip.
  *   2026-12-16 — Test 10: an init whose node settings differ from the running ones is refused 409
  *     SETTINGS_NOT_APPLIED and creates nothing, the status names the settings the environment
@@ -807,12 +808,11 @@ try {
 
         const third = await makeOwner(BASE, `receiptother${stamp}`);
         const denied = await json(`/v1/consent/${consentId}/receipt`, { headers: authed(third) });
-        assert(denied.status === 403, `expected 403, got ${denied.status}`);
-        assert(denied.body.error?.code === 'ACCESS_DENIED', `code: ${denied.body.error?.code}`);
-
-        const missing = await json(`/v1/consent/no-such-consent-${stamp}/receipt`, { headers: authed(plainToken) });
+        const missing = await json(`/v1/consent/no-such-consent-${stamp}/receipt`, { headers: authed(third) });
         assert(missing.status === 404, `expected 404, got ${missing.status}`);
         assert(missing.body.error?.code === 'NOT_FOUND', `code: ${missing.body.error?.code}`);
+        assert(denied.status === 404 && denied.body.error?.code === 'NOT_FOUND' && denied.body.error?.message === missing.body.error?.message,
+            `a consent of others answers as none: ${denied.status} ${JSON.stringify(denied.body.error)}`);
 
         const anonymous = await json(`/v1/consent/${consentId}/receipt`);
         assert(anonymous.status === 401, `expected 401, got ${anonymous.status}`);

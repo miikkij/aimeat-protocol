@@ -30,6 +30,7 @@
  *   const out = await grantConsent({ storage, config }, caller, input);
  *   if (!out.ok) return renderRefusal(out);   // each door renders its own way
  * @version-history
+ *   2026-12-26 — revokeConsent answers 404 for a consent the caller has no relation to (known-to.ts).
  *   2026-12-25 — A consent is stored only while its giver's and its recipient's accounts are the ones they
  *     were when it was asked for (security review portion 58, C1): 410 ACCOUNT_GONE otherwise.
  *   2026-12-25 — An absent reach is DEFAULT_CONSENT_REACH (`local`); the default no longer asks the version.
@@ -127,6 +128,7 @@ import { organismNamespace, isOrganismNamespace, isAnOrganismNamespace } from '.
 import { findWorkspaceRegistration } from '../place/meta-read.js';
 import { givenAsMemberStamp } from './organism-member.js';
 import { everyoneConsentCapRefusal } from './everyone-cap.js';
+import { knowsConsent } from './known-to.js';
 
 /** Max consent records per owner. Shared so the two doors cannot disagree about the ceiling. */
 export const CONSENT_QUOTA = 100;
@@ -604,10 +606,10 @@ export async function revokeConsent(
     if (denied) return denied;
 
     const consent = await storage.getConsent(consentId);
-    if (!consent) {
-        return { ok: false, status: 404, code: 'NOT_FOUND', message: `Consent not found: ${consentId}` };
-    }
+    const missing: ConsentRefusal = { ok: false, status: 404, code: 'NOT_FOUND', message: `Consent not found: ${consentId}` };
+    if (!consent) return missing;
     if (!accountHoldsConsent(caller.ownerGaii, consent.ownerGaii) && !(await managesPlaceConsent(storage, caller.ownerGaii, consent))) {
+        if (!(await knowsConsent(storage, consent, caller.ownerGaii))) return missing;
         return { ok: false, status: 403, code: 'ACCESS_DENIED', message: 'Only the consent owner can revoke' };
     }
     // What a person allowed an extension is theirs to withdraw, as it was theirs to give (services/extension/person-permission.ts).

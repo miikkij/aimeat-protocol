@@ -14,6 +14,7 @@
  *   of it and cannot revoke it. The agent, which holds no consent:read-as-owner, still sees only its own.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-data-wallet-agent-consents
  * @version-history
+ *   2026-12-26 — bob's revoke is answered as for a consent that does not exist (services/consent/known-to.ts).
  *   2026-12-15 — Rule 2b: the withdrawn consent no longer reads active on the person's consent list.
  *   2026-12-13 — GET /v1/permissions/summary counts the consents of the account as the wallet does
  *     (coherence review C5; red before the route read listConsentsFor).
@@ -98,7 +99,7 @@ await test('FAILURE: bob\'s wallet shows none of alice\'s consents, and bob cann
     const w = await wallet(bob.token);
     assert(!ids(w).includes(agentConsent) && !ids(w).includes(ownConsent), `bob sees alice's consents: ${JSON.stringify(ids(w))}`);
     const r = await json(`/v1/consent/${agentConsent}`, { method: 'DELETE', headers: auth(bob.token) });
-    expectRefusal(r, 403, 'ACCESS_DENIED');
+    expectRefusal(r, 404, 'NOT_FOUND');
     const after = await wallet(alice.token);
     assert((after.consents.consents as any[]).find(c => c.id === agentConsent)?.status === 'active', 'the agent\'s consent is still active');
 });

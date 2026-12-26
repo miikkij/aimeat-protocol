@@ -15,6 +15,7 @@
  *   - another owner's agent holding the word sees nothing of this account.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-consent-read-as-owner
  * @version-history
+ *   2026-12-26 — Another owner's agent is answered as for a consent that does not exist (services/consent/known-to.ts).
  *   v1.0.0 — 2026-11-14 — Initial, with consent:read-as-owner.
  */
 import { registerOwner, type RegisteredOwner } from './helpers/owner-login.js';
@@ -165,8 +166,8 @@ await test('REFUSED: bob\'s agent holding consent:read-as-owner sees neither con
     assert(!ids.includes(ownerConsent) && !ids.includes(agentConsent), `route list: ${ids.join(', ')}`);
     for (const id of [ownerConsent, agentConsent]) {
         const r = await call('GET', `/v1/consent/${encodeURIComponent(id)}`, bobWide.token);
-        assert(r.status === 403, `route read ${id}: ${show(r)}`);
-        assert((await resourceRead(bobWideMcp, id)).includes('ACCESS_DENIED'), `resource read ${id}`);
+        assert(r.status === 404, `route read ${id}: ${show(r)}`);
+        assert((await resourceRead(bobWideMcp, id)).includes('Consent not found'), `resource read ${id}`);
     }
     const tool = await toolIds(bobWideMcp);
     assert(!tool.includes(ownerConsent) && !tool.includes(agentConsent), `tool list: ${tool.join(', ')}`);

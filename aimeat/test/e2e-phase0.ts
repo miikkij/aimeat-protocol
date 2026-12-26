@@ -7,6 +7,7 @@
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx \
  *   test/run-e2e-ci.ts --test=phase0
  * @version-history
+ *   2026-12-26 — A stranger's read and revoke of a consent answer 404, as for a consent that does not exist.
  *   2026-12-25 — The board case reads back what it created. It never sent an annotation, and its last assertion was always true.
  *   2026-12-25 — Removing two-step sign-in that is off is held to its code, and the state is read after it.
  *   2026-12-25 — Rule 2b: the deleted CSM is read as gone; a wrong TOTP code answers INVALID_TOTP, which only a stored secret gives.
@@ -334,11 +335,11 @@ await test('A stranger cannot read or revoke somebody else\'s consent grant', as
 
     const asStranger = { Authorization: `Bearer ${strangerAgentToken}` };
     const read = await json(`/v1/consent/${consentId}`, { headers: asStranger });
-    assert(read.status === 403, `a stranger read the grant: ${read.status}: ${JSON.stringify(read.body)}`);
-    assert(read.body.error?.code === 'ACCESS_DENIED', `expected ACCESS_DENIED, got ${read.body.error?.code}`);
+    assert(read.status === 404, `a stranger read the grant: ${read.status}: ${JSON.stringify(read.body)}`);
+    assert(read.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${read.body.error?.code}`);
 
     const revoke = await json(`/v1/consent/${consentId}`, { method: 'DELETE', headers: asStranger });
-    assert(revoke.status === 403, `a stranger revoked the grant: ${revoke.status}: ${JSON.stringify(revoke.body)}`);
+    assert(revoke.status === 404, `a stranger revoked the grant: ${revoke.status}: ${JSON.stringify(revoke.body)}`);
 
     const anon = await json(`/v1/consent/${consentId}`);
     assert(anon.status === 401, `an anonymous caller read the grant: ${anon.status}`);

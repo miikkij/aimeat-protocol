@@ -5,6 +5,8 @@
  * @description Routes for identity verification (EUDIW, FTN), W3C VC issuance,
  *   MyData consent receipts, and trusted issuer management.
  * @version-history
+ *   2026-12-26 — GET /v1/consent/:id/receipt answers 404 for a consent the caller has no relation to
+ *     (services/consent/known-to.ts).
  *   2026-12-26 — A check whose account is erased while it is saved answers 410 ACCOUNT_GONE and stores
  *     nothing (security review portion 66, F-b4a1c094fe).
  *   2026-12-24 — A bank that states no level of assurance has the operator's setting for that provider
@@ -91,6 +93,7 @@ import { validateBody } from '../models/schemas.js';
 import { INPUT_LIMITS } from '../models/input-limits.js';
 import { callerOf } from '../middleware/caller.js';
 import { operatorOverride } from '../services/operator/override.js';
+import { knowsConsent } from '../services/consent/known-to.js';
 
 /** The one place the bank sign-in may send a person back to: an identify link (services/kyc/identify.ts). */
 const FTN_RETURN = /^\/v1\/profile\?tab=identify&token=[A-Za-z0-9_-]{20,64}$/;
@@ -588,6 +591,10 @@ export function verificationRouter(
       if (!isOwner && !(await operatorOverride(storage, config, req.auth, {
         ownerOf: consent.ownerGaii, area: 'consent', action: 'receipt', subject: consentId,
       }))) {
+        if (!(await knowsConsent(storage, consent, callerOf(req, config.nodeId, storage).principal, req.auth))) {
+          res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Consent not found'));
+          return;
+        }
         res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'Can only request own consent receipts'));
         return;
       }
