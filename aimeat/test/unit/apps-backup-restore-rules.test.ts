@@ -10,6 +10,7 @@
  *   back as they were.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/apps-backup-restore-rules.test.ts
  * @version-history
+ *   2026-12-26 — Each person has an account: a restore holds the account it writes for since portion 60.
  *   2026-12-26 — Initial (security review portion 63). Red on the code before: the list answered 500,
  *     the repeated entries were taken, and the archive's own answers to the node's facts were stored.
  */
@@ -63,11 +64,16 @@ const page = (title: string, head = '') => '<!DOCTYPE html><html lang="en"><head
   + '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
   + `<title>${title}</title>${head}</head><body><main>${title}</main></body></html>`;
 
-function who(name: string) {
+/** A person with an account: a restore writes only for an account that stands (services/account/late-write.ts). */
+async function account(storage: Storage, name: string) {
   const owner = `${name}${randomUUID().slice(0, 8)}`;
-  return { owner, ghii: `${owner}@${NODE}` };
+  const ghii = `${owner}@${NODE}`;
+  const at = new Date().toISOString();
+  await storage.createOwner({ name: owner, displayName: owner, publicKey: 'pk', roles: ['owner'], createdAt: at });
+  await storage.createGHII({ ghii, username: owner, nodeId: NODE, ownerName: owner, displayName: owner, verificationLevel: 0, totpEnabled: false, createdAt: at, updatedAt: at });
+  return { owner, ghii };
 }
-type Who = ReturnType<typeof who>;
+type Who = Awaited<ReturnType<typeof account>>;
 
 interface ZipVersion { version: number; file?: string; html?: string; mimeType?: unknown; createdAt?: unknown; manifest?: unknown }
 interface ZipApp { filename: string; name?: string; versions: ZipVersion[]; more?: Record<string, unknown> }
@@ -104,6 +110,7 @@ const plain = (name: string, more: Record<string, unknown> = {}) => ({
 });
 
 describe.each(provs.map(p => [p.name, p] as const))('%s', (provName, { storage }) => {
+  const who = (name: string) => account(storage, name);
   const restore = async (w: Who, zip: Buffer, selections: AppSelection[]) =>
     restoreAppsBackup(storage, { owner: w.owner, ownerGhii: w.ghii, parsed: await parseAppsBackup(zip), selections, config });
   const publicList = async (query: string) => {
@@ -115,7 +122,7 @@ describe.each(provs.map(p => [p.name, p] as const))('%s', (provName, { storage }
     storage.setAppListing(w.ghii, file, 'listed');
 
   it('a stored manifest with no shape at all does not stop the public list, and its own row is readable', async () => {
-    const alice = who('alice'); const bob = who('bob');
+    const alice = await who('alice'); const bob = await who('bob');
     const tag = `t${randomUUID().slice(0, 8)}`;
     const store = (w: Who, filename: string, manifest: unknown) => storage.createApp({
       ownerGaii: w.ghii, ownerName: w.owner, filename, versionNumber: 1, manifest: manifest as AppManifest,
@@ -149,7 +156,7 @@ describe.each(provs.map(p => [p.name, p] as const))('%s', (provName, { storage }
   });
 
   it('a restored version is stored in its shape, and what the archive gets wrong is left out and named', async () => {
-    const alice = who('alice');
+    const alice = await who('alice');
     const zip = await backupZip([{
       filename: 'shape.html', versions: [{
         version: 1, createdAt: '2999-01-01T00:00:00.000Z', mimeType: { a: 1 },
@@ -170,7 +177,7 @@ describe.each(provs.map(p => [p.name, p] as const))('%s', (provName, { storage }
   });
 
   it('the facts the node decides about a version are decided here, not taken from the archive', async () => {
-    const alice = who('alice');
+    const alice = await who('alice');
     const zip = await backupZip([{
       filename: 'facts.html', versions: [{
         version: 1, html: page('Facts', '<meta name="aimeat-scopes" content="ai:use">'),
@@ -206,7 +213,7 @@ describe.each(provs.map(p => [p.name, p] as const))('%s', (provName, { storage }
   });
 
   it('one restore takes an app once', async () => {
-    const alice = who('alice');
+    const alice = await who('alice');
     const zip = await backupZip([{ filename: 'once.html', versions: [{ version: 1, manifest: plain('Once') }] }]);
     const out = await restore(alice, zip, [{ filename: 'once.html' }, ...Array.from({ length: 5 }, () => ({ filename: 'once', conflict: 'copy' as const }))]);
     expect(out.apps_created).toEqual(['once.html']);
@@ -215,7 +222,7 @@ describe.each(provs.map(p => [p.name, p] as const))('%s', (provName, { storage }
   });
 
   it('an honest backup comes back whole: every version, its bytes, its time and its own texts', async () => {
-    const alice = who('alice'); const bob = who('bob');
+    const alice = await who('alice'); const bob = await who('bob');
     const legal = { privacy: { format: 'markdown' as const, content: 'We keep your notes for a year.', updatedAt: '2026-06-02T00:00:00.000Z', updatedBy: alice.ghii } };
     for (let i = 1; i <= 25; i++) {
       const out = await publishApp(storage, config, {
@@ -247,7 +254,7 @@ describe.each(provs.map(p => [p.name, p] as const))('%s', (provName, { storage }
   });
 
   it('an old backup, with the few fields its time had, comes back', async () => {
-    const alice = who('alice');
+    const alice = await who('alice');
     const zip = await backupZip([{
       filename: 'old.html', versions: [
         { version: 1, manifest: { name: 'Old', description: 'From June', version: '1.0.0', category: 'game', tags: ['retro'], authorDisplay: 'erin', priceMorsels: 5 } },
@@ -264,7 +271,7 @@ describe.each(provs.map(p => [p.name, p] as const))('%s', (provName, { storage }
   });
 
   it('a restore that changes the live version tells the rest of the node, as a publish does', async () => {
-    const alice = who('alice');
+    const alice = await who('alice');
     const heard: AppChangeEvent[] = [];
     const hear = (e: AppChangeEvent) => { if (e.appId === `${alice.owner}/live.html`) heard.push(e); };
     onAppChangeEvent(hear);

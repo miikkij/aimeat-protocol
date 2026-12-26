@@ -8,6 +8,8 @@
  *   back with its library files; a repeated entry in the archive's list is refused.
  * @usage cd aimeat && node node_modules/vitest/vitest.mjs run test/unit/apps-backup-cortex-restore.test.ts
  * @version-history
+ *   2026-12-26 — Each person has an account: an install and a restore hold the account they write for
+ *     since portion 60.
  *   2026-12-26 — Initial (security review portion 63). Red on the code before: a restore took a name
  *     the node ships, the node's own prefix and a name another account had released.
  */
@@ -33,8 +35,16 @@ const yaml = (name: string, namespace: string) => [
   '    - type: lib', '      name: kit', '      filename: kit.js',
 ].join('\n') + '\n';
 
-const person = (name: string) => { const owner = `${name}${randomUUID().slice(0, 6)}`; return { owner, ghii: `${owner}@${NODE}` }; };
-type Person = ReturnType<typeof person>;
+/** A person with an account: an install and a restore write only for one that stands (services/account/late-write.ts). */
+const person = async (name: string) => {
+  const owner = `${name}${randomUUID().slice(0, 6)}`;
+  const ghii = `${owner}@${NODE}`;
+  const at = new Date().toISOString();
+  await storage.createOwner({ name: owner, displayName: owner, publicKey: 'pk', roles: ['owner'], createdAt: at });
+  await storage.createGHII({ ghii, username: owner, nodeId: NODE, ownerName: owner, displayName: owner, verificationLevel: 0, totpEnabled: false, createdAt: at, updatedAt: at });
+  return { owner, ghii };
+};
+type Person = Awaited<ReturnType<typeof person>>;
 const callerOf = (p: Person, isOperator = false) => ({ ownerName: p.owner, gaii: p.ghii, identity: p.ghii, isOperator });
 
 /** A backup ZIP holding cortexes only, `listed` naming them in the archive's own list. */
@@ -61,7 +71,7 @@ const restore = async (p: Person, zip: Buffer, extensions: ExtSelection[], isOpe
 
 describe('a cortex restored from a backup', () => {
   it('a name the node ships, and the node\'s prefix, stay the node\'s own', async () => {
-    const alice = person('alice');
+    const alice = await person('alice');
     const shipped = [...bundledCortexNames()][0]!;
     const zip = await extZip(alice.owner, [{ name: shipped, manifest: yaml(shipped, alice.owner) }, { name: 'aimeat-notes-kit', manifest: yaml('aimeat-notes-kit', alice.owner) }]);
     const out = await restore(alice, zip, [{ name: shipped }, { name: 'aimeat-notes-kit' }]);
@@ -72,7 +82,7 @@ describe('a cortex restored from a backup', () => {
   });
 
   it('a bare name another account released goes under the restoring owner\'s own prefix', async () => {
-    const alice = person('alice'); const bob = person('bob');
+    const alice = await person('alice'); const bob = await person('bob');
     const name = `kit-${randomUUID().slice(0, 8)}`;
     const made = await installCortex({ storage, config }, callerOf(bob), { manifest: yaml(name, bob.owner), libs: { 'kit.js': LIB } });
     expect(made.ok).toBe(true);
@@ -87,7 +97,7 @@ describe('a cortex restored from a backup', () => {
   });
 
   it('a name held by another account is not in the way: stored under the own prefix, or as a copy, with its libraries and its version', async () => {
-    const alice = person('alice'); const bob = person('bob');
+    const alice = await person('alice'); const bob = await person('bob');
     const name = `held-${randomUUID().slice(0, 8)}`;
     await installCortex({ storage, config }, callerOf(bob), { manifest: yaml(name, bob.owner), libs: { 'kit.js': 'window.Bob = 1;\n' } });
     const zip = await extZip('erin', [{ name, manifest: yaml(name, 'erin') }]);
@@ -104,7 +114,7 @@ describe('a cortex restored from a backup', () => {
   });
 
   it('an honest backup comes back: a cortex in use and one never switched on, each with its file', async () => {
-    const alice = person('alice');
+    const alice = await person('alice');
     const used = `used-${randomUUID().slice(0, 8)}`; const idle = `idle-${randomUUID().slice(0, 8)}`;
     for (const name of [used, idle]) {
       const made = await installCortex({ storage, config }, callerOf(alice), { manifest: yaml(name, alice.owner), libs: { 'kit.js': LIB } });
@@ -124,7 +134,7 @@ describe('a cortex restored from a backup', () => {
   });
 
   it('a cortex stored as <owner>/<name> comes back under that name from its own backup, with its file', async () => {
-    const alice = person('alice'); const bob = person('bob');
+    const alice = await person('alice'); const bob = await person('bob');
     const name = `both-${randomUUID().slice(0, 8)}`; const hers = `${alice.owner}/${name}`;
     for (const p of [bob, alice]) {
       expect((await installCortex({ storage, config }, callerOf(p), { manifest: yaml(name, p.owner), libs: { 'kit.js': p === bob ? 'window.Bob = 1;\n' : LIB } })).ok).toBe(true);
@@ -140,7 +150,7 @@ describe('a cortex restored from a backup', () => {
   });
 
   it('whether the parts take the visibility is the backup\'s answer, not the setting for a new cortex', async () => {
-    const alice = person('alice');
+    const alice = await person('alice');
     for (const [setting, mark] of [[true, false], [false, true]] as const) {
       const name = `mark-${randomUUID().slice(0, 8)}`;
       const parsed = await parseAppsBackup(await extZip(alice.owner, [{ name, manifest: yaml(name, alice.owner) }]));
@@ -154,7 +164,7 @@ describe('a cortex restored from a backup', () => {
   });
 
   it('the operator restores a shipped name, as an install by the operator does', async () => {
-    const carol = person('carol');
+    const carol = await person('carol');
     const shipped = [...bundledCortexNames()][1]!;
     const out = await restore(carol, await extZip(carol.owner, [{ name: shipped, manifest: yaml(shipped, carol.owner) }]), [{ name: shipped }], true);
     expect(out.errors).toEqual([]);
@@ -162,7 +172,7 @@ describe('a cortex restored from a backup', () => {
   });
 
   it('an entry the archive lists twice is refused, and one restore takes an extension once', async () => {
-    const alice = person('alice');
+    const alice = await person('alice');
     const name = `twice-${randomUUID().slice(0, 8)}`;
     const ext = { name, manifest: yaml(name, alice.owner) };
     await expect(extZip(alice.owner, [ext], [name, name]).then(parseAppsBackup)).rejects.toThrow(/more than once/);

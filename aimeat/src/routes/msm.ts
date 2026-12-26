@@ -13,6 +13,8 @@
  *   - POST /v1/msm: parse (YAML or JSON), validate, and register an MSM integration
  *
  * @version-history
+ *   2026-12-26 — A new MSM is stored while the account stands (accountsNow), so none names an account
+ *     erased beside the request (security review portion 65).
  *   2026-12-25 — The next holder of an erased account's name does not delete its integrations (security
  *     review portion 60, C3).
  *   v1.2.0 — 2026-10-05 — Operator checks ask isOperatorCaller/operatorOverride: the operator's agent holding operator:admin passes as on MCP, and a pass in another person's account writes the operator trail (secaudit 2026-10, C2).
@@ -37,6 +39,7 @@ import type { MsmDefinition } from '../services/msm-parser.js';
 import { logger } from '../utils/logger.js';
 import { operatorOverride } from '../services/operator/override.js';
 import { isRegisteringAccount } from '../services/csm/readers.js';
+import { accountsNow } from '../services/account/late-write.js';
 
 /**
  * The auth keys the public read must not carry, in BOTH spellings.
@@ -107,6 +110,7 @@ export function msmRouter(config: AimeatConfig, storage: Storage): Router {
   // Accepts text/yaml or application/json
   router.post('/v1/msm', requireAuth(), requireRole(config.msmInstallRole), async (req, res) => {
     const ownerName = req.auth!.owner;
+    const accounts = await accountsNow(storage, null, [ownerName]);
 
     let definition: MsmDefinition;
 
@@ -172,7 +176,7 @@ export function msmRouter(config: AimeatConfig, storage: Storage): Router {
     const now = new Date().toISOString();
     let record: import('../storage/interface.js').MsmRecord;
     try {
-      record = await storage.createMsm({
+      record = await accounts.write(() => storage.createMsm({
         name: definition.service.name,
         definition: definition as unknown as Record<string, unknown>,
         category: definition.service.category,
@@ -181,7 +185,7 @@ export function msmRouter(config: AimeatConfig, storage: Storage): Router {
         registeredBy: ownerName,
         registeredAt: now,
         updatedAt: now,
-      });
+      }));
     } catch (err) {
       if (String(err).includes('MSM_NAME_TAKEN')) {
         res.status(409).json(error(config.nodeId, 'MSM_NAME_TAKEN',

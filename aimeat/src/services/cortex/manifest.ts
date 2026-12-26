@@ -8,6 +8,9 @@
  * @structure parseCortexManifest() entry point; validate*Component() per type; validateNamespaceOwnership().
  * @usage import { parseCortexManifest, validateNamespaceOwnership } from './manifest.js';
  * @version-history
+ *   2026-12-26 — Each schema is compiled on its own by the schema validator (schemaCompileError), so a
+ *     $id is a name in its own schema only and nothing of it is kept after the check. A schema that uses
+ *     what a lock accepts (x-default, the node's input formats) gives no warning (security review portion 65).
  *   2026-12-19 — A lib component may say `asset: true`: a file the library needs beside its entry
  *     script, with a listed extension and no exports. A binary file's text that is not base64 is a
  *     validation error naming the file (services/cortex/library.ts).
@@ -22,8 +25,8 @@
  *   v1.0.0 — 2026-05-02 — extracted manifest parsing for the cortex layer.
  */
 import { parse as parseYaml } from 'yaml';
-import { createRequire } from 'node:module';
 import { schemaPatternRefusal } from '../../utils/schema-pattern.js';
+import { schemaCompileError } from '../schema-validator.js';
 import { LIBRARY_FILE_TYPES, listedFileType, libFileType, binaryRefusal } from './library.js';
 import type {
   CortexExtensionRecord,
@@ -37,18 +40,6 @@ import type {
   CortexLibComponent,
   CortexActivationArtifacts,
 } from '../../storage/interface.js';
-
-// CJS-ESM interop: ajv and ajv-formats are CJS packages
-const require = createRequire(import.meta.url);
- 
-const ajvPkg = require('ajv');
-const formatsPkg = require('ajv-formats');
- 
-const AjvClass = ajvPkg.default ?? ajvPkg;
-const addFormats = formatsPkg.default ?? formatsPkg;
- 
-const ajv = new AjvClass({ allErrors: true, verbose: true }) as { compile: (schema: object) => unknown };
-addFormats(ajv);
 
 export interface ParseResult {
   ok: boolean;
@@ -265,11 +256,8 @@ function validateSchemaComponent(
   comp.schema = raw.schema as Record<string, unknown>;
 
   // Validate the embedded JSON Schema is valid
-  try {
-    ajv.compile(comp.schema);
-  } catch (err) {
-    warnings.push(`components[${index}]: embedded JSON Schema has issues: ${(err as Error).message}`);
-  }
+  const broken = schemaCompileError(comp.schema);
+  if (broken !== null) warnings.push(`components[${index}]: embedded JSON Schema has issues: ${broken}`);
   // The schema becomes a lock that every write under its key runs (F-266b9b6454): a pattern with a
   // shape that can take exponential time is an error, with its reason (utils/schema-pattern.ts).
   const unsafe = schemaPatternRefusal(comp.schema, `components[${index}]: the schema`);
@@ -326,11 +314,8 @@ function validateActionComponent(
   }
 
   // Validate input_schema is valid JSON Schema
-  try {
-    ajv.compile(raw.input_schema as Record<string, unknown>);
-  } catch (err) {
-    warnings.push(`components[${index}]: input_schema has issues: ${(err as Error).message}`);
-  }
+  const broken = schemaCompileError(raw.input_schema as Record<string, unknown>);
+  if (broken !== null) warnings.push(`components[${index}]: input_schema has issues: ${broken}`);
 
   const comp: CortexActionComponent = {
     type: 'action',

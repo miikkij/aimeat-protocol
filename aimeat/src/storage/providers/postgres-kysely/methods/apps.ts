@@ -410,7 +410,7 @@ export const appMethods = {
   async listAppDrafts(this: PostgresKyselyStorage, ownerGaii: string): Promise<Array<Omit<AppDraftRecord, 'data'>>> {
     const rows = await this.db.selectFrom('AppDraft').select(['ownerGaii', 'ownerName', 'filename', 'manifest', 'mimeType', 'size', 'updatedAt'])
       .where('ownerGaii', '=', ownerGaii).orderBy('filename').execute();
-    return rows.map(r => ({ ...r, manifest: normalizeAppManifestPacing(r.manifest as unknown as AppManifest), updatedAt: iso(r.updatedAt) }));
+    return rows.map(r => ({ ...r, manifest: storedAppManifest(r.manifest), updatedAt: iso(r.updatedAt) }));
   },
 
   async appFilenamesAmong(this: PostgresKyselyStorage, owner: { ownerGaii: string } | { ownerName: string }, candidates: string[]): Promise<string[]> {

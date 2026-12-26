@@ -8,12 +8,14 @@
  *   is set, on PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-credential-beside-erasure.test.ts
  * @version-history
+ *   2026-12-26 — The erasure ends before the save goes on. A wait of 0.6 s was too short for it on a busy
+ *     PostgreSQL, and the save was then stored first and deleted by the erasure.
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import { describe, it, expect } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { requirePostgresWhenAsked } from './postgres-arm.js';
-import { twoProviders, people, holdFirst, settledOrWaiting, NODE, type TestStorage } from './erasure-test-kit.js';
+import { twoProviders, people, holdFirst, NODE, type TestStorage } from './erasure-test-kit.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { createCompany } from '../../src/services/company/company-service.js';
@@ -58,10 +60,10 @@ describe.each(names)('a company credential on %s', (name) => {
     const held = holdFirst(s, c.reads, 'after');
     const save = c.save(s, p.aliceGhii, id).then(() => 'stored', (e: { answerCode?: string }) => e.answerCode);
     await held.began;
-    const erased = eraseOwner(s, NODE, p.alice, { nodeId: NODE } as AimeatConfig);
-    await settledOrWaiting(erased);
+    // The save is stopped at a read, where it holds no account, so the whole erasure runs before it goes on.
+    await eraseOwner(s, NODE, p.alice, { nodeId: NODE } as AimeatConfig);
     held.release();
-    const [answer] = await Promise.all([save, erased]);
+    const answer = await save;
     held.restore();
     expect((await s[c.reads](id)) ?? null).toBeNull();
     expect(answer).toBe('ACCOUNT_GONE');

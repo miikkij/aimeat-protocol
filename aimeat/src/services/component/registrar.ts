@@ -15,6 +15,8 @@
  * @usage
  *   import { registerComponent, deleteComponent, fetchComponentContent, computeHash } from './registrar.js';
  * @version-history
+ *   2026-12-26 — A package's CSM and MSM are stored while the installing account stands, as its
+ *     extension and cortex are (security review portion 65).
  *   2026-12-25 — The lock limit a refusal names is the account's own number (accountLockMax).
  *   2026-12-26 — The prompts of a package's cortex part are public, or with cortex.private_parts on the
  *     installing account's alone; an update keeps what the replaced cortex had (services/cortex/parts.ts).

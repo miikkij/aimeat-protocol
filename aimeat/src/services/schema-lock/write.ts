@@ -21,6 +21,9 @@
  *     a node-wide one what every account may. A key in an organism's space needs organism:write too, and a CSM's own key csm:write;
  *   - whoever manages the place, for a lock the organism holds on a workspace's keys: the workspace's
  *     creator or a creator or admin of the organism in person, or their agent holding organism:write.
+ *     The same people hold a lock on the organism's or a workspace's keys whose setter, an account of
+ *     this node or its agent, manages the place no more; the setter then holds it no more
+ *     (services/schema-lock-rule.ts keepsPlaceLock).
  *   An app, an outside app, a visitor and another account's agent hold nothing they did not set.
  *   A lock changed by an agent in its owner's or a sibling's place keeps its holder, as a place's does.
  *
@@ -32,6 +35,8 @@
  *   const out = await writeSchemaLock({ storage, config }, caller, key, { schema, apply_to: 'prefix', schema_mode: 'open' });
  *   if (!out.ok) return refuse(out);
  * @version-history
+ *   v1.2.1 — 2026-12-26 — A lock on an organism's keys whose setter left, was removed or lost the admin
+ *     role is held by the place's managers and not by the setter (security review portion 65, F-d321cad7d1).
  *   v1.1.2 — 2026-12-25 — The limit is the account's own number where it held more before (accountLockMax).
  *   v1.1.1 — 2026-12-25 — The operator's NO_SCHEMA answer says to name the account whose lock is meant.
  *   v1.2.0 — 2026-12-25 — listSchemaLocks answers the node-wide locks shown.ts names for its caller; it
@@ -60,7 +65,8 @@ import { operatorOverride } from '../operator/override.js';
 import { agentSchemaLockHold } from '../place/agent-policy-set.js';
 import { valueDigest } from '../place/manifest-change.js';
 import { isOrganismNamespace } from '../place/own-namespace.js';
-import { csmLockRemovalRefusal, schemaLockRefusal } from '../schema-lock-rule.js';
+import { lockHolderAccount } from '../csm/erased-lock-holders.js';
+import { csmLockRemovalRefusal, keepsPlaceLock, schemaLockRefusal } from '../schema-lock-rule.js';
 import { removeFromCache, validateSchemaItself } from '../schema-validator.js';
 import { managesPlaceHeld } from '../workspace/place-held.js';
 import { accountOfNamespace, lockAccountFor } from './account.js';
@@ -95,9 +101,11 @@ type LockHold = { holds: true; keep: boolean } | { holds: false; refused?: Schem
  * spellings are the same person.
  */
 async function lockHold(deps: Deps, caller: CallerContext, lockedBy: string, key: string, code: string): Promise<LockHold> {
+  const place = ORGANISM_KEY.exec(key);
+  const setter = place ? lockHolderAccount(lockedBy, deps.config.nodeId) : null;
+  if (setter && !(await keepsPlaceLock(deps.storage, key, setter))) return lapsedHold(deps, caller, setter, place!, code);
   if (lockedBy === caller.auth.sub || lockedBy === caller.principal) return { holds: true, keep: false };
 
-  const place = ORGANISM_KEY.exec(key);
   const ofPlace = !!place?.[2] && isOrganismNamespace(lockedBy, place[1]!);
   const holder = parseGAII(lockedBy);
   const siblings = !!holder && holder.node === deps.config.nodeId && holder.owner === caller.owner;
@@ -114,8 +122,27 @@ async function lockHold(deps: Deps, caller: CallerContext, lockedBy: string, key
   else if (!ofPlace || !(await managesPlaceHeld(deps.storage, place[1]!, place[2]!, caller.owner))) return { holds: false };
   if (place) words.push('organism:write');
   if (key.startsWith('csm.')) words.push('csm:write');
+  return agentHold(deps, caller, words, code);
+}
+
+/** The hold of the owner's agent on a lock it did not set itself, with these permission words. */
+async function agentHold(deps: Deps, caller: CallerContext, words: string[], code: string): Promise<LockHold> {
   const refused = await ownerActRefusal(deps, caller, words, { what: 'Changing a structure lock your agent did not set itself', code });
   return refused ? { holds: false, refused } : { holds: true, keep: true };
+}
+
+/**
+ * The hold on a lock whose setter manages the place no more: the place's managers hold it, as they hold
+ * one the organism holds, and the setter hears who does.
+ */
+async function lapsedHold(deps: Deps, caller: CallerContext, setter: string, place: RegExpExecArray, code: string): Promise<LockHold> {
+  if (setter === caller.owner) {
+    return { holds: false, refused: refuse(403, code,
+      'You set this structure when you managed this organism or workspace, and it belongs to the place now. An admin of the organism, the workspace\'s creator, or whoever runs the node can change or remove it.') };
+  }
+  if (!caller.inPerson && caller.kind !== 'agent') return { holds: false };
+  if (!(await managesPlaceHeld(deps.storage, place[1]!, place[2], caller.owner))) return { holds: false };
+  return caller.inPerson ? { holds: true, keep: true } : agentHold(deps, caller, ['organism:write'], code);
 }
 
 export interface SchemaLockSet {

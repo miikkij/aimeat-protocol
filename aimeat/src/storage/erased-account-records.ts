@@ -34,6 +34,8 @@
  * @usage
  *   for (const rule of ERASED_ACCOUNT_RECORDS) { … rule.pg or rule.sqlite, rule.column, rule.action }
  * @version-history
+ *   v1.14.0 — 2026-12-26 — Who registered a service integration (MSM), a data description (CSM) and each of
+ *     its kept versions, pseudonymised (security review portion 65).
  *   v1.14.0 — 2026-12-26 — ERASED_ACCOUNT_CLEARED: a kept company loses its register checks and the names
  *     its statements disclose (security review portion 79).
  *   v1.13.0 — 2026-12-25 — The names on a gallery listing, its reviews and its discussions, and the owners an
@@ -156,6 +158,12 @@ export const ERASED_ACCOUNT_RECORDS: readonly ErasedAccountRecordRule[] = [
   { pg: 'PackageDistributionGroup', sqlite: 'package_distribution_groups', column: 'ownerRef', action: 'pseudonymise' },
   { pg: 'PackageDistributionGroup', sqlite: 'package_distribution_groups', column: 'createdBy', action: 'pseudonymise' },
   { pg: 'PackageDistributionMember', sqlite: 'package_distribution_members', column: 'addedBy', action: 'pseudonymise' },
+  // A service integration (MSM), a data description (CSM) and its kept versions stay for the others who use
+  // them. The bare name is the registering account, which services/csm/readers.ts isRegisteringAccount
+  // compares with the caller's: no account equals a pseudonym, so only the operator changes the row.
+  { pg: 'Msm', sqlite: 'msms', column: 'registeredBy', action: 'pseudonymise' },
+  { pg: 'Csm', sqlite: 'csms', column: 'registeredBy', action: 'pseudonymise' },
+  { pg: 'CsmVersion', sqlite: 'csm_versions', column: 'registeredBy', action: 'pseudonymise' },
   // An installation is the account's own.
   { pg: 'PackageInstance', sqlite: 'package_instances', column: 'ownerGhii', action: 'delete' },
   // Shared published resources: the creator's identity must not pass to the next holder of the name.

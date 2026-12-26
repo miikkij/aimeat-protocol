@@ -6,6 +6,8 @@
  *   schemas, ontologies, prompts, actions, boards, seed-data and lib registrations. Extracted
  *   from src/routes/cortex.ts to satisfy max-file-lines.
  * @version-history
+ *   2026-12-26 — A deactivation leaves the lock on an organism's keys when neither its setter nor the
+ *     deactivating account manages the place any more (security review portion 65, F-d321cad7d1).
  *   2026-12-26 — A seed row is written on the version that was read (parts.ts storeSeed). Every activation
  *     records under whom it stored the parts (partsHolders), an operator's of another account's cortex too.
  *   2026-12-25 — The schema locks are stored only while the activating account and the installer stand
@@ -77,7 +79,7 @@ import { publicBoardCeiling, type BoardWriteRefusal } from '../boards/write.js';
 import { cortexOntologyToSkos } from './ontology-skos.js';
 import { keptPartsHolders, partsArePrivate, partsPlace, storeSeed } from './parts.js';
 import { accountPrincipals } from '../db/owner-identity.js';
-import { schemaLockRefusal } from '../schema-lock-rule.js';
+import { keepsPlaceLock, schemaLockRefusal } from '../schema-lock-rule.js';
 import { isOwnersLock } from '../packages/compose/package-component-collisions.js';
 import { lockAccountFor } from '../schema-lock/account.js';
 import { accountLockLimitRefusal, accountLockMax, SchemaLockLimitError, type LockRow } from '../schema-lock/limit.js';
@@ -577,6 +579,14 @@ export async function deactivateExtension(
     const holders = new Set([gaii, ...await installerPrincipals()]);
     const accounts = new Set([localAccountName(gaii), localAccountName(ext.installedBy)]);
     for (const key of artifacts.schemaKeys) {
+      // A lock on an organism's keys is the organism's when its setter manages the place no more: it
+      // stays, and the place's managers remove it (services/schema-lock/write.ts).
+      let standing = false;
+      for (const a of accounts) standing ||= await keepsPlaceLock(storage, key, a);
+      if (!standing) {
+        logger.info(`Cortex deactivation left schema: ${key}`, { extension: ext.name });
+        continue;
+      }
       for (const { applyTo, account } of await ownSchemaRows(ext, storage, key, holders, accounts)) {
         await storage.deleteSchema(key, applyTo, account);
         logger.info(`Cortex deactivated schema: ${key}`, { extension: ext.name, apply_to: applyTo, account: account ?? null });

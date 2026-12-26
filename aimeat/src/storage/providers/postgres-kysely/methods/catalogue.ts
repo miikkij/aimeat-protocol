@@ -6,6 +6,7 @@
  *   Content Service Manifest, MSM = MCP Service Manifest; both keyed by unique `name`. Backs the CSM/MSM
  *   registration + the startup template seeding. Translated to match the Prisma provider.
  * @version-history
+ *   2026-12-26 — replaceCsmVersion joins a transaction the caller holds (security review portion 65).
  *   2026-12-25 — createMsm answers MSM_NAME_TAKEN on a unique violation, as SQLite does (security review
  *     portion 60, C6).
  *   v1.2.1 — 2026-12-26 — replaceCsmVersion joins an open transaction (security review portion 59).
@@ -85,6 +86,7 @@ export const catalogueMethods = {
   ): Promise<CsmRecord | null> {
     // The UPDATE names the expected version, so of two writers holding the same version one updates a
     // row and the other none; the history row is written only by the one that did, in its transaction.
+    // A transaction the caller holds is joined (csm-service.ts updateCsmAs holds the account).
     return this.transaction(async () => {
       const db = this.db;
       const rows = await db.updateTable('Csm').set({

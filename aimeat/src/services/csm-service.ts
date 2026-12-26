@@ -34,6 +34,8 @@
  *   const compiled = await getCsmCompiled(storage, 'alice.sensor');  // { name, version, jsonSchema, hash }
  *   const out = await createCsmAs({ storage, config }, caller, { yaml });  // { ok, status, data } | refusal
  * @version-history
+ *   2026-12-26 — A new CSM and a new version are stored with their lock while the account stands
+ *     (accountsNow), so neither names an account erased beside the write (security review portion 65).
  *   2026-12-26 — A CSM and its lock are stored together, only while the registering account stands:
  *     410 ACCOUNT_GONE (security review portion 59).
  *   2026-12-23 — deleteCsmAs with asOperator writes the operator trail too: DELETE /v1/admin/csm/:name
@@ -507,6 +509,7 @@ export async function createCsmAs(deps: CsmDeps, caller: CallerContext, input: C
   const federate = !!(input.federate ?? (def as { federate?: boolean }).federate);
   let record: CsmRecord;
   try {
+    // Both rows name the account, so an erasure beside this write takes both or none is stored.
     record = await accounts.write(async () => {
       const made = await deps.storage.createCsm({
         name, definition: def as unknown as Record<string, unknown>, jsonSchemaKey: schemaKey,
@@ -576,6 +579,7 @@ export async function updateCsmAs(deps: CsmDeps, caller: CallerContext, name: st
   const previousSchema = await currentSchema(deps.storage, record) ?? {};
   const now = new Date().toISOString();
   const semantic = semanticOf(def);
+  // The kept version and the lock name the account, so neither is stored after its erasure.
   const updated = await accounts.write(async () => {
     const next = await deps.storage.replaceCsmVersion(name, expected, {
       definition: def as unknown as Record<string, unknown>, serviceType: def.service.type, updatedAt: now,

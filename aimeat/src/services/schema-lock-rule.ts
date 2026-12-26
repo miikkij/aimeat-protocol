@@ -26,6 +26,11 @@
  *     2. A pattern under `organism.<id>.` is set by whoever may write that organism's meta
  *        namespace (an organism admin or creator), a workspace's meta namespace (its creator or an
  *        organism admin) or the member's own namespace (that member), asked with the same rule the
+ *        memory write asks (services/organism/namespace-access.ts). A wildcard organism or
+ *        workspace id is the operator's. The same standing keeps a lock that is there: when its holder
+ *        manages the organism or the workspace no more (left, removed, an admin made a member), the lock
+ *        is the place's (keepsPlaceLock). It governs on, its holder does not remove it, and whoever
+ *        manages the place does. A lock on the member's own namespace stays the member's.
  *        memory write asks (services/place/namespace-access.ts). A wildcard organism or
  *        workspace id is the operator's.
  *     3. A node-wide lock that another account holds on the same pattern, under the other `apply_to`, is
@@ -52,11 +57,14 @@
  *   records. Rule 1 holds for them too: such a pattern would also reach the key families the node
  *   itself keeps in an account (its settings, its organism and CSM records).
  * @structure SchemaLockCaller · SchemaLockRefusal · csmsReachedBy() · csmLockRemovalRefusal() ·
- *   schemaPatternRefusal() · schemaLockRefusal() · wildcardTakesOver()
+ *   keepsPlaceLock() · schemaPatternRefusal() · schemaLockRefusal() · wildcardTakesOver()
  * @usage
  *   const refusal = await schemaLockRefusal({ storage, config }, caller, key, applyTo, ownerOf => operatorPass(ownerOf));
  *   if (refusal) return res.status(refusal.status).json(error(nodeId, refusal.code, refusal.message, refusal.status, refusal.details));
  * @version-history
+ *   2026-12-26 — keepsPlaceLock(): rule 2 for a lock that is there, asked when it is removed or changed
+ *     (services/schema-lock/write.ts) and when a cortex is taken down (security review portion 65,
+ *     F-d321cad7d1).
  *   2026-12-25 — Rule 6 leaves an account that held more locks before it with that number.
  *   2026-12-25 — Rule 6: one account holds at most MAX_ACCOUNT_LOCKS locks on its own records, because
  *     every write of the account reads them (413 QUOTA_EXCEEDED; services/schema-lock/limit.ts).
@@ -82,6 +90,8 @@ import { isRegisteringAccount, csmMayReadAs } from './csm/readers.js';
 import { lockAccountFor } from './schema-lock/account.js';
 import { accountLockLimitRefusal } from './schema-lock/limit.js';
 import { WILDCARD, shapeOf, shapesMeet, type PatternShape } from './schema-lock/reach.js';
+import { managesPlaceHeld } from './workspace/place-held.js';
+import { isOperatorAccount } from '../utils/operator-account.js';
 
 /** What rule 5 answers, on PUT and on DELETE alike. */
 const CSM_FAMILY_MESSAGE = 'Keys under "csm." carry the structure of a registered CSM, so only the account that registered it, its agents, or whoever runs the node can lock them. Change your own CSM with PUT /v1/csm/{name}; the name of a CSM of yours starts with your account name and a dot.';
@@ -110,6 +120,22 @@ function organismProbe(keyPattern: string): { probe: string } | { operatorOnly: 
     if (sub === 'w' && id && !WILDCARD.test(id)) return { probe: `organism.${org}.w.${id}.meta._schema_lock` };
     if (sub === 'member' && id && !WILDCARD.test(id)) return { probe: `organism.${org}.member.${id}._schema_lock` };
     return { probe: `organism.${org}.meta._schema_lock` };
+}
+
+/**
+ * Rule 2 for a lock that is there: whether `account` still has the standing that let it, or its agent,
+ * set a lock on this pattern. False only for a pattern under an organism that exists, of an account
+ * that is no operator and manages neither the organism nor the workspace the pattern names. The
+ * member's own namespace asks the name alone, so a member who left still removes the lock on it.
+ */
+export async function keepsPlaceLock(storage: Storage, keyPattern: string, account: string): Promise<boolean> {
+    const probe = organismProbe(keyPattern);
+    if (!probe || 'operatorOnly' in probe) return true;
+    const [, org, sub, id] = probe.probe.split('.');
+    if (sub === 'member' && id === account) return true;
+    if (await managesPlaceHeld(storage, org!, sub === 'w' ? id : undefined, account)) return true;
+    if (!(await storage.getOrganism(org!))) return true;
+    return isOperatorAccount(await storage.getOwner(account));
 }
 
 /** Whether the pattern reaches every key of the node, or every key that starts with a few letters. */

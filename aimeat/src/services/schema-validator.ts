@@ -10,6 +10,7 @@
  * @version-history
  *   2026-12-26 — Each schema is compiled in a validator of its own (compileAlone), so a $id is a name in
  *     its own schema only and a schema that left the cache is released (security review portion 65).
+ *     schemaCompileError(): the compile half of validateSchemaItself, which a cortex manifest reads.
  *   2026-12-25 — validateMemoryWrite takes the namespace the record is stored in, whose account's own
  *     locks govern beside the node-wide ones (Core 6.6).
  *   2026-12-20 — strictCloseNote(): the strict-lock sentence on its own, for the row path, which lists
@@ -506,17 +507,27 @@ export function exceedsMaxDepth(value: unknown, max: number): boolean {
 }
 
 /**
+ * Why a schema does not compile, in the library's words, or null. Nothing of the schema is kept. The
+ * cortex manifest reads it on its own, because there it is a warning and an unsafe pattern an error.
+ */
+export function schemaCompileError(schema: Record<string, unknown>): string | null {
+  try {
+    compileAlone(schema, 'all');
+  } catch (err: unknown) {
+    return (err as Error).message;
+  }
+  return null;
+}
+
+/**
  * Why a schema may not be stored, or null: it does not compile, or it holds a pattern whose shape can
  * take exponential time (SCHEMA_PATTERN_UNSAFE, utils/schema-pattern.ts). Asked where a schema is
  * written (a lock on a key, an app's workspace schemas and config, an AI function), never where a
  * stored one runs: a stored pattern keeps compiling and runs under a time limit.
  */
 export function validateSchemaItself(schema: Record<string, unknown>): string | null {
-  try {
-    compileAlone(schema, 'all');
-  } catch (err: unknown) {
-    return (err as Error).message;
-  }
+  const broken = schemaCompileError(schema);
+  if (broken !== null) return broken;
   const unsafe = schemaPatternRefusal(schema);
   return unsafe ? `${unsafe.code}: ${unsafe.message}` : null;
 }
