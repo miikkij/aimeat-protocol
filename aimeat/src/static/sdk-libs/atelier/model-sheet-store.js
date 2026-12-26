@@ -9,13 +9,16 @@
  *   changes, and the difference is laid over them (carried()).
  *   UNDO IS A CHANGE TOO: it is stored like any other, and a deleted record comes back with its own id.
  *   THE ROWS ARE THE PERSON'S. When another person, or nobody, is signed in, what was not stored yet is not
- *   stored any more: the next save would be in the next person's name. The grid is then made anew (moved()).
+ *   stored any more: the next save would be in the next person's name. The grid is then made anew (moved()). `left`
+ *   hears of those rows while nobody is signed in, and never when somebody else is.
  *   THE ROWS ARE THE WORKSPACE'S TOO. The data model saves into the workspace that is open now, so when the person
  *   opens another one, the rest is not stored either, and `left` hears which rows those were. A renewed session makes
  *   the model find the workspace again, and a save waits until it has.
  * @structure recordRows(conf) · lineRows(conf) — where the rows are · keeper(from, on) — what is stored and what waits · reasonOf(e)
  * @usage import { recordRows, keeper } from './model-sheet-store.js'; const keep = keeper(recordRows({ from: model.item }), { … }); keep.change(rows);
  * @version-history
+ *   v0.84.0 — 2026-12-27 — `left` hears of rows that a sign-out left unsaved. A grid that is made again while its save runs
+ *     keeps its rows (security review portion 84).
  *   v0.84.0 — 2026-12-26 — Unsaved rows are not stored as the next person's, nor in another workspace (security review portion 84).
  *   v0.84.0 — 2026-12-26 — Initial.
  */
@@ -183,9 +186,9 @@ export function lineRows(conf) {
  * @param {RowSource} from
  * @param {{ show: (rows: any[]) => void, refused: (row: any, why: any) => void, stays: (row: any, why: any) => void,
  *   state: (s: { running: boolean, waiting: number, trouble: string }) => void, stored: () => void,
- *   left: (rows: any[]) => void, gone: () => boolean }} on  `show` hears the rows as they are now,
+ *   left: (rows: any[], why: 'person'|'workspace') => void, gone: () => boolean }} on  `show` hears the rows as they are now,
  *   `stays` a row that could not be deleted, `state` what the person should know, `stored` that nothing waits, and `left` the
- *   rows whose change was not stored when another workspace was opened; `gone` answers whether the grid was taken away for good
+ *   rows whose change was not stored when another workspace was opened or the session ended; `gone` answers whether the grid was taken away for good
  */
 export function keeper(from, on) {
   /** @type {any[]} */
@@ -269,13 +272,18 @@ export function keeper(from, on) {
     all: function (rows) { base = rows; rows.forEach(function (r) { if (!heldIn(refused, r)) refused.delete(String(r.id)); }); },
   };
 
-  /** Tell which rows were not stored before another workspace was opened, once the save that was on its way is answered. */
-  function leave() {
+  /**
+   * Tell which rows were not stored before another workspace was opened or the session ended, once the save that was
+   * on its way is answered. The next person on the page hears nothing of them.
+   * @param {'person'|'workspace'} why
+   */
+  function leave(why) {
     const who = by, stored = sent, now = byId(want);
     const late = open().concat(base.filter(function (r) { return !now.has(String(r.id)); }));
     (running || Promise.resolve()).then(function () {
       const left = late.filter(function (r) { return !stored.has(r); });
-      if (left.length && who === accountNow()) on.left(left);
+      const here = accountNow();
+      if (left.length && (who === here || (why === 'person' && !here))) on.left(left, why);
     });
   }
 
@@ -310,7 +318,8 @@ export function keeper(from, on) {
       if (running === now) running = null;
       if (over()) {
         // No grid begins anew here any more, so nothing else would tell.
-        if (mine === turn && moved() === 'workspace' && on.gone()) leave();
+        const why = mine === turn ? moved() : '';
+        if (why === 'person' || (why === 'workspace' && on.gone())) leave(why);
         return;
       }
       tell();
@@ -325,8 +334,10 @@ export function keeper(from, on) {
     /** The rows as the store has them, to begin with. For another person or workspace nothing of the one before is left. */
     start: function () {
       const why = moved();
+      // The grid is made again while its save runs, as when the person signed out and in again: the save goes on.
+      if (!why && running) return want;
       if (why) {
-        if (why === 'workspace') leave();
+        if (why === 'workspace') leave(why);
         turn++;
         running = null;
         refused = new Map();

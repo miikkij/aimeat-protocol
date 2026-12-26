@@ -33,6 +33,8 @@
  *   AIMEAT.atelier.records({ target: '#loans', from: loan });
  *   await loan.save({ id, state: 'back' });
  * @version-history
+ *   v1.6.1 — 2026-12-27 — When another person signs in, or another workspace is opened, during together(), what follows
+ *     the kind is told at once and not when the work is over (security review portion 84).
  *   v1.6.0 — 2026-12-26 — In a public kind a save with an id that only other people hold makes the person's own record
  *     (model-claim.js), and save() takes `{ change: true }` (security review portion 56).
  *   v1.5.0 — 2026-12-26 — Fields with parts: a text in several languages, lines, an object, several choices, local
@@ -109,9 +111,8 @@ export class Collection {
     this.stored = new Map();
     /** @type {Set<(c: Collection) => void>} */
     this.listeners = new Set();
-    /** How many `together()` runs are on, and whether something changed in them. */
-    this.held = 0;
-    this.untold = false;
+    /** How many `together()` runs are on, and whether something changed in them. A new one begins with another person or workspace. */
+    this.hold = { on: 0, untold: false };
     /** @type {Set<() => void>} collections whose refs point here */
     this.pointers = new Set();
     /** @type {((rec: any, by: any) => any)|null} */
@@ -461,7 +462,7 @@ export class Collection {
 
   /** Say to everything that follows this collection that it changed. */
   tell() {
-    if (this.held) { this.untold = true; return; }
+    if (this.hold.on) { this.hold.untold = true; return; }
     const all = Array.from(this.listeners);
     all.forEach((fn) => {
       try { fn(this); } catch (e) { console.error('[aimeat-data] a listener of "' + this.name + '" threw:', e); }
@@ -475,9 +476,10 @@ export class Collection {
    * @template T @param {() => Promise<T>} work @returns {Promise<T>}
    */
   async together(work) {
-    this.held++;
+    const hold = this.hold;
+    hold.on++;
     try { return await work(); } finally {
-      if (!--this.held && this.untold) { this.untold = false; this.tell(); }
+      if (!--hold.on && hold.untold) { hold.untold = false; if (hold === this.hold) this.tell(); }
     }
   }
 
@@ -779,9 +781,10 @@ export function appModel(data, opts, isCaller) {
     model[name] = c;
   });
 
-  const reload = function (/** @type {(c: Collection) => boolean} */ which) {
+  /** @param {(c: Collection) => boolean} which @param {boolean} [other]  true when the records before were another person's or another workspace's: they leave the page now, also while a together() runs */
+  const reload = function (which, other) {
     const others = collections.filter(which);
-    others.forEach(function (c) { c.turn += 1; });
+    others.forEach(function (c) { c.turn += 1; if (other) c.hold = { on: 0, untold: false }; });
     return Promise.all(others.filter(function (c) { return c.state !== 'idle'; }).map(function (c) {
       c.state = 'loading';
       c.stored = new Map();
@@ -822,23 +825,25 @@ export function appModel(data, opts, isCaller) {
   let person = myName();
   onAccountChange(function () {
     // A person who signs in where nobody was keeps the choice the page opened with, such as a link to one record.
-    if (person && myName() !== person) collections.forEach(function (c) { c.forget(); });
+    const other = !!person && myName() !== person;
+    if (other) collections.forEach(function (c) { c.forget(); });
     person = myName();
     place.choose(null);
     places.forget();
-    reload(function () { return true; });
+    reload(function () { return true; }, other);
   });
   window.addEventListener('aimeat-workspace-change', function (ev) {
     const d = /** @type {CustomEvent} */ (ev).detail || {};
     const choice = d.orgId && d.wsId ? { orgId: d.orgId, wsId: d.wsId, name: d.name } : null;
     if (d.app !== block.app) {
       const at = places.take(d.app, choice);
-      if (at) reload(function (c) { return c.place === at; });
+      if (at) reload(function (c) { return c.place === at; }, true);
       return;
     }
+    const other = !choice || place.files().workspaceRef !== choice.orgId + '/' + choice.wsId;
     place.choose(choice && { orgId: d.orgId, wsId: d.wsId });
     places.forget();
-    reload(function (c) { return c.raw.store === 'team'; });
+    reload(function (c) { return c.raw.store === 'team'; }, other);
   });
 
   made = {

@@ -11,6 +11,7 @@
  *   was opened during the save.
  * @usage cd aimeat && pnpm exec vitest run test/unit/atelier-sheet-next-workspace.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — The other workspace's rows are shown before the save is answered.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 84).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -151,6 +152,23 @@ describe('another workspace is opened while the grid stores', () => {
     expect(await g.saved()).toBe(true);
     expect(stored('south')).toEqual(['Screws']);
     expect(g.el.textContent).not.toContain('Rope');
+  });
+
+  it('shows the rows of the workspace that is open now before the save on its way is answered', async () => {
+    const g = await make({ from: model.item });
+    const slow = later();
+    gate = slow.p;
+    g.focus('a', 'name');
+    paste('Boards\nTape\nRope');
+    await settle();
+    choose('org-2', 'south');
+    await settle();
+    expect(shown(g)).toEqual(['Nails']);
+    gate = null;
+    slow.go();
+    await settle();
+    expect(stored('south')).toEqual(['Nails']);
+    expect(g.el.textContent).toContain('1 row was not saved, because the workspace changed: Rope');
   });
 
   it('answers that not everything is stored to the one who waited for it', async () => {

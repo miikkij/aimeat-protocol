@@ -10,6 +10,7 @@
  *   FIRST FAIL: against the store before the change, the rest of alice's pasted rows are stored in bob's memory.
  * @usage cd aimeat && pnpm exec vitest run test/unit/atelier-sheet-next-person.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — The rows leave the page before the save is answered, and the page says how many were lost.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 84).
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -44,6 +45,8 @@ const signIn = (name: string) => {
   session = { owner: name, ghii: name + '@stub-node', jwt: 'j' };
   emit('login');
 };
+
+const signOut = () => { session = null; emit('logout'); };
 
 const all = (root: any): any[] => [root, ...(root.children || []).flatMap(all)];
 const parts = (root: any, name: string) => all(root).filter((n) => n.attrs?.['data-ak-part'] === name);
@@ -136,6 +139,63 @@ describe('one account replaces another while the grid stores', () => {
     write(g, 'b', 'name', 'Screws');
     expect(await g.saved()).toBe(true);
     expect(namesOf('bob')).toEqual(['Screws']);
+  });
+
+  it('takes the rows from the page at once, before the save on its way is answered', async () => {
+    const g = await make({ from: model.item, columns: ['name'] });
+    const slow = later();
+    gate = slow.p;
+    g.focus('a', 'name');
+    paste('Boards\nTape\nRope\nGlue');
+    await settle();
+    signOut();
+    await settle();
+    expect(g.rows()).toEqual([]);
+    expect(document.body.textContent).not.toMatch(/Boards|Tape|Rope|Glue/);
+    signIn('bob');
+    await settle();
+    expect(g.rows().map((r: any) => r.name)).toEqual(['Nails']);
+    expect(document.body.textContent).not.toMatch(/Boards|Tape|Rope|Glue/);
+    gate = null;
+    slow.go();
+    await settle();
+    expect(namesOf('bob')).toEqual(['Nails']);
+    // The next person is told nothing of rows that are not theirs.
+    expect(document.body.textContent).not.toContain('not saved');
+  });
+
+  it('says how many rows were not saved while nobody is signed in, and names none', async () => {
+    const g = await make({ from: model.item, columns: ['name'] });
+    const slow = later();
+    gate = slow.p;
+    g.focus('a', 'name');
+    paste('Boards\nTape\nRope\nGlue');
+    await settle();
+    signOut();
+    gate = null;
+    slow.go();
+    await settle();
+    expect(namesOf('alice')).toEqual(['Boards', 'Tape']);
+    expect(document.body.textContent).toContain('2 rows were not saved, because the session ended');
+    expect(document.body.textContent).not.toMatch(/Rope|Glue/);
+  });
+
+  it('stores every row when the same person is back before the save is answered', async () => {
+    const g = await make({ from: model.item, columns: ['name'] });
+    const slow = later();
+    gate = slow.p;
+    g.focus('a', 'name');
+    paste('Boards\nTape\nRope\nGlue');
+    await settle();
+    signOut();
+    await settle();
+    signIn('alice');
+    await settle();
+    gate = null;
+    slow.go();
+    await settle();
+    expect(namesOf('alice')).toEqual(['Boards', 'Tape', 'Rope', 'Glue']);
+    expect(g.rows().map((r: any) => r.name)).toEqual(['Boards', 'Tape', 'Rope', 'Glue']);
   });
 
   it('asks the app\'s server code for nothing more in the next person\'s name', async () => {

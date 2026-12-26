@@ -9,6 +9,8 @@
  *   sheetGrid({ target: '#prices', from: model.item, columns: ['name', 'group', { name: 'price', sum: true }] });
  *   sheetGrid({ target: '#rows', from: model.plan, id: plan.id, list: 'items', groupBy: 'group' });
  * @version-history
+ *   v0.84.0 — 2026-12-27 — Says how many rows were not stored when the session ended, and names none of them, because the
+ *     next person may read the page (security review portion 84).
  *   v0.84.0 — 2026-12-26 — The grid begins anew, Undo too, when another person signs in or another workspace is opened,
  *     and names the rows that were not stored before the workspace changed (security review portion 84).
  *   v0.84.0 — 2026-12-26 — Initial.
@@ -64,7 +66,8 @@ export function boundSheetGrid(spec, plain) {
         else grid.note(null);
       },
       stored: function () { if (conf.onSaved) conf.onSaved(); },
-      left: function (rows) {
+      left: function (rows, why) {
+        if (why === 'person') { toast({ title: many('ended', rows.length) + '.', tone: 'err' }); return; }
         const names = rows.map(from.name).filter(Boolean);
         const text = many('lost', rows.length) + (names.length ? ': ' + names.slice(0, NAMED).join(', ') + (names.length > NAMED ? '…' : '.') : '.');
         if (grid) grid.note({ text: text, tone: 'err' });
