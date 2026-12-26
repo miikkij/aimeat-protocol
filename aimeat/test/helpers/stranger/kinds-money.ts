@@ -11,5 +11,8 @@
  *   2026-12-26 -- Initial (consumer accounts phase 3).
  */
 import type { Kind } from './kind.js';
+import { bookKinds } from './kinds-money-books.js';
+import { dutyKinds } from './kinds-money-duty.js';
+import { tradeKinds } from './kinds-money-trade.js';
 
-export const moneyKinds: Kind[] = [];
+export const moneyKinds: Kind[] = [...bookKinds, ...dutyKinds, ...tradeKinds];

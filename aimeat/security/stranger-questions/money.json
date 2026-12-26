@@ -1,4 +1,537 @@
 {
-  "routes": {},
-  "tools": {}
+  "routes": {
+    "POST /v1/compliance/agreements": {
+      "class": "operator",
+      "why": "The agreements of the node itself. Only the operator writes one, and the check is made before the body is read."
+    },
+    "POST /v1/compliance/agreements/breach-notice": {
+      "class": "operator",
+      "why": "Sends the node's own notice to its customers. Only the operator may, and the check is made before the body is read."
+    },
+    "GET /v1/ledger/usage": {
+      "class": "own",
+      "why": "Reads the usage rows of the caller's own account. An agent or a capability in the question only narrows those rows."
+    },
+    "GET /v1/ledger/usage/runs": {
+      "class": "own",
+      "why": "Reads the usage rows of the caller's own account. An agent or a capability in the question only narrows those rows."
+    },
+    "GET /v1/ledger/usage/capabilities": {
+      "class": "own",
+      "why": "Reads the usage rows of the caller's own account. An agent or a capability in the question only narrows those rows."
+    },
+    "POST /v1/exchange/purchases/{id}/complete": {
+      "class": "peer",
+      "why": "A buyer with no account calls it. The random id of the purchase is what the buyer proves the purchase with, and it is in no list."
+    },
+    "GET /v1/exchange/purchases/{id}": {
+      "class": "peer",
+      "why": "A buyer with no account calls it. The random id of the purchase is what the buyer proves the purchase with, and it is in no list."
+    },
+    "POST /v1/exchange/reconcile": {
+      "class": "own",
+      "why": "Compares the listings of the caller's own account with the caller's own tools and extensions."
+    },
+    "GET /v1/reuse/files/{token}": {
+      "class": "peer",
+      "why": "The address holds a signed token for one file, made for the person who took it into use. The token is the credential."
+    },
+    "GET /v1/reuse/files/{token}/{file}": {
+      "class": "peer",
+      "why": "The address holds a signed token for one file, made for the person who took it into use. The token is the credential."
+    },
+    "PUT /v1/dataproducts/{name}": {
+      "class": "own",
+      "why": "Writes a data product of the caller's own account. A name that another account uses is not looked up."
+    },
+    "GET /dsp/2025-1/catalog/datasets/{id}": {
+      "class": "peer",
+      "why": "A dataspace participant calls it with a credential of its own, and the negotiation or transfer is looked up among that participant's own. e2e-dsp.ts asks each with another participant and with a node session."
+    },
+    "GET /dsp/2025-1/negotiations/{pid}": {
+      "class": "peer",
+      "why": "A dataspace participant calls it with a credential of its own, and the negotiation or transfer is looked up among that participant's own. e2e-dsp.ts asks each with another participant and with a node session."
+    },
+    "POST /dsp/2025-1/negotiations/{pid}/request": {
+      "class": "peer",
+      "why": "A dataspace participant calls it with a credential of its own, and the negotiation or transfer is looked up among that participant's own. e2e-dsp.ts asks each with another participant and with a node session."
+    },
+    "POST /dsp/2025-1/negotiations/{pid}/events": {
+      "class": "peer",
+      "why": "A dataspace participant calls it with a credential of its own, and the negotiation or transfer is looked up among that participant's own. e2e-dsp.ts asks each with another participant and with a node session."
+    },
+    "POST /dsp/2025-1/negotiations/{pid}/agreement/verification": {
+      "class": "peer",
+      "why": "A dataspace participant calls it with a credential of its own, and the negotiation or transfer is looked up among that participant's own. e2e-dsp.ts asks each with another participant and with a node session."
+    },
+    "POST /dsp/2025-1/negotiations/{pid}/termination": {
+      "class": "peer",
+      "why": "A dataspace participant calls it with a credential of its own, and the negotiation or transfer is looked up among that participant's own. e2e-dsp.ts asks each with another participant and with a node session."
+    },
+    "GET /dsp/2025-1/transfers/{pid}": {
+      "class": "peer",
+      "why": "A dataspace participant calls it with a credential of its own, and the negotiation or transfer is looked up among that participant's own. e2e-dsp.ts asks each with another participant and with a node session."
+    },
+    "POST /dsp/2025-1/transfers/{pid}/start": {
+      "class": "peer",
+      "why": "A dataspace participant calls it with a credential of its own, and the negotiation or transfer is looked up among that participant's own. e2e-dsp.ts asks each with another participant and with a node session."
+    },
+    "POST /dsp/2025-1/transfers/{pid}/completion": {
+      "class": "peer",
+      "why": "A dataspace participant calls it with a credential of its own, and the negotiation or transfer is looked up among that participant's own. e2e-dsp.ts asks each with another participant and with a node session."
+    },
+    "POST /dsp/2025-1/transfers/{pid}/suspension": {
+      "class": "peer",
+      "why": "A dataspace participant calls it with a credential of its own, and the negotiation or transfer is looked up among that participant's own. e2e-dsp.ts asks each with another participant and with a node session."
+    },
+    "POST /dsp/2025-1/transfers/{pid}/termination": {
+      "class": "peer",
+      "why": "A dataspace participant calls it with a credential of its own, and the negotiation or transfer is looked up among that participant's own. e2e-dsp.ts asks each with another participant and with a node session."
+    },
+    "GET /v1/dataspace/negotiations/{pid}": {
+      "class": "own",
+      "why": "The negotiation is looked up among those of the caller's own account. e2e-dsp.ts shows another owner is told it does not exist."
+    },
+    "POST /v1/dataspace/negotiations/{pid}/approve": {
+      "class": "own",
+      "why": "The negotiation is looked up among those of the caller's own account. e2e-dsp.ts shows another owner is told it does not exist."
+    },
+    "POST /v1/dataspace/negotiations/{pid}/decline": {
+      "class": "own",
+      "why": "The negotiation is looked up among those of the caller's own account. e2e-dsp.ts shows another owner is told it does not exist."
+    },
+    "GET /v1/parties/me/shares/{id}/connection": {
+      "class": "peer",
+      "why": "A party outside the node calls it with its own credential, and the share is looked up among the shares made for that party."
+    },
+    "POST /v1/parties/me/shares/{id}/accept": {
+      "class": "peer",
+      "why": "A party outside the node calls it with its own credential, and the share is looked up among the shares made for that party."
+    },
+    "POST /v1/parties/me/shares/{id}/decline": {
+      "class": "peer",
+      "why": "A party outside the node calls it with its own credential, and the share is looked up among the shares made for that party."
+    },
+    "GET /v1/privacy-proof/{id}": {
+      "class": "own",
+      "why": "Reads a proof that the caller's own account asked for. The id is looked up inside that account."
+    },
+    "POST /v1/docsign/link/{id}/card": {
+      "class": "peer",
+      "why": "The person opens it with the one-time secret of the link that was mailed to them. Every wrong secret gets one refusal, whether the link exists or not."
+    },
+    "POST /v1/docsign/link/{id}/document": {
+      "class": "peer",
+      "why": "The person opens it with the one-time secret of the link that was mailed to them. Every wrong secret gets one refusal, whether the link exists or not."
+    },
+    "POST /v1/docsign/link/{id}/sign": {
+      "class": "peer",
+      "why": "The person opens it with the one-time secret of the link that was mailed to them. Every wrong secret gets one refusal, whether the link exists or not."
+    },
+    "GET /v1/docsign/wallet/{session}/request": {
+      "class": "peer",
+      "why": "The signing service of a wallet calls it with the random session and token this node gave it for one signing."
+    },
+    "GET /v1/docsign/wallet/{session}/document/{token}": {
+      "class": "peer",
+      "why": "The signing service of a wallet calls it with the random session and token this node gave it for one signing."
+    },
+    "POST /v1/docsign/wallet/{session}/response": {
+      "class": "peer",
+      "why": "The signing service of a wallet calls it with the random session and token this node gave it for one signing."
+    },
+    "PUT /v1/commerce/app-tools/{app_id}": {
+      "class": "own",
+      "why": "Sets the price of a tool of the caller's own app. The app is looked up under the caller's account."
+    },
+    "POST /v1/commerce/subscriptions/{ext}/{plan}/cancel": {
+      "class": "own",
+      "why": "Ends the subscription that the caller's own account holds. The extension and the plan name that subscription only."
+    },
+    "POST /v1/publications": {
+      "class": "own",
+      "why": "Publishes a workspace of the caller's own, and the id in the body names the caller's own publication."
+    },
+    "GET /v1/publications/following/{publisher}/{id}": {
+      "class": "own",
+      "why": "Reads the copy that the caller follows, under the caller's own account. The publisher and the id in the address name that copy only."
+    },
+    "DELETE /v1/publications/following/{publisher}/{id}": {
+      "class": "own",
+      "why": "Reads the copy that the caller follows, under the caller's own account. The publisher and the id in the address name that copy only."
+    },
+    "POST /v1/publications/following/{publisher}/{id}/pull": {
+      "class": "own",
+      "why": "Reads the copy that the caller follows, under the caller's own account. The publisher and the id in the address name that copy only."
+    },
+    "POST /v1/publications/following/{publisher}/{id}/ask": {
+      "class": "own",
+      "why": "Reads the copy that the caller follows, under the caller's own account. The publisher and the id in the address name that copy only."
+    },
+    "POST /v1/publications/following/{publisher}/{id}/narrow": {
+      "class": "own",
+      "why": "Reads the copy that the caller follows, under the caller's own account. The publisher and the id in the address name that copy only."
+    },
+    "GET /v1/content/scans/{id}": {
+      "class": "own",
+      "why": "Reads a scan that the caller's own account started. The id is looked up together with the account."
+    },
+    "POST /v1/content/risk/accept": {
+      "class": "elsewhere",
+      "suite": "e2e-content-risk.ts",
+      "why": "It takes a finding of the content check in a shared workspace. The suite asks it with a second owner, who is told that it does not exist."
+    },
+    "POST /v1/content/risk/unaccept": {
+      "class": "elsewhere",
+      "suite": "e2e-content-risk.ts",
+      "why": "It takes a finding of the content check in a shared workspace. The suite asks it with a second owner, who is told that it does not exist."
+    },
+    "POST /v1/content/risk/release": {
+      "class": "elsewhere",
+      "suite": "e2e-content-risk.ts",
+      "why": "It takes a finding of the content check in a shared workspace. The suite asks it with a second owner, who is told that it does not exist."
+    },
+    "PUT /v1/content/classes/{id}": {
+      "class": "own",
+      "why": "Writes a content class of the caller's own account, kept in the account's own list."
+    },
+    "DELETE /v1/content/classes/{id}": {
+      "class": "own",
+      "why": "Removes a content class from the list of the caller's own account."
+    },
+    "POST /v1/content/proposals/{id}": {
+      "class": "own",
+      "why": "Decides a proposed class that waits in the caller's own account."
+    },
+    "POST /v1/usage-watch/mine/{id}/review": {
+      "class": "own",
+      "why": "Reviews a step on the caller's own account. A step of another account is answered as one that does not exist."
+    },
+    "PUT /v1/finance/settings": {
+      "class": "own",
+      "why": "Writes the bookkeeping settings of the caller's own account and names nothing else."
+    },
+    "POST /v1/signals/streams": {
+      "class": "own",
+      "why": "Makes or changes a counted link of the caller's own account, under the caller's own name."
+    },
+    "PUT /v1/visibility/settings": {
+      "class": "own",
+      "why": "Writes the visibility settings of the caller's own account. A company named in them is stored as sent and not looked up."
+    },
+    "PUT /v1/visibility/feed": {
+      "class": "own",
+      "why": "Writes the feed settings of the caller's own account."
+    },
+    "GET /v1/visibility/behaviour": {
+      "class": "own",
+      "why": "The app is looked up among the apps of the caller's own account, and the settings are kept under that account."
+    },
+    "PUT /v1/visibility/behaviour/settings": {
+      "class": "own",
+      "why": "The app is looked up among the apps of the caller's own account, and the settings are kept under that account."
+    },
+    "POST /v1/visibility/behaviour/fix": {
+      "class": "own",
+      "why": "The app is looked up among the apps of the caller's own account, and the settings are kept under that account."
+    },
+    "DELETE /v1/finance/accountants/{name}": {
+      "class": "own",
+      "why": "Removes a name from the accountants of the caller's own books. The name is not looked up elsewhere."
+    },
+    "GET /v1/ledger/usage/overview": {
+      "class": "own",
+      "why": "Reads the usage rows of the caller's own account. An agent or a capability in the question only narrows those rows."
+    }
+  },
+  "tools": {
+    "aimeat_decision_review": {
+      "class": "own",
+      "why": "Reviews a decision that the caller's own account asked for. The id is looked up together with the account."
+    },
+    "aimeat_admin_agents": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_config": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_config_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_sso_get": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_sso_delete": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_sso_idp_metadata": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_sso_scim_token": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_owner_disable": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_owner_enable": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_owner_delete": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_totp_reset": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_incident_resolve": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_knowledge": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_node_update": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_hook_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_cors_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_federation_relay_claim_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_federation_settlement_ceiling_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_federation_peer_remove": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_federation_join": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_app_errors": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_federation_request_decide": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_federation_support_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_wallet_transactions": {
+      "class": "own",
+      "why": "Lists the transactions of the caller's own wallet and takes no name."
+    },
+    "aimeat_commerce_beneficiary_split_set": {
+      "class": "own",
+      "why": "Writes a share of the caller's own capability. The address of a payee is stored as sent and not looked up."
+    },
+    "aimeat_commerce_beneficiary_splits": {
+      "class": "own",
+      "why": "Reads and writes the shares where the caller's own account is the provider. Another account in the question only narrows those shares."
+    },
+    "aimeat_commerce_beneficiary_earnings": {
+      "class": "own",
+      "why": "Reads and writes the shares where the caller's own account is the provider. Another account in the question only narrows those shares."
+    },
+    "aimeat_commerce_beneficiary_release": {
+      "class": "own",
+      "why": "Reads and writes the shares where the caller's own account is the provider. Another account in the question only narrows those shares."
+    },
+    "aimeat_commerce_beneficiary_payout": {
+      "class": "own",
+      "why": "Reads and writes the shares where the caller's own account is the provider. Another account in the question only narrows those shares."
+    },
+    "aimeat_commerce_beneficiary_paid_outside": {
+      "class": "own",
+      "why": "Reads and writes the shares where the caller's own account is the provider. Another account in the question only narrows those shares."
+    },
+    "aimeat_admin_possible_payouts": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_commerce_psp_set": {
+      "class": "own",
+      "why": "Writes the payment service of the caller's own account."
+    },
+    "aimeat_commerce_invoice_set": {
+      "class": "own",
+      "why": "Writes the invoice settings of the caller's own account."
+    },
+    "aimeat_checkout_list": {
+      "class": "own",
+      "why": "Lists the checkouts of the caller's own account and takes no name of another."
+    },
+    "aimeat_exchange_contract_off": {
+      "class": "own",
+      "why": "Switches the use of contracts for one capability in the caller's own account."
+    },
+    "aimeat_exchange_needs": {
+      "class": "public",
+      "why": "The list of open needs is public by design and is the same for everybody. It takes no id."
+    },
+    "aimeat_exchange_work_list": {
+      "class": "own",
+      "why": "Lists the agent work where the caller's own account is a side."
+    },
+    "aimeat_compliance_snapshot": {
+      "class": "own",
+      "why": "Reads or keeps a report of the caller's own. The id is looked up under the caller."
+    },
+    "aimeat_admin_install_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_content_scan": {
+      "class": "own",
+      "why": "Starts or reads a scan of the caller's own files and records."
+    },
+    "aimeat_content_classes": {
+      "class": "own",
+      "why": "Reads and writes the content classes of the caller's own account."
+    },
+    "aimeat_visibility_report": {
+      "class": "own",
+      "why": "Reports the visibility of the caller's own pages."
+    },
+    "aimeat_visibility_settings_set": {
+      "class": "own",
+      "why": "Writes the visibility settings of the caller's own account. A company named in them is stored as sent and not looked up."
+    },
+    "aimeat_visibility_feed": {
+      "class": "own",
+      "why": "Reads and writes the feed settings of the caller's own account."
+    },
+    "aimeat_docsign_validate": {
+      "class": "own",
+      "why": "Checks a file in the caller's own storage. The key is read under the caller's identity."
+    },
+    "aimeat_docsign_requests": {
+      "class": "own",
+      "why": "Lists the signing requests that the caller made or is asked to sign, and takes no id."
+    },
+    "aimeat_admin_internet_openings": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_internet_opener_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_domains": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_domain_decide": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_file_store_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_file_store_remove": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_file_store_test": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_file_store_decide": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_event_target_set": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_event_target_delete": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_event_target_test": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_operator_alerts": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_subscription_cancel": {
+      "class": "own",
+      "why": "Ends the subscription that the caller's own account holds. The extension and the plan name that subscription only."
+    },
+    "aimeat_admin_receivers": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_dataspace": {
+      "class": "own",
+      "why": "The negotiation is looked up among those of the caller's own account. e2e-dsp.ts shows another owner is told it does not exist."
+    },
+    "aimeat_admin_key_reencrypt": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_backup": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_disputes": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_dispute_rule": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_flags": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_admin_flag_review": {
+      "class": "operator",
+      "why": "Offered only to an agent that holds the operator's permission. The decision itself is that of PUT /v1/flags/{id}, which a kind asks."
+    },
+    "aimeat_appeals": {
+      "class": "own",
+      "why": "Lists the appeals that the caller decides and takes no id: those of the organisms where the caller is creator or admin."
+    },
+    "aimeat_admin_usage_watch_decide": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    },
+    "aimeat_usage_watch_mine": {
+      "class": "own",
+      "why": "Reads and reviews the steps on the caller's own account. A step of another account is answered as one that does not exist."
+    },
+    "aimeat_admin_service_access": {
+      "class": "operator",
+      "why": "The tool asks whether the caller is the operator of the node, or the operator's agent, before it reads the name in the question."
+    }
+  }
 }
