@@ -33,6 +33,8 @@
  *   const made = await proposeChange({ storage, config }, { owner, principal, ext, action, newCapUnits, ... });
  *   const done = await decideProposal({ storage, config }, { id, owner, principal, decision: 'accept' });
  * @version-history
+ *   2026-12-26 — A decision of an account that is neither party answers 404, as for an id nobody has
+ *     (consumer accounts phase 3); a party that may not decide it still reads 403 and why.
  *   2026-12-22 — The words of what a change gives up come from givenUpWords (./accept.ts); the text is the same.
  *   2026-12-22 — A team lead approves a raise (coherence C12); an open proposal says what a new price ends (C4);
  *     no new contract that costs money while the seller's account is closed (C10); at most PENDING_MAX open
@@ -391,7 +393,9 @@ export async function decideProposal(deps: Deps, i: {
     out.p = null;
     const open = !!cur && (cur.status === 'pending'
       || (cur.status === 'accepting' && nowMs - new Date(cur.acceptingAt ?? 0).getTime() > ACCEPT_HOLD_MS));
-    if (!cur || !open || new Date(cur.createdAt).getTime() < since) {
+    // An account that is neither party is told what it is told of a proposal nobody made.
+    const party = !!cur && (cur.proposerOwner === owner || cur.counterpartyOwner === owner);
+    if (!cur || !open || !party || new Date(cur.createdAt).getTime() < since) {
       out.refusal = refuse(404, 'NOT_FOUND', 'No such pending proposal');
       return UNCHANGED;
     }

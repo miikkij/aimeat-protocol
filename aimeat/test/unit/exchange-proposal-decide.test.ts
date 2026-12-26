@@ -10,6 +10,7 @@
  *   spending · the next holder of a name
  * @usage cd aimeat && pnpm exec vitest run test/unit/exchange-proposal-decide.test.ts
  * @version-history
+ *   2026-12-26 — An account that is neither party gets 404 for its decision (consumer accounts phase 3).
  *   v1.0.0 — 2026-12-22 — Initial (security review portion 36: F-f979f0818b, F-f9beb1c15d, change-prover).
  */
 import { describe, it, expect, beforeEach } from 'vitest';
@@ -181,7 +182,8 @@ describe.each(names)('on %s', (backend) => {
             const id = await proposed(alice, SELLER, { price: 12 });
             expect(await decide(alice, id, 'accept')).toBe('403 FORBIDDEN');
             expect(await decide(bob, id, 'withdraw')).toBe('403 FORBIDDEN');
-            expect(await decide(carol, id, 'decline')).toBe('403 FORBIDDEN');
+            // To an account that is neither party it is a proposal nobody made.
+            expect(await decide(carol, id, 'decline')).toBe('404 NOT_FOUND');
             const stranger = await propose(carol, `${carol}@${NODE}`, { price: 1 });
             expect(stranger).toMatchObject({ ok: false, status: 404, code: 'NOT_FOUND', message: 'No such contract' });
             expect((await live()).pricePerCall).toBe(10);
