@@ -21,6 +21,7 @@
  *   const p = await buildTeamPrompt(deps, caller, orgId);
  *   const out = await importTeamPaste(deps, caller, orgId, text, dryRun);
  * @version-history
+ *   v1.5.1 — 2026-12-26 — Every special character of a mark is escaped in the pattern that finds it (CodeQL 1974).
  *   v1.5.0 — 2026-12-26 — What AI may not have is left out and counted; other people's texts are marked as
  *     theirs (security review portion 80, F-1f3b1d6eb0, F-4cf95f27d0).
  *   v1.4.0 — 2026-12-26 — Work from another team, and the person's own work that came back, are in what waits for them (prompt-work.ts).
@@ -102,7 +103,7 @@ async function forPrompt(deps: Deps, matters: readonly TeamMatter[], limit = Inf
 }
 
 /** Every mark of every language, in any letter case. */
-const ANY_MARK = new RegExp(Object.values(FRAME).flatMap(f => f.marks).map(m => m.replace(/[[\]]/g, '\\$&')).join('|'), 'giu');
+const ANY_MARK = new RegExp(Object.values(FRAME).flatMap(f => f.marks).map(m => m.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'giu');
 
 /** The team context between its two marks. A mark inside the text becomes `…`, so the text cannot end itself. */
 function marked(core: string, [start, end]: [string, string]): string {
