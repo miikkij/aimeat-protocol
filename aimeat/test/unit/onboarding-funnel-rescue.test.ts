@@ -6,6 +6,8 @@
  *   marks even a failed send so a bouncing address never becomes a retry loop. Storage and the
  *   email service are stubbed; the E2E suites cover the marker-writing half of the funnel.
  * @version-history
+ *   v1.3.0 — 2026-12-26 — The accounts stand in the storage double, as the marker asks since then; an
+ *     account erased while the job runs gets no mail.
  *   v1.2.0 — 2026-12-23 — A Spanish account is mailed in Spanish, and the ChatGPT line is the setup table's.
  *   v1.1.0 — 2026-11-04 — The verified fixture carries the flag and the hash the code-confirm paths
  *     write with level 1; an address that changed, an unproven address at level 3 and an address the
@@ -21,6 +23,7 @@ import {
 } from '../../src/services/onboarding/funnel.js';
 import { setActiveEmailService, type EmailService } from '../../src/services/email.js';
 import { buildAiToolSetup } from '../../src/services/ai/tool-setup.js';
+import { standingAccountReads } from '../helpers/standing-account.js';
 
 const NODE = 'aimeat-test-node';
 const config = { nodeId: NODE, baseUrl: 'https://test.example' } as any;
@@ -68,6 +71,7 @@ function makeStorage(ghiis: any[], memory: Record<string, Record<string, unknown
         for (const [k, v] of Object.entries(keys)) mem[gaii][k] = { key: k, ownerGaii: gaii, value: v };
     }
     return {
+        ...standingAccountReads,
         writes: [] as any[],
         async listGHIIs() { return ghiis; },
         async getMemory(gaii: string, key: string) { return mem[gaii]?.[key] ?? null; },
@@ -115,6 +119,17 @@ describe('runMcpOnboardingRescueJob — who gets the one email', () => {
         // Second pass: the marker written above must stop a repeat.
         await runJob(storage);
         expect(email.sent).toHaveLength(1);
+    });
+
+    it('sends nothing to an account erased while the job runs, and writes no marker for it', async () => {
+        const email = makeEmail();
+        setActiveEmailService(email);
+        const storage = makeStorage([ghii('alice')]);
+        storage.getGHII = async () => null;
+        storage.getOwner = async () => null;
+        await runJob(storage);
+        expect(email.sent).toHaveLength(0);
+        expect(storage.writes).toHaveLength(0);
     });
 
     it('localizes by the account locale', async () => {
