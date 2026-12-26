@@ -126,10 +126,7 @@ let acc: NodeAccount;
 
 /** The env vars every per-platform client config path is built from. */
 const clientEnv = {
-  APPDATA: join(clientSandbox, 'AppData'),
-  // The Claude Desktop adapter writes into a packaged install under LOCALAPPDATA\Packages when one
-  // exists, so the sandbox has its own: without it the test wrote the developer's real Desktop config.
-  LOCALAPPDATA: join(clientSandbox, 'LocalAppData'),
+  APPDATA: join(clientSandbox, 'AppData'), LOCALAPPDATA: join(clientSandbox, 'LocalAppData'),
   XDG_CONFIG_HOME: join(clientSandbox, 'xdg'),
   HOME: clientSandbox,
   USERPROFILE: clientSandbox,

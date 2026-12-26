@@ -23,15 +23,7 @@
     },
     "scope-test": {},
     "uncapped-read": {
-      "src/cli/connect/agent-key.ts": {
-        "count": 1,
-        "why": "UNREVIEWED"
-      },
       "src/cli/connect/mcp/local-server.ts": {
-        "count": 1,
-        "why": "UNREVIEWED"
-      },
-      "src/cli/connect/skill-bundle.ts": {
         "count": 1,
         "why": "UNREVIEWED"
       },

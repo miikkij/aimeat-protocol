@@ -135,6 +135,6 @@ describe('the init summary masks every secret the schema marks', () => {
         expect(summaryValue('AIMEAT_SMTP_PASS', 'abcd')).toBe('****');
         expect(summaryValue('AIMEAT_ADMIN_PASSWORD', 'Correct-Horse')).toBe('Co*********se');
         expect(summaryValue('AIMEAT_SMTP_HOST', 'mail.example.test')).toBe('mail.example.test');
-        expect(summaryValue('AIMEAT_NOT_A_ROW', 'plain')).toBe('plain');
+        expect(summaryValue('EXAMPLE_NOT_A_ROW', 'plain')).toBe('plain');
     });
 });

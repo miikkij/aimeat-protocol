@@ -10,7 +10,7 @@
  * @version-history
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 75).
  */
-import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { assert, BASE, expectHiddenFromOther, finish, json, test } from './helpers/harness.js';
 import { makeAgent } from './helpers/mcp-session.js';
 import { CONNECT_CLI_TOOLS } from '../src/cli/connect/tool-call.js';
 import { AimeatClient } from '../src/tool-dispatch/api-client.js';
@@ -114,6 +114,12 @@ await test('aimeat_company_update keeps an IBAN another write stored between its
     assert(back.status === 200 && company.iban === 'DE89370400440532013000', `the IBAN changed in between was reverted: ${show(company)}`);
     assert(company.city === 'Espoo' && company.businessId === '1234567-8' && company.name === `Alice ${stamp} Oy`,
         `the update must write its own field and keep the others: ${show(company)}`);
+
+    // bob's agent names alice's company: the route answers it as a company that is not there, and nothing changes.
+    const foreign = await json(`/v1/companies/${encodeURIComponent(id)}`, { method: 'PUT', headers: auth(bobAgent.token), body: JSON.stringify({ city: 'Turku' }) });
+    expectHiddenFromOther(foreign, 'alice\'s company to bob\'s agent');
+    const after = await json(`/v1/companies/${encodeURIComponent(id)}`, { headers: auth(aliceAgent.token) });
+    assert(after.body.data?.company?.city === 'Espoo', `bob's refused update changed alice's company: ${show(after.body.data?.company)}`);
 });
 
 finish();

@@ -26,7 +26,7 @@ import { crc32 } from 'node:zlib';
 import { ZipArchive } from 'archiver';
 import { AimeatClient } from '../../src/cli/connect/api-client.js';
 import { downloadSkillBundle, SKILL_BUNDLE_MAX_BYTES } from '../../src/cli/connect/skill-bundle.js';
-import { generateBundle } from '../../src/services/skill-bundle/generator.js';
+import { generateBundle } from '../../src/services/skill-bundle/internal/generator.js';
 import { ADAPTERS } from '../../src/services/skill-bundle/current.js';
 
 /** A ZIP of stored entries, written byte by byte so a name is exactly what the test gives. */

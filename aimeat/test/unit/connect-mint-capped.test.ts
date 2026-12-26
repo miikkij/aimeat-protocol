@@ -50,13 +50,9 @@ describe('mintAgentToken reads a bounded answer in bounded time', () => {
 
   it('a node that never answers is given up on', async () => {
     const url = await node(() => { /* never answers */ });
-    const started = Date.now();
-    const outcome = await Promise.race([
-      mintAgentToken(url, await key(), { timeoutMs: 300 }).then(() => 'minted', (e: Error) => `refused: ${e.name}`),
-      new Promise<string>(r => setTimeout(() => r('still waiting'), 3_000)),
-    ]);
+    // The mint's own timeout ends the call; without it the await never settles and the test's own timeout fails it.
+    const outcome = await mintAgentToken(url, await key(), { timeoutMs: 300 }).then(() => 'minted', (e: Error) => `refused: ${e.name}`);
     expect(outcome).toMatch(/^refused: (TimeoutError|AbortError)/);
-    expect(Date.now() - started).toBeLessThan(3_000);
   });
 
   it('designed use: an ordinary answer gives the token and its lifetime', async () => {

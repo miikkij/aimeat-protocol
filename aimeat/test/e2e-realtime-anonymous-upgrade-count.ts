@@ -17,6 +17,7 @@ import { request as httpRequest } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { registerOwner } from './helpers/owner-login.js';
 import { assert, BASE, finish, json, test } from './helpers/harness.js';
+import { sameJson } from './helpers/same-json.js';
 
 /** The count index-start.ts gives one holder a minute. */
 const PER_MINUTE = 300;
@@ -95,6 +96,18 @@ await test('FAILURE: past the count, an upgrade with no credential from the same
 await test('a signed-in account is counted on its own account: the operator\'s socket still opens', async () => {
     const r = await upgrade(`room=${roomId}&nick=operator`, { token: operator.token });
     assert(r.status === 101, `the operator's socket: ${r.status} ${r.code ?? ''}`);
+});
+
+await test('FAILURE: an account that is not the operator cannot switch anonymous mode, which decides who is counted here', async () => {
+    const bob = await registerOwner(BASE, `rtbob${Date.now().toString(36)}`);
+    const before = await json('/v1/admin/config?section=node', { headers: { Authorization: `Bearer ${operator.token}` } });
+    const refused = await json('/v1/admin/config', {
+        method: 'PUT', headers: { Authorization: `Bearer ${bob.token}` },
+        body: JSON.stringify({ changes: [{ path: 'node.anonymous_mode', value: false }] }),
+    });
+    assert(refused.status === 403, `a non-operator changed node.anonymous_mode: ${refused.status} ${JSON.stringify(refused.body?.error)}`);
+    const after = await json('/v1/admin/config?section=node', { headers: { Authorization: `Bearer ${operator.token}` } });
+    assert(sameJson(after.body?.data, before.body?.data), 'the refused change altered the node settings');
 });
 
 for (const s of held) s.destroy();
