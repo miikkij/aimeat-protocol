@@ -14,6 +14,7 @@
  * @structure toolsFromModel(filename, block, model) · LIST_DEFAULT · LIST_MAX · PROPOSE_MAX
  * @usage const tools = toolsFromModel('deals.html', modelBlock(html)!, parsed.model);
  * @version-history
+ *   v1.2.1 — 2026-12-26 — A kind's reason loses its own last full stop only; dots inside it stay.
  *   v1.2.0 — 2026-12-26 — The field types with parts (lines, objects, texts in several languages, several choices) and
  *     the times; the workspace a new record of a place with many goes to; tools bound to the app's own extension.
  *   v1.1.0 — 2026-12-25 — A choice whose values the app gives while it runs takes any text.
@@ -200,7 +201,7 @@ function toolOf(name: string, kind: ModelKind, raw: Json, verb: ModelTool, model
   const fields = givenFields(kind, raw, model.kinds);
   const required = Object.entries(kind.fields).filter(([n, f]) => f.required && n in fields && f.default === undefined);
   const mustFill = required.length ? ` A new record needs: ${required.map(([n, f]) => (f.when ? `${n} (${whenWords(f.when).replace(/^Only w/, 'w').replace(/\.$/, '')})` : n)).join(', ')}.` : '';
-  const about = `${label}: ${words(kind.why)}. ${WHOSE[kind.store]}`.replace('..', '.');
+  const about = `${label}: ${words(kind.why).replace(/\.$/, '')}. ${WHOSE[kind.store]}`;
   const has = (t: ModelTool) => kind.tools?.includes(t);
   const find = has('list') ? ` Find ids with ${name}_list.` : '';
   const steps = stepsOf(kind, raw);

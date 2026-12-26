@@ -7,6 +7,7 @@
  *   manifest, in the app's package and at its install. The calls themselves are test/e2e-app-model-tools.ts.
  * @usage pnpm exec vitest run test/unit/app-model-tools.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The full stop after a kind's reason, and dots inside the reason.
  *   v1.0.0 — 2026-12-25 — Initial.
  */
 import { describe, it, expect } from 'vitest';
@@ -54,6 +55,17 @@ describe('the tools a model offers', () => {
     expect(tool('loan_move').description).toContain('return = Returned (state: out → back, asks note)');
     expect(props('loan_save').state).toMatchObject({ enum: ['out', 'back', null] });
     expect(props('loan_list').condition).toMatchObject({ enum: ['late', '!late'] });
+  });
+
+  it('end the reason with one full stop and keep the dots inside it', () => {
+    const described = (why: string) => {
+      const page = `<script type="application/json" id="aimeat-model">${JSON.stringify({ ...block, kinds: { ...block.kinds, loan: { ...block.kinds.loan, why } } })}</script>`;
+      const model = parseAppModel(page);
+      if (!model || 'error' in model) throw new Error(JSON.stringify(model));
+      return toolsFromModel('lent.html', modelBlock(page)!, model.model)[0].description;
+    };
+    expect(described('To remember what is out.')).toContain('Loan: To remember what is out. The records are');
+    expect(described('Lent, back... or lost.')).toContain('Loan: Lent, back... or lost. The records are');
   });
 
   it('do not ask for what the app sets itself or for a picture', () => {
