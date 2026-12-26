@@ -13,6 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { recordsToIcs, MAX_EVENT_DATES, MAX_FEED_ZONES } from '../../src/services/calendar-feed.js';
 import { calendar } from '../../src/static/sdk-libs/calendar/core.js';
+import { cpuMsAsync } from '../helpers/thread-cpu.js';
 
 type Event = Record<string, unknown> & { id: string };
 const record = (e: Event) => ({ id: e.id, value: e });
@@ -32,17 +33,13 @@ describe('the cost of a feed', () => {
   it('sixty weekly meetings in one zone take a fraction of a second', async () => {
     const records = Array.from({ length: 60 }, (_, i) => record(weekly(`w${i}`)));
     await recordsToIcs(records.slice(0, 1)); // the library is loaded once
-    const from = performance.now();
-    expect((await recordsToIcs(records)).events).toBe(60);
     // Working out the zone's table for each of them took over a second.
-    expect(performance.now() - from).toBeLessThan(500);
+    expect(await cpuMsAsync(async () => expect((await recordsToIcs(records)).events).toBe(60))).toBeLessThan(500);
   });
 
   it('a long text is written in a fraction of a second', async () => {
-    const from = performance.now();
-    const feed = await recordsToIcs([record({ ...weekly('long'), description: 'Pitkä kuvaus. '.repeat(40_000) })]);
-    expect(feed.events).toBe(1);
-    expect(performance.now() - from).toBeLessThan(500);
+    const long = record({ ...weekly('long'), description: 'Pitkä kuvaus. '.repeat(40_000) });
+    expect(await cpuMsAsync(async () => expect((await recordsToIcs([long])).events).toBe(1))).toBeLessThan(500);
   });
 
   it('the process does other work while a long feed is made', async () => {

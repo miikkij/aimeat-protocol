@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest';
 import type { AimeatConfig } from '../../src/config.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { normalizeDocImageUrls, scopeDocImagesToWorkspace } from '../../src/services/doc-images.js';
+import { cpuMsAsync } from '../helpers/thread-cpu.js';
 
 const config = { nodeId: 'node' } as AimeatConfig;
 const OWNER = 'alice@node';
@@ -30,12 +31,6 @@ function files() {
   } as unknown as Storage;
   return { storage, opened };
 }
-
-const ms = async (work: () => Promise<unknown>): Promise<number> => {
-  const from = performance.now();
-  await work();
-  return performance.now() - from;
-};
 
 /** The pattern the reader replaced, kept here as the reference for what an image address is. */
 const REFERENCE = /(!\[[^\]]*\]\()(\/v1\/(?:storage\/|memory\/files\/|pub\/[^/)\s]+\/)[^\s)]+)(\))/g;
@@ -57,11 +52,11 @@ describe('the time it takes to read a document\'s image addresses', () => {
   };
   for (const [name, text] of Object.entries(cases)) {
     it(name, async () => {
-      const took = await ms(async () => expect(await normalizeDocImageUrls(files().storage, config, text, 'alice')).toBe(text));
+      const took = await cpuMsAsync(async () => expect(await normalizeDocImageUrls(files().storage, config, text, 'alice')).toBe(text));
       expect(took).toBeLessThan(250);
     });
     it(`${name}, after the write`, async () => {
-      expect(await ms(() => scopeDocImagesToWorkspace(files().storage, config, { markdown: text }, WRITER, 'org/ws'))).toBeLessThan(250);
+      expect(await cpuMsAsync(() => scopeDocImagesToWorkspace(files().storage, config, { markdown: text }, WRITER, 'org/ws'))).toBeLessThan(250);
     });
   }
 

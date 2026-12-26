@@ -14,27 +14,23 @@ import { describe, expect, it } from 'vitest';
 import { titleOf } from '../../src/services/librarian.js';
 import { entryTitle } from '../../src/services/structure/overview.js';
 import { sectionChange } from '../../src/services/organism/operations/approval-context.js';
+import { cpuMs } from '../helpers/thread-cpu.js';
 
 /** Many spaces, then a character a line can hold and `.` does not match. */
 const slowLine = (spaces: number): string => `# a${' '.repeat(spaces)}\u2028b`;
-const ms = (work: () => unknown): number => {
-  const from = performance.now();
-  work();
-  return performance.now() - from;
-};
 
 describe('the time it takes to read a heading', () => {
   // The pattern took 0.4 s and more at 1,000 spaces, and eight times that for each doubling.
   for (const [name, line] of [['a line separator', slowLine(1000)], ['a carriage return', `# a${' '.repeat(1000)}\rb`]]) {
     it(`a search hit's title, ${name} after many spaces`, () => {
-      expect(ms(() => titleOf({ markdown: line }, 'k'))).toBeLessThan(150);
-      expect(ms(() => titleOf(line, 'k'))).toBeLessThan(150);
+      expect(cpuMs(() => titleOf({ markdown: line }, 'k'))).toBeLessThan(150);
+      expect(cpuMs(() => titleOf(line, 'k'))).toBeLessThan(150);
     });
     it(`an overview entry's title, ${name} after many spaces`, () => {
-      expect(ms(() => entryTitle({ markdown: line }, 'k'))).toBeLessThan(150);
+      expect(cpuMs(() => entryTitle({ markdown: line }, 'k'))).toBeLessThan(150);
     });
     it(`an approval's section names, ${name} after many spaces`, () => {
-      expect(ms(() => sectionChange('', line))).toBeLessThan(150);
+      expect(cpuMs(() => sectionChange('', line))).toBeLessThan(150);
     });
   }
   // The sizes above stay small on purpose: at ten times the size the pattern took minutes.
