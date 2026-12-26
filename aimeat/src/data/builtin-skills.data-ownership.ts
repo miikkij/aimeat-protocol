@@ -28,6 +28,7 @@
  * @structure DATA_OWNERSHIP_SKILL_ENTRY
  * @usage import { DATA_OWNERSHIP_SKILL_ENTRY } from './builtin-skills.data-ownership.js';
  * @version-history
+ *   2026-12-26 — A record is opened only to a sharing group its writer owns or is in.
  *   2026-12-26 — Section 6: leaving a group withdraws the undecided sends and payments of the person's
  *     agents (services/team/departed-approvals.ts; security review portion 62).
  *   2026-12-26 — Section 6: erasure deletes the person's Cultivar parts, or retires one another account's app
@@ -434,7 +435,7 @@ What an export leaves out, and why:
   whose classification limits who may see it more narrowly than its visibility fails with
   \`LABEL_CAPS_AUDIENCE\`. An import names no sharing group, so an entry at \`group\` keeps the group
   its record already has, and with none it is stored private with its data kept. Share it afterwards
-  with \`PUT /v1/memory/{key}\` and \`group_id\`. A knowledge package manifest that the package schema
+  with \`PUT /v1/memory/{key}\` and \`group_id\`, a group the writer owns or is in. A knowledge package manifest that the package schema
   refuses fails with \`SCHEMA_VALIDATION_FAILED\`, unless the record already there fails it too, and
   one that newly shares an entry with an organism the writer is not a member of fails as well. For the
   export of an account on another server, send \`content_only: true\`: old settings, waiting AI jobs,

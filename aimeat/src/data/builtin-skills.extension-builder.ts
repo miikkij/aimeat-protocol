@@ -27,6 +27,7 @@
  * @structure EXTENSION_BUILDER_SKILL_ENTRY
  * @usage import { EXTENSION_BUILDER_SKILL_ENTRY } from './builtin-skills.extension-builder.js';
  * @version-history
+ *   2026-12-26 — Section 2: who reads the config values the owner set (services/extension/config-shown.ts).
  *   2026-12-25 — A call waits its turn on a full run pool; the install limit is the one per account (100).
  *   2026-12-26 — Section 2 is two lines shorter, so the skill stays under 500 lines; no rule changed.
  *   2026-12-25 — Section 2: a name another account holds is installed as `<account>/<name>`, and whose a
@@ -195,7 +196,8 @@ may already do it.
    \`PUT /v1/extensions/{name}\`. It replaces the manifest and scripts and keeps the \`ext:{name}\`
    memory, the instances and the activation. Never DELETE and reinstall to update: that loses them.
    An update also keeps the config the owner set (\`aimeat_extension_config_set\`), secrets included,
-   and names the fields in \`config_kept\`; a field nobody set takes the new manifest's value.
+   and names the fields in \`config_kept\`; a field nobody set takes the new manifest's value. A value the owner set
+   is shown to the owner and the operator only, so a page other people open gets it from an action, never from the extension's detail.
 
 **The owner is part of the address too.** The install answer gives \`name\` (the \`metadata.name\`),
 \`owner\` (the installing account) and \`full_name\` (\`<account>/<name>\`), the exact address:
