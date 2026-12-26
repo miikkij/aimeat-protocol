@@ -11,6 +11,8 @@
  * @structure BUILTIN_SKILLS — Array<{ name, skillMd, visibility? }>
  * @usage import { BUILTIN_SKILLS } from '../data/builtin-skills.js';
  * @version-history
+ *   2026-12-26 -- diagnose-a-workflow: a run whose reservation in the database fails three times does not
+ *     run and is logged as skipped (security review portion 61a; the owner's decision of 2026-12-26).
  *   2026-12-25 -- aimeat-node-guide: an agent with a pinned post-quantum key renews at /v1/agents/v2/token
  *     (security review portion 53, F-b486fc7b04).
  *   2026-12-24 -- aimeat-node-guide, register: a new account keeps an address another account confirmed,
@@ -844,7 +846,10 @@ metadata:
    owner is told in the notifications. A one-shot (max_runs 1) that fails is turned off at once and
    not retried: it keeps \`lastRunError\` and has no next run, and the owner turns it on again or runs
    it now once the cause is fixed. A run that was due while the node was down is logged as skipped
-   with a message starting \`Missed:\` and is not made up. While the operator has deactivated the
+   with a message starting \`Missed:\` and is not made up. A run the server could not reserve in the
+   database (each run is reserved there first, so two server processes do not both run it) is tried
+   three times; when no try gets an answer, it does not run and is logged as skipped with a message
+   starting \`Skipped: the server could not reserve\`, and the next run happens at its time. While the operator has deactivated the
    account, its schedules are logged as skipped with outcome \`stopped\` and a message that names
    the deactivation, its workflow triggers start nothing, and nothing is deleted: they run again at
    their next time after the account is reactivated. A workflow run already going dispatches no

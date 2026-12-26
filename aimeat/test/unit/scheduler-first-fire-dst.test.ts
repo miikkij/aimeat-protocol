@@ -14,10 +14,11 @@
  *
  *   The real Scheduler, the real croner and the real SQLite store run on a clock this file controls:
  *   Date and setTimeout are replaced, so a timer can wake a millisecond early, and each clock read can
- *   advance the clock. Every fire goes through claimCronFire, so a wrong fire time from previousRuns
- *   would lose the claim and fail the test too.
+ *   advance the clock. Every fire is claimed under scheduledFireAt (services/schedule/fire-claim.ts),
+ *   so a wrong fire time from previousRuns would lose the claim and fail the test too.
  * @usage cd aimeat && pnpm exec vitest run test/unit/scheduler-first-fire-dst.test.ts
  * @version-history
+ *   2026-12-26 — Comment only: claimCronFire is now scheduledFireAt plus claimFire.
  *   v1.0.0 — 2026-11-02 — Initial, with the move to croner 11 (Jouni, 2.11, option B).
  */
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';

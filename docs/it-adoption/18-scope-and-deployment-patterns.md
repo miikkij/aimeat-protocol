@@ -75,7 +75,7 @@ Several processes of one node can run against one PostgreSQL database with the s
 | Held in the database | Source |
 |---|---|
 | Every record, account, setting row, app, workflow run and job record | `aimeat/src/storage/interface.ts` |
-| A cron fire of a scheduled job runs once: each process claims the fire in the database before it runs it, and the process that loses skips it | `aimeat/src/services/schedule/fire-claim.ts` |
+| A cron fire of a scheduled job runs once: each process claims the fire in the database before it runs it, and the process that loses skips it. A claim the database does not answer is tried three times; when no try gets an answer, the fire does not run and the run log shows it as skipped | `aimeat/src/services/schedule/fire-claim.ts` |
 | A fire missed while the node was down is caught up once, under the same claim | `aimeat/src/services/schedule/catch-up.ts` |
 | A once-per-node start step runs in one process only | `aimeat/src/services/once-only-step.ts` |
 | The node key: two processes that start without a key file adopt one key | `aimeat/src/auth/node-keys.ts` |

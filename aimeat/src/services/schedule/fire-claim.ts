@@ -17,13 +17,34 @@
  *   their timers some milliseconds apart and must name the same fire. croner does not hand the
  *   callback that time, so it is read back as the latest time the pattern matches at or before
  *   this second (previousRuns from the start of the next second).
+ *
+ *   A CLAIM THAT FAILS. A claim the database cannot answer (the call throws) is tried again
+ *   CLAIM_ATTEMPTS times in all, CLAIM_RETRY_MS apart. When none succeeds, the fire does not run: the
+ *   caller logs it as skipped (claimFailedMessage) and the next fire comes at its time. Running it
+ *   anyway would run it twice when another process's claim succeeded. A claim another process won
+ *   (the call answers false) is not tried again. The cron fire and the catch-up of a missed fire both
+ *   claim here (claimFire). The owner decided this on 2026-12-26; before that a failed claim let the
+ *   fire run (security review portion 61a, lead u002).
+ * @structure CLAIM_ATTEMPTS · CLAIM_RETRY_MS · FireClaim · scheduledFireAt(cron, now) ·
+ *   claimFire(storage, id, fireAt, retryMs) · claimFailedMessage(fireAt)
  * @version-history
+ *   2026-12-26 — A claim that throws is tried again, at most CLAIM_ATTEMPTS times, and when none
+ *     succeeds the fire does not run (claimFire; the owner's decision of 2026-12-26). claimCronFire is
+ *     replaced by scheduledFireAt plus claimFire, which the catch-up path uses too.
  *   2026-12-23 — claimCronFire takes the job's id only; the scheduler reads the row after the claim.
  *   v1.0.0 — 2026-10-04 — Initial.
  */
 import type { Cron } from 'croner';
-import type { ScheduledJobRecord, Storage } from '../../storage/interface.js';
+import type { Storage } from '../../storage/interface.js';
 import { logger } from '../../utils/logger.js';
+
+/** How many times a fire's claim is tried in all when the call throws. */
+export const CLAIM_ATTEMPTS = 3;
+/** The wait between two claim attempts: the same wait the scheduler uses between two claims of its start-up lease (activateRetryMs). */
+export const CLAIM_RETRY_MS = 2_000;
+
+/** The answer of a claim: this process runs the fire, another process has it, or no attempt got an answer. */
+export type FireClaim = 'claimed' | 'taken' | 'failed';
 
 /** The scheduled time of the fire croner is running now, as an ISO string, or null if none matches. */
 export function scheduledFireAt(cron: Cron, now: number = Date.now()): string | null {
@@ -33,19 +54,30 @@ export function scheduledFireAt(cron: Cron, now: number = Date.now()): string | 
 }
 
 /**
- * True when this process may run this cron fire. A claim that cannot be made because the database
- * failed lets the fire run, as it did before claims existed: a lost fire is worse than the double
- * run this guards against, and a database that refuses the claim will most likely refuse the run.
+ * Claim the fire of job `id` at `fireAt` for this process. A claim that throws is tried again, at most
+ * CLAIM_ATTEMPTS times in all, `retryMs` apart; 'failed' means no attempt got an answer, and the fire
+ * does not run (the owner's decision of 2026-12-26; until then a failed claim let the fire run, which
+ * ran it twice when another process's claim succeeded). A claim that answers false is another
+ * process's fire, and is not tried again. An answer lost after the database stored the claim reads
+ * as false on the next attempt, so that fire is left rather than run twice.
  */
-export async function claimCronFire(storage: Storage, job: Pick<ScheduledJobRecord, 'id'>, cron: Cron): Promise<boolean> {
-  const fireAt = scheduledFireAt(cron);
-  if (!fireAt) return true;
-  try {
-    const claimed = await storage.claimScheduledFire(job.id, fireAt);
-    if (!claimed) logger.info(`Scheduler: another node process already ran ${job.id} for ${fireAt}; skipping this fire`);
-    return claimed;
-  } catch (err) {
-    logger.warn(`Scheduler: could not claim ${job.id} for ${fireAt}; running it`, { error: String(err) });
-    return true;
+export async function claimFire(storage: Storage, id: string, fireAt: string, retryMs: number = CLAIM_RETRY_MS): Promise<FireClaim> {
+  for (let attempt = 1; attempt <= CLAIM_ATTEMPTS; attempt++) {
+    try {
+      const claimed = await storage.claimScheduledFire(id, fireAt);
+      if (!claimed) logger.info(`Scheduler: another node process already ran ${id} for ${fireAt}; skipping this fire`);
+      return claimed ? 'claimed' : 'taken';
+    } catch (err) {
+      const last = attempt === CLAIM_ATTEMPTS;
+      logger.warn(`Scheduler: could not claim ${id} for ${fireAt} (attempt ${attempt} of ${CLAIM_ATTEMPTS}); ${last ? 'this fire does not run' : 'trying again'}`, { error: String(err) });
+      if (last) return 'failed';
+      await new Promise(r => setTimeout(r, retryMs));
+    }
   }
+  return 'failed';
+}
+
+/** The run-log message of a fire whose claim failed every attempt. */
+export function claimFailedMessage(fireAt: string): string {
+  return `Skipped: the server could not reserve the run at ${fireAt} in the database after ${CLAIM_ATTEMPTS} tries, so it did not run, to avoid running it twice. The next run happens at its time.`;
 }

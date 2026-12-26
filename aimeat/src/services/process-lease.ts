@@ -31,8 +31,9 @@
  *   other process takes the sweep over only when the first one stops running it. A claim by this
  *   process's own name never blocks, so one process runs every sweep exactly when it did before.
  *
- *   FAILING OPEN. A claim that cannot be made because the database failed lets the work run, as the
- *   scheduler's cron claim does (scheduler-fire-claim.ts): a lost sweep is worse than a double one.
+ *   FAILING OPEN. A claim that cannot be made because the database failed lets the work run: a lost
+ *   sweep is worse than a double one. A schedule's fire does not do this since 2026-12-26: its failed
+ *   claim is tried again and then the fire is skipped (services/schedule/fire-claim.ts).
  *   A liveness read that fails counts the holder as alive, so nothing is taken over on an error.
  *
  *   ONE PROCESS OR SEVERAL (node.processes, AIMEAT_NODE_PROCESSES; decision 6a of 2026-11-05). The
@@ -50,6 +51,7 @@
  *   if (await takeHeldLease(storage, config, 'scheduler.activate')) runActivateJobs();
  *   setInterval(claimedSweep(storage, config, 'memory-bin', HOUR, () => { void sweep(); }), HOUR);
  * @version-history
+ *   2026-12-26 -- Comment only: a schedule's fire claim no longer fails open (services/schedule/fire-claim.ts).
  *   v1.2.0 -- 2026-12-20 -- takeHeldLease takes `onError: 'refuse'`: a caller that asks again while
  *     another process may hold the lease counts a failed read as a live holder instead of going ahead.
  *   v1.1.0 -- 2026-11-05 -- One process per node by default (singleProcess): holderAlive answers alive

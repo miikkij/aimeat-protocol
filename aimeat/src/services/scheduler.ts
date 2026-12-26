@@ -9,6 +9,10 @@
  *   lease, process-lease.ts).
  *   Every execution creates an ExecutionLogEntry with timing, result, and memory I/O.
  * @version-history
+ *   2026-12-26 — A cron fire and the catch-up of a missed fire claim through one method (claimOrSkip,
+ *     schedule/fire-claim.ts): a claim that throws is tried again a limited number of times, and when
+ *     none succeeds the fire does not run and is logged as skipped (the owner's decision of 2026-12-26;
+ *     security review portion 61a, lead u002).
  *   2026-12-25 — A successful run is counted by one increment in the database (storage incrementScheduledRunCount),
  *     and max_runs is decided on the count it answers, so two processes that run one schedule at once
  *     both count (security review portion 61a, coherence C4). A run-log row of an account's schedule is
@@ -150,7 +154,7 @@ import { scheduleStorageFileRefusal } from './schedule/file-access.js';
 import { scheduleFireRefusal } from './schedule/fire-refusal.js';
 import { runAgentTaskJob, materialiseAgentTask as materialiseAgentTaskRecord, type TaskWake } from './schedule/agent-task.js';
 import { emitResourceUpdated } from './resource-events.js';
-import { claimCronFire } from './schedule/fire-claim.js';
+import { scheduledFireAt, claimFire, claimFailedMessage, CLAIM_RETRY_MS } from './schedule/fire-claim.js';
 import { armableCron } from './schedule/cron-check.js';
 import { takeHeldLease } from './process-lease.js';
 import { withRunLimit, runLimitFor, type RUN_LIMIT_MS } from './schedule/run-limit.js';
@@ -187,6 +191,8 @@ export class Scheduler {
   private catchUpTimer?: NodeJS.Timeout;
   /** How often a process that waits for the start-up run asks again (claimActivate; tests shorten it). */
   private activateRetryMs = 2_000;
+  /** The wait between two attempts of a fire's claim that threw (schedule/fire-claim.ts; tests shorten it). */
+  private claimRetryMs = CLAIM_RETRY_MS;
   private activateWait?: NodeJS.Timeout;
   private activateWaitLogged = false;
   /** Core jobs whose handler is not registered, already logged once in this process. */
@@ -227,9 +233,10 @@ export class Scheduler {
     return { push: this.pushService, email: this.emailService };
   }
 
-  /** Replace the per-kind run limits or the catch-up delay (tests; defaults otherwise). */
-  setRunOptions(opts: { runLimits?: Partial<Record<keyof typeof RUN_LIMIT_MS, number>>; catchUpDelayMs?: number; activateRetryMs?: number }): void {
+  /** Replace the per-kind run limits, the catch-up delay or a retry wait (tests; defaults otherwise). */
+  setRunOptions(opts: { runLimits?: Partial<Record<keyof typeof RUN_LIMIT_MS, number>>; catchUpDelayMs?: number; activateRetryMs?: number; claimRetryMs?: number }): void {
     if (opts.activateRetryMs !== undefined) this.activateRetryMs = opts.activateRetryMs;
+    if (opts.claimRetryMs !== undefined) this.claimRetryMs = opts.claimRetryMs;
     if (opts.runLimits) this.runLimits = { ...opts.runLimits };
     if (opts.catchUpDelayMs !== undefined) this.catchUpDelayMs = opts.catchUpDelayMs;
   }
@@ -340,11 +347,7 @@ export class Scheduler {
         continue;
       }
       if (!job?.enabled) continue;
-      let claimed = true;
-      try { claimed = await this.storage.claimScheduledFire(job.id, plan.fireAt); } catch (err) {
-        logger.warn(`Scheduler: could not claim the missed fire of ${job.id}; handling it here`, { error: String(err) });
-      }
-      if (!claimed) continue;
+      if (!await this.claimOrSkip(job, plan.fireAt)) continue;
       if (plan.action === 'run') {
         logger.info(`Scheduler catch-up: running ${job.id} once for the fire at ${plan.fireAt}`);
         await this.executeJob(job, 'cron').catch(err => logger.error(`Scheduler catch-up run failed: ${job.id}`, { error: String(err) }));
@@ -487,7 +490,9 @@ export class Scheduler {
       const { id } = job;
       const core = job.type === 'core' ? job : null;
       const cron = new Cron(pattern, cronOpts, async (self: Cron) => {
-        if (!await claimCronFire(this.storage, { id }, self)) return;
+        // No pattern time at or before this second: nothing to claim, the fire runs as it always has.
+        const fireAt = scheduledFireAt(self);
+        if (fireAt && !await this.claimOrSkip(job, fireAt)) return;
         const row = await this.fireRow(id, core);
         if (row) await this.executeJob(row, 'cron').catch(err => logger.error(`Scheduler could not run job: ${id}`, { error: String(err) }));
       });
@@ -530,6 +535,18 @@ export class Scheduler {
       logger.error(`Scheduler could not read job ${id} at its time; ${core ? 'running it as it was armed' : 'this run is left out'}`, { error: String(err) });
       return core ? { ...core } : null;
     }
+  }
+
+  /**
+   * Claim a fire (a cron fire or the catch-up of a missed one) for this process: true when it runs
+   * here. A claim another process won answers false. A claim that failed every attempt answers false
+   * too and logs the fire as skipped, and the next fire comes at its time (schedule/fire-claim.ts;
+   * the owner's decision of 2026-12-26). `job` names the row in the run log.
+   */
+  private async claimOrSkip(job: ScheduledJobRecord, fireAt: string): Promise<boolean> {
+    const claim = await claimFire(this.storage, job.id, fireAt, this.claimRetryMs);
+    if (claim === 'failed') await this.writeLog(job, 'cron', 'skipped', { errorMessage: claimFailedMessage(fireAt), durationMs: 0, reads: [], writes: [] });
+    return claim === 'claimed';
   }
 
   /** Frees the job for its next run, when `job` is the run that holds it. */

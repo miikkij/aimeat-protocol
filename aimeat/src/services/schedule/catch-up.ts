@@ -22,10 +22,12 @@
  *
  *   ONE PROCESS DOES IT. The catch-up is claimed like a cron fire (storage claimScheduledFire, keyed
  *   by the missed fire's scheduled time), so two node processes on one database neither run it twice
- *   nor write two rows, and a fire another process already ran is not caught up.
+ *   nor write two rows, and a fire another process already ran is not caught up. A claim that fails
+ *   every attempt is not caught up either: it gets one `skipped` row that says so (fire-claim.ts).
  * @structure CATCH_UP_MIN_PERIOD_MS · MissedFire · missedFire(job, now) · missedMessage(fireAt)
  * @usage const plan = missedFire(job); if (plan) …
  * @version-history
+ *   2026-12-26 — Comment only: a missed fire whose claim fails is skipped, not run (the owner's decision of 2026-12-26).
  *   2026-12-23 — A stored row whose time cannot be computed (a time zone the clock does not know) answers
  *     null in place of throwing, and the search is bounded (security review portion 40, F-4f0ef45c8c).
  *   v1.0.0 — 2026-10-16 — Initial (QA audit E4-07).
