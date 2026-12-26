@@ -23,6 +23,9 @@
  * @structure startMatter · joinMatter · leaveMatter · addPoints · answerPoint · withdrawPoint · propose ·
  *   sendWork · agree · returnProposal · setTaskDone · writeNote
  * @version-history
+ *   v1.1.2 — 2026-12-26 — startMatter and sendWork refuse 403 NOT_POSSIBLE when the other person blocked
+ *     the calling agent itself, the rule messages use; the owner in person is not refused by it
+ *     (security review U5 decision 2, C5).
  *   v1.1.1 — 2026-12-26 — startMatter and sendWork count the unanswered matters and write in one step
  *     (store.ts withinUnansweredBound), so starts or sends at the same moment stop at the bound
  *     (change-prover of security review portion 69, fix FC69).
@@ -120,10 +123,21 @@ function put(m: Matter, points: MatterPoint[]): void {
   m.points.push(...points);
 }
 
-/** A block works in both directions here, and the answer does not say whose it is. */
-async function notBlocked(deps: MatterDeps, own: string, other: string, who: string): Promise<void> {
-  const [theirs, ours] = await Promise.all([deps.storage.getContact(other, own), deps.storage.getContact(own, other)]);
-  if (theirs?.state === 'blocked' || ours?.state === 'blocked') throw new MatterRefusal(403, 'NOT_POSSIBLE', `A shared matter with ${who} cannot be started.`);
+/**
+ * A block works in both directions here, and the answer does not say whose it is. The other person's
+ * block on the calling agent (or app) alone refuses it too, as a message from it is refused
+ * (contact/same-account.ts blockedSenderAccount); the owner in person is not refused by that block.
+ */
+async function notBlocked(deps: MatterDeps, caller: CallerContext, other: string, who: string): Promise<void> {
+  const own = caller.ownerGhii;
+  const acting = caller.principal !== own ? caller.principal : null;
+  const [theirs, ours, onActing] = await Promise.all([
+    deps.storage.getContact(other, own), deps.storage.getContact(own, other),
+    acting ? deps.storage.getContact(other, acting) : Promise.resolve(null),
+  ]);
+  if (theirs?.state === 'blocked' || ours?.state === 'blocked' || onActing?.state === 'blocked') {
+    throw new MatterRefusal(403, 'NOT_POSSIBLE', `A shared matter with ${who} cannot be started.`);
+  }
 }
 
 /**
@@ -148,7 +162,7 @@ export async function startMatter(deps: MatterDeps, caller: CallerContext, body:
   if (other.ghii === caller.ownerGhii) throw new MatterRefusal(400, 'INVALID_INPUT', 'with is the other person, not the owner.');
   const starter = await deps.storage.getGHIIByOwner(caller.owner);
   if (!starter) throw new MatterRefusal(403, 'ACCOUNT_REQUIRED', 'A shared matter is between two people who have an account on this node.');
-  await notBlocked(deps, caller.ownerGhii, other.ghii, who);
+  await notBlocked(deps, caller, other.ghii, who);
   const make = async (): Promise<Matter> => {
     const at = new Date().toISOString();
     const by = byOf(caller, at);
@@ -336,7 +350,7 @@ export async function sendWork(deps: MatterDeps, caller: CallerContext, id: stri
   const given = changed ?? before.proposal?.work;
   if (given) readyToSend(given);
   const to = otherOf(before, caller.ownerGhii);
-  await notBlocked(deps, caller.ownerGhii, to.ghii, to.name);
+  await notBlocked(deps, caller, to.ghii, to.name);
   let sentNow = false;
   // The count and the send are one step (withinUnansweredBound), so drafts sent together stop at the bound.
   const m = await withinUnansweredBound(deps, caller.ownerGhii, to, () => sendDraft(deps, before, () => changeMatter(deps, caller.ownerGhii, id, (live, at) => {

@@ -14,6 +14,8 @@
  *   person's starts in a day are limited; an erased account leaves no word of its own behind.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-matters
  * @version-history
+ *   2026-12-26 — 11a: a block on one agent refuses the matters it starts or sends, and its owner in person
+ *     still starts one (security review U5 decision 2, C5).
  *   2026-12-25 — It runs in the CLI surface lane too: an answer the two surfaces give in two forms is held to its own.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
@@ -216,6 +218,30 @@ await h.test('11. a long matter is read in parts that join up, and says when it 
 });
 
 // ── Whom one may ask, and how often ──────────────────────────────────────────────────────────────
+await h.test('11a. a block on one agent refuses the matters that agent starts or sends; its owner in person still starts one', async () => {
+    const aliceAgent = await makeAgent(BASE, alice, ['matters:write', 'matters:agree'], `mtag${STAMP}`);
+    const TITLE = `Agentin esto ${STAMP}`;
+    const work = { text: 'Kaksi vaihtoehtoa vertailtu.', claims: [{ text: 'Halvempi on 300 euroa.', source: 'tarjous' }] };
+    // A draft made before the block: only alice's side sees it until it is sent.
+    const draft = await start(aliceAgent.token, { with: carol.name, title: `${TITLE} luonnos`, goal: 'Lähetys.', work });
+    assert(draft.status === 201 && draft.body.data.state === 'draft', `the agent's draft before the block ${err(draft)}`);
+    const block = await post(carol.token, `/v1/messages/contacts/${encodeURIComponent(aliceAgent.gaii)}/block`);
+    assert(block.status === 200, `carol blocks alice's agent ${err(block)}`);
+    refused(await start(aliceAgent.token, { with: carol.name, title: TITLE, goal: 'x' }), 403, 'NOT_POSSIBLE', 'the blocked agent starts a matter');
+    refused(await act(aliceAgent.token, draft.body.data.id, 'send', { work: { ...work, rests_on: 'Luin molemmat tarjoukset.' } }), 403, 'NOT_POSSIBLE', 'the blocked agent sends its draft');
+    const carolSees = await get(carol.token, '/v1/matters?include_closed=true');
+    assert(carolSees.status === 200 && !JSON.stringify(carolSees.body).includes(TITLE), `carol has no matter from the agent ${err(carolSees)}`);
+    const aliceSees = (await get(alice.token, '/v1/matters?include_closed=true')).body.data.matters as any[];
+    assert(!aliceSees.some(m => m.title === TITLE), 'no matter was made on alice\'s side either');
+    assert((await get(alice.token, `/v1/matters/${draft.body.data.id}`)).body.data.state === 'draft', 'the draft stays a draft');
+    refused(await get(carol.token, `/v1/matters/${draft.body.data.id}`), 404, 'NOT_FOUND', 'carol still cannot read the draft');
+    // USE: carol blocked the agent only, so alice in person starts the same matter.
+    const own = await start(alice.token, { with: carol.name, title: TITLE, goal: 'Sovitaan itse.' });
+    assert(own.status === 201 && own.body.data.state === 'open', `alice in person starts it ${err(own)}`);
+    const carolNow = (await get(carol.token, '/v1/matters')).body.data.matters as any[];
+    assert(carolNow.some(m => m.id === own.body.data.id && m.title === TITLE), 'carol finds alice\'s own matter');
+});
+
 await h.test('12. nobody, oneself, a person of another node and somebody who blocked are refused, and use no start', async () => {
     refused(await start(alice.token, { with: `eikukaan${STAMP}`, title: 'x', goal: 'x' }), 404, 'NO_SUCH_PERSON', 'an unknown name');
     refused(await start(alice.token, { with: alice.name, title: 'x', goal: 'x' }), 400, 'INVALID_INPUT', 'oneself');
