@@ -8,7 +8,9 @@
  *   Every publish keeps a full copy of the skill's files (`skills.<name>.versions.<semver>`). A copy
  *   has two levels:
  *     - its OWN level: the widest level it was ever the current version at. It is written as the tag
- *       `skill-level:<level>`; a copy from before the tag has the level of its record.
+ *       `skill-level:<level>`; a copy from before the tag has the level of its record. A copy that was
+ *       current for two organisms, one after the other, has a tag for each, because neither contains the
+ *       other.
  *     - the level of its record, which the plain memory read obeys: the narrower of its own level and
  *       the level the skill has now.
  *   So a skill made private takes every version with it, a skill made public again gives back the
@@ -41,30 +43,36 @@ const rank = (level: string): number => RANK[level] ?? (level.startsWith('organi
 
 type VersionRow = Pick<MemoryRecord, 'key' | 'visibility' | 'tags' | 'createdAt'> & { value?: unknown };
 
+/** A copy's own level: one level, or several organisms of which each has read it. */
+type OwnLevel = readonly SkillVisibility[];
+/** The organisms one copy keeps; past it the one that read it longest ago is dropped. */
+const MAX_ORGANISMS = 20;
+
 /** The tags of a version copy whose own level is `level`. */
-export const versionTags = (level: string): string[] => ['skill-version', `${LEVEL_TAG}${level}`];
+export const versionTags = (level: string | OwnLevel): string[] => ['skill-version', ...[level].flat().map(l => `${LEVEL_TAG}${l}`)];
 
 /**
  * The version's own level. A copy written before the tag has the level it was published at on its
  * record; the organism of an `organism:<id>` publish is on the manifest inside the copy.
  */
-function ownLevel(row: Pick<MemoryRecord, 'visibility' | 'tags'> & { value?: unknown }): SkillVisibility {
-  const tagged = parseSkillVisibility(row.tags?.find(t => t.startsWith(LEVEL_TAG))?.slice(LEVEL_TAG.length));
-  if (tagged) return tagged;
+function ownLevel(row: Pick<MemoryRecord, 'visibility' | 'tags'> & { value?: unknown }): OwnLevel {
+  const tagged = (row.tags ?? []).filter(t => t.startsWith(LEVEL_TAG)).map(t => parseSkillVisibility(t.slice(LEVEL_TAG.length))).filter(l => l !== null && l !== undefined);
+  if (tagged.length) return tagged;
   const manifest = (row.value as SkillVersionSnapshot | undefined)?.manifest;
-  return parseSkillVisibility(skillVisibilityOf({ value: manifest, visibility: row.visibility })) ?? 'owner';
+  return [parseSkillVisibility(skillVisibilityOf({ value: manifest, visibility: row.visibility })) ?? 'owner'];
 }
 
 /** A row without its value says everything, except the organism of an untagged copy: that one is read. */
-async function levelOfRow(storage: Storage, ownerGaii: string, row: VersionRow): Promise<SkillVisibility> {
+async function levelOfRow(storage: Storage, ownerGaii: string, row: VersionRow): Promise<OwnLevel> {
   const untagged = !row.tags?.some(t => t.startsWith(LEVEL_TAG));
   return ownLevel(untagged && row.visibility === 'owner' ? await storage.getMemory(ownerGaii, row.key) ?? row : row);
 }
 
-/** The level a version is read at while the skill is at `live`: the narrower of the two. */
-export function versionShownLevel(own: string, live: string): SkillVisibility {
-  if (rank(own) === rank(live) && own !== live) return 'owner';   // two organisms: only the owner is sure to be in both
-  return parseSkillVisibility(rank(own) <= rank(live) ? own : live) ?? 'owner';
+/** The level a version is read at while the skill is at `live`: the narrower of the two. Of several organisms, the newest is named. */
+function versionShownLevel(own: OwnLevel, live: string): SkillVisibility {
+  const level = own.find(l => l === live) ?? own[own.length - 1]!;
+  if (rank(level) === rank(live) && level !== live) return 'owner';   // two organisms: only the owner is sure to be in both
+  return parseSkillVisibility(rank(level) <= rank(live) ? level : live) ?? 'owner';
 }
 
 /** The retained copies under a version prefix, oldest first. */
@@ -101,12 +109,14 @@ export async function settleSkillLevels(
       await updateMemoryRecord(storage, ownerGaii, file.key, rec => (rec && rec.visibility !== level ? { visibility: level } : UNCHANGED));
     }
     /** The copy's own level, widened to a level it was the current version at. */
-    const widened = (version: string, own: SkillVisibility): SkillVisibility => {
-      let level = own;
-      for (const at of [version === wasCurrent?.version ? wasCurrent.level : null, version === current ? live : null]) {
-        if (at !== null && rank(at) >= rank(level)) level = parseSkillVisibility(at) ?? level;
+    const widened = (version: string, own: OwnLevel): OwnLevel => {
+      let levels = own;
+      for (const raw of [version === wasCurrent?.version ? wasCurrent.level : null, version === current ? live : null]) {
+        const at = parseSkillVisibility(raw);
+        if (!at || levels.includes(at) || rank(at) < rank(levels[0]!)) continue;
+        levels = rank(at) > rank(levels[0]!) ? [at] : [...levels, at].slice(-MAX_ORGANISMS);
       }
-      return level;
+      return levels;
     };
     const out: SkillVersionEntry[] = [];
     for (const { version, publishedAt, row } of retainedVersions(await storage.listMemoryMeta(ownerGaii, { prefix }), prefix)) {
@@ -134,17 +144,20 @@ export async function versionsComingBack(storage: Storage, ownerGaii: string, na
   const out: string[] = [];
   for (const { version, row } of manifest ? retainedVersions(await storage.listMemoryMeta(ownerGaii, { prefix }), prefix) : []) {
     if (version === (manifest!.value as SkillManifestValue).version) continue;
-    if (await levelOfRow(storage, ownerGaii, row) === level) out.push(version);
+    if ((await levelOfRow(storage, ownerGaii, row)).some(l => l === level)) out.push(version);
   }
   return out;
 }
 
 /** May this reader open the version `row`? The skill's own gate has answered already (mayReadSkill). */
-export function mayReadVersion(
+export async function mayReadVersion(
   storage: Storage, row: Pick<MemoryRecord, 'visibility' | 'tags'> & { value?: unknown }, scope: 'node' | 'user', skillOwner: string | null, accessor: SkillAudienceAccessor,
 ): Promise<boolean> {
-  const { record, audience } = storedSkillVisibility(ownLevel(row));
-  return mayReadSkill(storage, { visibility: record, value: audience ? { audience } : null }, scope, skillOwner, accessor);
+  for (const level of ownLevel(row)) {
+    const { record, audience } = storedSkillVisibility(level);
+    if (await mayReadSkill(storage, { visibility: record, value: audience ? { audience } : null }, scope, skillOwner, accessor)) return true;
+  }
+  return false;
 }
 
 /** The versions of one skill that this reader may pin, oldest first, each with the level it is read at. */
@@ -158,7 +171,7 @@ export async function versionsFor(
   const out: SkillVersionEntry[] = [];
   for (const { version, publishedAt, row } of retainedVersions(await storage.listMemoryMeta(ownerGaii, { prefix }), prefix)) {
     // The current version is what the skill's own gate just let this reader open.
-    const own = version === current ? level : await levelOfRow(storage, ownerGaii, row);
+    const own = version === current ? [parseSkillVisibility(level) ?? 'owner' as const] : await levelOfRow(storage, ownerGaii, row);
     if (version === current || await mayReadVersion(storage, { visibility: row.visibility, tags: versionTags(own) }, scope, skillOwner, accessor)) {
       out.push({ version, publishedAt, visibility: versionShownLevel(own, level) });
     }

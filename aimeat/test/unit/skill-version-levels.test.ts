@@ -45,7 +45,7 @@ describe('a skill that is taken back', () => {
     await publish('three');
     await level('owner');
     expect(new Set(Object.values(await records()))).toEqual(new Set(['owner']));
-    expect(await pin('1.0.0', nobody)).toBe('FORBIDDEN');
+    expect(await pin('1.0.0', nobody)).toBe('NOT_FOUND');   // a private skill answers a stranger as a missing one
     expect(await pin('1.0.0', alice)).toContain('one');
     expect((await resolveSkillRef(storage, config, 'user:alice/guide', alice)).versions.map(v => `${v.version}:${v.visibility}`)).toEqual(['1.0.0:owner', '1.0.1:owner', '1.0.2:owner']);
   });
@@ -108,8 +108,32 @@ describe('a version published while the skill was private', () => {
     expect(await pin('1.0.1', bob)).toContain('for the members');
     await publish('for the organism');
     expect(await pin('1.0.1', bob)).toContain('for the members');
-    expect(await pin('1.0.2', { ownerName: 'carol' })).toBe('FORBIDDEN');
+    expect(await pin('1.0.2', { ownerName: 'carol' })).toBe('NOT_FOUND');
     expect(await pin('1.0.0', bob)).toBe('FORBIDDEN');
+  });
+
+  it('a version that two organisms had, one after the other, opens for each when the skill is theirs again', async () => {
+    const at = new Date().toISOString();
+    for (const [id, member] of [['orga', 'bob'], ['orgb', 'carol']] as const) {
+      await storage.createOrganism({
+        id, name: id, description: 'x', type: 'project', interests: [], creatorGhii: 'alice', createdBy: 'alice', owners: ['alice'], admins: [],
+        members: ['alice', member], agentGaiis: [], boardId: `b-${id}`, joinPolicy: 'invite_only', maxMembers: 10, visibility: 'private',
+        moderationConfig: { flagsEnabled: false, autoHideThreshold: 5, appealsEnabled: false }, memoryNamespace: `organism.${id}`, createdAt: at, updatedAt: at,
+      } as never);
+      for (const ghii of ['alice', member]) await storage.createMembership({ id: `m-${id}-${ghii}`, organismId: id, ghii, role: ghii === 'alice' ? 'creator' : 'member', status: 'active', joinedAt: at } as never);
+    }
+    const carol = { ownerName: 'carol' };
+    await publish('one', { visibility: 'organism:orga' });
+    await level('organism:orgb');
+    await publish('two');
+    expect([await pin('1.0.0', carol), await pin('1.0.0', bob)]).toEqual([expect.stringContaining('one'), 'NOT_FOUND']);
+    await level('owner');
+    expect([await pin('1.0.0', carol), await pin('1.0.0', bob)]).toEqual(['NOT_FOUND', 'NOT_FOUND']);
+    await level('organism:orga');
+    expect([await pin('1.0.0', bob), await pin('1.0.0', carol), await pin('1.0.0', { ownerName: 'dave' })]).toEqual([expect.stringContaining('one'), 'NOT_FOUND', 'NOT_FOUND']);
+    // Version 2 was orgb's alone; it is current now, so orga reads it as well.
+    await publish('three');
+    expect(await pin('1.0.1', bob)).toContain('two');
   });
 
   it('the request to make it public names the older versions that come back', async () => {
