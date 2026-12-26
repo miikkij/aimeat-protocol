@@ -14,13 +14,15 @@
  * @structure readDiscovery · fetchJson · Poller (tick, readLists) · runTui (terminal lifecycle, keys)
  * @usage aimeat connect tui [--once [--view activity|tasks|inbox] [--agent <name|gaii>]] [--interval <ms>] [--no-color]
  * @version-history
+ *   v1.0.2 — 2026-12-26 — readDiscovery takes a recorded pid held by another user's process as no
+ *     daemon, so the secret is not sent to that port (secaudit 2026-12 p74, F-c208855c23).
  *   v1.0.1 — 2026-09-24 — Sends the daemon's secret from serve.json on every read: the daemon now
  *     refuses a caller without it (secaudit 2026-09, A9-1).
  *   v1.0.0 — 2026-09-24 — Created.
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { emitKeypressEvents } from 'node:readline';
-import { serveDiscoveryPath, pidAlive, type ServeDiscovery } from '../mcp/local-discovery.js';
+import { serveDiscoveryPath, pidAliveAsThisUser, type ServeDiscovery } from '../mcp/local-discovery.js';
 import type { StatsSnapshot } from '../mcp/local-stats.js';
 import { FEED_SIZE } from '../mcp/local-stats.js';
 import { emptyView, render, PANELS, type Panel, type TuiView, type TaskRow, type MessageRow } from './render.js';
@@ -39,7 +41,8 @@ export function readDiscovery(path = serveDiscoveryPath()): { port: number; secr
   let doc: ServeDiscovery;
   try { doc = JSON.parse(readFileSync(path, 'utf8')) as ServeDiscovery; }
   catch (err) { return { error: `Could not read ${path}: ${(err as Error).message}` }; }
-  if (!doc.pid || !pidAlive(doc.pid)) return { error: NO_DAEMON };
+  // A pid held by another user's process is not this user's daemon: its port gets no secret (F-c208855c23).
+  if (!doc.pid || !pidAliveAsThisUser(doc.pid)) return { error: NO_DAEMON };
   // A daemon older than schema 3 writes no secret and checks none, so an empty value does no harm.
   return { port: doc.port, secret: typeof doc.secret === 'string' ? doc.secret : '' };
 }

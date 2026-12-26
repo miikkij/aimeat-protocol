@@ -35,6 +35,10 @@
  *     discovery-file lifecycle, signal handling.
  * @usage Called by mcp/server.ts `runServe()` when `--http`/`--daemon` is set.
  * @version-history
+ *   2026-12-26 -- `POST /local/call/:tool` takes the agent from the body's `agent_name` when no header or
+ *     `?agent=` names one, and refuses when the two name different agents; the field was admitted and
+ *     ignored, so the call ran as the primary agent (secaudit 2026-12 p75, F-445ad4b39d). An exit listener
+ *     removes serve.json on every exit path that runs JavaScript (lead 173).
  *   2026-12-24 -- An agent already served that gets a new key (a move to a key) presents it on its open
  *     socket and keeps its channel. It was left on the credential the node had just ended, and read
  *     auth_failed until a restart. A call refused during the enrolment waits for it, and enrolments run one
@@ -200,8 +204,9 @@ export {
   type ServeDiscovery, type ServeDiscoveryAgent, type ServeDiscoveryPrincipal,
 } from './local-discovery.js';
 import {
-  serveDiscoveryPath, exitIfAnotherDaemonOwns, buildDiscoveryDoc, writeDiscoveryFile,
+  serveDiscoveryPath, exitIfAnotherDaemonOwns, buildDiscoveryDoc, writeDiscoveryFile, removeDiscoveryFileIfOurs,
 } from './local-discovery.js';
+import { routingAgentName } from '../../../tool-dispatch/index.js';
 
 /** How long an agent left off the tunnel waits before trying again, doubling up to the cap. */
 const TUNNEL_REJOIN_FIRST_MS = 60_000;
@@ -535,7 +540,21 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
     const identifier = (typeof header === 'string' && header)
       || (typeof q === 'string' && q)
       || undefined;
-    return registry.resolve(identifier || undefined);
+    // On /local/call the body's `agent_name` names the agent too, as the connector MCP documents it.
+    // It was admitted and ignored, so a call meant for a narrow agent ran as the primary one
+    // (secaudit 2026-12 p75, F-445ad4b39d). With no header it picks the agent; with a header that
+    // names another agent the call is refused, because one of the two would be dropped in silence.
+    const callPath = req.path.startsWith('/local/call/') ? decodeURIComponent(req.path.slice('/local/call/'.length)) : null;
+    const bodyName = callPath ? routingAgentName(callPath, req.body) : undefined;
+    if (!bodyName) return registry.resolve(identifier || undefined);
+    const named = registry.resolve(bodyName);
+    if (identifier) {
+      const routed = registry.resolve(identifier);
+      if (routed.gaii !== named.gaii) {
+        throw new Error(`agent_name '${bodyName}' names ${named.gaii}, but this request is routed to ${routed.gaii} by X-Aimeat-Agent or ?agent=. Name one agent, or the same agent in both.`);
+      }
+    }
+    return named;
   };
 
   // GET /local/invoke/next + POST /local/invoke/:id/result — the invoke surface (./local-invoke.ts).
@@ -786,6 +805,9 @@ export async function runServeDaemon(opts: ServeDaemonOptions): Promise<void> {
     writeDiscoveryFile(discoveryFile, doc);
   };
   writeDiscovery(); identityChanged = writeDiscovery;
+  // Every exit path removes the file, not only shutdown(): an uncaught error or a process.exit from
+  // anywhere else left it naming a dead pid and a free port (secaudit 2026-12 p74, lead 173).
+  process.once('exit', () => removeDiscoveryFileIfOurs(discoveryFile));
 
   let shuttingDown = false;
   async function shutdown(code: number): Promise<void> {

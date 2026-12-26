@@ -10,10 +10,14 @@
  * @structure TuiView · Panel · TaskRow · MessageRow · render() and one helper per block
  * @usage process.stdout.write(render(view, cols, rows).join('\n'));
  * @version-history
+ *   v1.1.0 — 2026-12-26 — Every string from the node or the daemon's feed (task title and status,
+ *     message sender and content, delivery summary, agent names, error texts) goes through
+ *     plainText() before it is placed in a frame, so an escape sequence another account wrote never
+ *     reaches the terminal (secaudit 2026-12 p74, F-e58dc431d6).
  *   v1.0.0 — 2026-09-24 — Created.
  */
 import type { ActivityEvent, StatsSnapshot } from '../mcp/local-stats.js';
-import { ago, bytes, clock, duration, fit, rate, spark, style, type Style } from './format.js';
+import { ago, bytes, clock, duration, fit, plainText, rate, spark, style, type Style } from './format.js';
 
 export type Panel = 'activity' | 'tasks' | 'inbox';
 export const PANELS: Panel[] = ['activity', 'tasks', 'inbox'];
@@ -60,7 +64,7 @@ type Agent = StatsSnapshot['agents'][number];
 
 /** An agent's short name: the bare name, or name@owner when two owners share it on this daemon. */
 function nameOf(a: Agent, all: Agent[]): string {
-  return all.filter(x => x.agent === a.agent).length > 1 ? `${a.agent}@${a.owner}` : a.agent;
+  return plainText(all.filter(x => x.agent === a.agent).length > 1 ? `${a.agent}@${a.owner}` : a.agent);
 }
 
 function rule(width: number, v: TuiView, title = ''): string {
@@ -153,7 +157,7 @@ function activityRows(v: TuiView, width: number, rows: number): string[] {
   const kindStyle: Record<string, Style> = { task: 'green', dm: 'cyan', message: 'cyan', invoke: 'yellow', cancelled: 'red', record: 'dim' };
   const byGaii = new Map(agents.map(a => [a.gaii, nameOf(a, agents)]));
   return feed.slice(-rows).reverse().map(e => fit(
-    `  ${clock(e.at)}  ${fit(byGaii.get(e.gaii) ?? e.agent, 18)} ${style(fit(e.kind, 10), v.color, kindStyle[e.kind] ?? 'dim')}${e.summary}`, width));
+    `  ${clock(e.at)}  ${fit(byGaii.get(e.gaii) ?? plainText(e.agent), 18)} ${style(fit(plainText(e.kind), 10), v.color, kindStyle[e.kind] ?? 'dim')}${plainText(e.summary)}`, width));
 }
 
 function listRows(v: TuiView, width: number, rows: number): string[] {
@@ -161,19 +165,19 @@ function listRows(v: TuiView, width: number, rows: number): string[] {
   const sel = v.stats!.agents[v.selected];
   if (!sel) return [];
   if (!l || l.gaii !== sel.gaii || (v.panel === 'tasks' ? l.tasks : l.inbox) === null) {
-    return [style(fit(l?.error ? `  Could not read from the node: ${l.error}` : '  Reading from the node…', width), v.color, l?.error ? 'red' : 'dim')];
+    return [style(fit(l?.error ? `  Could not read from the node: ${plainText(l.error)}` : '  Reading from the node…', width), v.color, l?.error ? 'red' : 'dim')];
   }
   const when = l.fetchedAt ? style(`  read ${ago(new Date(l.fetchedAt).toISOString(), v.now)} · r reads again`, v.color, 'dim') : '';
   if (v.panel === 'tasks') {
     const t = l.tasks!;
     if (t.length === 0) return [fit(`  No open tasks.${when}`, width)];
     return [fit(`  ${t.length} open${when}`, width), ...t.slice(0, rows - 1).map(x =>
-      fit(`  ${fit(x.status, 20)}${fit(ago(x.updatedAt, v.now), 14)}${x.title}`, width))];
+      fit(`  ${fit(plainText(x.status), 20)}${fit(ago(x.updatedAt, v.now), 14)}${plainText(x.title)}`, width))];
   }
   const m = l.inbox!;
   if (m.length === 0) return [fit(`  No pending messages.${when}`, width)];
   return [fit(`  ${m.length} pending${when}`, width), ...m.slice(0, rows - 1).map(x =>
-    fit(`  ${fit(x.createdAt ? clock(x.createdAt) : '', 10)}${fit(x.from, 30)}${x.content.replace(/\s+/g, ' ')}`, width))];
+    fit(`  ${fit(x.createdAt ? clock(x.createdAt) : '', 10)}${fit(plainText(x.from), 30)}${plainText(x.content)}`, width))];
 }
 
 const FOOTER = 'q quit · ↑↓ agent · Tab view · f only this agent · r read again';
@@ -182,7 +186,7 @@ const FOOTER = 'q quit · ↑↓ agent · Tab view · f only this agent · r rea
 export function render(v: TuiView, width: number, height: number): string[] {
   const out: string[] = [header(v, width), rule(width, v)];
   if (!v.stats) {
-    out.push(fit(v.error ? style(`  ${v.error}`, v.color, 'yellow') : '  Reading the daemon…', width));
+    out.push(fit(v.error ? style(`  ${plainText(v.error)}`, v.color, 'yellow') : '  Reading the daemon…', width));
   } else {
     out.push(...processBlock(v, width), ...networkBlock(v, width), rule(width, v));
     // Everything below shares what is left; the agents take up to 40% of it, the panel the rest.

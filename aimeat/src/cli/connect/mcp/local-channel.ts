@@ -16,6 +16,10 @@
  * @usage
  *   const ch = new AgentChannel(entry); ch.handleTask(payload, 'deliver'); await ch.nextTask(25_000);
  * @version-history
+ *   v1.7.0 — 2026-12-26 — Each queue holds at most QUEUE_MAX items (the oldest goes, with a log line)
+ *     and each seen-id set at most SEEN_MAX ids (the oldest goes; an id seen again is kept young).
+ *     Other accounts' DMs, messages and turns filled a queue no runtime read for the daemon's whole
+ *     life (secaudit 2026-12 p74, F-5896a2cfc7). Dedup, wakes and the wake report are unchanged.
  *   v1.6.1 — 2026-12-22 — SECURITY (CodeQL js/resource-exhaustion 1909, 1910): the five long-poll
  *     timers take their duration from boundedWaitMs (./local-poll-guard.ts). Same 120 s bound.
  *   v1.6.0 — 2026-12-21 — Notices: `v2.message`, `v2.task.assigned`, `v2.task.updated` and `dm.reaction`
@@ -139,6 +143,32 @@ function emptyKinds(): Record<WakeKind, WakeKindCount> {
   return out;
 }
 
+/**
+ * THE MOST ITEMS ONE QUEUE HOLDS, and the most ids one seen-set holds, per identity.
+ *
+ * Other accounts decide how much arrives (a DM, a message, a v2 turn, a record in a space the agent
+ * reads), and a queue grew until a runtime long-polled that one queue: a runtime that parks on
+ * /local/wake/next and never reads /local/dm/next or /local/notices/next left those queues to grow
+ * for as long as the daemon ran (secaudit 2026-12 p74, F-5896a2cfc7). The node stays the source of
+ * truth for every one of them (the inbox, the task list, the space), so a full queue drops its OLDEST
+ * item and says so in the log; the wake report and its counts are unchanged.
+ *
+ * A seen-set forgets its oldest id past SEEN_MAX, and an id seen again moves to the young end, so a
+ * task the backlog sends on every reconnect stays known and starts no second runner.
+ */
+export const QUEUE_MAX = 1000;
+export const SEEN_MAX = 50_000;
+
+/** The queues a runtime long-polls, named as the log line names them. */
+type QueueName = 'task' | 'record' | 'dm' | 'notice';
+
+/** Put `id` in `set` as its youngest entry, forgetting the oldest past SEEN_MAX. */
+function remember(set: Set<string>, id: string): void {
+  set.delete(id);
+  set.add(id);
+  if (set.size > SEEN_MAX) set.delete(set.values().next().value!);
+}
+
 /** How an agent's API calls reach the node right now. Mirrors ServeDiscoveryAgent['transport']. */
 export type ChannelTransport = 'tunnel' | 'direct' | 'auth_failed';
 
@@ -229,7 +259,21 @@ export class AgentChannel {
    */
   onActivity: ((kind: ActivityKind, item: unknown) => void) | null = null;
 
+  /** Items dropped from each queue because it was full (QUEUE_MAX), for the log line. */
+  private dropped: Record<QueueName, number> = { task: 0, record: 0, dm: 0, notice: 0 };
+
   constructor(readonly entry: RegisteredAgent) {}
+
+  /** Append to a queue no runtime is parked on; past QUEUE_MAX the oldest item goes, with a log line. */
+  private enqueue<T>(queue: T[], item: T, which: QueueName): void {
+    queue.push(item);
+    if (queue.length <= QUEUE_MAX) return;
+    queue.shift();
+    const n = ++this.dropped[which];
+    if (n === 1 || n % QUEUE_MAX === 0) {
+      console.error(`[serve:${this.entry.agent}@${this.entry.owner}] the ${which} queue holds ${QUEUE_MAX} items no runtime has read; the oldest was dropped (${n} so far). The node still has every one of them.`);
+    }
+  }
 
   setSubscriptions(spaces: SpaceRef[]): void { this.subscriptions = spaces; }
   getSubscriptions(): SpaceRef[] { return this.subscriptions; }
@@ -238,7 +282,7 @@ export class AgentChannel {
   handleCancelled(payload: unknown): void {
     const id = (payload as { id?: unknown })?.id;
     if (typeof id === 'string' && id) {
-      this.cancelledIds.add(id);
+      remember(this.cancelledIds, id);
       // Counted for the next report, and no signal: see WakeKind.
       this.noteWake('cancelled', 'live', true);
     }
@@ -254,7 +298,7 @@ export class AgentChannel {
     const item: QueuedRecord = { event: payload as Record<string, unknown>, receivedAt: new Date().toISOString() };
     const waiter = this.recordWaiters.shift();
     if (waiter) waiter(item);
-    else this.recordQueue.push(item);
+    else this.enqueue(this.recordQueue, item, 'record');
     this.noteWake(kind, 'live', true);
     this.signalWake();
     this.onActivity?.('record', payload);
@@ -284,7 +328,7 @@ export class AgentChannel {
     const item: QueuedRecord = { event: payload as Record<string, unknown>, receivedAt: new Date().toISOString() };
     const waiter = this.dmWaiters.shift();
     if (waiter) waiter(item);
-    else this.dmQueue.push(item);
+    else this.enqueue(this.dmQueue, item, 'dm');
     this.noteWake('dm', 'live', true);
     this.signalWake();
     this.onActivity?.('dm', payload);
@@ -322,12 +366,12 @@ export class AgentChannel {
     this.noteWake(spec.report, 'live', isNew);
     if (spec.wakes) this.signalWake();
     this.onActivity?.('notice', { kind, ...(payload as Record<string, unknown>) });
+    if (key) remember(this.seenNoticeIds, key);
     if (!isNew) return true;
-    if (key) this.seenNoticeIds.add(key);
     const item: QueuedNotice = { kind, id: id ?? null, new: true, event: payload as Record<string, unknown>, receivedAt: new Date().toISOString() };
     const waiter = this.noticeWaiters.shift();
     if (waiter) waiter(item);
-    else this.noticeQueue.push(item);
+    else this.enqueue(this.noticeQueue, item, 'notice');
     return true;
   }
 
@@ -366,8 +410,8 @@ export class AgentChannel {
     this.noteWake('task', via === 'deliver' ? 'live' : 'backlog', !seen);
     this.signalWake();
 
+    remember(this.seenTaskIds, id);
     if (seen) return;
-    this.seenTaskIds.add(id);
     this.onActivity?.('task', task);
 
     // Same side effects the poll loop used to produce on a new queued task.
@@ -385,7 +429,7 @@ export class AgentChannel {
     const item: QueuedTask = { task, via, receivedAt: new Date().toISOString() };
     const waiter = this.waiters.shift();
     if (waiter) waiter(item);
-    else this.queue.push(item);
+    else this.enqueue(this.queue, item, 'task');
   }
 
   /**
@@ -420,8 +464,8 @@ export class AgentChannel {
     const id = typeof (m as { id?: unknown })?.id === 'string' ? (m as { id: string }).id : null;
     const isNew = !!id && !this.seenMessageIds.has(id);
     this.noteWake('message', via, isNew);
+    if (id) remember(this.seenMessageIds, id);
     if (!isNew || !id) return false;
-    this.seenMessageIds.add(id);
     this.onActivity?.('message', m);
     return true;
   }

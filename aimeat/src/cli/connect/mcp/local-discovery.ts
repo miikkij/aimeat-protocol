@@ -16,6 +16,10 @@
  *   exitIfAnotherDaemonOwns() · buildDiscoveryDoc() · writeDiscoveryFile()
  * @usage import { serveDiscoveryPath, type ServeDiscovery } from './local-discovery.js';
  * @version-history
+ *   v1.5.0 — 2026-12-26 — readLiveDiscovery() (and the TUI, through pidAliveAsThisUser()) takes a pid that answers EPERM as no daemon of this user,
+ *     so a caller sends no secret and no call to a port when another user's process holds the
+ *     recorded pid (secaudit 2026-12 p74, F-c208855c23). removeDiscoveryFileIfOurs() for the daemon's
+ *     exit listener (lead 173). exitIfAnotherDaemonOwns and pidAlive are unchanged.
  *   v1.4.0 — 2026-12-21 — An `agents[]` row of the computer's connector anchor carries `anchor: true`,
  *     from its per-agent config, so a local runtime never starts, lists or retires it as an agent
  *     (crewfive recommendation 09). Other rows are unchanged.
@@ -36,7 +40,7 @@
  *   v1.0.0 — 2026-09-03 — Extracted from local-server.ts (max-file-lines).
  */
 import { join } from 'node:path';
-import { writeFileSync, renameSync, existsSync, readFileSync, chmodSync } from 'node:fs';
+import { writeFileSync, renameSync, existsSync, readFileSync, chmodSync, unlinkSync } from 'node:fs';
 import { getConfigDir } from '../config.js';
 import { prepareConnectorHome } from '../home-dir.js';
 
@@ -108,8 +112,37 @@ export function pidAlive(pid: number): boolean {
 }
 
 /**
- * The daemon this home's serve.json names, when its pid is alive and the file carries a secret
- * (schema 3 and later); null otherwise. For a local program that calls the daemon.
+ * Is the pid a live process of THIS operating-system user? EPERM means a process of another user
+ * holds the number, and the daemon a caller sends its secret and its call to runs as the same user
+ * as the caller (its home is 0700). pidAlive() counts EPERM as alive, which is right for refusing to
+ * start a second daemon, and wrong here: after a crash the recorded pid could be reused by another
+ * user's process while that user listens on the recorded port (secaudit 2026-12 p74, F-c208855c23).
+ */
+export function pidAliveAsThisUser(pid: number): boolean {
+  try { process.kill(pid, 0); return true; }
+  // eslint-disable-next-line aimeat/no-silent-catch -- the exception IS the answer: no such process, or not this user's
+  catch { return false; }
+}
+
+/**
+ * Remove serve.json when it still names this process. Called on the daemon's last exit path
+ * (`process.on('exit')`): an uncaught error or a process.exit from anywhere else left the file, and a
+ * stale file with a live-looking pid is what a caller then trusts (secaudit 2026-12 p74, lead 173).
+ * Synchronous, because an exit listener cannot wait. A file another daemon wrote is left alone.
+ */
+export function removeDiscoveryFileIfOurs(discoveryFile: string): void {
+  try {
+    if (!existsSync(discoveryFile)) return;
+    const doc = JSON.parse(readFileSync(discoveryFile, 'utf-8')) as Partial<ServeDiscovery>;
+    if (doc.pid === process.pid) unlinkSync(discoveryFile);
+  // eslint-disable-next-line aimeat/no-silent-catch -- at exit nothing can be reported; the next start overwrites a dead pid's file
+  } catch { /* see above */ }
+}
+
+/**
+ * The daemon this home's serve.json names, when its pid is alive as a process of this user and the
+ * file carries a secret (schema 3 and later); null otherwise. For a local program that calls the
+ * daemon; the caller then goes to the node itself.
  */
 export function readLiveDiscovery(discoveryFile = serveDiscoveryPath()): ServeDiscovery | null {
   if (!existsSync(discoveryFile)) return null;
@@ -120,7 +153,7 @@ export function readLiveDiscovery(discoveryFile = serveDiscoveryPath()): ServeDi
     // A hand-edited or foreign file names no daemon the caller can use; it goes to the node instead.
     console.error(`[connect] ${discoveryFile} could not be read (${String(err)}); not using the serve daemon`);
   }
-  if (!doc?.pid || !pidAlive(doc.pid) || typeof doc.secret !== 'string' || !doc.secret || !Array.isArray(doc.agents)) return null;
+  if (!doc?.pid || !pidAliveAsThisUser(doc.pid) || typeof doc.secret !== 'string' || !doc.secret || !Array.isArray(doc.agents)) return null;
   return doc;
 }
 

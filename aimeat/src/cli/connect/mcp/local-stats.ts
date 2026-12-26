@@ -18,6 +18,9 @@
  *   registerLocalStats(app, stats, { agents: () => registry.list(), channel: g => channels.get(g), mcpSessions: () => transports.size });
  *   ch.onActivity = (kind, item) => stats.record(entry, kind, item);
  * @version-history
+ *   v1.2.0 — 2026-12-26 — summarise() returns plain text (tui/format.ts plainText): the control
+ *     characters of a DM subject or preview another account wrote are taken out before the summary
+ *     is kept in the feed (secaudit 2026-12 p74, F-a38f709e17).
  *   v1.1.0 — 2026-12-21 — A notice (./local-channel.ts NOTICE_KINDS) is counted and summarised.
  *   v1.0.0 — 2026-09-24 — Created for `aimeat connect tui`.
  */
@@ -28,6 +31,7 @@ import type { ConnectTunnelClient } from '../tunnel-client.js';
 import type { TrafficSnapshot } from '../tunnel-traffic.js';
 import type { ActivityKind, AgentChannel } from './local-channel.js';
 import { statusOfIdentity } from './tunnel-hub.js';
+import { plainText } from '../tui/format.js';
 
 /** How many deliveries the feed keeps. A TUI shows the newest screenful; older ones are gone. */
 export const FEED_SIZE = 200;
@@ -66,7 +70,9 @@ export function summarise(kind: ActivityKind, item: unknown): string {
   } else {
     text = str(o.title) ?? str(o.description);
   }
-  text = (text ?? str(o.id) ?? '').replace(/\s+/g, ' ');
+  // Plain text: the subject and preview of a DM are another account's words, and every reader of
+  // /local/stats (the TUI, a script that prints the feed) would pass their escape sequences on.
+  text = plainText(text ?? str(o.id) ?? '');
   return text.length > SUMMARY_MAX ? `${text.slice(0, SUMMARY_MAX - 1)}…` : text;
 }
 

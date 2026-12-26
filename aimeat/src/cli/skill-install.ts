@@ -17,6 +17,9 @@
  *   aimeat skill install user:alice/style@1.0.2 --project
  *   aimeat skill install ws:ORG/WS/team-style --dir C:\\skills
  * @version-history
+ *   v1.2.1 -- 2026-12-26 -- `--agent` sends the agent's current credential (a key mints one), as
+ *     `aimeat connect call` does; it sent the stored bearer by value, which a key-only agent does not
+ *     have (secaudit 2026-12 p74, coherence C2).
  *   v1.2.0 -- 2026-10-26 -- Any file of the skill folder installs (isAllowedSkillPath allows every path
  *     that stays inside it), and a file the node stores as base64 is written as its bytes (skill-files.ts).
  *   v1.1.0 -- 2026-10-22 -- skillInstallTarget: the node's skill name must be a skill name and the one asked
@@ -119,7 +122,13 @@ export async function runSkillInstall(ref: string | undefined, flags: Record<str
       const { loadAgentByName } = await import('./connect/config.js');
       const loaded = await loadAgentByName(flags.agent, flags.owner || undefined);
       if (!loaded) throw new Error(`Agent "${flags.agent}" not found in connector. Run: aimeat connect list`);
-      client = new AimeatClient(loaded.config.node_url, loaded.token);
+      // A CURRENT credential, as `aimeat connect call` sends it (connect/tool-call.ts directClient): a key
+      // mints one, else the stored bearer is read. `loaded.token` is empty for an agent that holds only
+      // a key, so the request went without a credential and a skill only the owner may read answered
+      // "not found" (secaudit 2026-12 p74, coherence C2). No credential at all still reads a public skill.
+      const { resolveToken } = await import('./connect/agent-key.js');
+      const token = await resolveToken(loaded.agent, loaded.owner, loaded.config.node_url);
+      client = new AimeatClient(loaded.config.node_url, token ?? '', { agent: loaded.agent, owner: loaded.owner });
       nodeUrl = loaded.config.node_url;
     } else {
       client = await AimeatClient.fromConfig();

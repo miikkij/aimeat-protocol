@@ -498,10 +498,9 @@
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },
     "src/cli/connect/mcp/local-discovery.ts": {
-      "count": 1,
-      "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
-    },
-    "src/cli/connect/mcp/local-server.ts": {
+      "count": 3,
+      "reason": "SEEDED 2026-10-16 with one directive, NOT RE-READ. 2026-12-26 (security review portion 74, F-c208855c23 and lead 173): two more. The signal-0 probe of serve.json's pid answers false when it throws, because the exception is the answer (no such process, or another user's); and the removal of serve.json at exit reports nothing, because nothing can be reported then and the next start overwrites a dead pid's file."
+    },    "src/cli/connect/mcp/local-server.ts": {
       "count": 1,
       "reason": "SEEDED 2026-10-16 from the directives in place that day, NOT RE-READ — each directive carries the reason its author wrote after `--` on its own line; this entry only records how many findings they suppress, so that adding one is a visible change."
     },

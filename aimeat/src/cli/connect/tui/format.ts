@@ -4,9 +4,12 @@
  * SPDX-License-Identifier: MIT
  * @description Text helpers for `aimeat connect tui`: sizes, durations, rates, sparklines, and
  *   fitting a styled string into a column. Pure functions, no terminal access.
- * @structure bytes · rate · duration · ago · clock · spark · visibleLength · fit · style
- * @usage import { bytes, fit, style } from './format.js';
+ * @structure bytes · rate · duration · ago · clock · spark · plainText · visibleLength · fit · style
+ * @usage import { bytes, fit, plainText, style } from './format.js';
  * @version-history
+ *   v1.1.0 — 2026-12-26 — plainText(): the one sanitizer for text from the node; it removes every C0
+ *     and C1 control character, so a non-SGR escape sequence another account wrote never reaches the
+ *     terminal (secaudit 2026-12 p74, F-e58dc431d6, F-a38f709e17).
  *   v1.0.0 — 2026-09-24 — Created for `aimeat connect tui`.
  */
 
@@ -57,6 +60,20 @@ export function spark(values: number[], width: number): string {
   const max = Math.max(...v, 0);
   const bars = v.map(x => (max <= 0 ? TICKS[0] : TICKS[Math.min(TICKS.length - 1, Math.round((x / max) * (TICKS.length - 1)))]));
   return bars.join('').padStart(width, ' ');
+}
+
+// eslint-disable-next-line no-control-regex -- the control characters are what is taken out
+const CONTROLS = /[\u0000-\u001f\u007f-\u009f]+/g;
+
+/**
+ * Text that someone else wrote (a DM subject, a task title, a message, the node's error text) as one
+ * line of plain text: every control character becomes a space and whitespace folds to one space.
+ * That takes out ESC and the C1 CSI (0x9b), so no cursor move, screen clear, window title or OSC 52
+ * clipboard write reaches the person's terminal from another account. The TUI's own colour codes are
+ * added later by style(), so they stay. Every panel prints node text through this.
+ */
+export function plainText(s: unknown): string {
+  return String(s ?? '').replace(CONTROLS, ' ').replace(/\s+/g, ' ');
 }
 
 // eslint-disable-next-line no-control-regex -- matching the terminal's own escape sequences is the point

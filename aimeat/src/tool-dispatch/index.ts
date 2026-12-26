@@ -4,6 +4,9 @@
  * SPDX-License-Identifier: MIT
  * @description Shared REST tool dispatch for node invoke, connector MCP and CLI.
  * @version-history
+ *   2026-12-26 -- routingAgentName(): the agent a body `agent_name` names, for `POST /local/call/:tool`
+ *     and `aimeat connect call`, which picked the agent elsewhere and ignored the field (secaudit
+ *     2026-12 p75, F-445ad4b39d).
  *   2026-12-26 -- extensionPermissionTools: aimeat_extension_permissions (tool-call-defs-extension-permissions.ts).
  *   2026-12-24 -- reuseCliTools: aimeat_reuse (tool-call-defs-reuse.ts).
  *   2026-12-24 -- aiPermissionCliTools: aimeat_ai_permission (tool-call-defs-ai-permission.ts).
@@ -344,6 +347,29 @@ function withDeclaredInputOnly(tool: ConnectCliToolDefinition): ConnectCliToolDe
             return tool.handler(ctx, input);
         },
     };
+}
+
+/**
+ * WHICH AGENT A BODY `agent_name` NAMES, for a caller that chooses the agent outside the input.
+ *
+ * The connector MCP documents `agent_name` as the agent that makes the call, and its tool wrapper
+ * takes it out of the input to pick that agent (cli/connect/mcp/tools/dispatch-tools.ts). The two
+ * other callers of this table pick the agent elsewhere: `POST /local/call/:tool` by `X-Aimeat-Agent`
+ * or `?agent=`, `aimeat connect call` by `--agent`. withDeclaredInputOnly admits `agent_name` for
+ * every tool, and the handlers ignore it, so a call that named a narrow agent in the body ran as the
+ * primary agent with no error (secaudit 2026-12 p75, F-445ad4b39d). Those two callers ask this
+ * function and use the answer to pick the agent, or refuse when it names another agent than their
+ * own choice.
+ *
+ * Undefined when the input carries no `agent_name` string, and when the tool declares an
+ * `agent_name` of its own (aimeat_offer_price_set: whose offer): then the field is the tool's input.
+ */
+export function routingAgentName(toolName: string, input: unknown): string | undefined {
+    const tool = CONNECT_CLI_TOOLS.find(t => t.name === toolName);
+    const ownsAgentName = 'agent_name' in (tool?.input ?? {}) || 'agent_name' in (getAimeatToolDefinition(toolName)?.input ?? {});
+    if (ownsAgentName || !input || typeof input !== 'object' || Array.isArray(input)) return undefined;
+    const named = (input as Record<string, unknown>).agent_name;
+    return typeof named === 'string' && named.trim() ? named.trim() : undefined;
 }
 
 /**
