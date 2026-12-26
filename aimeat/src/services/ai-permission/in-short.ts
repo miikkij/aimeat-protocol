@@ -10,12 +10,13 @@
  *     programs when only some may. The strictest of the places it is made from decides.
  * @structure PermissionLine · permissionLine · ChatRule · chatRule · chatRefusal · chatLimit
  * @version-history
+ *   v1.0.1 — 2026-12-26 — chatRule: a rule for "claude" and one for "claude-code" meet in "claude-code", as in the reader.
  *   v1.0.0 — 2026-12-24 — Initial (wish-asiakkaan-lupa-ohjaa-teko-ly).
  */
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { TeamLang } from '../../data/team-kit.js';
-import { readAiPermission, ruleAt, type AiAllow, type AiPermissionRule } from './record.js';
+import { namesProgram, readAiPermission, ruleAt, type AiAllow, type AiPermissionRule } from './record.js';
 
 export interface PermissionLine {
   /** What holds today for the whole organism; null when only some of its workspaces have a rule. */
@@ -44,6 +45,9 @@ export interface ChatRule {
   programs: string[] | null;
 }
 
+/** The programs both rules let in. A program covers its own family (record.ts namesProgram), so the narrower name stays. */
+const inBoth = (a: readonly string[], b: readonly string[]) => [...new Set([...a.filter(p => namesProgram(b, p)), ...b.filter(p => namesProgram(a, p))])];
+
 export async function chatRule(
   storage: Storage, config: Pick<AimeatConfig, 'approvedClients' | 'approvedClientList'>, orgId: string, wsIds: readonly string[],
 ): Promise<ChatRule> {
@@ -54,7 +58,7 @@ export async function chatRule(
     if (!live) continue;
     const allowed = live.allow === 'named' ? live.rule.programs
       : live.allow === 'approved' ? (config.approvedClients ? [...config.approvedClientList] : null) : [];
-    if (allowed) programs = programs ? programs.filter(p => allowed.includes(p)) : allowed;
+    if (allowed) programs = programs ? inBoth(programs, allowed) : allowed;
     if (programs && !programs.length) return { refused: { given_by: live.rule.given_by, until: live.rule.until, ended: live.ended }, programs };
   }
   return { refused: null, programs };

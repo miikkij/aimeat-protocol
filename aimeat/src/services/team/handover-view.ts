@@ -15,8 +15,8 @@
  *   was taken without a return, from three on, and the term that was missing most often.
  * @structure HandoverRow · HandoverView · readHandovers · readIntake · readHandover · waitingWork · handoverWaiting
  * @version-history
- *   v1.1.0 — 2026-12-26 — waitingWork: the entries that wait, for the prompt too (prompt-work.ts). What waits
- *     has a title only when the work and its entry name each other, as the page has (handovers.ts workOf).
+ *   v1.1.0 — 2026-12-26 — waitingWork: the entries that wait, for the prompt too (prompt-work.ts). Work has a
+ *     title only when it and its entry name each other, whichever team reads it (handovers.ts workOf, sentItem).
  *   v1.0.2 — 2026-12-25 — What waits names the team in the caller's language, as every other read does.
  *   v1.0.1 — 2026-12-24 — The work of a team is read by the caller's right to its shared knowledge, and an
  *     agent the organism does not admit gets nothing of the team.
@@ -30,7 +30,7 @@ import { chatLimit, chatRefusal, chatRule, permissionLine, type PermissionLine }
 import { teamLang } from '../../data/team-kit.js';
 import { readerFor, type ContentReader } from '../classification/reader.js';
 import { isOrganismOwner } from '../organism/ownership.js';
-import { readItem, receiversOf, takenItemId, teamHandoverPath, workOf } from './handovers.js';
+import { readItem, receiversOf, sentItem, takenItemId, teamHandoverPath, workOf } from './handovers.js';
 import { identityOf, isOpenMatter, mayReadPlace } from './matters-read.js';
 import { ProposalRefusal, teamOfCaller } from './proposals.js';
 import { readTeamRecord, teamDisplayName, type HandoverCheck, type IncomingWork, type TeamRecord } from './record.js';
@@ -163,7 +163,7 @@ export async function readHandovers(deps: Deps, caller: CallerContext, orgId: st
   const sent = await sentBy(storage, orgId, team);
   const keep = new Set(listed(sent.map(s => s.entry)));
   const outgoing = Promise.all(sent.filter(s => keep.has(s.entry)).map(async ({ org, there, entry }) => {
-    const [item, own] = await Promise.all([may ? readItem(deps, reader, orgId, team, entry.item) : null, taken(entry, there, org.id)]);
+    const [item, own] = await Promise.all([may ? sentItem(deps, reader, orgId, team, entry) : null, taken(entry, there, org.id)]);
     return rowOf(entry, { id: org.id, name: teamDisplayName(there, locale, org.name) }, item?.value, own?.value);
   }));
   const sorted = (rows: HandoverRow[]) => rows.filter(shown(now)).sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.changed_at.localeCompare(b.changed_at));
@@ -217,7 +217,7 @@ export async function readHandover(deps: Deps, caller: CallerContext, orgId: str
   const entry = mine ?? sent?.entry;
   if (!entry) throw new ProposalRefusal(404, 'NOT_FOUND', 'No handed-over work with that id in this team.');
   const may = await mayReadWork(deps, caller, orgId, team);
-  const own = async () => (mine ? (await workOf(deps, reader, orgId, entry))?.item : readItem(deps, reader, orgId, team, entry.item));
+  const own = async () => (mine ? (await workOf(deps, reader, orgId, entry))?.item : sentItem(deps, reader, orgId, team, entry));
   const work = may ? await own() : null;
   const receiver = mine ? { id: orgId, team } : { id: sent!.org.id, team: sent!.there };
   const taken = may && entry.state === 'taken' ? await readItem(deps, reader, receiver.id, receiver.team, takenItemId(id)) : null;
@@ -277,7 +277,7 @@ export async function handoverWaiting(deps: Deps, caller: CallerContext, only?: 
   const locale = (await deps.storage.getGHIIByOwner(caller.owner))?.locale ?? null;
   return Promise.all((await waitingWork(deps, caller, only)).map(async ({ organism, team, needs, list }) => {
     const { entry } = list[0];
-    const own = async () => (needs === 'take' ? (await workOf(deps, reader, organism.id, entry))?.item : readItem(deps, reader, organism.id, team, entry.item));
+    const own = async () => (needs === 'take' ? (await workOf(deps, reader, organism.id, entry))?.item : sentItem(deps, reader, organism.id, team, entry));
     const item = await mayReadWork(deps, caller, organism.id, team) ? await own() : null;
     return { organism_id: organism.id, team: teamDisplayName(team, locale, organism.name), needs, count: list.length, first: str(item?.value.title), at: entry.changed_at };
   }));

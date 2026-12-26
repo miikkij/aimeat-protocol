@@ -223,6 +223,20 @@ describe('what waits, and the figures', () => {
     expect(await handoverWaiting(deps, as('bob'))).toMatchObject([{ organism_id: delivery, needs: 'take', count: 1, first: '' }]);
   });
 
+  it('returned work has no title either when the matter its entry names does not name the work', async () => {
+    const { id } = await send();
+    const [other] = (await proposeToTeam(deps, as('alice'), sales, [{ kind: 'open', title: 'Harbour salaries' }], true)).written;
+    await returnWork(deps, as('bob'), delivery, id, { reason: 'Who do we call?' });
+    await updateTeamRecord(storage, config, delivery, t => { t.incoming![0].item = other.record; });
+    expect(await handoverWaiting(deps, as('alice'))).toMatchObject([{ organism_id: sales, needs: 'fix', count: 1, first: '' }]);
+    expect((await readHandovers(deps, as('alice'), sales)).outgoing).toMatchObject([{ title: null }]);
+    expect(await readHandover(deps, as('alice'), sales, id)).toMatchObject({ title: null, text: '', returns: [] });
+    const prompt = await open('alice', sales);
+    expect(prompt).toContain('returned my work');
+    // The other matter is the team's own open matter, so it has its line there; the returned work does not carry it.
+    expect(prompt.split('\n').find(l => l.includes('returned my work'))).not.toContain('Harbour salaries');
+  });
+
   it('the figures say nothing under three, and name no sender', async () => {
     for (const n of [1, 2, 3]) {
       const { id } = await send({ title: `Work ${n}` });
@@ -316,6 +330,10 @@ describe('the prompt a person copies into an AI without a connection', () => {
     }],
     ['allows no AI in its shared workspace', async () => permit('alice', sales, { allow: 'none', ws: (await readTeamRecord(storage, sales))!.workspaces.shared })],
     ['names a program, and the prompt may go to any', () => permit('alice', sales, { allow: 'named', programs: ['claude'] })],
+    ['names one app of a product, and the prompt may go to the whole product', async () => {
+      await permit('alice', sales, { allow: 'named', programs: ['claude-code'] });
+      await permit('bob', delivery, { allow: 'named', programs: ['claude'] });
+    }],
     ['names a program, and the prompt may go to one more', async () => {
       await permit('alice', sales, { allow: 'named', programs: ['claude'] });
       await permit('bob', delivery, { allow: 'named', programs: ['claude', 'copilot'] });
@@ -337,6 +355,15 @@ describe('the prompt a person copies into an AI without a connection', () => {
     ['names every program the prompt may go to', async () => {
       await permit('alice', sales, { allow: 'named', programs: ['claude', 'copilot'] });
       await permit('bob', delivery, { allow: 'named', programs: ['claude'] });
+    }],
+    ['names the product, and the prompt may go to one app of it', async () => {
+      await permit('alice', sales, { allow: 'named', programs: ['claude'] });
+      await permit('bob', delivery, { allow: 'named', programs: ['claude-code'] });
+    }],
+    ['names the product for the team and one app of it for its shared workspace', async () => {
+      await permit('alice', sales, { allow: 'named', programs: ['claude'] });
+      await permit('alice', sales, { allow: 'named', programs: ['claude-code'], ws: (await readTeamRecord(storage, sales))!.workspaces.shared });
+      await permit('bob', delivery, { allow: 'named', programs: ['claude-code'] });
     }],
     ['keeps only its decisions from an AI', async () => permit('alice', sales, { allow: 'none', ws: (await readTeamRecord(storage, sales))!.workspaces.decisions })],
   ])('work has its title when the sending team %s', async (_case, given) => {

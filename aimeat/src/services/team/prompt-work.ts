@@ -22,9 +22,10 @@ import type { AimeatConfig } from '../../config.js';
 import type { TeamLang } from '../../data/team-kit.js';
 import type { CallerContext } from '../caller-context.js';
 import { chatRule, type ChatRule } from '../ai-permission/in-short.js';
+import { namesProgram } from '../ai-permission/record.js';
 import { readerFor } from '../classification/reader.js';
 import { missingIn, waitingWork } from './handover-view.js';
-import { readItem, teamHandoverPath, workOf } from './handovers.js';
+import { sentItem, teamHandoverPath, workOf } from './handovers.js';
 import { identityOf, mayReadPlace } from './matters-read.js';
 import { teamDisplayName } from './record.js';
 
@@ -54,7 +55,7 @@ const line = (v: unknown) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').tri
 
 /** Whether every program this prompt may be pasted into may have the other team's material as well. */
 const allows = (theirs: ChatRule, programs: readonly string[] | null) =>
-  !theirs.refused && (!theirs.programs || (!!programs && programs.every(p => theirs.programs!.includes(p))));
+  !theirs.refused && (!theirs.programs || (!!programs && programs.every(p => namesProgram(theirs.programs!, p))));
 
 /**
  * The lines, the oldest work first, and the sentence that says where the person acts on them. `programs`: what
@@ -80,7 +81,7 @@ export async function workLinesFor(
       const head = needs === 'take' ? w.sent(name) : w.returned(name);
       const quote = await mayQuote(other.id, otherTeam.workspaces.shared);
       let value: Record<string, unknown> | undefined;
-      if (may && needs === 'fix') value = (await readItem(deps, reader, organism.id, team, entry.item))?.value;
+      if (may && needs === 'fix') value = (await sentItem(deps, reader, organism.id, team, entry))?.value;
       if (may && needs === 'take' && quote) value = (await workOf(deps, reader, organism.id, entry))?.item.value;
       const title = line(value?.title);
       if (!title) return `${head}: ${w.untitled}`;

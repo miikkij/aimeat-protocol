@@ -20,8 +20,9 @@
  *   No right is made here: each side writes only into its own workspaces, and a member of one team reads
  *   nothing of the other but the work that is on its way.
  * @structure MAX_OPEN_INCOMING · setIntake · sendWork · withdrawWork · takeWork · returnWork · finishWork ·
- *   readItem · receiversOf · forgetHandovers · teamHandoverPath
+ *   readItem · workOf · sentItem · receiversOf · forgetHandovers · teamHandoverPath
  * @version-history
+ *   v1.0.2 — 2026-12-26 — sentItem: the sending team reads its own work under the same mutual check as workOf.
  *   v1.0.1 — 2026-12-24 — One item moves one way at a time; whoever moves work may read the team's shared
  *     knowledge; a work the caller may not read is not taken back.
  *   2026-12-24 — A matter held from an AI for its content risk marks is not in what that AI reads (matters-read.ts withoutHeld).
@@ -356,6 +357,12 @@ export async function workOf(deps: Deps, reader: ContentReader, orgId: string, e
   const item = await readItem(deps, reader, entry.organism_id, from, entry.item);
   const to = item?.value.to as { organism_id?: unknown; handover?: unknown } | undefined;
   return item && to?.organism_id === orgId && to.handover === entry.id ? { from, fromOrg, item } : null;
+}
+
+/** The work of an entry this team sent, read by somebody in it. Both sides must name each other here too. */
+export async function sentItem(deps: Deps, reader: ContentReader, orgId: string, team: TeamRecord, entry: IncomingWork): Promise<TeamMatter | null> {
+  const item = await readItem(deps, reader, orgId, team, entry.item);
+  return (item?.value.to as { handover?: unknown } | undefined)?.handover === entry.id ? item : null;
 }
 
 const entryOf = (team: TeamRecord, id: string): IncomingWork => {
