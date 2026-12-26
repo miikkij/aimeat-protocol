@@ -13,6 +13,7 @@
  *   library · the channel and the notification choice · a move without the grants · the same step run twice
  * @usage npx vitest run test/unit/app-move-keeps-its-permissions.test.ts
  * @version-history
+ *   v1.2.0 — 2026-12-27 — The answers about a company's page and public facts.
  *   v1.1.0 — 2026-12-26 — File writes, a channel permission that names the app in full, a held library.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 76).
  */
@@ -26,7 +27,11 @@ import { listMcpGrants, NS_MCP_GRANT, putMcpGrant, resolveMcpAccess, type McpGra
 import { callAuthority } from '../../src/auth/effective-scopes.js';
 import { callerPrincipal } from '../../src/utils/gaii.js';
 import { writeMemoryRecord } from '../../src/services/memory/write.js';
-import { listPublishRequestsFor } from '../../src/services/publish-requests/decide.js';
+import { createCompany } from '../../src/services/company/company-service.js';
+import { companyFactsWriteRefusal } from '../../src/services/company/company-facts-key.js';
+import { companyPageWriteRefusal } from '../../src/services/company/company-page-key.js';
+import { publicFactsKey } from '../../src/services/company-public/facts.js';
+import { decidePublishRequest, listPublishRequestsFor } from '../../src/services/publish-requests/decide.js';
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import type { ConnectionRecord } from '../../src/models/connection-schemas.js';
@@ -114,6 +119,26 @@ describe('the publish requests of an app that moved with its grants', () => {
     await change('third');
     const waiting = (await listPublishRequests(storage, ghii('carol'))).filter(r => r.state === 'awaiting_owner');
     expect(waiting.map(r => [r.requested_by.app, r.updates?.map(u => u.key)])).toEqual([[NEW, ['site.text']]]);
+  });
+});
+
+describe('the answer about a company of an app that moved with its grants', () => {
+  it('still lets the app write the page and the public facts, unasked, and an app at the old name is asked about', async () => {
+    const company = await createCompany(storage, ghii('carol'), { name: 'Carol Oy', slug: 'carol-oy' } as never);
+    const principal = `eco:helper-html#${ghii('carol')}`;
+    const refused = async (ref: string) => [
+      await companyPageWriteRefusal({ storage, config }, ghii('carol'), company.id, { requester: { principal, kind: 'app', sub: ghii('carol'), app: ref }, inPerson: false, writesCompany: false }),
+      await companyFactsWriteRefusal({ storage, config }, ghii('carol'), publicFactsKey('carol-oy'), { principal: ghii('carol'), roles: ['app'], scopes: ['memory:write'], app: ref }),
+    ].map(r => r !== null);
+    expect(await refused(OLD)).toEqual([true, true]);
+    for (const r of await listPublishRequests(storage, ghii('carol'))) {
+      const out = await decidePublishRequest({ storage, config }, { caller: callerFromAuth({ sub: 'carol', owner: 'carol', roles: ['owner'], scopes: [] } as never, NODE, storage) }, r.id, 'approve');
+      expect(out.ok, JSON.stringify(out)).toBe(true);
+    }
+    expect(await refused(OLD)).toEqual([false, false]);
+    await moveToBob();
+    expect(await refused(NEW)).toEqual([false, false]);
+    expect(await refused(OLD)).toEqual([true, true]);
   });
 });
 

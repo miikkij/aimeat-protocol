@@ -18,6 +18,7 @@
  *       (connections/delegation-binding.ts)
  *     - each person's choice for its notifications (notifications/settings.ts)
  *     - the list of the apps that store files without storage:write (extension/files-write-keep.ts)
+ *     - each person's answer about their company's page and public facts (company/company-page-key.ts)
  *   The AI settings follow every move (services/app/internal/ai-settings-names.ts), and so does the hold of an app
  *   that waits for its owner's answer about a library's new holder (renameAppInItsHolds, cortex/holder-change.ts).
  *   The grants themselves are storage's moveAppGrantsForApp.
@@ -30,6 +31,7 @@
  * @structure AppRename · renameAppInItsPermissions(storage, move) · renameAppInItsHolds(storage, config, fromRef, toRef)
  * @usage if (keepGrants) await renameAppInItsPermissions(storage, { nodeId, fromRef, toRef, remaining });
  * @version-history
+ *   v1.3.0 — 2026-12-27 — The answers about a company's page and public facts.
  *   v1.2.0 — 2026-12-26 — Moved from services/app/transfer/; renameAppInItsHolds added, so the move imports one folder.
  *   v1.1.0 — 2026-12-26 — The kept file writes, and a channel permission that names the app in full.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 76).
@@ -42,6 +44,7 @@ import { renameAppInDelegations } from '../connections/delegation-binding.js';
 import { renameAppInNotificationSettings } from '../notifications/settings.js';
 import { renameAppInFilesWriteKeep } from '../extension/files-write-keep.js';
 import { moveAppInHolderChanges } from '../cortex/holder-change.js';
+import { renameAppInCompanyAnswers } from '../company/company-page-key.js';
 
 export interface AppRename {
   nodeId: string;
@@ -59,6 +62,7 @@ export async function renameAppInItsPermissions(storage: Storage, move: AppRenam
   await renameAppInDelegations(storage, nodeId, fromRef, toRef, move.remaining);
   await renameAppInNotificationSettings(storage, fromRef, toRef);
   await renameAppInFilesWriteKeep(storage, nodeId, fromRef, toRef);
+  await renameAppInCompanyAnswers(storage, fromRef, toRef);
 }
 
 /** Where the app waits for its owner's answer about a library's new holder, it waits under its new name: with or without the grants. */

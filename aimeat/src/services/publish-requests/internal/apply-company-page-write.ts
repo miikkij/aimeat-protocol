@@ -13,6 +13,7 @@
  * @structure applyCompanyPageWrite · applyCompanyFactsWrite
  * @usage registered in appliers.ts under the kinds 'company-page-write' and 'company-facts-write'
  * @version-history
+ *   v1.2.0 — 2026-12-27 — The yes is kept for the app the request names, with its publisher (change prover).
  *   v1.1.0 — 2026-12-26 — applyCompanyFactsWrite (security review portion 79, F-625e24d7b2).
  *   v1.0.0 — 2026-11-01 — Initial (secaudit2026oct31w2 round 11).
  */
@@ -23,7 +24,7 @@ export async function applyCompanyPageWrite(ctx: PublishStoreCtx, ownerGhii: str
   const companyId = String(request.target.company ?? '');
   const writer = String(request.target.writer ?? '');
   if (!companyId || !writer) return { ok: false, reason: 'the request names no company page' };
-  const changed = await allowCompanyPageWriter(ctx, ownerGhii, companyId, writer, request.id);
+  const changed = await allowCompanyPageWriter(ctx, ownerGhii, companyId, writer, request.id, request.requested_by.app);
   return changed ? { ok: true } : { ok: false, reason: 'the company is gone, or the writer no longer waits for this answer' };
 }
 
@@ -31,6 +32,6 @@ export async function applyCompanyFactsWrite(ctx: PublishStoreCtx, ownerGhii: st
   const companyId = String(request.target.company ?? '');
   const writer = String(request.target.writer ?? '');
   if (!companyId || !writer) return { ok: false, reason: 'the request names no company' };
-  const changed = await allowCompanyFactsWriter(ctx, ownerGhii, companyId, writer, request.id);
+  const changed = await allowCompanyFactsWriter(ctx, ownerGhii, companyId, writer, request.id, request.requested_by.app);
   return changed ? { ok: true } : { ok: false, reason: 'the company is gone, or the app no longer waits for this answer' };
 }

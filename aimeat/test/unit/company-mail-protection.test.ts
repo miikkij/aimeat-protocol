@@ -9,6 +9,7 @@
  *     stays with its server and goes when the server changes; a server with no sign-in is not held.
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-mail-protection.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — The choice beside a save made at the same moment (change prover).
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import http from 'node:http';
@@ -72,7 +73,7 @@ beforeEach(async () => {
   await new Promise<void>(r => smtp.listen(0, '127.0.0.1', r));
   port = (smtp.address() as AddressInfo).port;
 });
-afterEach(async () => { await new Promise<void>(r => smtp.close(() => r())); storage.close(); });
+afterEach(async () => { vi.restoreAllMocks(); await new Promise<void>(r => smtp.close(() => r())); storage.close(); });
 
 const save = (over: Partial<Parameters<typeof setCompanySmtp>[4]> = {}) =>
   setCompanySmtp(config, s(), ALICE, company.id, { host: 'smtp.example.test', port, username: 'alice', password: 'box-password', fromAddress: 'sales@example.test', ...over });
@@ -105,6 +106,44 @@ describe('a mail server that offers no protected connection', () => {
   it('USE KEPT: one that asks for no sign-in gets the mail as before', async () => {
     await save({ username: null, password: null });
     expect(await send()).toEqual({ ok: true });
+  });
+});
+
+describe('the choice about one server beside a change made at the same moment', () => {
+  /** Runs `other` once, right after the next read of the stored mail settings. */
+  const afterTheRead = (other: () => Promise<unknown>) => {
+    const real = storage.getCompanySmtp.bind(storage);
+    vi.spyOn(storage, 'getCompanySmtp').mockImplementationOnce(async (id: string) => { const row = await real(id); await other(); return row; });
+  };
+  const now = async () => (await storage.getCompanySmtp(company.id))!;
+
+  it('a yes about the old server does not land on the server saved meanwhile, and the owner is told', async () => {
+    await save();
+    afterTheRead(() => save({ host: 'smtp.new.test' }));
+    const answer = await setCompanySmtpProtection(s(), ALICE, company.id, true).catch((e: unknown) => e);
+    expect(await now()).toMatchObject({ host: 'smtp.new.test', allowUnprotected: false });
+    expect(answer).toMatchObject({ code: 'MAIL_SERVER_CHANGED', statusCode: 409 });
+  });
+
+  it('a yes taken back stays taken back beside a save that does not name it, and the answer says so', async () => {
+    await save({ allowUnprotected: true });
+    afterTheRead(() => setCompanySmtpProtection(s(), ALICE, company.id, false));
+    const saved = await save({ fromName: 'Alice Oy' });
+    expect(await now()).toMatchObject({ fromName: 'Alice Oy', allowUnprotected: false });
+    expect(saved.smtp.allowUnprotected).toBe(false);
+  });
+
+  it('a save that leaves the choice out keeps no yes given meanwhile to another server', async () => {
+    await save();
+    afterTheRead(() => save({ host: 'smtp.new.test', allowUnprotected: true }));
+    await save({ fromName: 'Alice Oy' });
+    expect(await now()).toMatchObject({ host: 'smtp.example.test', allowUnprotected: false });
+  });
+
+  it('USE KEPT: the same server written with other letters keeps the choice', async () => {
+    await save({ allowUnprotected: true });
+    expect((await save({ host: 'SMTP.example.test' })).smtp.allowUnprotected).toBe(true);
+    expect((await now()).allowUnprotected).toBe(true);
   });
 });
 

@@ -29,6 +29,8 @@
  *   import { applyInstanceMigration } from './package-migrate.js';
  *   const out = await applyInstanceMigration({ storage, config }, caller, { instanceId, targetVersion, actions });
  * @version-history
+ *   2026-12-27 — Replacing a memory part leaves a company's public facts for a caller without company:write
+ *     and says so in `warnings` (package-remove.ts recordsCallerMayRemove; change prover).
  *   2026-12-26 — The memory part's refusal reads the content too, so a company's public facts in a package
  *     ask for company:write (security review portion 79, F-625e24d7b2).
  *   2026-12-26 — Another account's install answers as one that does not exist (instance-known-to.ts;
@@ -136,7 +138,7 @@ import { packageLockCaller } from '../package-schema-lock.js';
 import { schemaLocksOf } from '../../../cortex/activation.js';
 import { operatorNodeWideLocks } from '../../../schema-lock/place.js';
 import { installPackage } from '../package-install.js';
-import { takeBackParts } from '../package-remove.js';
+import { recordsCallerMayRemove, takeBackParts } from '../package-remove.js';
 import {
     resolveDependencies, shortNameOf, dependencyChoiceOf, nameMapsFrom,
     type DependencyDeps, type DependencyEntry, type DependencyResolution, type DependencyChoice,
@@ -159,7 +161,7 @@ export interface MigrateOutcome {
     /** A component whose registration was refused. Its previous copy is left in place. */
     failedComponents: { componentId: string; error: string }[];
     newVersion: string;
-    /** A skill left out because the owner has one of that name of their own (package-skill-component.ts). */
+    /** A skill left out because the owner has one of that name (package-skill-component.ts), and a record of the old version that stayed. */
     warnings?: string[];
     /** Extension components stored switched off, their code waiting for an operator (services/extension/code-hold.ts). */
     awaitingOperator?: ExtensionCodeAwaiting[];
@@ -410,7 +412,8 @@ async function migrateNow(
     };
     // A skill component binds to this instance's copy of its app and carries this instance's tag, so it
     // replaces and removes only a skill this instance published (package-skill-component.ts).
-    const pkgRef = { config, groupId: instance.packageGroupId, instanceId };
+    const { mayRemove, kept } = recordsCallerMayRemove(deps, caller);
+    const pkgRef = { config, groupId: instance.packageGroupId, instanceId, mayRemove };
     const packageContext = {
         groupId: instance.packageGroupId, instanceId,
         appNames: new Map([...instance.installedComponents, ...targetPkg.components.map(c => ({ componentId: c.id, type: c.type }))]
@@ -732,6 +735,8 @@ async function migrateNow(
     for (const ic of instance.installedComponents) {
         if (!actions.some(a => a?.componentId === ic.componentId)) newInstalledComponents.push({ ...ic });
     }
+
+    for (const k of kept) warnings.push(`The record ${k.key} of the old version stayed. ${k.reason}`);
 
     let updated: PackageInstanceRecord | null;
     try {

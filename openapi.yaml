@@ -89034,6 +89034,9 @@ paths:
         `expects.packages` is refused with 409 PACKAGE_NEEDED, with or without removeComponents, and
         `error.details.dependents` names those installs ({ id, label, package_group_id }): remove them
         first. Removing an install that names a package leaves that package's install in place.
+        The public facts of a company (`company.public.{slug}`) that the package brought stay when the
+        caller holds no company:write: the rest goes, and `kept_records` names each record that stayed
+        as { key, reason }. The owner and a holder of company:write remove them with the package.
       tags: [Instances]
       security:
         - BearerAuth: []
@@ -89306,6 +89309,14 @@ paths:
                               example_rows: { type: integer }
                               workspaces: { type: integer }
                               places: { type: integer }
+                          kept_records:
+                            type: array
+                            description: The public facts of a company that a package brought and this caller, without company:write, may not remove. They stay.
+                            items:
+                              type: object
+                              properties:
+                                key: { type: string }
+                                reason: { type: string }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -119240,7 +119251,7 @@ paths:
       operationId: setCompanySmtpProtection
       tags: [Companies]
       summary: Choose whether the company's mail may go without a protected connection
-      description: "Changes that one choice and leaves the rest of the sending identity as it is. True sends the mailbox password in plain text when the company's mail server offers no protection; false sends nothing then. The answer is `{ smtp }` without the password. A company with no mail server of its own answers 409 NO_COMPANY_MAIL, and one that signs in with an app registration 400 INVALID_SMTP. aimeat_company_update does the same with mail_without_protection. Requires scope company:write."
+      description: "Changes that one choice and leaves the rest of the sending identity as it is. True sends the mailbox password in plain text when the company's mail server offers no protection; false sends nothing then. The answer is `{ smtp }` without the password. A company with no mail server of its own answers 409 NO_COMPANY_MAIL, a mail server changed at the same moment 409 MAIL_SERVER_CHANGED with nothing written, and one that signs in with an app registration 400 INVALID_SMTP. aimeat_company_update does the same with mail_without_protection. Requires scope company:write."
       security: [{ BearerAuth: [] }]
       parameters: [{ name: id, in: path, required: true, schema: { type: string } }]
       requestBody:

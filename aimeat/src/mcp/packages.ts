@@ -636,9 +636,9 @@ export function registerPackageTools(
         if (remove === true) {
             const owner = ownerOf();
             if (dryRun === true) return { ...toolError('INVALID_INPUT', 'dry_run is for a set install (set_id). An installed package is removed with every part it registered.') };
-            const out = await removePackageInstance({ storage, config }, { owner, ownerGhii: await resolveGhii(storage, owner, config) }, instance_id, { removeComponents: true });
+            const out = await removePackageInstance({ storage, config }, { owner, ownerGhii: await resolveGhii(storage, owner, config), sub: getAgentGaii(), ...grant() }, instance_id, { removeComponents: true });
             if (!out.ok) return { ...toolError(out.code, out.message) };
-            return { content: [{ type: 'text' as const, text: JSON.stringify({ removed: true, instance_id, components_removed: out.componentsRemoved }) }] };
+            return { content: [{ type: 'text' as const, text: JSON.stringify({ removed: true, instance_id, components_removed: out.componentsRemoved, ...(out.keptRecords ? { kept_records: out.keptRecords } : {}) }) }] };
         }
         // A session is always an agent: auto-update on takes packages:install-code (PKG-12).
         const out = await setPackageInstance(storage, { owner: ownerOf(), mayInstallCode: scopeIsCovered(sessionScopes, INSTALL_CODE_SCOPE) }, instance_id, { label, autoUpdate: auto_update });

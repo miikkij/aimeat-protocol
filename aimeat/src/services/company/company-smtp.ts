@@ -25,6 +25,8 @@
  * @structure setCompanySmtp · setCompanySmtpProtection · getCompanySmtpPublic · resolveCompanySender · companyToken · sendAsCompany
  * @usage const sender = await resolveCompanySender(config, storage, sendingCompany.company);
  * @version-history
+ *   2026-12-27 — The choice to send without protection is stored over the server it was made for, and a save
+ *     that leaves it out keeps the one stored at the write (change prover).
  *   2026-12-26 — A password goes only over a protected connection, unless the owner allows sending without
  *     one: allowUnprotected, setCompanySmtpProtection (security review portion 79, F-2a53943bdb).
  *   2026-12-26 — A send has the node's connect and socket limits and a limit for the whole send, which ends
@@ -184,14 +186,18 @@ export async function setCompanySmtp(
     fromAddress,
     fromName: input.fromName?.trim() || null,
     replyTo: input.replyTo?.trim().toLowerCase() || null,
-    // The choice was made about one server; an app registration's token never goes without protection.
-    allowUnprotected: authMethod === 'password' && (input.allowUnprotected ?? (!otherHost && existing?.allowUnprotected === true)),
+    // An app registration's token never goes without protection. Left out, the stored choice stays (below).
+    allowUnprotected: authMethod === 'password' && input.allowUnprotected === true,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
-  await accounts.write(() => storage.setCompanySmtp(row));
+  // The choice was made about one server. A save that leaves it out keeps what is stored at the write, not
+  // what was read above: a yes taken back meanwhile stays taken back, and another server starts without one.
+  const keepUnprotected = input.allowUnprotected === undefined;
+  await accounts.write(() => storage.setCompanySmtp(row, { keepUnprotected }));
+  const stored = keepUnprotected ? await storage.getCompanySmtp(companyId) : undefined;
   return {
-    smtp: toPublicSmtp(row),
+    smtp: toPublicSmtp(stored ? { ...row, allowUnprotected: stored.allowUnprotected } : row),
     ...(secretStaysBehind ? {
       password_needed: true as const,
       note: `The settings are saved for the mail server ${host}, without a password. The stored password was given for ${existing!.host} and is not used for another server. Give the password of ${host} to send with it.`,
@@ -217,7 +223,11 @@ export async function setCompanySmtpProtection(storage: Storage, ownerGhii: stri
   await requireOwnCompany(storage, ownerGhii, companyId);
   const row = await mustHavePasswordMail(storage, companyId);
   const updatedAt = new Date().toISOString();
-  await accounts.write(async () => { await storage.setCompanySmtpUnprotected(companyId, allowUnprotected, updatedAt); });
+  const written = await accounts.write(() => storage.setCompanySmtpUnprotected(companyId, row.host, allowUnprotected, updatedAt));
+  if (!written) {
+    throw new CompanyError('MAIL_SERVER_CHANGED', 409,
+      `The company's mail server was changed or removed at the same moment, and this choice was about ${row.host}. Nothing was changed. Look at the mail settings and choose again.`);
+  }
   return toPublicSmtp({ ...row, allowUnprotected, updatedAt });
 }
 

@@ -8,7 +8,8 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto PostgresKyselyStorage.prototype in ../index.ts
  * @version-history
- *   2026-12-26 — CompanySmtp carries allowUnprotected (migration 0196); setCompanySmtpUnprotected.
+ *   2026-12-27 — The choice allowUnprotected is written over the server it was made for, in one statement.
+ *   2026-12-26 — CompanySmtp carries allowUnprotected (migration 0206); setCompanySmtpUnprotected.
  *   2026-12-26 — replaceCompanySignatories: written only over the list the change was made from.
  *   2026-12-23 — vatStatus (migration 0177).
  *   2026-12-20 — CompanySmtp carries authMethod, entraTenantId and entraClientId (migration 0170).
@@ -189,18 +190,22 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
     return Number(done.numUpdatedRows) > 0;
   },
 
-  async setCompanySmtp(this: PostgresKyselyStorage, row: CompanySmtpRecord): Promise<void> {
+  async setCompanySmtp(this: PostgresKyselyStorage, row: CompanySmtpRecord, opts: { keepUnprotected?: boolean } = {}): Promise<void> {
     const fields = {
       ownerGhii: row.ownerGhii, host: row.host, port: row.port, secure: row.secure,
       username: row.username, passwordEnc: row.passwordEnc,
       authMethod: row.authMethod === 'entra' ? 'entra' : null,
       entraTenantId: row.entraTenantId, entraClientId: row.entraClientId,
       fromAddress: row.fromAddress,
-      fromName: row.fromName, replyTo: row.replyTo, allowUnprotected: row.allowUnprotected === true, updatedAt: row.updatedAt,
+      fromName: row.fromName, replyTo: row.replyTo, updatedAt: row.updatedAt,
     };
+    const unprotected = row.allowUnprotected === true && !opts.keepUnprotected;
+    const kept = sql<boolean>`CASE WHEN excluded."authMethod" IS NULL
+      AND lower(rtrim(trim("CompanySmtp"."host"), '.')) = lower(rtrim(trim(excluded."host"), '.'))
+      THEN "CompanySmtp"."allowUnprotected" ELSE FALSE END`;
     await this.db.insertInto('CompanySmtp')
-      .values({ companyId: row.companyId, createdAt: row.createdAt, ...fields })
-      .onConflict((oc) => oc.column('companyId').doUpdateSet(fields))
+      .values({ companyId: row.companyId, createdAt: row.createdAt, ...fields, allowUnprotected: unprotected })
+      .onConflict((oc) => oc.column('companyId').doUpdateSet({ ...fields, allowUnprotected: opts.keepUnprotected ? kept : unprotected }))
       .execute();
   },
 
@@ -210,9 +215,9 @@ export const companyMethods: CompanyRepository & ThisType<PostgresKyselyStorage>
     return r ? toSmtp(r) : undefined;
   },
 
-  async setCompanySmtpUnprotected(this: PostgresKyselyStorage, companyId: string, allowed: boolean, at: string): Promise<boolean> {
+  async setCompanySmtpUnprotected(this: PostgresKyselyStorage, companyId: string, host: string, allowed: boolean, at: string): Promise<boolean> {
     const r = await this.db.updateTable('CompanySmtp').set({ allowUnprotected: allowed, updatedAt: at })
-      .where('companyId', '=', companyId).executeTakeFirst();
+      .where('companyId', '=', companyId).where('host', '=', host).where('authMethod', 'is', null).executeTakeFirst();
     return Number(r.numUpdatedRows ?? 0) > 0;
   },
 

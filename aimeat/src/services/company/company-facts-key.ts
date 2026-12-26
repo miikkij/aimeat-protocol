@@ -27,6 +27,8 @@
  * @usage
  *   const refused = await companyFactsWriteRefusal({ storage, config }, targetGaii, key, writer);   // before anything is stored
  * @version-history
+ *   v1.1.0 — 2026-12-27 — The app that asks is named with its publisher, so the owner's answer about one
+ *     publisher's app is not another's; an app grant with no reference is refused and not asked about.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 79, F-625e24d7b2).
  */
 import type { Storage } from '../../storage/interface.js';
@@ -36,7 +38,7 @@ import { callerPrincipal, isOwnerInPerson, localAccountName, parseGaiiLoose } fr
 import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { serviceAsk } from '../permission-ask.js';
 import type { PublishRequester } from '../publish-requests/store.js';
-import { COMPANY_FACTS_WRITERS_PREFIX, COMPANY_PAGE_WRITE_SCOPE, askCompanyWriter, type CompanyWriterQuestion } from './company-page-key.js';
+import { COMPANY_FACTS_WRITERS_PREFIX, COMPANY_PAGE_WRITE_SCOPE, askCompanyWriter, writerName, type CompanyWriterQuestion } from './company-page-key.js';
 
 type Ctx = { storage: Storage; config: AimeatConfig };
 
@@ -92,12 +94,11 @@ function questionFor(company: CompanyRecord, key: string, who: string): CompanyW
 const managesCompanies = (writer: CompanyFactsWriter): boolean =>
   isOwnerInPerson(writer) || scopeIsCovered([...writer.scopes], COMPANY_PAGE_WRITE_SCOPE);
 
-const nameOf = (principal: string): string => (parseGaiiLoose(principal).agent || principal).replace(/^eco:/, '');
 
 /** The refusal for a writer the owner is not asked about here: an agent gets the address of the one press. */
 function permissionRefusal(ctx: Ctx, company: CompanyRecord | null, key: string, writer: CompanyFactsWriter): CompanyFactsRefusal {
   const ask = serviceAsk(writer.principal, [COMPANY_PAGE_WRITE_SCOPE], ctx.config.baseUrl);
-  const who = nameOf(writer.roles.includes('app') ? appRequester(ctx, writer.principal, writer).principal : writer.principal);
+  const who = writerName(writer.roles.includes('app') ? appRequester(ctx, writer.principal, writer) : writer);
   return {
     ok: false, status: 403, code: 'SCOPE_DENIED',
     message: `${head(company, key, who)} ${ask ? ask.text : 'The owner gives it, or changes the facts on the company\'s page.'}${tail(company)}`,
@@ -116,9 +117,10 @@ export async function companyFactsWriteRefusal(
   if (!isCompanyFactsKey(key) || parseGaiiLoose(ownerGaii).agent || writer.roles.includes('receiver') || managesCompanies(writer)) return null;
   const company = await ctx.storage.getCompanyBySlug(key.slice(COMPANY_FACTS_KEY_PREFIX.length)) ?? null;
   if (company ? company.ownerGhii !== ownerGaii : act === 'remove') return null;
-  if (!company || !writer.roles.includes('app')) return permissionRefusal(ctx, company, key, writer);
+  // An app grant with no reference has nothing an answer could be kept for.
+  if (!company || !writer.roles.includes('app') || !writer.app) return permissionRefusal(ctx, company, key, writer);
   const requester = appRequester(ctx, ownerGaii, writer);
-  const message = await askCompanyWriter(ctx, ownerGaii, company, requester, questionFor(company, key, nameOf(requester.principal)));
+  const message = await askCompanyWriter(ctx, ownerGaii, company, requester, questionFor(company, key, writerName(requester)));
   return message === null ? null : { ok: false, status: 403, code: 'SCOPE_DENIED', message };
 }
 
@@ -141,5 +143,5 @@ function appRequester(ctx: Ctx, ownerGaii: string, writer: CompanyFactsWriter): 
     sub: writer.principal, owner: localAccountName(ownerGaii), roles: [...writer.roles], scopes: [...writer.scopes],
     ...(writer.app ? { app: writer.app } : {}),
   };
-  return { principal: callerPrincipal(auth, ctx.config.nodeId), kind: 'app', sub: writer.principal };
+  return { principal: callerPrincipal(auth, ctx.config.nodeId), kind: 'app', sub: writer.principal, ...(writer.app ? { app: writer.app } : {}) };
 }

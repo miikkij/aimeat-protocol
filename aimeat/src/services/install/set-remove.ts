@@ -24,6 +24,7 @@
  *   SetClearResult · clearSetExamples(deps, caller, setId)
  * @usage const out = await removeSetInstall({ storage, config }, caller, setId, { dryRun: true });
  * @version-history
+ *   2026-12-27 — The answer names a company's public facts that stayed (`kept_records`, package-remove.ts).
  *   2026-12-21 — A workspace goes through wipeWorkspaceStores (services/workspace/operations/delete-op.ts), the
  *     removal steps of DELETE /v1/organisms/:id/workspace, so its installed workflows go too
  *     (F-0b16de0f29). Nothing is deleted in a place the person no longer runs as its creator or an
@@ -42,7 +43,7 @@ import { NS_INSTALL_SETS } from './set-trust.js';
 import type { AppliedRecord } from './set-apply.js';
 import { ownerSetRecords, readSetState, setIdOf, otherRecordsOf, type RemovalPlan, type SetInstallState } from './set-view.js';
 import { rowHash } from './set-examples.js';
-import { removePackageInstance } from '../packages/install/package-remove.js';
+import { removePackageInstance, type KeptRecord } from '../packages/install/package-remove.js';
 import { dependentsOf } from '../packages/install/package-dependencies.js';
 import { deleteOrganismRecords } from '../organism/lifecycle.js';
 import { retainedUntil } from '../kyc/store.js';
@@ -64,10 +65,16 @@ export interface SetRemoveCaller {
     roles: string[];
     scopes: string[];
     federated?: boolean;
+    /** `owner/filename` of an app grant. */
+    app?: string;
 }
 
 export type SetRemoveResult =
-    | { ok: true; dry_run: boolean; set_id: string; name: string; removal: RemovalPlan; removed?: { packages: number; example_rows: number; workspaces: number; places: number } }
+    | {
+        ok: true; dry_run: boolean; set_id: string; name: string; removal: RemovalPlan; removed?: { packages: number; example_rows: number; workspaces: number; places: number };
+        /** Records of the packages this caller may not delete, which stayed. */
+        kept_records?: KeptRecord[];
+    }
     | { ok: false; status: number; code: string; message: string; details?: Record<string, unknown> };
 
 type Deps = { storage: Storage; config: AimeatConfig };
@@ -189,9 +196,10 @@ export async function removeSetInstall(deps: Deps, caller: SetRemoveCaller, setI
 
     // ── The packages, then the rows, the workspaces and the places ───
     const removed = { packages: 0, example_rows: 0, workspaces: 0, places: 0 };
+    const keptRecords: KeptRecord[] = [];
     for (const id of [...instanceIds].reverse()) {
-        const out = await removePackageInstance(deps, { owner: caller.owner, ownerGhii: caller.ownerGhii }, id, { removeComponents: true, skipDependents: true });
-        if (out.ok) removed.packages++;
+        const out = await removePackageInstance(deps, caller, id, { removeComponents: true, skipDependents: true });
+        if (out.ok) { removed.packages++; keptRecords.push(...out.keptRecords ?? []); }
         else if (out.code !== 'NOT_FOUND') return { ok: false, status: out.status, code: out.code, message: `${out.message} The install is removed in part: remove it again to finish.` };
     }
     const goWs = new Set(plan.workspaces.map(w => w.id));
@@ -236,5 +244,5 @@ export async function removeSetInstall(deps: Deps, caller: SetRemoveCaller, setI
     emitChange('organisms');
     emitChange('instances');
     emitChange('packages');
-    return { ok: true, dry_run: false, set_id: setId, name: state.install_name ?? state.name, removal: plan, removed };
+    return { ok: true, dry_run: false, set_id: setId, name: state.install_name ?? state.name, removal: plan, removed, ...(keptRecords.length ? { kept_records: keptRecords } : {}) };
 }

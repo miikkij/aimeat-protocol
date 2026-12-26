@@ -8,10 +8,13 @@
  *   - DENIAL: an agent and an app without company:write are refused on each path and the facts stay;
  *   - THE WAY ON: the agent gets the address of the one press; the owner is asked once about the app, and
  *     after a yes the app changes the facts;
+ *   - ONE APP, ONE ANSWER: an answer about one publisher's app is not another publisher's, for the facts and
+ *     for the company's page, also when the answer is from before answers named the publisher;
  *   - USE KEPT: the owner in person and a holder of company:write change them on the same paths, and every
  *     other key is written as before.
  * @usage cd aimeat && pnpm exec vitest run test/unit/company-facts-permission.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-27 — Two publishers' apps of one file name (change prover).
  *   v1.0.0 — 2026-12-26 — Initial.
  */
 import http from 'node:http';
@@ -23,9 +26,10 @@ import type { CompanyRecord } from '../../src/models/company-schemas.js';
 import { memoryRouter } from '../../src/routes/memory.js';
 import { callerFromAuth } from '../../src/services/caller-context.js';
 import { createCompany } from '../../src/services/company/company-service.js';
+import { companyPageWriteRefusal } from '../../src/services/company/company-page-key.js';
 import { publicFactsKey } from '../../src/services/company-public/facts.js';
 import { memoryComponentWriteRefusal } from '../../src/services/packages/install/package-memory-component.js';
-import { decidePublishRequest } from '../../src/services/publish-requests/decide.js';
+import { decidePublishRequest, listPublishRequestsFor } from '../../src/services/publish-requests/decide.js';
 import { listPublishRequests } from '../../src/services/publish-requests/store.js';
 import { createOrPropose, rotateKey } from '../../src/services/receivers/manage.js';
 import { writeStepValue } from '../../src/services/workflow/step-write.js';
@@ -151,6 +155,70 @@ describe('who changes a company\'s public facts', () => {
     expect(decided.ok, JSON.stringify(decided)).toBe(true);
     expect((await write()).status).toBe(200);
     expect(await facts()).toBe('someone@bob.example');
+  });
+
+  describe('the owner\'s answer about one publisher\'s app', () => {
+    const by = (ref: string): Auth => ({ ...app(), app: ref });
+    const write = (ref: string, to: string) => send(by(ref), 'POST', '/v1/memory', { key, value: { ...FACTS, contact: { email: to } }, visibility: 'public' });
+    const waiting = async () => (await listPublishRequests(s(), ALICE)).filter(r => r.state === 'awaiting_owner');
+    const decide = async (decision: string) => {
+      const out = await decidePublishRequest({ storage: s(), config }, { caller: callerFromAuth(OWNER as never, NODE, s()) }, (await waiting())[0]!.id, decision);
+      expect(out.ok, JSON.stringify(out)).toBe(true);
+    };
+    const page = async (ref: string) => companyPageWriteRefusal({ storage: s(), config }, ALICE, company.id,
+      { requester: { principal: `eco:notes-html#${ALICE}`, kind: 'app', sub: ALICE, app: ref }, inPerson: false, writesCompany: false });
+
+    it('a yes to bob/notes.html lets that app change the facts, and not carol/notes.html', async () => {
+      const first = await write('bob/notes.html', 'bob-app@x.example');
+      expect(first.status).toBe(403);
+      expect(first.body.error!.message).toContain('bob/notes.html');
+      await decide('approve');
+      expect((await write('bob/notes.html', 'bob-app@x.example')).status).toBe(200);
+      const other = await write('carol/notes.html', 'carol-app@x.example');
+      expect(await facts(), `carol/notes.html answered ${other.status}`).toBe('bob-app@x.example');
+    });
+
+    it('a no to carol/notes.html does not answer for bob/notes.html, and holds for carol/notes.html', async () => {
+      await write('carol/notes.html', 'carol-app@x.example');
+      await decide('decline');
+      expect((await write('bob/notes.html', 'bob-app@x.example')).status).toBe(403);
+      expect(await waiting()).toHaveLength(1);
+      expect((await write('carol/notes.html', 'carol-app@x.example')).status).toBe(403);
+      expect(await waiting()).toHaveLength(1);
+    });
+
+    it('the question about bob/notes.html is not shown to carol/notes.html', async () => {
+      await write('bob/notes.html', 'bob-app@x.example');
+      const seenBy = async (ref: string) => {
+        const out = await listPublishRequestsFor({ storage: s(), config }, { caller: callerFromAuth(by(ref) as never, NODE, s()), app: ref });
+        return out.ok ? out.requests.length : -1;
+      };
+      expect([await seenBy('bob/notes.html'), await seenBy('carol/notes.html')]).toEqual([1, 0]);
+    });
+
+    it('a yes about the company\'s page is that app\'s alone too', async () => {
+      expect(await page('bob/notes.html')).not.toBeNull();
+      await decide('approve');
+      expect(await page('bob/notes.html')).toBeNull();
+      expect(await page('carol/notes.html')).not.toBeNull();
+      expect((await waiting()).map(r => r.requested_by.app)).toEqual(['carol/notes.html']);
+    });
+
+    it('USE KEPT: a yes kept without the publisher counts for the one app of that name let in by then', async () => {
+      const grant = (publisher: string, createdAt: string) => storage.createAppGrant({
+        grantId: `g-${publisher}`, app: `${publisher}/notes.html`, appName: 'Notes', appOrigin: `https://${publisher}.node.example`, owner: 'alice', gaii: ALICE,
+        scopes: MEMORY, refreshTokenHash: null, createdAt, lastUsedAt: null, revoked: false,
+      } as never);
+      await storage.setMemory({
+        key: `company-page-writers.${company.id}`, ownerGaii: ALICE, value: { writers: { [`eco:notes-html#${ALICE}`]: { allowedAt: '2026-12-10T00:00:00.000Z' } } },
+        visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: AT, updatedAt: AT,
+      });
+      await grant('bob', AT);
+      await grant('carol', '2026-12-20T00:00:00.000Z');
+      expect(await page('bob/notes.html')).toBeNull();
+      expect(await page('carol/notes.html')).not.toBeNull();
+      expect((await waiting()).map(r => r.requested_by.app)).toEqual(['carol/notes.html']);
+    });
   });
 
   it('DENIAL and USE KEPT: a workflow step writes them only for a run that may', async () => {

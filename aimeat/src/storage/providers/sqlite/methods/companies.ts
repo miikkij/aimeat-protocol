@@ -7,7 +7,8 @@
  * @structure companyMethods — CRUD + slug resolution
  * @usage merged onto SqliteStorage.prototype in ../index.ts
  * @version-history
- *   2026-12-26 — company_smtp carries allowUnprotected (migration 0196); setCompanySmtpUnprotected.
+ *   2026-12-27 — The choice allowUnprotected is written over the server it was made for, in one statement.
+ *   2026-12-26 — company_smtp carries allowUnprotected (migration 0206); setCompanySmtpUnprotected.
  *   2026-12-26 — replaceCompanySignatories: written only over the list the change was made from.
  *   2026-12-23 — vatStatus (schema.ts safeAddColumn).
  *   2026-12-20 — company_smtp carries authMethod, entraTenantId and entraClientId (migration 0170).
@@ -175,7 +176,11 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
       .run(next ? JSON.stringify(next) : null, companyId, r.signatories).changes > 0;
   },
 
-  async setCompanySmtp(this: SqliteStorage, row: CompanySmtpRecord): Promise<void> {
+  async setCompanySmtp(this: SqliteStorage, row: CompanySmtpRecord, opts: { keepUnprotected?: boolean } = {}): Promise<void> {
+    const server = (host: string) => `lower(rtrim(trim(${host}), '.'))`;
+    const unprotected = opts.keepUnprotected
+      ? `CASE WHEN excluded.authMethod IS NULL AND ${server('company_smtp.host')} = ${server('excluded.host')} THEN company_smtp.allowUnprotected ELSE 0 END`
+      : 'excluded.allowUnprotected';
     this.db.prepare(`
       INSERT INTO company_smtp (companyId, ownerGhii, host, port, secure, username, passwordEnc,
                                 authMethod, entraTenantId, entraClientId,
@@ -187,12 +192,12 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
         authMethod = excluded.authMethod, entraTenantId = excluded.entraTenantId,
         entraClientId = excluded.entraClientId,
         fromAddress = excluded.fromAddress, fromName = excluded.fromName,
-        replyTo = excluded.replyTo, allowUnprotected = excluded.allowUnprotected, updatedAt = excluded.updatedAt
+        replyTo = excluded.replyTo, allowUnprotected = ${unprotected}, updatedAt = excluded.updatedAt
     `).run(
       row.companyId, row.ownerGhii, row.host, row.port, row.secure ? 1 : 0,
       row.username, row.passwordEnc, row.authMethod === 'entra' ? 'entra' : null,
       row.entraTenantId, row.entraClientId, row.fromAddress, row.fromName, row.replyTo,
-      row.allowUnprotected ? 1 : 0, row.createdAt, row.updatedAt,
+      row.allowUnprotected && !opts.keepUnprotected ? 1 : 0, row.createdAt, row.updatedAt,
     );
   },
 
@@ -214,9 +219,9 @@ export const companyMethods: CompanyRepository & ThisType<SqliteStorage> = {
     };
   },
 
-  async setCompanySmtpUnprotected(this: SqliteStorage, companyId: string, allowed: boolean, at: string): Promise<boolean> {
-    return this.db.prepare('UPDATE company_smtp SET allowUnprotected = ?, updatedAt = ? WHERE companyId = ?')
-      .run(allowed ? 1 : 0, at, companyId).changes > 0;
+  async setCompanySmtpUnprotected(this: SqliteStorage, companyId: string, host: string, allowed: boolean, at: string): Promise<boolean> {
+    return this.db.prepare('UPDATE company_smtp SET allowUnprotected = ?, updatedAt = ? WHERE companyId = ? AND host = ? AND authMethod IS NULL')
+      .run(allowed ? 1 : 0, at, companyId, host).changes > 0;
   },
 
   async deleteCompanySmtp(this: SqliteStorage, companyId: string): Promise<boolean> {

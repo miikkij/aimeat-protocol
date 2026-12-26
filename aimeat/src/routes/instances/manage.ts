@@ -52,6 +52,7 @@ import {
   computeHash,
 } from '../../services/component/registrar.js';
 import { resolveGhii } from '../../utils/ghii-resolver.js';
+import { resolveIdentity } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { planInstanceUpdate } from '../../services/packages/install/package-update-plan.js';
 import { forkPackageInstance, setPackageInstance } from '../../services/packages/install/package-managed.js';
@@ -254,7 +255,9 @@ export function registerManageRoutes(
     const removeComponents = !!(req.body?.removeComponents ?? req.query.removeComponents === 'true');
     // One removal for the route and the install's rollback; refused while another install uses this
     // one as its copy of a package it declares (services/packages/install/package-remove.ts).
-    const out = await removePackageInstance({ storage, config }, { owner, ownerGhii: ownerGaii }, id, { removeComponents });
+    const { roles, scopes = [], federated, app } = req.auth!;
+    const out = await removePackageInstance({ storage, config },
+      { owner, ownerGhii: ownerGaii, sub: resolveIdentity(req.auth!, config.nodeId), roles, scopes, federated, app }, id, { removeComponents });
     if (!out.ok) {
       res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.dependents ? { dependents: out.dependents } : undefined));
       return;
@@ -264,6 +267,7 @@ export function registerManageRoutes(
       removed: true,
       id,
       ...(removeComponents ? { componentsRemoved: out.componentsRemoved } : {}),
+      ...(out.keptRecords ? { kept_records: out.keptRecords } : {}),
     }, [
       { description: 'List instances', method: 'GET', url: '/v1/instances' },
     ]));

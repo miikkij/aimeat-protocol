@@ -22,13 +22,19 @@
  *   company of the namespace's account is an ordinary file, as before.
  *
  *   THE RECORD is service-owned (utils/reserved-keys.ts `company-page-writers.`), in the owner's own
- *   namespace: { writers: { <principal>: { allowedAt | declinedAt | waiting: { requestId, at } } } }.
+ *   namespace: { writers: { <writer>: { allowedAt | declinedAt | waiting: { requestId, at } } } }. The
+ *   writer is an app's own reference `publisher/filename`, because its principal holds no publisher and two
+ *   publishers' apps of one file name share it (utils/gaii.ts appSlug); any other writer is its principal.
+ *   An answer about a page kept before 2026-12-27 is under the principal alone, and counts for the one app
+ *   of that name that could have asked (olderAnswer).
  * @structure COMPANY_PAGE_WRITERS_PREFIX · COMPANY_PAGE_WRITE_SCOPE · companyPageIdOf · CompanyPageWriter ·
  *   companyPageWriteRefusal · CompanyWriterQuestion · askCompanyWriter · COMPANY_FACTS_WRITERS_PREFIX ·
- *   allowCompanyPageWriter · allowCompanyFactsWriter · forgetCompanyPageWriter
+ *   allowCompanyPageWriter · allowCompanyFactsWriter · renameAppInCompanyAnswers · forgetCompanyPageWriter
  * @usage
  *   const refused = await companyPageWriteRefusal(ctx, ownerGaii, companyId, writer);   // before the bytes are stored
  * @version-history
+ *   v1.3.0 — 2026-12-27 — An app's answer is kept per publisher and file name, and moves with the app
+ *     (renameAppInCompanyAnswers); one publisher's app had the answer given to another's (change prover).
  *   v1.2.0 — 2026-12-26 — The question asked once and its answer are askCompanyWriter() and
  *     allowCompanyFactsWriter(), so the company's public facts ask the same way (./company-facts-key.ts).
  *   v1.1.1 — 2026-12-22 — forgetCompanyPageWriter() throws when its request could not be closed, so the
@@ -41,9 +47,10 @@
 import type { Storage } from '../../storage/interface.js';
 import type { AimeatConfig } from '../../config.js';
 import type { CompanyRecord } from '../../models/company-schemas.js';
-import { localAccountName, parseGaiiLoose } from '../../utils/gaii.js';
+import { appSlug, localAccountName, parseGaiiLoose } from '../../utils/gaii.js';
+import { canonicalAppId, equalAppId } from '../../utils/app-name-match.js';
 import { logger } from '../../utils/logger.js';
-import { updateRecord, UNCHANGED } from '../record-cas.js';
+import { updateMemoryRecord, updateRecord, UNCHANGED } from '../record-cas.js';
 import { fileAsk } from '../publish-requests/ask.js';
 import { readPublishRequest, effectiveState, approveUrl, settleRequestsForRemovedAgent, type PublishKind, type PublishRequester } from '../publish-requests/store.js';
 
@@ -87,6 +94,26 @@ async function writeWriters(ctx: Ctx, ownerGhii: string, key: string, mutate: (c
 /** The name a person reads for a writer: an agent's or an app's own name, never the whole identity. */
 const nameOf = (principal: string) => (parseGaiiLoose(principal).agent || principal).replace(/^eco:/, '');
 
+type Asker = Pick<PublishRequester, 'principal' | 'app'>;
+/** The writer a question names: a hosted app by publisher and file name, which tells two apps of one file name apart. */
+export const writerName = (r: Asker): string => r.app ?? nameOf(r.principal);
+/** What an answer is kept under in the record. */
+const answerKey = (r: Asker): string => (r.app ? canonicalAppId(r.app) : r.principal);
+
+/**
+ * The answer kept under the app's principal alone, from before answers named the publisher. It counts for
+ * this app only when it is the one app of that name the person had let in by then; otherwise nobody can
+ * say which of them was meant, and the owner is asked.
+ */
+async function olderAnswer(ctx: Ctx, ownerGaii: string, r: Asker, kept: WriterState | undefined): Promise<WriterState | undefined> {
+  const at = kept?.allowedAt ?? kept?.declinedAt ?? kept?.waiting?.at;
+  if (!r.app || !at || await ctx.storage.getEcosystemApp(r.principal)) return undefined;
+  const name = appSlug(r.app);
+  const had = new Set((await ctx.storage.listAppGrantsByOwner(localAccountName(ownerGaii)))
+    .filter(g => appSlug(g.app) === name && g.createdAt <= at).map(g => canonicalAppId(g.app)));
+  return had.size === 1 && had.has(canonicalAppId(r.app)) ? kept : undefined;
+}
+
 /** One question about one company, asked of the owner once per writer. */
 export interface CompanyWriterQuestion {
   /** The service-owned record that keeps who was allowed, declined or waits. */
@@ -102,6 +129,8 @@ export interface CompanyWriterQuestion {
   message(next: string): string;
   /** What happens next after the owner did not allow it. */
   declined: string;
+  /** This record has answers from before they named an app's publisher. */
+  olderAnswers?: true;
 }
 
 /**
@@ -109,10 +138,11 @@ export interface CompanyWriterQuestion {
  * text, after asking the owner once. Throws when the record or the request could not be written.
  */
 export async function askCompanyWriter(ctx: Ctx, ownerGaii: string, company: CompanyRecord, requester: PublishRequester, q: CompanyWriterQuestion): Promise<string | null> {
-  const principal = requester.principal;
+  const writer = answerKey(requester);
   const asked = (requestId: string) => q.message(`Your owner has been asked to allow it with one press (request ${requestId}, `
     + `${approveUrl(ctx.config.baseUrl)}). Write again once they allow it.`);
-  const state = parseWriters((await ctx.storage.getMemory(ownerGaii, q.recordKey))?.value).writers[principal] ?? {};
+  const { writers } = parseWriters((await ctx.storage.getMemory(ownerGaii, q.recordKey))?.value);
+  const state = writers[writer] ?? (q.olderAnswers ? await olderAnswer(ctx, ownerGaii, requester, writers[requester.principal]) : undefined) ?? {};
   if (state.allowedAt) return null;
   if (state.declinedAt) return q.message(q.declined);
   if (state.waiting) {
@@ -120,12 +150,12 @@ export async function askCompanyWriter(ctx: Ctx, ownerGaii: string, company: Com
     const now = request ? effectiveState(request) : 'outdated';
     if (now === 'approved') return null;
     if (now === 'awaiting_owner') return asked(state.waiting.requestId);
-    await writeWriters(ctx, ownerGaii, q.recordKey, cur => ({ writers: { ...cur.writers, [principal]: { declinedAt: new Date().toISOString() } } }));
+    await writeWriters(ctx, ownerGaii, q.recordKey, cur => ({ writers: { ...cur.writers, [writer]: { declinedAt: new Date().toISOString() } } }));
     return q.message(q.declined);
   }
   const filed = await fileAsk(ctx, localAccountName(ownerGaii), requester, {
     kind: q.kind,
-    target: { company: company.id, writer: principal },
+    target: { company: company.id, writer: requester.principal },
     title: q.title,
     name: company.name,
     change: { field: q.field, from: null, to: 'allowed' },
@@ -134,12 +164,12 @@ export async function askCompanyWriter(ctx: Ctx, ownerGaii: string, company: Com
       asks: q.asks,
       why: q.why,
       approve_scope: COMPANY_PAGE_WRITE_SCOPE,
-      i18n: { key: q.i18nKey, vars: { writer: nameOf(principal), company: company.name } },
+      i18n: { key: q.i18nKey, vars: { writer: writerName(requester), company: company.name } },
     },
   });
   if (!filed.ok) return q.message(`Your owner could not be asked now: ${filed.message}`);
   const requestId = filed.request.id;
-  await writeWriters(ctx, ownerGaii, q.recordKey, cur => ({ writers: { ...cur.writers, [principal]: { waiting: { requestId, at: new Date().toISOString() } } } }));
+  await writeWriters(ctx, ownerGaii, q.recordKey, cur => ({ writers: { ...cur.writers, [writer]: { waiting: { requestId, at: new Date().toISOString() } } } }));
   return asked(requestId);
 }
 
@@ -154,6 +184,7 @@ function pageQuestion(company: CompanyRecord, who: string): CompanyWriterQuestio
     why: `${who} may save your files, but it does not have the permission to change your companies' pages. `
       + 'The page is what everyone sees at the company\'s address. If you do not allow it, the page stays as it is.',
     i18nKey: 'approval_company_page_write',
+    olderAnswers: true,
     message: (next) => `The file company/${company.id}/index.html is the page your company "${company.name}" shows at its address. `
       + `${who} may save files, but changing a company's page needs the permission to change your companies' pages `
       + `(company:write), which ${who} does not have. ${next} `
@@ -176,7 +207,7 @@ export async function companyPageWriteRefusal(
   try {
     const company = await ctx.storage.getCompany(companyId);
     if (!company || company.ownerGhii !== ownerGaii) return null;
-    const message = await askCompanyWriter(ctx, ownerGaii, company, writer.requester, pageQuestion(company, nameOf(writer.requester.principal)));
+    const message = await askCompanyWriter(ctx, ownerGaii, company, writer.requester, pageQuestion(company, writerName(writer.requester)));
     return message === null ? null : { ok: false, status: 403, code: 'FORBIDDEN', message };
   } catch (err) {
     logger.warn('company page key: whether the writer may change the page could not be decided; refused', { companyId, error: String(err) });
@@ -204,27 +235,45 @@ export async function forgetCompanyPageWriter(ctx: Ctx, ownerGhii: string, princ
   await settleRequestsForRemovedAgent(ctx, ownerGhii, 'company-page-write', { writer: principal }, nameOf(principal), principal);
 }
 
-/** The owner allowed `principal` to change company `companyId`'s page (apply-company-page-write.ts). */
-export async function allowCompanyPageWriter(ctx: Ctx, ownerGhii: string, companyId: string, principal: string, requestId: string): Promise<boolean> {
-  return allowCompanyWriter(ctx, ownerGhii, companyId, recordKey(companyId), principal, requestId);
+/** The owner allowed `principal`, or the hosted app `app` behind it, to change company `companyId`'s page (apply-company-page-write.ts). */
+export async function allowCompanyPageWriter(ctx: Ctx, ownerGhii: string, companyId: string, principal: string, requestId: string, app?: string): Promise<boolean> {
+  return allowCompanyWriter(ctx, ownerGhii, companyId, recordKey(companyId), { principal, app }, requestId);
 }
 
-/** The owner allowed `principal` to change the public facts of company `companyId` (apply-company-page-write.ts). */
-export async function allowCompanyFactsWriter(ctx: Ctx, ownerGhii: string, companyId: string, principal: string, requestId: string): Promise<boolean> {
-  return allowCompanyWriter(ctx, ownerGhii, companyId, `${COMPANY_FACTS_WRITERS_PREFIX}${companyId}`, principal, requestId);
+/** The same yes about the public facts of company `companyId` (apply-company-page-write.ts). */
+export async function allowCompanyFactsWriter(ctx: Ctx, ownerGhii: string, companyId: string, principal: string, requestId: string, app?: string): Promise<boolean> {
+  return allowCompanyWriter(ctx, ownerGhii, companyId, `${COMPANY_FACTS_WRITERS_PREFIX}${companyId}`, { principal, app }, requestId);
+}
+
+/**
+ * An app moved to another owner with the grants people gave it: every person's answer about it, for a
+ * company's page and for its public facts, is kept under its new name (services/app-rename/kept-permissions.ts).
+ */
+export async function renameAppInCompanyAnswers(storage: Storage, fromRef: string, toRef: string): Promise<void> {
+  const filename = fromRef.slice(fromRef.indexOf('/') + 1);
+  for (const { ownerGaii, key } of await storage.listAllMemoryByKeyShape(COMPANY_PAGE_WRITERS_PREFIX, '', { valueContains: filename, includeArchived: true })) {
+    await updateMemoryRecord(storage, ownerGaii, key, rec => {
+      const { writers } = parseWriters(rec?.value);
+      const kept = Object.keys(writers).find(w => equalAppId(w, fromRef));
+      if (!kept) return UNCHANGED;
+      const { [kept]: state, ...others } = writers;
+      return { value: { writers: { ...others, [canonicalAppId(toRef)]: state } } };
+    });
+  }
 }
 
 /** The owner's yes to request `requestId`, kept in the record its question names. false: nobody waits for it. */
-async function allowCompanyWriter(ctx: Ctx, ownerGhii: string, companyId: string, key: string, principal: string, requestId: string): Promise<boolean> {
+async function allowCompanyWriter(ctx: Ctx, ownerGhii: string, companyId: string, key: string, asker: Asker, requestId: string): Promise<boolean> {
+  const writer = answerKey(asker);
   const company = await ctx.storage.getCompany(companyId);
   if (!company || company.ownerGhii !== ownerGhii) return false;
   let changed = false;
   await writeWriters(ctx, ownerGhii, key, cur => {
-    const s = cur.writers[principal];
+    const s = cur.writers[writer];
     if (s?.allowedAt) return UNCHANGED;
     if (s?.waiting && s.waiting.requestId !== requestId) return UNCHANGED;
     changed = true;
-    return { writers: { ...cur.writers, [principal]: { allowedAt: new Date().toISOString() } } };
+    return { writers: { ...cur.writers, [writer]: { allowedAt: new Date().toISOString() } } };
   });
   return changed;
 }

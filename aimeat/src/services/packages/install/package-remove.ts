@@ -21,12 +21,19 @@
  *   (tool list, data map, config values), through the whole-app delete's own list
  *   (services/app/delete-sweep.ts). An uninstall and the replace step of an update leave those records:
  *   the person may have priced the tools or changed the config since.
- * @structure PackageRemoveResult · removePackageInstance(deps, caller, id, opts) ·
- *   takeBackParts(deps, ownerGhii, pkg, parts)
+ *
+ *   A COMPANY'S PUBLIC FACTS answer to the company permission wherever a key is deleted
+ *   (services/company/company-facts-key.ts). A package may have brought them, so a removal, and the replace
+ *   step of an update, leaves them for a caller without that permission, takes everything else, and names
+ *   them with the reason (`keptRecords`). The rollback of an install takes back what it wrote.
+ * @structure PackageRemover · KeptRecord · PackageRemoveResult · recordsCallerMayRemove(deps, caller) ·
+ *   removePackageInstance(deps, caller, id, opts) · takeBackParts(deps, ownerGhii, pkg, parts)
  * @usage
  *   const out = await removePackageInstance({ storage, config }, { owner, ownerGhii }, id, { removeComponents: true });
  *   const left = await takeBackParts({ storage, config }, ownerGhii, { groupId, instanceId }, registered);
  * @version-history
+ *   2026-12-27 — A company's public facts stay for a caller without company:write, and the answer names them
+ *     (`keptRecords`; change prover).
  *   2026-12-26 — Another account's install answers as one that does not exist (instance-known-to.ts;
  *     consumer accounts phase 3).
  *   2026-12-26 — takeBackParts: the one rollback of an install and an update, with the records of an app
@@ -38,14 +45,48 @@ import type { AimeatConfig } from '../../../config.js';
 import type { Storage, InstalledComponent, PackageInstanceRecord } from '../../../storage/interface.js';
 import { localAccountName } from '../../../utils/gaii.js';
 import { removeAppLeftovers } from '../../app/delete-sweep.js';
+import { companyFactsWriteRefusal } from '../../company/company-facts-key.js';
 import { deleteComponent } from '../../component/registrar.js';
 import { emitChange } from '../../event-bus.js';
 import { forgetApproval } from './package-approvals.js';
 import { dependentsOf } from './package-dependencies.js';
 import { refuseOtherAccountsInstance } from './instance-known-to.js';
 
+/** Who removes the package. Without `roles` and `scopes` the caller counts as holding no permission. */
+export interface PackageRemover {
+    owner: string;
+    ownerGhii: string;
+    /** The principal (resolveIdentity). */
+    sub?: string;
+    roles?: readonly string[];
+    scopes?: readonly string[];
+    federated?: boolean;
+    /** `owner/filename` of an app grant. */
+    app?: string;
+}
+
+/** A record of the package that stayed, and why. */
+export interface KeptRecord { key: string; reason: string }
+
+/** The question a memory component's removal asks about each record, and the records it said no to. */
+export function recordsCallerMayRemove(deps: { storage: Storage; config: AimeatConfig }, caller: PackageRemover): { mayRemove: (key: string) => Promise<boolean>; kept: KeptRecord[] } {
+    const kept: KeptRecord[] = [];
+    const writer = {
+        principal: caller.sub ?? caller.ownerGhii, roles: caller.roles ?? [], scopes: caller.scopes ?? [],
+        ...(caller.federated !== undefined ? { federated: caller.federated } : {}), ...(caller.app ? { app: caller.app } : {}),
+    };
+    const mayRemove = async (key: string): Promise<boolean> => {
+        // A record that is not there is nothing to keep, and nothing to ask the owner about.
+        if (!await deps.storage.getMemory(caller.ownerGhii, key)) return true;
+        const refused = await companyFactsWriteRefusal(deps, caller.ownerGhii, key, writer, 'remove');
+        if (refused) kept.push({ key, reason: refused.message });
+        return !refused;
+    };
+    return { mayRemove, kept };
+}
+
 export type PackageRemoveResult =
-    | { ok: true; componentsRemoved: number }
+    | { ok: true; componentsRemoved: number; keptRecords?: KeptRecord[] }
     | { ok: false; status: number; code: string; message: string; dependents?: Array<{ id: string; label: string; package_group_id: string }> };
 
 /**
@@ -55,7 +96,7 @@ export type PackageRemoveResult =
  */
 export async function removePackageInstance(
     deps: { storage: Storage; config: AimeatConfig },
-    caller: { owner: string; ownerGhii: string },
+    caller: PackageRemover,
     id: string,
     opts: { removeComponents: boolean; skipDependents?: boolean; takeBack?: boolean },
 ): Promise<PackageRemoveResult> {
@@ -77,16 +118,17 @@ export async function removePackageInstance(
     }
 
     let componentsRemoved = 0;
+    const { mayRemove, kept } = recordsCallerMayRemove(deps, caller);
     if (opts.takeBack) {
         const left = await takeBackParts(deps, caller.ownerGhii, { groupId: instance.packageGroupId, instanceId: instance.id }, instance.installedComponents);
         componentsRemoved = instance.installedComponents.length - left.length;
-    } else if (opts.removeComponents) componentsRemoved = await removeComponentsOf(deps, caller.ownerGhii, instance);
+    } else if (opts.removeComponents) componentsRemoved = await removeComponentsOf(deps, caller.ownerGhii, instance, mayRemove);
 
     const deleted = await storage.deleteInstance(id);
     if (!deleted) return { ok: false, status: 500, code: 'DELETE_FAILED', message: 'Failed to remove instance' };
     await forgetApproval(storage, id);
     emitChange('instances');
-    return { ok: true, componentsRemoved };
+    return { ok: true, componentsRemoved, ...(kept.length ? { keptRecords: kept } : {}) };
 }
 
 /**
@@ -118,9 +160,11 @@ export async function takeBackParts(
 }
 
 /** Delete every installed component in reverse dependency order. A skill goes only when this instance published it. */
-async function removeComponentsOf(deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, instance: PackageInstanceRecord): Promise<number> {
+async function removeComponentsOf(
+    deps: { storage: Storage; config: AimeatConfig }, ownerGhii: string, instance: PackageInstanceRecord, mayRemove: (key: string) => Promise<boolean>,
+): Promise<number> {
     const reversed = [...instance.installedComponents].reverse();
-    const pkgRef = { config: deps.config, groupId: instance.packageGroupId, instanceId: instance.id };
+    const pkgRef = { config: deps.config, groupId: instance.packageGroupId, instanceId: instance.id, mayRemove };
     let removed = 0;
     for (const ic of reversed) {
         if (await deleteComponent(deps.storage, ic.type, ic.registeredAs, ownerGhii, pkgRef)) removed++;

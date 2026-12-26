@@ -8,10 +8,11 @@
  *   memory routes themselves refuse to delete for the same caller.
  * @usage cd aimeat && pnpm exec vitest run test/unit/package-remove-named-records.test.ts
  * @version-history
+ *   2026-12-27 — A company's public facts stay for an agent without company:write, and the answer names them.
  *   2026-12-26 — A list that names a credential or a customer due diligence record, and entries that are no keys.
  *   2026-12-26 — Initial (security review portion 73).
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
 import express from 'express';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -19,10 +20,13 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import { standingAccount } from '../helpers/standing-account.js';
 import type { Storage, PackageInstanceRecord } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
-import { createPackageGroup } from '../../src/services/packages/compose/package-create.js';
+import { addPackageVersion, createPackageGroup } from '../../src/services/packages/compose/package-create.js';
 import { installPackage } from '../../src/services/packages/install/package-install.js';
 import { instancesRouter } from '../../src/routes/instances.js';
 import { memoryRouter } from '../../src/routes/memory.js';
+import { createCompany } from '../../src/services/company/company-service.js';
+import { applyInstanceMigration } from '../../src/services/packages/install/internal/package-migrate.js';
+import { takeBackParts } from '../../src/services/packages/install/package-remove.js';
 
 const NODE = 'aimeat-remove-records-001';
 const ALICE = `alice@${NODE}`;
@@ -31,6 +35,7 @@ let storage: Storage;
 let config: AimeatConfig;
 let server: http.Server;
 let base = '';
+let as: { sub: string; owner: string; roles: string[]; scopes: string[] } = AGENT;
 
 beforeAll(async () => {
   storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' });
@@ -41,7 +46,7 @@ beforeAll(async () => {
   await storage.createAgent({ name: 'helper', owner: 'alice', gaii: AGENT.sub, publicKey: 'pk', trustScore: 50, morselBalance: 0, capabilities: [], defaultScopes: AGENT.scopes, createdAt: at, lastSeen: at } as never);
   const web = express();
   web.use(express.json());
-  web.use((req, _res, next) => { req.auth = AGENT as never; next(); });
+  web.use((req, _res, next) => { req.auth = as as never; next(); });
   web.use(memoryRouter(config, storage));
   web.use(instancesRouter(config, storage));
   server = http.createServer(web);
@@ -53,18 +58,20 @@ afterAll(async () => {
   await (storage as unknown as { close?: () => void | Promise<void> }).close?.();
 });
 
-const call = async (method: string, path: string, body?: unknown): Promise<{ status: number; code?: string }> => {
+interface Answer { status: number; code?: string; data?: { kept_records?: { key: string; reason: string }[] } }
+const call = async (method: string, path: string, body?: unknown): Promise<Answer> => {
   const res = await fetch(`${base}${path}`, { method, headers: { 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  return { status: res.status, code: ((await res.json()) as { error?: { code: string } }).error?.code };
+  const answer = await res.json() as { error?: { code: string }; data?: Answer['data'] };
+  return { status: res.status, code: answer.error?.code, data: answer.data };
 };
 const put = async (key: string, value: unknown): Promise<void> => {
   const at = new Date().toISOString();
   await storage.setMemory({ key, ownerGaii: ALICE, value, visibility: 'private', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at });
 };
-async function installed(name: string): Promise<PackageInstanceRecord> {
+async function installed(name: string, ...more: string[]): Promise<PackageInstanceRecord> {
   const pkg = await createPackageGroup({ storage, config }, { owner: 'bob' }, {
     name, visibility: 'public', status: 'published', category: 'utility', description: `${name}, a fixture`,
-    components: [{ id: 'notes', type: 'memory', label: 'Notes', dependencies: [], content: JSON.stringify({ entries: [{ key: `${name}.plan`, value: 'plan' }] }) }],
+    components: [{ id: 'notes', type: 'memory', label: 'Notes', dependencies: [], content: JSON.stringify({ entries: [`${name}.plan`, ...more].map(key => ({ key, value: 'plan' })) }) }],
   });
   if (!pkg.ok) throw new Error(`${pkg.code} ${pkg.message}`);
   const out = await installPackage({ storage, config }, { owner: 'alice', ownerGhii: ALICE, sub: 'alice', roles: ['owner'], scopes: [] }, { groupId: pkg.package.packageGroupId });
@@ -72,6 +79,57 @@ async function installed(name: string): Promise<PackageInstanceRecord> {
   return out.instance;
 }
 const remove = (id: string) => call('DELETE', `/v1/instances/${id}`, { removeComponents: true });
+
+describe('a package that brought a company\'s public facts', () => {
+  const FACTS = 'company.public.alice-oy';
+  beforeAll(async () => { await createCompany(storage, ALICE, { name: 'Alice Oy', slug: 'alice-oy' } as never); });
+  afterEach(async () => { as = AGENT; await storage.deleteMemory(ALICE, FACTS); });
+
+  it('DENIAL: leaves them when an agent without company:write removes it, takes the rest and says so', async () => {
+    const inst = await installed('salonkit', FACTS);
+    expect((await call('DELETE', `/v1/memory/${FACTS}?owner_scope=true`)).status).toBe(403);
+    const out = await remove(inst.id);
+    expect(await storage.getMemory(ALICE, FACTS), `the removal answered ${out.status}`).not.toBeNull();
+    expect(out.status).toBe(200);
+    expect(await storage.getMemory(ALICE, 'salonkit.plan')).toBeNull();
+    expect(await storage.getInstance(inst.id)).toBeFalsy();
+    expect(out.data!.kept_records).toEqual([{ key: FACTS, reason: expect.stringContaining('company:write') }]);
+  });
+
+  it('USE KEPT: takes them when the owner in person or an agent with company:write removes it', async () => {
+    const may = { ...AGENT, scopes: [...AGENT.scopes, 'company:write'] };
+    for (const [name, who] of [['ownerkit', { sub: 'alice', owner: 'alice', roles: ['owner'], scopes: [] }], ['agentkit', may]] as const) {
+      as = AGENT;
+      const inst = await installed(name, FACTS);
+      expect(await storage.getMemory(ALICE, FACTS)).not.toBeNull();
+      as = { ...who, roles: [...who.roles], scopes: [...who.scopes] };
+      const out = await remove(inst.id);
+      expect([out.status, out.data!.kept_records]).toEqual([200, undefined]);
+      expect(await storage.getMemory(ALICE, FACTS), name).toBeNull();
+    }
+  });
+
+  it('DENIAL: an update by that agent to a version without them leaves them too, and a warning says so', async () => {
+    const inst = await installed('nextkit', FACTS);
+    const next = await addPackageVersion({ storage, config }, { owner: 'bob' }, {
+      groupId: inst.packageGroupId, status: 'published', changelog: 'next',
+      components: [{ id: 'notes', type: 'memory', label: 'Notes', dependencies: [], content: JSON.stringify({ entries: [{ key: 'nextkit.plan', value: 'next' }] }) }],
+    });
+    if (!next.ok) throw new Error(`${next.code} ${next.message}`);
+    const out = await applyInstanceMigration({ storage, config }, { ...AGENT, ownerGhii: ALICE },
+      { instanceId: inst.id, targetVersion: next.package.version, actions: [{ componentId: 'notes', action: 'replace' }] });
+    expect(await storage.getMemory(ALICE, FACTS)).not.toBeNull();
+    expect((await storage.getMemory(ALICE, 'nextkit.plan'))!.value).toBe('next');
+    expect(out).toMatchObject({ ok: true, outcome: { warnings: [expect.stringContaining(FACTS)] } });
+  });
+
+  it('USE KEPT: the rollback of an install takes back the facts it wrote', async () => {
+    const inst = await installed('rollkit', FACTS);
+    await takeBackParts({ storage, config }, ALICE, { groupId: inst.packageGroupId, instanceId: inst.id }, inst.installedComponents);
+    expect(await storage.getMemory(ALICE, FACTS)).toBeNull();
+    expect(await storage.getMemory(ALICE, 'rollkit.plan')).toBeNull();
+  });
+});
 
 describe('what a package removal deletes of the owner\'s memory', () => {
   it('USE KEPT: the records the package brought are gone after its removal', async () => {

@@ -9,6 +9,8 @@
  *   not both win.
  * @usage Storage interface composes this; providers implement in methods/companies.ts.
  * @version-history
+ *   2026-12-27 — The choice about an unprotected connection stays with the server it was made for:
+ *     setCompanySmtp keeps the stored one when asked, setCompanySmtpUnprotected writes over the server read.
  *   2026-12-26 — setCompanySmtpUnprotected: writes the one choice of a sending identity.
  *   2026-12-26 — replaceCompanySignatories: a write that holds only for the list it was made from
  *     (security review portion 79, change prover).
@@ -53,11 +55,18 @@ export interface CompanyRepository {
   replaceCompanySignatories(companyId: string, expected: CompanyVerificationFields['signatories'], next: CompanyVerificationFields['signatories']): Promise<boolean>;
 
   // ── A company's own sending identity (outbound door) ──────────────────────
-  /** Upsert: one sending identity per company. */
-  setCompanySmtp(row: CompanySmtpRecord): Promise<void>;
+  /**
+   * Upsert: one sending identity per company. With `keepUnprotected` the row's own `allowUnprotected` is
+   * not written: the choice stored at the write stays while the server (compared without letter case and a
+   * final dot) and the password sign-in stay, and is false otherwise.
+   */
+  setCompanySmtp(row: CompanySmtpRecord, opts?: { keepUnprotected?: boolean }): Promise<void>;
   getCompanySmtp(companyId: string): Promise<CompanySmtpRecord | undefined>;
-  /** Write the owner's choice about an unprotected connection and nothing else. False: the company has no sending identity. */
-  setCompanySmtpUnprotected(companyId: string, allowed: boolean, at: string): Promise<boolean>;
+  /**
+   * Write the owner's choice about an unprotected connection and nothing else, while the identity still is
+   * the server `host` with a password sign-in. False: it is another one by now, or there is none.
+   */
+  setCompanySmtpUnprotected(companyId: string, host: string, allowed: boolean, at: string): Promise<boolean>;
   deleteCompanySmtp(companyId: string): Promise<boolean>;
 
   // ── A company's own account at the e-invoice operator ─────────────────────

@@ -48,7 +48,7 @@ export function registerOwnerSetRoutes(router: Router, config: AimeatConfig, sto
         const caller = callerOf(req, config.nodeId, storage);
         const dryRun = req.query.dry_run === 'true' || req.body?.dry_run === true;
         const out = await removeSetInstall({ storage, config },
-            { owner: caller.owner, ownerGhii: caller.ownerGhii, sub: caller.principal, roles: [...caller.auth.roles], scopes: [...caller.scopes], federated: caller.auth.federated },
+            { owner: caller.owner, ownerGhii: caller.ownerGhii, sub: caller.principal, roles: [...caller.auth.roles], scopes: [...caller.scopes], federated: caller.auth.federated, ...(req.auth!.app ? { app: req.auth!.app } : {}) },
             req.params.setId as string, { dryRun });
         if (!out.ok) { res.status(out.status).json(error(config.nodeId, out.code, out.message, out.status, out.details)); return; }
         const { ok, ...answer } = out;

@@ -142,7 +142,7 @@ import { lockRoom } from '../place/lock-room.js';
 import { accountLockLimit, accountLockMax, SchemaLockLimitError } from '../schema-lock/limit.js';
 import { operatorNodeWideLocks } from '../schema-lock/place.js';
 import { storeCortexPartLocks } from './internal/cortex-part-locks.js';
-import { deleteMemoryPart } from './internal/memory-part-removal.js';
+import { deleteMemoryPart, type MayRemove } from './internal/memory-part-removal.js';
 import { shelfRefusal } from '../cortex/library.js';
 import { holdAppLabels } from '../held-app-labels.js';
 import { odpsWriteRefusal, extensionOdpsKey } from '../exchange/odps-write.js';
@@ -839,13 +839,14 @@ export async function registerComponent(
 /**
  * Delete a previously registered component from its native storage. A skill is deleted only with
  * `pkg`, and only when that package install published it: the name may be the owner's own skill.
+ * `pkg.mayRemove` is asked about each record of a memory component; without it every record goes.
  */
 export async function deleteComponent(
   storage: Storage,
   type: PackageComponentType,
   registeredAs: string,
   ownerGaii: string,
-  pkg?: { config: AimeatConfig; groupId: string; instanceId: string },
+  pkg?: { config: AimeatConfig; groupId: string; instanceId: string; mayRemove?: MayRemove },
 ): Promise<boolean> {
   try {
     switch (type) {
@@ -894,7 +895,7 @@ export async function deleteComponent(
       case 'msm':
         return await storage.deleteMsm(registeredAs);
       case 'memory': {
-        await deleteMemoryPart(storage, ownerGaii, registeredAs);
+        await deleteMemoryPart(storage, ownerGaii, registeredAs, pkg?.mayRemove);
         return true;
       }
       case 'translation':
