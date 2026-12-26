@@ -106,14 +106,15 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
   // key — the data is global. Invalidated by the matching domain tag: actions also drop on the
   // 'catalogue' domain (POST/DELETE /v1/catalogue emit it); agents on 'agents'; boards on 'boards'.
   const cachedActions = () => cached('cat:actions', TTL.catalogue, () => storage.listActions(), ['domain:actions', 'domain:catalogue']);
-  const cachedWithPrivate = () => cached('cat:actions:private', TTL.catalogue, () => storage.listActions({ includePrivate: true }), ['domain:actions', 'domain:catalogue']);
-  /** The actions this request may see: the public ones, and for a signed-in account its own private ones. */
+  /**
+   * The actions this request may see: the public ones, and for a signed-in account its own private ones. Private
+   * rows are read from storage every time and never cached: the name of an erased account is free at once, and a
+   * cached row would show its private actions to the next holder of the name.
+   */
   const actionsFor = async (req: Request, filter: { search?: string; category?: string } = {}) => {
-    const filtered = !!(filter.search || filter.category);
-    if (!req.auth || req.auth.anonymous) return filtered ? storage.listActions(filter) : cachedActions();
+    if (!req.auth || req.auth.anonymous) return filter.search || filter.category ? storage.listActions(filter) : cachedActions();
     const asker = callerOf(req, config.nodeId, storage);
-    const all = filtered ? await storage.listActions({ ...filter, includePrivate: true }) : await cachedWithPrivate();
-    return all.filter(a => seesAction(asker, a));
+    return (await storage.listActions({ ...filter, includePrivate: true })).filter(a => seesAction(asker, a));
   };
   const cachedAgents = () => cached('cat:agents', TTL.catalogue, () => storage.listAgents(), ['domain:agents']);
   const cachedBoards = () => cached('cat:boards', TTL.catalogue, () => storage.listBoards(), ['domain:boards']);
@@ -535,8 +536,9 @@ export function catalogueRouter(config: AimeatConfig, storage: Storage, director
   mountCatalogueDcat(router, config, storage);
 
   router.get('/v1/catalogue/:actionId', async (req, res) => {
-    const actions = await actionsFor(req);
-    const action = actions.find(a => a.id === req.params.actionId);
+    // An id is unique per provider only: the caller's own private action comes before a public one with its id.
+    const matches = (await actionsFor(req)).filter(a => a.id === req.params.actionId);
+    const action = matches.find(a => a.visibility === 'private') ?? matches[0];
     if (!action) {
       res.status(404).json(error(config.nodeId, 'ACTION_NOT_FOUND', `Action not found: ${req.params.actionId}`));
       return;
