@@ -164,10 +164,12 @@ console.log('\nAnother owner\'s agent sees nothing of the account');
 await test('REFUSED: bob\'s agent holding consent:read-as-owner sees neither consent on the route, the tool or the resource', async () => {
     const ids = await routeIds(bobWide.token);
     assert(!ids.includes(ownerConsent) && !ids.includes(agentConsent), `route list: ${ids.join(', ')}`);
+    const noSuch = '00000000-0000-4000-8000-000000000000';
     for (const id of [ownerConsent, agentConsent]) {
         const r = await call('GET', `/v1/consent/${encodeURIComponent(id)}`, bobWide.token);
         expectHiddenFromOther(r, `route read ${id}: ${show(r)}`);
-        assert((await resourceRead(bobWideMcp, id)).includes('Consent not found'), `resource read ${id}`);
+        const hidden = await resourceRead(bobWideMcp, id);
+        assert(hidden.includes('NOT_FOUND') && hidden.replaceAll(id, '<id>') === (await resourceRead(bobWideMcp, noSuch)).replaceAll(noSuch, '<id>'), `resource read ${id}: ${hidden}`);
     }
     const tool = await toolIds(bobWideMcp);
     assert(!tool.includes(ownerConsent) && !tool.includes(agentConsent), `tool list: ${tool.join(', ')}`);
