@@ -8,6 +8,8 @@
  * @structure registerNetworkAgreementTools(mcp, storage, config, peers, caller)
  * @usage registerNetworkAgreementTools(mcp, storage, config, peers, caller);
  * @version-history
+ *   2026-12-26 — An agreement named by its id answers NOT_FOUND to a caller with no relation to its
+ *     network, as on REST (agreementToDecide).
  *   2026-12-23 — `ask_handover` on propose and approve, and handover_choice, handover_accept and handover_refuse:
  *     a handover of the other network waits for the decider (security review portion 47).
  *   2026-12-16 — "list" answers agreementListView (services/federation/network/agreement.ts), as the REST
@@ -31,8 +33,8 @@ import { zodShapeFor } from '../tool-catalog/zod-shape.js';
 import { toolError } from './tool-error.js';
 import { scopeDeniedText } from './scope-denied-answer.js';
 import { requiredScopeForAction } from '../tool-catalog/action-scopes.js';
-import { agreementDecider, approveAgreement, endAgreement, proposeAgreement, refuseAgreement } from '../services/federation/network/agreement-hub.js';
-import { getAgreement, agreementListView } from '../services/federation/network/agreement.js';
+import { agreementDecider, agreementToDecide, approveAgreement, endAgreement, NOT_THE_DECIDER, proposeAgreement, refuseAgreement } from '../services/federation/network/agreement-hub.js';
+import { agreementListView } from '../services/federation/network/agreement.js';
 import { handOver, retireMoved } from '../services/federation/network/agreement-handover.js';
 import { decideHandover, setHandoverChoice } from '../services/federation/network/handover-ask.js';
 import { NETWORK_AGREEMENT_ACTIONS } from '../tool-catalog/definitions/network-agreement.js';
@@ -40,7 +42,7 @@ import { revokeOp } from '../services/federation/network/operations.js';
 import type { PeerInfo } from '../services/federation.js';
 
 type Out = { ok: true; data: Record<string, unknown> } | { ok: false; code: string; message: string };
-const DECIDER = { ok: false as const, code: 'NOT_THE_DECIDER', message: 'Only this node\'s operator, or an owner of the network\'s organism, decides its agreements.' };
+const DECIDER = { ok: false as const, code: 'NOT_THE_DECIDER', message: NOT_THE_DECIDER };
 
 export function registerNetworkAgreementTools(
   mcp: McpServer, storage: Storage, config: AimeatConfig, peers: Map<string, PeerInfo> | undefined, caller: () => CallerContext,
@@ -71,9 +73,9 @@ export function registerNetworkAgreementTools(
     if (!['approve', 'refuse', 'end', 'hand_over', 'retire', 'handover_choice', 'handover_accept', 'handover_refuse'].includes(action)) {
       return { ok: false, code: 'VALIDATION_ERROR', message: `action is ${NETWORK_AGREEMENT_ACTIONS.join(', ')}.` };
     }
-    const rec = typeof a.agreement === 'string' ? await getAgreement(storage, a.agreement) : null;
-    if (!rec) return { ok: false, code: 'NOT_FOUND', message: 'No such agreement here.' };
-    if (!(await agreementDecider(storage, c, rec.network))) return DECIDER;
+    const found = await agreementToDecide(storage, c, typeof a.agreement === 'string' ? a.agreement : '');
+    if (!found.ok) return found;
+    const rec = found.agreement;
     if (action === 'approve') {
       if (!a.map) return { ok: false, code: 'VALIDATION_ERROR', message: 'approve needs map.' };
       return asData(await approveAgreement(deps, rec.id, a.map as Record<string, string>, c.principal, typeof a.ask_handover === 'boolean' ? a.ask_handover : undefined));

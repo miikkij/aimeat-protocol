@@ -24,6 +24,7 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network-handover
  * @version-history
+ *   2026-12-26 — A stranger's hand-over and retire answer 404 NOT_FOUND, as for no agreement.
  *   v1.0.0 — 2026-12-14 — Initial (federation phase 4, 4.5).
  */
 import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/federation-processes.js';
@@ -98,9 +99,9 @@ try {
   await test('on K2 a stranger can neither hand B over nor withdraw the moved, and nothing is handed over', async () => {
     const stranger = await registerOwner(K2.baseUrl, `nhostranger${stamp}`);
     const handOver = await K2.json(`/v1/federation/agreements/${agreementId}/hand-over`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
-    assert(handOver.status === 403 && handOver.body.error?.code === 'NOT_THE_DECIDER', `a stranger cannot hand over: ${handOver.status} ${JSON.stringify(handOver.body?.error)}`);
+    assert(handOver.status === 404 && handOver.body.error?.code === 'NOT_FOUND', `a stranger cannot hand over: ${handOver.status} ${JSON.stringify(handOver.body?.error)}`);
     const retire = await K2.json(`/v1/federation/agreements/${agreementId}/retire`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
-    assert(retire.status === 403 && retire.body.error?.code === 'NOT_THE_DECIDER', `nor withdraw the moved: ${retire.status} ${JSON.stringify(retire.body?.error)}`);
+    assert(retire.status === 404 && retire.body.error?.code === 'NOT_FOUND', `nor withdraw the moved: ${retire.status} ${JSON.stringify(retire.body?.error)}`);
     const onK2 = await agreementOn(K2, NET_B);
     assert(onK2?.state === 'active' && onK2.handed === null && !onK2.handover, `nothing handed over: ${JSON.stringify(onK2).slice(0, 200)}`);
   });

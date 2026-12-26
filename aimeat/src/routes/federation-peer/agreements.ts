@@ -29,6 +29,8 @@
  * @structure registerAgreementRoutes(router, config, storage, peers)
  * @usage registerAgreementRoutes(router, config, storage, peers) inside registerNetworkRoutes
  * @version-history
+ *   2026-12-26 — An agreement named by its id answers 404 to a caller with no relation to its network
+ *     (agreementToDecide).
  *   2026-12-23 — propose and approve take `ask_handover`; handover-choice, handover-accept, handover-refuse and
  *     the hub-to-hub handover-answer (services/federation/network/handover-ask.ts; security review portion 47).
  *   2026-12-16 — The role map, the settlement terms and the agreement id come from models/network-agreement-schemas.ts,
@@ -53,10 +55,10 @@ import { success, error } from '../../middleware/envelope.js';
 import { validateBody } from '../../models/schemas.js';
 import { rateLimit } from '../../middleware/rate-limit.js';
 import {
-  agreementDecider, approveAgreement, endAgreement, proposeAgreement, receiveAnswer, receiveEnd, receiveProposal, refuseAgreement,
-  type AgreementDeps,
+  agreementDecider, agreementToDecide, approveAgreement, endAgreement, NOT_THE_DECIDER, proposeAgreement, receiveAnswer, receiveEnd, receiveProposal,
+  refuseAgreement, type AgreementDeps,
 } from '../../services/federation/network/agreement-hub.js';
-import { getAgreement, agreementListView } from '../../services/federation/network/agreement.js';
+import { agreementListView } from '../../services/federation/network/agreement.js';
 import { AgreementRoleMap, AgreementSettlementInput, AgreementIdInput } from '../../models/network-agreement-schemas.js';
 import { admitByHandover, handOver, receiveHandover, receiveMoved, retireMoved } from '../../services/federation/network/agreement-handover.js';
 import { decideHandover, receiveHandoverAnswer, setHandoverChoice } from '../../services/federation/network/handover-ask.js';
@@ -113,7 +115,7 @@ export function registerAgreementRoutes(router: Router, config: AimeatConfig, st
   const decider = async (req: Request, res: Response, network: string): Promise<string | null> => {
     const caller = callerOf(req, config.nodeId, storage);
     if (!(await agreementDecider(storage, caller, network))) {
-      res.status(403).json(error(config.nodeId, 'NOT_THE_DECIDER', 'Only this node\'s operator, or an owner of the network\'s organism, decides its agreements.'));
+      res.status(403).json(error(config.nodeId, 'NOT_THE_DECIDER', NOT_THE_DECIDER));
       return null;
     }
     return caller.principal;
@@ -135,10 +137,11 @@ export function registerAgreementRoutes(router: Router, config: AimeatConfig, st
   });
 
   const onAgreement = (action: 'approve' | 'refuse' | 'end' | 'hand-over' | 'retire' | 'handover-choice' | 'handover-accept' | 'handover-refuse') => async (req: Request, res: Response) => {
-    const rec = await getAgreement(storage, String(req.params.agreementId));
-    if (!rec) { res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'No such agreement here.')); return; }
-    const by = await decider(req, res, rec.network);
-    if (!by) return;
+    const caller = callerOf(req, config.nodeId, storage);
+    const found = await agreementToDecide(storage, caller, String(req.params.agreementId));
+    if (!found.ok) { answer(res, found); return; }
+    const rec = found.agreement;
+    const by = caller.principal;
     if (action === 'approve') {
       const b = req.body as z.infer<typeof ApproveBody>;
       answer(res, await approveAgreement(deps, rec.id, b.map, by, b.ask_handover));

@@ -23,6 +23,7 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network-agreement
  * @version-history
+ *   2026-12-26 — A stranger's approve, refuse and end answer 404 NOT_FOUND, as for no agreement.
  *   2026-12-23 — Approve and refuse at the same moment leave one state on both hubs; a refused proposal is
  *     closed on both (security review portion 47).
  *   2026-12-16 — The reader's MCP list carries `handed` (null), as the REST list (portion 17 coherence remark
@@ -115,14 +116,14 @@ try {
     const proposed = await K.json(`/v1/federation/networks/${NET_A}/agreements`, { method: 'POST', headers: auth(K.operator.token), body: JSON.stringify({ partner_url: K2.baseUrl, partner_network: NET_B, map: { insinoori: 'sisainen' }, valid_days: 30 }) });
     assert(proposed.status === 200 && proposed.body.data.agreement.state === 'proposed', `K proposes: ${proposed.status} ${JSON.stringify(proposed.body).slice(0, 300)}`);
     agreementId = proposed.body.data.agreement.id;
-    // A person of K2 who is not its decider can neither approve, nor refuse, nor end it; it still waits after all three.
+    // To a person of K2 with no relation to its network the proposal answers as one that does not exist; it still waits after all three.
     const stranger = await registerOwner(K2.baseUrl, `nagstrangerb${stamp}`);
     const approve = await K2.json(`/v1/federation/agreements/${agreementId}/approve`, { method: 'POST', headers: auth(stranger.token), body: JSON.stringify({ map: { sisainen: 'insinoori' } }) });
-    assert(approve.status === 403 && approve.body.error?.code === 'NOT_THE_DECIDER', `a stranger cannot approve: ${approve.status} ${JSON.stringify(approve.body?.error)}`);
+    assert(approve.status === 404 && approve.body.error?.code === 'NOT_FOUND', `a stranger cannot approve: ${approve.status} ${JSON.stringify(approve.body?.error)}`);
     const refuseIt = await K2.json(`/v1/federation/agreements/${agreementId}/refuse`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
-    assert(refuseIt.status === 403 && refuseIt.body.error?.code === 'NOT_THE_DECIDER', `nor refuse: ${refuseIt.status} ${JSON.stringify(refuseIt.body?.error)}`);
+    assert(refuseIt.status === 404 && refuseIt.body.error?.code === 'NOT_FOUND', `nor refuse: ${refuseIt.status} ${JSON.stringify(refuseIt.body?.error)}`);
     const endIt = await K2.json(`/v1/federation/agreements/${agreementId}/end`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
-    assert(endIt.status === 403 && endIt.body.error?.code === 'NOT_THE_DECIDER', `nor end: ${endIt.status} ${JSON.stringify(endIt.body?.error)}`);
+    assert(endIt.status === 404 && endIt.body.error?.code === 'NOT_FOUND', `nor end: ${endIt.status} ${JSON.stringify(endIt.body?.error)}`);
     const still = (await K2.json(`/v1/federation/networks/${NET_B}/agreements`, { headers: auth(K2.operator.token) })).body.data.agreements.find((a: { id: string }) => a.id === agreementId);
     assert(still?.state === 'asked', `it still waits on K2: ${JSON.stringify(still).slice(0, 200)}`);
     // F-0e4baa9f97: an AI of K2's operator that its owner gave organism:read but not organism:write lists

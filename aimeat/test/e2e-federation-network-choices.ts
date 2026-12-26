@@ -28,6 +28,8 @@
  *   Follows the run's backend (test/helpers/own-node-db.ts).
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=e2e-federation-network-choices
  * @version-history
+ *   2026-12-26 — A stranger's choice, accept and refuse answer 404 NOT_FOUND, as for no agreement; a member
+ *     of the network's organism still reads NOT_THE_DECIDER.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 47).
  */
 import { startNodeProcess, stopNodeProcess, type NodeProcess } from './helpers/federation-processes.js';
@@ -138,11 +140,17 @@ try {
     const stranger = await registerOwner(K.baseUrl, `ncostranger${stamp}`);
     const headers = auth(stranger.token);
     const choice = await K.json(`/v1/federation/agreements/${agreementId}/handover-choice`, { method: 'PUT', headers, body: '{"ask_handover":false}' });
-    expectRefusal(choice, 403, 'NOT_THE_DECIDER');
+    expectRefusal(choice, 404, 'NOT_FOUND');
     const accept = await K.json(`/v1/federation/agreements/${agreementId}/handover-accept`, { method: 'POST', headers, body: '{}' });
-    expectRefusal(accept, 403, 'NOT_THE_DECIDER');
+    expectRefusal(accept, 404, 'NOT_FOUND');
     const refuse = await K.json(`/v1/federation/agreements/${agreementId}/handover-refuse`, { method: 'POST', headers, body: '{}' });
-    expectRefusal(refuse, 403, 'NOT_THE_DECIDER');
+    expectRefusal(refuse, 404, 'NOT_FOUND');
+    // A member of the network's organism may know of the agreement, so they read why they are refused.
+    const organism = (await hubOf(K, NET_A)).organism_id;
+    const member = await call(K, 'POST', `/v1/organisms/${organism}/members`, { ghii: stranger.name });
+    assert(member.status === 201, `the person joins the network's organism: ${said(member)}`);
+    const asMember = await K.json(`/v1/federation/agreements/${agreementId}/handover-choice`, { method: 'PUT', headers, body: '{"ask_handover":false}' });
+    expectRefusal(asMember, 403, 'NOT_THE_DECIDER');
     const preview = await K.json(`/v1/federation/networks/${NET_A}/publish/preview`, { method: 'GET', headers });
     expectRefusal(preview, 403);
     const now = await agreementOn(K, NET_A);

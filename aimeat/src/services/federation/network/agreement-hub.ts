@@ -29,10 +29,12 @@
  *   signed all the same: approving again sends the same text, which it answers with the same signature, and
  *   a refusal ends what it may hold, told again until the proposer has taken it (tellRefusals). A proposer on an older version answers AGREEMENT_DECIDED there; it
  *   gets the signed ending, and the two hubs start again from a new proposal.
- * @structure MAX_ASKS · MAX_ASKS_PER_HUB · AgreementMessage · agreementMessageRefusal() · hubKeyRefusal() · proposeAgreement() · receiveProposal() ·
+ * @structure MAX_ASKS · MAX_ASKS_PER_HUB · agreementDecider() · agreementToDecide() · AgreementMessage · agreementMessageRefusal() · hubKeyRefusal() · proposeAgreement() · receiveProposal() ·
  *   approveAgreement() · refuseAgreement() · tellRefusals() · receiveAnswer() · endAgreement() · receiveEnd() · agreementsForMembers()
  * @usage await proposeAgreement(deps, { network, partnerUrl, partnerNetwork, map, validDays }, by)
  * @version-history
+ *   2026-12-26 — agreementToDecide: an agreement named by its id answers a stranger as one that does not
+ *     exist; REST and MCP both told 403 NOT_THE_DECIDER for one that is there.
  *   2026-12-23 — propose and approve take `askHandover`, this network's own choice that a handover waits for
  *     its decider (handover-ask.ts); sendToHub moved to agreement-send.ts (security review portion 47).
  *   2026-12-23 — An approval answers the proposal that was read; a proposal has a bound for each hub and an
@@ -56,6 +58,8 @@ import { getHubNetwork } from './store.js';
 import { newcomerKeyRefusal } from './node-keys.js';
 import type { CallerContext } from '../../caller-context.js';
 import { isOrganismOwner } from '../../place/owners.js';
+import { isOrganismMember } from '../../audience.js';
+import { actsForOperatorAccount } from '../../operator/override.js';
 import {
   AGREEMENT_END_KIND, AGREEMENT_KIND, agreementHolds, dropAgreement, getAgreement, listAgreements, mapProblem, moveAgreement, proposalLapsesAt, proposalWaits,
   PROPOSAL_WAITS_DAYS, putAgreement, readAgreement, readAgreementEnd, signAgreement,
@@ -80,6 +84,8 @@ const sameMap = (a: Record<string, string> | undefined, b: Record<string, string
 const sameTerms = (a: AgreementSettlement | undefined, b: AgreementSettlement | undefined): boolean =>
   JSON.stringify(Object.entries(a ?? {}).sort()) === JSON.stringify(Object.entries(b ?? {}).sort());
 const originOf = (url: string): string => (URL.canParse(url) ? new URL(url).origin : url);
+/** What somebody who does not decide a network's agreements reads (code NOT_THE_DECIDER). */
+export const NOT_THE_DECIDER = 'Only this node\'s operator, or an owner of the network\'s organism, decides its agreements.';
 const isLiveClaim = (a: AgreementRecord): boolean => !!a.approving && Date.parse(a.approving.until) > Date.now();
 
 /**
@@ -95,6 +101,25 @@ export async function agreementDecider(
   if (!n?.organismId) return false;
   const org = await storage.getOrganism(n.organismId);
   return !!org && isOrganismOwner(org, caller.owner) && caller.has('organism:write');
+}
+
+/**
+ * The agreement a caller names by its id, for the one who decides it. A member of the network's organism
+ * and whoever acts for the operator's account may know of it, so they read that they do not decide. To
+ * everybody else it answers as an agreement that does not exist.
+ */
+export async function agreementToDecide(
+  storage: Storage, caller: Pick<CallerContext, 'visitor' | 'anonymous' | 'owner' | 'has' | 'operator' | 'auth'>, id: string,
+): Promise<{ ok: true; agreement: AgreementRecord } | Refusal> {
+  const none = refuse(404, 'NOT_FOUND', 'No such agreement here.');
+  const agreement = await getAgreement(storage, id);
+  if (!agreement) return none;
+  if (await agreementDecider(storage, caller, agreement.network)) return { ok: true, agreement };
+  if (caller.visitor || caller.anonymous) return none;
+  const organismId = (await getHubNetwork(storage, agreement.network))?.organismId;
+  const known = (!!organismId && await isOrganismMember(storage, organismId, caller.auth))
+    || await actsForOperatorAccount(storage, caller.auth);
+  return known ? refuse(403, 'NOT_THE_DECIDER', NOT_THE_DECIDER) : none;
 }
 
 /** A hub-to-hub agreement message, checked: who signed it, its kind, the body and what it is about. */
