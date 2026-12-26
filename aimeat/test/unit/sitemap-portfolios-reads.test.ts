@@ -28,6 +28,7 @@ let http: Server;
 let base: string;
 let calls: string[] = [];
 const now = new Date().toISOString();
+const EARLIER = new Date(Date.now() - 3_600_000).toISOString();
 
 async function account(name: string, agents: string[] = []): Promise<void> {
   await storage.createOwner({ name, displayName: name, publicKey: 'pk', roles: ['owner'], createdAt: now });
@@ -36,8 +37,8 @@ async function account(name: string, agents: string[] = []): Promise<void> {
     await storage.createAgent({ name: a, owner: name, gaii: `${a}#${name}@${NODE}`, publicKey: 'pk', trustScore: 50, morselBalance: 0, capabilities: [], createdAt: now, lastSeen: now } as never);
   }
 }
-const settings = (ownerGaii: string, value: object) =>
-  storage.setMemory({ key: 'portfolio.config', ownerGaii, value, visibility: 'owner', tags: [], ttlHours: null, version: 1, createdAt: now, updatedAt: now } as never);
+const settings = (ownerGaii: string, value: object, at = now) =>
+  storage.setMemory({ key: 'portfolio.config', ownerGaii, value, visibility: 'owner', tags: [], ttlHours: null, version: 1, createdAt: at, updatedAt: at } as never);
 
 beforeAll(async () => {
   storage = await createStorage({ provider: 'sqlite', sqlitePath: ':memory:' }) as typeof storage;
@@ -52,12 +53,12 @@ beforeAll(async () => {
   const found = { enabled: true, seoIndex: true };
   await settings(`claude#alice@${NODE}`, found);
   await settings(`bob@${NODE}`, { enabled: true });
-  // Carol's page is the one her agent holds, which is not for search; what her own record says does not count.
+  // Carol asked not to be found after she had asked to be; the later choice counts.
   await settings(`claude#carol@${NODE}`, { enabled: true, seoIndex: false });
-  await settings(`carol@${NODE}`, found);
+  await settings(`carol@${NODE}`, found, EARLIER);
   await settings(`dave@${NODE}`, { ...found, access: 'signed-in' });
-  // Erin's agent holds a page that is off, so her own counts.
-  await settings(`claude#erin@${NODE}`, { enabled: false, seoIndex: true });
+  // Erin switched her page on after it was off; the later choice counts.
+  await settings(`claude#erin@${NODE}`, { enabled: false, seoIndex: true }, EARLIER);
   await settings(`erin@${NODE}`, found);
   // The record of a name that has no account here, and of another node's account.
   await settings(`nobody@${NODE}`, found);

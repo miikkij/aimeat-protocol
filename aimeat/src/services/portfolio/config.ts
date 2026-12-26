@@ -22,11 +22,6 @@
  *   portfolioSwitchState · switchPortfolioOnUnlessTurnedOff
  * @usage await mergePortfolioConfig(storage, await portfolioWriteGaii(storage, owner, nodeId), { enabled: true });
  * @version-history
- *   v1.4.0 — 2026-12-26 — savePortfolioConfig: a settings write changes the record the page is served
- *     from, and a switch-off every record that is on; the reads answer from the same record
- *     (heldPortfolioConfig). A page made before the first agent stayed public after its owner switched
- *     it off (security review portion 64, F-0b03867589). A switch-off keeps who may open the page also
- *     when two records were on.
  *   v1.5.0 — 2026-12-26 — Each field keeps the time of its choice, so a copied switch never counts as newer
  *     than the owner's own, and a record written after the settings write stays as it is.
  *   v1.4.0 — 2026-12-26 — portfolioConfigInForce: one answer from all the owner's settings records, used
@@ -55,8 +50,7 @@ export const PORTFOLIO_HTML_KEY = 'portfolio/index.html';
 export const PORTFOLIO_CONFIG_KEY = 'portfolio.config';
 
 /**
- * Which identity a NEW portfolio write is stored under: the page file, and the settings of a page that has
- * none yet (savePortfolioConfig).
+ * Which identity a NEW portfolio write is stored under.
  *
  * Historically this was always the owner's first agent, which was safe while a portfolio could
  * only ever be built by someone who already had one. The remake reverses that order: the welcome
@@ -211,29 +205,6 @@ export async function mergePortfolioConfig(
   await alignOtherConfigs(storage, target, gaiis);
 }
 
-/** One stored settings record of an owner's page. */
-export interface HeldPortfolioConfig { gaii: string; value: Record<string, unknown>; updatedAt: string }
-
-/** Every settings record of this owner's page, in the order a reader tries them. */
-async function portfolioConfigs(storage: Storage, ownerName: string, nodeId: string): Promise<HeldPortfolioConfig[]> {
-  const held: HeldPortfolioConfig[] = [];
-  for (const gaii of await portfolioReadGaiis(storage, ownerName, nodeId)) {
-    const rec = await storage.getMemory(gaii, PORTFOLIO_CONFIG_KEY);
-    if (rec?.value && typeof rec.value === 'object') held.push({ gaii, value: rec.value as Record<string, unknown>, updatedAt: rec.updatedAt });
-  }
-  return held;
-}
-
-/** The record that counts: the first one that is switched on (published.ts serves from it), else the one written last. */
-const countingConfig = (held: readonly HeldPortfolioConfig[]): HeldPortfolioConfig | null =>
-  held.find(c => c.value.enabled)
-    ?? held.reduce<HeldPortfolioConfig | null>((last, c) => (!last || c.updatedAt > last.updatedAt ? c : last), null);
-
-/** The settings of this owner's page and the identity they are stored under, or null when there are none. */
-export async function heldPortfolioConfig(storage: Storage, ownerName: string, nodeId: string): Promise<HeldPortfolioConfig | null> {
-  return countingConfig(await portfolioConfigs(storage, ownerName, nodeId));
-}
-
 /**
  * The switch as the page is served (the settings in force), and when the stored page was written:
  * `enabled` true (served), false (the owner switched it off) or null (never set).
@@ -264,8 +235,7 @@ export async function portfolioSwitchState(
  * address the tool handed back (measured 2026-10-03, e2e-home-journey test 5). With `enable`, which
  * the AI sends when the person approved the page and wants it public, the switch is set the way the
  * paste sets it, merged onto what is stored. An owner who switched their page OFF keeps it off: that
- * is their decision, and the caller says so instead of handing out a dark address. `target` is where the
- * switch is stored when the page has no settings yet.
+ * is their decision, and the caller says so instead of handing out a dark address.
  */
 export async function switchPortfolioOnUnlessTurnedOff(
   storage: Storage, nodeId: string, ownerName: string, target: string, enable: boolean,

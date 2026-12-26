@@ -4274,7 +4274,7 @@
     },
     "src/services/portfolio/config.ts": {
       "reads": {
-        "getMemory": 1,
+        "getMemory": 2,
         "getStorageFileMeta": 1
       },
       "why": "Reviewed 2026-10-18, moved from src/routes/portfolio.ts by pure extraction: the owner's own portfolio config record (portfolio.config), read to merge a settings write and to tell whether the page is switched on, and when the stored page was written (metadata only), for the publish gate. No content is shown to anyone."
@@ -4297,12 +4297,6 @@
         "getMemory": 4
       },
       "why": "Written 2026-10-31 (audit H-9), the node's own read: the owner's published welcome page file, read only to compute the sha256 of its bytes, and the service-owned record portfolio-read-hold.page that holds such digests. 2026-11-01 (secaudit2026oct31w2 round 11): the same record read again by the generic write's note and the once-only step, and the finished record of that step under system@<node>. Nothing of the page or the records is shown to anyone or sent to a model."
-    },
-    "src/services/portfolio/settle-pages-once.ts": {
-      "reads": {
-        "listMemoryForOwners": 1
-      },
-      "why": "Reviewed 2026-12-26 (security review portion 64), the node's own read: owners' portfolio.config records, read once at a start to apply the settings saved last to the record a welcome page is served by. No value is shown or sent."
     },
     "src/services/presence.ts": {
       "reads": {

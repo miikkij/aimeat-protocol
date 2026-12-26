@@ -24,8 +24,6 @@
  *   const gate = await portfolioMemoryWriteGate(ctx, writer, key, value);
  *   if (gate.kind === 'refused') refuse(gate); if (gate.kind === 'ask') { store gate.value; then filePortfolioAsk(ctx, gate.ownerName, gate) }
  * @version-history
- *   2026-12-26 — The request names the switch of the record this write stores, the one the applier now
- *     reads (config.ts heldPortfolioConfig; security review portion 64).
  *   2026-12-26 — Measured on the settings in force (config.ts configInForce), as the page is served now;
  *     the write counts as the newest record, which it is once it is stored (security review U9).
  *   2026-10-27 — Initial (secaudit2026oct26).

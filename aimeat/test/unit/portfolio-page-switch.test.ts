@@ -6,7 +6,7 @@
  *   (security review portion 64):
  *   - a page made before the first agent keeps its settings under the person, so switching it off or
  *     limiting who may open it after an agent is connected changes the page that is served
- *     (F-0b03867589), and a switch-off made before this rule takes effect at the next start;
+ *     (F-0b03867589), and a switch-off made before this rule counts too;
  *   - GET /v1/portfolio/catalog gives an outside app nothing of the owner's (F-ab70dda376);
  *   - PUT /v1/portfolio/upload holds no more of a body than the page limit (F-0ab553a7a0).
  * @usage cd aimeat && pnpm exec vitest run test/unit/portfolio-page-switch.test.ts
@@ -17,7 +17,6 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Router } from 'express';
 import { portfolioRouter } from '../../src/routes/portfolio.js';
 import { issueJWT } from '../../src/auth/jwt.js';
-import { settleWelcomePagesOnce } from '../../src/services/portfolio/settle-pages-once.js';
 import { provenanceUnitNode, ghiiOf, gaiiOf, NODE_ID, type ProvenanceUnitNode } from '../helpers/provenance-unit-node.js';
 
 const PAGE = '<!doctype html><html><body><h1>Welcome</h1></body></html>';
@@ -118,20 +117,19 @@ it('the first settings of a person with an agent are stored under that agent, as
   expect(await stored(ghiiOf('erin'))).toBeUndefined();
 });
 
-describe('settleWelcomePagesOnce', () => {
+describe('settings that were stored beside the served ones before this rule', () => {
   const record = (ownerGaii: string, value: Record<string, unknown>, updatedAt: string) => node.storage.setMemory({
     key: KEY, ownerGaii, value, visibility: 'owner', tags: ['portfolio'], ttlHours: null, version: 1, createdAt: updatedAt, updatedAt,
   } as never);
   const EARLY = '2026-11-01T10:00:00.000Z';
   const LATE = '2026-11-02T10:00:00.000Z';
 
-  it('applies a switch-off and a limit that were saved beside the served settings, and touches no other page', async () => {
+  it('a later switch-off and a later limit count, and no other page changes', async () => {
     const pages: Array<[string, Record<string, unknown>, Record<string, unknown>, string, number]> = [
       ['frank', { enabled: true, title: 'F' }, { enabled: false }, LATE, 404],
       ['grace', { enabled: true }, { access: 'signed-in' }, LATE, 401],
       ['heidi', { enabled: true }, { title: 'only a title' }, LATE, 200],
       ['ivan', { enabled: true }, { enabled: false }, '2026-10-31T10:00:00.000Z', 200],
-      ['judy', { enabled: true, access: 'signed-in' }, { access: null }, LATE, 401],
     ];
     for (const [name, own, agents] of pages.map(p => [p[0], p[1], p[2]] as const)) {
       await node.owner(name);
@@ -139,11 +137,7 @@ describe('settleWelcomePagesOnce', () => {
       await record(ghiiOf(name), own, EARLY);
       await record(gaiiOf('helper', name), agents, pages.find(p => p[0] === name)![3]);
     }
-    expect(await settleWelcomePagesOnce(node.storage, node.config)).toEqual({ pages: 3 });
     for (const [name, , , , status] of pages) expect([name, await visit(name)]).toEqual([name, status]);
-    expect(await stored(ghiiOf('frank'))).toMatchObject({ enabled: false, title: 'F' });
-    expect(await stored(ghiiOf('heidi'))).toMatchObject({ enabled: true, title: 'only a title' });
-    expect(await settleWelcomePagesOnce(node.storage, node.config)).toBeNull();
   });
 });
 

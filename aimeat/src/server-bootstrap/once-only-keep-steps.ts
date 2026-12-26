@@ -21,8 +21,6 @@
  * @structure runOnceOnlyKeepSteps(storage, config)
  * @usage await runOnceOnlyKeepSteps(storage, config);   // server-bootstrap/service-init.ts
  * @version-history
- *   2026-12-26 -- settleWelcomePagesOnce, last: the settings saved beside a served welcome page take effect
- *     (services/portfolio/settle-pages-once.ts; security review portion 64).
  *   2026-12-26 -- The two steps of the 4.0.0 gate words get scopeStepsBegan, as the third one does (security
  *     review portion 66, F-72d073e6fb).
  *   2026-12-26 -- closeVersionsOfNarrowedSkillsOnce, last: the older versions of a skill that was made
@@ -254,7 +252,6 @@ import { clearRemovedAgentGrantsOnce } from '../services/agent/clear-removed-age
 import { dropTemplatePolicyOnce } from '../services/workspace/operations/template-policy-drop.js';
 import { closeMapsOfClosedAppsOnce } from '../services/data-map/close-maps-once.js';
 import { closeVersionsOfNarrowedSkillsOnce } from '../services/skill/versions-close-once.js';
-import { settleWelcomePagesOnce } from '../services/portfolio/settle-pages-once.js';
 import { tellSignatoriesShownOnce } from '../services/company-verification/signatory-lookup.js';
 
 /** Run the once-only keep steps. Never throws: a failed step is logged and tried at the next start. */
@@ -604,8 +601,4 @@ export async function runOnceOnlyKeepSteps(storage: Storage, config: AimeatConfi
   // (services/skill/versions-close-once.ts). Awaited, so no memory read meets such a copy first.
   await closeVersionsOfNarrowedSkillsOnce(storage, config)
     .catch(err => logger.error('Failed to close the older versions of skills that were made private; the next boot tries again', { error: String(err) }));
-  // A welcome page its owner switched off or limited while the settings went to another record
-  // (services/portfolio/settle-pages-once.ts). Awaited, so no visitor meets such a page first.
-  await settleWelcomePagesOnce(storage, config)
-    .catch(err => logger.error('Failed to apply the settings of welcome pages; the next boot tries again', { error: String(err) }));
 }
