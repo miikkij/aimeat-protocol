@@ -33,7 +33,7 @@ import { operatorOpeningsList } from '../../src/services/internet-opening/openin
 import { listOpenings, readOpeners, readOpening } from '../../src/services/internet-opening/opening-store.js';
 import { openingKey, openingOwner, type IntakeFormRef } from '../../src/services/internet-opening/opening-types.js';
 import { attachUnder } from '../../src/services/app-domains/internal/policy.js';
-import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/steps.js';
+import { TRANSFER_STEPS, type MoveCtx } from '../../src/services/app/transfer/internal/steps.js';
 import { eraseOwner } from '../../src/services/owner/erasure.js';
 import { setThisNodeId } from '../../src/utils/gaii.js';
 

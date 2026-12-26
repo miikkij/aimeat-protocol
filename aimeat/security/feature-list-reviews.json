@@ -65,7 +65,7 @@
         "aimeat/src/routes/docsign-wallet.ts",
         "aimeat/src/services/agent/sign-in-text.ts"
       ],
-      "digest": "sha256:b9b23d3ba9fd2d52cf679598"
+      "digest": "sha256:8baf5c4d1de0596800f82858"
     },
     "4. Access, consent and sharing": {
       "reviewedOn": "2026-12-26",
@@ -87,7 +87,7 @@
         "aimeat/src/routes/account-events.ts",
         "aimeat/src/routes/permissions.ts"
       ],
-      "digest": "sha256:e20020f6022d5bbeb6f85474"
+      "digest": "sha256:fc925a0b021c7a64ce156420"
     },
     "5. Memory, files and search": {
       "reviewedOn": "2026-12-26",
@@ -127,7 +127,7 @@
         "aimeat/src/services/living",
         "aimeat/src/services/organism/operations/app-join.ts"
       ],
-      "digest": "sha256:c870d832d9d7d10816ddc456"
+      "digest": "sha256:45b776280d20f52ede6d75c4"
     },
     "7. The agent fleet": {
       "reviewedOn": "2026-12-26",
@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:3ddcea71c0a7264b5ba17346"
+      "digest": "sha256:7203a0578b16c362a91c56a3"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-26",
@@ -198,7 +198,7 @@
         "aimeat/src/tool-catalog/definitions/ai-models.ts",
         "aimeat/src/tool-catalog/definitions/decide.ts"
       ],
-      "digest": "sha256:aeea6dc41cee2e14fd0dad3d"
+      "digest": "sha256:74122d0f8a15ac52c1f3ac6a"
     },
     "10. Apps": {
       "reviewedOn": "2026-12-26",
@@ -311,7 +311,7 @@
         "aimeat/src/tool-catalog/definitions/finance.ts",
         "aimeat/src/mcp/finance.ts"
       ],
-      "digest": "sha256:5e2e5247f56754d79af94ce8"
+      "digest": "sha256:717c39173cb94e367ee6fbea"
     },
     "16. Public presence and discovery": {
       "reviewedOn": "2026-12-26",
@@ -916,7 +916,7 @@
       "aimeat/src/routes/agents/permission-allow.ts": "02ed80c0f9b91003",
       "aimeat/src/services/agent/refusals.ts": "bba8cfeba184bbda",
       "aimeat/src/services/place-agent-scopes.ts": "17091050b8821994",
-      "aimeat/src/routes/ecosystem-apps.ts": "531908887e5a815e",
+      "aimeat/src/routes/ecosystem-apps.ts": "3daa1c6c4a4dfa27",
       "aimeat/src/routes/ecosystem-apps-reconnect.ts": "fe3694c59c04e72b",
       "aimeat/src/services/ecosystem/access.ts": "780d772da446c0e3",
       "aimeat/src/services/ecosystem/automation-advisories.ts": "ac814bd9baea287d",
@@ -943,7 +943,7 @@
     "4. Access, consent and sharing": {
       "aimeat/src/services/access-guard.ts": "884a4da5645fe50c",
       "aimeat/src/services/consent.ts": "b746165b802ea6bc",
-      "aimeat/src/services/consent/audit-buffer.ts": "d1620d4e35c5f23d",
+      "aimeat/src/services/consent/audit-buffer.ts": "b120ab68baac348e",
       "aimeat/src/services/consent/audit-groups.ts": "dae6b6547b1e6acf",
       "aimeat/src/services/consent/consent-read.ts": "4d58baa64b3284a1",
       "aimeat/src/services/consent/everyone-cap.ts": "da5b763480634980",
@@ -1039,8 +1039,8 @@
       "aimeat/src/services/living/author.ts": "5b762b1d6a7c7009",
       "aimeat/src/services/living/config-publish.ts": "b4d529f25f59438c",
       "aimeat/src/services/living/internal/source-labels.ts": "3e7c94441ef6079d",
-      "aimeat/src/services/living/pulse-spend.ts": "929137c75186ad61",
-      "aimeat/src/services/living/pulse.ts": "c3384eb331b5efd9",
+      "aimeat/src/services/living/pulse-spend.ts": "806765eae9fb3367",
+      "aimeat/src/services/living/pulse.ts": "991e234a88791e85",
       "aimeat/src/services/organism/operations/app-join.ts": "4fca55dcb87e0f74"
     },
     "7. The agent fleet": {
@@ -1133,7 +1133,7 @@
       "aimeat/src/routes/ai-decide-rules.ts": "7b7ec9c3ddb27e04",
       "aimeat/src/routes/ai-jobs.ts": "c61235a204dcaa4d",
       "aimeat/src/routes/calibrator.ts": "a81aee37b6f0f61d",
-      "aimeat/src/routes/living.ts": "4f2279b6abaa5375",
+      "aimeat/src/routes/living.ts": "4862ef7a03aa551b",
       "aimeat/src/tool-catalog/definitions/ai-models.ts": "89c88b4702662114",
       "aimeat/src/tool-catalog/definitions/decide.ts": "9050e89c3b58da99"
     },

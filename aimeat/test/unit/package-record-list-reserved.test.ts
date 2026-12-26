@@ -21,7 +21,7 @@ import type { Storage } from '../../src/storage/interface.js';
 import { loadConfig, type AimeatConfig } from '../../src/config.js';
 import { createPackageGroup, addPackageVersion } from '../../src/services/packages/compose/package-create.js';
 import { installPackage } from '../../src/services/packages/install/package-install.js';
-import { updateInstanceToLatest } from '../../src/services/packages/install/package-migrate.js';
+import { updateInstanceToLatest } from '../../src/services/packages/install/internal/package-migrate.js';
 import { removePackageInstance } from '../../src/services/packages/install/package-remove.js';
 import { recordStays, movedRecordRefusal } from '../../src/services/identity/internal/moved-record.js';
 import { restoreBackup } from '../../src/services/node-admin/restore.js';

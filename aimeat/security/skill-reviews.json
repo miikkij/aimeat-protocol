@@ -44,7 +44,7 @@
         "aimeat/src/services/docsign/email-link.ts",
         "aimeat/src/routes/docsign/docsign-link.ts"
       ],
-      "digest": "sha256:6a796630ad885ba104485620"
+      "digest": "sha256:0a7d0a6eda04efeb5c8a65d1"
     },
     "node:balancing-test": {
       "reviewedOn": "2026-12-26",
@@ -561,7 +561,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:b3199de6f93a1342f4a6f981"
+      "digest": "sha256:0a6269013d09bb8de3eed9c5"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-26",
@@ -612,7 +612,7 @@
         "aimeat/src/services/archive.ts",
         "aimeat/src/mcp/organisms.ts"
       ],
-      "digest": "sha256:f79a302a88b646ec097a02c3",
+      "digest": "sha256:6776fa8a66f2af3c91276a89",
       "note": "aimeat/src/mcp/organisms.ts because the skill says leaving through aimeat_organism_leave leaves the agents and roles behind; re-read when that changes."
     },
     "node:aimeat-mcp-servers": {
@@ -710,7 +710,7 @@
         "aimeat/src/services/app/agent-deploy.ts",
         "aimeat/src/services/builder/internal/data-map-step.ts"
       ],
-      "digest": "sha256:45872ebb3a5d79dc52331332",
+      "digest": "sha256:665d1df989d0b63f531906c8",
       "note": "The build specs it routes to, the publish answer's next_steps it tells the builder to read whole, and the bundled-agent files it names."
     },
     "project:aimeat-design-language": {
@@ -1043,7 +1043,7 @@
       "aimeat/src/routes/app-templates.ts": "0a8ffcc61866cb38",
       "aimeat/src/services/builder/atelier-prompt.ts": "d23b78238f5d22c4",
       "aimeat/src/services/builder/app-prompt.ts": "11a81300e0ead33b",
-      "aimeat/src/services/app/publish.ts": "11a2eb37adab00ce",
+      "aimeat/src/services/app/publish.ts": "1e7d9ee54ef12c63",
       "aimeat/src/services/app/bundled-crews.ts": "7dddf09cd6774b68",
       "aimeat/src/services/app/agent-propose.ts": "7cd196a896f8bde1",
       "aimeat/src/services/app/agent-deploy.ts": "ca0a41ef62578cc4",
@@ -1137,7 +1137,7 @@
     "node:aimeat-workspace-contracts": {
       "aimeat/src/services/connect-tunnel/push.ts": "8d6e5dde19f5f964",
       "aimeat/src/cli/connect/mcp/local-server.ts": "effc9af568dd7145",
-      "aimeat/src/routes/organisms/workspace-ops.ts": "33c6e1b34cfb9e1b",
+      "aimeat/src/routes/organisms/workspace-ops.ts": "8e6ceca5ace5d3b6",
       "aimeat/src/routes/organisms/workspace-access.ts": "35dc3bb89a190ce2",
       "aimeat/src/services/agent/profile-write.ts": "d9d45404689c6a14",
       "aimeat/src/services/agent/task-rules.ts": "250eebd84b566fe6"
@@ -1157,7 +1157,7 @@
       "aimeat/src/services/memory/bin.ts": "805b4f6e1c960cc7",
       "aimeat/src/routes/memory-hands.ts": "f1a6339a62d0a7d3",
       "aimeat/src/routes/owners/export.ts": "d696d107f043c4e5",
-      "aimeat/src/services/owner/erasure.ts": "9322f9f7337bcfc8",
+      "aimeat/src/services/owner/erasure.ts": "2aa3799403664576",
       "aimeat/src/services/owner/internal/erasure-organisms.ts": "c41c97448a8a0136",
       "aimeat/src/services/owner/internal/erasure-sweeps.ts": "905ba3bd9552b705",
       "aimeat/src/services/archive.ts": "8968c6e1008adced",
@@ -1346,7 +1346,7 @@
       "aimeat/src/tool-catalog/definitions/finance.ts": "8a4f296cca6aa887",
       "aimeat/src/services/quotes/quote-requests.ts": "919e3b1cf8c68053",
       "aimeat/src/services/quotes/quote-service.ts": "2db253d8d85b8b0c",
-      "aimeat/src/services/payment-reminders/reminders.ts": "f4a3520a4d0435d4",
+      "aimeat/src/services/payment-reminders/reminders.ts": "b94fc5d7fd6b5026",
       "aimeat/src/services/docsign/email-link.ts": "6483a2261be9b251",
       "aimeat/src/routes/docsign/docsign-link.ts": "31117b6b52ae81b5"
     },
