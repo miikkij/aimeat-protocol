@@ -10,13 +10,16 @@
  *   owner's instance on REST and was refused on MCP (structure programme 2026-11, unit 2b, B11).
  *
  *   THE RULE. The instance's own account reads it; so does the operator, through operatorOverride,
- *   which writes the operator trail. The answer keeps "missing" and "refused" apart, because the tool
- *   names them differently; the route answers 404 for both, so existence is not confirmed.
+ *   which writes the operator trail. Any other account gets "missing", the answer of an id that names
+ *   nothing, so existence is not confirmed. "refused" is for the operator's own agent that lacks
+ *   operator:admin: the tool and the resource say so, and the route answers 404 for both.
  * @structure ChatInstanceRead · chatInstanceFor(storage, config, caller, id, action?)
  * @usage
  *   const read = await chatInstanceFor(storage, config, callerOf(req, config.nodeId, storage), id);
  *   if (read.status !== 'ok') return notFound();
  * @version-history
+ *   2026-12-26 — "refused" is answered only to the operator's account; any other account gets "missing"
+ *     (consumer accounts phase 3).
  *   v1.0.0 — 2026-11-14 — Initial (structure programme 2026-11, unit 2b part 2, phase B, B11).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -24,7 +27,7 @@ import type { Storage } from '../../storage/interface.js';
 import type { ChatInstanceRecord } from '../../storage/types/identity.js';
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { operatorOverride } from '../operator/override.js';
+import { actsForOperatorAccount, operatorOverride } from '../operator/override.js';
 
 export type ChatInstanceRead =
     | { status: 'ok'; record: ChatInstanceRecord }
@@ -47,5 +50,6 @@ export async function chatInstanceFor(
     if (account === caller.owner) return { status: 'ok', record };
     const admitted = await operatorOverride(storage, config, caller.auth,
         { ownerOf: record.ghii, area: 'chat-instance', action, subject: id });
-    return admitted ? { status: 'ok', record } : { status: 'refused' };
+    if (admitted) return { status: 'ok', record };
+    return { status: (await actsForOperatorAccount(storage, caller.auth)) ? 'refused' : 'missing' };
 }
