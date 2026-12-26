@@ -33,6 +33,7 @@
  * @structure adoptPlan · adoptCopy · adoptRelease · COPY_MAX · assetsScriptAt
  * @usage const out = await adoptCopy({ storage, config }, { caller, appId });
  * @version-history
+ *   2026-12-26 — A refusal tells a stranger of an app kept from strangers nothing (access.ts spaceRefusalFor).
  *   v1.1.1 — 2026-12-23 — Release removes the owner's old manifest for an operator service's agent only
  *     inside the service's write prefixes; else it stays and the answer says why.
  *   v1.1.0 — 2026-12-22 — Security review portion 30. An agent moves and deletes only what its own
@@ -50,7 +51,7 @@ import type { AppIdentityRow } from '../../storage/types/app-identity.js';
 import type { CallerContext } from '../caller-context.js';
 import type { DataMap } from '../data-map/data-map-types.js';
 import { appSpaceOwner } from '../../utils/app-id.js';
-import { builderRung, spaceCaller } from './access.js';
+import { builderRung, spaceCaller, spaceRefusalFor } from './access.js';
 import {
   findAdoptSources, spacePathFor, manifestKeyOf, pubAddressesIn, ownersOwn, replaceAddresses, replaceLeadingAddress,
   type AdoptFound, type AdoptSource,
@@ -85,7 +86,11 @@ async function gate(deps: Deps, ask: Ask): Promise<{ ok: true; app: AppIdentityR
   const { caller } = ask;
   const at = await spaceCaller(storage, ask);
   if (!at.ok) return at;
-  const { app } = at;
+  const refused = await adoptRefusal(storage, caller, at.app);
+  return refused ? spaceRefusalFor(storage, at, ask, refused) : { ok: true, app: at.app };
+}
+
+async function adoptRefusal(storage: Storage, caller: CallerContext, app: AppIdentityRow): Promise<Refusal | null> {
   if (caller.anonymous) return refuse(401, 'AUTH_REQUIRED', 'Moving an app\'s content needs a sign-in.');
   if (caller.roles.includes('app') || caller.kind === 'ecosystem' || caller.visitor) {
     return refuse(403, 'FORBIDDEN', 'Only the app\'s owner, or the owner\'s agent, moves its content into its space.');
@@ -96,7 +101,7 @@ async function gate(deps: Deps, ask: Ask): Promise<{ ok: true; app: AppIdentityR
   if (caller.kind === 'agent' && !caller.has('app:write')) {
     return refuse(403, 'SCOPE_DENIED', 'Moving an app\'s content needs the app:write permission. The owner adds it to this agent on the Agents page.');
   }
-  return { ok: true, app };
+  return null;
 }
 
 /**

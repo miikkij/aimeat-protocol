@@ -10,11 +10,13 @@
  *   A file of its own because it asks who may develop the app (dev-grant.ts), which reads organisms and
  *   workspaces. read-gate.ts is imported by the AI policy, and those import the AI service, so the same
  *   question there is an import cycle (check:import-cycles).
- * @structure appReadRefusal() · keptFromStranger() · knowsApp()
+ * @structure appReadRefusal() · keptFromStranger() · knowsApp() · appKnownToCaller()
  * @usage
  *   const refusal = await appReadRefusal(storage, config, app, current, reader, notFoundMessage);
  *   if (refusal) return refuse(refusal.status, refusal.code, refusal.message);
  * @version-history
+ *   2026-12-26 — appKnownToCaller(): the question for a service that takes the app's own id (its space, its
+ *     transfer, its organism and its roles in Central services).
  *   v1.1.0 — 2026-12-26 — An app only its owner opens is kept from strangers the same way. codedFromStranger
  *     is keptFromStranger, and knowsApp is its question about the caller, which the sign-in gate's answer
  *     asks as well.
@@ -23,6 +25,8 @@
  */
 import type { AimeatConfig } from '../../config.js';
 import type { Storage, AppRecord } from '../../storage/interface.js';
+import type { AppIdentityRow } from '../../storage/types/app-identity.js';
+import type { CallerContext } from '../caller-context.js';
 import { appListingOf } from '../../storage/types/apps.js';
 import { isSameAccount } from '../../utils/same-account.js';
 import { audienceAllows, isNodeAccount, isOrganismMember, parseAudience } from '../audience.js';
@@ -70,7 +74,7 @@ export async function keptFromStranger(
  * that.
  */
 export async function knowsApp(
-  storage: Storage, app: Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename'>, current: AppRecord, reader: AppReader,
+  storage: Storage, app: Pick<AppRecord, 'ownerName' | 'ownerGaii' | 'filename'>, current: Pick<AppRecord, 'access'>, reader: AppReader,
 ): Promise<boolean> {
   if (!isNodeAccount(reader.auth)) return false;
   const viewer = await reader.viewerOwner();
@@ -82,6 +86,26 @@ export async function knowsApp(
   const bound = await boundOrganismOf(storage, app.ownerGaii, app.filename);
   if (bound && await isOrganismMember(storage, bound.organism.id, reader.auth, bound.organism)) return true;
   return hasLicenseUnderAnyName(storage, ownerCoordinateOf(viewer, app.ownerGaii), app.ownerGaii, app.filename);
+}
+
+/**
+ * Whether a caller who names an app by its own id (`app_…`) may learn that it exists: anyone for an app
+ * that is not kept from strangers, else a caller with a relation to it or the operator. An app the
+ * operator hid and one that has only a draft are known to those two alone. A service asks it before it refuses, and answers an
+ * unknown caller as it answers an id no app has. The operator's pass writes no trail here: the answer
+ * holds nothing of the app.
+ */
+export async function appKnownToCaller(storage: Storage, caller: CallerContext, app: AppIdentityRow): Promise<boolean> {
+  if (!caller.anonymous && !caller.visitor && caller.ownerGhii === app.ownerGhii) return true;
+  const reader: AppReader = {
+    auth: { ...caller.auth, ...(caller.anonymous ? { anonymous: true } : {}) },
+    viewerOwner: async () => caller.owner,
+    operatorReads: async () => !caller.anonymous && !caller.visitor && await caller.operator(),
+  };
+  const named = { ownerName: app.ownerName, ownerGaii: app.ownerGhii, filename: app.filename };
+  const current = await storage.getAppByOwnerName(app.ownerName, app.filename);
+  if (current && !current.operatorHidden) return !(await keptFromStranger(storage, named, current, reader));
+  return await knowsApp(storage, named, current ?? {}, reader) || reader.operatorReads();
 }
 
 /** The bare account name in the coordinate form a licence is kept under: on the node of the app's own owner. */

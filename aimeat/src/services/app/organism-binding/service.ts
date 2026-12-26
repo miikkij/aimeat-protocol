@@ -23,6 +23,8 @@
  *   cancelBinding · unbindApp · setOrganismBuilders · keepApp · tellManagers · bindApp
  * @usage const out = await requestBinding({ storage, config }, { caller, appId, organismId });
  * @version-history
+ *   2026-12-26 — An app kept from strangers answers a caller with no relation to it as an id no app has, and an
+ *     open request is named only to its two sides.
  *   2026-12-25 — A binding asked for a private organism the caller has no relation to answers as for a
  *     missing one; it named the organism (place/known-to.ts; consumer accounts phase 1, row 7).
  *   2026-12-23 — The request, its answer, the unbinding and the new responsible person are told in the
@@ -50,6 +52,7 @@ import { accessEndedNotice, BINDING_NOTICES, ownAgainNotice, type BindingNoticeK
 import { recordAppAudit } from '../audit.js';
 import { organismOwners } from '../../place/owners.js';
 import { storedGroupIds } from '../../organism/groups.js';
+import { appKnownToCaller } from '../stranger-gate.js';
 import { isActiveMember, managesOrganism, mayActOnAppHolding } from './gate.js';
 import { knownOrganism } from '../../place/known-to.js';
 import {
@@ -62,12 +65,33 @@ type Deps = { storage: Storage; config: AimeatConfig };
 export type BindingRefusal = { ok: false; status: number; code: string; message: string };
 
 const refuse = (status: number, code: string, message: string): BindingRefusal => ({ ok: false, status, code, message });
+const NO_REQUEST = refuse(404, 'NOT_FOUND', 'This app has no open request.');
 const NOTE_MAX = 500;
 const BUILDER_LEVELS = ['drafter', 'publisher', 'full'] as const;
 
-async function appOf(storage: Storage, appId: string): Promise<AppIdentityRow | BindingRefusal> {
+/** Whether the caller, or the person they act for, is on either side of an open request: the app's owner or a member of the organism. */
+async function sideOfRequest(storage: Storage, caller: CallerContext, req: Pick<BindingRequest, 'ownerGhii' | 'organismId'>): Promise<boolean> {
+  if (caller.anonymous || caller.visitor) return false;
+  if (caller.ownerGhii === req.ownerGhii) return true;
+  const organism = await storage.getOrganism(req.organismId);
+  return !!organism && await isActiveMember(storage, organism, caller.owner);
+}
+
+/**
+ * The app of an id, for a caller who may know of it: the refusals after this one name it. An owner or
+ * admin of the organism `askedFor` may know of an app one of its members made, so they can ask for it.
+ */
+async function appOf(storage: Storage, caller: CallerContext, appId: string, askedFor?: unknown): Promise<AppIdentityRow | BindingRefusal> {
   if (!isAppId(appId)) return refuse(404, 'APP_NOT_FOUND', `"${String(appId).slice(0, 80)}" is not an app id. An app id is app_ followed by a UUIDv7, as aimeat_app_get answers it in stable_id.`);
-  return (await storage.getAppIdentity(appId)) ?? refuse(404, 'APP_NOT_FOUND', `No app has the id ${appId} on this node.`);
+  const app = await storage.getAppIdentity(appId);
+  if (app && await appKnownToCaller(storage, caller, app)) return app;
+  const missing = refuse(404, 'APP_NOT_FOUND', `No app has the id ${appId} on this node.`);
+  if (!app) return missing;
+  const request = await readRequest(storage, appId);
+  if (request && await sideOfRequest(storage, caller, request)) return app;
+  const organism = typeof askedFor === 'string' && mayAct(caller) ? await storage.getOrganism(askedFor.trim()) : null;
+  const managed = !!organism && await managesOrganism(storage, organism, caller.principal, app.ownerGhii.slice(app.ownerGhii.lastIndexOf('@') + 1));
+  return managed && await isActiveMember(storage, organism, app.ownerName) ? app : missing;
 }
 
 /** A person or their agent holding app:write; never an app's own token, a visitor or the anonymous caller. */
@@ -110,7 +134,7 @@ export async function bindApp(deps: Deps, app: AppIdentityRow, organism: Organis
 /** Where an app stands: its organism, its responsible person, its custody, its builders and an open request. */
 export async function bindingStatus(deps: Deps, ask: { caller: CallerContext; appId: string }) {
   const { storage } = deps;
-  const app = await appOf(storage, ask.appId);
+  const app = await appOf(storage, ask.caller, ask.appId);
   if ('ok' in app) return app;
   const organism = app.organismId ? await storage.getOrganism(app.organismId) : null;
   const request = await readRequest(storage, app.appId);
@@ -208,7 +232,7 @@ export async function bindingRequestsForOwner(deps: Deps, caller: CallerContext)
 /** Ask to bind an app to an organism, from either side. */
 export async function requestBinding(deps: Deps, ask: { caller: CallerContext; appId: string; organismId: unknown; note?: unknown }) {
   const { storage, config } = deps;
-  const app = await appOf(storage, ask.appId);
+  const app = await appOf(storage, ask.caller, ask.appId, ask.organismId);
   if ('ok' in app) return app;
   const organismId = typeof ask.organismId === 'string' ? ask.organismId.trim() : '';
   if (!organismId) return refuse(400, 'INVALID_INPUT', 'organism_id names the organism the app is bound to.');
@@ -257,7 +281,7 @@ export async function requestBinding(deps: Deps, ask: { caller: CallerContext; a
 /** The open request and its app and organism, when the caller is the side that answers it. */
 async function answerable(deps: Deps, caller: CallerContext, appId: string) {
   const req = await readRequest(deps.storage, appId);
-  if (!req) return refuse(404, 'NOT_FOUND', 'This app has no open request.');
+  if (!req || !(await sideOfRequest(deps.storage, caller, req))) return NO_REQUEST;
   const [app, organism] = await Promise.all([deps.storage.getAppIdentity(req.appId), deps.storage.getOrganism(req.organismId)]);
   if (!app || !organism || app.ownerGhii !== req.ownerGhii || app.organismId) {
     await removeRequest(deps.storage, req.appId);
@@ -302,7 +326,7 @@ export async function declineBinding(deps: Deps, ask: { caller: CallerContext; a
 export async function cancelBinding(deps: Deps, ask: { caller: CallerContext; appId: string }) {
   const { storage } = deps;
   const req = await readRequest(storage, ask.appId);
-  if (!req) return refuse(404, 'NOT_FOUND', 'This app has no open request.');
+  if (!req || !(await sideOfRequest(storage, ask.caller, req))) return NO_REQUEST;
   const [app, organism] = await Promise.all([storage.getAppIdentity(req.appId), storage.getOrganism(req.organismId)]);
   const asker = req.askedBy === 'app'
     ? !!app && actsAsOwner(ask.caller, app)
@@ -345,7 +369,7 @@ export async function releaseApp(deps: Deps, app: AppIdentityRow, organism: Orga
 /** Unbind an app, by an owner or admin of its organism (rule 2). */
 export async function unbindApp(deps: Deps, ask: { caller: CallerContext; appId: string }) {
   const { storage } = deps;
-  const app = await appOf(storage, ask.appId);
+  const app = await appOf(storage, ask.caller, ask.appId);
   if ('ok' in app) return app;
   if (!app.organismId) return refuse(409, 'NOT_BOUND', 'The app belongs to no organism.');
   const organism = await storage.getOrganism(app.organismId);
@@ -370,7 +394,7 @@ export async function unbindApp(deps: Deps, ask: { caller: CallerContext; appId:
 /** Name the one group that builds the app and its level, or none (null), by an owner or admin of its organism. */
 export async function setOrganismBuilders(deps: Deps, ask: { caller: CallerContext; appId: string; group: unknown; level?: unknown }) {
   const { storage } = deps;
-  const app = await appOf(storage, ask.appId);
+  const app = await appOf(storage, ask.caller, ask.appId);
   if ('ok' in app) return app;
   if (!app.organismId) return refuse(409, 'NOT_BOUND', 'The app belongs to no organism; its owner says who builds it.');
   const organism = await storage.getOrganism(app.organismId);
@@ -402,7 +426,7 @@ export async function setOrganismBuilders(deps: Deps, ask: { caller: CallerConte
 /** End custody 'organism' by keeping the app: its holder, an owner or admin of the organism, becomes its responsible person. */
 export async function keepApp(deps: Deps, ask: { caller: CallerContext; appId: string }) {
   const { storage } = deps;
-  const app = await appOf(storage, ask.appId);
+  const app = await appOf(storage, ask.caller, ask.appId);
   if ('ok' in app) return app;
   if (app.custody !== 'organism' || !app.organismId) return refuse(409, 'NOT_IN_CUSTODY', 'The app has a responsible person already.');
   const organism = await storage.getOrganism(app.organismId);

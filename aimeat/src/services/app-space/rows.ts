@@ -29,6 +29,7 @@
  * @structure appendSpaceRows · listSpaceRows · deleteSpaceRow · rowView
  * @usage const out = await appendSpaceRows({ storage, config }, { caller, appClaim, appId, space: 'scores', rows: [{ body }] });
  * @version-history
+ *   2026-12-26 — A removal refused to a stranger of an app kept from strangers answers as a missing app.
  *   v1.1.1 — 2026-12-25 — A new row gets its creation time and a time-ordered id at the write, so a space
  *     that drops its oldest rows never drops the row it just stored for one of the same millisecond.
  *   v1.1.0 — 2026-12-22 — Security review portion 30. The limits, the author of a repeated row id and
@@ -42,6 +43,7 @@ import { v7 as uuidv7 } from 'uuid';
 import type { AimeatConfig } from '../../config.js';
 import type { Storage } from '../../storage/interface.js';
 import type { AppRowRecord } from '../../storage/types/app-rows.js';
+import { spaceRefusalFor } from './access.js';
 import { decideAppRows, type AppRowsAsk } from './rows-access.js';
 import type { AppRowSpaceDecl } from '../data-map/app-space-rows.js';
 import { columnsForBody, columnsForWhere, WorkspaceRowError } from '../workspace-rows/row-space.js';
@@ -324,12 +326,14 @@ export async function deleteSpaceRow(
   const { app, side, decl } = d;
   const [row] = typeof ask.rowId === 'string' && ROW_ID.test(ask.rowId)
     ? await deps.storage.getAppRowsByIds(app.appId, side, decl.name, [ask.rowId]) : [];
-  if (!row) return refusal(404, 'NOT_FOUND', `"${decl.name}" holds no row "${String(ask.rowId).slice(0, 80)}" on its ${side} side.`);
+  // Any signed-in person may remove a row of their own, so these two are said after the row is read.
+  const refused = (r: Refusal) => spaceRefusalFor(deps.storage, d, ask, r);
+  if (!row) return refused(refusal(404, 'NOT_FOUND', `"${decl.name}" holds no row "${String(ask.rowId).slice(0, 80)}" on its ${side} side.`));
   const own = !!d.person && row.author === d.person;
   if (own && decl.own === 'none' && !d.builder && !d.operator) {
     return refusal(403, 'FORBIDDEN', `"${decl.name}" keeps its rows as they were written (own: "none"). The app's builders remove a row; erasing your account removes every row you wrote.`);
   }
-  if (!own && !d.builder && !d.operator) return refusal(403, 'ROW_NOT_YOURS', 'A row is removed by the person who wrote it, the app\'s builders or the operator.');
+  if (!own && !d.builder && !d.operator) return refused(refusal(403, 'ROW_NOT_YOURS', 'A row is removed by the person who wrote it, the app\'s builders or the operator.'));
   if (!own && !d.builder && d.operator) await recordSpaceOperatorRemove(deps.storage, app, ask.caller.principal, { side, space: decl.name, row_id: row.rowId });
   await deps.storage.deleteAppRow(app.appId, side, decl.name, row.rowId);
   emitAppSpaceChange(app.appId, decl.name, side, d.closed ? 'builders' : decl.audience);

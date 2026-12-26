@@ -14,6 +14,7 @@
  *   who keeps it; deleting the organism unbinds the app, which stays with its holder.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=app-organism
  * @version-history
+ *   2026-12-26 — A stranger who withdraws a request reads that there is none, as one who declines it does (consumer accounts phase 3).
  *   2026-12-25 — A stranger who binds an app to a private organism reads the answer of a missing one (consumer accounts phase 1, row 7).
  *   v1.0.0 — 2026-12-08 — Initial (app space phase 3b).
  */
@@ -97,7 +98,7 @@ type Who = { name: string; token: string };
     const declineByStranger = await json(`/v1/apps/${appId}/organism/decline`, { method: 'POST', headers: auth(stranger.token), body: '{}' });
     assert(declineByStranger.status === 404, `a stranger declined: ${declineByStranger.status}`);
     const cancelByStranger = await json(`/v1/apps/${appId}/organism/request`, { method: 'DELETE', headers: auth(stranger.token) });
-    assert(cancelByStranger.status === 403, `a stranger withdrew the request: ${cancelByStranger.status}`);
+    assert(cancelByStranger.status === 404, `a stranger withdrew the request: ${cancelByStranger.status}`);
     const cancelByAdmin = await json(`/v1/apps/${appId}/organism/request`, { method: 'DELETE', headers: auth(admin.token) });
     assert(cancelByAdmin.status === 403, `the side that did not ask withdrew it: ${cancelByAdmin.status}`);
     const waiting = await json(`/v1/organisms/${org}/app-bindings`, { headers: auth(boss.token) });

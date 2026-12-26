@@ -27,11 +27,17 @@
  *   caller without a session gets 401 SIGN_IN_REQUIRED, because the owner's own page sends its first
  *   read without one (sdk-libs/_core/public-fetch.js).
  *
+ *   AN APP KEPT FROM STRANGERS (services/app/stranger-gate.ts keptFromStranger: behind a code and in no
+ *   list). Its declared parts answer as declared. Every refusal for a caller with no relation to it is
+ *   that of an app that does not exist, except that a caller without a session gets 401 AUTH_REQUIRED:
+ *   the app's own page reads its space without one for a visitor who gave the code.
+ *
  *   NEVER compare two space owners with isSameOwner: `app:A` and `app:B` parse to the same empty owner.
- * @structure spaceCaller(storage, ask) · decideAppSpace(deps, ask) · AppSpaceAct · AppSpaceSide ·
+ * @structure spaceCaller(storage, ask) · spaceRefusalFor(storage, at, ask, refusal) · decideAppSpace(deps, ask) · AppSpaceAct · AppSpaceSide ·
  *   AppSpaceDecision · builderRung · principalWritesSpace
  * @usage const d = await decideAppSpace({ storage, config }, { caller, appClaim: req.auth?.app, appId, act: 'read', part });
  * @version-history
+ *   2026-12-26 — spaceRefusalFor: a refusal tells a stranger of an app kept from strangers nothing.
  *   v1.5.0 — 2026-12-26 — The space of an app only its owner opens is its owner's and the operator's.
  *   v1.4.0 — 2026-12-22 — spaceCaller: the app and whose token it is, once for the space, its rows and
  *     adopt; it refuses the space of an app the operator hid (security review portion 30, F-55b22dea49).
@@ -50,6 +56,7 @@ import { effectiveDevLevel, mayAct } from '../app/dev-grant.js';
 import { equalAppId } from '../app/record-keys.js';
 import { getMember } from '../app/members.js';
 import { appClosedNow, appClosureOf } from '../app/access.js';
+import { appKnownToCaller } from '../app/stranger-gate.js';
 import { appDataMapId } from '../app/app-ref.js';
 import { readAppDataMap } from '../data-map/data-map-store.js';
 import { audienceOfPart, type AppSpaceAudience, type AppSpaceParts } from '../data-map/app-space-parts.js';
@@ -90,6 +97,7 @@ const ALL_AUDIENCES: readonly AppSpaceAudience[] = ['public', 'signed-in', 'memb
 
 type SpaceRefusal = { ok: false; status: number; code: string; message: string };
 const refuse = (status: number, code: string, message: string): SpaceRefusal => ({ ok: false, status, code, message });
+const noSuchApp = (appId: string): SpaceRefusal => refuse(404, 'APP_NOT_FOUND', `No app has the id ${appId} on this node.`);
 
 /** The app a call names, and what the caller's credential is to it. */
 export interface SpaceCaller {
@@ -116,7 +124,7 @@ export async function spaceCaller(
 ): Promise<SpaceCaller | SpaceRefusal> {
   const { caller } = ask;
   if (!isAppId(ask.appId)) return refuse(404, 'APP_NOT_FOUND', `"${ask.appId}" is not an app id. An app id is app_ followed by a UUIDv7, as aimeat_app_get answers it in stable_id.`);
-  const missing = refuse(404, 'APP_NOT_FOUND', `No app has the id ${ask.appId} on this node.`);
+  const missing = noSuchApp(ask.appId);
   const app = await storage.getAppIdentity(ask.appId);
   if (!app) return missing;
 
@@ -177,14 +185,32 @@ export async function principalWritesSpace(
   return writesSide(dev ? dev.level : null, side);
 }
 
+/**
+ * What a refusal says to this caller: itself, or, for a caller with no relation to an app that is kept
+ * from strangers, the answer of an app that does not exist (the header). The app's own token is held by
+ * somebody who opened the app.
+ */
+export async function spaceRefusalFor(
+  storage: Storage, at: Pick<SpaceCaller, 'app' | 'ownApp'>, ask: Pick<AppSpaceAsk, 'caller' | 'appId'>, refusal: SpaceRefusal,
+): Promise<SpaceRefusal> {
+  if (at.ownApp || await appKnownToCaller(storage, ask.caller, at.app)) return refusal;
+  return ask.caller.anonymous
+    ? refuse(401, 'AUTH_REQUIRED', 'This part of the app space is not public. Sign in to read it.')
+    : noSuchApp(ask.appId);
+}
+
 /** Decide one act. A refusal names the status, the code and the reason in words a person reads. */
 export async function decideAppSpace(
   deps: { storage: Storage; config?: AimeatConfig }, ask: AppSpaceAsk,
 ): Promise<AppSpaceDecision> {
-  const { storage } = deps;
-  const { caller } = ask;
-  const at = await spaceCaller(storage, ask);
+  const at = await spaceCaller(deps.storage, ask);
   if (!at.ok) return at;
+  const decided = await decideFor(deps.storage, ask, at);
+  return decided.ok ? decided : spaceRefusalFor(deps.storage, at, ask, decided);
+}
+
+async function decideFor(storage: Storage, ask: AppSpaceAsk, at: SpaceCaller): Promise<AppSpaceDecision> {
+  const { caller } = ask;
   const { app, side, ownApp, outsider, closed } = at;
   const rung = outsider ? null : await builderRung(storage, caller, app);
   const isAgent = caller.kind === 'agent' && !caller.anonymous;

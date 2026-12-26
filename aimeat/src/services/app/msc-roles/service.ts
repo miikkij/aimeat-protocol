@@ -24,6 +24,7 @@
  * @structure MscRefusal · mscRolesStatus · linkMscService · unlinkMscService · grantMscRole · revokeMscRole
  * @usage const out = await grantMscRole({ storage, config }, { caller, appId, service, role, subject });
  * @version-history
+ *   2026-12-26 — An app kept from strangers answers a caller with no relation to it as an id no app has.
  *   2026-12-25 — A link takes an extension stored as `<owner>/<name>`, by that name or by its plain one.
  *   2026-12-20 — A grant asks for the link again on the record it writes, and drops a lapsed grant by
  *     its key and time, so a grant overlapping an unlink or a re-grant changes neither (change-prover run).
@@ -39,6 +40,7 @@ import { parseGAII, localAccountOf } from '../../../utils/gaii.js';
 import { recordAppAudit } from '../audit.js';
 import { emitChange } from '../../event-bus.js';
 import { UNCHANGED } from '../../record-cas.js';
+import { appKnownToCaller } from '../stranger-gate.js';
 import { mayActOnAppHolding, managesOrganism, localAccountOfPrincipal } from '../organism-binding/gate.js';
 import { storedGroupIds } from '../../organism/groups.js';
 import {
@@ -62,7 +64,7 @@ const EXTENSION_RE = /^(?=.{1,100}$)[a-z0-9][a-z0-9_.-]*(?:\/[a-z0-9][a-z0-9_.-]
 async function managed(deps: Deps, ask: Ask): Promise<{ app: AppIdentityRow; people: AppPeople } | MscRefusal> {
   if (!isAppId(ask.appId)) return refuse(404, 'APP_NOT_FOUND', `"${String(ask.appId).slice(0, 80)}" is not an app id. An app id is app_ followed by a UUIDv7, as aimeat_app_get answers it in stable_id.`);
   const app = await deps.storage.getAppIdentity(ask.appId);
-  if (!app) return refuse(404, 'APP_NOT_FOUND', `No app has the id ${ask.appId} on this node.`);
+  if (!app || !(await appKnownToCaller(deps.storage, ask.caller, app))) return refuse(404, 'APP_NOT_FOUND', `No app has the id ${ask.appId} on this node.`);
   const people = await appPeopleOf(deps.storage, app);
   const may = mayActOnAppHolding(ask.caller) && (ask.caller.ownerGhii === app.ownerGhii
     || (!!people.organism && await managesOrganism(deps.storage, people.organism, ask.caller.principal, deps.config.nodeId)));

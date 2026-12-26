@@ -25,6 +25,8 @@
  *   previewTransfer · moveApp · moveOvertaken · custodyAccountOf · placeInCustody
  * @usage const out = await offerTransfer({ storage, config }, { caller, appId, to: 'bob', choices });
  * @version-history
+ *   2026-12-26 — An app kept from strangers answers a caller with no relation to it as an id no app has; the
+ *     person it is offered to has one.
  *   2026-12-26 — An accept moves the app only while both accounts stand: 410 ACCOUNT_GONE when the recipient's
  *     was erased meanwhile, OFFER_STALE when the giver's was. What the accept changes beside the move is in the
  *     move's transaction. An app being deleted is answered OFFER_STALE (security review portion 60).
@@ -71,6 +73,7 @@ import { sendTransferNotice } from './notices.js';
 import { AppNameTakenError } from '../../../storage/types/app-moves.js';
 import { AppGoneError, runTransferSteps } from './steps.js';
 import { custodySinceOf } from './sweeps.js';
+import { appKnownToCaller } from '../stranger-gate.js';
 import { isActiveMember, managesOrganism, mayActOnAppHolding } from '../organism-binding/gate.js';
 import { removeSettings } from '../organism-binding/records.js';
 import { bindingRequestsForOwner } from '../organism-binding/service.js';
@@ -89,9 +92,12 @@ const refuse = (status: number, code: string, message: string): TransferRefusal 
 const DEFAULT_CHOICES: AppTransferChoices = { domains: 'remove', opening: 'end', formerOwner: 'none' };
 const NOTE_MAX = 500;
 
-async function appOf(storage: Storage, appId: string): Promise<AppIdentityRow | TransferRefusal> {
+/** The app of an id, for a caller who may know of it: the refusals after this one name it. */
+async function appOf(storage: Storage, caller: CallerContext, appId: string): Promise<AppIdentityRow | TransferRefusal> {
   if (!isAppId(appId)) return refuse(404, 'APP_NOT_FOUND', `"${String(appId).slice(0, 80)}" is not an app id. An app id is app_ followed by a UUIDv7, as aimeat_app_get answers it in stable_id.`);
-  return (await storage.getAppIdentity(appId)) ?? refuse(404, 'APP_NOT_FOUND', `No app has the id ${appId} on this node.`);
+  const app = await storage.getAppIdentity(appId);
+  if (app && (await appKnownToCaller(storage, caller, app) || (!caller.visitor && (await readOffer(storage, appId))?.to.ownerGhii === caller.ownerGhii))) return app;
+  return refuse(404, 'APP_NOT_FOUND', `No app has the id ${appId} on this node.`);
 }
 
 /** A person, or their agent holding app:write; never an app's own token, a visitor or the anonymous caller. */
@@ -163,7 +169,7 @@ async function recipientOf(deps: Deps, caller: CallerContext, name: unknown, fil
 
 export async function offerTransfer(deps: Deps, ask: { caller: CallerContext; appId: string; to: unknown; choices?: unknown; note?: unknown; keepOrganism?: unknown }) {
   const { storage, config } = deps;
-  const app = await appOf(storage, ask.appId);
+  const app = await appOf(storage, ask.caller, ask.appId);
   if ('ok' in app) return app;
   const side = await organismSide(deps, ask.caller, app);
   const custody = await operatorFor(ask.caller, app);
@@ -206,7 +212,7 @@ export async function offerTransfer(deps: Deps, ask: { caller: CallerContext; ap
 }
 
 export async function cancelTransfer(deps: Deps, ask: { caller: CallerContext; appId: string }) {
-  const app = await appOf(deps.storage, ask.appId);
+  const app = await appOf(deps.storage, ask.caller, ask.appId);
   if ('ok' in app) return app;
   const side = await organismSide(deps, ask.caller, app);
   if (side && !side.manager) return organismAppOnly(app, side.organism.name || side.organism.id, 'withdraw its offer');
@@ -366,7 +372,7 @@ export async function listTransfers(deps: Deps, ask: { caller: CallerContext; li
 /** What a move of this app would change, for the owner before the offer and the recipient before the accept. */
 export async function previewTransfer(deps: Deps, ask: { caller: CallerContext; appId: string }) {
   const { storage } = deps;
-  const app = await appOf(storage, ask.appId);
+  const app = await appOf(storage, ask.caller, ask.appId);
   if ('ok' in app) return app;
   const offer = await readOffer(storage, app.appId);
   const recipient = !!offer && actsAs(ask.caller, offer.to.ownerGhii);
