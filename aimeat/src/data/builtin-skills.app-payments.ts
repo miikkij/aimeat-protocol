@@ -24,6 +24,7 @@
  *   2026-12-22 — A test payment for a membership or a plan stops opening it on a live key too; what a refund
  *     does to each kind, a hidden app's plan, a closed account, and a guest sale without mail or a free seat
  *     (security review portion 34).
+ *   2026-12-26 — The same 404 for an app only its owner opens.
  *   2026-12-16 — The 404 a hidden app's product list and new purchases answer (security review portion 22, C2).
  *   v1.1.0 — 2026-12-08 — APP_IN_CUSTODY, and a purchase still opens an app that moved to another owner
  *     (services/app/transfer/former-names.ts).
@@ -184,7 +185,7 @@ ${PAYMENTS_SECTION.replace(/^## /, '## The paths: ').replace(/^### /gm, '## ')}
 
 | The node answers | It means | Do |
 |---|---|---|
-| \`APP_NOT_FOUND\` (404) | an operator hid the app that sells it: nothing new is sold, and what runs already goes on and renews | the owner asks the operator |
+| \`APP_NOT_FOUND\` (404) | an operator hid the app that sells it, or its owner set it to open for themselves only: nothing new is sold, and what runs already goes on and renews | the owner asks the operator, or changes who opens the app |
 | \`ACCOUNT_DISABLED\` (403) | the seller's account is deactivated: nothing is sold or renewed, and a paid period runs to its end | nothing the buyer does: a renewal that waited is made when the account is active again within 30 days |
 | \`SEATS_FULL\` (409) | every seat of the role is taken; the node says it before the payment | the owner raises \`seats\` in the member plan |
 | \`MAIL_NOT_CONFIGURED\` (503) without an account | the node sends no mail, so the buyer could never get the link | the buyer signs in or makes an account first |
@@ -196,7 +197,7 @@ ${PAYMENTS_SECTION.replace(/^## /, '## The paths: ').replace(/^### /gm, '## ')}
 | \`SALE_NOT_OPEN\` (409) | the owner has not opened the sale | read \`sale_check\`, then \`products_set\` with \`open: true\` on the owner's yes |
 | \`PRODUCT_NOT_FOUND\` (404) | the page buys an id the owner did not declare | compare the id with \`products_get\` |
 | \`APP_IN_CUSTODY\` (423) | the app's owner deleted their account and an operator holds the app | nothing the buyer does: sales open again when an operator gives the app to someone who connects a payment account |
-| \`NOT_FOUND\` (404) on the product list or a new purchase | no such app, or an operator hid it: a hidden app sells nothing new | the owner asks the operator; a purchase opened before the hide still completes |
+| \`NOT_FOUND\` (404) on the product list or a new purchase | no such app, an operator hid it, or only its owner opens it: such an app sells nothing new | the owner asks the operator, or changes who opens the app; a purchase opened before that still completes |
 | \`PSP_NOT_CONFIGURED\` (403) | no Stripe key is stored | the owner stores it on the Wallet page, signed in |
 | \`PAYMENT_NOT_CAPTURED\` (402) on complete | the buyer came back before the payment finished | let them finish on the card page; \`finishPurchase()\` again |
 | \`ACCOUNT_GONE\` (410) on complete | the seller deleted their account while the buyer paid, so nothing was sold | show the message: it says whether the payment went back |
