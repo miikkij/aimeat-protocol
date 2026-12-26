@@ -14,6 +14,7 @@
  *   const out = await setAgentTaskStart({ storage, config }, req.auth!.owner, resolve(req), name, req.body?.task_start);
  *   res.json(success(nodeId, { name: out.agent.name, ...taskStartView(out.agent) }));
  * @version-history
+ *   2026-12-26 — An unlisted agent hidden from the caller's account is not found (known-to.ts knownAgent).
  *   v1.6.0 — 2026-12-25 — setAgentTaskStartFloor takes the caller, and admits another of the owner's agents
  *     holding agent:write and agent:permissions-add, for words it holds itself (security review, item E1.5).
  *   v1.5.0 — 2026-11-26 — task_start of a required operator service's agent is the operator's
@@ -35,6 +36,7 @@ import type { AgentRecord } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
 import { PERMISSIONS_ADD_SCOPE } from '../../utils/scope-coverage.js';
 import { recordAgentAct } from './act-feed.js';
+import { knownAgent } from './known-to.js';
 import { siblingActRefusal, type SiblingActRefusal } from './sibling-act.js';
 import { emitChange } from '../event-bus.js';
 import { resolveAgentTarget, requiredAgentFence, type AgentWriteDeps, type AgentWriteOutcome } from './profile-write.js';
@@ -110,7 +112,7 @@ export async function setAgentTaskStart(
     raw: unknown,
 ): Promise<AgentWriteOutcome> {
     const gaii = resolveAgentTarget(deps.config, callerOwner, identifier);
-    const agent = await deps.storage.getAgent(gaii);
+    const agent = await knownAgent(deps, callerOwner, gaii);
     if (!agent) return { ok: false, code: 'AGENT_NOT_FOUND', message: `Agent not found: ${identifier}` };
     if (agent.owner !== callerOwner) {
         return { ok: false, code: 'ACCESS_DENIED', message: 'You can only set how the tasks of your own agents start' };
@@ -157,7 +159,7 @@ export async function setAgentTaskStartSettings(
         return { ok: false, code: 'INVALID_INPUT', message: 'task_start_app_waits must be true, false or null' };
     }
     const gaii = resolveAgentTarget(deps.config, caller.owner, identifier);
-    const agent = await deps.storage.getAgent(gaii);
+    const agent = await knownAgent(deps, caller.owner, gaii);
     if (!agent) return { ok: false, code: 'AGENT_NOT_FOUND', message: `Agent not found: ${identifier}` };
     if (agent.owner !== caller.owner) {
         return { ok: false, code: 'ACCESS_DENIED', message: 'You can only set how the tasks of your own agents start' };

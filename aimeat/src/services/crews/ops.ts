@@ -26,6 +26,7 @@
  *   const out = await crewPublish({ storage, config }, caller, 'json-demo', doc);
  *   if (!out.ok) return renderRefusal(out);
  * @version-history
+ *   2026-12-26 — An unlisted agent hidden from the caller's account is not found (agent/known-to.ts knownAgent).
  *   2026-12-26 — A trial asks browserListRefusal as every publishing path does, so an agent's trial
  *     with a site list other than the live one is refused OWNER_APPROVES_SITES (F-c041a4bfb6). crewSeed
  *     and crewSeedAuthored write the live key only while it is absent (publishCrewDef firstOnly), so a
@@ -81,6 +82,7 @@ import {
 import { logger } from '../../utils/logger.js';
 import { crewDefWarnings, type CrewDefWarning } from './def-warnings.js';
 import { isStopped } from '../agent/stop-rules.js';
+import { knownAgent } from '../agent/known-to.js';
 import { emitChange } from '../event-bus.js';
 import {
   crewRuntimeOf, crewRuntimesFor, crewRuntimeAbsentRefusal, callerSeesComputers, viewForReader, type CrewRuntimeView,
@@ -146,7 +148,7 @@ export async function resolveCrewAgent(
   deps: CrewDeps, caller: CrewCaller, identifier: string,
 ): Promise<{ ok: true; agent: AgentRecord } | CrewRefusal> {
   const gaii = agentGaiiFromIdentifier(identifier, caller.owner, deps.config.nodeId);
-  const agent = await deps.storage.getAgent(gaii);
+  const agent = await knownAgent(deps, caller.owner, gaii);
   if (!agent) {
     return { ok: false, status: 404, code: 'AGENT_NOT_FOUND', message: `There is no agent called ${identifier} on your account. Check the name in Settings & Controls > Agents.` };
   }

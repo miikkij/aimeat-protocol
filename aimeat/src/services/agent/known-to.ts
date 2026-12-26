@@ -16,6 +16,13 @@
  *   sends accepts its recipient), an account that is an active member of one organism with the owner, and
  *   anybody at all when the agent has a published offering, because its owner put it up for hire. The
  *   caller's own contacts give none: anybody can save an address.
+ * @structure AgentAsker · agentHiddenFrom(storage, config, agent, who) → boolean ·
+ *   agentAddressHidden(storage, config, gaii, who) → boolean ·
+ *   knownAgent(deps, account, gaii) → the agent or null
+ * @usage if (await agentHiddenFrom(storage, config, agent, { principal, auth: req.auth })) return notFound();
+ * @version-history
+ *   2026-12-26 — knownAgent: the record by address for the services that write an agent or its crew definition,
+ *     which answer another account's agent with a refusal of their own.
  * @structure AgentAsker · agentAskerOf(auth, nodeId) · agentHiddenFrom(storage, config, agent, who) → boolean ·
  *   agentAddressHidden(storage, config, gaii, who) → boolean
  * @usage if (await agentHiddenFrom(storage, config, agent, { principal, auth: req.auth })) return notFound();
@@ -76,4 +83,18 @@ export async function agentAddressHidden(
   if (!config.hideUnlistedAgents) return false;
   const agent = await storage.getAgent(gaii);
   return !!agent && agentHiddenFrom(storage, config, agent, who);
+}
+
+/**
+ * The agent for a caller acting in `account` (a bare name here, or a home identity of another node), or
+ * null when there is none or it is hidden from that account. For a service that is given the account and
+ * not the exact principal: what one of an account may know, the account may know.
+ */
+export async function knownAgent(
+  deps: { storage: Storage; config: Pick<AimeatConfig, 'hideUnlistedAgents' | 'nodeId'> }, account: string, gaii: string,
+): Promise<AgentRecord | null> {
+  const agent = await deps.storage.getAgent(gaii);
+  if (!agent || agent.owner === account) return agent ?? null;
+  const principal = account.includes('@') ? account : `${account}@${deps.config.nodeId}`;
+  return await agentHiddenFrom(deps.storage, deps.config, agent, { principal }) ? null : agent;
 }
