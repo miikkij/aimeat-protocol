@@ -24,6 +24,8 @@
  *   recordBounce/optOut · sendOutbound
  * @usage const result = await sendOutbound(config, storage, ownerGhii, {...});
  * @version-history
+ *   2026-12-26 — The row of a sent mail and the return of its daily place are one step, so a mail the
+ *     allowance has room for is not refused beside it (daily-limit.ts settle).
  *   2026-12-24 — A contact, a log row and a provenance record are stored only for the account they were
  *     started for, asked in the write itself, and nothing is taken back by name afterwards; a sender erased
  *     meanwhile is a pseudonym in the company's log (security review, items 51.3, 51.4a and 51.4b).
@@ -844,7 +846,8 @@ async function sendWithin(places: DailyPlaces, config: AimeatConfig, storage: St
   // allowance therefore counted a book that only ever received refusals and never bound at all, and
   // "what has this company sent" answered with the owner's own sends and nobody else's. WHO pressed
   // send is `sentBy`, which is what that value was actually being used for.
-  const log = await writeLog(storage, accounts, bookOwner, contact.id, channel, input.kind, subject, input.templateId ?? null, status, error, invoiceId, organismId, companyId, ownerGhii);
+  const writeRow = () => writeLog(storage, accounts, bookOwner, contact.id, channel, input.kind, subject, input.templateId ?? null, status, error, invoiceId, organismId, companyId, ownerGhii);
+  const log = status === 'sent' ? await places.settle(bookOwner, writeRow) : await writeRow();
   emitChange('outbound', bookOwner);
   // The caller's own surfaces are watching too when the book is somebody else's, and an event that
   // reached only the book would leave the person who pressed send looking at a stale screen.

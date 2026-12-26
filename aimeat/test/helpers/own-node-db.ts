@@ -29,16 +29,18 @@
  *   spawn('node', [...nodeEntryArgs(), 'start', ...db.args], { env: { ...process.env, ...db.env, … } });
  *   Object.assign(config, db.config);              // an in-process node, after loadConfig()
  * @version-history
+ *   2026-12-26 — The node's data exports go into a folder of its own database too (export-dir.ts).
  *   2026-12-23 — The emptying statement is scripts/lib/e2e-databases.ts emptyDatabase.
  *   2026-11-06 — opts.backend asks for PostgreSQL whatever the run names (test/unit/key-reencrypt.test.ts on
  *     CI's unit lane, which sets DATABASE_URL alone).
  *   2026-10-16 — Initial (QA audit P1-02, P7-04, F18-02, S6-10, D4-02).
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { emptyDatabase } from '../../scripts/lib/e2e-databases.js';
+import { exportDirOf, removeExportDir } from './export-dir.js';
 
 const RUN_BACKEND = process.env.AIMEAT_DB ?? process.env.AIMEAT_STORAGE ?? 'sqlite';
 const RUN_URL = process.env.DATABASE_URL ?? process.env.AIMEAT_DB_URL ?? '';
@@ -50,7 +52,7 @@ export interface OwnNodeDb {
     /** The environment that agrees with `args`, for a spawned node or for loadConfig() in-process. */
     env: Record<string, string>;
     /** The config fields for an in-process node: Object.assign(config, db.config) after loadConfig(). */
-    config: { storageProvider: 'sqlite' | 'postgres-kysely'; sqlitePath: string; dbUrl: string | null };
+    config: { storageProvider: 'sqlite' | 'postgres-kysely'; sqlitePath: string; dbUrl: string | null; exportDir: string };
     /** The SQLite file, or '' on PostgreSQL. ':memory:' when the caller asked for memory. */
     sqlitePath: string;
     /** The PostgreSQL URL, or '' on SQLite. */
@@ -74,22 +76,26 @@ export async function ownNodeDb(tag: string, opts: { memory?: boolean; sqlitePat
     if (opts.backend === 'postgres-kysely' || runBackend() === 'postgres-kysely') {
         const dbUrl = siblingUrl(RUN_URL, tag);
         await freshDatabase(RUN_URL, dbUrl);
+        const exportDir = exportDirOf(dbUrl);
+        removeExportDir(dbUrl);
         return {
             provider: 'postgres-kysely',
             args: ['--db', 'postgres-kysely', '--db-url', dbUrl],
-            env: { AIMEAT_STORAGE: 'postgres-kysely', AIMEAT_DB: 'postgres-kysely', DATABASE_URL: dbUrl, AIMEAT_SQLITE_PATH: '' },
-            config: { storageProvider: 'postgres-kysely', sqlitePath: '', dbUrl },
+            env: { AIMEAT_STORAGE: 'postgres-kysely', AIMEAT_DB: 'postgres-kysely', DATABASE_URL: dbUrl, AIMEAT_SQLITE_PATH: '', AIMEAT_EXPORT_DIR: exportDir },
+            config: { storageProvider: 'postgres-kysely', sqlitePath: '', dbUrl, exportDir },
             sqlitePath: '',
             dbUrl,
         };
     }
     const sqlitePath = opts.memory ? ':memory:'
         : opts.sqlitePath ?? join(mkdtempSync(join(tmpdir(), `aimeat-own-${safe(tag)}-`)), `${safe(tag)}.db`);
+    // A database in memory has no name of its own, so its folder gets a new one.
+    const exportDir = exportDirOf(opts.memory ? randomUUID() : resolve(sqlitePath));
     return {
         provider: 'sqlite',
         args: ['--db', 'sqlite', '--db-path', sqlitePath],
-        env: { AIMEAT_STORAGE: 'sqlite', AIMEAT_DB: 'sqlite', AIMEAT_SQLITE_PATH: sqlitePath, AIMEAT_DB_PATH: sqlitePath, DATABASE_URL: '' },
-        config: { storageProvider: 'sqlite', sqlitePath, dbUrl: null },
+        env: { AIMEAT_STORAGE: 'sqlite', AIMEAT_DB: 'sqlite', AIMEAT_SQLITE_PATH: sqlitePath, AIMEAT_DB_PATH: sqlitePath, DATABASE_URL: '', AIMEAT_EXPORT_DIR: exportDir },
+        config: { storageProvider: 'sqlite', sqlitePath, dbUrl: null, exportDir },
         sqlitePath,
         dbUrl: '',
     };

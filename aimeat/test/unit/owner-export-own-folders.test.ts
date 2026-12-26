@@ -14,11 +14,12 @@
  *   - the limit on the exports' disk counts the exports, not the data beside them.
  * @usage cd aimeat && pnpm exec vitest run test/unit/owner-export-own-folders.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A folder with no marker yet is another node's until it has stood for a while.
  *   v1.0.0 — 2026-12-23 — Initial (security review portion 50, F-9f64360749 and F-34e806e9c1).
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomUUID, webcrypto } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, sep } from 'node:path';
 import { loadConfig } from '../../src/config.js';
@@ -26,7 +27,7 @@ import { createStorage } from '../../src/storage/storage-factory.js';
 import type { Storage } from '../../src/storage/interface.js';
 import { scheduleOwnerExports, sweepExports } from '../../src/services/owner-export/runner.js';
 import { resolveDownload } from '../../src/services/owner-export/ops.js';
-import { ensureExportFolder, exportDiskUse } from '../../src/services/owner-export/folders.js';
+import { EXPORT_MARKER, ensureExportFolder, exportDiskUse } from '../../src/services/owner-export/folders.js';
 import { exportRoots } from '../../src/services/owner-export/export-roots.js';
 import { claimExportJob, readExportJob, type ExportJob } from '../../src/services/owner-export/job-store.js';
 import { generateDownloadToken, initDownloadTokenKeys } from '../../src/services/download-token.js';
@@ -77,6 +78,9 @@ async function ready(owner: string, place: (folder: string) => Promise<string>, 
   put(join(dir, volumeOf(owner)), BYTES);
   return { job, dir };
 }
+
+/** The folder's last change was an hour ago. */
+const longAgo = (dir: string): void => { const at = new Date(Date.now() - 3_600_000); utimesSync(dir, at, at); };
 
 /** The erasure runs beside the event that starts it: true when `path` is gone within three seconds. */
 async function goneSoon(path: string): Promise<boolean> {
@@ -166,6 +170,20 @@ describe('the export folder also holds other data', () => {
     await sweepExports({ storage, config });
     expect(readdirSync(dir)).toContain(volumeOf('erin'));
   });
+
+  it('a folder another node has just made stays before its marker is written, and an old one without a marker goes', async () => {
+    const dir = join(disk, 'aimeat-data-exports', 'frank', `exp-lq1abc-${hex()}`);
+    mkdirSync(dir, { recursive: true });
+    await sweepExports({ storage, config });
+    expect(existsSync(dir), 'made this moment').toBe(true);
+    // The marker is there and its text is not yet.
+    put(join(dir, EXPORT_MARKER), '');
+    await sweepExports({ storage, config });
+    expect(existsSync(dir), 'the marker is being written').toBe(true);
+    longAgo(dir);
+    await sweepExports({ storage, config });
+    expect(existsSync(dir), 'left by a stop').toBe(false);
+  });
 });
 
 describe('the export folder changed while an export waited', () => {
@@ -249,6 +267,9 @@ describe('an export an older version wrote straight into the chosen folder', () 
   it('is downloaded, swept when its days end, and erased with its account', async () => {
     const waiting = await ready(`dave${hex()}`, asBefore);
     const over = await ready(`erin${hex()}`, asBefore, -1000);
+    // Written before the update, so not in the last minutes.
+    longAgo(waiting.dir);
+    longAgo(over.dir);
     expect(await download(waiting.job)).toMatchObject({ ok: true });
     await sweepExports({ storage, config });
     expect(existsSync(over.dir)).toBe(false);

@@ -25,6 +25,7 @@
  * @usage
  *   const bases = liveBases(aimeatDir); if (bases) await dropDatabases(admin, orphanDatabases(await listE2eDatabases(admin), bases));
  * @version-history
+ *   v1.2.0 — 2026-12-26 — emptyDatabase also turns synchronous_commit off in the test database it empties.
  *   v1.1.0 — 2026-12-23 — emptyDatabase: the one statement that empties a test database, which the E2E
  *     runner and the own-node helper each had a copy of and pnpm ready's PostgreSQL unit stage needs too.
  *   v1.0.0 — 2026-11-11 — Initial.
@@ -32,6 +33,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import type { Client } from 'pg';
 
 /** Every E2E database name starts with this; nothing else is ever touched. */
 export const E2E_DB_PREFIX = 'aimeat_kysely_e2e';
@@ -117,6 +119,32 @@ export function orphanDatabases(names: readonly string[], bases: ReadonlySet<str
 }
 
 /**
+ * Let a commit in this test database return before the disk has it (synchronous_commit = off), as CI
+ * does for its whole server. The first start of a node makes about 3000 commits, and several sessions
+ * on one PostgreSQL wait for the same disk: at 48 ms a commit the database part of that start took
+ * 31 s, and 6 s with this. Only a crash of the server can lose the last commits, and the next run
+ * empties the database anyway.
+ *
+ * It is a setting of the one database, because a node gives its connections options of their own
+ * (TimeZone) and the pg driver then does not read PGOPTIONS. A value PGOPTIONS names is the one set.
+ */
+async function skipCommitFlush(client: Client): Promise<void> {
+  const wanted = /synchronous_commit\s*=\s*([a-z_]+)/i.exec(process.env.PGOPTIONS ?? '')?.[1] ?? 'off';
+  // What the database gives a connection that names nothing itself.
+  const { rows } = await client.query<{ name: string; now: string | null }>(
+    `SELECT current_database() AS name, (SELECT split_part(c, '=', 2) FROM pg_db_role_setting s, unnest(s.setconfig) c
+       WHERE s.setrole = 0 AND s.setdatabase = (SELECT oid FROM pg_database WHERE datname = current_database())
+         AND c LIKE 'synchronous_commit=%') AS now`);
+  if (rows[0]!.now === wanted) return;
+  try {
+    await client.query(`ALTER DATABASE "${rows[0]!.name.replace(/"/g, '""')}" SET synchronous_commit = ${wanted}`);
+  } catch (err) {
+    // A role that does not own the database: the run works, slower.
+    console.warn(`[e2e-databases] synchronous_commit stays as it is in ${rows[0]!.name}: ${(err as Error).message}`);
+  }
+}
+
+/**
  * Empty every table of a test database EXCEPT `_kysely_migrations`, so the schema and the record of
  * applied migrations stay and the next node start does not run them again. Does nothing on a new
  * database with no tables.
@@ -126,6 +154,7 @@ export async function emptyDatabase(dbUrl: string): Promise<void> {
   const client = new pg.Client({ connectionString: dbUrl });
   await client.connect();
   try {
+    await skipCommitFlush(client);
     await client.query(`DO $$
 DECLARE r RECORD;
 BEGIN

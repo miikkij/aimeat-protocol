@@ -32,6 +32,9 @@
  *   const child = spawn('node', [...], { stdio: ['ignore', 'pipe', 'pipe'] });
  *   return waitForServer(child, BASE);
  * @version-history
+ *   v1.5.0 — 2026-12-26 — How far the start got, read from the node's own database, and the CPU reading on
+ *     Windows too. A silent node is no longer said to have reached no log line: at the test log level a
+ *     healthy start is silent.
  *   v1.4.0 — 2026-11-21 — After the node answers, wait for `seeds: settled` on GET /v1/build
  *     (seedsSettled), so a suite never races a boot seeder (the seeding bullet of docs/pitfalls.md §19, now deleted).
  *   v1.3.0 — 2026-09-16 — And where in the PROGRAM it is: SIGUSR2 to the child before the SIGKILL,
@@ -54,11 +57,12 @@
  *   v1.0.0 — 2026-09-09 — Initial. The stderr tail and the exit check already existed, correct, in
  *     e2e-ai-provider-stub.ts and nowhere else; this is that code with a budget, in one place.
  */
-import type { ChildProcess } from 'node:child_process';
+import { execFileSync, type ChildProcess } from 'node:child_process';
 import { connect } from 'node:net';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { URL } from 'node:url';
+import { databaseStateOf } from './node-start-state.js';
 
 /** How long a spawned node may take to answer. Generous on purpose: see the file header. */
 const DEFAULT_BOOT_MS = 180_000;
@@ -140,8 +144,9 @@ export async function waitForServer(
     const listening = await portAnswers(base);
     const cpu = cpuSecondsOf(child.pid);
     const threads = threadStatesOf(child.pid);
+    const database = await databaseStateOf(child);
     const said = bytes === 0
-        ? 'the node printed NOTHING, so it never reached its first log line'
+        ? 'the node printed NOTHING (with AIMEAT_LOG_LEVEL=error a healthy start prints nothing either)'
         : `the node printed ${bytes} bytes, first at ${firstOutputAt - began}ms`;
     // The share of one core, and not a verdict. The verdict this used to print was wrong in the
     // case that actually happens: on 2026-09-12 a spawned node burned 7.8s of CPU in 180s and was
@@ -165,7 +170,7 @@ export async function waitForServer(
     throw new Error(
         `${label} did not answer ${base}${path} within ${budgetMs}ms. `
         + `The port ${listening ? 'IS accepting connections, so something is there and not answering HTTP' : 'refuses connections, so nothing ever bound it'}; `
-        + `${said}.${burned}${threads}${report} `
+        + `${said}.${burned}${threads}${database}${report} `
         + `Raise AIMEAT_E2E_BOOT_MS if the machine is slow rather than broken.${tail()}`);
 }
 
@@ -196,7 +201,7 @@ export async function seedsSettled(base: string, child: ChildProcess, deadline: 
 }
 
 /**
- * How much CPU the process has actually burned, on Linux, where CI runs.
+ * How much CPU the process has actually burned, on Linux, where CI runs, and on Windows.
  *
  * This is the question a timeout cannot answer on its own: a node that is COMPUTING for three
  * minutes (a cold compile, a runner with four lanes fighting for two cores) and a node that is
@@ -205,6 +210,16 @@ export async function seedsSettled(base: string, child: ChildProcess, deadline: 
  * and system time in clock ticks. Returns null anywhere else, which costs the message one clause.
  */
 function cpuSecondsOf(pid: number | undefined): number | null {
+    if (process.platform === 'win32' && pid) {
+        try {
+            // Whole milliseconds: a decimal would come in the machine's own number format.
+            const ms = Number(execFileSync('powershell', ['-NoProfile', '-Command', `[long](Get-Process -Id ${pid}).TotalProcessorTime.TotalMilliseconds`],
+                { encoding: 'utf-8', timeout: 15_000, stdio: ['ignore', 'pipe', 'ignore'] }).trim());
+            return Number.isFinite(ms) ? ms / 1000 : null;
+        } catch {
+            return null;
+        }
+    }
     if (process.platform !== 'linux' || !pid) return null;
     try {
         const stat = readFileSync(`/proc/${pid}/stat`, 'utf-8');

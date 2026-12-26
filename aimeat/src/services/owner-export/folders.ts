@@ -12,7 +12,9 @@
  *   (the setting asks for the data disk), so the exports have a subfolder with a fixed name, and each
  *   job folder has a marker file that names this node and the job. A folder is listed, counted or
  *   removed only when it is a job's: its marker says so, or it has no marker and holds nothing but
- *   export ZIP files (an older version's folder, or one whose marker was not written before a stop).
+ *   export ZIP files (an older version's folder, or one whose marker was not written before a stop). Two
+ *   nodes that share the folder need two node ids: a folder that names this node's id and a job its
+ *   database does not hold is removed by the sweep.
  *   Everything else under the chosen folder is left as it is, and a link is never taken for a job folder.
  *
  *   ALL FOLDERS THAT WERE IN USE. The setting can change while exports wait, so each function takes the
@@ -21,6 +23,8 @@
  *   removeExportFolder · accountFolderName · removeAccountFolder · exportDiskUse · freeDiskBytes · listJobFolders
  * @usage const dir = await ensureExportFolder(config, job.folder, await exportRoots(storage, config));
  * @version-history
+ *   v2.0.1 — 2026-12-26 — The sweep, the erasure and the disk count take a folder with no marker only when
+ *     it has stood for ten minutes: another node that shares the disk may be about to write the marker.
  *   v2.0.0 — 2026-12-23 — The fixed subfolder, the marker and the list of folders that were in use: the
  *     sweep and the erasure removed every second-level folder under the chosen one, and missed the
  *     exports of a folder used before (security review portion 50, F-9f64360749 and F-34e806e9c1). A
@@ -43,6 +47,8 @@ type FolderConfig = Pick<AimeatConfig, 'exportDir' | 'nodeId'>;
 export const EXPORTS_FOLDER = 'aimeat-data-exports';
 /** The file in each job folder that says which node and which job it belongs to. */
 export const EXPORT_MARKER = '.aimeat-export.json';
+/** A folder is made and its marker written right after it; far longer than the slowest disk needs between the two. */
+const NO_MARKER_YET_MS = 10 * 60_000;
 
 const codeOf = (err: unknown): string => (err as NodeJS.ErrnoException | null)?.code ?? '';
 
@@ -89,8 +95,12 @@ async function entriesOf(dir: string): Promise<Dirent[]> {
   });
 }
 
-/** Whether the folder at `path` is this node's folder of job `<owner>/<id>` (see the file header). */
-async function isJobFolder(config: FolderConfig, path: string, folder: string): Promise<boolean> {
+/**
+ * Whether the folder at `path` is this node's folder of job `<owner>/<id>` (see the file header). `listed`
+ * says that the folder was found on the disk and not asked for by its job: without a marker it can then
+ * be one another node has just made, so it counts only when nothing changed in it for NO_MARKER_YET_MS.
+ */
+async function isJobFolder(config: FolderConfig, path: string, folder: string, { listed = false } = {}): Promise<boolean> {
   const text = await readFile(join(path, EXPORT_MARKER), 'utf8').catch(notThere);
   if (text !== null) {
     try {
@@ -100,6 +110,10 @@ async function isJobFolder(config: FolderConfig, path: string, folder: string): 
       // A marker cut short by a stop: the contents decide below.
       logger.debug('owner export: the marker of an export folder is no JSON', { folder: path, error: String(err) });
     }
+  }
+  if (listed) {
+    const s = await stat(path).catch(notThere);
+    if (!s || Date.now() - s.mtimeMs < NO_MARKER_YET_MS) return false;
   }
   return (await entriesOf(path)).every(e => e.isFile() && (e.name === EXPORT_MARKER || VOLUME.test(e.name)));
 }
@@ -196,7 +210,7 @@ async function jobFolders(config: FolderConfig, roots: readonly ExportRoot[], ac
         for (const e of jobs) {
           const folder = `${owner}/${e.name}`;
           if (!e.isDirectory() || !JOB_ID.test(e.name)) continue;
-          const mine = await isJobFolder(config, join(parent, owner, e.name), folder).catch((err: unknown) => {
+          const mine = await isJobFolder(config, join(parent, owner, e.name), folder, { listed: true }).catch((err: unknown) => {
             // One job folder that cannot be read leaves the others to be swept.
             logger.warn('owner export: an export could not be read', { folder: join(parent, owner, e.name), error: String(err) });
             return false;

@@ -12,6 +12,7 @@
  *   the mail transport is faked: its answer is the thing under test.
  * @usage cd aimeat && pnpm exec vitest run test/unit/payment-reminders.test.ts
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The ten sends at once are compared as one list, so a red run names each refusal.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -250,8 +251,9 @@ describe.each(names)('%s: payment reminders', provider => {
     const contact = await ensureContact(storage, owner, { name: 'Bob', email: 'bob@example.test' });
     const send = () => sendOutbound(config, storage, owner, { contactId: contact.id, kind: 'transactional', subject: 'Hei', body: 'Viesti.' });
     const all = await Promise.allSettled(Array.from({ length: 10 }, send));
-    expect(all.filter(r => r.status === 'fulfilled')).toHaveLength(3);
-    expect(new Set(all.filter(r => r.status === 'rejected').map(r => (r as PromiseRejectedResult).reason.code))).toEqual(new Set(['DAILY_LIMIT']));
+    // The whole list, so a red run names what each refused send was refused for.
+    expect(all.map(r => (r.status === 'fulfilled' ? 'sent' : r.reason?.code ?? String(r.reason))).sort())
+      .toEqual([...Array<string>(7).fill('DAILY_LIMIT'), ...Array<string>(3).fill('sent')]);
     expect(mails).toHaveLength(3);
     // A send that failed gives its place back.
     config.outboundDailyLimit = 4;

@@ -33,6 +33,7 @@
  *   const who = await checkNodeRequest(req.headers, { thisNodeId, fields, keyOf: (node) => ... });
  *   const refusal = await signedMessageRefusalOnNode(source_node, timestamp, signature);   // an older format, after verify
  * @version-history
+ *   2026-12-26 — A burst of a peer's first messages writes the delivery-proof pin once, not once each.
  *   2026-12-25 — audienceRefusal, deliveryRefusal and signedGetRefusal refuse a message without the
  *     proof with no setting and no version to ask: their `required` and `version` options are gone.
  *   2026-12-23 — The delivery-proof pin writes its own field of a peer row that is still there (security
@@ -428,11 +429,15 @@ export async function federationPeerProofPin(
 ): Promise<ProofPin> {
   if (peer.deliveryProofAt === undefined) {
     const row = (await storage.listFederationPeers()).find(p => p.nodeId === peer.nodeId);
-    peer.deliveryProofAt = row?.deliveryProofAt ?? null;
+    // A message of the same burst may have pinned the peer while this read ran; its pin stays.
+    if (peer.deliveryProofAt === undefined) peer.deliveryProofAt = row?.deliveryProofAt ?? null;
   }
   return {
     at: peer.deliveryProofAt ?? null,
     set: async (at) => {
+      // Another message of the same burst pinned it since this one read it. Each write of the one row
+      // waits for the one before it with a pooled connection held, so a burst could take all of them.
+      if (peer.deliveryProofAt) return;
       peer.deliveryProofAt = at;
       try { await storage.saveFederationPeer(peer, { fields: ['deliveryProofAt'] }); } catch (err) {
         logger.warn('federation: could not record a peer\'s first delivery proof', { peer: peer.nodeId, error: String(err) });

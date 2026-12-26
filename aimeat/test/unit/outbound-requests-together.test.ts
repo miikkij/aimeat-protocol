@@ -8,6 +8,8 @@
  *   On SQLite and, when DATABASE_URL is set, on PostgreSQL.
  * @usage cd aimeat && pnpm exec vitest run test/unit/outbound-requests-together.test.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — A send the daily allowance has room for is not refused because another one is
+ *     being logged or being refused at that moment.
  *   v1.0.0 — 2026-12-23 — Initial.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -125,5 +127,55 @@ describe.each(names)('two requests that meet: %s', (which) => {
     mail.release();
     await Promise.allSettled([second, third]);
     expect({ answer, sent: mail.sent.length }).toEqual({ answer: 'DAILY_LIMIT', sent: 2 });
+  });
+
+  /** The `nth` count of the sent mails answers `ms` late, as it does on a busy database. */
+  const slowCount = (s: ReturnType<typeof storageOf>, nth: number, ms = 300) => {
+    const count = s.countOutboundMessagesSince.bind(s);
+    let calls = 0;
+    vi.spyOn(s, 'countOutboundMessagesSince').mockImplementation(async (...a) => {
+      if (++calls === nth) await new Promise((r) => setTimeout(r, ms));
+      return count(...a);
+    });
+  };
+  const outcome = (p: Promise<unknown>) => p.then(() => 'sent', (e: { code?: string }) => e.code ?? String(e));
+
+  it('a send the allowance has room for goes out while the others beside it are logged', async () => {
+    const s = storageOf(which);
+    const { ghii, email } = fresh();
+    const mail = heldMail();
+    setActiveEmailService(mail.service);
+    const contact = await ensureContact(s, ghii, { name: 'Bob', email });
+    const send = () => outcome(sendOutbound(cfg(3), s, ghii, { contactId: contact.id, kind: 'transactional', subject: 'Hello', body: 'Hi.' }));
+    // The two others are logged between the place the third one takes and its count.
+    slowCount(s, 3);
+    expect(await Promise.all([send(), send(), send()])).toEqual(['sent', 'sent', 'sent']);
+    expect(await send()).toBe('DAILY_LIMIT');
+    expect(mail.sent).toHaveLength(3);
+  });
+
+  it('a send that is being refused keeps no place from one the allowance has room for', async () => {
+    const s = storageOf(which);
+    const { ghii, email } = fresh();
+    const contact = await ensureContact(s, ghii, { name: 'Bob', email });
+    let answer: (went: boolean) => void = () => {};
+    setActiveEmailService({ enabled: true, sendWithAttachments: () => new Promise<boolean>((r) => { answer = r; }) } as unknown as EmailService);
+    const send = () => outcome(sendOutbound(cfg(1), s, ghii, { contactId: contact.id, kind: 'transactional', subject: 'Hello', body: 'Hi.' }));
+    const asked = async (from: typeof answer) => { for (let i = 0; i < 300 && answer === from; i++) await new Promise((r) => setTimeout(r, 10)); };
+    slowCount(s, 2, 600);
+    const none = answer;
+    const failing = send();
+    await asked(none);
+    const refused = send();
+    await vi.waitFor(() => expect(s.countOutboundMessagesSince).toHaveBeenCalledTimes(2));
+    // The only mail under way fails, so its place is free; the refused one still waits for its count.
+    const first = answer;
+    first(false);
+    expect(await failing).toBe('SEND_FAILED');
+    const permitted = send();
+    await asked(first);
+    answer(true);
+    expect(await refused).toBe('DAILY_LIMIT');
+    expect(await permitted).toBe('sent');
   });
 });

@@ -20,9 +20,11 @@
  *   (helpers/own-node-db.ts); a stand-in UCP platform answers the order webhook from this process.
  * @usage cd aimeat && pnpm exec node --env-file=.env.test.sqlite --import tsx test/run-e2e-ci.ts --test=atomic-money
  * @version-history
+ *   v1.0.1 — 2026-12-26 — writesDuring counts a write that lands while the node writes another record.
  *   2026-10-20 — Imports the MCP SDK v2 packages (@modelcontextprotocol/server, /node, /client) in place of @modelcontextprotocol/sdk, through the official codemod (SDK v2 migration step 4b).
  *   v1.0.0 — 2026-10-18 — Initial (wish-ei-atomisen-kirjoituksen-107-avointa-kohtaa-korjataan-raha-j, G1).
  */
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomBytes } from 'node:crypto';
 import { createServer as createHttpServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -90,17 +92,17 @@ async function writesDuring<T>(owner: string, key: string, run: () => Promise<T>
     const names = ['setMemory', 'setMemoryIfVersion', 'createMemoryIfAbsent'] as const;
     const saved = names.map(n => [n, Object.getOwnPropertyDescriptor(s, n), storage[n as keyof typeof storage]] as const);
     let writes = 0;
-    // A provider's conditional write may call its own setMemory; only the outermost call counts.
-    let depth = 0;
+    // A provider's conditional write may call its own setMemory; only the outermost call counts. Asked of
+    // the call's own async context: the node writes other records meanwhile, and one counter for the whole
+    // process took a write beside such a one for an inner call and did not count it.
+    const inWrite = new AsyncLocalStorage<true>();
     for (const [n, , fn] of saved) {
         if (typeof fn !== 'function') continue;
         s[n] = async (rec: MemoryRecord, ...rest: unknown[]) => {
-            depth++;
-            try {
-                const out = await (fn as (...a: unknown[]) => Promise<unknown>).call(storage, rec, ...rest);
-                if (depth === 1 && out && rec.ownerGaii === owner && rec.key === key) writes++;
-                return out;
-            } finally { depth--; }
+            const outermost = !inWrite.getStore();
+            const out = await inWrite.run(true, () => (fn as (...a: unknown[]) => Promise<unknown>).call(storage, rec, ...rest));
+            if (outermost && out && rec.ownerGaii === owner && rec.key === key) writes++;
+            return out;
         };
     }
     try { return { result: await run(), writes }; }

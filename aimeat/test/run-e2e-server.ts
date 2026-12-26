@@ -7,6 +7,8 @@
  *   process/port waiting, server start and stop.
  * @usage Imported by test/run-e2e-ci.ts. Not a suite; it runs nothing on its own.
  * @version-history
+ *   2026-12-26 — Each node writes its data exports into a folder of its own database, emptied with it.
+ *     A start that ran out of time says how far it got (helpers/node-start-state.ts).
  *   2026-12-25 — AIMEAT_MARKETPLACE_ENABLED is set, so e2e-app-store-license can assert.
  *   2026-12-23 -- The emptying statement moved to scripts/lib/e2e-databases.ts emptyDatabase.
  *   2026-12-24 -- e2e-realtime-participants joins ANONYMOUS_OFF_SUITES (security review, item 32.3).
@@ -100,9 +102,11 @@
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
+import { exportDirOf, removeExportDir } from './helpers/export-dir.js';
 import { nodeEntryArgs } from './helpers/node-entry.js';
 import { requirePortFree, waitForExit } from './helpers/runner-ports.js';
 import { recordNodeOutput } from './helpers/runner-node-log.js';
+import { databaseStateOf } from './helpers/node-start-state.js';
 import { seedsSettled } from './helpers/wait-for-server.js';
 import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -198,6 +202,9 @@ export function laneTarget(base: RunnerTarget, lane: number, port: string): Runn
         dbUrl,
     };
 }
+
+/** What names a target's database: the PostgreSQL URL, else the SQLite file. */
+const databaseOf = (target: RunnerTarget): string => (target.dbType === 'postgres-kysely' && target.dbUrl) || target.dbPath;
 
 function withDatabaseSuffix(dbUrl: string, suffix: string): string {
     const u = new URL(dbUrl);
@@ -385,6 +392,9 @@ export function pinnedEnv(target: RunnerTarget, suite?: string): Record<string, 
         // server is what guarantees the two are the same database: a developer's .env carrying a
         // DATABASE_URL would otherwise point the server at a database nothing here ever cleans.
         DATABASE_URL: target.dbUrl,
+        // One folder per database: every lane has the same node id, and a node removes the export
+        // folders of its id that its own database does not know (helpers/export-dir.ts).
+        AIMEAT_EXPORT_DIR: exportDirOf(databaseOf(target)),
 
         // ── Rate limits, high so a suite measures the feature and not the limiter ──
         AIMEAT_RL_GLOBAL: process.env.AIMEAT_RL_GLOBAL ?? '10000',
@@ -747,6 +757,7 @@ function postgresCleanupFailure(error: unknown): Error {
  * to recover from rather than simply open.
  */
 export async function cleanDatabase(target: RunnerTarget): Promise<void> {
+    removeExportDir(databaseOf(target));
     if (target.dbType === 'sqlite') {
         for (const suffix of ['', '-shm', '-wal']) {
             const file = target.dbPath + suffix;
@@ -888,12 +899,13 @@ export async function startServer(target: RunnerTarget, suite?: string): Promise
         }
         await new Promise(r => setTimeout(r, 300));
     }
+    const database = await databaseStateOf(child);
     child.kill('SIGKILL');
     // Gone before the caller hears about it: the runner retries the restart once (run-e2e-lane.ts),
     // and on Windows a killed node still holds the SQLite file for a moment, which turned the retry's
     // database clean into EBUSY (QA audit P1-09).
     await waitForExit(child, SERVER_EXIT_TIMEOUT_MS);
-    throw new Error(`Test server (${where}) failed to start within ${SERVER_READY_TIMEOUT_MS}ms.${tail()}`);
+    throw new Error(`Test server (${where}) failed to start within ${SERVER_READY_TIMEOUT_MS}ms.${database}${tail()}`);
 }
 
 /**
