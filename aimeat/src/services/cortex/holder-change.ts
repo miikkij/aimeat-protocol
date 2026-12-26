@@ -44,11 +44,13 @@
  *   Referer (its own `no-referrer` policy) is served as any other request. An app published after the
  *   holder changed is the new holder's caller from its start and is not asked.
  * @structure HOLDER_CHANGE_KEY · CortexHolderChange · noteCortexHolderChange · heldForRequest ·
- *   askAgainIfDue · allowHolderChange
+ *   askAgainIfDue · allowHolderChange · moveAppInHolderChanges
  * @usage
  *   await noteCortexHolderChange({ storage, config }, record, caller.gaii);   // before settleReclaimed
  *   if (await heldForRequest({ storage, config }, found.name, req)) return 404;
  * @version-history
+ *   2026-12-26 — moveAppInHolderChanges: a held app that moves to another owner stays held, and the new
+ *     owner is asked. An answer is written into the record as it stands (security review portion 76).
  *   2026-12-25 — appRefOfRequest moved to services/app/request-app.ts, which the component names read too.
  *   v1.1.0 — 2026-10-30 — No dead end: a held app with no waiting question files it again on its next
  *     library request (once a day per owner and holder; a full queue is tried again once a minute), and
@@ -64,6 +66,8 @@ import { fileAsk, accountGhii } from '../publish-requests/ask.js';
 import { readPublishRequest, effectiveState } from '../publish-requests/store.js';
 import { askerKind } from '../approval-standard.js';
 import { emitChange } from '../event-bus.js';
+import { equalAppId } from '../app/record-keys.js';
+import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { logger } from '../../utils/logger.js';
 
@@ -105,8 +109,27 @@ const nodeOwner = (config: AimeatConfig) => `system@${config.nodeId}`;
 
 async function readChange(storage: Storage, config: AimeatConfig, name: string): Promise<{ row: MemoryRecord | null; change: CortexHolderChange | null }> {
     const row = await storage.getMemory(nodeOwner(config), HOLDER_CHANGE_KEY(name));
+    return { row: row ?? null, change: changeOf(row) };
+}
+
+function changeOf(row: MemoryRecord | null | undefined): CortexHolderChange | null {
     const v = row?.value as CortexHolderChange | undefined;
-    return { row: row ?? null, change: v && typeof v.holder === 'string' && v.owners && typeof v.owners === 'object' ? v : null };
+    return v && typeof v.holder === 'string' && v.owners && typeof v.owners === 'object' ? v : null;
+}
+
+/**
+ * Write one app owner's answer into the record as it stands now: a move of an app changes the same record
+ * and does not wait for this module's queue. `change` answers null when the record no longer fits.
+ */
+async function writeAsk(
+    deps: Deps, name: string, owner: string, change: (cur: CortexHolderChange, ask: AppOwnerAsk) => { ask: AppOwnerAsk; since?: string } | null,
+): Promise<boolean> {
+    return !!await updateMemoryRecord(deps.storage, nodeOwner(deps.config), HOLDER_CHANGE_KEY(name), stored => {
+        const cur = changeOf(stored);
+        const next = cur?.owners[owner] ? change(cur, cur.owners[owner]) : null;
+        if (!cur || !next) return UNCHANGED;
+        return { value: { ...cur, since: next.since ?? cur.since, owners: { ...cur.owners, [owner]: next.ask } } };
+    });
 }
 
 async function writeChange(storage: Storage, config: AimeatConfig, change: CortexHolderChange, before: MemoryRecord | null): Promise<void> {
@@ -222,7 +245,7 @@ export async function askAgainIfDue(deps: Deps, name: string, owner: string, now
     const { storage, config } = deps;
     try {
         await serialByKey(`cortex-holder:${name}`, async () => {
-            const { row, change } = await readChange(storage, config, name);
+            const { change } = await readChange(storage, config, name);
             const ask = change?.owners[owner];
             if (!change || !ask || ask.allowed) return;
             if (ask.request_id) {
@@ -237,7 +260,9 @@ export async function askAgainIfDue(deps: Deps, name: string, owner: string, now
             if (!live || live.installedBy !== change.holder) return;
             change.since = live.installedAt;
             await fileOwnerAsk(deps, change, owner, ask);
-            await writeChange(storage, config, change, row);
+            // An app that moved while the question was filed changed the list it names: the next load asks again.
+            await writeAsk(deps, name, owner, (cur, now) =>
+                (cur.holder === change.holder && now.apps.join(',') === ask.apps.join(',') ? { ask, since: change.since } : null));
         });
     } catch (err) {
         logger.warn('cortex holder change: the question could not be asked again', { cortex: name, owner, error: String(err) });
@@ -246,17 +271,40 @@ export async function askAgainIfDue(deps: Deps, name: string, owner: string, now
 
 /** The owner allowed it: their apps load the new holder's library. False when the request no longer fits. */
 export async function allowHolderChange(deps: Deps, name: string, holder: string, owner: string, requestId: string): Promise<boolean> {
-    const { storage, config } = deps;
     return serialByKey(`cortex-holder:${name}`, async () => {
-        const { row, change } = await readChange(storage, config, name);
-        const ask = change?.owners[owner];
-        if (!change || change.holder !== holder || !ask) return false;
-        if (ask.request_id !== requestId && !(ask.earlier ?? []).includes(requestId)) return false;
-        ask.allowed = true;
-        await writeChange(storage, config, change, row);
-        emitChange('cortex');
-        return true;
+        const allowed = await writeAsk(deps, name, owner, (cur, ask) => {
+            if (cur.holder !== holder) return null;
+            if (ask.request_id !== requestId && !(ask.earlier ?? []).includes(requestId)) return null;
+            return { ask: { ...ask, allowed: true } };
+        });
+        if (allowed) emitChange('cortex');
+        return allowed;
     });
+}
+
+/**
+ * An app moved to another owner (services/app/transfer/steps.ts), with or without the grants people gave
+ * it: where it is held, it is held under its new name, and its new owner is asked at its next load. The
+ * new owner's question that waits, or that they declined, does not name this app, so one question about
+ * all of their apps takes its place. An app its former owner had allowed goes on loading the library, and
+ * so does an app whose new owner holds the library or has allowed this holder.
+ */
+export async function moveAppInHolderChanges(storage: Storage, config: AimeatConfig, fromRef: string, toRef: string): Promise<void> {
+    const to = toRef.slice(0, toRef.indexOf('/'));
+    for (const { key } of await storage.listMemory(nodeOwner(config), { prefix: HOLDER_CHANGE_KEY('') })) {
+        await updateMemoryRecord(storage, nodeOwner(config), key, stored => {
+            const change = changeOf(stored);
+            const from = Object.keys(change?.owners ?? {}).find(o => change!.owners[o].apps.some(a => equalAppId(a, fromRef)));
+            if (!change || !from) return UNCHANGED;
+            const { [from]: former, ...owners } = change.owners;
+            const left = former.apps.filter(a => !equalAppId(a, fromRef));
+            if (left.length) owners[from] = { ...former, apps: left };
+            if (!former.allowed && to !== change.holder && !owners[to]?.allowed) {
+                owners[to] = { apps: [...new Set([...(owners[to]?.apps ?? []), toRef])], request_id: null, allowed: false };
+            }
+            return { value: { ...change, owners } };
+        });
+    }
 }
 
 /**

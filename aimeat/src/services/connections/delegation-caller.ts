@@ -22,7 +22,8 @@
  *   as they are, with no stored change: `app:` and `eco:` in front are dropped, and the rest names an
  *   app the way the AI doors already accept a body app id (services/ai/app-id.ts namesSignedApp): its
  *   file name with or without `.html`, or its full `owner/filename`. A channel owner who types the full
- *   `owner/filename` binds the delegation to exactly that app.
+ *   `owner/filename` binds the delegation to exactly that app, also when the app later moves to another
+ *   owner with its grants: its page still sends the label, and the binding holds its new name.
  *
  *   THE AUTHOR (round 8c). A label that is only a file name matches an app of that name by any author,
  *   so the delegation is bound to one author's app (services/connections/delegation-binding.ts): a first
@@ -32,6 +33,8 @@
  * @structure namesDelegationApp · DelegationCallerDecision · delegationCallerDecision · publisherRefusal
  * @usage const d = await delegationCallerDecision({ storage, config }, req.auth!, appId, action);
  * @version-history
+ *   2026-12-26 — A label in full names its app also after the app moved to another owner with its grants
+ *     (delegation-binding.ts labelledAppOf; security review portion 76).
  *   2026-12-25 — publisherRefusal: the same rule for a post that waited, asked when it is about to be
  *     sent (security review, decisions of portions 53 and 54).
  *   2026-10-29 — A delegation whose label is a bare file name belongs to one author's app: a first use
@@ -50,7 +53,7 @@ import type { ConnectionRecord, DelegationRecord } from '../../models/connection
 import { serialByKey } from '../../utils/serial-by-key.js';
 import { filePublishRequest, readPublishRequest, effectiveState } from '../publish-requests/store.js';
 import {
-  bareLabel, labelNamesAuthor, readDelegationApp, bindDelegationApp, ownAppOf, noteAsked, noteDeclined, tellBoundToOwnApp,
+  bareLabel, labelledAppOf, readDelegationApp, bindDelegationApp, ownAppOf, noteAsked, noteDeclined, tellBoundToOwnApp,
 } from './delegation-binding.js';
 import { logger } from '../../utils/logger.js';
 
@@ -59,6 +62,10 @@ export function namesDelegationApp(label: string, signed: string): boolean {
   const bare = bareLabel(label);
   return bare !== '' && namesSignedApp(bare, signed);
 }
+
+/** Whether the delegation may be used by the signed app: `full` is labelledAppOf, null for a bare label. */
+const usableBy = (label: string, full: string | null) => (signed: string): boolean =>
+  (full ? namesSignedApp(full, signed) : namesDelegationApp(label, signed));
 
 /** True when a delegation's label names the ecosystem app `ecoApp` (its global name). */
 function namesEcoApp(label: string, ecoApp: string): boolean {
@@ -124,17 +131,19 @@ export async function delegationCallerDecision(
 
   // The apps the caller publishes as: an app as itself (its own signed id, never the body's), and a
   // person or their agent as each app they hold a live grant for.
+  const full = await labelledAppOf(storage, config.nodeId, delegation);
+  const usable = usableBy(label, full);
   let apps: string[];
   if (auth.roles.includes('app')) {
-    apps = auth.app && namesDelegationApp(label, auth.app) ? [auth.app] : [];
+    apps = auth.app && usable(auth.app) ? [auth.app] : [];
   } else {
     const account = localAccountOf(callerOwner);
     const grants = account ? await storage.listAppGrantsByOwner(account) : [];
-    apps = [...new Set(grants.filter(g => !g.revoked && namesDelegationApp(label, g.app)).map(g => g.app))];
+    apps = [...new Set(grants.filter(g => !g.revoked && usable(g.app)).map(g => g.app))];
   }
-  if (!apps.length) return refuse();
+  if (!apps.length) return refuse(full && full !== bareLabel(label) ? `, which is ${full} now` : '');
   // A label that names its author binds the delegation by itself.
-  if (labelNamesAuthor(label)) return PASS;
+  if (full) return PASS;
 
   // One answer at a time per delegation, so a campaign's first users do not ask the channel owner twice.
   return serialByKey(`delegation-app ${delegation.id}`, async () => {
@@ -200,9 +209,11 @@ export async function publisherRefusal(
   }
   const account = localAccountOf(owner);
   const grants = account ? await storage.listAppGrantsByOwner(account) : [];
-  const apps = grants.filter(g => !g.revoked && namesDelegationApp(label, g.app)).map(g => g.app);
+  const full = await labelledAppOf(storage, config.nodeId, delegation);
+  const usable = usableBy(label, full);
+  const apps = grants.filter(g => !g.revoked && usable(g.app)).map(g => g.app);
   if (!apps.length) return `the one who asked no longer uses the app "${label}"`;
-  if (labelNamesAuthor(label)) return null;
+  if (full) return null;
   const bound = (await readDelegationApp(storage, config.nodeId, delegation.id)).app;
   if (bound && apps.some(a => namesSignedApp(bound, a))) return null;
   return bound

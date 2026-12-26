@@ -43,6 +43,8 @@
  * @usage const r = await runTransferSteps({ storage, config, from, to, filename, stableId, choices, by });
  * @version-history
  *   2026-12-26 — agentFaceKey comes from agent/face-key.ts, which ends an import cycle.
+ *   2026-12-26 — Step 'held libraries': an app that waits for its owner's answer about a library's new
+ *     holder still waits after the move, for its new owner's (security review portion 76).
  *   2026-12-26 — With `keepGrants`, the MCP grants, publish requests, channel bindings and notification
  *     choices that name the app follow it (kept-permissions.ts; security review portion 76).
  *   2026-12-25 — Step 'dependency map': what the app loads and calls is recorded under its new reference.
@@ -103,6 +105,7 @@ import { putDevGrant, APP_DEV_LEVELS } from '../dev-grant.js';
 import { sendTransferNotice } from './notices.js';
 import { renameAppInItsPermissions } from './kept-permissions.js';
 import { forgetDependencies, refreshAppDependencies } from '../../dependency-map.js';
+import { moveAppInHolderChanges } from '../../cortex/holder-change.js';
 import { moveAppLabels } from '../../held-app-labels.js';
 import type { AppTransferChoices } from './offers.js';
 import { listEntitlementsByProvider, listGrantsByProvider, revokeEntitlement, revokeGrant } from '../../metered/entitlements.js';
@@ -215,6 +218,11 @@ export const TRANSFER_STEPS: ReadonlyArray<{ name: string; endsMove?: true; run:
       if (app) await refreshAppDependencies(c.storage, app);
       await forgetDependencies(c.storage, 'app', c.fromRef);
     },
+  },
+  {
+    // Held from a library's new holder until its owner allows it: a hold, so it follows every move, with
+    // or without the grants, and the new owner is asked.
+    name: 'held libraries', run: c => moveAppInHolderChanges(c.storage, c.config, c.fromRef, c.toRef),
   },
   {
     // The owner's records that exist only for this app, keyed by its file name: the holder changes and

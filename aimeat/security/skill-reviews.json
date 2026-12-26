@@ -416,13 +416,13 @@
       "digest": "sha256:60b4f42c2d366ddd6a0e1500"
     },
     "node:aimeat-node-guide": {
-      "reviewedOn": "2026-12-25",
+      "reviewedOn": "2026-12-26",
       "watches": [
         "aimeat/src/routes/agents/device-auth.ts",
         "aimeat/src/routes/ghii/register-login.ts",
         "aimeat/src/services/first-steps.ts"
       ],
-      "digest": "sha256:6586d8fc44a661b4f867d481"
+      "digest": "sha256:d8cf5d16dd3c2c21944919aa"
     },
     "node:ai-transparency": {
       "reviewedOn": "2026-12-26",
@@ -561,7 +561,7 @@
         "aimeat/src/services/agent/profile-write.ts",
         "aimeat/src/services/agent/task-rules.ts"
       ],
-      "digest": "sha256:35ceb0b361d272daea489e2e"
+      "digest": "sha256:b4ae73d754bd1fee4aa64706"
     },
     "node:aimeat-html-page": {
       "reviewedOn": "2026-12-26",
@@ -986,7 +986,7 @@
     },
     "node:aimeat-node-guide": {
       "aimeat/src/routes/agents/device-auth.ts": "cdd9ea33ca1280d5",
-      "aimeat/src/routes/ghii/register-login.ts": "9bdb113ffd688fca",
+      "aimeat/src/routes/ghii/register-login.ts": "39859cf72addd7f6",
       "aimeat/src/services/first-steps.ts": "9deda60684db661e"
     },
     "node:ai-transparency": {
@@ -1138,7 +1138,7 @@
       "aimeat/src/services/connect-tunnel/push.ts": "8d6e5dde19f5f964",
       "aimeat/src/cli/connect/mcp/local-server.ts": "6ecc3c695ff520c8",
       "aimeat/src/routes/organisms/workspace-ops.ts": "33c6e1b34cfb9e1b",
-      "aimeat/src/routes/organisms/workspace-access.ts": "cd4f5f3a82297fc1",
+      "aimeat/src/routes/organisms/workspace-access.ts": "35dc3bb89a190ce2",
       "aimeat/src/services/agent/profile-write.ts": "f9fb84c2d374ef82",
       "aimeat/src/services/agent/task-rules.ts": "250eebd84b566fe6"
     },
@@ -1364,7 +1364,7 @@
     },
     "project:aimeat-coherence-review": {
       "aimeat/src/services/caller-context.ts": "48cd9a7620557606",
-      "aimeat/src/utils/gaii.ts": "412cc12b68705855",
+      "aimeat/src/utils/gaii.ts": "9241619e6a019d6c",
       "aimeat/src/services/record-cas.ts": "329b9c92255af1a4",
       "aimeat/src/utils/scope-coverage.ts": "97b539208a91fec2",
       "aimeat/.dependency-cruiser.cjs": "693d8645ccf00ee6",

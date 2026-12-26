@@ -14,16 +14,20 @@
  *   ONE LIST. Each store changes its own records; a new record of this kind adds its line here:
  *     - the grants on remote MCP servers, of every account (mcp-client/grants.ts)
  *     - the publish requests it filed (publish-requests/records.ts)
- *     - the shared channels it is bound to or kept out of (connections/delegation-binding.ts)
+ *     - the shared channels it is bound to, by a binding or by its full name, or kept out of
+ *       (connections/delegation-binding.ts)
  *     - each person's choice for its notifications (notifications/settings.ts)
- *   The AI settings follow every move (services/app/ai-settings-names.ts), and the grants themselves are
- *   storage's moveAppGrantsForApp.
+ *     - the list of the apps that store files without storage:write (extension/files-write-keep.ts)
+ *   The AI settings follow every move (services/app/ai-settings-names.ts), and so does the hold of an app
+ *   that waits for its owner's answer about a library's new holder (cortex/holder-change.ts). The grants
+ *   themselves are storage's moveAppGrantsForApp.
  *
  *   An app that moves without its grants takes none of these: people give the new owner's app theirs
  *   again. Run a second time, also after a run that stopped halfway, the records end the same.
  * @structure AppRename · renameAppInItsPermissions(storage, move)
  * @usage if (keepGrants) await renameAppInItsPermissions(storage, { nodeId, fromRef, toRef, remaining });
  * @version-history
+ *   v1.1.0 — 2026-12-26 — The kept file writes, and a channel permission that names the app in full.
  *   v1.0.0 — 2026-12-26 — Initial (security review portion 76).
  */
 import type { Storage } from '../../../storage/interface.js';
@@ -31,6 +35,7 @@ import { renameAppInMcpGrants } from '../../mcp-client/grants.js';
 import { renameAppInRequestRecords } from '../../publish-requests/records.js';
 import { renameAppInDelegations } from '../../connections/delegation-binding.js';
 import { renameAppInNotificationSettings } from '../../notifications/settings.js';
+import { renameAppInFilesWriteKeep } from '../../extension/files-write-keep.js';
 
 export interface AppRename {
   nodeId: string;
@@ -45,6 +50,7 @@ export async function renameAppInItsPermissions(storage: Storage, move: AppRenam
   const { nodeId, fromRef, toRef } = move;
   await renameAppInMcpGrants(storage, fromRef, toRef, move.remaining);
   await renameAppInRequestRecords(storage, fromRef, toRef);
-  await renameAppInDelegations(storage, nodeId, fromRef, toRef);
+  await renameAppInDelegations(storage, nodeId, fromRef, toRef, move.remaining);
   await renameAppInNotificationSettings(storage, fromRef, toRef);
+  await renameAppInFilesWriteKeep(storage, nodeId, fromRef, toRef);
 }

@@ -21,6 +21,7 @@
  *   answersFor · listWaitingPosts · readWaitingPost · waitingPostFile · countHeldPosts
  * @usage const out = await listWaitingPosts({ storage, config }, caller, { limit: 50 });
  * @version-history
+ *   2026-12-26 — A post names the app its channel belongs to now, after a move (security review portion 76).
  *   v1.0.0 — 2026-12-25 — Initial (security review, decisions of portions 53 and 54).
  */
 import { createHash } from 'node:crypto';
@@ -37,7 +38,7 @@ import { fileTarget } from '../classification/labels.js';
 import { systemReader } from '../classification/reader.js';
 import { localIdentityExists } from '../local-identity.js';
 import { scheduleActor } from '../schedule/actor.js';
-import { bareLabel, labelNamesAuthor, readDelegationApp } from './delegation-binding.js';
+import { labelledAppOf, readDelegationApp } from './delegation-binding.js';
 import { publisherRefusal } from './delegation-caller.js';
 import { withOutsideRisk } from './outside-content.js';
 import { delegatedParams, fileDigest, fileVersion } from './publish-gate.js';
@@ -201,8 +202,7 @@ export interface WaitingPostView {
 
 /** The app a permission belongs to, by the author's name when it is known. */
 async function appOf(deps: WaitingDeps, d: DelegationRecord): Promise<string> {
-  if (labelNamesAuthor(d.appId)) return bareLabel(d.appId);
-  return (await readDelegationApp(deps.storage, deps.config.nodeId, d.id)).app ?? d.appId;
+  return await labelledAppOf(deps.storage, deps.config.nodeId, d) ?? (await readDelegationApp(deps.storage, deps.config.nodeId, d.id)).app ?? d.appId;
 }
 
 export async function viewOf(deps: WaitingDeps, p: LoadedPost): Promise<WaitingPostView> {

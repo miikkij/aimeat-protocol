@@ -22,11 +22,12 @@
  *   WHEN. Once, recorded under `system@<nodeId>` (FILES_WRITE_KEEP_KEY), claimed before the work
  *   (services/once-only-step.ts). Awaited before the node serves (server-bootstrap/once-only-keep-steps.ts).
  * @structure FILES_WRITE_KEEP_KEY · keepExtensionFilesWriteOnce(storage, config, opts?) ·
- *   appFilesWriteAsk(storage, nodeId, caller)
+ *   renameAppInFilesWriteKeep(storage, nodeId, fromRef, toRef) · appFilesWriteAsk(storage, nodeId, caller)
  * @usage
  *   await keepExtensionFilesWriteOnce(storage, config);                       // boot
  *   const ask = await appFilesWriteAsk(storage, config.nodeId, caller);       // services/extension/invoke.ts
  * @version-history
+ *   2026-12-26 — renameAppInFilesWriteKeep: an app that moves with its grants keeps writing (security review portion 76).
  *   2026-12-18 — Initial (security review portion 27, F-c93e56827c; the owner's decision).
  */
 import type { AimeatConfig } from '../../config.js';
@@ -36,6 +37,7 @@ import { scopeIsCovered } from '../../utils/scope-coverage.js';
 import { claimOnceOnlyStep, keptBefore, madeBefore } from '../once-only-step.js';
 import { allowanceAppId } from '../app/scope-allowance-store.js';
 import { equalAppId } from '../app/record-keys.js';
+import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 
 /** The record under `system@<nodeId>` that lists the kept apps. */
 export const FILES_WRITE_KEEP_KEY = 'migrations.extension-files-write-app-keep';
@@ -90,6 +92,24 @@ export async function keepExtensionFilesWriteOnce(
 async function firstPublishedBefore(storage: Storage, ownerGaii: string, filename: string, cutoff: number): Promise<boolean> {
     const versions = await storage.listAppVersionSummaries(ownerGaii, filename);
     return versions.some(v => !!v.createdAt && madeBefore(v.createdAt, cutoff));
+}
+
+/**
+ * An app moved to another owner with the grants people gave it: the step lists it under its new address,
+ * so it keeps writing (services/app/transfer/kept-permissions.ts). Its versions moved with the times they
+ * were published at. A later app of the old address is a new app and is asked.
+ */
+export async function renameAppInFilesWriteKeep(storage: Storage, nodeId: string, fromRef: string, toRef: string): Promise<void> {
+    await updateMemoryRecord(storage, `system@${nodeId}`, FILES_WRITE_KEEP_KEY, stored => {
+        const rec = stored?.value as KeepRecord | undefined;
+        const listed = Array.isArray(rec?.apps) ? rec.apps as KeptApp[] : [];
+        const names = (ref: string) => (a: KeptApp): boolean => !!a && typeof a.id === 'string' && equalAppId(a.id, ref);
+        const entry = listed.find(names(fromRef));
+        if (!entry) return UNCHANGED;
+        const slash = toRef.indexOf('/');
+        const moved: KeptApp = { ...entry, id: toRef, ownerGaii: `${toRef.slice(0, slash)}@${nodeId}`, filename: toRef.slice(slash + 1) };
+        return { value: { ...rec, apps: [...listed.filter(a => !names(fromRef)(a) && !names(toRef)(a)), moved] } };
+    });
 }
 
 /**

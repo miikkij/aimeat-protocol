@@ -2102,9 +2102,10 @@
     },
     "src/services/cortex/holder-change.ts": {
       "reads": {
-        "getMemory": 1
+        "getMemory": 1,
+        "listMemory": 1
       },
-      "why": "Written 2026-10-29 (secaudit2026oct26 round 8c), the node's own read: its own record under system@<node> (cortex.holder-change.<name>), which lists the apps that loaded a cortex name before its holder changed and whether each app's owner allowed the new holder; the library route reads it to decide. No content is read or shown."
+      "why": "Written 2026-10-29 (secaudit2026oct26 round 8c), the node's own read: its own record under system@<node> (cortex.holder-change.<name>), which lists the apps that loaded a cortex name before its holder changed and whether each app's owner allowed the new holder; the library route reads it to decide. No content is read or shown. 2026-12-26 (security review portion 76): the same records listed, to put a moved app's new name in them (moveAppInHolderChanges)."
     },
     "src/services/cortex/lifecycle.ts": {
       "reads": {

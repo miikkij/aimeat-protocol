@@ -148,7 +148,7 @@
         "aimeat/src/routes/connect-tunnel.ts",
         "aimeat/src/services/basic-agents.ts"
       ],
-      "digest": "sha256:33d4e249326c2634e8e77c3b"
+      "digest": "sha256:e3f79138ac797fce7c5ce820"
     },
     "8. Automation: schedules, workflows and extensions": {
       "reviewedOn": "2026-12-26",
@@ -874,7 +874,7 @@
     },
     "2. Accounts and sign-in": {
       "aimeat/src/services/sign-in-policy.ts": "8396a2f0d328a108",
-      "aimeat/src/services/external-login.ts": "4f71d0808941a7ee",
+      "aimeat/src/services/external-login.ts": "002f36ed02970730",
       "aimeat/src/services/oidc-providers.ts": "edeb36484413fd7c",
       "aimeat/src/services/two-step-setup.ts": "6b8ecec215f6e613",
       "aimeat/src/services/passkeys.ts": "07fe54b24e6f00ab",
@@ -974,7 +974,7 @@
       "aimeat/src/services/secret-shares/rules.ts": "d0302095c95ec1fe",
       "aimeat/src/services/secret-shares/service.ts": "690d8d9e401c7a06",
       "aimeat/src/routes/secrets.ts": "b8d5d8d6a400de89",
-      "aimeat/src/services/group-shares.ts": "96d055f6d625f3aa",
+      "aimeat/src/services/group-shares.ts": "d679dab5173ef772",
       "aimeat/src/routes/sharing-groups.ts": "37e0dc7b3678141e",
       "aimeat/src/services/db/data-wallet-db-service.ts": "a729da87a5b657d7",
       "aimeat/src/routes/parties.ts": "040ad92462335653",
@@ -1046,7 +1046,7 @@
       "aimeat/src/services/agent/task-rules.ts": "250eebd84b566fe6",
       "aimeat/src/services/agent/task-start-write.ts": "6e94d6c65f0c40f4",
       "aimeat/src/services/agent/stop.ts": "dea5667055d03ab8",
-      "aimeat/src/services/agent/proposals.ts": "c4e482b9b4a3ab93",
+      "aimeat/src/services/agent/proposals.ts": "4f138c8051696ad1",
       "aimeat/src/services/task/start-op.ts": "cade24917ee08507",
       "aimeat/src/tool-catalog/definitions/schedules-tasks-memory.ts": "e06cc76d431fff98",
       "aimeat/src/tool-catalog/definitions/goals.ts": "10ab9ff52ba89ec3",
@@ -1200,7 +1200,7 @@
       "aimeat/src/tool-catalog/definitions/agent-messaging.ts": "a00b4b98286c52d5",
       "aimeat/src/tool-catalog/definitions/dm-groups.ts": "ff0201ed218e950b",
       "aimeat/src/tool-catalog/definitions/dm-reactions.ts": "40a2b08209c849fa",
-      "aimeat/src/tool-catalog/definitions/connections.ts": "0573ac9851ab9751",
+      "aimeat/src/tool-catalog/definitions/connections.ts": "97704fb5366d3593",
       "aimeat/src/routes/message-groups.ts": "898a1abff8d44acf",
       "aimeat/src/routes/contacts.ts": "ce9d63758c21a65a",
       "aimeat/src/routes/connections.ts": "3b82234e6e9970ed",
@@ -1248,7 +1248,7 @@
       "aimeat/src/services/notifications/push-send.ts": "037686397c11088d",
       "aimeat/src/services/notifications/recipient-words.ts": "be5e735aefd98343",
       "aimeat/src/services/notifications/retention.ts": "20388a33e06b95a2",
-      "aimeat/src/services/notifications/settings.ts": "4a86b9bd4b2fda29",
+      "aimeat/src/services/notifications/settings.ts": "2322cdc375dfd91c",
       "aimeat/src/services/notifications/sign-out-devices.ts": "71a41d0ad312405b",
       "aimeat/src/services/notifications/sweeps.ts": "b6e674d6d473c2db",
       "aimeat/src/services/notifications/templates.ts": "8d329af5a9a412d2",

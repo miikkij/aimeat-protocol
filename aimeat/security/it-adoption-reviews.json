@@ -553,7 +553,7 @@
     "07-security.md": {
       "aimeat/src/config/posture.ts": "ca7186e1e4b7c6f5",
       "aimeat/src/middleware/cors.ts": "10f88854daaf3782",
-      "aimeat/src/utils/env-validator.ts": "29dd1b5f5d4b423e",
+      "aimeat/src/utils/env-validator.ts": "a947f3b47fb60f61",
       "docs/security/verification-matrix.md": "18cf33074089ba74",
       "aimeat/src/services/sign-in-policy.ts": "8396a2f0d328a108",
       "aimeat/src/services/mcp-client/internal/capability-use-setting.ts": "3e2e3eba0bc04e5e",

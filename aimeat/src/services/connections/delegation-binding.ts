@@ -25,13 +25,13 @@
  *   WHERE. One record per delegation, `connections.delegation-app.<delegation id>`, under
  *   `system@<node>`, which no owner-scoped principal can address: the node reads it to decide who may
  *   post on someone's channel, so nobody but this module writes it.
- * @structure DelegationApp · bareLabel · labelNamesAuthor · readDelegationApp · bindDelegationApp ·
+ * @structure DelegationApp · bareLabel · labelNamesAuthor · readDelegationApp · labelledAppOf · bindDelegationApp ·
  *   noteAsked · noteDeclined · ownAppOf · bindOnSave · delegationView · forgetRemovedDelegations ·
  *   renameAppInDelegations · tellBoundToOwnApp
  * @usage const bound = await readDelegationApp(storage, nodeId, delegation.id);
  * @version-history
- *   2026-12-26 — renameAppInDelegations: an app that moves with its grants keeps the channel it was bound to
- *     (security review portion 76).
+ *   2026-12-26 — renameAppInDelegations and labelledAppOf: an app that moves with its grants keeps the
+ *     channel it was bound to, also by a label that names it in full (security review portion 76).
  *   2026-12-25 — forgetRemovedDelegations (security review portion 54), the bin included (change-prover).
  *   2026-11-20 — ownAppOf names the app by the shared rule: the label's exact file first, then `.html`
  *     (services/app/app-ref.ts); it added `.html` on its own, so an app whose file has no extension was missed.
@@ -47,6 +47,7 @@ import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { htmlFilenameOf, resolveAppFilename } from '../app/app-ref.js';
 import { equalAppId } from '../app/record-keys.js';
+import { namesSignedApp } from '../ai/app-id.js';
 
 const SPEC = 'aimeat.delegation-app/v1';
 const KEY_PREFIX = 'connections.delegation-app.';
@@ -100,6 +101,15 @@ export async function readDelegationApp(storage: Storage, nodeId: string, delega
   return parse(delegationId)(rec?.value);
 }
 
+/**
+ * The app a label in full (`owner/filename`) gives the delegation to: the one it names, or that app under
+ * its new name when it moved to another owner with its grants. Null for a label that names no author.
+ */
+export async function labelledAppOf(storage: Storage, nodeId: string, d: Pick<DelegationRecord, 'id' | 'appId'>): Promise<string | null> {
+  if (!labelNamesAuthor(d.appId)) return null;
+  return (await readDelegationApp(storage, nodeId, d.id)).app ?? bareLabel(d.appId);
+}
+
 async function change(storage: Storage, nodeId: string, delegationId: string, fn: (cur: DelegationApp) => DelegationApp | typeof UNCHANGED): Promise<DelegationApp> {
   return updateRecord(storage, systemOf(nodeId), `${KEY_PREFIX}${delegationId}`, parse(delegationId), fn, { tag: 'delegation-app' });
 }
@@ -119,10 +129,22 @@ export async function bindDelegationApp(
 /**
  * An app moved to another owner with the grants people gave it: the delegations bound to it, and the
  * ones it is kept out of, name it by its new reference (services/app/transfer/kept-permissions.ts). A
- * question that waits is not carried over: it named the former author, so the channel owner is asked
- * again about the app as it is now (publish-requests/apply-delegation-binding.ts ends the old one).
+ * delegation whose label names the app in full gets a binding to the new reference, and the label stays,
+ * because the app's page sends it (labelledAppOf reads the binding first). A question that waits is not
+ * carried over: it named the former author, so the channel owner is asked again about the app as it is
+ * now (publish-requests/apply-delegation-binding.ts ends the old one).
  */
-export async function renameAppInDelegations(storage: Storage, nodeId: string, fromRef: string, toRef: string): Promise<void> {
+export async function renameAppInDelegations(
+  storage: Storage, nodeId: string, fromRef: string, toRef: string, remaining: readonly string[],
+): Promise<void> {
+  const formerOwner = fromRef.slice(0, fromRef.indexOf('/'));
+  for (const d of await storage.listDelegations()) {
+    const label = bareLabel(d.appId);
+    if (!labelNamesAuthor(d.appId) || !namesSignedApp(label, fromRef)) continue;
+    // A label can name an app without its `.html`: one that also names an app the former owner still has is that app's.
+    if (!equalAppId(label, fromRef) && remaining.some(f => namesSignedApp(label, `${formerOwner}/${f}`))) continue;
+    await bindDelegationApp(storage, nodeId, d.id, toRef, 'created');
+  }
   const named = (app: string): string => (equalAppId(app, fromRef) ? toRef : app);
   for (const { key, value } of await storage.listMemory(systemOf(nodeId), { prefix: KEY_PREFIX })) {
     const id = key.slice(KEY_PREFIX.length);
@@ -175,8 +197,7 @@ export async function bindOnSave(storage: Storage, nodeId: string, channelOwnerG
 
 /** The delegation as the channel owner reads it, with the app it belongs to (`owner/filename`, null while not bound). */
 export async function delegationView(storage: Storage, nodeId: string, d: DelegationRecord): Promise<DelegationRecord & { bound_app: string | null }> {
-  if (labelNamesAuthor(d.appId)) return { ...d, bound_app: bareLabel(d.appId) };
-  return { ...d, bound_app: (await readDelegationApp(storage, nodeId, d.id)).app };
+  return { ...d, bound_app: await labelledAppOf(storage, nodeId, d) ?? (await readDelegationApp(storage, nodeId, d.id)).app };
 }
 
 /**
