@@ -40,15 +40,20 @@
  *     /v1/publish-requests/:id/decision, aimeat_publish_requests and its CLI twin; decide.ts
  *     REVERSIBLE_KINDS).
  *
- *   LIMITS. The app is recognised by the address its page sends. A page that sends no Origin and no
- *   Referer (its own `no-referrer` policy) is served as any other request. An app published after the
- *   holder changed is the new holder's caller from its start and is not asked.
+ *   LIMITS. The app is recognised by the address its page sends. A page on the bare app host sends
+ *   only that origin on its library request, so there the library is held while an owner in the change
+ *   who has an app with no label has not allowed it (heldOnBareAppHost). A page that sends no Origin and
+ *   no Referer (its own `no-referrer` policy) is served as any other request, on purpose. An app
+ *   published after the holder changed is the new holder's caller from its start and is not asked.
  * @structure HOLDER_CHANGE_KEY · CortexHolderChange · noteCortexHolderChange · heldForRequest ·
- *   askAgainIfDue · allowHolderChange · moveAppInHolderChanges
+ *   heldOnBareAppHost · askAgainIfDue · allowHolderChange · moveAppInHolderChanges
  * @usage
  *   await noteCortexHolderChange({ storage, config }, record, caller.gaii);   // before settleReclaimed
  *   if (await heldForRequest({ storage, config }, found.name, req)) return 404;
  * @version-history
+ *   2026-12-26 — A library request from the bare app host, whose Referer carries no path, is held while an
+ *     owner with an unlabelled app has not allowed the new holder (F-4fc0d8ebc9); a new holder's record is
+ *     written on its version (coherence C4). Security review portion 71, decision 12.
  *   2026-12-26 — An owner's answer no longer waits for this module's queue, which files into the owner's
  *     publish queue: the two could wait for each other for good (security review portion 76).
  *   2026-12-26 — moveAppInHolderChanges: a held app that moves to another owner stays held, and the new
@@ -134,13 +139,15 @@ async function writeAsk(
     });
 }
 
-async function writeChange(storage: Storage, config: AimeatConfig, change: CortexHolderChange, before: MemoryRecord | null): Promise<void> {
-    const now = new Date().toISOString();
-    await storage.setMemory({
-        key: HOLDER_CHANGE_KEY(change.name), ownerGaii: nodeOwner(config), value: change, visibility: 'private',
-        tags: ['cortex-holder-change'], ttlHours: null, version: before ? before.version + 1 : 1,
-        createdAt: before?.createdAt ?? now, updatedAt: now,
-    });
+/**
+ * The record of a new holder's install: it replaces any earlier one whole, because it is about this
+ * install. Written on the version it is read at (updateMemoryRecord), so a write of the record by
+ * another process is not overwritten by a version number guessed from an earlier read (coherence C4).
+ */
+async function writeChange(storage: Storage, config: AimeatConfig, change: CortexHolderChange): Promise<void> {
+    await updateMemoryRecord(storage, nodeOwner(config), HOLDER_CHANGE_KEY(change.name), () => ({
+        value: change, visibility: 'private', tags: ['cortex-holder-change'], ttlHours: null,
+    }));
 }
 
 /** The apps of other owners that loaded `name` before `freedAt`: directly, or through a cortex that loads it. */
@@ -217,7 +224,6 @@ export async function noteCortexHolderChange(deps: Deps, record: Pick<CortexExte
         // No app of another owner loaded it: nobody to ask, and an older record names another holder.
         if (byOwner.size === 0) return;
         await serialByKey(`cortex-holder:${record.name}`, async () => {
-            const { row } = await readChange(storage, config, record.name);
             const change: CortexHolderChange = {
                 name: record.name, holder: record.installedBy, freedAt: released.releasedAt, since: record.installedAt,
                 // The acting principal: an agent's GAII, or the account holder, whom the request store keeps as a GHII.
@@ -229,7 +235,7 @@ export async function noteCortexHolderChange(deps: Deps, record: Pick<CortexExte
                 await fileOwnerAsk(deps, change, owner, ask);
                 change.owners[owner] = ask;
             }
-            await writeChange(storage, config, change, row);
+            await writeChange(storage, config, change);
         });
     } catch (err) {
         logger.warn('cortex holder change: not recorded', { cortex: record.name, error: String(err) });
@@ -314,9 +320,36 @@ export async function moveAppInHolderChanges(storage: Storage, config: AimeatCon
 }
 
 /**
+ * A request from a page on the bare app host that names no app. Every app with no label of its own runs
+ * there in the path form and loads the library from the apex, and the node's Referrer-Policy
+ * (strict-origin-when-cross-origin) cuts that cross-origin request's Referer to the origin, so the
+ * page's path is never seen: the hold answered "no app" and served the new holder's code to the very
+ * apps it held (security review portion 71, F-4fc0d8ebc9). Such a request is held while an owner in the
+ * change has not allowed it and has an app with no label, which is an app that runs there; every such
+ * owner is asked again (askAgainIfDue). An app with a label runs on its own origin, which names it.
+ * The cost the developer accepted (2026-12-26): until each such owner answers, every path-form app on
+ * the bare host gets 404 for this library, the new holder's own included.
+ */
+async function heldOnBareAppHost(
+    deps: Deps, name: string, change: CortexHolderChange, headers: { origin?: string; referer?: string },
+): Promise<boolean> {
+    const appHost = deps.config.appHost?.toLowerCase();
+    const from = headers.origin && headers.origin !== 'null' ? headers.origin : headers.referer;
+    if (!appHost || !from || !URL.canParse(from) || new URL(from).hostname.toLowerCase() !== appHost) return false;
+    const waiting = Object.keys(change.owners).filter(o => !change.owners[o].allowed);
+    if (waiting.length === 0) return false;
+    const labelled = new Set((await deps.storage.listSubdomainSites())
+        .filter(s => s.enabled && s.kind === 'app').map(s => s.target));
+    const onHost = waiting.filter(o => change.owners[o].apps.some(a => !labelled.has(a)));
+    for (const o of onHost) void askAgainIfDue(deps, name, o);
+    return onHost.length > 0;
+}
+
+/**
  * Is this lib request from an app whose owner has not allowed the cortex's new holder? A request from a
  * page costs one record read; the app is resolved only when the node holds a holder change for the name.
- * A held app with no waiting question files it again (askAgainIfDue), without delaying the answer.
+ * A held app with no waiting question files it again (askAgainIfDue), without delaying the answer. A
+ * request from the bare app host that names no app is decided by heldOnBareAppHost.
  */
 export async function heldForRequest(
     deps: Deps, name: string, headers: { origin?: string; referer?: string },
@@ -328,7 +361,7 @@ export async function heldForRequest(
     // The change is about the holder that installed after it; a later holder is asked anew.
     if ((await deps.storage.getCortexExtension(name))?.installedBy !== change.holder) return false;
     const ref = await appRefOfRequest(deps.config, deps.storage, headers);
-    if (!ref) return false;
+    if (!ref) return heldOnBareAppHost(deps, name, change, headers);
     const owner = Object.keys(change.owners).find(o => change.owners[o].apps.includes(ref));
     if (!owner || change.owners[owner].allowed) return false;
     void askAgainIfDue(deps, name, owner);
