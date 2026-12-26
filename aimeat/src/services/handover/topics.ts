@@ -32,6 +32,10 @@
  * @structure TopicView · listOwnTopics · decideTopic · placeHandover · operatorHandover
  * @usage const out = await decideTopic(deps, { owner, ownerGhii, principal }, 'backups', { decision: 'hand_over', organismId, lang: 'fi' });
  * @version-history
+ *   v1.2.0 — 2026-12-26 — A decision may name the version of the topic that was read. The team's side refuses
+ *     an agent the organism does not admit, and its titles go through the caller's reader. A lead's counts
+ *     read the active members' topics, the operator's every page of them. Only a member, or a person with a
+ *     line there, writes into an organism's state, and a line belongs to its account, not to its name.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 18: handing knowledge over to a team).
  *   v1.1.0 — 2026-12-07 — `handed_over_removed`: a handed-over topic whose place or document was deleted
  *     no longer reads as waiting ("no draft yet") to the person, the lead or the operator.
@@ -39,10 +43,13 @@
 import type { MemoryRecord, OrganismRecord, Storage } from '../../storage/interface.js';
 import type { Locale } from '../../i18n.js';
 import { localAccountName } from '../../utils/gaii.js';
+import { memoryTarget } from '../classification/labels.js';
+import type { ContentReader } from '../classification/reader.js';
 import { emitChange } from '../event-bus.js';
+import { agentBarred, agentBarredMessage } from '../place/agent-access.js';
 import { organismNamespace } from '../place/own-namespace.js';
 import {
-  HandoverError, TOPIC_PREFIX, isWaiting, parseTopic, topicKey, topicSlugOf,
+  HANDOVER_SPACE, HandoverError, TOPIC_PREFIX, isLineOf, isWaiting, parseTopic, topicKey, topicSlugOf,
   type HandedOverRef, type HandoverTopic, type PlaceState, type TopicStatus,
 } from './contract.js';
 import { ensureHandoverWorkspace, readPlaceState, recordPerson, writeHandedOverDocument, type HandoverDeps } from './place.js';
@@ -67,6 +74,8 @@ export interface TopicView {
   decided_at: string | null;
   handed_over: HandedOverRef | null;
   updated_at: string;
+  /** The record's version: sent back with the decision, it says which text the person decided on. */
+  version: number;
 }
 
 interface OwnTopic { slug: string; topic: HandoverTopic; record: MemoryRecord }
@@ -83,21 +92,24 @@ async function topicsOf(storage: Storage, ownerGhii: string): Promise<OwnTopic[]
   return out.sort((a, b) => String(b.record.updatedAt).localeCompare(String(a.record.updatedAt)));
 }
 
+/** An account's identity with the time it was registered: what a line in an organism's state is matched by. */
+interface Account { ghii: string; since: string | null }
+
 /** Did the organism's own state record this person's topic as handed over? */
-function confirmed(state: PlaceState, ghii: string, slug: string): boolean {
-  return !!state.people.find(p => p.ghii === ghii)?.topics.some(t => t.topic === slug);
+function confirmed(state: PlaceState, who: Account, slug: string): boolean {
+  return !!state.people.find(p => isLineOf(p, who.ghii, who.since))?.topics.some(t => t.topic === slug);
 }
 
 /**
  * The status that counts: `handed_over` only when the organism's state says so, and
  * `handed_over_removed` when the record went there, kept no draft, and the organism no longer lists it.
  */
-async function countedStatus(storage: Storage, ghii: string, own: OwnTopic, states: Map<string, PlaceState>): Promise<TopicViewStatus> {
+async function countedStatus(storage: Storage, who: Account, own: OwnTopic, states: Map<string, PlaceState>): Promise<TopicViewStatus> {
   if (own.topic.status !== 'handed_over') return own.topic.status;
   const org = own.topic.handedOver?.organism;
   if (!org) return own.topic.markdown ? 'draft' : 'found';
   if (!states.has(org)) states.set(org, await readPlaceState(storage, org));
-  if (confirmed(states.get(org)!, ghii, own.slug)) return 'handed_over';
+  if (confirmed(states.get(org)!, who, own.slug)) return 'handed_over';
   return own.topic.markdown ? 'draft' : 'handed_over_removed';
 }
 
@@ -112,13 +124,25 @@ async function placesOf(storage: Storage, owner: string): Promise<OrganismRecord
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** Write the person's line into the state of every organism their topics name. */
+/** The caller's account, as its line in an organism's state is matched. */
+async function accountOfCaller(storage: Storage, caller: HandoverCaller): Promise<Account> {
+  return { ghii: caller.ownerGhii, since: (await storage.getOwner(caller.owner))?.createdAt ?? null };
+}
+
+/**
+ * Write the person's line into the state of every organism their topics name. A topic names any organism;
+ * the line is written where the person is an active member, or has a line already, so that one who left
+ * still brings their count to zero.
+ */
 async function syncPlaces(storage: Storage, caller: HandoverCaller, organismIds: Iterable<string>): Promise<void> {
   const own = await topicsOf(storage, caller.ownerGhii);
+  const who = await accountOfCaller(storage, caller);
   const name = (await storage.getGHIIByOwner(caller.owner))?.displayName || caller.owner;
   for (const id of new Set(organismIds)) {
+    const active = (await storage.getMembership(id, caller.owner))?.status === 'active';
+    if (!active && !(await readPlaceState(storage, id)).people.some(p => isLineOf(p, who.ghii, who.since))) continue;
     const waiting = own.filter(o => o.topic.place === id && isWaiting(o.topic)).length;
-    await recordPerson(storage, id, { ghii: caller.ownerGhii, name, waiting });
+    await recordPerson(storage, id, { ...who, name, waiting });
   }
 }
 
@@ -132,10 +156,11 @@ export async function listOwnTopics(deps: HandoverDeps, caller: HandoverCaller):
   const own = await topicsOf(storage, caller.ownerGhii);
   const places = await placesOf(storage, caller.owner);
   const nameOf = new Map(places.map(p => [p.id, p.name]));
+  const who = await accountOfCaller(storage, caller);
   const states = new Map<string, PlaceState>();
   const topics: TopicView[] = [];
   for (const o of own) {
-    const status = await countedStatus(storage, caller.ownerGhii, o, states);
+    const status = await countedStatus(storage, who, o, states);
     const went = status === 'handed_over' || status === 'handed_over_removed';
     const placeId = went ? o.topic.handedOver!.organism : o.topic.place;
     topics.push({
@@ -144,7 +169,7 @@ export async function listOwnTopics(deps: HandoverDeps, caller: HandoverCaller):
       markdown: went ? null : o.topic.markdown,
       interviewed_at: o.topic.interviewedAt, decided_at: o.topic.decidedAt,
       handed_over: went ? o.topic.handedOver : null,
-      updated_at: String(o.record.updatedAt),
+      updated_at: String(o.record.updatedAt), version: o.record.version,
     });
   }
   return {
@@ -164,13 +189,17 @@ export interface DecideInput {
   organismId?: string;
   /** The language of the line that names the author, and of a workspace made now. */
   lang: Locale;
+  /** The version of the topic the person read (TopicView.version). Left out, the topic as it is now. */
+  version?: number;
 }
+
+const changedMeanwhile = () => new HandoverError(409, 'INVALID_INPUT', 'This topic changed while you decided. Open it again and decide on what it says now.');
 
 /** The person's record after a decision, written on the version that was read. */
 async function writeOwn(storage: Storage, own: OwnTopic, value: Record<string, unknown>): Promise<void> {
   const now = new Date().toISOString();
   const stored = await storage.setMemoryIfVersion({ ...own.record, value, version: own.record.version + 1, updatedAt: now }, own.record.version);
-  if (!stored) throw new HandoverError(409, 'INVALID_INPUT', 'This topic changed while you decided. Open it again and decide on what it says now.');
+  if (!stored) throw changedMeanwhile();
 }
 
 /**
@@ -185,6 +214,7 @@ export async function decideTopic(
   const record = await storage.getMemory(caller.ownerGhii, topicKey(slug));
   const topic = record ? parseTopic(record.value) : null;
   if (!record || !topic) throw new HandoverError(404, 'NOT_FOUND', `You have no handover topic "${slug}".`);
+  if (input.version !== undefined && input.version !== record.version) throw changedMeanwhile();
   const own: OwnTopic = { slug, topic, record };
   const raw = record.value as Record<string, unknown>;
   const now = new Date().toISOString();
@@ -197,7 +227,8 @@ export async function decideTopic(
     return { topic: slug, decision: 'delete', status: 'deleted' };
   }
 
-  const status = await countedStatus(storage, caller.ownerGhii, own, new Map());
+  const who = await accountOfCaller(storage, caller);
+  const status = await countedStatus(storage, who, own, new Map());
   if (status === 'handed_over') {
     throw new HandoverError(409, 'ALREADY_HANDED_OVER', `"${topic.title}" was handed over already. It is the team's document now; you can delete your own line about it.`);
   }
@@ -242,7 +273,7 @@ export async function decideTopic(
   }
   const own2 = await topicsOf(storage, caller.ownerGhii);
   await recordPerson(storage, organism.id, {
-    ghii: caller.ownerGhii, name: fromName,
+    ...who, name: fromName,
     waiting: own2.filter(o => o.topic.place === organism.id && isWaiting(o.topic)).length,
     added: { topic: slug, title: topic.title, id: doc.id, at: doc.at },
   });
@@ -267,69 +298,103 @@ export interface PersonHandoverView {
   waiting: number;
 }
 
-/** Topics that wait, per account, optionally only those naming one organism. One read of the node's topic records. */
-async function waitingByAccount(deps: HandoverDeps, organismId?: string): Promise<Map<string, number>> {
-  const { storage, config } = deps;
+/** Accounts read at the same time, and topic records in one page of the node's list. */
+const READ_AT_ONCE = 20;
+const TOPIC_PAGE = 200;
+
+/** Topics of these accounts that wait and name this organism, per account. Reads nobody else's. */
+async function waitingOf(storage: Storage, organismId: string, ghiis: readonly string[]): Promise<Map<string, number>> {
   const out = new Map<string, number>();
-  const { items } = await storage.listAllMemory({ prefix: TOPIC_PREFIX, limit: 5000 });
-  for (const r of items) {
-    // A topic is the person's own record: an agent's or an app's namespace holds none.
-    if (r.ownerGaii.includes('#') || !r.ownerGaii.endsWith(`@${config.nodeId}`)) continue;
-    const topic = topicSlugOf(r.key) ? parseTopic(r.value) : null;
-    if (!topic || !isWaiting(topic)) continue;
-    if (organismId && topic.place !== organismId) continue;
-    out.set(r.ownerGaii, (out.get(r.ownerGaii) ?? 0) + 1);
+  for (let i = 0; i < ghiis.length; i += READ_AT_ONCE) {
+    await Promise.all(ghiis.slice(i, i + READ_AT_ONCE).map(async ghii => {
+      const n = (await topicsOf(storage, ghii)).filter(o => isWaiting(o.topic) && o.topic.place === organismId).length;
+      if (n) out.set(ghii, n);
+    }));
   }
   return out;
 }
 
-async function accountOf(storage: Storage, ghii: string): Promise<{ account: PersonHandoverView['account']; closed_at: string | null; name: string | null }> {
+/** Every person's topics on the node, or one person's (`only`), one page in memory at a time. */
+async function* everyTopic(deps: HandoverDeps, only?: string): AsyncGenerator<{ ghii: string; own: OwnTopic }> {
+  const { storage, config } = deps;
+  for (let after: { key: string; ownerGaii: string } | undefined; ;) {
+    const { items } = await storage.listAllMemory({ prefix: TOPIC_PREFIX, limit: TOPIC_PAGE, ...(only ? { ownerPrefix: only } : {}), ...(after ? { after } : {}) });
+    for (const record of items) {
+      if (only && record.ownerGaii !== only) continue;
+      // A topic is the person's own record: an agent's or an app's namespace holds none.
+      if (record.ownerGaii.includes('#') || !record.ownerGaii.endsWith(`@${config.nodeId}`)) continue;
+      const slug = topicSlugOf(record.key);
+      const topic = slug ? parseTopic(record.value) : null;
+      if (slug && topic) yield { ghii: record.ownerGaii, own: { slug, topic, record } };
+    }
+    const last = items.at(-1);
+    if (!last || items.length < TOPIC_PAGE) return;
+    after = { key: last.key, ownerGaii: last.ownerGaii };
+  }
+}
+
+async function accountOf(storage: Storage, ghii: string): Promise<{ account: PersonHandoverView['account']; closed_at: string | null; name: string | null; since: string | null }> {
   const name = localAccountName(ghii);
   const owner = await storage.getOwner(name);
-  if (!owner) return { account: 'gone', closed_at: null, name: null };
+  if (!owner) return { account: 'gone', closed_at: null, name: null, since: null };
   const display = (await storage.getGHIIByOwner(name))?.displayName || null;
-  return owner.disabledAt ? { account: 'closed', closed_at: owner.disabledAt, name: display } : { account: 'open', closed_at: null, name: display };
+  const since = owner.createdAt ?? null;
+  return owner.disabledAt ? { account: 'closed', closed_at: owner.disabledAt, name: display, since } : { account: 'open', closed_at: null, name: display, since };
 }
 
 /**
  * An organism's handover for one of its members. `lead` is present for an owner or admin of the
- * organism only. The caller of this function has established that `caller` is signed in.
+ * organism only. The caller of this function has established that `caller` is signed in. The refusal of
+ * an agent the organism does not admit is here because this route is mounted before the organism routes,
+ * whose shared check (routes/organisms.ts) it therefore does not pass.
  */
-export async function placeHandover(deps: HandoverDeps, caller: { owner: string }, organismId: string): Promise<{
+export async function placeHandover(deps: HandoverDeps, caller: { owner: string; principal: string; reader: ContentReader }, organismId: string): Promise<{
   organism: string;
   workspace: { ws: string; name: string } | null;
   documents: HandedOverView[];
   lead?: { people: PersonHandoverView[]; handed_over: number; waiting: number };
 }> {
-  const { storage } = deps;
+  const { storage, config } = deps;
   const organism = await storage.getOrganism(organismId);
   if (!organism) throw new HandoverError(404, 'NOT_FOUND', 'Organism not found');
+  if (agentBarred(organism, caller.principal)) throw new HandoverError(403, 'AGENT_NOT_ADMITTED', agentBarredMessage(organism, caller.principal));
   const membership = await storage.getMembership(organism.id, caller.owner);
   if (!membership || membership.status !== 'active') throw new HandoverError(403, 'ACCESS_DENIED', 'Not an active member of this organism');
   const state = await readPlaceState(storage, organism.id);
-  const documents: HandedOverView[] = state.people
+  const all: HandedOverView[] = state.people
     .flatMap(p => p.topics.map(t => ({ id: t.id, title: t.title, topic: t.topic, from: p.ghii, from_name: p.name, at: t.at })))
     .sort((a, b) => b.at.localeCompare(a.at));
+  // A title follows its document's label, as everywhere else a title is listed.
+  const documents = await caller.reader.show(all, d => memoryTarget(organismNamespace(organism.id), `organism.${organism.id}.w.${state.ws}.${HANDOVER_SPACE}.${d.id}.latest`));
   const base = { organism: organism.id, workspace: state.ws ? { ws: state.ws, name: state.wsName ?? state.ws } : null, documents };
   if (membership.role !== 'creator' && membership.role !== 'admin') return base;
 
-  const waiting = await waitingByAccount(deps, organism.id);
-  const ghiis = new Set<string>([...state.people.map(p => p.ghii), ...waiting.keys()]);
+  // A person whose topics wait here but who is no active member and has no line is not this lead's to see.
+  const here = `@${config.nodeId}`;
+  const members = (await storage.listMembers(organism.id, { status: 'active' }))
+    .map(m => (m.ghii.includes('@') ? m.ghii : m.ghii + here)).filter(g => g.endsWith(here));
+  const waiting = await waitingOf(storage, organism.id, [...new Set([...state.people.map(p => p.ghii), ...members])]);
   const people: PersonHandoverView[] = [];
-  for (const ghii of ghiis) {
-    const stored = state.people.find(p => p.ghii === ghii);
-    const acc = await accountOf(storage, ghii);
-    // A person whose topics wait here but who is no member of this organism is not this lead's to see.
-    if (!stored && !(await storage.getMembership(organism.id, localAccountName(ghii)))) continue;
+  const listed = new Set<string>();
+  for (const line of state.people) {
+    const acc = await accountOf(storage, line.ghii);
+    const current = acc.account !== 'gone' && isLineOf(line, line.ghii, acc.since);
+    if (current) listed.add(line.ghii);
     people.push({
-      ghii, name: stored?.name ?? acc.name ?? localAccountName(ghii), account: acc.account, closed_at: acc.closed_at,
-      handed_over: stored?.topics.length ?? 0,
+      ghii: line.ghii, name: line.name, account: current ? acc.account : 'gone', closed_at: current ? acc.closed_at : null,
+      handed_over: line.topics.length,
       // An erased account has no topics left: what it did not hand over is gone.
-      waiting: acc.account === 'gone' ? 0 : waiting.get(ghii) ?? 0,
+      waiting: current ? waiting.get(line.ghii) ?? 0 : 0,
     });
   }
+  for (const ghii of new Set(members)) {
+    const n = waiting.get(ghii);
+    if (!n || listed.has(ghii)) continue;
+    const acc = await accountOf(storage, ghii);
+    if (acc.account !== 'gone') people.push({ ghii, name: acc.name ?? localAccountName(ghii), account: acc.account, closed_at: acc.closed_at, handed_over: 0, waiting: n });
+  }
   people.sort((a, b) => b.waiting - a.waiting || a.name.localeCompare(b.name));
-  return { ...base, lead: { people, handed_over: documents.length, waiting: people.reduce((n, p) => n + p.waiting, 0) } };
+  return { ...base, lead: { people, handed_over: all.length, waiting: people.reduce((n, p) => n + p.waiting, 0) } };
 }
 
 /** One account's handover as the operator reads it. */
@@ -345,32 +410,27 @@ export interface OperatorHandoverView extends PersonHandoverView {
  */
 export async function operatorHandover(deps: HandoverDeps, owner?: string): Promise<{ people: OperatorHandoverView[] }> {
   const { storage, config } = deps;
-  const { items } = await storage.listAllMemory({ prefix: TOPIC_PREFIX, limit: 5000 });
-  const byAccount = new Map<string, OwnTopic[]>();
-  for (const record of items) {
-    if (record.ownerGaii.includes('#') || !record.ownerGaii.endsWith(`@${config.nodeId}`)) continue;
-    const slug = topicSlugOf(record.key);
-    const topic = slug ? parseTopic(record.value) : null;
-    if (!slug || !topic) continue;
-    byAccount.set(record.ownerGaii, [...(byAccount.get(record.ownerGaii) ?? []), { slug, topic, record }]);
-  }
-  if (owner) {
-    const ghii = `${owner}@${config.nodeId}`;
-    for (const key of [...byAccount.keys()]) if (key !== ghii) byAccount.delete(key);
-    if (!byAccount.has(ghii)) byAccount.set(ghii, []);
-  }
+  type Counted = { acc: Awaited<ReturnType<typeof accountOf>>; topics: OperatorHandoverView['topics']; waiting: number };
+  const byAccount = new Map<string, Counted>();
+  const countedOf = async (ghii: string): Promise<Counted> => {
+    const known = byAccount.get(ghii) ?? { acc: await accountOf(storage, ghii), topics: [], waiting: 0 };
+    byAccount.set(ghii, known);
+    return known;
+  };
+  const asked = owner ? `${owner}@${config.nodeId}` : undefined;
+  if (asked) await countedOf(asked);
   const states = new Map<string, PlaceState>();
+  // The drafts are read page by page, and only what is counted stays.
+  for await (const { ghii, own: o } of everyTopic(deps, asked)) {
+    const mine = await countedOf(ghii);
+    if (mine.acc.account === 'gone') continue;
+    const status = await countedStatus(storage, { ghii, since: mine.acc.since }, o, states);
+    if (status === 'handed_over') mine.topics.push({ title: o.topic.title, organism: o.topic.handedOver!.organism, organism_name: o.topic.handedOver!.organismName, at: o.topic.handedOver!.at });
+    else if (status === 'found' || status === 'draft') mine.waiting++;
+  }
   const people: OperatorHandoverView[] = [];
-  for (const [ghii, own] of byAccount) {
-    const acc = await accountOf(storage, ghii);
+  for (const [ghii, { acc, topics, waiting }] of byAccount) {
     if (acc.account === 'gone') continue;
-    const topics: OperatorHandoverView['topics'] = [];
-    let waiting = 0;
-    for (const o of own) {
-      const status = await countedStatus(storage, ghii, o, states);
-      if (status === 'handed_over') topics.push({ title: o.topic.title, organism: o.topic.handedOver!.organism, organism_name: o.topic.handedOver!.organismName, at: o.topic.handedOver!.at });
-      else if (status === 'found' || status === 'draft') waiting++;
-    }
     if (!owner && !topics.length && !waiting) continue;
     people.push({
       owner: localAccountName(ghii), ghii, name: acc.name ?? localAccountName(ghii), account: acc.account, closed_at: acc.closed_at,

@@ -17,6 +17,7 @@
  * @structure Handover({ num, showToast })
  * @usage <${Handover} num=${numOf['hp-handover']} showToast=${showToast} />
  * @version-history
+ *   v1.1.1 — 2026-12-26 — A decision names the version of the topic on the screen, and a refused one loads it again.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 18: handing knowledge over to a team).
  *   v1.1.0 — 2026-12-07 — A topic handed over to a place or document deleted since reads "Handed over,
  *     since removed" with its own line, panel and delete question, instead of "No draft yet".
@@ -114,13 +115,15 @@ export function Handover({ num, showToast }) {
     if (busy) return;
     setBusy(true);
     try {
-      await decideHandover(tp.topic, { decision, ...(decision === 'hand_over' ? { organism_id: placeFor(tp) } : {}) });
+      await decideHandover(tp.topic, { decision, version: tp.version, ...(decision === 'hand_over' ? { organism_id: placeFor(tp) } : {}) });
       showToast?.(done, 'success');
       setOpen(null);
       await load();
     } catch (err) {
       swallowed('handover: decide', err);
       showToast?.(err?.message || x('failed'), 'error');
+      // A topic that changed meanwhile is shown as it is now, so the next press is about what is on the screen.
+      await load();
     } finally { setBusy(false); }
   };
   const askHandOver = (tp) => {

@@ -18,7 +18,9 @@
  * @structure handoverRouter(config, storage)
  * @usage app.use(handoverRouter(config, storage));
  * @version-history
- *   v1.0.1 — 2026-12-06 — The decision's body is checked with DecideBody (validateBody): a decision that
+ *   v1.0.2 — 2026-12-26 — A decision may name the `version` of the topic that was read. The team's side is
+ *     read through the caller's own reader, and an agent the organism does not admit is refused.
+ *   v1.0.1— 2026-12-06 — The decision's body is checked with DecideBody (validateBody): a decision that
  *     is not one of the three is 400 VALIDATION_ERROR with the field named.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 18: handing knowledge over to a team).
  */
@@ -35,6 +37,7 @@ import { refuseAnonymousPrincipal } from '../../auth/anonymous-principal.js';
 import { success, error } from '../../middleware/envelope.js';
 import { callerOf } from '../../middleware/caller.js';
 import { detectLocale, LOCALES, type Locale } from '../../i18n.js';
+import { readerFor } from '../../services/classification/reader.js';
 import { HandoverError } from '../../services/handover/contract.js';
 import { listOwnTopics, decideTopic, placeHandover, operatorHandover } from '../../services/handover/topics.js';
 
@@ -43,6 +46,7 @@ const DecideBody = z.looseObject({
   decision: z.enum(['hand_over', 'keep', 'delete']),
   organism_id: z.string().max(INPUT_LIMITS.id).optional(),
   lang: z.enum(['en', 'fi', 'es']).optional(),
+  version: z.number().int().optional(),
 });
 
 const OWN_ONLY ='Only the person, signed in, reads and decides their own handover. An AI prepares the drafts with the memory tools; the decision is pressed on the page Ask someone who knows.';
@@ -79,11 +83,13 @@ export function handoverRouter(config: AimeatConfig, storage: Storage): Router {
     const body = req.body as z.infer<typeof DecideBody>;
     const decision = body.decision;
     const organismId = typeof body.organism_id === 'string' && body.organism_id ? body.organism_id : undefined;
-    await send(res, decideTopic(deps, who(req), String(req.params.topic), { decision, ...(organismId ? { organismId } : {}), lang: langOf(req) }));
+    await send(res, decideTopic(deps, who(req), String(req.params.topic), {
+      decision, ...(organismId ? { organismId } : {}), ...(body.version !== undefined ? { version: body.version } : {}), lang: langOf(req),
+    }));
   });
 
   router.get('/v1/organisms/:id/handover', ...session, requireScope('organism:read'), async (req, res) => {
-    await send(res, placeHandover(deps, who(req), String(req.params.id)));
+    await send(res, placeHandover(deps, { ...who(req), reader: readerFor(deps, req.auth) }, String(req.params.id)));
   });
 
   router.get('/v1/admin/handover', requireAuth(), requireOperator(storage), async (req, res) => {

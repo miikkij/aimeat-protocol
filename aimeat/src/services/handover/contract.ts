@@ -15,9 +15,11 @@
  *   own-namespace.ts), in a workspace the organism holds too, and one state record,
  *   `organism.<id>.meta.handover`, in the same namespace. services/handover/place.ts writes all three.
  * @structure TOPIC_PREFIX · TOPIC_TYPE · TopicStatus · HandoverTopic · topicKey · topicSlugOf ·
- *   parseTopic · isWaiting · STATE_TYPE · PlaceState · PlacePerson · HandedOverRef · HandoverError
+ *   parseTopic · isWaiting · STATE_TYPE · PlaceState · PlacePerson · isLineOf · HandedOverRef · HandoverError
  * @usage const topic = parseTopic(record.value);
  * @version-history
+ *   v1.0.1 — 2026-12-26 — isLineOf: a line in an organism's state belongs to the account it was written for,
+ *     also when another person has the name later. Two more refusals: CLASSIFIED and AGENT_NOT_ADMITTED.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 18: handing knowledge over to a team).
  */
 
@@ -131,6 +133,15 @@ export interface PlacePerson {
   updatedAt: string;
 }
 
+/**
+ * Is this line the one of the account that has the name `ghii` now, registered at `since`? A name is free
+ * again after an erasure, and a line last written before the registration is about the former person. A
+ * missing time answers true, as services/account/instance.ts does.
+ */
+export function isLineOf(line: PlacePerson, ghii: string, since: string | null | undefined): boolean {
+  return line.ghii === ghii && !(Date.parse(line.updatedAt) < Date.parse(since ?? ''));
+}
+
 /** The organism's handover state: which workspace holds the documents, and who handed over what. */
 export interface PlaceState {
   type: typeof STATE_TYPE;
@@ -159,7 +170,7 @@ export function parsePlaceState(value: unknown): PlaceState {
 export class HandoverError extends Error {
   constructor(
     public readonly status: number,
-    public readonly code: 'NOT_FOUND' | 'INVALID_INPUT' | 'ACCESS_DENIED' | 'NOT_ORGANISM_MEMBER' | 'NO_DRAFT' | 'ALREADY_HANDED_OVER' | 'PLACE_NEEDED',
+    public readonly code: 'NOT_FOUND' | 'INVALID_INPUT' | 'ACCESS_DENIED' | 'NOT_ORGANISM_MEMBER' | 'NO_DRAFT' | 'ALREADY_HANDED_OVER' | 'PLACE_NEEDED' | 'CLASSIFIED' | 'AGENT_NOT_ADMITTED',
     message: string,
   ) {
     super(message);

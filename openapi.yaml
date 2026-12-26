@@ -15586,7 +15586,7 @@ paths:
                             type: array
                             items:
                               type: object
-                              required: [topic, title, summary, status, place, markdown, interviewed_at, decided_at, handed_over, updated_at]
+                              required: [topic, title, summary, status, place, markdown, interviewed_at, decided_at, handed_over, updated_at, version]
                               properties:
                                 topic: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,63}$' }
                                 title: { type: string }
@@ -15605,6 +15605,7 @@ paths:
                                   nullable: true
                                   allOf: [{ $ref: '#/components/schemas/HandoverHandedOverRef' }]
                                 updated_at: { type: string }
+                                version: { type: integer, description: The version of the topic as it was read. Send it with the decision. }
                           places:
                             type: array
                             items:
@@ -15637,7 +15638,9 @@ paths:
         INVALID_INPUT for a topic name that is not one; 400 PLACE_NEEDED for a hand-over with no place; 403 NOT_ORGANISM_MEMBER for a place the
         person is not an active member of, or one that is archived; 404 NOT_FOUND for a topic the
         person does not have; 409 ALREADY_HANDED_OVER, 409 NO_DRAFT for a topic with no draft yet,
-        and 409 INVALID_INPUT when the topic changed while the person decided.
+        and 409 INVALID_INPUT when the topic changed while the person decided, or is no longer the
+        `version` the call names. The document keeps the classification of the topic; 403 CLASSIFIED
+        when the organism has no such label, and nothing is handed over.
       tags: [Organisms]
       security: [{ BearerAuth: [] }]
       parameters:
@@ -15653,6 +15656,7 @@ paths:
                 decision: { type: string, enum: [hand_over, keep, delete] }
                 organism_id: { type: string, description: 'With hand_over: the shared place. Default: the place the topic names.' }
                 lang: { type: string, enum: [en, fi, es], description: 'The language of the line that names the author, and of a workspace made now. Default: the Accept-Language header.' }
+                version: { type: integer, description: 'The `version` of the topic the person read (GET /v1/handover). When the topic has another one now, nothing is done and the answer is 409. Left out, the decision is about the topic as it is.' }
       responses:
         '200':
           description: The topic after the decision.
@@ -15689,7 +15693,7 @@ paths:
         wait, with whether the account is open, closed or gone. Counts only: never a title, a draft
         or a kept topic of anyone. A member signed in, or their agent holding organism:read; a
         caller signed in as nobody answers 401. 403 ACCESS_DENIED for a caller who is not an active
-        member; 404 NOT_FOUND for an unknown organism. The documents are also read in the workspace
+        member; 403 AGENT_NOT_ADMITTED for an agent the organism does not admit; 404 NOT_FOUND for an unknown organism. The documents are also read in the workspace
         with `aimeat_workspace_read`.
       tags: [Organisms]
       security: [{ BearerAuth: [] }]

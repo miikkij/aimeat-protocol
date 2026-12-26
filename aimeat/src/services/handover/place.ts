@@ -26,6 +26,8 @@
  * @structure stateKey · readPlaceState · ensureHandoverWorkspace · writeHandedOverDocument · recordPerson
  * @usage const { ws, wsName } = await ensureHandoverWorkspace(deps, organism, 'fi');
  * @version-history
+ *   v1.0.1 — 2026-12-26 — The document carries the classification of its draft. A person's line is matched by
+ *     the account, so the next holder of a name gets a line of their own.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 18: handing knowledge over to a team).
  */
 import { randomInt } from 'node:crypto';
@@ -37,7 +39,9 @@ import { provisionWorkspace } from '../workspace/provision.js';
 import { updateRecord, UNCHANGED } from '../record-cas.js';
 import { emitChange } from '../event-bus.js';
 import { displayPrefsFor, formatForPerson } from '../display-prefs.js';
-import { HANDOVER_SPACE, parsePlaceState, type PlaceState, type PlacePerson } from './contract.js';
+import { carryLabelToCopy, CopyLabelError } from '../classification-exits.js';
+import { memoryTarget } from '../classification/labels.js';
+import { HANDOVER_SPACE, HandoverError, isLineOf, parsePlaceState, topicKey, type PlaceState, type PlacePerson } from './contract.js';
 
 export interface HandoverDeps { storage: Storage; config: AimeatConfig }
 
@@ -136,6 +140,14 @@ export async function writeHandedOverDocument(
     visibility: `organism:${organism.id}`, tags: ['handover'], ttlHours: null, version: 1, createdAt: at, updatedAt: at,
     ...(doc.aiProvenanceId ? { aiProvenanceId: doc.aiProvenanceId } : {}),
   };
+  // The label of the draft goes on the document before its text is there, as every other copy does
+  // (routes/memory/copy.ts): the team never reads the text under a lower one.
+  try {
+    await carryLabelToCopy(deps, memoryTarget(doc.from, topicKey(doc.topic)), memoryTarget(owner, key));
+  } catch (err) {
+    if (err instanceof CopyLabelError) throw new HandoverError(403, err.code, err.message);
+    throw err;
+  }
   if (!(await storage.createMemoryIfAbsent(record))) throw new Error(`The handed-over document ${id} exists already; try again.`);
   emitChange('memory');
   emitChange('organisms');
@@ -144,20 +156,20 @@ export async function writeHandedOverDocument(
 
 /**
  * Write one person's line in the organism's state: a newly handed-over topic when there is one, and
- * how many of their topics naming this organism still wait.
+ * how many of their topics naming this organism still wait. `since` is when their account was registered.
  */
 export async function recordPerson(
   storage: Storage, organismId: string,
-  person: { ghii: string; name: string; waiting: number; added?: { topic: string; title: string; id: string; at: string } },
+  person: { ghii: string; since: string | null; name: string; waiting: number; added?: { topic: string; title: string; id: string; at: string } },
 ): Promise<void> {
   const now = new Date().toISOString();
   await updateRecord(storage, organismNamespace(organismId), stateKey(organismId), parsePlaceState, (cur) => {
-    const existing = cur.people.find(p => p.ghii === person.ghii);
+    const existing = cur.people.find(p => isLineOf(p, person.ghii, person.since));
     // Nothing to say about a person who handed nothing over here and has nothing waiting.
     if (!existing && !person.added && person.waiting === 0) return UNCHANGED;
     if (existing && !person.added && existing.waiting === person.waiting && existing.name === person.name) return UNCHANGED;
     const topics = [...(existing?.topics ?? []).filter(t => t.topic !== person.added?.topic), ...(person.added ? [person.added] : [])];
     const next: PlacePerson = { ghii: person.ghii, name: person.name, topics, waiting: person.waiting, updatedAt: now };
-    return { ...cur, people: [...cur.people.filter(p => p.ghii !== person.ghii), next] };
+    return { ...cur, people: [...cur.people.filter(p => p !== existing), next] };
   }, { tag: 'handover' });
 }

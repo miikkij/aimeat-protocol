@@ -3278,9 +3278,9 @@
       "reads": {
         "listMemory": 1,
         "getMemory": 1,
-        "listAllMemory": 2
+        "listAllMemory": 1
       },
-      "why": "Written 2026-12-06 (NextGen 2026-12, handover): a person's own handover topics, shown to that person (their own read of their own records) and moved into a team's workspace on their in-person decision; the two node-wide listings count waiting topics per account for the operator and read no topic's text into an answer."
+      "why": "Written 2026-12-06 (NextGen 2026-12, handover): a person's own handover topics, shown to that person (their own read of their own records) and moved into a team's workspace on their in-person decision; the node-wide listing counts waiting topics per account for the operator, and a lead's count reads the members' topics. Neither puts a topic's text into an answer."
     },
     "src/services/help/report.ts": {
       "reads": {

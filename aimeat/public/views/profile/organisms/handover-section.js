@@ -15,6 +15,7 @@
  * @structure OrgHandover({ org, id, num, onCount, onOpenWs })
  * @usage <${OrgHandover} org=${org} id="og-handover" num=${numOf('og-handover')} onCount=${setHandoverCount} onOpenWs=${onOpenWs} />
  * @version-history
+ *   v1.0.1 — 2026-12-26 — Two people may have had one name, one after the other: each has a row.
  *   v1.0.0 — 2026-12-05 — Initial (NextGen 2026-12, feature 18: handing knowledge over to a team).
  */
 import { h } from 'preact';
@@ -72,8 +73,8 @@ export function OrgHandover({ org, id, num, onCount, onOpenWs }) {
       ${people.length ? html`
         <${Group} title=${x('stateTitle')} count=${people.length} apart>
           <${List} cols="name-state">
-            ${people.map((p) => html`
-              <${Row} key=${p.ghii}>
+            ${people.map((p, i) => html`
+              <${Row} key=${`${p.ghii}-${i}`}>
                 <${Name} meta=${handoverLine(p)}>${p.name}<//>
                 <${Cell}><${HandoverMark} person=${p} /><//>
               <//>`)}

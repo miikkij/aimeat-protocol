@@ -33,6 +33,7 @@ import { removeOrganismMember, MemberRemoveError } from '../organism/member-remo
 import { organismArchiveOp } from '../organism/operations/archive-op.js';
 import { addressOfEndKey, dropEndDay, holderOfAddress, type AddressHolder, moveEndDay, withdrawOpenInvitations } from './end-day.js';
 import { readTeamRecordWithVersion, teamOrganisms, writeTeamRecord, type TeamRecord } from './record.js';
+
 /** How many days before an end the leads are told. */
 export const ENDING_NOTICE_DAYS = 7;
 const DAY_MS = 86_400_000;
