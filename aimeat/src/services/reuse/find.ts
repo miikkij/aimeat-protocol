@@ -20,6 +20,8 @@
  * @structure FindInput · FindAnswer · findMaterial(deps, caller, input)
  * @usage const out = await findMaterial({ storage, config }, caller, { q: 'city prices, kaupunkien hinnat', uses: ['commercial'] });
  * @version-history
+ *   2026-12-26 — bestFirst ranks at most REUSE_FIND_PARTS_MAX distinct parts and reads each item's words
+ *     once (security review portion 70, F-ff406441fb).
  *   v1.3.0 — 2026-12-24 — Folders shared from home computers, and `maker`: what one person shares.
  *   v1.2.0 — 2026-12-24 — `country`, and tables over Europe's cities for a question that names one; `importable` keeps the tables, and a catalogue's dataset that meets few of the
  *     words is left out when others meet more.
@@ -33,7 +35,7 @@ import type { CallerContext } from '../caller-context.js';
 import { REUSE_USES, termsOfLicence, usesNotGiven, type ReuseAnswer, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
 import { allDatasetFacts, datasetLinks } from '../datapackage/catalogue-facts.js';
 import { visiblePackages, viewerOf, type VisiblePackage } from '../datapackage/visible.js';
-import { purposeQuery, rankByPurpose } from '../discovery/purpose-match.js';
+import { prepareText, purposeQuery, rankByPurpose } from '../discovery/purpose-match.js';
 import { DISCOVER_NODE_MS } from '../federation/member-act/discover.js';
 import { forwardingDeps, forwardToolCall, type ForwardCaller, type ForwardDeps } from '../federation/member-act/forward.js';
 import { memberNodes } from '../federation/member-act/memberships.js';
@@ -179,6 +181,9 @@ async function onNode(fd: ForwardDeps, who: ForwardCaller, node: string, input: 
     return { where: node, items: rows.slice(0, REUSE_LIMITS.itemsMax).map(r => itemFrom(node, r)).filter((x): x is ReuseItem => !!x) };
 }
 
+/** The alternatives of one query that are ranked: an AI asks in two or three languages, rarely more. */
+export const REUSE_FIND_PARTS_MAX = 8;
+
 /** On a near tie, what a person shares comes before the public catalogues, which hold millions of datasets. */
 const SHARED_FIRST = 1.25;
 const inCatalogue = (i: ReuseItem): boolean => Object.values<string>(CATALOGUE_LABELS).includes(i.where);
@@ -201,13 +206,18 @@ const BY_PLACE = 1.5;
  * one word more, which is the name of the place.
  */
 export function bestFirst(found: readonly ReuseItem[], q: string, country?: string): ReuseItem[] {
-    const parts = q.split(/[,;\n]/).filter(p => purposeQuery(p));
+    // Each part ranks every found item again, so the parts are bounded: the query's 500 characters held
+    // about a hundred and fifty short parts, and one such search kept the event loop for seconds
+    // (security review portion 70, F-ff406441fb). A repeated part is asked once.
+    const parts = [...new Set(q.split(/[,;\n]/).map(p => p.trim().toLowerCase()).filter(p => purposeQuery(p)))].slice(0, REUSE_FIND_PARTS_MAX);
     const best = new Map<ReuseItem, number>();
     const worth = (i: ReuseItem): number => (!inCatalogue(i) ? SHARED_FIRST
         : (coversPlaces(i) ? BY_PLACE : 1) * (country && i.country && i.country !== country && i.country !== 'eu' ? ELSEWHERE : 1));
+    // An item's words are read once for every part.
+    const texts = new Map(found.map(i => [i, prepareText({ name: `${i.title} ${i.id}`, lead: i.description, ...(inCatalogue(i) ? {} : { body: [i.maker, ...(i.folder?.names ?? [])].join(' ') }) })] as const));
     for (const part of parts) {
         const query = purposeQuery(part)!;
-        const hits = rankByPurpose(found, query, i => ({ name: `${i.title} ${i.id}`, lead: i.description, ...(inCatalogue(i) ? {} : { body: [i.maker, ...(i.folder?.names ?? [])].join(' ') }) }));
+        const hits = rankByPurpose(found, query, i => texts.get(i)!);
         const least = query.words.length >= 4 ? 2 : 1;
         const share = Math.max(least, Math.ceil(Math.max(0, ...hits.map(h => h.met)) * SHARE_OF_BEST));
         for (const { item, score, met } of hits) if (met >= (!inCatalogue(item) ? least : coversPlaces(item) ? Math.max(1, share - 1) : share)) best.set(item, Math.max(best.get(item) ?? 0, score));

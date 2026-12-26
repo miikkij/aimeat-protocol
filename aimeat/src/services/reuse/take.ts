@@ -22,6 +22,8 @@
  * @structure TakeInput · TakeOptions · Taken · termsRefusal(terms, uses) · takeMaterial(deps, caller, input)
  * @usage const out = await takeMaterial(deps, caller, { id: 'pkg:alice/prices', purpose: 'City prices for the newsletter', work: 'City news 52', uses: ['publish'] });
  * @version-history
+ *   2026-12-26 — A package the caller cannot open is looked for on sale among its owner's listings only
+ *     (security review portion 70, F-cf4448a5aa).
  *   v1.2.0 — 2026-12-24 — A newer version for a use that has a receipt (TakeOptions, ./updates.ts).
  *   v1.1.0 — 2026-12-24 — A folder on somebody's own computer, or one file of it.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -34,14 +36,14 @@ import { allDatasetFacts, datasetLinks } from '../datapackage/catalogue-facts.js
 import { creditLine, termsOfLicence, usesNotGiven, type ReuseTerms, type ReuseUse } from '../datapackage/reuse-terms.js';
 import { openPackage } from '../datapackage/store.js';
 import { licenseOf } from '../datapackage/version-audience.js';
-import { getOffering, type Offering } from '../exchange/market.js';
+import { getOffering, listOfferingsOf, type Offering } from '../exchange/market.js';
 import { forwardingDeps, forwardToolCall } from '../federation/member-act/forward.js';
 import { contractForOffer, type StatedPrice } from './buy.js';
 import { openCatalogueItem } from './catalogues.js';
 import { countedAs, cut, itemIdOn, localItemId, parseItemId, refuse, REUSE_LIMITS, type ItemId, type Receipt, type ReuseDeps, type ReusePrice, type ReuseResult } from './contract.js';
 import { cleanTerms, WORKS_RESOURCE } from './find.js';
 import { folderSource, openFolder } from './folders.js';
-import { howToRead, offerItem, offersForData } from './offers.js';
+import { howToRead, offerItem } from './offers.js';
 import { addReceipt, recordUse, renewReceipt, renewUse } from './receipts.js';
 import { worksOf, WORKS_MAX } from './share.js';
 
@@ -112,11 +114,13 @@ async function localPackage(deps: ReuseDeps, caller: CallerContext, id: ItemId &
             read: works ? { works } : { tool: 'aimeat_datapackage_export', input: { ref: pinned, resource: d.resources[0]?.name, format: 'json' }, resources: d.resources.map(r => r.name), descriptor: opened.descriptorUrl },
         };
     }
-    // Not theirs to read, but it may be on sale: the same material by its other address.
-    const offer = (await offersForData(deps.storage)).find(o => {
+    // Not theirs to read, but it may be on sale: the same material by its other address. A package's
+    // listing is its owner's (offeringNamesItsSource), so only that account's listings are read; every
+    // account's were read for each id sent, made-up ones too (security review portion 70, F-cf4448a5aa).
+    const offer = (await listOfferingsOf(deps.storage, `${id.owner}@${deps.config.nodeId}`, o => {
         const s = o.surface as { ownerName?: string; packageName?: string } | null;
         return o.kind === 'datapackage' && s?.ownerName === id.owner && s.packageName === id.name;
-    });
+    }))[0];
     return offer ? localOffer(deps, offer) : null;
 }
 

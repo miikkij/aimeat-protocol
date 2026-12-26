@@ -14,6 +14,8 @@
  * @structure importFromFolder(deps, caller, id, input, space, opts)
  * @usage return importFromFolder(deps, caller, id, input, space.data, opts);
  * @version-history
+ *   2026-12-26 — The audience is read again after the file arrived too, with the licence (security review
+ *     portion 70, F-d8c66553dd).
  *   v1.0.1 — 2026-12-25 — The terms are read again after the file arrived and before it is written.
  *   v1.0.0 — 2026-12-24 — Initial (a folder shared from the person's own computer).
  */
@@ -21,7 +23,7 @@ import { pubEmbedUrl } from '../doc-images.js';
 import type { CallerContext } from '../caller-context.js';
 import { kindOfBytes } from '../dataproduct/source-url.js';
 import { fileIdOf, type FileEntry } from '../folder-share/contract.js';
-import { folderFilesOf } from '../folder-share/lists.js';
+import { folderFilesOf, type FolderRow } from '../folder-share/lists.js';
 import { isTable, mediaTypeOf } from '../folder-share/rules.js';
 import { readFile } from '../folder-share/transfer.js';
 import { writeStorageFile } from '../stored-files/write.js';
@@ -41,13 +43,18 @@ const keyName = (path: string): string => {
     return name.length > 80 ? name.slice(-80).replace(/^[-.]+/, '') : name || 'file';
 };
 
+/** Whether the sharer's audience lets this folder's files into a project of `organismId`: the sharer's own always. */
+const openToProject = (row: FolderRow, id: ItemId & { kind: 'folder' }, caller: CallerContext, organismId: string): boolean => {
+    const { audience } = row.card;
+    return id.owner === caller.owner || audience.kind !== 'organisms' || audience.ids.includes(organismId);
+};
+
 export async function importFromFolder(
     deps: ReuseDeps, caller: CallerContext, id: ItemId & { kind: 'folder' }, input: ImportInput, space: { name: string; namespace: string }, opts: ImportOptions,
 ): Promise<ReuseResult<Imported>> {
     const row = await openFolder(deps, caller, id);
     if (!row) return refuse(404, 'NOT_FOUND', `There is no material "${cut(input.id, 200)}" that you can open. Search again: it may not be shared with you any more.`);
-    const { audience } = row.card;
-    if (id.owner !== caller.owner && audience.kind === 'organisms' && !audience.ids.includes(input.organism_id)) {
+    if (!openToProject(row, id, caller, input.organism_id)) {
         return refuse(409, 'NOT_OPEN_TO_PROJECT', 'The folder is shared with another organism, so its files do not go into this project. Take it into your own use with action take, or ask the maker to share it with this organism.');
     }
     const files = await folderFilesOf(deps, row);
@@ -68,9 +75,11 @@ export async function importFromFolder(
     }
     const got = await readFile(deps, row, entry, caller.owner);
     if (!got.ok) return refuse(got.status, got.code, got.message);
-    // A large file is long on its way. Its terms are read again before anything of it is written.
+    // A large file is long on its way. Its terms and its audience are read again before anything of it
+    // is written: the audience was not, so a file reached an organism the sharer had just taken out of it
+    // (security review portion 70, F-d8c66553dd).
     const still = await openFolder(deps, caller, id);
-    if (!still || still.card.licence !== row.card.licence) return refuse(409, 'CHANGED_MEANWHILE', 'The licence or the audience of the folder changed while the file was fetched, so nothing was written. Fetch it again to see the terms of now.');
+    if (!still || still.card.licence !== row.card.licence || !openToProject(still, id, caller, input.organism_id)) return refuse(409, 'CHANGED_MEANWHILE', 'The licence or the audience of the folder changed while the file was fetched, so nothing was written. Fetch it again to see the terms of now.');
 
     const fileId = fileIdOf(row.card.id, entry.p);
     const itemId = `folder:${id.owner}/${row.card.id}/${fileId}`;

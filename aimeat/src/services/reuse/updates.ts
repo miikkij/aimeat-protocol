@@ -24,6 +24,9 @@
  * @structure updateMaterial · setAutomatic · headsOf · runNewVersions
  * @usage const out = await updateMaterial(deps, caller, { receipt: 'use-…' });
  * @version-history
+ *   2026-12-26 — A package or folder whose maker's name an account registered after the receipt is no new
+ *     version of the material: an update answers NOT_FOUND and the round fetches and tells nothing
+ *     (nameHeldSince; security review portion 70, coherence C2).
  *   v1.1.0 — 2026-12-25 — A deactivated account waits; one project's refusal does not stop the others (`not_fetched`).
  *   v1.0.0 — 2026-12-24 — Initial (new versions of material in use).
  */
@@ -33,6 +36,7 @@ import { folderFilesOf } from '../folder-share/lists.js';
 import { localAccountName } from '../../utils/gaii.js';
 import { logger } from '../../utils/logger.js';
 import { deactivatedAccountSkip } from '../account/deactivated.js';
+import { nameHeldSince } from '../account/instance.js';
 import { isOrganismMember } from '../audience.js';
 import { callerFromAuth, type CallerContext } from '../caller-context.js';
 import { termsOfLicence, type ReuseTerms } from '../datapackage/reuse-terms.js';
@@ -65,9 +69,22 @@ function watched(materialId: string, nodeId: string): Watched | null {
     return !id || id.kind === 'offer' || (id.kind !== 'catalogue' && id.node) ? null : id;
 }
 
-/** The material as its source has it now, as this caller may open it. */
-async function currentOf(deps: ReuseDeps, caller: CallerContext, id: Watched): Promise<ReuseResult<Current>> {
-    const gone = refuse(404, 'NOT_FOUND', 'The material is not offered to you any more. What you took before keeps the terms on your receipt.');
+const goneRefusal = (): ReuseRefusal => refuse(404, 'NOT_FOUND', 'The material is not offered to you any more. What you took before keeps the terms on your receipt.');
+
+/** Whether the account named as the maker in `id` holds the name since `at`: a catalogue and the caller's own material always. */
+async function makerSince(deps: ReuseDeps, caller: CallerContext, id: Watched, at: string): Promise<boolean> {
+    return id.kind === 'catalogue' || id.owner === caller.owner || nameHeldSince(deps.storage, id.owner, at);
+}
+
+/**
+ * The material as its source has it now, as this caller may open it. `at` is when the receipt was
+ * written: a maker's name that an account registered after it belongs to somebody else, whose package
+ * of the same name is no version of this material (services/account/instance.ts nameHeldSince; security
+ * review portion 70, coherence C2).
+ */
+async function currentOf(deps: ReuseDeps, caller: CallerContext, id: Watched, at: string): Promise<ReuseResult<Current>> {
+    const gone = goneRefusal();
+    if (!await makerSince(deps, caller, id, at)) return gone;
     if (id.kind === 'catalogue') {
         const read = await openCatalogueItem(deps, id);
         return read.ok ? { ok: true, data: { version: read.data.item.updated, terms: read.data.item.terms, files: read.data.files } } : read;
@@ -132,7 +149,7 @@ export async function updateMaterial(
     if (only && !projects.length) return refuse(404, 'NOT_FOUND', 'The material is not in this project any more.');
     const no = projects.length ? wordsMissing(caller) : null;
     if (no) return no;
-    const now = await currentOf(deps, caller, id);
+    const now = await currentOf(deps, caller, id, receipt.at);
     if (!now.ok) return now;
     const { version } = now.data;
     const licence = licenceChanges(receipt, projects, now.data);
@@ -256,12 +273,16 @@ async function roundOfMaterial(deps: ReuseDeps, person: CallerContext, receipts:
         if (round.catalogues.size >= CATALOGUE_MAX) return null;
         round.catalogues.add(id.id);
     }
-    const now = await currentOf(deps, person, id);
+    // Read once, for the newest receipt; each receipt then asks whether the maker's name is held by the
+    // same account since it was written (coherence C2).
+    const newest = receipts.reduce((a, r) => (r.at > a ? r.at : a), receipts[0]!.at);
+    const current = await currentOf(deps, person, id, newest);
     const { ownerGhii } = person;
     const own = id.kind !== 'catalogue' && id.owner === person.owner;
     const recently = receipts.some(r => r.told_at && Date.parse(round.today) - Date.parse(r.told_at) < WEEK);
     let tell: string | null = null;
     for (const head of headsOf(receipts)) {
+        const now = head.at === newest || await makerSince(deps, person, id, head.at) ? current : goneRefusal();
         const version = now.ok ? now.data.version : null;
         const behind = (head.projects ?? []).filter(p => !now.ok || (version !== null && p.version !== version));
         for (const p of behind) {
