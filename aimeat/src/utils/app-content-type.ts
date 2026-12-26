@@ -33,6 +33,9 @@
  * @structure
  *   - appContentType(mimeType) — for content the NODE generates: the mime type, with `charset=utf-8`
  *     added for text types that do not already carry a charset. Non-text types pass through.
+ *   - isHtmlApp(mimeType) — is a published app a page the node adds its marks to (the AI label, the badge,
+ *     the copy protection)? One answer for every address an app opens at.
+ *   - appPageContentType(mimeType) — the type of such a page as served with the marks.
  *   - sniffedContentType(mimeType, bytes) — for USER-UPLOADED bytes: the same, but only after the
  *     bytes pass a UTF-8 decode test.
  *   - needsUtf8Verdict(mimeType) / isValidUtf8(bytes) — the two halves of that test, so a WRITE path
@@ -53,6 +56,8 @@
  *   res.setHeader('Content-Type', sniffedContentType(file.mimeType, file.data));    // uploaded, bytes in hand
  *   res.setHeader('Content-Type', verifiedContentType(file.mimeType, file.utf8Verified)); // uploaded, metadata only
  * @version-history
+ *   2026-12-26 — isHtmlApp and appPageContentType: the main address and an app's own address ask one
+ *     test whether an app is a page (security review portion 77).
  *   v1.2.0 — 2026-08-15 — TARGET-063: the decode test split out so a write can settle it once
  *     (needsUtf8Verdict / isValidUtf8) and a metadata-only response can read the answer back
  *     (verifiedContentType). sniffedContentType now delegates, so there is still ONE rule.
@@ -77,6 +82,24 @@ export function appContentType(mimeType: string | undefined | null): string {
   if (/;\s*charset\s*=/i.test(type)) return type;
   if (!TEXTUAL.test(type)) return type;
   return `${type}; charset=utf-8`;
+}
+
+/**
+ * Whether a published app of this type is a page the node serves with its marks. An app maker names the
+ * type freely, and a browser runs `application/xhtml+xml` as a page too, so every address an app opens at
+ * asks this and none tests for `text/html` alone.
+ */
+export function isHtmlApp(mimeType: string | undefined | null): boolean {
+  return /html/i.test(mimeType ?? '');
+}
+
+/**
+ * `Content-Type` of an HTML app as a served page. XHTML goes out as `text/html`: the marks the node adds
+ * are HTML, and an XML parser shows an error in the place of a page that holds them. A raw download has no
+ * marks and keeps the type its author gave (appContentType).
+ */
+export function appPageContentType(mimeType: string | undefined | null): string {
+  return appContentType((mimeType ?? '').trim().replace(/^application\/xhtml\+xml/i, 'text/html'));
 }
 
 /**

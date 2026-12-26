@@ -6,15 +6,40 @@
  *   reads them: the input templated, an action called page by page or once per value with the
  *   answers merged, a dotted path walked, and a row flattened through a column mapping. Pure helpers,
  *   moved out of engine-steps.ts unchanged to satisfy max-file-lines.
- * @structure templateInput · runPaged · runForEach · mapColumns · atPath (setAtPath inside)
+ * @structure STEP_ROWS_MAX_CHARS · templateInput · runPaged · runForEach · mapColumns · atPath
+ *   (rowsCounter and setAtPath inside)
  * @usage  imported by engine-steps.ts dispatchExtensionStep() and dispatchDataPackageStep()
  * @version-history
+ *   2026-12-26 — The rows a step collects over its calls have a ceiling, STEP_ROWS_MAX_CHARS: up to 200
+ *     answers were held in the node's memory with nothing counting them (security review portion 78).
  *   v1.0.0 — 2026-09-26 — Moved from engine-steps.ts unchanged, to keep that file under the 800-line
  *     limit.
  */
 import type { SystemRunResult } from '../extension/system-run.js';
 import { template } from './engine-util.js';
 import type { WorkflowStep } from '../../models/workflow-schemas.js';
+
+/**
+ * How many characters of JSON the rows of one step may come to over all its calls. The rows stand in the
+ * node process until the last call has answered, and one answer is bounded by the sandbox's memory alone.
+ *
+ * 32 million holds the largest table a step is made for: a full row space (config.wsRowsMaxPerWorkspace,
+ * 50 000 rows) at 640 characters a row. It is four times what an extension passes to a data package in
+ * one call (MAX_DATAPACKAGE_PAYLOAD_BYTES), and three times the largest memory value an operator may
+ * allow (memoryMaxValueSizeKb, 1 MB unless set).
+ */
+export const STEP_ROWS_MAX_CHARS = 32_000_000;
+
+/** Counts the rows of each answer, and ends the step at the answer that takes them past the ceiling. */
+function rowsCounter(what: 'paging' | 'for_each'): (rows: unknown[], answer: string) => void {
+  let chars = 0;
+  return (rows, answer) => {
+    chars += JSON.stringify(rows).length;
+    if (chars <= STEP_ROWS_MAX_CHARS) return;
+    throw new Error(`${what}: the rows collected up to ${answer} come to ${Math.ceil(chars / 1_000_000)} million characters, and one step collects at most ${STEP_ROWS_MAX_CHARS / 1_000_000} million. `
+      + 'Narrow the call: ask for fewer rows or fewer fields, or split the work into several steps');
+  };
+}
 
 /**
  * Substitute `{var}` into the STRING leaves of a step's input, one level deep plus arrays of
@@ -62,6 +87,7 @@ export async function runPaged(
   let last: SystemRunResult = { result: null, reads: [], writes: [] };
   const reads = new Set<string>();
   const writes = new Set<string>();
+  const count = rowsCounter('paging');
   let complete = false;
   let page = 0;
 
@@ -78,6 +104,7 @@ export async function runPaged(
       throw new Error(`paging: nothing at "${paging.items_at}" on page ${page + 1} — the path is wrong, `
         + 'or the producer changed shape');
     }
+    count(pageItems, `page ${page + 1}`);
     items.push(...pageItems);
 
     const total = paging.total_at ? Number(atPath(last.result, paging.total_at)) : NaN;
@@ -134,6 +161,7 @@ export async function runForEach(
   const items: unknown[] = [];
   const reads = new Set<string>();
   const writes = new Set<string>();
+  const count = rowsCounter('for_each');
   let last: SystemRunResult = { result: null, reads: [], writes: [] };
   let done = 0;
 
@@ -148,6 +176,7 @@ export async function runForEach(
       throw new Error(`for_each: nothing at "${forEach.items_at}" for ${forEach.param}=${value} — the path is `
         + 'wrong, or the producer changed shape');
     }
+    count(answerItems, `${forEach.param}=${value}`);
     items.push(...answerItems);
     done++;
   }

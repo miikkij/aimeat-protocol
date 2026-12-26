@@ -16,6 +16,8 @@
  *   registerSellableResolver(appToolSellableResolver());
  *   const sellable = await getSellableResolver(ref.kind).resolve(storage, config, ref, buyerOwner);
  * @version-history
+ *   2026-12-26 — An app tool delivered as a task carries the seller's fixed input over the buyer's, as a
+ *     tool that is called does (security review portion 78).
  *   2026-12-26 — Another owner's private offer answers OFFER_NOT_FOUND, and a tool of a closed or hidden app
  *     APP_TOOLS_NOT_FOUND, as an offer and an app that are not there do (consumer accounts phase 3).
  *   2026-12-26 — A tool of an app only its owner opens is a missing one to every buyer.
@@ -356,7 +358,10 @@ export function appToolSellableResolver(): SellableResolver {
         async fulfill(ctx, { session, item, callerJwt }) {
           if (!actionId) {
             const { createFulfillmentTask } = await import('./fulfillment.js');
-            return { taskId: await createFulfillmentTask(ctx.storage, session, item, taskAssignee) };
+            // The seller's fixed input wins here as it does in the call below: the buyer paid for this
+            // tool, and the task must not order the variant of a dearer one.
+            const sold = tool.lockedInput ? { ...item, input: applyLockedInput(tool, item.input ?? {}) } : item;
+            return { taskId: await createFulfillmentTask(ctx.storage, session, sold, taskAssignee) };
           }
           const cap = await findBackingCapability(ctx.storage, actionId, sellerOwner, app);
           if (!cap) {

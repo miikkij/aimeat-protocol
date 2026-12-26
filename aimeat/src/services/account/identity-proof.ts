@@ -35,6 +35,8 @@
  *   const code = await keepPendingProof(storage, round, proof, back);
  *   const out = await finishPendingProof(storage, owner, code);
  * @version-history
+ *   2026-12-26 — assuranceOfAcr reads the level of a scheme that is not notified to the EU, so the level
+ *     the bank named decides and not the operator's setting (security review portion 77).
  *   v1.2.0 — 2026-12-26 — writeIdentityProof stores all of a proof or none of it, and none when the account
  *     was erased since it was read (security review portion 66, F-b4a1c094fe).
  *   v1.1.0 — 2026-12-24 — A bank that states no level has the operator's setting for it, and isTestAcr
@@ -81,12 +83,13 @@ const KEYED = 'hmac-sha256:';
 
 /**
  * The eIDAS level an OIDC `acr` value names, or null for a value that names none. Read: the eIDAS
- * regulation's own URIs (http://eidas.europa.eu/LoA/substantial) and the Finnish Trust Network's
- * (http://ftn.ficora.fi/2017/loa2, loa3; loatest2, loatest3 in the test environment).
+ * regulation's own URIs (http://eidas.europa.eu/LoA/substantial), the same for a scheme its country has
+ * not notified to the EU (http://eidas.europa.eu/LoA/NotNotified/substantial), and the Finnish Trust
+ * Network's (http://ftn.ficora.fi/2017/loa2, loa3; loatest2, loatest3 in the test environment).
  */
 export function assuranceOfAcr(acr: unknown): AssuranceLevel | null {
   if (typeof acr !== 'string') return null;
-  const eidas = /\/loa\/(low|substantial|high)$/i.exec(acr.trim());
+  const eidas = /\/loa\/(?:notnotified\/)?(low|substantial|high)$/i.exec(acr.trim());
   if (eidas) return eidas[1]!.toLowerCase() as AssuranceLevel;
   const ftn = /\/loa(?:test)?([123])$/i.exec(acr.trim());
   return ftn ? ({ 1: 'low', 2: 'substantial', 3: 'high' } as const)[Number(ftn[1]) as 1 | 2 | 3] : null;

@@ -9421,7 +9421,8 @@ components:
                 The merged value keeps the LAST page's envelope with `items_at` replaced by every row
                 collected, plus `pagesFetched` and `complete`. `complete` is false when the loop
                 stopped at `max_pages` rather than at the end of the data, which is what makes "did
-                we get all of it" something a success_signal can assert.
+                we get all of it" something a success_signal can assert. The rows of all pages come
+                to at most 32 million characters of JSON; past that the step fails and says so.
               required: [offset_param, page_size, items_at, max_pages]
               properties:
                 offset_param: { type: string, description: 'Input field holding the offset; set on each call.' }
@@ -9437,7 +9438,8 @@ components:
                 covering ten companies is ten calls. Paging varies an offset over one query; this
                 varies a parameter over a list. Both merge `items_at` and both add `complete`. A call
                 that fails fails the STEP: ten companies of which one could not be read is not a
-                package about ten companies.
+                package about ten companies. The rows of all calls come to at most 32 million
+                characters of JSON; past that the step fails and says so.
               required: [values, param, items_at]
               properties:
                 values: { type: array, items: { type: string }, description: 'The values to iterate; each is {var}-templated.' }
@@ -39399,8 +39401,13 @@ paths:
                   description: >-
                     REQUIRED. What moved against the previous version and why. A version nobody
                     explained is a version a consumer cannot decide about, so this is not optional.
-                title: { type: string }
-                description: { type: string }
+                    At most 100 000 characters.
+                title:
+                  type: string
+                  description: >-
+                    At most 500 characters, here, per table and per language. A longer one the newest
+                    version already has may be published again when it does not grow.
+                description: { type: string, description: 'At most 10 000 characters, by the same rule as the title.' }
                 resources:
                   type: array
                   minItems: 1
@@ -68230,6 +68237,9 @@ paths:
                     empty or null: the shape's type, or community. Kept to its first 40 characters.
                 location:
                   type: object
+                  description: >-
+                    Where the organism is. Each name takes at most 200 characters and the whole at most
+                    1000. A longer one stored before these limits can be sent back when it does not grow.
                   properties:
                     city:
                       type: string
@@ -68564,6 +68574,9 @@ paths:
                     deterministic structure overview. Returned (as `readme`) by GET /v1/organisms/{id}.
                 location:
                   type: object
+                  description: >-
+                    Where the organism is. Each name takes at most 200 characters and the whole at most
+                    1000. A longer one stored before these limits can be sent back when it does not grow.
                   properties:
                     city:
                       type: string

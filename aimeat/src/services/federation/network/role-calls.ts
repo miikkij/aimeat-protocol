@@ -8,19 +8,25 @@
  *   company named. A forwarded call of another tool is refused (member-act/act.ts), and a direct sign-in
  *   is refused (routes/ghii/login-federated.ts), because a session of its own would reach everything.
  *
- *   WHICH ROLES COUNT. Every live relation this node has with the home node through a network: the role
- *   of the home node's live membership in a network this node runs, and the role of the home node's live
- *   link in a network this node is a member of. When any of them names `calls`, only the tools every one
- *   of those lists names pass; a role that names none does not open what another restricts.
+ *   WHICH ROLES COUNT. Every relation this node has with the home node through a network: the role of
+ *   the home node's membership in a network this node runs, and the role of the home node's link in a
+ *   network this node is a member of. When any of them names `calls`, only the tools every one of those
+ *   lists names pass; a role that names none does not open what another restricts.
+ *
+ *   AN EXPIRY ENDS NO RESTRICTION. The peer link outlives a membership that ran out, and the restricted
+ *   node decides whether it renews, so an expired membership or link keeps its role's list. What ends it
+ *   is a decision: a withdrawal on the hub, or a dropped link on the member (droppedAt), which also takes
+ *   the network's part out of the peer link.
  * @structure ROLE_CALL_RE · roleCallsFor()
  * @usage
  *   const allowed = await roleCallsFor(storage, nodeId, homeNode);
  *   if (allowed && !allowed.includes(tool)) refuse(...)
  * @version-history
+ *   2026-12-26 — A membership or link that ran out keeps its role's list (security review portion 77).
  *   v1.0.0 — 2026-12-16 — Initial (federation phase D.2).
  */
 import type { Storage } from '../../../storage/interface.js';
-import { isLiveMember, listHubNetworks, listMemberships } from './store.js';
+import { listHubNetworks, listMemberships } from './store.js';
 import { logger } from '../../../utils/logger.js';
 
 /** A tool a role may name: an AIMEAT tool name. */
@@ -35,15 +41,14 @@ const rolesOfText = (text: string): Array<{ id: string; calls?: unknown }> => {
 export async function roleCallsFor(storage: Storage, thisNode: string, homeNode: string): Promise<string[] | null> {
   if (!homeNode || homeNode === thisNode) return null;
   const lists: string[][] = [];
-  const now = Date.now();
   for (const net of await listHubNetworks(storage)) {
-    const member = net.members.find(m => m.nodeId === homeNode && isLiveMember(m, now));
+    // One entry at most: a renewal supersedes the earlier one and an admission revokes it (store.ts issueCredential).
+    const member = net.members.find(m => m.nodeId === homeNode && !m.revokedAt && !m.supersededAt);
     const role = member ? net.roles.find(r => r.id === member.role) : undefined;
     if (role?.calls) lists.push(role.calls);
   }
   for (const m of await listMemberships(storage)) {
-    if (Date.parse(m.expiresAt) <= now) continue;
-    const conn = (m.connections ?? []).find(c => c.nodeId === homeNode && !c.droppedAt && Date.parse(c.expiresAt) > now);
+    const conn = (m.connections ?? []).find(c => c.nodeId === homeNode && !c.droppedAt);
     if (!conn) continue;
     let roles: Array<{ id: string; calls?: unknown }>;
     try {

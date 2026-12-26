@@ -28,6 +28,7 @@
  *   joinByHandover() · tellMoved() · receiveMoved() · retireMoved() · handoversToFollow()
  * @usage await handOver(deps, agreementId, by)   // on hub B
  * @version-history
+ *   2026-12-26 — One network whose handover cannot be followed no longer stops the ones after it (security review portion 77).
  *   2026-12-24 — A request to a partner hub, or to the hub a network was handed to, goes through peerFetchNamed, which never opens a private address (code scanning 1936).
  *   2026-12-23 — An agreement holds one handover: the partner's does not take the place of this network's own,
  *     and of two made at the same moment the one signed first stands on both hubs. A member that is being
@@ -409,27 +410,36 @@ export async function retireMoved(
  */
 export async function followHandovers(deps: MemberDeps): Promise<void> {
   for (const m of await listMemberships(deps.storage)) {
-    const follow = await handoversToFollow(m);
-    // A handover its hub took back is refused no more: this node stays, and has nowhere to move.
-    for (const id of Object.keys(m.handoverRefusals ?? {})) {
-      if (follow.some(h => h.id === id)) continue;
-      await updateMembershipDocuments(deps.storage, refOf(m), { handoverRefusal: { id, refusal: null } });
+    // What a hub signs is another node's content: one that cannot be read must not stop the networks after it.
+    try {
+      await followHandoversOf(deps, m);
+    } catch (err) {
+      logger.warn('Following a network handover failed', { network: m.network, hub: m.hub, error: (err as Error).message });
+    }
+  }
+}
+
+async function followHandoversOf(deps: MemberDeps, m: Membership): Promise<void> {
+  const follow = await handoversToFollow(m);
+  // A handover its hub took back is refused no more: this node stays, and has nowhere to move.
+  for (const id of Object.keys(m.handoverRefusals ?? {})) {
+    if (follow.some(h => h.id === id)) continue;
+    await updateMembershipDocuments(deps.storage, refOf(m), { handoverRefusal: { id, refusal: null } });
+    emitChange('federation');
+  }
+  for (const h of follow) {
+    if (!(await getMembership(deps.storage, h.to.network, h.to.hub))) {
+      const joined = await joinByHandover(deps, m, h);
+      await updateMembershipDocuments(deps.storage, refOf(m), { handoverRefusal: { id: h.id, refusal: joined.ok ? null : { code: joined.code, message: joined.message } } });
       emitChange('federation');
+      if (!joined.ok) { logger.warn('Joining the network a hub handed over to failed', { network: m.network, to: h.to.network, code: joined.code }); continue; }
     }
-    for (const h of follow) {
-      if (!(await getMembership(deps.storage, h.to.network, h.to.hub))) {
-        const joined = await joinByHandover(deps, m, h);
-        await updateMembershipDocuments(deps.storage, refOf(m), { handoverRefusal: { id: h.id, refusal: joined.ok ? null : { code: joined.code, message: joined.message } } });
-        emitChange('federation');
-        if (!joined.ok) { logger.warn('Joining the network a hub handed over to failed', { network: m.network, to: h.to.network, code: joined.code }); continue; }
-      }
-      const told = await tellMoved(deps, m, h.to.network);
-      if (told === 403) {
-        await leaveNetwork(deps, m.network, m.hub);
-        emitChange('federation');
-        break;
-      }
-      if (told !== 200) logger.warn('The old hub was not told this node moved', { network: m.network, status: told });
+    const told = await tellMoved(deps, m, h.to.network);
+    if (told === 403) {
+      await leaveNetwork(deps, m.network, m.hub);
+      emitChange('federation');
+      break;
     }
+    if (told !== 200) logger.warn('The old hub was not told this node moved', { network: m.network, status: told });
   }
 }

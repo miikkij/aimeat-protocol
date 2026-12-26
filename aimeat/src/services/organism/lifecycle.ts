@@ -32,6 +32,8 @@
  *   const r = await createOrganismRecord({ storage, config }, ownerName, { name, visibility });
  *   if (!r.ok) { res.status(r.status).json(error(config.nodeId, r.code, r.message)); return; }
  * @version-history
+ *   2026-12-26 — A location has a size: each place name at most a name's length and the whole at most 1000
+ *     characters, for a new or grown value (security review portion 78).
  *   2026-12-26 — A create, an update and a delete refresh the directory (services/directory.ts), and a
  *     location's city, area and country are text (security review portion 63, F-b578c66600, F-32d4d91399).
  *   2026-12-26 — An organism has at most 50 interests, on create and update (security review U8, F-882020c832);
@@ -218,14 +220,26 @@ function pickEnum<T extends string>(allowed: T[], value: unknown, fallback: T): 
   return allowed.includes(value as T) ? (value as T) : fallback;
 }
 
-/** The refusal of a location whose city, area or country is given and is not text; null when it may be stored. */
-function placeRefusal(location: unknown): OrganismRefusal | null {
+const PLACE_FIELDS = ['city', 'area', 'country'] as const;
+/** The most characters of JSON a location takes: three place names, the coordinates and room for a field more. Every organism list sends it. */
+export const ORGANISM_PLACE_MAX = 1000;
+/**
+ * The refusal of a location whose city, area or country is given and is not text, or that is too long;
+ * null when it may be stored. The limits are for a new or a grown value: `stored` is the one the organism has.
+ */
+function placeRefusal(location: unknown, stored?: OrganismRecord['location']): OrganismRefusal | null {
   if (typeof location !== 'object' || location === null) return null;
-  const wrong = (['city', 'area', 'country'] as const).find(f => {
-    const v = (location as Record<string, unknown>)[f];
-    return v !== undefined && v !== null && typeof v !== 'string';
-  });
-  return wrong ? refuse(400, 'INVALID_INPUT', `location.${wrong} must be a string`) : null;
+  const place = location as Record<string, unknown>;
+  const wrong = PLACE_FIELDS.find(f => place[f] !== undefined && place[f] !== null && typeof place[f] !== 'string');
+  if (wrong) return refuse(400, 'INVALID_INPUT', `location.${wrong} must be a string`);
+  const had = (stored ?? {}) as Record<string, unknown>;
+  const length = (v: unknown): number => (typeof v === 'string' ? v.length : 0);
+  const long = PLACE_FIELDS.find(f => length(place[f]) > Math.max(INPUT_LIMITS.name, length(had[f])));
+  if (long) return refuse(400, 'INVALID_INPUT', `location.${long} takes at most ${INPUT_LIMITS.name} characters.`);
+  if (JSON.stringify(place).length > Math.max(ORGANISM_PLACE_MAX, JSON.stringify(had).length)) {
+    return refuse(400, 'INVALID_INPUT', `location takes at most ${ORGANISM_PLACE_MAX} characters in all. Give the city, the area, the country and the coordinates, and put the rest in the description.`);
+  }
+  return null;
 }
 
 export interface CreateOrganismInput {
@@ -538,7 +552,7 @@ export async function updateOrganismRecord(
     if (typeof input.location !== 'object' || input.location === null || Array.isArray(input.location)) {
       return refuse(400, 'INVALID_INPUT', 'location must be an object');
     }
-    const badPlace = placeRefusal(input.location);
+    const badPlace = placeRefusal(input.location, organism.location);
     if (badPlace) return badPlace;
     updates.location = input.location as OrganismRecord['location'];
   }

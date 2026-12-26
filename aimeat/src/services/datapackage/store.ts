@@ -28,6 +28,8 @@
  *   const out = await publishPackage({ storage, config }, ownerGhii, input, producedBy);
  *   if (!out.ok) return out.issues;
  * @version-history
+ *   2026-12-26 — A new or grown text of a package past its limit is refused by name (./internal/text-limits.ts;
+ *     security review portion 77).
  *   2026-12-24 — `expectCurrent: ''` says the package had no version, so two first publishes do not replace each other unseen.
  *   2026-12-24 — A publish hands its producer to the pointer write, which records its schedule and time zone.
  *   2026-12-23 — A version states what its rows are (`content`, ./content.ts) and each table's period, and
@@ -146,6 +148,7 @@ import { checkContent, periodOf, readContent, timeColumnOf } from './content.js'
 import { frictionlessLicence } from './licences.js';
 import { recordVersionReturn, readVersionReturns } from './internal/version-returns.js';
 import { linkSourceImages } from './internal/images.js';
+import { longTextRefusal } from './internal/text-limits.js';
 import { checkAudienceWrite } from '../audience-write.js';
 import {
     DATAPACKAGE_LEVELS, fileVisibilityOf, datapackageReadable, versionOpenTo, withAudienceTag, type DatapackageReader,
@@ -252,6 +255,8 @@ export async function publishPackage(
     if (attribution !== undefined && typeof attribution !== 'string') {
         return { ok: false, code: 'INVALID_INPUT', message: 'provenance.attribution must be text.', issues: [] };
     }
+    const tooLong = await longTextRefusal(storage, ownerGhii, input, trustedBefore.pointer?.contentHash);
+    if (tooLong) return { ok: false, code: 'INVALID_INPUT', message: tooLong, issues: [] };
     const provenance = { ...(input.provenance ?? {}) };
     delete provenance.i18n;
     delete provenance.attribution;

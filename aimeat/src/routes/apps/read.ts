@@ -11,6 +11,8 @@
  * @version-history
  *   2026-12-26 — GET /v1/apps/:owner/:filename with a version that is no number answers 400 with the
  *     parameter's name (security review, decision U3-9).
+ *   2026-12-26 — Whether an app is a page, and the type of the page, come from utils/app-content-type.ts,
+ *     as on the app's own address; XHTML opens as `text/html`, and a raw download keeps its type.
  *   2026-12-26 — An app only its owner opens answers another account as a missing app (services/app/read-gate.ts).
  *   2026-12-26 — Copy protection is awaited: an app's scripts are obfuscated outside this thread.
  *   2026-12-25 — The JSON answer for an unlisted app behind a code is the missing app's 404 for a caller
@@ -191,7 +193,7 @@ import { internetOpenMarkFor } from '../../services/internet-opening/opening-mar
 import { wantsWebmcpBridge } from '../../utils/app-agent-discovery.js';
 import { appOfRequestOrigin } from '../../services/app/origin-target.js';
 import { appCsp } from '../../utils/app-csp.js';
-import { appContentType } from '../../utils/app-content-type.js';
+import { appContentType, appPageContentType, isHtmlApp } from '../../utils/app-content-type.js';
 import { servedPageLocale } from '../../i18n.js';
 import { appForksView, appLineageView } from '../../services/app/lineage.js';
 import { unsafeAppFilename } from '../../utils/unsafe-app-filename.js';
@@ -502,8 +504,8 @@ export function registerReadRoutes(
                     { owner: localAccountName(draftOwnerGhii), filename });
                 if (draftAnswer === 'host') { sendFrameHost(res); return; }
             }
-            res.setHeader('Content-Type', appContentType(draft.mimeType));
-            const draftIsHtml = /html/i.test(draft.mimeType);
+            res.setHeader('Content-Type', appPageContentType(draft.mimeType));
+            const draftIsHtml = isHtmlApp(draft.mimeType);
             // The badge names and links this AIMEAT, in the page's language (services/app/serve-marks.ts).
             let draftBody = draftIsHtml ? applyServeMarks(await withOwnLibraries({ storage, config }, draft, draft.data), {
                 badge: servedBadgeOn(config),
@@ -748,13 +750,13 @@ export function registerReadRoutes(
         // charset=utf-8, via appContentType(): a bare `text/html` falls back to windows-1252 and
         // turns every UTF-8 byte in the document into mojibake. See utils/app-content-type.ts for
         // the corpus scan that had to happen before this could be declared.
-        res.setHeader('Content-Type', appContentType(app.mimeType));
+        res.setHeader('Content-Type', runnable ? appPageContentType(app.mimeType) : appContentType(app.mimeType));
 
         // Inline (runnable) HTML gets the viral "back to {node} · publish your own
         // app" badge appended; the raw download (attachment) is served byte-for-byte.
         // Opt-in copy-protection (obfuscate / domainLock / watermark) is layered onto
         // the inline body only — a no-op unless the owner enabled a flag.
-        const isHtml = /html/i.test(app.mimeType);
+        const isHtml = isHtmlApp(app.mimeType);
         // TARGET-058, SERVE TIME ONLY. The AI-disclosure marks (the `ai-disclosure` attribute, the
         // meta tag, the schema.org JSON-LD, the link to the record) are added to the bytes on their
         // way OUT and are never written back — `app.data` is what the author uploaded and stays

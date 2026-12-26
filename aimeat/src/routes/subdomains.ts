@@ -15,6 +15,8 @@
  *            The operator CRUD lives in subdomain-admin.ts.
  * @usage app.use(subdomainServeRouter(config, storage)); // BEFORE bootstrapRouter
  * @version-history
+ *   2026-12-26 — Whether an app is a page is the test the main address asks (utils/app-content-type.ts
+ *     isHtmlApp), so an app published as XHTML carries the AI label, the badge and its protection here too.
  *   2026-12-26 — The company of an erased account is not found at its address (utils/company-served.ts,
  *     security review portion 79, lead 1).
  *   2026-12-26 — An app only its owner opens is private to the content label, as an app behind a code is.
@@ -226,7 +228,7 @@ import { applyServeMarks } from '../services/app/serve-marks.js';
 import { servedBadgeOn, appInstallChipOn, appReviewedBy } from '../services/app/marks.js';
 import { legalLinksFor } from '../services/app/legal.js';
 import { appCsp } from '../utils/app-csp.js';
-import { appContentType } from '../utils/app-content-type.js';
+import { appPageContentType, isHtmlApp } from '../utils/app-content-type.js';
 import { appToolNames } from '../services/app/tool-names.js';
 import { appAiUse, appHiddenFromPublicSurfaces } from '../services/app/ai-use.js';
 import { appInfoMarkFor } from '../services/app/news.js';
@@ -309,10 +311,10 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
                   // one is a compliance mark rather than an owner-chosen protection, and it must not
                   // become conditional on a protection flag by accident.
                   visible?: { config: AimeatConfig; locale: Locale }): Promise<void> {
-  // charset=utf-8, via appContentType(): a bare `text/html` falls back to windows-1252 and turns
+  // charset=utf-8, via appPageContentType(): a bare `text/html` falls back to windows-1252 and turns
   // every UTF-8 byte in the document into mojibake. See utils/app-content-type.ts for the corpus
   // scan that had to happen before this could be declared.
-  res.setHeader('Content-Type', appContentType(app.mimeType));
+  res.setHeader('Content-Type', appPageContentType(app.mimeType));
   // TARGET-058: the AI-Disclosure + Link headers travel with the document on the app origin too.
   setProvenanceHeaders(res, prov);
   res.setHeader('Content-Security-Policy', csp);
@@ -336,7 +338,7 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
   const indexable = appSeoIndexable(app, protect.config);
   if (!indexable) res.setHeader('X-Robots-Tag', 'noindex, nofollow');
 
-  if (/text\/html/i.test(app.mimeType)) {
+  if (isHtmlApp(app.mimeType)) {
     // The app's own picture costs one owner-scoped metadata query, so it is fetched only for an
     // app that is actually search-visible. `documentLocales` reads what the app declares about
     // itself: the `lang` this used to stamp was the literal 'en', on a corpus that is
@@ -370,7 +372,7 @@ async function serveApp(res: Response, storage: Storage, app: AppRecord, csp: st
       feedback: visible ? feedbackMarkFor(protect.config, app, visible.locale) : undefined,
       // An app a closed node opened to the internet says so at its end (services/internet-opening/).
       internetOpen: internetOpenMarkFor(protect.config, app, visible?.locale),
-      // This branch is inside a `text/html` test, so the media type is already settled and the
+      // This branch is inside the isHtmlApp test, so the media type is already settled and the
       // marks pass does not have to guess from a closing tag the author never had to write.
       isDocument: true,
       // The node's switch, then the owner's (services/app/marks.ts); on unless one is off.
@@ -508,11 +510,11 @@ async function serveDraftPreview(
   // The draft origin is a label's origin too: it clears the former holder's storage once, as the app's
   // own origin does (routes/origin-owner-cookie.ts). The shared host is nobody's.
   if (!shared) await markOriginOwner(req, res, storage, config, { ownerName: bareOwner });
-  res.setHeader('Content-Type', appContentType(draft.mimeType));
+  res.setHeader('Content-Type', appPageContentType(draft.mimeType));
   res.setHeader('Content-Security-Policy', csp);
   res.setHeader('Cache-Control', 'no-store');       // a draft is never cached
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  if (/text\/html/i.test(draft.mimeType)) {
+  if (isHtmlApp(draft.mimeType)) {
     const page = await withOwnLibraries({ storage, config }, { ownerName: bareOwner, filename }, draft.data as Buffer | Uint8Array | string);
     const relaxed = apexOrigin ? relaxAppCspMeta(page, apexOrigin) : page;
     const marked = applyServeMarks(relaxed, {
@@ -841,14 +843,14 @@ export function subdomainServeRouter(config: AimeatConfig, storage: Storage): Ro
     }
     // A browser gets the page that holds the app in its frame: only a document with a real origin can take
     // the sign-in window's answer, and an opaque one never gets a grant by itself (src/static/app-frame.js).
-    if (opensSharedFrame(req) && /text\/html/i.test(app.mimeType)) {
+    if (opensSharedFrame(req) && isHtmlApp(app.mimeType)) {
       sendSharedFrameHost(res, `${app.ownerName}/${app.filename}`, apexOrigin, await ownerMark(storage, app));
       return;
     }
     const discoverShared ={ baseUrl: config.baseUrl, toolNames: await appToolNames(storage, app.ownerGaii, app.filename, config) };
     // An opaque origin has no browser storage: the frame's page keeps it, and an app opened without that page
     // gets a stand-in for as long as it is open.
-    const isolated = /text\/html/i.test(app.mimeType) ? { ...app, data: withFrameShim(app.data, { standalone: req.query.mode !== 'frame' }) } : app;
+    const isolated = isHtmlApp(app.mimeType) ? { ...app, data: withFrameShim(app.data, { standalone: req.query.mode !== 'frame' }) } : app;
     await serveApp(res, storage, isolated, sandboxed, apexOrigin,
       { config, viewer: req.auth ? resolveIdentity(req.auth, config.nodeId) : 'anon', anonymous: !!req.auth?.anonymous, userAgent: req.get('user-agent'), geo: geoFromHeaders(config.geoHeaders, (n) => req.get(n)), visit: visitSignals((n) => req.get(n), req.query.utm_source, req.hostname, config.baseUrl, req.query.utm_campaign) }, discoverShared,
       await loadServedProvenance(storage, config, app.aiProvenanceId), // no subdomain available → serve on the shared host (no SSO)
