@@ -20,8 +20,11 @@
  *   service namespace of `system@<node>`. It ends when the draft is sent, removed or expired.
  * @structure mayWrite · mayAgree · byOf · personIn · otherOf · mineOf · openMatter · changeMatter ·
  *   tellPages · sameAccount · createMatter · sendDraft · removeDraft · setNote · listMine ·
- *   refuseUnansweredWith · startedBy · eraseFromMatters
+ *   withinUnansweredBound · refuseUnansweredWith · startedBy · eraseFromMatters
  * @version-history
+ *   v1.1.1 — 2026-12-26 — withinUnansweredBound: the count of unanswered matters and the write that makes one
+ *     reach the other person are one step per starter and person (run lock), so starts or sends at the same
+ *     moment stop at UNANSWERED_WITH_ONE (change-prover of security review portion 69, fix FC69).
  *   v1.1.0 — 2026-12-26 — refuseUnansweredWith: one starter holds at most UNANSWERED_WITH_ONE matters with one
  *     person that the person has not joined, so another member cannot grow a person's list without bound
  *     (security review portion 69, F-e95baaa12b).
@@ -29,8 +32,10 @@
  *     before, and no write beside it puts a matter back (change-prover).
  *   v1.0.0 — 2026-12-23 — Initial.
  */
+import { createHash } from 'node:crypto';
 import type { Storage } from '../../storage/interface.js';
 import type { CallerContext } from '../caller-context.js';
+import { RunLock } from '../workflow/engine-lock.js';
 import { serviceNamespaceOf, serviceRecords } from '../service-records.js';
 import { MATTERS_WRITE_SCOPE, MATTERS_AGREE_SCOPE } from '../../utils/scope-coverage.js';
 import { localAccountName } from '../../utils/gaii.js';
@@ -263,6 +268,33 @@ export async function listMine(storage: Storage, ghii: string): Promise<Array<{ 
   });
 }
 
+const unansweredLocks = new WeakMap<Storage, RunLock>();
+
+/**
+ * Run `reach`, the write that makes a matter reach `other` (a start, or a draft sent), only while
+ * `starter` holds fewer than UNANSWERED_WITH_ONE matters with them that they have not joined. The count
+ * and the write are one step for each starter and person: the run lock of services/workflow/engine-lock.ts
+ * in this process and its lease across processes, named by a hash of the two names, as
+ * services/moderation-flags.ts takes it. Without it, starts sent at the same moment each read the count
+ * before any of them wrote, and together passed the bound (change-prover of security review portion 69).
+ * The lock is not re-entrant: `reach` must not take it again.
+ *
+ * `sending`: the draft `reach` sends is not counted, so the same send again (a retry after a lost
+ * answer) finds the work it sent even when that send filled the last place.
+ */
+export async function withinUnansweredBound<T>(deps: MatterDeps, starter: string, other: Pick<MatterPerson, 'ghii' | 'name'>, reach: () => Promise<T>, sending?: string): Promise<T> {
+  let lock = unansweredLocks.get(deps.storage);
+  if (!lock) {
+    lock = new RunLock(deps.storage, deps.config);
+    unansweredLocks.set(deps.storage, lock);
+  }
+  const name = createHash('sha256').update(`${starter}\n${other.ghii}`).digest('hex').slice(0, 32);
+  return lock.run(`matters-unanswered.${name}`, async () => {
+    await refuseUnansweredWith(deps.storage, starter, other, sending);
+    return reach();
+  });
+}
+
 /**
  * Refuse a new matter that would reach `other` when `starter` already holds UNANSWERED_WITH_ONE with
  * them that they have not joined: still invited, or said no to. Each such matter is one read of the
@@ -270,8 +302,8 @@ export async function listMine(storage: Storage, ghii: string): Promise<Array<{ 
  * list by 20 a day for a year (security review portion 69, F-e95baaa12b). A draft reaches nobody and
  * is not counted. It reads the starter's own matters, one list read.
  */
-export async function refuseUnansweredWith(storage: Storage, starter: string, other: Pick<MatterPerson, 'ghii' | 'name'>): Promise<void> {
-  const held = (await matters(storage).list(starter)).filter(({ value: m }) => m.state !== 'draft'
+async function refuseUnansweredWith(storage: Storage, starter: string, other: Pick<MatterPerson, 'ghii' | 'name'>, sending?: string): Promise<void> {
+  const held = (await matters(storage).list(starter)).filter(({ key, value: m }) => key !== sending && m.state !== 'draft'
     && m.people[0]?.ghii === starter && m.people[1]?.ghii === other.ghii
     && (m.people[1].state === 'invited' || m.people[1].state === 'declined')).length;
   if (held >= UNANSWERED_WITH_ONE) {

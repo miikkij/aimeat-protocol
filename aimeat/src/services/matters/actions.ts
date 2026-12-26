@@ -23,6 +23,9 @@
  * @structure startMatter · joinMatter · leaveMatter · addPoints · answerPoint · withdrawPoint · propose ·
  *   sendWork · agree · returnProposal · setTaskDone · writeNote
  * @version-history
+ *   v1.1.1 — 2026-12-26 — startMatter and sendWork count the unanswered matters and write in one step
+ *     (store.ts withinUnansweredBound), so starts or sends at the same moment stop at the bound
+ *     (change-prover of security review portion 69, fix FC69).
  *   v1.1.0 — 2026-12-26 — startMatter and sendWork refuse 429 TOO_MANY_UNANSWERED when the starter already holds
  *     UNANSWERED_WITH_ONE matters with the other person that they have not joined (store.ts refuseUnansweredWith;
  *     security review portion 69, F-e95baaa12b).
@@ -39,7 +42,7 @@ import { updateMemoryRecord } from '../record-cas.js';
 import { windowCounter } from '../ephemeral-claims.js';
 import { notify } from '../notify.js';
 import {
-  byOf, changeMatter, createMatter, mayAgree, mayWrite, openMatter, otherOf, personIn, refuseUnansweredWith, removeDraft, sameAccount, sendDraft, setNote,
+  byOf, changeMatter, createMatter, mayAgree, mayWrite, openMatter, otherOf, personIn, removeDraft, sameAccount, sendDraft, setNote, withinUnansweredBound,
 } from './store.js';
 import { readyToSend, whyOf, workOf } from './work.js';
 import {
@@ -146,28 +149,30 @@ export async function startMatter(deps: MatterDeps, caller: CallerContext, body:
   const starter = await deps.storage.getGHIIByOwner(caller.owner);
   if (!starter) throw new MatterRefusal(403, 'ACCOUNT_REQUIRED', 'A shared matter is between two people who have an account on this node.');
   await notBlocked(deps, caller.ownerGhii, other.ghii, who);
-  // A draft reaches nobody until it is sent, and sendWork asks the same then.
-  if (!work || sends) await refuseUnansweredWith(deps.storage, caller.ownerGhii, { ghii: other.ghii, name: who });
-
-  const at = new Date().toISOString();
-  const by = byOf(caller, at);
-  const points = pointsOf(body, by);
-  const turn = await startTurns.bump(caller.ownerGhii, { windowMs: DAY_MS });
-  if (turn.count > STARTS_PER_DAY) throw new MatterRefusal(429, 'START_LIMIT', `One person starts at most ${STARTS_PER_DAY} matters in 24 hours. Try again after ${new Date(turn.expiresAt).toISOString()}.`);
-
-  const m: Matter = {
-    id: newId('mt_', 20), title, goal, state: work && !sends ? 'draft' : 'open',
-    people: [
-      { ghii: caller.ownerGhii, name: starter.displayName || starter.username, state: 'in', at },
-      { ghii: other.ghii, name: other.displayName || other.username, state: 'invited', at },
-    ],
-    points, agreement: null, created_at: at, updated_at: at,
-    ...(work ? {
-      proposal: { rev: 1, summary: goal, decisions: [], tasks: [], work, by, agreed: sends ? { [caller.ownerGhii]: by } : {} },
-      last_rev: 1, ...(sends ? { sent_at: at } : {}),
-    } : { proposal: null, last_rev: 0 }),
+  const make = async (): Promise<Matter> => {
+    const at = new Date().toISOString();
+    const by = byOf(caller, at);
+    const points = pointsOf(body, by);
+    const turn = await startTurns.bump(caller.ownerGhii, { windowMs: DAY_MS });
+    if (turn.count > STARTS_PER_DAY) throw new MatterRefusal(429, 'START_LIMIT', `One person starts at most ${STARTS_PER_DAY} matters in 24 hours. Try again after ${new Date(turn.expiresAt).toISOString()}.`);
+    const made: Matter = {
+      id: newId('mt_', 20), title, goal, state: work && !sends ? 'draft' : 'open',
+      people: [
+        { ghii: caller.ownerGhii, name: starter.displayName || starter.username, state: 'in', at },
+        { ghii: other.ghii, name: other.displayName || other.username, state: 'invited', at },
+      ],
+      points, agreement: null, created_at: at, updated_at: at,
+      ...(work ? {
+        proposal: { rev: 1, summary: goal, decisions: [], tasks: [], work, by, agreed: sends ? { [caller.ownerGhii]: by } : {} },
+        last_rev: 1, ...(sends ? { sent_at: at } : {}),
+      } : { proposal: null, last_rev: 0 }),
+    };
+    await createMatter(deps, made, note);
+    return made;
   };
-  await createMatter(deps, m, note);
+  // The count and the write are one step (withinUnansweredBound). A draft reaches nobody until it is
+  // sent, and sendWork asks the same then.
+  const m = await (!work || sends ? withinUnansweredBound(deps, caller.ownerGhii, { ghii: other.ghii, name: who }, make) : make());
   if (m.state !== 'draft') await tell(deps, m, caller.ownerGhii, work ? 'work' : 'invited', goal);
   return m;
 }
@@ -332,9 +337,9 @@ export async function sendWork(deps: MatterDeps, caller: CallerContext, id: stri
   if (given) readyToSend(given);
   const to = otherOf(before, caller.ownerGhii);
   await notBlocked(deps, caller.ownerGhii, to.ghii, to.name);
-  await refuseUnansweredWith(deps.storage, caller.ownerGhii, to);
   let sentNow = false;
-  const m = await sendDraft(deps, before, () => changeMatter(deps, caller.ownerGhii, id, (live, at) => {
+  // The count and the send are one step (withinUnansweredBound), so drafts sent together stop at the bound.
+  const m = await withinUnansweredBound(deps, caller.ownerGhii, to, () => sendDraft(deps, before, () => changeMatter(deps, caller.ownerGhii, id, (live, at) => {
     sentNow = false;
     notEnded(live);
     if (live.state !== 'draft') return;
@@ -348,7 +353,7 @@ export async function sendWork(deps: MatterDeps, caller: CallerContext, id: stri
     live.state = 'open';
     live.sent_at = at;
     sentNow = true;
-  }));
+  })), id);
   if (sentNow) await tell(deps, m, caller.ownerGhii, 'work', m.proposal?.summary);
   return m;
 }
