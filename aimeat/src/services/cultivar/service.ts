@@ -27,6 +27,8 @@
  *   const out = await offerPart({ storage, config }, caller, body);
  *   if (!out.ok) return res.status(out.status).json(error(config.nodeId, out.code, out.message));
  * @version-history
+ *   2026-12-26 — A first offer whose account is erased between its text and its card takes the text back,
+ *     because no card names it for the erasure (change proof of portion 71).
  *   2026-12-26 — Security review portion 71. A write of a part runs while the caller's account is the
  *     one read when the request started (accountsNow), so a request of an erased account stores nothing
  *     (F-4d7b20a80d). The first offer of a name claims it on the version read and answers NAME_TAKEN to
@@ -44,7 +46,7 @@
  */
 import type { CallerContext } from '../caller-context.js';
 import { localAccountName } from '../../utils/gaii.js';
-import { accountsNow } from '../account/late-write.js';
+import { accountsNow, AccountGoneError } from '../account/late-write.js';
 import { updateMemoryRecord, UNCHANGED } from '../record-cas.js';
 import { takeRunLease, RUN_BUSY_MESSAGE } from './run-lease.js';
 import { appFilenameCandidates, splitAppRef } from '../app/app-ref.js';
@@ -423,13 +425,24 @@ export async function offerPart(deps: CultivarDeps, c: CallerContext, raw: unkno
     next.status = statusAfterOffer(next, cur);
     return next;
   };
-  const claimed = await accounts.write(() => writePart(deps, name, build));
-  if (!claimed) {
-    // The text this call stored belongs to no part of this account: taken back, unless the part that won lists it too.
+  // The text this call stored belongs to no part of this account: taken back, unless the part that won lists it too.
+  const takeBackText = async (): Promise<void> => {
     const winner = await readPart(deps, name);
     if (storedText && !winner?.versions.some((v) => v.hash === offered!.hash)) {
       await deps.storage.bulkDeleteMemory([{ ownerGaii: cultivarOwner(deps.config), key: textRecordKey(name, offered!.hash) }]);
     }
+  };
+  let claimed: CultivarPart | null;
+  try {
+    claimed = await accounts.write(() => writePart(deps, name, build));
+  } catch (err) {
+    // The account was erased between the text and the card: no card names the text, so the erasure
+    // cannot find it, and it is taken back here (change proof of portion 71).
+    if (err instanceof AccountGoneError) await takeBackText();
+    throw err;
+  }
+  if (!claimed) {
+    await takeBackText();
     return lost ?? refuse(409, 'NAME_TAKEN', `The name "${name}" is already a part. A part's name is its address on this node: pick another.`);
   }
   let part: CultivarPart = claimed;
