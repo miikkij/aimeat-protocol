@@ -13,6 +13,7 @@
  *     approving it afterwards as the positive control.
  *   v1.2.0 — 2026-11-15 — Audit M055, M056: a manifest declaring a scope the request omits fails
  *     its check (the ceiling half is in e2e-scope-ceiling); a decided user_code answers 409.
+ *   2026-12-26 — To the second owner the request answers 404 NOT_FOUND, as for no request.
  */
 
 import { registerOwner } from './helpers/owner-login.js';
@@ -107,7 +108,7 @@ async function run() {
   // Approval is what mints the GEAI credential and hands it scopes over the approving owner's
   // memory. Everything above approves as the owner the hello named, so the check that the approver
   // IS that owner had never been asked for. A user_code is short and travels through a chat window.
-  await test('A DIFFERENT owner holding the user_code cannot approve → 403, and it stays pending', async () => {
+  await test('A DIFFERENT owner holding the user_code cannot approve → 404, and it stays pending', async () => {
     const hello = await json('/v1/ecosystem-apps/hello', { method: 'POST', body: JSON.stringify({
       owner: ownerName, app: 'stolencode', public_key: 'a2V5', scopes: ['memory:read', 'memory:write'],
       manifest: { app: 'stolencode', origin: 'https://stolencode.example', scopes: ['memory:read'], capabilities: [{ id: 'reply' }] },
@@ -122,8 +123,8 @@ async function run() {
     const ap = await json(`/v1/ecosystem-apps/${p.user_code}/approve`, {
       method: 'POST', headers: otherAuth, body: JSON.stringify({ action: 'approve', scopes: ['memory:read', 'memory:write'] }),
     });
-    assert(ap.status === 403, `a stranger's approve must 403, got ${ap.status}: ${JSON.stringify(ap.body)}`);
-    assert(ap.body.error?.code === 'ACCESS_DENIED', `expected ACCESS_DENIED, got ${ap.body.error?.code}`);
+    assert(ap.status === 404, `a stranger's approve answers as for no request, got ${ap.status}: ${JSON.stringify(ap.body)}`);
+    assert(ap.body.error?.code === 'NOT_FOUND', `expected NOT_FOUND, got ${ap.body.error?.code}`);
 
     // Nothing was minted and nothing was decided: it is still the real owner's to approve.
     const still = await pendingFor('stolencode');

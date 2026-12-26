@@ -22,6 +22,8 @@
  *     eco-capability schedules/pending advisories cleaned up; deposited data preserved)
  * @usage app.use(ecosystemAppsRouter(config, storage, scheduler));
  * @version-history
+ *   2026-12-26 — POST /:userCode/approve answers 404 for a request that waits for another account, as for
+ *     one that does not exist.
  *   2026-12-25 — A hello is stored only while the account it names stands (security review portion 58, C1).
  *   2026-12-25 — GET /pending and the approval say what a removed app of the same name left
  *     (`earlier_data`), and the approval deletes it when the owner asks (services/ecosystem/earlier-data.ts).
@@ -420,12 +422,10 @@ export function ecosystemAppsRouter(config: AimeatConfig, storage: Storage, sche
     const { action, scopes, data_areas } = req.body ?? {};
 
     const request = await storage.getEcoAuthByUserCode(userCode);
-    if (!request) {
-      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Authorization request not found'));
-      return;
-    }
-    if (request.ownerName !== req.auth!.owner) {
-      res.status(403).json(error(config.nodeId, 'ACCESS_DENIED', 'You can only approve requests for your own account'));
+    // A request that waits for another account answers as one that does not exist. The words help the
+    // person who opened their own request while signed in as somebody else.
+    if (!request || request.ownerName !== req.auth!.owner) {
+      res.status(404).json(error(config.nodeId, 'NOT_FOUND', 'Authorization request not found. A request can be approved only by the account it names: check which account you are signed in with.'));
       return;
     }
     if (request.status !== 'pending') {

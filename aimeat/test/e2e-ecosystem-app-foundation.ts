@@ -7,6 +7,7 @@
  *   poll-before-approval). Also unit-asserts the gaii.ts GEAI/GAII discrimination. Additive: the
  *   agent path is unaffected (regression covered by e2e-agent-onboarding).
  * @version-history
+ *   2026-12-26 — Another owner's approve answers 404 NOT_FOUND, as for no request.
  *   2026-12-16 — Values compared as JSON go through sameJson, so the key order PostgreSQL gives a JSONB value no longer counts (check:json-text-compare).
  *   2026-12-15 — Rule 2b: the record is read back after the refreshed GEAI's refused delete.
  *   2026-11-15 — Phase 10: a hello declaring a memory area and an organism area shows and stores only
@@ -485,7 +486,7 @@ await test('Only the named account approves a hello, and a processed request ans
   const hello = await helloAs('claimdesk');
   assert(hello.status === 200, `hello: ${hello.status}`);
   const theirs = await decide(hello.body.data.user_code, other.token, 'approve');
-  assert(theirs.status === 403 && theirs.body?.error?.code === 'ACCESS_DENIED', `another owner's approve: ${theirs.status} ${JSON.stringify(theirs.body?.error)}`);
+  assert(theirs.status === 404 && theirs.body?.error?.code === 'NOT_FOUND', `another owner's approve: ${theirs.status} ${JSON.stringify(theirs.body?.error)}`);
   const mine = await decide(hello.body.data.user_code, ownerToken, 'approve');
   assert(mine.status === 200 && mine.body.data.geai === `eco:claimdesk#${ownerName}@${NODE_ID}`, `rightful approve: ${mine.status} ${JSON.stringify(mine.body?.data ?? mine.body?.error)}`);
   const again = await decide(hello.body.data.user_code, ownerToken, 'approve');

@@ -12615,9 +12615,9 @@ paths:
         '400':
           description: Invalid action or `earlier_data`, or scopes exceed the node ceiling.
         '403':
-          description: Owner role required, or request belongs to another owner.
+          description: Owner role required.
         '404':
-          description: Authorization request not found.
+          description: Authorization request not found. A request that waits for another account answers the same.
         '409':
           description: |
             Request already processed; or `APP_CONNECTED`, when `earlier_data` is `delete` and the app is
