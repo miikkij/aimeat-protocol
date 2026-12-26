@@ -13,6 +13,7 @@
  *   that is only a waiting package registration is deleted as that.
  * @structure PeerRemoveResult · removePeer()
  * @version-history
+ *   2026-12-27 — The removal is named to the reload of the peer list (removingPeer), which reads the row that goes last.
  *   2026-12-25 — The computer's record goes before its folders, so a sync that is running cleans up after itself.
  *   2026-12-24 — The folders a removed home computer shared go with it.
  *   2026-12-24 — A person's home computer ends at once, with its connection and the record of its account
@@ -58,6 +59,7 @@ import { peerKeyCache } from './helpers.js';
 import { endOpenWorkWith } from './internal/open-work.js';
 import { expirePeerActions, forgetCatalogueSync, removePeerActions } from './peer-actions.js';
 import { removeExpiringReplicas, settleReplicas } from './internal/peer-replicas.js';
+import { removingPeer } from './peer-reload.js';
 import { forgetPeer, readPendingPeer, deletePendingPeer } from '../peer/origin.js';
 import { noteSupportUpstreamChoice } from './support-upstream.js';
 import { isHomePeer } from './tiers.js';
@@ -118,6 +120,7 @@ export async function removePeer(
 
         // 1. From here on every signed door refuses the peer: it is out of the live list, and its cached
         // key with it, so a document it signed no longer verifies from the cache.
+        const removed = removingPeer(peers, nodeId);
         peers.delete(nodeId);
         peerKeyCache.delete(nodeId);
         // Out of the list first, so a computer that connects again at once finds no peer.
@@ -172,6 +175,8 @@ export async function removePeer(
             peers.set(nodeId, parked);
             emitChange('federation');
             throw err;
+        } finally {
+            removed();
         }
 
         // 3. Notify other peers if requested: a signed notice to each, and each answer read. Until

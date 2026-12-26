@@ -21,10 +21,13 @@
  *   writes `active` again.
  *
  *   A PEER THIS PROCESS CHANGED DURING THE READ is left as this process made it: a peer added, replaced
- *   or removed in memory while the storage read was under way is newer than what the read saw.
- * @structure peerInfoFromRow(row) · reloadPeers(storage, peers, nodeId)
+ *   or removed in memory while the storage read was under way is newer than what the read saw. So is one
+ *   whose removal had begun when the read started: its row is deleted last (peer-remove.ts).
+ * @structure peerInfoFromRow(row) · removingPeer(peers, nodeId) · reloadPeers(storage, peers, nodeId)
  * @usage await reloadPeers(storage, peers, config.nodeId);
  * @version-history
+ *   2026-12-27 — A peer that this process is removing is not taken from its row (removingPeer). It came back
+ *     to the list, and the next join of the same node was refused with ALREADY_PEER until a restart.
  *   2026-12-24 — The status of a home computer is taken from storage, written by the process with its connection.
  *   v1.2.0 — 2026-12-23 — peerInfoFromRow carries the end of a peer's grace and whether it was reached at
  *     a public address, so both hold over a restart (security review portion 46).
@@ -94,6 +97,20 @@ function mergeStored(cur: PeerInfo, stored: PeerInfo): void {
   Object.assign(cur, stored, keep, { status: keepStatus });
 }
 
+/** The peers this process is removing now, per peer list, with the number of removals of each. */
+const removals = new WeakMap<Map<string, PeerInfo>, Map<string, number>>();
+
+/** Say that this process removes the peer, until the returned function is called. */
+export function removingPeer(peers: Map<string, PeerInfo>, nodeId: string): () => void {
+  const running = removals.get(peers) ?? new Map<string, number>();
+  removals.set(peers, running);
+  running.set(nodeId, (running.get(nodeId) ?? 0) + 1);
+  return () => {
+    const left = (running.get(nodeId) ?? 1) - 1;
+    if (left > 0) running.set(nodeId, left); else running.delete(nodeId);
+  };
+}
+
 /**
  * Bring the in-memory peers to storage: add the stored peers this process lacks, drop the ones storage
  * no longer has, and take the operator's decisions on each. A row under this node's own id is never
@@ -101,6 +118,7 @@ function mergeStored(cur: PeerInfo, stored: PeerInfo): void {
  */
 export async function reloadPeers(storage: Pick<Storage, 'listFederationPeers'>, peers: Map<string, PeerInfo>, nodeId: string): Promise<{ added: number; removed: number }> {
   const before = new Map(peers);
+  const leaving = new Set(removals.get(peers)?.keys());
   const rows = await storage.listFederationPeers();
   const stored = new Set<string>();
   let added = 0;
@@ -109,7 +127,7 @@ export async function reloadPeers(storage: Pick<Storage, 'listFederationPeers'>,
     if (row.nodeId === nodeId) continue;
     stored.add(row.nodeId);
     const cur = peers.get(row.nodeId);
-    if (cur !== before.get(row.nodeId)) continue;   // changed here during the read
+    if (cur !== before.get(row.nodeId) || leaving.has(row.nodeId)) continue;   // changed here during the read
     // Where another process reached the peer, or that its operator gave the address again there.
     if (row.reachedPublicAt) knownPublic(row.url); else if (cur?.reachedPublicAt) forgetPublic(row.url);
     if (!cur) { peers.set(row.nodeId, peerInfoFromRow(row)); added++; continue; }
