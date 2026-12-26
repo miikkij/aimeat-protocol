@@ -13,10 +13,15 @@
  *   column is. Text keeps a number's own digits, so the same file publishes the same bytes every time.
  *
  *   THE ROW LIMIT IS FOR A WORKBOOK. A few MB of XLSX can unpack to millions of rows, so its size says
- *   little about its table. A CSV or a JSON file is as large as its table, and its size alone bounds it.
+ *   little about its table. A CSV or a JSON file has no row limit; its size and its cells bound it.
+ *
+ *   CELLS ARE COUNTED TOO. A row is as wide as the headings, so short rows under many headings become a
+ *   table many times the size of the file. A file whose rows are as wide as its headings has at least two
+ *   bytes for each cell, so it never reaches the limit.
  * @structure TableFileLimits · tableFileLimits(config) · TableAsk · TableRead · ColumnSurvey · TableSurvey · PreviewRead · TableFileCode · TableFileError
  * @usage import { TableFileError, tableFileLimits } from './contract.js';
  * @version-history
+ *   2026-12-26 — A limit on the cells of a table, and READER_BUSY (security review, portion 80).
  *   2026-12-24 — The row limit is for an Excel sheet alone; a CSV or JSON file has none.
  *   2026-12-24 — `filter` and `columns` take a part of a table, and a survey says what one holds.
  *   2026-12-24 — The kind `json` and `rowsAt`: a table inside a JSON file (json-rows.ts).
@@ -32,6 +37,8 @@ export interface TableFileLimits {
     maxRows: number;
     /** The most characters all the cells may hold together. */
     maxChars: number;
+    /** The most cells the table may have, rows times columns, empty ones included. */
+    maxCells?: number;
 }
 
 export const DEFAULT_TABLE_FILE_MAX_MB = 50;
@@ -43,7 +50,7 @@ const MB = 1024 * 1024;
 export function tableFileLimits(config: Partial<Pick<AimeatConfig, 'tableFileMaxMb' | 'tableFileMaxRows'>> | undefined): TableFileLimits {
     const mb = config?.tableFileMaxMb && config.tableFileMaxMb > 0 ? config.tableFileMaxMb : DEFAULT_TABLE_FILE_MAX_MB;
     const maxRows = config?.tableFileMaxRows && config.tableFileMaxRows > 0 ? config.tableFileMaxRows : DEFAULT_TABLE_FILE_MAX_ROWS;
-    return { maxBytes: mb * MB, maxRows, maxChars: 2 * mb * MB };
+    return { maxBytes: mb * MB, maxRows, maxChars: 2 * mb * MB, maxCells: Math.floor(mb * MB / 2) };
 }
 
 export type TableFileKind = 'xlsx' | 'csv' | 'json';
@@ -114,7 +121,7 @@ export interface PreviewRead {
 
 export type TableFileCode =
     | 'TOO_MANY_ROWS' | 'FILE_TOO_LARGE' | 'TABLE_TOO_LARGE'
-    | 'NOT_A_TABLE' | 'NO_SUCH_SHEET' | 'READ_LIMIT'
+    | 'NOT_A_TABLE' | 'NO_SUCH_SHEET' | 'READ_LIMIT' | 'READER_BUSY'
     | 'BAD_FILTER' | 'NO_SUCH_COLUMN' | 'NOTHING_LEFT';
 
 export class TableFileError extends Error {
@@ -139,6 +146,12 @@ export function fileTooLarge(bytes: number | null, maxBytes: number): TableFileE
     return new TableFileError('FILE_TOO_LARGE',
         `The file is ${bytes === null ? `larger than ${Math.floor(maxBytes / MB)}` : Math.ceil(bytes / MB)} MB, and this node reads a table file of at most ${Math.floor(maxBytes / MB)} MB. Nothing was read.`,
         { ...(bytes === null ? {} : { bytes }), max_bytes: maxBytes, max_mb: Math.floor(maxBytes / MB) }, 'Split the file, or ask the operator to raise quota.table_file_max_mb.');
+}
+
+export function tooManyCells(columns: number, maxCells: number): TableFileError {
+    return new TableFileError('TABLE_TOO_LARGE',
+        `The table has ${count(columns)} columns, and its rows make more than ${count(maxCells)} cells, empty ones included, more than this node reads from one file. Nothing was read.`,
+        { columns, max_cells: maxCells }, 'Take the columns or the rows you need, or ask the operator to raise quota.table_file_max_mb.');
 }
 
 export function tableTooLarge(maxChars: number): TableFileError {

@@ -21,6 +21,7 @@
  * @structure DriveFile · fetchDriveFile() · driveFileText() · storeDriveFile()
  * @usage const out = await storeDriveFile(ctx, deps, owner, connectionId, { drive_id, item_id }, { caller, app });
  * @version-history
+ *   2026-12-26 — A spreadsheet is read in its connection's turn (security review, portion 80).
  *   2026-12-25 — The status of a refused read is read.ts statusOfReadRefusal (security review portion 54).
  *   v1.2.0 — 2026-11-21 — A stored drive file gets its content risk marks at the intake point.
  *   v1.1.0 — 2026-11-02 — storeDriveFile takes the caller and hands it to the storage write, so keeping
@@ -133,7 +134,8 @@ export async function driveFileText(
       ...(clipped ? { note: `Only the first ${MAX_PLAIN_TEXT_BYTES / 1024} kB of ${source.name} are here.` } : {}),
     };
   }
-  const extracted = await extractFileText(bytes, source.mime_type, source.name, { pdfLimits: pdfReadLimits(ctx.config) });
+  // A connection belongs to one account, so its spreadsheets take turns as one.
+  const extracted = await extractFileText(bytes, source.mime_type, source.name, { pdfLimits: pdfReadLimits(ctx.config), account: `connection:${connectionId}` });
   if (!extracted) {
     return {
       ok: false, status: 415, code: 'NOT_READABLE_AS_TEXT',

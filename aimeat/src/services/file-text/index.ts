@@ -26,6 +26,7 @@
  *   const got = await extractFileText(bytes, mimeType, filename, { pdfLimits: pdfReadLimits(config) });
  *   if (got) prompt.push(`Attached file: ${filename}\n\n${got.text}`);
  * @version-history
+ *   2026-12-26 -- `account`: a spreadsheet is read in its account's turn (security review, portion 80).
  *   v1.2.0 -- 2026-12-24 -- A spreadsheet is read by services/table-file, and the note says how many
  *     of its rows are shown. A sheet ended at 2 000 rows without a note, and a large one did not open.
  *   v1.1.0 -- 2026-10-29 -- secaudit2026oct26 round 8c (memory-b-09): a PDF whose decode cost the
@@ -56,9 +57,13 @@ export interface ExtractedText {
     limit?: 'time' | 'memory';
 }
 
-/** How a file is read. `pdfLimits` are the node's settings for a PDF the budget cannot measure. */
+/**
+ * How a file is read. `pdfLimits` are the node's settings for a PDF the budget cannot measure; `account`
+ * is who a spreadsheet is read for, because its reads take turns between accounts (table-file).
+ */
 export interface ExtractOptions {
     pdfLimits?: PdfReadLimits;
+    account?: string;
 }
 
 export type ExtractableKind = 'spreadsheet' | 'document' | 'pdf';
@@ -126,7 +131,7 @@ export async function extractFileText(
     if (!kind) return null;
 
     try {
-        if (kind === 'spreadsheet') return await readSpreadsheet(bytes);
+        if (kind === 'spreadsheet') return await readSpreadsheet(bytes, opts.account);
         const text = kind === 'pdf'
             ? await readPdf(bytes, opts.pdfLimits ?? DEFAULT_PDF_READ_LIMITS)
             : extractDocxText(await safeUnzip(bytes, OFFICE_ZIP_LIMITS));
@@ -151,8 +156,8 @@ export async function extractFileText(
 }
 
 /** Whole rows up to the text limit, and how many rows the workbook has when that is not all of them. */
-async function readSpreadsheet(bytes: Buffer): Promise<ExtractedText> {
-    const { text, shown, total } = await previewTable(bytes, MAX_TEXT_BYTES);
+async function readSpreadsheet(bytes: Buffer, account?: string): Promise<ExtractedText> {
+    const { text, shown, total } = await previewTable(bytes, MAX_TEXT_BYTES, account ? { account } : {});
     if (!total) return finish('', 'spreadsheet');
     return {
         text, kind: 'spreadsheet',

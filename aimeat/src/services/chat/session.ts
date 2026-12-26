@@ -32,6 +32,7 @@
  * @usage
  *   for await (const u of runChatTurn({ storage, config }, ownerName, threadId, text)) { … }
  * @version-history
+ *   2026-12-26 -- An attached spreadsheet is read in its account's turn (security review, portion 80).
  *   2026-12-25 -- The chat agent's name comes from agent-name.ts.
  *   v1.22.1 -- 2026-12-24 -- A goose session runs in its process's own folder, which ends with the process (goose/process-store.ts).
  *   v1.22.0 -- 2026-12-23 -- Security review portion 42. Only a program that does not start marks the chat out
@@ -504,7 +505,7 @@ export async function* runChatTurn(
     // The attached files go to the chat's model: the classification reader's useForAi decides (TARGET-082).
     // Read only now, when nothing refuses the turn, so a turn that runs no model loads no file
     // (security review portion 42, F-959638f7da).
-    const { images, quoted, notes, skipped } = await readAttachments({ storage, config }, systemReader({ storage, config }, gaii), gaii, attachmentKeys, { pdfLimits: pdfReadLimits(config) });
+    const { images, quoted, notes, skipped } = await readAttachments({ storage, config }, systemReader({ storage, config }, gaii), gaii, attachmentKeys, { pdfLimits: pdfReadLimits(config), account: gaii });
 
     const prompt = [
         text,

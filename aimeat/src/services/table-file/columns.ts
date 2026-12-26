@@ -13,13 +13,14 @@
  *   columnType(values) · decimalPoint(value)
  * @usage const b = new TableBuilder({ maxRows, maxChars, header: 'auto' }); b.add(cells); const t = b.finish();
  * @version-history
+ *   2026-12-26 — The builder counts cells, and repeated headings are numbered in one pass (security review, portion 80).
  *   2026-12-24 — A part of a table: the builder keeps the rows and columns `pick` names. HeadedRows and
  *     ColumnTyper are shared with survey.ts.
  *   v1.0.0 — 2026-12-24 — Initial. The type rules moved here from dataproduct/sources-io.ts, with
  *     identifiers and decimal commas, which the publish refused before.
  */
 import type { FieldType } from '../datapackage/contract.js';
-import { TableFileError, count, tableTooLarge, tooManyRows, type TableRead } from './contract.js';
+import { TableFileError, count, tableTooLarge, tooManyCells, tooManyRows, type TableRead } from './contract.js';
 
 const INTEGER = /^-?\d+$/;
 const NUMBER = /^-?\d+(\.\d+)?([eE][-+]?\d+)?$/;
@@ -35,10 +36,16 @@ const HEADER_SEARCH = 30;
 /** Column names from a heading row: an empty one is numbered, a repeated one gets _2, _3. */
 export function headerNames(cells: ReadonlyArray<string | null>): string[] {
     const used = new Set<string>();
+    // The next number to try for a heading, so that one that repeats a thousand times is not counted from 2 each time.
+    const next = new Map<string, number>();
     return cells.map((cell, i) => {
         const base = cell === null || cell.trim() === '' ? `column_${i + 1}` : cell;
         let name = base;
-        for (let n = 2; used.has(name); n++) name = `${base}_${n}`;
+        if (used.has(name)) {
+            let n = next.get(base) ?? 2;
+            do name = `${base}_${n++}`; while (used.has(name));
+            next.set(base, n);
+        }
         used.add(name);
         return name;
     });
@@ -116,6 +123,8 @@ export interface RowPick {
 export interface BuilderOptions {
     maxRows: number;
     maxChars: number;
+    /** The most cells of the rows kept, empty ones included. */
+    maxCells?: number;
     header?: 'first' | 'auto';
     pick?: RowPick;
 }
@@ -138,6 +147,7 @@ export class TableBuilder extends HeadedRows {
         if (this.opts.pick?.keep && !this.opts.pick.keep(cells)) return;
         this.total++;
         if (this.total > this.opts.maxRows) { this.rows = []; return; }
+        if (this.opts.maxCells && this.total * this.at.length > this.opts.maxCells) throw tooManyCells(this.at.length, this.opts.maxCells);
         const width = this.header!.length;
         const row = this.at.map(c => {
             const v = cells[c] ?? null;

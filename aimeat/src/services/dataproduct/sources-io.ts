@@ -20,6 +20,7 @@
  * @structure readExtensionSource · tableOfFile · tableRefusal · readFileSource · readDatapackageSource · typedFromStrings
  * @usage const src = await readFileSource(call, exporting);
  * @version-history
+ *   2026-12-26 — A table file is read in its account's turn (security review, portion 80).
  *   2026-12-24 — A file source reads the whole table, up to the node's limits (table-file). A sheet ended
  *     at 2 000 rows or 200 kB and nothing said so. A semicolon CSV and a Windows one read as written.
  *   2026-12-22 — Each source says which columns its rows held and which it declares, so a version that
@@ -182,7 +183,7 @@ export function typedFromStrings(rows: Array<Record<string, unknown>>, columns: 
 export async function tableOfFile(call: SourceCall, data: Buffer, ask: TableAsk): Promise<Array<Record<string, unknown>>> {
     const { deps, spec } = call;
     try {
-        const table = await readTable(data, ask, tableFileLimits(deps.config));
+        const table = await readTable(data, ask, tableFileLimits(deps.config), { account: call.caller.ownerGhii });
         return table.rows.map(r => Object.fromEntries(table.columns.map((c, i) => [c, r[i] ?? null])));
     } catch (err) {
         if (!(err instanceof TableFileError)) {
@@ -196,6 +197,7 @@ export async function tableOfFile(call: SourceCall, data: Buffer, ask: TableAsk)
 /** What a table file was refused for, with what the table holds when a part of it could be taken. */
 export function tableRefusal(spec: SourceSpec, err: TableFileError): DataProductError {
     if (err.code === 'NOT_A_TABLE' || err.code === 'NO_SUCH_SHEET') return sourceError(spec, 'NOT_ROWS', err.message, 400, err.details);
+    if (err.code === 'READER_BUSY') return sourceError(spec, err.code, err.message, 503, { ...err.details, what: err.what });
     const table = err.details.table as TableSurvey | undefined;
     const large = err.code === 'TOO_MANY_ROWS' || err.code === 'TABLE_TOO_LARGE';
     const part = table ? ` ${large ? 'Or take a part of it: filter keeps the rows you need (year eq 2026 and city eq \'Turku\') and columns the columns. ' : ''}${tableInWords(table)}` : '';

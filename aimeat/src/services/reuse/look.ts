@@ -11,6 +11,7 @@
  * @structure LookInput · Looked · lookAtMaterial(deps, caller, input)
  * @usage const out = await lookAtMaterial(deps, caller, { id: 'avoindata:hinnat', file: 'data.csv' });
  * @version-history
+ *   2026-12-26 — A table is read in its account's turn (security review, portion 80).
  *   2026-12-24 — A folder on somebody's own computer: its files, and what one of its tables holds.
  *   2026-12-24 — Only an Excel sheet is told that it is past the row limit; CSV and JSON have none.
  *   v1.0.0 — 2026-12-24 — Initial (content reuse).
@@ -98,7 +99,7 @@ export async function lookAtMaterial(deps: ReuseDeps, caller: CallerContext, inp
     return { ok: true, data: {
         id: item.id, title: item.title, description: item.description, maker: item.maker, ...(item.address ? { address: item.address } : {}), terms: item.terms,
         files: files.map(f => ({ title: f.title || f.format || f.url, format: f.format, url: f.url, table: !!tableFormat(f) })),
-        ...(file ? await tableOf(deps, file, input.sheet)
+        ...(file ? await tableOf(deps, caller, file, input.sheet)
             : input.file?.trim() ? { table_error: `The dataset has no file "${cut(input.file, 200)}". Name one of \`files\` by its url.` } : {}),
         next: file || !inTable.length ? NEXT : `Name one of \`files\` in \`file\` to see its columns and first rows. ${NEXT}`,
     } };
@@ -130,7 +131,7 @@ async function tableOfFolder(deps: ReuseDeps, caller: CallerContext, row: Folder
     const kind = kindOfBytes(got.data);
     if (typeof kind !== 'string') return { table_error: `The file is ${kind.not}, not a table.` };
     try {
-        const table = await surveyTable(got.data, { kind, header: 'auto', ...(sheet ? { sheet } : { pick: 'largest' as const }) }, limits);
+        const table = await surveyTable(got.data, { kind, header: 'auto', ...(sheet ? { sheet } : { pick: 'largest' as const }) }, limits, { account: caller.ownerGhii });
         return { table: { ...table, file: entry.p, ...pastRows(kind, table.rows, limits.maxRows) } };
     } catch (err) {
         if (err instanceof TableFileError) return { table_error: err.what };
@@ -142,12 +143,12 @@ async function tableOfFolder(deps: ReuseDeps, caller: CallerContext, row: Folder
 const pastRows = (kind: string, rows: number, max: number): { note?: string } =>
     (kind === 'xlsx' && rows > max ? { note: `Import takes at most ${max} rows of an Excel sheet, so give it a filter.` } : {});
 
-async function tableOf(deps: ReuseDeps, file: CatalogueFile, sheet?: string): Promise<Pick<Looked, 'table' | 'table_error'>> {
+async function tableOf(deps: ReuseDeps, caller: CallerContext, file: CatalogueFile, sheet?: string): Promise<Pick<Looked, 'table' | 'table_error'>> {
     const limits = tableFileLimits(deps.config);
     const name = file.title || file.url;
     try {
         const got = await fetchTableFile(file.url, limits.maxBytes);
-        const table = await surveyTable(got.bytes, { kind: got.kind, header: 'auto', ...(sheet ? { sheet } : { pick: 'largest' as const }) }, limits);
+        const table = await surveyTable(got.bytes, { kind: got.kind, header: 'auto', ...(sheet ? { sheet } : { pick: 'largest' as const }) }, limits, { account: caller.ownerGhii });
         const telling = columnsOf(file.url, got.bytes);
         if (telling) table.columns = table.columns.filter(c => telling.includes(c.name));
         if (telling) table.sample = table.sample.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => telling.includes(k))));

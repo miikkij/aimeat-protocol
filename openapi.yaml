@@ -40008,6 +40008,8 @@ paths:
           description: 'NO_TABLE. None of the dataset''s files reads as a table; `details.files` lists them'
         '502':
           description: CATALOGUE_UNREACHABLE, or SOURCE_UNREACHABLE when the file's address does not answer
+        '503':
+          description: 'READER_BUSY: 20 table files, or 256 MB of them, wait to be read for this account already. Nothing was imported; try again when they are done'
   /v1/reuse/watches:
     get:
       operationId: reuseWatches
@@ -40409,6 +40411,8 @@ paths:
           description: AUDIENCE_WIDER_THAN_SOURCE, PERSONAL_DATA_PUBLIC, HISTORY_PERSONAL_DATA or SCHEDULE_LIMIT (the account has `schedules.max_per_owner` schedules; a product's new time takes the place of its old one and is not counted beside it)
         '413':
           description: 'TOO_MANY_ROWS, FILE_TOO_LARGE, TABLE_TOO_LARGE or READ_LIMIT: a file source is past what the node reads from one file. The message says the size; nothing was read'
+        '503':
+          description: 'READER_BUSY: 20 table files, or 256 MB of them, wait to be read for this account already. Nothing was read; try again when they are done'
     delete:
       operationId: deleteDataProduct
       summary: Delete a data product and its schedules
@@ -40563,6 +40567,8 @@ paths:
           description: QUALITY_GATE. A row fails its schema
         '502':
           description: SOURCE_FAILED. An extension source's action failed
+        '503':
+          description: 'READER_BUSY: 20 table files, or 256 MB of them, wait to be read for this account already. Nothing was read; try again when they are done'
 
   # ── OData v4 feed ──────────────────────────────────────────
   # The surface Excel, Power BI and Tableau connect to natively and then refresh by themselves. A

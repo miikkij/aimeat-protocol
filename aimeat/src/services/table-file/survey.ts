@@ -13,6 +13,7 @@
  *   rowPicker(survey, ask) · tableInWords(survey)
  * @usage const s = new Surveyor('auto'); each(cells => s.add(cells)); const { rows, columns } = s.finish();
  * @version-history
+ *   2026-12-26 — A row is looked at as far as it goes, not as far as the headings (security review, portion 80).
  *   v1.0.0 — 2026-12-24 — Initial (content reuse: a part of a large file).
  */
 import type { FieldType } from '../datapackage/contract.js';
@@ -93,7 +94,9 @@ export class Surveyor extends HeadedRows {
     protected take(cells: Array<string | null>): void {
         this.rows++;
         if (this.sample.length < SAMPLE_ROWS) this.sample.push(cells.slice(0, this.names.length));
-        for (let c = 0; c < this.cols.length; c++) this.cols[c]!.see(cells[c]);
+        // A short row under a wide heading row has nothing to see past its own end.
+        const width = Math.min(this.cols.length, cells.length);
+        for (let c = 0; c < width; c++) this.cols[c]!.see(cells[c]);
     }
 
     /** Every column's type, for the comparison of a filter. */
