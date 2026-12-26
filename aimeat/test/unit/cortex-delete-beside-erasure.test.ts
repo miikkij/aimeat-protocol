@@ -44,7 +44,8 @@ it.runIf(url)('a cortex is removed while its installer is erased, and both finis
   await third.connect();
   await watch.connect();
   const waiting = async (part: string): Promise<void> => {
-    for (let i = 0; i < 1000; i++) {
+    // Counted in time, not in tries: a loaded machine needs more than a few seconds to get here.
+    for (const end = Date.now() + 25_000; Date.now() < end;) {
       const { rows } = await watch.query('SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = \'Lock\' AND query LIKE $1', [`%${part}%`]);
       if (rows.length) return;
       await new Promise(r => setTimeout(r, 5));
