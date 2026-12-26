@@ -8,6 +8,8 @@
     the shared scope model and the shared consent vocabulary, so its presets and sentences can never
     diverge from the SPA's AgentConsent panel again.
   @version-history
+    2026-12-26 — /verify/info is read with the session: a node that hides unlisted agents tells only
+        their owner that the request is for an agent they already have.
     2026-12-24 — After the approval the page tells the person to go back to the program that asked, and
         that the page can be closed. The agent's ID and the token endpoint are behind a fold, for
         somebody who connects an agent by hand.
@@ -247,7 +249,10 @@
     }
 
     async function fetchRequestInfo(userCode) {
-      const r = await fetch(`/v1/agents/verify/info/${encodeURIComponent(userCode)}`);
+      const jwt = session?.jwt || session?.token;
+      const r = await fetch(`/v1/agents/verify/info/${encodeURIComponent(userCode)}`, {
+        headers: jwt ? { Authorization: `Bearer ${jwt}` } : {},
+      });
       const d = await r.json();
       if (!d.ok) return null;
       return d.data;

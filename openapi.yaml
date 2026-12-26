@@ -20216,7 +20216,8 @@ paths:
                               field when the agent already holds `*`; an unproven return
                               (`return_proven: false`) preselects "keep its current access". A
                               boolean only: this endpoint is unauthenticated, so it never discloses
-                              scopes.
+                              scopes. With `visibility.hide_unlisted_agents` on, an unlisted agent
+                              hidden from the caller answers false, as for no agent.
                           return_proven:
                             type: boolean
                             description: >

@@ -4,6 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description RFC 8628 device authorization flow routes (authorize, token poll, consent info, verify submit). Extracted from agents.ts to satisfy max-file-lines. The approve step the authorize and verify routes share lives in device-auth-approve.ts, extracted for the same reason.
  * @version-history
+ *   2026-12-26 — GET /verify/info says no existing agent when that agent is unlisted and hidden from the
+ *     caller (visibility.hide_unlisted_agents; consumer accounts phase 3).
  *   2026-12-25 — A request is stored only while the account it names stands (security review portion 58, C1).
  *   2026-12-24 — A request the node dispatches for a caller counts to that caller's account (security review portion 53, F-b5e77c3180).
  *   2026-12-16 — POST /v1/agents/verify asks whose request it is right after finding it: another account
@@ -167,7 +169,7 @@ import type { AimeatConfig } from '../../config.js';
 import type { Storage, DeviceAuthorizationRecord } from '../../storage/interface.js';
 import { success, error } from '../../middleware/envelope.js';
 import { isAnonymousPrincipal } from '../../auth/anonymous-principal.js';
-import { validateAgentName, buildGAII, generateUserCode, localAccountName, isOwnerInPerson, mayActOnAgent } from '../../utils/gaii.js';
+import { validateAgentName, buildGAII, generateUserCode, localAccountName, isOwnerInPerson, mayActOnAgent, resolveIdentity } from '../../utils/gaii.js';
 import { verifyJWT } from '../../auth/jwt.js';
 import { credentialRevoked, optionalAuth } from '../../auth/middleware.js';
 import { isOwnerPrincipal } from '../../auth/account-security.js';
@@ -189,6 +191,7 @@ import { isOperatorServiceAgent } from '../../services/operator-services/agent-c
 import { serviceKeyRefusal, serviceNameRefusal } from '../../services/operator-services/service-key.js';
 import { approveForOperatorService } from './device-auth-operator-service.js';
 import { signInTextRefusal } from '../../services/agent/sign-in-text.js';
+import { agentHiddenFrom } from '../../services/agent/known-to.js';
 import { approvingPat, patStillLive, endAgentApproval } from '../../services/owner/pat-approvals.js';
 import { patApprovalHooks } from './pat-approval-hooks.js';
 
@@ -739,8 +742,12 @@ export function registerDeviceAuthRoutes(router: Router, config: AimeatConfig, s
     // ordinary way an agent comes back — silently narrowed it, on a click that meant "yes, this is
     // my agent". A boolean only: this endpoint is unauthenticated and rate-limited against user-code
     // enumeration, so it says THAT the agent exists, never what it may do.
-    const existing = await storage.getAgent(
+    const named = await storage.getAgent(
       buildGAII(request.agentName, request.ownerName, config.nodeId));
+    // Anybody gets a code for any name, so on a node that hides unlisted agents this answer hides one
+    // too. The consent page sends its session, so the owner still sees a return as a return.
+    const asker = req.auth && !isAnonymousPrincipal(req.auth) ? { principal: resolveIdentity(req.auth, config.nodeId), auth: req.auth } : null;
+    const existing = named && !(await agentHiddenFrom(storage, config, named, asker)) ? named : null;
 
     // The account a request names, only to that account signed in in person. A code is all this
     // endpoint asks for, and the email form of device-authorize resolves an address to the account,
