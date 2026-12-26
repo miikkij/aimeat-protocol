@@ -5,14 +5,18 @@
  * @description Taking memory rows out of the database, shared by the memory methods of this provider:
  *   a row goes together with its kept earlier versions ("MemoryVersion"), and a row that no read shows
  *   any more (in the bin, or past its time to live) leaves its key to a new record.
- * @structure RowHost · expiredRow · deleteRowsAndVersions · deleteAbsentRow
+ * @structure RowHost · expiredRow · deleteRowsAndVersions · deleteAbsentRow · versionKeysWithoutRecord ·
+ *   deleteVersionsWithoutRecord
  * @usage import { deleteRowsAndVersions } from '../memory-rows.js';   // in methods/memory.ts
  * @version-history
+ *   v1.1.0 — 2026-12-26 — versionKeysWithoutRecord and deleteVersionsWithoutRecord, for the versions that final
+ *     deletes before 2026-12-25 left behind (services/memory-versions/left-versions-once.ts).
  *   v1.0.0 — 2026-12-25 — Initial (security review portion 59, F-dcd75c545e, F-20a94978d1, F-a49a7a1ec5,
  *     F-84321fcdfc).
  */
 import { sql, type Kysely } from 'kysely';
 import type { DB } from './db-types.js';
+import type { VersionKey, VersionKeyPage, VersionKeysWithoutRecord } from '../../repositories/memory.repository.js';
 
 /** What these functions use of PostgresKyselyStorage: `db` is the open transaction when there is one. */
 interface RowHost {
@@ -54,4 +58,41 @@ export async function deleteAbsentRow(host: RowHost, ownerGaii: string, key: str
   const expired = expiredRow(new Date());
   return deleteRowsAndVersions(host, q => q.where('ownerGaii', '=', ownerGaii).where('key', '=', key)
     .where(opts.binned ? sql<boolean>`("deletedAt" IS NOT NULL OR ${expired})` : expired));
+}
+
+/** Any row of the key under the holder counts: live, archived, in the bin or expired. */
+const recordOf = (row: string) => sql<boolean>`EXISTS (SELECT 1 FROM "Memory" m
+  WHERE m."ownerGaii" = ${sql.ref(`${row}.ownerGaii`)} AND m."key" = ${sql.ref(`${row}.key`)})`;
+
+/**
+ * One page of the keys that have kept versions, in (holder, key) order after `after`: those of them that
+ * have no record. `next` is the last key read, or null at the end.
+ */
+export async function versionKeysWithoutRecord(db: Kysely<DB>, page: VersionKeyPage): Promise<VersionKeysWithoutRecord> {
+  const limit = Math.max(1, Math.floor(page.limit));
+  const { rows } = await sql<VersionKey & { gone: boolean }>`
+    SELECT k."ownerGaii", k."key", NOT ${recordOf('k')} AS "gone" FROM (
+      SELECT DISTINCT "ownerGaii", "key" FROM "MemoryVersion"
+      ${page.after ? sql`WHERE ("ownerGaii", "key") > (${page.after.ownerGaii}, ${page.after.key})` : sql``}
+      ORDER BY "ownerGaii", "key" LIMIT ${limit}
+    ) k ORDER BY k."ownerGaii", k."key"`.execute(db);
+  const last = rows.at(-1);
+  return {
+    keys: rows.filter(r => r.gone).map(({ ownerGaii, key }) => ({ ownerGaii, key })),
+    next: last && rows.length === limit ? { ownerGaii: last.ownerGaii, key: last.key } : null,
+  };
+}
+
+/**
+ * Delete the kept versions of those of `keys` that have no record when this statement runs. A version that
+ * another transaction holds is left to it: that transaction deletes the account or moves the record, and
+ * an erasure never waits for this one or ends in a deadlock with it.
+ */
+export async function deleteVersionsWithoutRecord(db: Kysely<DB>, keys: VersionKey[]): Promise<number> {
+  if (keys.length === 0) return 0;
+  const r = await sql`DELETE FROM "MemoryVersion" WHERE "id" IN (
+      SELECT v."id" FROM unnest(${sql.val(keys.map(k => k.ownerGaii))}::text[], ${sql.val(keys.map(k => k.key))}::text[]) AS g("ownerGaii", "key")
+      JOIN "MemoryVersion" v ON v."ownerGaii" = g."ownerGaii" AND v."key" = g."key"
+      WHERE NOT ${recordOf('v')} FOR UPDATE OF v SKIP LOCKED)`.execute(db);
+  return Number(r.numAffectedRows ?? 0);
 }

@@ -20,13 +20,15 @@
  * @structure
  *   - memoryCeilingRefusal() — value size, key count and byte budget for a planned set
  *   - flipWithinCeilings() — a restore or unarchive kept only when it leaves every principal it grew within the limits
- *   - archiveWithinCeiling() — an archive kept only when it leaves every principal it grew within the archived-key ceiling
+ *   - archiveWithinCeiling() — an archive kept only when it leaves every principal it grew within the archive's limits (keys, bytes)
  *   - archivedKeyCount() — a principal's archived keys, counted from the rows on both providers
  * @usage
  *   const refusal = await memoryCeilingRefusal({ storage, config }, target, [{ key, value }]);
  *   if (refusal) return { ok: false, ...refusal };
  *   const kept = await flipWithinCeilings({ storage, config }, [owner], () => storage.restoreMemory(owner, key), words);
  * @version-history
+ *   2026-12-26 — An operator can limit the bytes of one principal's archive (memoryArchivedQuotaMb), asked
+ *     where the archived keys are; archived bytes are outside the memory quota on both providers (Jouni, 2026-12-26).
  *   2026-12-22 — memoryCeilings answers `addedBytes`, and a restore holds the principal's write lock
  *     (services/quota/room.ts; security review portion 34).
  *   2026-12-22 — Past the byte quota a set that adds is refused; it was let through against morsels, and
@@ -54,7 +56,7 @@
 import type { AimeatConfig } from '../../config.js';
 import type { MemoryRecord, Storage } from '../../storage/interface.js';
 import { checkMemoryQuota } from '../quota.js';
-import { quotaFullWords } from '../quota/full-words.js';
+import { archiveFullWords, quotaFullWords } from '../quota/full-words.js';
 import { lockMemoryRoom } from '../quota/room.js';
 import { PUBLISHED_RECORDS_COUNT } from '../quota-alarm.js';
 import { MEMORY_COUNT_EXCLUDED_PREFIXES } from '../../storage/memory-totals.js';
@@ -174,13 +176,13 @@ class CeilingRollback extends Error {
 /**
  * Run a flip that returns stored rows to principals' totals (a restore from the bin, an unarchive) and
  * keep it only when no principal it grew ends past the key ceiling or the byte quota
- * (secaudit2026nov08 round 14, count-returning-transitions-skip-ceiling), or past the archived-key
- * ceiling, which only a restore of an archived record from the bin can grow (round 15b).
+ * (secaudit2026nov08 round 14, count-returning-transitions-skip-ceiling), or past the limits of the
+ * archive (keys and bytes), which only a restore of an archived record from the bin can grow (round 15b).
  *
  * The flip runs in one transaction; the kept totals (storage/memory-totals.ts) are read before it and
  * after it in the same transaction, so what the flip returned is measured by the same triggers that
- * count it on either provider (PostgreSQL counts no bytes for an archived row, SQLite counts every
- * row). A principal past a limit rolls the flip back. Only growth is refused: a principal the flip
+ * count it. An archived row counts no bytes there, so an unarchive adds its bytes to the quota. A
+ * principal past a limit rolls the flip back. Only growth is refused: a principal the flip
  * did not grow is never refused for being over a limit already. `owners` may name more principals than
  * the flip touches.
  */
@@ -194,13 +196,13 @@ export async function flipWithinCeilings<T>(
     const { storage, config } = deps;
     const unique = [...new Set(owners)];
     // A record archived and then deleted keeps its archived flag in the bin, so putting it back adds
-    // to the archived keys; an unarchive only takes from them (secaudit2026nov08b round 15b).
-    const archivedCeiling = archivedCeilingOf(config);
+    // to the archive; an unarchive only takes from it (secaudit2026nov08b round 15b).
+    const archiveLimits = archiveLimitsOf(config);
     const quotaBytes = config.memoryQuotaMb * 1024 * 1024;
     try {
         const value = await storage.transaction(async () => {
             const before = new Map<string, { keys: number; bytes: number }>();
-            const archivedBefore = new Map<string, number>();
+            const archivedBefore = new Map<string, ArchiveHeld>();
             /** What was in the bin of a principal whose kept total was past the quota; for another, a restore stays under it. */
             const binnedBefore = new Map<string, number>();
             // Two restores at one moment do not both take the last room (services/quota/room.ts). In one
@@ -210,14 +212,12 @@ export async function flipWithinCeilings<T>(
                 const totals = await storage.getMemoryTotals(o);
                 before.set(o, totals);
                 if (totals.bytes > quotaBytes) binnedBefore.set(o, await storage.binnedMemoryBytes(o));
-                if (archivedCeiling !== null) archivedBefore.set(o, await archivedKeyCount(storage, o));
+                archivedBefore.set(o, await archiveHeld(storage, archiveLimits, o));
             }
             const out = await flip();
             for (const o of unique) {
-                if (archivedCeiling !== null) {
-                    const refusal = archivedCeilingRefusal(archivedCeiling, o, archivedBefore.get(o)!, await archivedKeyCount(storage, o), words);
-                    if (refusal) throw new CeilingRollback(refusal);
-                }
+                const refusal = archiveRefusal(archiveLimits, o, archivedBefore.get(o)!, await archiveHeld(storage, archiveLimits, o), words);
+                if (refusal) throw new CeilingRollback(refusal);
                 const was = before.get(o)!;
                 const now = await storage.getMemoryTotals(o);
                 if (now.keys > was.keys && now.keys > config.memoryMaxKeysPerAgent) {
@@ -257,37 +257,59 @@ export async function archivedKeyCount(storage: Storage, owner: string): Promise
     return storage.countMemory([owner], { archived: 'only', excludePrefixes: [...MEMORY_COUNT_EXCLUDED_PREFIXES] });
 }
 
-/** The archived-key ceiling, or null for no limit (0, or a config that does not set it). */
-function archivedCeilingOf(config: AimeatConfig): number | null {
-    const c = config.memoryMaxArchivedKeysPerAgent;
-    return typeof c === 'number' && c > 0 ? c : null;
+/** The two limits of the archive; null for no limit (0, or a config that does not set it). */
+interface ArchiveLimits { keys: number | null; mb: number | null }
+/** What a principal's archive holds, 0 for what no limit asks about. */
+interface ArchiveHeld { keys: number; bytes: number }
+
+function archiveLimitsOf(config: AimeatConfig): ArchiveLimits {
+    const limit = (c: unknown): number | null => (typeof c === 'number' && c > 0 ? c : null);
+    return { keys: limit(config.memoryMaxArchivedKeysPerAgent), mb: limit(config.memoryArchivedQuotaMb) };
 }
 
-/** The refusal when a flip grew a principal's archived keys past the ceiling; null when it did not. */
-function archivedCeilingRefusal(
-    ceiling: number, owner: string, was: number, now: number, words: { act: string; stays: string },
-): CeilingRefusal | null {
-    if (!(now > was && now > ceiling)) return null;
+async function archiveHeld(storage: Storage, limits: ArchiveLimits, owner: string): Promise<ArchiveHeld> {
     return {
-        status: 413, code: 'QUOTA_EXCEEDED',
-        message: `${words.act} would take ${owner} to ${now} archived memory keys, past the limit of ${ceiling} `
-            + '(the node setting memoryMaxArchivedKeysPerAgent, AIMEAT_MEMORY_MAX_ARCHIVED_KEYS, which the operator sets on the Config tab). '
-            + `${words.stays} Delete archived content you no longer need, or ask the operator to raise the limit.`,
+        keys: limits.keys === null ? 0 : await archivedKeyCount(storage, owner),
+        bytes: limits.mb === null ? 0 : await storage.archivedMemoryBytes(owner),
     };
 }
 
+/** The refusal when a flip grew a principal's archive past one of its limits; null when it did not. */
+function archiveRefusal(
+    limits: ArchiveLimits, owner: string, was: ArchiveHeld, now: ArchiveHeld, words: { act: string; stays: string },
+): CeilingRefusal | null {
+    if (limits.keys !== null && now.keys > was.keys && now.keys > limits.keys) {
+        return {
+            status: 413, code: 'QUOTA_EXCEEDED',
+            message: `${words.act} would take ${owner} to ${now.keys} archived memory keys, past the limit of ${limits.keys} `
+                + '(the node setting memoryMaxArchivedKeysPerAgent, AIMEAT_MEMORY_MAX_ARCHIVED_KEYS, which the operator sets on the Config tab). '
+                + `${words.stays} Delete archived content you no longer need, or ask the operator to raise the limit.`,
+        };
+    }
+    if (limits.mb !== null && now.bytes > was.bytes && now.bytes > limits.mb * 1024 * 1024) {
+        return {
+            status: 413, code: 'QUOTA_EXCEEDED',
+            message: `${words.act} would take ${owner} past the limit of its archived memory (memoryArchivedQuotaMb, AIMEAT_MEMORY_ARCHIVED_QUOTA_MB). `
+                + archiveFullWords(was.bytes, limits.mb, now.bytes - was.bytes, words.stays),
+        };
+    }
+    return null;
+}
+
 /**
- * Run an archive and keep it only when no principal it grew ends past the archived-key ceiling
+ * Run an archive and keep it only when no principal it grew ends past a limit of the archive: its keys
  * (memoryMaxArchivedKeysPerAgent; secaudit2026nov08b round 15b, storage/memory-totals:
- * postgres-archived-rows-count-no-bytes).
+ * postgres-archived-rows-count-no-bytes) and its bytes (memoryArchivedQuotaMb, no limit until an
+ * operator sets one; Jouni, 2026-12-26).
  *
  * An archive takes rows out of the kept totals (storage/memory-totals.ts), so it frees room among live
- * keys exactly as before; the archived rows are counted here instead, from the rows themselves on both
- * providers, so rows archived before this ceiling existed are counted as they are, with no stored total
- * to seed. The count is taken before and after the flip in one transaction, and a principal past the
- * ceiling rolls the archive back whole. Only growth is refused: a principal already past the ceiling
- * can still bring rows back and delete them, and archives nothing more until it is under the ceiling.
- * 0 is no limit. `owners` may name more principals than the archive touches.
+ * keys and in the memory quota; the archived rows are counted here instead, from the rows themselves on
+ * both providers, so rows archived before a limit existed are counted as they are, with no stored total
+ * to seed. The count is taken before and after the flip in one transaction, and a principal past a
+ * limit rolls the archive back whole. Only growth is refused: a principal already past a limit
+ * can still bring rows back and delete them, and archives nothing more until it is under the limit.
+ * 0 is no limit. With a byte limit the archives of one principal take turns (lockMemoryRoom), so two at
+ * the same moment do not both take the last room. `owners` may name more principals than the archive touches.
  */
 export async function archiveWithinCeiling<T>(
     deps: { storage: Storage; config: AimeatConfig },
@@ -295,16 +317,17 @@ export async function archiveWithinCeiling<T>(
     flip: () => Promise<T>,
 ): Promise<{ ok: true; value: T } | { ok: false; refusal: CeilingRefusal }> {
     const { storage, config } = deps;
-    const ceiling = archivedCeilingOf(config);
+    const limits = archiveLimitsOf(config);
     const unique = [...new Set(owners)];
-    if (ceiling === null || unique.length === 0) return { ok: true, value: await flip() };
+    if ((limits.keys === null && limits.mb === null) || unique.length === 0) return { ok: true, value: await flip() };
     try {
         const value = await storage.transaction(async () => {
-            const before = new Map<string, number>();
-            for (const o of unique) before.set(o, await archivedKeyCount(storage, o));
+            const before = new Map<string, ArchiveHeld>();
+            if (limits.mb !== null) for (const o of [...unique].sort()) await lockMemoryRoom(storage, o);
+            for (const o of unique) before.set(o, await archiveHeld(storage, limits, o));
             const out = await flip();
             for (const o of unique) {
-                const refusal = archivedCeilingRefusal(ceiling, o, before.get(o)!, await archivedKeyCount(storage, o),
+                const refusal = archiveRefusal(limits, o, before.get(o)!, await archiveHeld(storage, limits, o),
                     { act: 'Archiving this', stays: 'Nothing was archived.' });
                 if (refusal) throw new CeilingRollback(refusal);
             }

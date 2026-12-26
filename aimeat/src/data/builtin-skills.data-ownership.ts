@@ -32,6 +32,10 @@
  *     agents (services/team/departed-approvals.ts; security review portion 62).
  *   2026-12-26 — Section 6: erasure deletes the person's Cultivar parts, or retires one another account's app
  *     holds (services/cultivar/erasure.ts; security review portion 71).
+ *   2026-12-26 — Section 1: the account export has the person's undecided questions to an organism (security
+ *     review portion 59).
+ *   2026-12-26 — Sections 4 and 5: archived content takes no space of the memory quota, and an operator
+ *     can limit it in MB (quota.memory_archived_mb; Jouni, 2026-12-26).
  *   2026-12-26 — Section 6: the fork records and the gallery listings of an erased person name a pseudonym
  *     (security review portion 60).
  *   2026-12-26 — Section 6: what an erasure takes out of other people's records, and finished work at another server
@@ -319,7 +323,7 @@ it for them.
 
 | What | How | Who |
 |---|---|---|
-| Everything they own: profile, memory of their own and of every agent, what their outside apps stored in their name (app by app, removed apps included), work, consents and their history, files (as a list, not the bytes), memberships, disputes, published apps (as a list with their versions), AI provenance records, outside-account connections (never their credentials), messages with their agents, apps they took, their message threads and contacts, companies (never a mail password), invoices, receipts, fiscal years, outbound contacts and mail, their agents' tasks with events, schedules, capabilities, installed packages, help questions, sharing groups, decision results and account events, and every other record that deleting the account removes as theirs: their apps' design specs, roadmaps, plans, products and what people bought of them, the feedback on their apps and the feedback they gave, their place on app rosters, their apps' compliance documents and addresses, their own file stores, their requests to join organisms, their MCP server entries, the extensions they installed and their instances, their exchange contracts, package sales and purchases, knowledge links and reviews, agent messaging turns and tasks, usage history, the rows they wrote in other people's apps, the flags on their content and agents with their appeals, and what the node keeps about their records and agents (earlier versions of records, who wrote to them, data and AI use counts, classification labels and who read them, boards, actions, agent instructions and activity, publish history, ecosystem apps, cortexes, OAuth consents) | the Data Wallet page, \`/v1/profile?tab=dataWallet\`, or \`aimeat_account_export\`: the parts the person chooses, with their sizes shown first, as ZIP files written in the background (\`POST /v1/owners/{name}/exports\`); one JSON answer without the file contents is \`GET /v1/owners/{name}/export\` | the person; their AI may start it and read its state, and the download links go to the person only |
+| Everything they own: profile, memory of their own and of every agent, what their outside apps stored in their name (app by app, removed apps included), work, consents and their history, files (as a list, not the bytes), memberships, disputes, published apps (as a list with their versions), AI provenance records, outside-account connections (never their credentials), messages with their agents, apps they took, their message threads and contacts, companies (never a mail password), invoices, receipts, fiscal years, outbound contacts and mail, their agents' tasks with events, schedules, capabilities, installed packages, help questions, sharing groups, decision results and account events, and every other record that deleting the account removes as theirs: their apps' design specs, roadmaps, plans, products and what people bought of them, the feedback on their apps and the feedback they gave, their place on app rosters, their apps' compliance documents and addresses, their own file stores, their requests to join organisms, the questions they or their agents asked an organism that nobody has decided, their MCP server entries, the extensions they installed and their instances, their exchange contracts, package sales and purchases, knowledge links and reviews, agent messaging turns and tasks, usage history, the rows they wrote in other people's apps, the flags on their content and agents with their appeals, and what the node keeps about their records and agents (earlier versions of records, who wrote to them, data and AI use counts, classification labels and who read them, boards, actions, agent instructions and activity, publish history, ecosystem apps, cortexes, OAuth consents) | the Data Wallet page, \`/v1/profile?tab=dataWallet\`, or \`aimeat_account_export\`: the parts the person chooses, with their sizes shown first, as ZIP files written in the background (\`POST /v1/owners/{name}/exports\`); one JSON answer without the file contents is \`GET /v1/owners/{name}/export\` | the person; their AI may start it and read its state, and the download links go to the person only |
 | The same export, kept on their own computer with one press | AIMEAT Desktop, its page Online copy. The person allows the computer once in the browser; it can then only make and download this account's export. The Data Wallet page lists the allowed computers and removes them; you read the list with \`aimeat_account_export\`, action "computers" | the person, signed in, allows and removes a computer; an AI cannot |
 | Memory as one JSON file, optionally one key prefix or one agent | the Memory page, \`/v1/profile?tab=memory\`, backup section (\`GET /v1/memory/export\`) | the person; an agent exports its own records |
 | Chosen records and files as one ZIP | the Memory page, select and download (\`POST /v1/memory/bundle\`) | the person |
@@ -490,8 +494,8 @@ What an export leaves out, and why:
   it stays in the bin, as a write of it is refused, and the person writes it again without that tool.
   \`QUOTA_EXCEEDED\` means putting it back would take its holder past
   the node's memory key limit or memory quota, the same limits a write answers to, or, for a record
-  that was archived when it was deleted, past the archived memory key limit: it stays in the
-  bin, and the message names the setting. Fold small records into one, remove what is no longer
+  that was archived when it was deleted, past the archived memory key limit or the
+  archived memory quota: it stays in the bin, and the message names the setting. Fold small records into one, remove what is no longer
   needed, or ask the operator to raise the limit.
   \`OWNER_APPROVES_SITES\` means it is an agent's crew definition with a browser site list, which
   only the person puts back, signed in themselves. \`PUBLISH_NOT_ALLOWED\` on a restore means
@@ -593,7 +597,8 @@ let knowledge age, and you should offer them, not wait to be asked:
   \`ARCHIVED\` until it is unarchived. Archived keys leave the memory key limit, so archiving frees room,
   and count toward an archived memory key limit of their own: an archive that would take the person or
   one of their agents past it answers \`QUOTA_EXCEEDED\` naming the setting, and nothing is archived.
-  Delete archived content that is no longer needed (bringing it back and deleting it are never refused
+  Archived content takes no space of the memory quota either; an operator can set a limit in MB for it
+  (none by default), with the same answer past it. Delete archived content that is no longer needed (bringing it back and deleting it are never refused
   by that limit), or ask the operator to raise it. \`action: "unarchive"\` brings it back as it was, unless that would
   take someone past the memory key limit or memory quota: then nothing comes back and the answer is
   \`QUOTA_EXCEEDED\`, naming the setting. Only the

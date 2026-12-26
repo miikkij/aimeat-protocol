@@ -12,6 +12,7 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(PostgresKyselyStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.5.0 — 2026-12-26 — archivedMemoryBytes, for the operator's limit on archived memory (Jouni, 2026-12-26).
  *   v1.4.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
  *     read past the first page with `skip` (services/memory/bin-room.ts).
  *   v1.3.0 — 2026-12-22 — binnedMemoryBytes and memoryTotalsOver: how much a holder holds, for the quota
@@ -41,6 +42,12 @@ export const memoryHolderMethods = {
     // An archived row counts no bytes in the kept total (migration 0125), so it is left out here too.
     const r = await this.db.selectFrom('Memory').select(sql<string>`coalesce(sum("byteSize"), 0)`.as('b'))
       .where('ownerGaii', '=', ownerGaii).where('deletedAt', 'is not', null).where('archived', '=', false).executeTakeFirst();
+    return Number(r?.b ?? 0);
+  },
+
+  async archivedMemoryBytes(this: HolderHost, ownerGaii: string): Promise<number> {
+    const r = await this.db.selectFrom('Memory').select(sql<string>`coalesce(sum("byteSize"), 0)`.as('b'))
+      .where('ownerGaii', '=', ownerGaii).where('archived', '=', true).where('deletedAt', 'is', null).executeTakeFirst();
     return Number(r?.b ?? 0);
   },
 

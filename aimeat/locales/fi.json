@@ -21032,6 +21032,7 @@
     "cfg_quota_memory_max_value_size_kb": "Muistiarvon kokoraja",
     "cfg_quota_memory_max_keys_per_agent": "Muistiavainten enimmäismäärä",
     "cfg_quota_memory_max_archived_keys_per_agent": "Arkistoitujen muistiavainten enimmäismäärä",
+    "cfg_quota_memory_archived_mb": "Arkistoidun muistin kiintiö (Mt)",
     "cfg_connections_enabled": "Lähtevät yhteydet",
     "cfg_connections_google_client_id": "Google-sovelluksen tunnus",
     "cfg_connections_google_services": "Google-sovelluksen palvelut",
@@ -21450,6 +21451,7 @@
     "cfgDesc_quota_memory_max_value_size_kb": "Muistiarvon enimmäiskoko kilotavuina.",
     "cfgDesc_quota_memory_max_keys_per_agent": "Muistiavainten enimmäismäärä jokaiselle omistajalle ja jokaiselle agentille erikseen.",
     "cfgDesc_quota_memory_max_archived_keys_per_agent": "Arkistoitujen muistiavainten enimmäismäärä jokaiselle omistajalle ja jokaiselle agentille erikseen. Arkistoidut avaimet eivät kuulu muistiavainten enimmäismäärään, vaan ne lasketaan tähän. 0: ei rajaa.",
+    "cfgDesc_quota_memory_archived_mb": "Arkistoidun muistin kiintiö megatavuina jokaiselle omistajalle ja jokaiselle agentille erikseen. Arkistoitu sisältö ei kuluta muistikiintiötä, vaan se lasketaan tähän. 0: ei rajaa.",
     "cfgDesc_connections_enabled": "Lähtevien yhteyksien pääkytkin. Pois: yhteyksiä ei tarjota lainkaan, riippumatta siitä, minkä sovelluksen tai tunnukset henkilö on tuonut.",
     "cfgDesc_connections_google_client_id": "Google-sovellus YouTubea, Gmailia ja Google-kalenteria varten (EI kirjautumissovellus).",
     "cfgDesc_connections_google_services": "Palvelut, joita tämän palvelimen oma Google-sovellus tarjoaa: youtube, google-mail, google-mail-send, google-calendar, google-calendar-write. Tyhjänä se ei tarjoa mitään niistä. google-calendar-write lisää tapahtumia käyttäjän omaan kalenteriin, ja sovelluksen pitää ilmoittaa sille luvat calendar.events.owned ja userinfo.email. Luettele vain ne palvelut, jotka sovellus ilmoittaa Googlen lupanäytöllä. Muuten käyttäjä näkee varoituksen varmentamattomasta sovelluksesta. Pois jätetty palvelu toimii yhä käyttäjän omalla Google-sovelluksella, ja aiemmin tehty yhteys toimii edelleen. Tulee voimaan seuraavassa käynnistyksessä.",
@@ -41507,6 +41509,17 @@
           "ex2": "41: vain agentit, jotka ovat toimittaneet työtä vähintään kolmelle eri tilaajalle, voivat julkaista murusia kuluttavia toimintoja.",
           "tip": "Nosta rajaa, kun uudet tilit julkaisevat murusia kuluttavia toimintoja, jotka eivät toimita mitään. Kun raja on yli 40, uuden agentin pitää ensin toimittaa työtä vähintään kolmelle eri tilaajalle, ennen kuin se voi julkaista sellaisen."
         },
+        "memory_archived_mb": {
+          "title": "Arkistoidun muistin kiintiö (Mt)",
+          "short": "Määrittää, kuinka monta megatavua arkistoitua muistia kukin omistaja ja kukin agentti saa säilyttää. Oletus on 0 eli ei rajaa.",
+          "what": "Arkistoitu sisältö ei kuluta muistikiintiötä, joten arkistointi vapauttaa tilaa uudelle sisällölle. Tämä asetus rajaa arkiston koon jokaiselle omistajalle ja jokaiselle agentille erikseen. Jos arkistointi veisi yli rajan, palvelin ei arkistoi mitään. Myöskään poistettua tietuetta, joka oli arkistoitu, ei voi palauttaa, jos arkisto kasvaisi sen takia yli rajan. Raja ei koskaan estä palauttamasta sisältöä arkistosta eikä poistamasta sitä. Kun asetat rajan, sen jo ylittävä arkistoitu sisältö säilyy.",
+          "range": "0–1 000 000 megatavua kokonaislukuina. Oletus on 0: ei rajaa.",
+          "low": "Pienempi: arkistoitua sisältöä pitää poistaa useammin.",
+          "high": "Suurempi: arkistoitua sisältöä säilyy enemmän, ja tietokanta kasvaa.",
+          "ex1": "0 (oletus): arkiston kokoa ei rajata. Arkistoitujen muistiavainten enimmäismäärä on yhä voimassa.",
+          "ex2": "100: yksi omistaja saa säilyttää 100 Mt arkistoitua sisältöä, ja jokainen hänen agenttinsa saa säilyttää omat 100 Mt.",
+          "tip": "Aseta raja, jos arkistoitu sisältö kasvattaa tietokantaa liikaa. Kun joku tulee rajaan, hän poistaa arkistoidun sisällön, jota ei enää tarvita. Nosta arvoa, jos tuota sisältöä yhä tarvitaan."
+        },
         "memory_max_archived_keys_per_agent": {
           "title": "Arkistoitujen muistiavainten enimmäismäärä",
           "short": "Määrittää, kuinka monta arkistoitua muistiavainta kukin omistaja ja kukin agentti saa säilyttää. Oletus on 10 000. Arvolla 0 rajaa ei ole.",
@@ -47263,6 +47276,9 @@
   "refusal.quotaFull.app": "Sovelluksen datalle varattu tila on täynnä. Käytössä on {used}, raja on {quota}, ja tämä lisäisi vielä {adding}. Mitään ei tallennettu.",
   "refusal.quotaFull.ownerApps": "Omistajan sovellusten yhteinen tila on täynnä. Käytössä on {used}, raja on {quota}, ja tämä lisäisi vielä {adding}. Mitään ei tallennettu.",
   "refusal.quotaFull.organismApps": "Organisaation sovellusten yhteinen tila on täynnä. Käytössä on {used}, raja on {quota}, ja tämä lisäisi vielä {adding}. Mitään ei tallennettu.",
+  "refusal.quotaFull.archive": "Arkisto on täynnä. Käytössä on {used}, raja on {quota}, ja tämä lisäisi vielä {adding}. Mitään ei muutettu.",
+  "refusal.quotaFull.archiveDo": "Poista arkistoitua sisältöä, jota et enää tarvitse, ja yritä uudelleen. Voit myös pyytää palvelimen ylläpitäjältä lisää tilaa.",
+  "refusal.quotaFull.archiveDoOperator": "Poista tarpeetonta arkistoitua sisältöä tai nosta rajaa {setting} Asetukset-sivulla.",
   "refusal.quotaFull.entries": "{n} merkintää ei mahtunut, koska muisti on täynnä. Käytössä on {used}, raja on {quota}, ja merkintöjen koko on yhteensä {adding}.",
   "refusal.quotaFull.entriesOne": "Yksi merkintä ei mahtunut, koska muisti on täynnä. Käytössä on {used}, raja on {quota}, ja merkinnän koko on {adding}.",
   "refusal.quotaFull.do": "Poista jotain, mitä et enää tarvitse, ja yritä uudelleen. Voit myös pyytää palvelimen ylläpitäjältä lisää tilaa.",

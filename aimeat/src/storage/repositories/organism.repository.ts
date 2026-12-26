@@ -11,6 +11,8 @@
  *   - PendingApproval methods: create/get/list/update plus listOverduePendingApprovals
  *
  * @version-history
+ *   2026-12-26 — listOpenApprovalsOfAccount: the undecided questions of an account, for its data export
+ *     (security review portion 59).
  *   2026-12-25 — changeOrganismAgents: agents on and off the agent list atomically (security review portion
  *     58, coherence C3).
  *   2026-12-25 — updatePendingApproval takes `expect`: the write only while the stored approval still is
@@ -138,6 +140,12 @@ export interface OrganismRepository {
    * once per member organism. Keyed by organismId (an org with none is absent).
    */
   listPendingApprovalsForOrgs(organismIds: string[], opts?: { status?: string }): Promise<Record<string, PendingApprovalRecord[]>>;
+  /**
+   * The approvals an account and its agents and outside apps asked for that nobody has decided, in every
+   * organism, oldest first, a page at a time: the rows the account's erasure deletes, read by the same
+   * identities (storage/erased-party.ts partyIdentities), for its data export (services/owner-export/).
+   */
+  listOpenApprovalsOfAccount(account: { name: string; ghiis: string[] }, page: { limit: number; offset?: number }): Promise<PendingApprovalRecord[]>;
   /**
    * Write the given fields of one approval and answer it as it is stored after. With `expect` the write
    * happens only while the stored row still is what `expect` names, tested in the statement itself: a

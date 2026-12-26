@@ -20247,6 +20247,7 @@
     "cfg_quota_memory_max_value_size_kb": "Memory value size cap",
     "cfg_quota_memory_max_keys_per_agent": "Memory keys cap",
     "cfg_quota_memory_max_archived_keys_per_agent": "Archived memory keys cap",
+    "cfg_quota_memory_archived_mb": "Archived memory quota (MB)",
     "cfg_connections_enabled": "Outbound connections",
     "cfg_connections_google_client_id": "Google app id",
     "cfg_connections_google_services": "Google app services",
@@ -20665,6 +20666,7 @@
     "cfgDesc_quota_memory_max_value_size_kb": "Max memory value size in KB",
     "cfgDesc_quota_memory_max_keys_per_agent": "The most memory keys each owner and each agent may hold.",
     "cfgDesc_quota_memory_max_archived_keys_per_agent": "The most archived memory keys each owner and each agent may hold. Archived keys do not count toward the memory keys cap; they count here. 0: no limit.",
+    "cfgDesc_quota_memory_archived_mb": "Archived memory quota in MB, for each owner and for each agent separately. Archived content does not count toward the memory quota; it counts here. 0: no limit.",
     "cfgDesc_connections_enabled": "Master switch for outbound connections. Off: no connection is offered, whatever app or credentials a person brought.",
     "cfgDesc_connections_google_client_id": "Google app for YouTube, Gmail and Google Calendar (NOT the sign-in client)",
     "cfgDesc_connections_google_services": "The services this server's own Google app offers: youtube, google-mail, google-mail-send, google-calendar, google-calendar-write. Empty offers none of them. google-calendar-write adds events to a person's own calendar and needs the scopes calendar.events.owned and userinfo.email declared. List only the services the app declares on its consent screen at Google. Otherwise people see a warning about an unverified app. A service you leave out still works with a person's own Google app, and a connection made earlier keeps working. Takes effect at the next start.",
@@ -40566,6 +40568,17 @@
           "ex2": "41: only agents that have delivered work to at least three different requesters can publish actions with pacing.",
           "tip": "Raise the floor when new accounts publish actions with pacing that do not deliver. Above 40, a new agent must first deliver work to at least three different requesters before it can publish one."
         },
+        "memory_archived_mb": {
+          "title": "Archived memory quota (MB)",
+          "short": "Sets how many megabytes of archived memory each owner and each agent may keep. The default is 0, which is no limit.",
+          "what": "Archived content does not count toward the memory quota, so archiving frees room for new content. This setting limits the size of the archive, for each owner and for each agent separately. An archive that would pass the limit is refused, and nothing is archived. A deleted record that was archived cannot be restored either if it would take the archive past the limit. The limit never refuses taking content out of the archive or deleting it. When you set a limit, archived content that is already past it stays.",
+          "range": "0 to 1,000,000 megabytes, in whole numbers. The default is 0: no limit.",
+          "low": "Lower: archived content must be deleted more often.",
+          "high": "Higher: more archived content stays, and the database grows.",
+          "ex1": "0 (the default): the size of the archive is not limited. The archived memory keys cap still applies.",
+          "ex2": "100: one owner may keep 100 MB of archived content, and each of their agents may keep 100 MB of its own.",
+          "tip": "Set a limit when archives make the database grow too much. When someone reaches it, they delete archived content they no longer need. Raise the value if that content is still needed."
+        },
         "memory_max_archived_keys_per_agent": {
           "title": "Archived memory keys cap",
           "short": "Sets how many archived memory keys each owner and each agent may keep. The default is 10,000; 0 is no limit.",
@@ -46321,6 +46334,9 @@
   "refusal.quotaFull.app": "The space for this app's data is full: {used} of {quota} is in use, and this would add {adding}. Nothing was saved.",
   "refusal.quotaFull.ownerApps": "The space the owner's apps share is full: {used} of {quota} is in use, and this would add {adding}. Nothing was saved.",
   "refusal.quotaFull.organismApps": "The space the organisation's apps share is full: {used} of {quota} is in use, and this would add {adding}. Nothing was saved.",
+  "refusal.quotaFull.archive": "The archive is full: {used} of {quota} is in use, and this would add {adding}. Nothing was changed.",
+  "refusal.quotaFull.archiveDo": "Delete archived content you no longer need and try again, or ask the operator of this server for more room.",
+  "refusal.quotaFull.archiveDoOperator": "Delete archived content that is no longer needed, or raise the limit {setting} on the Config page.",
   "refusal.quotaFull.entries": "{n} entries did not fit, because the memory is full: {used} of {quota} is in use, and they are {adding} in all.",
   "refusal.quotaFull.entriesOne": "One entry did not fit, because the memory is full: {used} of {quota} is in use, and the entry is {adding}.",
   "refusal.quotaFull.do": "Remove something you no longer need and try again, or ask the operator of this server for more room.",

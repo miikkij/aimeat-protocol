@@ -9,9 +9,10 @@
  *   A quota is about room that stays taken, and a morsel paces what comes back every day, so no text here
  *   names morsels: a write past a quota is refused, and nothing buys it.
  * @structure sizeWords(bytes) · quotaFullWords(what, usedBytes, quotaMb, addingBytes, setting) ·
- *   quotaFiguresOf(message) · quotaDetailsOf(code, message)
+ *   archiveFullWords(usedBytes, quotaMb, addingBytes, stays) · quotaFiguresOf(message) · quotaDetailsOf(code, message)
  * @usage quotaFullWords('Memory quota exceeded', 10_400_000, 10, 300_000, 'quota.memory_mb')
  * @version-history
+ *   v1.1.0 — 2026-12-26 — archiveFullWords, for the operator's limit on archived memory (Jouni, 2026-12-26).
  *   v1.0.1 — 2026-12-23 — The figures are read back in linear time (CodeQL #1912).
  *   v1.0.0 — 2026-12-22 — Initial.
  */
@@ -28,6 +29,18 @@ export function quotaFullWords(what: string, usedBytes: number, quotaMb: number,
   return `${what}: ${sizeWords(usedBytes)} of ${quotaMb} MB is used, and this write would add ${sizeWords(addingBytes)}. `
     + 'Nothing was stored, and everything that is there already stays. Remove something that is no longer needed, '
     + `or ask the operator of this server for more room (the setting ${setting}).`;
+}
+
+/** The operator setting that limits one holder's archived memory (services/memory/ceilings.ts). */
+const ARCHIVED_SETTING = 'quota.memory_archived_mb';
+
+/**
+ * The words of an archive, or a restore of an archived record, that would grow the archive past its
+ * limit. `stays` says what became of the content: "Nothing was archived."
+ */
+export function archiveFullWords(usedBytes: number, quotaMb: number, addingBytes: number, stays: string): string {
+  return `Archived memory quota exceeded: ${sizeWords(usedBytes)} of ${quotaMb} MB is used, and this would add ${sizeWords(addingBytes)} to the archive. `
+    + `${stays} Delete archived content you no longer need, or ask the operator of this server for more room (the setting ${ARCHIVED_SETTING}).`;
 }
 
 /** What a full quota's refusal says, as values: a page writes its own sentence in the reader's language. */
@@ -47,16 +60,19 @@ export interface QuotaFigures {
  */
 const FULL = /: ([\d.]+) (kB|MB) of ([\d.]+) MB is used, and this write would add ([\d.]+) (kB|MB)\. Nothing was stored, and everything that is there already stays\. Remove something that is no longer needed, or ask the operator of this server for more room \(the setting (quota\.[a-z_]+)\)/;
 
+/** The same for {@link archiveFullWords}, up to the words that differ between an archive and a restore. */
+const ARCHIVE_FULL = /Archived memory quota exceeded: ([\d.]+) (kB|MB) of ([\d.]+) MB is used, and this would add ([\d.]+) (kB|MB) to the archive\. /;
+
 /**
- * The figures of a sentence {@link quotaFullWords} wrote, or null for any other. The refusal passes some
+ * The figures of a sentence {@link quotaFullWords} or {@link archiveFullWords} wrote, or null for any other. The refusal passes some
  * sixty callers as a status, a code and a sentence, so the envelope reads the figures back here, beside
  * the words that carry them, and `error.details.quota` is on every answer without a change in each caller.
  */
 export function quotaFiguresOf(message: string): QuotaFigures | null {
-  const m = FULL.exec(message);
+  const m = FULL.exec(message) ?? ARCHIVE_FULL.exec(message);
   if (!m) return null;
   const bytes = (n: string, unit: string): number => Math.round(Number(n) * (unit === 'MB' ? MB : KB));
-  return { setting: m[6]!, used_bytes: bytes(m[1]!, m[2]!), quota_bytes: bytes(m[3]!, 'MB'), adding_bytes: bytes(m[4]!, m[5]!) };
+  return { setting: m[6] ?? ARCHIVED_SETTING, used_bytes: bytes(m[1]!, m[2]!), quota_bytes: bytes(m[3]!, 'MB'), adding_bytes: bytes(m[4]!, m[5]!) };
 }
 
 /** The `details` of a refusal for a full quota, or undefined for any other. */

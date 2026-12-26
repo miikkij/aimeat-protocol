@@ -13,6 +13,8 @@
  * @structure HolderHost · memoryHolderMethods
  * @usage Object.assign(SqliteStorage.prototype, memoryHolderMethods) in ../index.ts
  * @version-history
+ *   v1.5.0 — 2026-12-26 — archivedMemoryBytes, and an archived row in the bin counts no bytes, as on
+ *     PostgreSQL (Jouni, 2026-12-26).
  *   v1.4.0 — 2026-12-22 — listBinnedMemory and purgeBinnedMemory: the oldest of one holder's bin,
  *     read past the first page with `skip` (services/memory/bin-room.ts).
  *   v1.3.0 — 2026-12-22 — binnedMemoryBytes and memoryTotalsOver: how much a holder holds, for the quota
@@ -31,8 +33,13 @@ interface HolderHost { db: Database.Database }
 
 export const memoryHolderMethods = {
   async binnedMemoryBytes(this: HolderHost, ownerGaii: string): Promise<number> {
-    // Every row of the owner counts in the kept total here, the archived ones too.
-    const row = this.db.prepare('SELECT COALESCE(SUM(byteSize), 0) AS b FROM memory WHERE ownerGaii = ? AND deletedAt IS NOT NULL').get(ownerGaii) as { b: number };
+    // An archived row counts no bytes in the kept total (schema-memory-totals.ts), so it is left out here too.
+    const row = this.db.prepare('SELECT COALESCE(SUM(byteSize), 0) AS b FROM memory WHERE ownerGaii = ? AND deletedAt IS NOT NULL AND archived = 0').get(ownerGaii) as { b: number };
+    return row.b;
+  },
+
+  async archivedMemoryBytes(this: HolderHost, ownerGaii: string): Promise<number> {
+    const row = this.db.prepare('SELECT COALESCE(SUM(byteSize), 0) AS b FROM memory WHERE ownerGaii = ? AND archived = 1 AND deletedAt IS NULL').get(ownerGaii) as { b: number };
     return row.b;
   },
 
@@ -42,8 +49,9 @@ export const memoryHolderMethods = {
   },
 
   async listBinnedMemory(this: HolderHost, ownerGaii: string, opts: { limit: number; prefix?: string; skip?: number }): Promise<BinnedMemoryRow[]> {
+    // An archived row counts no bytes in the kept total (binnedMemoryBytes above).
     return this.db.prepare(
-      `SELECT key, COALESCE(byteSize, 0) AS byteSize, createdAt, deletedAt FROM memory
+      `SELECT key, CASE WHEN archived = 0 THEN COALESCE(byteSize, 0) ELSE 0 END AS byteSize, createdAt, deletedAt FROM memory
        WHERE ownerGaii = ? AND deletedAt IS NOT NULL${opts.prefix ? ' AND key GLOB ?' : ''} ORDER BY deletedAt, key LIMIT ? OFFSET ?`,
     ).all(ownerGaii, ...(opts.prefix ? [globPrefix(opts.prefix)] : []), Math.max(1, Math.floor(opts.limit)), Math.max(0, Math.floor(opts.skip ?? 0))) as BinnedMemoryRow[];
   },

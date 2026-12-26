@@ -18,6 +18,7 @@
  *   listKeyActivity
  * @usage import { searchTextMemory, archivedSql } from './repos/memory.js';
  * @version-history
+ *   2026-12-26 — sumMemoryBytesForOwners leaves archived rows out, as PostgreSQL's does (Jouni, 2026-12-26).
  *   2026-12-25 — An expired row goes with its kept versions (./memory-removal.ts, F-20a94978d1).
  *   2026-12-08 — The private deserialiser carries writtenByApp, as methods/memory.ts does.
  *   2026-11-09 — tagsSql: a wanted tag tested in SQL on the row's JSON tag list.
@@ -175,7 +176,7 @@ function isMemoryExpired(record: MemoryRecord): boolean {
 /** Sum the byte size of one owner's memory values, computed entirely in SQLite (no rows/values
  *  transferred to JS). Backs the memory total-size quota — replaces a load-all + re-serialise. */
 export function sumMemoryBytes(db: Database.Database, ownerGaii: string): number {
-  // SUM(byteSize) over every row of the owner, as the triggers of schema-memory-totals.ts keep it on
+  // SUM(byteSize) over the owner's rows not archived, as the triggers of schema-memory-totals.ts keep it on
   // every change; this summed every row of the owner on every memory write (codebase analysis
   // 2026-11-03, item C3).
   const row = db.prepare('SELECT bytes FROM memory_totals WHERE ownerGaii = ?').get(ownerGaii) as { bytes: number } | undefined;
@@ -183,11 +184,11 @@ export function sumMemoryBytes(db: Database.Database, ownerGaii: string): number
 }
 
 /** Sum value bytes across MANY owner identities in one SQL SUM — the owner-scope total-usage figure
- *  (replaces one sumMemoryBytes call per identity). */
+ *  (replaces one sumMemoryBytes call per identity), an archived row left out as there. */
 export function sumMemoryBytesForOwners(db: Database.Database, ownerGaiis: string[]): number {
   if (ownerGaiis.length === 0) return 0;
   const placeholders = ownerGaiis.map(() => '?').join(',');
-  const row = db.prepare(`SELECT COALESCE(SUM(byteSize), 0) AS s FROM memory WHERE ownerGaii IN (${placeholders})`).get(...ownerGaiis) as { s: number };
+  const row = db.prepare(`SELECT COALESCE(SUM(byteSize), 0) AS s FROM memory WHERE ownerGaii IN (${placeholders}) AND archived = 0`).get(...ownerGaiis) as { s: number };
   return row.s;
 }
 

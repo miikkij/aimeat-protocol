@@ -7,6 +7,7 @@
  *   Extracted from config.ts to satisfy max-file-lines; config.ts re-exports
  *   every symbol so no consumer import changes.
  * @version-history
+ *   2026-12-26 — memoryArchivedQuotaMb (Jouni, 2026-12-26).
  *   2026-12-25 — extensionMaxPayMorsels is gone: a manifest's payMorsels above 0 is refused, so nothing read it.
  *   2026-12-25 — complianceReportRetentionDays (security review, item 52.3; Jouni, 2026-12-24).
  *   2026-12-24 — ftnProviderLevels and ftnTestProvider (Jouni, 2026-12-24).
@@ -378,6 +379,11 @@ export interface AimeatConfig extends UsageWatchConfig, SupportUpstreamConfig, F
    * among live rows; this is their own ceiling, asked when an archive would add to it. 0 = no limit.
    */
   memoryMaxArchivedKeysPerAgent: number;
+  /**
+   * The most archived memory, in MB, each owner and each agent may hold (services/memory/ceilings.ts
+   * archiveWithinCeiling). Archived bytes are outside memoryQuotaMb. 0 = no limit, the default.
+   */
+  memoryArchivedQuotaMb: number;
   /**
    * How long a deleted memory record stays takeable-back before the sweeper removes it for good.
    *

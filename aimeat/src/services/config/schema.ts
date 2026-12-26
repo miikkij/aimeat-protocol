@@ -12,6 +12,8 @@
  *   - CONFIG_FIELDS: the exhaustive field list grouped by domain (node, morsel policy, auth, features, work, quotas, federation, ...)
  *
  * @version-history
+ *   2026-12-26 — quota.memory_archived_mb (AIMEAT_MEMORY_ARCHIVED_QUOTA_MB), mutable, default 0 = no limit:
+ *     archived memory is outside the memory quota and gets a limit of its own (Jouni, 2026-12-26).
  *   2026-12-25 — cortex.max_installed and extensions.max_installed take -1, the default: the limit grows
  *     with the accounts. 0 is taken too and refuses every new install (Jouni, 2026-12-25).
  *   2026-12-24 — home_computers.enabled and home_computers.max_per_account (0 = no limit).
@@ -513,6 +515,7 @@ export const CONFIG_FIELDS: ConfigFieldDef[] = [
   // Archived rows are outside the key ceiling above, so an archive frees live room; without a ceiling
   // of their own, write, archive, write stored past every limit (secaudit2026nov08b round 15b).
   { key: 'memoryMaxArchivedKeysPerAgent', dotPath: 'quota.memory_max_archived_keys_per_agent', envVar: 'AIMEAT_MEMORY_MAX_ARCHIVED_KEYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10000000, immutable: false, description: 'The most archived memory keys each owner and each agent may hold. Archiving takes keys out of the memory keys cap and into this one; an archive that would pass it is refused and nothing is archived. Delete archived content that is no longer needed, or raise this value. This limit never refuses bringing content back from the archive or deleting it. 0: no limit', range: '0-10000000' },
+  { key: 'memoryArchivedQuotaMb', dotPath: 'quota.memory_archived_mb', envVar: 'AIMEAT_MEMORY_ARCHIVED_QUOTA_MB', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 1000000, immutable: false, description: 'Archived memory quota in MB, for each owner and for each agent separately. Archived content takes no space of the memory quota; this is its own limit. An archive that would pass it is refused and nothing is archived. This limit never refuses bringing content back from the archive or deleting it. 0: no limit', range: '0-1000000' },
   // How long a deleted memory record can still be taken back. 0 makes a delete immediate and
   // final, which is a legitimate choice an operator should have to make rather than inherit.
   { key: 'memoryDeleteGraceDays', dotPath: 'quota.memory_delete_grace_days', envVar: 'AIMEAT_MEMORY_DELETE_GRACE_DAYS', type: 'number', validate: v => typeof v === 'number' && Number.isInteger(v) && (v as number) >= 0, immutable: false, description: 'Days a deleted memory record stays takeable back before it is removed for good. The oldest go earlier when deleted records take more than one memory quota', range: '0-365' },

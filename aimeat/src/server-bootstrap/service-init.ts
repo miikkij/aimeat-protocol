@@ -11,6 +11,7 @@
  *   shared service handles consumed by route mounting.
  * @usage const services = await initializeServices(config, storage);
  * @version-history
+ *   2026-12-26 — removeLeftVersionsOnce: the earlier versions whose record is gone (security review portion 59).
  *   2026-12-25 — sealStoredAgentSecrets(), after the node listens: the secrets of agent webhooks and delivery
  *     targets stored in clear are sealed (security review portion 61b, F-7edfe092d0).
  *   2026-12-25 — The node context gets the extension runner (extensionRun) first, for an extension that
@@ -253,6 +254,7 @@ import { resumeReencryptAtBoot } from '../services/key-reencrypt/job.js';
 import { returnFiles, waitingFiles } from '../services/node-backup/files.js';
 import { queueAfterListen } from './after-listen.js';
 import { settleNamesLeftOnce } from '../services/owner/names-left-once.js';
+import { removeLeftVersionsOnce } from '../services/memory-versions/left-versions-once.js';
 import { syncMemberships } from '../services/federation/network/member.js';
 import { heldReceiver } from '../services/federation/network/relay-receive.js';
 import { sweepOwnNodes } from '../services/federation/network/own-nodes.js';
@@ -516,6 +518,8 @@ export async function initializeServices(
   // The names that account erasures before 2026-12-25 left in other people's contacts, marks, labels,
   // approvals and help questions (services/owner/names-left-once.ts). In pages, after the node listens.
   queueAfterListen('names of erased accounts', () => settleNamesLeftOnce(storage, config));
+  // The earlier versions of records that are gone, once (services/memory-versions/left-versions-once.ts).
+  queueAfterListen('versions of deleted records', () => removeLeftVersionsOnce(storage, config));
 
   // Encrypt the payment secrets of every seller record written before they were stored sealed.
   // Until this runs, a plain Stripe key is readable through the generic memory doors

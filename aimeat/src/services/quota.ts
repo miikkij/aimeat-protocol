@@ -4,7 +4,8 @@
  * SPDX-License-Identifier: MIT
  * @description Quota enforcement — RFC §8.2, §8.4, §5.7.4
  *
- * Memory:        default 10 MB for each owner and for each agent (quota.memory_mb)
+ * Memory:        default 10 MB for each owner and for each agent (quota.memory_mb); archived memory does
+ *                not count and has a limit of its own, none by default (quota.memory_archived_mb)
  * Storage:       default 100 MB for each owner and for each agent (quota.storage_mb)
  *
  * A write that would grow what is stored past its quota is refused with QUOTA_EXCEEDED, and the refusal
@@ -18,6 +19,7 @@
  * the same moment do not both take the last room, and the bin of deleted records has a bound.
  *
  * @version-history
+ *   2026-12-26 — Archived memory is outside the memory quota on both providers (Jouni, 2026-12-26).
  *   2026-12-22 — The checks answer `addedBytes`, what the write's own step is asked with (./quota/room.ts;
  *     security review portion 34).
  *   2026-12-22 — A write past the quota is refused; the overage in morsels (chargeOverage and its two

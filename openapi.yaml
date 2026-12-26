@@ -14491,6 +14491,11 @@ paths:
         Since 2026-12-22 it includes `capability_calls` (the call log lines the person, their agents and
         their apps left in capabilities, within the node's log retention) and `capability_vouches`, and
         `capabilities` holds the ones the person's agents made as well.
+
+        Since 2026-12-26 it includes `organism_pending_approvals`, the questions the person, their agents
+        and their outside apps asked an organism that nobody has decided: `{ id, organism_id, asked_by,
+        action, question, asked_for, gate_id, stage_id, risk, approver_role, status, deadline, created_at,
+        updated_at }`. A question of another member is not in it, and neither is a decided one.
       tags: [Identity]
       security:
         - BearerAuth: []
@@ -27313,7 +27318,8 @@ paths:
         (`memoryQuotaMb`) answers 413 QUOTA_EXCEEDED naming that setting, and the
         record stays in the bin. A record that was archived when it was deleted comes
         back archived, so it also asks the archived memory key limit
-        (`memoryMaxArchivedKeysPerAgent`), with the same answer.
+        (`memoryMaxArchivedKeysPerAgent`) and the archived memory quota
+        (`memoryArchivedQuotaMb`, when the operator sets one), with the same answer.
 
 
         A restore asks the write path's value rules too. An agent's live crew
@@ -72009,6 +72015,11 @@ paths:
         the archiving account, in person or through one of its agents, past it answers 413
         QUOTA_EXCEEDED naming that setting, and nothing is archived. Rows of other members are archived
         without asking their count. Unarchive and delete are never refused by this limit.
+
+        Archived rows take no space of the memory quota (`memoryQuotaMb`) either. An operator can limit
+        their size on its own (`memoryArchivedQuotaMb`, `AIMEAT_MEMORY_ARCHIVED_QUOTA_MB`, in MB,
+        default 0 for no limit), asked of the same account in the same way: an archive past it answers
+        413 QUOTA_EXCEEDED with the figures in `details.quota`, and nothing is archived.
       tags: [Organisms]
       security:
         - BearerAuth: []
@@ -72031,7 +72042,7 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '413': { description: 'QUOTA_EXCEEDED: the archive would pass the archived memory key limit (memoryMaxArchivedKeysPerAgent); nothing was archived' }
+        '413': { description: 'QUOTA_EXCEEDED: the archive would pass the archived memory key limit (memoryMaxArchivedKeysPerAgent) or the archived memory quota (memoryArchivedQuotaMb); nothing was archived' }
 
   /v1/organisms/{id}/unarchive:
     post:

@@ -15,6 +15,8 @@
  *     ceiling and the byte budget.
  * @usage cd aimeat && DATABASE_URL=postgresql://… pnpm exec vitest run test/unit/memory-totals.test.ts
  * @version-history
+ *   2026-12-26 — The full count of the bytes leaves archived rows out on SQLite too: the kept total does
+ *     since portion 59, decision 1. No other assertion changed.
  *   2026-12-22 — The prefix list is held against the newest migration that defines the key share, since
  *     0172 replaced the one in 0125 (security review portion 32). The assertion is unchanged.
  *   2026-11-04 — The full-count storage answers getMemoryTotals by a full count instead of lacking
@@ -48,7 +50,7 @@ beforeAll(async () => {
   if (REQUIRE_POSTGRES && !PG_URL) throw new Error('Postgres conformance requires DATABASE_URL.');
   const sqlite = await createStorage({ provider: 'sqlite', sqlitePath: SQLITE_PATH });
   const db = (sqlite as unknown as { db: { prepare: (s: string) => { get: (...a: unknown[]) => { s: number } } } }).db;
-  provs.push({ name: 'sqlite', storage: sqlite, fullBytes: async o => db.prepare('SELECT COALESCE(SUM(byteSize), 0) AS s FROM memory WHERE ownerGaii = ?').get(o).s });
+  provs.push({ name: 'sqlite', storage: sqlite, fullBytes: async o => db.prepare('SELECT COALESCE(SUM(byteSize), 0) AS s FROM memory WHERE ownerGaii = ? AND archived = 0').get(o).s });
   if (PG_URL) {
     pgClient = new pg.Client(PG_URL);
     await pgClient.connect();

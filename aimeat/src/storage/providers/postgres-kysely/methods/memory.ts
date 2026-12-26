@@ -10,6 +10,7 @@
  *   (ranked, best-first). Bound to PostgresKyselyStorage via the prototype merge in ../index.ts.
  * @version-history
  *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
+ *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord (../memory-rows.ts).
  *   2026-12-25 — Security review portion 59. setMemory: the UPDATE computes the version and answers it, and
  *     a row that changed or went after the first read is read again (F-3002f45591); a write over a deleted
  *     record is not archived (C2). createMemoryIfAbsent over a deleted or expired row starts a new record
@@ -73,12 +74,12 @@
  */
 import { sql } from 'kysely';
 import type { ArchiveFilter, MemoryRecord } from '../../../interface.js';
-import type { BinPosition, KeyActivityRow, MemoryListOpts, MemoryMetaRow, MemoryPosition, MemoryTotals, MemoryTextHit, MemoryTextSearchOpts, MemoryVersionRecord } from '../../../repositories/memory.repository.js';
+import type { BinPosition, KeyActivityRow, MemoryListOpts, MemoryMetaRow, MemoryPosition, MemoryTotals, MemoryTextHit, MemoryTextSearchOpts, MemoryVersionRecord, VersionKey, VersionKeyPage, VersionKeysWithoutRecord } from '../../../repositories/memory.repository.js';
 import { clampKeyActivityLimit } from '../../../repositories/memory.repository.js';
 import type { PostgresKyselyStorage } from '../index.js';
 import { resolveGroupId } from '../../../memory-sharing.js';
 import { buildSearchBlob, byteSize, isLive, jsonb, rowToMeta, rowToRecord } from '../helpers.js';
-import { deleteAbsentRow, deleteRowsAndVersions, expiredRow } from '../memory-rows.js';
+import { deleteAbsentRow, deleteRowsAndVersions, deleteVersionsWithoutRecord, expiredRow, versionKeysWithoutRecord } from '../memory-rows.js';
 import { likePrefix } from '../../../key-prefix.js';
 
 type ListOpts = MemoryListOpts;
@@ -776,6 +777,14 @@ export const memoryMethods = {
       .where('ownerGaii', '=', ownerGaii).where('key', '=', key).where('version', '<=', cut.version)
       .executeTakeFirst();
     return Number(r.numDeletedRows ?? 0);
+  },
+
+  async listVersionKeysWithoutRecord(this: PostgresKyselyStorage, page: VersionKeyPage): Promise<VersionKeysWithoutRecord> {
+    return versionKeysWithoutRecord(this.db, page);
+  },
+
+  async deleteVersionsWithoutRecord(this: PostgresKyselyStorage, keys: VersionKey[]): Promise<number> {
+    return deleteVersionsWithoutRecord(this.db, keys);
   },
 
   async archiveMemoryByKey(this: PostgresKyselyStorage, keyOrPrefix: string, opts: { archivedRoot: string; archivedBy: string; archivedAt: string; match?: 'exact' | 'prefix' | 'subtree' }): Promise<number> {

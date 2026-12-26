@@ -16,6 +16,8 @@
  * @version-history
  *   2026-12-26 — holdMemoryAtVersions: many rows held at the versions that were read, for a publish that
  *     decides on several records and writes them together (security review portion 65, coherence C1).
+ *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord, for the versions final deletes left (portion 59, D6).
+ *   2026-12-26 — archivedMemoryBytes, and the byte sums leave archived rows out on both providers (Jouni, 2026-12-26).
  *   2026-12-25 — Security review portion 59: a hard delete and the expiry take the kept versions with the
  *     row, a create over a deleted or expired record starts a history of its own, restoreMemory takes
  *     `unarchive`, listAllMemory, listAllMemoryMeta and listAllDeletedMemory take `after`, and the bin has one order.
@@ -163,6 +165,22 @@ export interface MemoryPosition {
   ownerGaii: string;
 }
 
+/** The key of a record or of its kept versions: who holds it, and its name. */
+export type VersionKey = Pick<MemoryVersionRecord, 'ownerGaii' | 'key'>;
+
+/** One page of {@link MemoryRepository.listVersionKeysWithoutRecord}: at most `limit` keys are read. */
+export interface VersionKeyPage {
+  after?: VersionKey;
+  limit: number;
+}
+
+export interface VersionKeysWithoutRecord {
+  /** The keys read that have versions and no record. */
+  keys: VersionKey[];
+  /** The last key read, the next page's `after`; null at the end. */
+  next: VersionKey | null;
+}
+
 /** A place in the order of the bin: the last row of the page before, or a time with an empty owner and key for every row deleted up to it. */
 export interface BinPosition extends MemoryPosition {
   deletedAt: string;
@@ -305,8 +323,8 @@ export interface MemoryRepository {
    */
   countMemoryWithOrigins(): Promise<number>;
   /**
-   * Sum the byte size of all of ONE owner's memory VALUES, computed DB-side (no values loaded/
-   * transferred). Backs the memory total-size quota (§8.2). Cheap and O(1)-ish via a stored
+   * Sum the byte size of ONE owner's memory VALUES, computed DB-side (no values loaded/
+   * transferred): every row not archived, a row in the bin included. Backs the memory total-size quota (§8.2). Cheap and O(1)-ish via a stored
    * per-row `byteSize`, unlike loading every record and re-serialising its value on each write —
    * that load-all was O(N) per write / O(N²) per bulk import.
    */
@@ -319,6 +337,12 @@ export interface MemoryRepository {
   getMemoryTotals(ownerGaii: string): Promise<MemoryTotals>;
   /** How many of the bytes {@link getMemoryTotals} counts lie in the bin: a deleted record keeps them there until the purge. */
   binnedMemoryBytes(ownerGaii: string): Promise<number>;
+  /**
+   * The byte size of one principal's archived records outside the bin, which {@link getMemoryTotals}
+   * leaves out. Summed from the rows: only an archive asks it, and only when the operator limits
+   * archived memory (services/memory/ceilings.ts).
+   */
+  archivedMemoryBytes(ownerGaii: string): Promise<number>;
   /** The principals whose kept total is over `minBytes`, the fullest first, at most `limit`: one grouped read of the kept totals. */
   memoryTotalsOver(minBytes: number, limit: number): Promise<Array<{ ownerGaii: string; bytes: number }>>;
   /**
@@ -331,6 +355,7 @@ export interface MemoryRepository {
    * Sum the byte size of memory VALUES across MANY owner identities (GHII + agents + GEAIs) in ONE
    * DB-side aggregate — the owner-scope total-usage figure (profile Home). Replaces calling
    * {@link sumMemoryBytes} once per identity (an owner with ~100 agents = ~100 serial round-trips).
+   * Archived rows are left out there and here.
    */
   sumMemoryBytesForOwners(ownerGaiis: string[]): Promise<number>;
   /**
@@ -459,6 +484,17 @@ export interface MemoryRepository {
    * many were deleted. The lifecycle of a key that keeps history (services/context/history-keys.ts).
    */
   pruneMemoryHistory(ownerGaii: string, key: string, keep: number): Promise<number>;
+  /**
+   * The keys that have kept versions and no record, a page at a time in (holder, key) order. A record of
+   * any state counts as one: live, archived, in the bin or expired. Every holder's keys, with no
+   * authorization: the caller is the node's start (services/memory-versions/left-versions-once.ts).
+   */
+  listVersionKeysWithoutRecord(page: VersionKeyPage): Promise<VersionKeysWithoutRecord>;
+  /**
+   * Delete the kept versions of those of `keys` that have no record. The delete itself tests it, so a key
+   * whose record was made after the read keeps its versions. Returns how many versions were deleted.
+   */
+  deleteVersionsWithoutRecord(keys: VersionKey[]): Promise<number>;
 
   /**
    * ARCHIVE — flag every currently-ACTIVE memory row under a key (exact or prefix) as archived,

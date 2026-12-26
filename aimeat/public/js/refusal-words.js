@@ -16,6 +16,7 @@
  *   import { refusalText } from '/js/refusal-words.js';
  *   catch (e) { showToast(refusalText(e, 'contacts.refusal.', 'contacts.refusal.addFailed'), true); }
  * @version-history
+ *   v1.3.0 — 2026-12-26 — quotaFullText says a full archive too (quota.memory_archived_mb; Jouni, 2026-12-26).
  *   v1.2.0 — 2026-12-22 — A call refused over a saved AI key that is held (details.reason KEY_HELD) is said
  *     in refusal.KEY_HELD, not in the words of a missing key.
  *   v1.2.0 — 2026-12-22 — quotaFullText: a full memory, file store or app space in the reader's language with
@@ -66,7 +67,7 @@ function wordsOf(key, vars) {
 
 /** What is full, by the operator's setting that holds the limit (`refusal.quotaFull.<word>`). */
 const FULL_OF = {
-  'quota.memory_mb': 'memory', 'quota.storage_mb': 'files',
+  'quota.memory_mb': 'memory', 'quota.memory_archived_mb': 'archive', 'quota.storage_mb': 'files',
   'quota.app_space_mb': 'app', 'quota.app_space_owner_mb': 'ownerApps', 'quota.app_space_organism_mb': 'organismApps',
 };
 
@@ -93,6 +94,10 @@ export function quotaFullText(details) {
 function makeRoomText(setting) {
   const roles = getSession()?.roles;
   const operator = Array.isArray(roles) && roles.includes('operator');
+  // Only archived content makes room in a full archive, so it says so in words of its own.
+  if (setting === 'quota.memory_archived_mb') {
+    return wordsOf(operator ? 'refusal.quotaFull.archiveDoOperator' : 'refusal.quotaFull.archiveDo', { setting });
+  }
   return wordsOf(operator ? 'refusal.quotaFull.doOperator' : 'refusal.quotaFull.do', { setting });
 }
 

@@ -15,6 +15,7 @@
  *   - loadConfig() (function)
  *   - missingOperatorConfig() / operatorTypeLabel() (helpers)
  * @version-history
+ *   2026-12-26 — memoryArchivedQuotaMb (AIMEAT_MEMORY_ARCHIVED_QUOTA_MB, default 0: no limit; Jouni, 2026-12-26).
  *   2026-12-25 — extensionMaxPayMorsels is gone: a manifest's payMorsels above 0 is refused, so nothing read it.
  *   2026-12-25 — cortexMaxInstalled and extensionMaxInstalled default to -1: the node-wide limits grow with the accounts; 0 still refuses every new install (Jouni, 2026-12-25).
  *   2026-12-24 — An empty variable that the start drops no longer counts as set, so a limit it names follows
@@ -424,6 +425,8 @@ export function loadConfig(options?: LoadConfigOptions): LoadConfigResult {
     // Ten times the key ceiling's default: archived content is finished work kept for reference, so
     // a principal may archive its whole live set ten times over before it is asked to clean up.
     memoryMaxArchivedKeysPerAgent: parseInt(process.env.AIMEAT_MEMORY_MAX_ARCHIVED_KEYS ?? '10000', 10),
+    // Archived bytes are outside memoryQuotaMb; no limit of their own until an operator sets one (Jouni, 2026-12-26).
+    memoryArchivedQuotaMb: parseInt(process.env.AIMEAT_MEMORY_ARCHIVED_QUOTA_MB ?? '0', 10),
     memoryDeleteGraceDays: parseInt(process.env.AIMEAT_MEMORY_DELETE_GRACE_DAYS ?? '7', 10),
     organismDecisionLogCap: parseInt(process.env.AIMEAT_ORGANISM_DECISION_LOG_CAP ?? '500', 10),
     organismDecisionArchiveMonths: Math.max(0, parseInt(process.env.AIMEAT_ORGANISM_DECISION_ARCHIVE_MONTHS ?? '72', 10) || 0),

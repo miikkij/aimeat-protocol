@@ -26,6 +26,8 @@
  *   2026-12-26 — Section cultivar_parts: the person's Cultivar parts, which the erasure step of the same name
  *     takes (security review portion 71).
  *   2026-12-26 — A permission for an extension names its areas (services/extension/person-permission.ts).
+ *   2026-12-26 — Section organism_pending_approvals: the questions the person asked an organism that nobody
+ *     has decided, which the erasure's step pending_approvals removes (security review portion 59).
  *   2026-12-22 — Sections capability_calls and capability_vouches: the person's traces in capabilities, which
  *     the erasure's step capability_use removes (security review portion 33, F-c9e676a2bc).
  *   2026-12-16 — Section mcp_grants: the permissions the person wrote on remote MCP servers, which the
@@ -40,6 +42,7 @@ import { isEncryptedValue, SECRET_MASK, SECRET_KEYS_FIELD } from '../extension/s
 import { toPublicMcpServer } from '../../models/mcp-server-schemas.js';
 import { PERSON_PERMISSION_PURPOSE } from '../extension/person-space-key.js';
 import { listMcpGrants } from '../mcp-client/grants.js';
+import { draftBindingOf } from '../organism/draft-binding.js';
 import { ExportList } from './export-list.js';
 import { cultivarExportOf } from '../cultivar/erasure.js';
 
@@ -93,6 +96,30 @@ async function appeals(storage: Storage, flags: FlagRecord[], who: WhoExports) {
     out.push({ id: a.id, flag_id: a.flagId, appealed_by: a.appealedBy, reason: a.reason, status: a.status, review_note: a.reviewNote ?? null, created_at: a.createdAt, reviewed_at: a.reviewedAt ?? null });
   }
   return out;
+}
+
+/**
+ * What an approval was asked for, as the asker gave it: without the draft binding the node adds to a
+ * publish approval, which names the holder of the draft (services/organism/draft-binding.ts).
+ */
+function askedFor(args: Record<string, unknown> | undefined): Record<string, unknown> | null {
+  if (!args) return null;
+  return draftBindingOf(args.draft) ? Object.fromEntries(Object.entries(args).filter(([k]) => k !== 'draft')) : args;
+}
+
+/**
+ * The questions the person, their agents and their outside apps asked an organism that nobody has
+ * decided. Every field is the asker's own or the organism's rule for the question; who decided and with
+ * what words is not in it. A question older than the account is an earlier holder's of the same name.
+ */
+async function openQuestions(storage: Storage, who: WhoExports) {
+  const since = Date.parse((await storage.getOwner(who.name))?.createdAt ?? '');
+  const rows = await allPages(p => storage.listOpenApprovalsOfAccount({ name: who.name, ghiis: [who.ghii] }, p));
+  return rows.filter(a => !(Date.parse(a.createdAt) < since)).map(a => ({
+    id: a.id, organism_id: a.organismId, asked_by: a.actor, action: a.action, question: a.prompt ?? null, asked_for: askedFor(a.arguments),
+    gate_id: a.flowGateId ?? null, stage_id: a.stageId ?? null, risk: a.risk, approver_role: a.approverRole, status: a.status,
+    deadline: a.deadline ?? null, created_at: a.createdAt, updated_at: a.updatedAt,
+  }));
 }
 
 /** Every turn of the person's agent messaging, oldest first, by `since` pages that re-read the boundary. */
@@ -203,6 +230,7 @@ export async function* tableSections(
   yield ['organism_join_requests', (await allPages(p => storage.listJoinRequestsOfAccount([who.name, who.ghii], p))).map(r => ({
     id: r.id, organism_id: r.organismId, message: r.message ?? null, status: r.status, created_at: r.createdAt, reviewed_at: r.reviewedAt ?? null,
   }))];
+  yield ['organism_pending_approvals', await openQuestions(storage, who)];
 
   yield ['agent_v2_messages', await agentV2Messages(storage, who.name)];
   yield ['agent_v2_tasks', await storage.listAgentV2Tasks(who.name, { limit: 100_000 })];

@@ -9,6 +9,7 @@
  * @usage Object.assign(SqliteStorage.prototype, memoryMethods) in ../index.ts
  * @version-history
  *   2026-12-26 — holdMemoryAtVersions (security review portion 65).
+ *   2026-12-26 — listVersionKeysWithoutRecord and deleteVersionsWithoutRecord (../repos/memory-removal.ts).
  *   2026-12-25 — Security review portion 59, as in the PostgreSQL twin: a create over a deleted or expired
  *     row and a write over an expired one start a new record with its own history (F-a49a7a1ec5,
  *     F-84321fcdfc); every hard delete and the expiry take the kept versions (F-dcd75c545e,
@@ -55,7 +56,7 @@
  */
 import type { MemoryRecord, ArchiveFilter } from '../../../interface.js';
 import type {
-  BinPosition, MemoryListOpts, MemoryPosition, MemoryTextHit, MemoryTextSearchOpts, MemoryTotals, MemoryVersionRecord, MemoryMetaRow,
+  BinPosition, MemoryListOpts, MemoryPosition, MemoryTextHit, MemoryTextSearchOpts, MemoryTotals, MemoryVersionRecord, MemoryMetaRow, VersionKey, VersionKeyPage,
 } from '../../../repositories/memory.repository.js';
 import { resolveGroupId } from '../../../memory-sharing.js';
 import { searchValueText } from '../../../search-text.js';
@@ -71,7 +72,7 @@ import {
 import type { KeyActivityRow } from '../../../repositories/memory.repository.js';
 import { globPrefix } from '../../../key-prefix.js';
 import { META_COLS, rowToMeta, allPaged } from '../repos/memory-meta.js';
-import { deleteAbsentRow, deleteRowAndVersions, deleteRowsAndVersions, EXPIRED_SQL } from '../repos/memory-removal.js';
+import { deleteAbsentRow, deleteRowAndVersions, deleteRowsAndVersions, deleteVersionsWithoutRecord, versionKeysWithoutRecord, EXPIRED_SQL } from '../repos/memory-removal.js';
 
 export const memoryMethods = {
 
@@ -474,6 +475,8 @@ export const memoryMethods = {
     return this.db.prepare('DELETE FROM memory_history WHERE ownerGaii = ? AND key = ? AND version <= ?')
       .run(ownerGaii, key, cut.version).changes;
   },
+  async listVersionKeysWithoutRecord(this: SqliteStorage, page: VersionKeyPage) { return versionKeysWithoutRecord(this.db, page); },
+  async deleteVersionsWithoutRecord(this: SqliteStorage, keys: VersionKey[]) { return deleteVersionsWithoutRecord(this.db, keys); },
 
   /** The TTL sweep across every owner, one statement (repos/memory.ts deleteExpiredMemory). */
   async deleteExpiredMemory(this: SqliteStorage, nowIso: string): Promise<number> {

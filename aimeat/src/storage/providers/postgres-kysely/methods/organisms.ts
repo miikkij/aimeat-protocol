@@ -10,6 +10,8 @@
  *   2026-12-26 — listOrganisms' city and interest filters pass a stored value that is not text
  *     (storage/organism-filter.ts; security review portion 63, F-32d4d91399).
  *   2026-12-26 — updatePendingApproval writes the prompt too, as SQLite does (security review portion 62).
+ *   2026-12-26 — listOpenApprovalsOfAccount: the undecided questions of an account, for its data export
+ *     (security review portion 59).
  *   2026-12-25 — changeOrganismAgents: agents on and off the agent list under the row's lock (security review
  *     portion 58, coherence C3).
  *   2026-12-25 — updatePendingApproval writes only while the row is what `expect` names (security review
@@ -62,6 +64,7 @@ import { parseJoinRequestVia, parseJoinApps } from '../../../join-request-via.js
 import { changedAgentList, type OrganismAgentChange, type OrganismAgentList } from '../../../organism-agent-list.js';
 import { membershipChanged } from '../../../membership-change.js';
 import { sameText } from '../../../organism-filter.js';
+import { partyIdentities } from '../../../erased-party.js';
 
 const iso = (t: Date | string): string => (t instanceof Date ? t : new Date(t)).toISOString();
 const isoOpt = (t: Date | string | null | undefined): string | undefined => (t == null ? undefined : iso(t));
@@ -469,6 +472,13 @@ export const organismMethods = {
     const out: Record<string, PendingApprovalRecord[]> = {};
     for (const r of await q.orderBy('createdAt', 'desc').execute()) (out[r.organismId] ??= []).push(toApproval(r));
     return out;
+  },
+  async listOpenApprovalsOfAccount(this: PostgresKyselyStorage, account: { name: string; ghiis: string[] }, page: { limit: number; offset?: number }): Promise<PendingApprovalRecord[]> {
+    const { exact, suffixPatterns } = partyIdentities(account.name, account.ghiis);
+    return (await this.db.selectFrom('PendingApproval').selectAll().where('status', '=', 'pending')
+      .where(sql<boolean>`("actor" = ANY(${exact}::text[]) OR "actor" LIKE ANY(${suffixPatterns}::text[]))`)
+      .orderBy('createdAt', 'asc').orderBy('id', 'asc')
+      .limit(Math.min(Math.max(page.limit, 1), 1000)).offset(Math.max(page.offset ?? 0, 0)).execute()).map(toApproval);
   },
   async updatePendingApproval(this: PostgresKyselyStorage, id: string, updates: PendingApprovalUpdate, expect?: PendingApprovalExpect): Promise<PendingApprovalRecord | null> {
     const data: Record<string, unknown> = {};

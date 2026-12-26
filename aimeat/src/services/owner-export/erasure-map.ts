@@ -25,6 +25,8 @@
  * @version-history
  *   2026-12-26 — cultivar_parts: the person's Cultivar parts, which the erasure step of the same name takes
  *     (security review portion 71).
+ *   2026-12-26 — pending_approvals is in the export: the person's own undecided questions (security review
+ *     portion 59).
  *   2026-12-25 — pending_approvals, direct_message_reactions: rows about the person in other people's
  *     places (security review portion 59).
  *   2026-12-25 — account_schema_locks: the structure locks on the person's own records (Core 6.6).
@@ -249,7 +251,7 @@ export const CASCADE_TABLES_IN_EXPORT: Readonly<Record<string, ErasureStepInExpo
   direct_messages: { sections: ['message_threads'] },
   package_instances: { sections: ['package_instances'] },
   // The person's name in other people's records (storage/erased-names.ts).
-  pending_approvals: { out: 'A question the person asked an organism, not decided yet: the organism holds it, and it is shown on its approvals page until the account goes.' },
+  pending_approvals: { sections: ['organism_pending_approvals'] },
   direct_message_reactions: { out: 'A mark on a message; the message itself is in the export.' },
   // Credentials and secrets.
   secrets: { out: CREDENTIAL },

@@ -20,6 +20,8 @@
  *   const out = await organismArchiveOp({ storage, config }, caller, organismId, 'archive', body);
  *   if (!out.ok) render(out.status, out.code, out.message, out.details);
  * @version-history
+ *   2026-12-26 — An archive asks the operator's limit on archived bytes too (memoryArchivedQuotaMb), in
+ *     archiveWithinCeiling (Jouni, 2026-12-26).
  *   2026-12-08 — Archiving the whole organism unbinds its apps, which stay with their responsible
  *     people (services/app/organism-binding/hooks.ts; app space phase 3b).
  *   2026-11-08 — An archive asks the archived-key ceiling (memoryMaxArchivedKeysPerAgent) of the
@@ -87,8 +89,8 @@ export async function organismArchiveOp(
   let result;
   try {
     if (mode === 'archive') {
-      // An archive takes rows out of the key count, and archived keys have a ceiling of their own
-      // (memoryMaxArchivedKeysPerAgent), asked of the archiving account in person and through its
+      // An archive takes rows out of the key count and the memory quota, and the archive has limits of
+      // its own (memoryMaxArchivedKeysPerAgent, memoryArchivedQuotaMb), asked of the archiving account in person and through its
       // agents, as the unarchive below asks its limits; another member's rows are archived without
       // asking that member's count (secaudit2026nov08b round 15b).
       const target = v.target;
@@ -97,7 +99,7 @@ export async function organismArchiveOp(
       if (!kept.ok) return { ok: false, status: kept.refusal.status, code: kept.refusal.code, message: kept.refusal.message };
       result = kept.value;
     } else {
-      // An unarchive returns rows to their principals' key counts (and, on PostgreSQL, bytes), so it
+      // An unarchive returns rows to their principals' key counts and memory quota, so it
       // asks the same limits a write asks, and is rolled back whole when it would pass one
       // (secaudit2026nov08 round 14). The limits asked are those of the unarchiving account, in person
       // and through its agents: another member's rows come back without asking that member's count,

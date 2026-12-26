@@ -12,7 +12,8 @@
  *
  *   `keys` is what countMemory([owner], { excludePrefixes: MEMORY_COUNT_EXCLUDED_PREFIXES }) answers:
  *   rows not in the bin, not archived, outside the excluded prefixes. `bytes` is what sumMemoryBytes
- *   answers on the same provider (PostgreSQL: rows not archived; SQLite: every row).
+ *   answers: the size of every row not archived, a row in the bin included. Archived memory takes no
+ *   space of the memory quota; archivedMemoryBytes counts it for a limit of its own.
  *
  *   The PostgreSQL migration names these prefixes as literals, because a migration file never changes
  *   once it is on main; test/unit/memory-totals.test.ts holds the two lists equal. A new prefix is a new
@@ -20,6 +21,7 @@
  * @structure MEMORY_COUNT_EXCLUDED_PREFIXES
  * @usage import { MEMORY_COUNT_EXCLUDED_PREFIXES } from '../storage/memory-totals.js';
  * @version-history
+ *   2026-12-26 — SQLite counts no bytes for an archived row either (Jouni, 2026-12-26).
  *   2026-12-22 — `notif.` is left out of the key count (security review portion 32, F-a68aeef88b,
  *     F-fff3296da0, F-cb455e921e).
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C3).

@@ -6,20 +6,22 @@
  *   as the write ceilings count it, kept by triggers on `memory` in the statement that changes a row
  *   (codebase analysis 2026-11-03, item C3; what is counted: src/storage/memory-totals.ts).
  *
- *   `keys` is countMemory([owner], { excludePrefixes: MEMORY_COUNT_EXCLUDED_PREFIXES }); `bytes` is this
- *   provider's sumMemoryBytes, which sums `byteSize` over EVERY row of the owner (archived and binned
- *   included, unlike PostgreSQL's), so the totals keep that answer.
+ *   `keys` is countMemory([owner], { excludePrefixes: MEMORY_COUNT_EXCLUDED_PREFIXES }); `bytes` is
+ *   sumMemoryBytes: `byteSize` of every row that is not archived, a row in the bin included, as
+ *   PostgreSQL's memory_totals_byte_share counts it.
  *
  *   One row per owner, updated in place: SQLite has one writer at a time, so the shared row costs no
  *   waiting and no deadlock, and a row that reaches zero is removed by the same trigger.
  *
  *   RUN ON EVERY START, after initializeSchema. When the three triggers are all there it does nothing.
  *   When any is missing, which is a first start or a rebuild of the memory table (dropping a table drops
- *   its triggers), or was made with another list of excluded prefixes, it creates them and counts the
- *   totals again from the rows, in one transaction.
+ *   its triggers), or counts by an older rule (another list of excluded prefixes, or the bytes of
+ *   archived rows), it creates them and counts the totals again from the rows, in one transaction.
  * @structure applyMemoryTotals(db)
  * @usage applyMemoryTotals(db);   // SqliteStorage constructor, after initializeSchema
  * @version-history
+ *   2026-12-26 — An archived row counts no bytes, as on PostgreSQL; a database whose triggers counted
+ *     them is counted again at its next start (Jouni, 2026-12-26).
  *   2026-12-22 — A trigger made with an older list of excluded prefixes is made again (security review
  *     portion 32, F-a68aeef88b; the twin of migration 0172).
  *   2026-11-04 — Initial (codebase analysis 2026-11-03, item C3).
@@ -39,6 +41,9 @@ function keyShare(r: 'new' | 'old'): string {
   return `(CASE WHEN ${r}.deletedAt IS NULL AND ${r}.archived = 0${outside} THEN 1 ELSE 0 END)`;
 }
 
+/** One row's share of `bytes`, for the row named `r` (new or old). */
+const byteShare = (r: 'new' | 'old'): string => `(CASE WHEN ${r}.archived = 0 THEN ${r}.byteSize ELSE 0 END)`;
+
 /** Add a share to an owner's row, then drop the row when it reached zero. */
 function add(owner: string, keys: string, bytes: string): string {
   return `INSERT INTO memory_totals (ownerGaii, keys, bytes) VALUES (${owner}, ${keys}, ${bytes})
@@ -50,31 +55,33 @@ export function applyMemoryTotals(db: Database.Database): void {
   db.exec('CREATE TABLE IF NOT EXISTS memory_totals (ownerGaii TEXT PRIMARY KEY, keys INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0)');
   const present = db.prepare(`SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND name IN (${TRIGGERS.map(() => '?').join(',')})`)
     .all(...TRIGGERS) as Array<{ name: string; sql: string }>;
-  // The key share each trigger was made with is in its stored text. A trigger from before a change of
-  // the excluded prefixes counts by the old list, so it is made again like a missing one.
-  const current = present.filter(t => (t.name === 'memory_totals_ad' || t.sql.includes(keyShare('new')))
-    && (t.name === 'memory_totals_ai' || t.sql.includes(keyShare('old'))));
+  // The shares each trigger was made with are in its stored text. A trigger from before a change of a
+  // share counts by the old rule, so it is made again like a missing one.
+  const counts = (sql: string, r: 'new' | 'old'): boolean => sql.includes(keyShare(r)) && sql.includes(byteShare(r));
+  const current = present.filter(t => (t.name === 'memory_totals_ad' || counts(t.sql, 'new'))
+    && (t.name === 'memory_totals_ai' || counts(t.sql, 'old')));
   if (current.length === TRIGGERS.length) return;
   const rowKeyShare = keyShare('new').replace(/\bnew\./g, '');
+  const rowByteShare = byteShare('new').replace(/\bnew\./g, '');
   db.transaction(() => {
     db.exec(`
       DROP TRIGGER IF EXISTS memory_totals_ai;
       DROP TRIGGER IF EXISTS memory_totals_ad;
       DROP TRIGGER IF EXISTS memory_totals_au;
       CREATE TRIGGER memory_totals_ai AFTER INSERT ON memory BEGIN
-        ${add('new.ownerGaii', keyShare('new'), 'new.byteSize')}
+        ${add('new.ownerGaii', keyShare('new'), byteShare('new'))}
       END;
       CREATE TRIGGER memory_totals_ad AFTER DELETE ON memory BEGIN
-        ${add('old.ownerGaii', `-${keyShare('old')}`, '-old.byteSize')}
+        ${add('old.ownerGaii', `-${keyShare('old')}`, `-${byteShare('old')}`)}
       END;
       CREATE TRIGGER memory_totals_au AFTER UPDATE OF ownerGaii, key, archived, deletedAt, byteSize ON memory BEGIN
-        ${add('old.ownerGaii', `-${keyShare('old')}`, '-old.byteSize')}
-        ${add('new.ownerGaii', keyShare('new'), 'new.byteSize')}
+        ${add('old.ownerGaii', `-${keyShare('old')}`, `-${byteShare('old')}`)}
+        ${add('new.ownerGaii', keyShare('new'), byteShare('new'))}
       END;
       DELETE FROM memory_totals;
       INSERT INTO memory_totals (ownerGaii, keys, bytes)
-        SELECT ownerGaii, SUM(${rowKeyShare}), SUM(byteSize) FROM memory GROUP BY ownerGaii
-        HAVING SUM(${rowKeyShare}) <> 0 OR SUM(byteSize) <> 0;
+        SELECT ownerGaii, SUM(${rowKeyShare}), SUM(${rowByteShare}) FROM memory GROUP BY ownerGaii
+        HAVING SUM(${rowKeyShare}) <> 0 OR SUM(${rowByteShare}) <> 0;
     `);
   })();
 }

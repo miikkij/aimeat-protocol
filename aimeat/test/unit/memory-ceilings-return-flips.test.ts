@@ -9,12 +9,13 @@
  *   where they were; below the limits both work as before.
  *
  *   The real services (restoreMemoryRecord, organismArchiveOp) over a real storage: SQLite in memory,
- *   and PostgreSQL too when DATABASE_URL is set. The byte case differs by provider by design
- *   (storage/memory-totals.ts): PostgreSQL counts no bytes for an archived row, SQLite counts every
- *   row, so an unarchive adds bytes on PostgreSQL only.
+ *   and PostgreSQL too when DATABASE_URL is set. An archived row counts no bytes on either
+ *   (storage/memory-totals.ts), so an unarchive adds bytes to the quota.
  * @usage cd aimeat && pnpm exec vitest run test/unit/memory-ceilings-return-flips.test.ts
  *   cd aimeat && node --env-file=.env.test.postgres-kysely --import tsx node_modules/vitest/vitest.mjs run test/unit/memory-ceilings-return-flips.test.ts
  * @version-history
+ *   2026-12-26 — The byte case expects one answer from both databases: SQLite counted archived bytes and
+ *     let this unarchive through until portion 59, decision 1.
  *   2026-11-08 — Initial (secaudit2026nov08 round 14).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -129,7 +130,7 @@ describe.each(names)('%s: restore and unarchive ask the memory limits', (provide
     expect((await storage.getMemoryTotals(who.ghii)).keys).toBe(2);
   });
 
-  it('an unarchive that returns bytes past the quota is refused where archived rows count no bytes', async () => {
+  it('an unarchive that returns bytes past the quota is refused, because an archived row counts no bytes', async () => {
     const who = fresh();
     const config = cfg({ memoryMaxKeysPerAgent: 100 });
     const orgId = organism(who);
@@ -138,16 +139,11 @@ describe.each(names)('%s: restore and unarchive ask the memory limits', (provide
     await archiveTarget(storage, { level: 'space', orgId, ws: 'w1', namespace: 'notes' }, who.ghii);
     for (const k of ['x', 'y']) await put(who.ghii, `organism.${orgId}.w.w1.other.${k}`, { big });
     const out = await organismArchiveOp({ storage, config }, caller(who), orgId, 'unarchive', { level: 'space', ws: 'w1', namespace: 'notes' });
-    if (provider === 'postgres-kysely') {
-      expect(out.ok).toBe(false);
-      if (!out.ok) {
-        expect(out.code).toBe('QUOTA_EXCEEDED');
-        expect(out.message).toContain('memoryQuotaMb');
-      }
-      expect((await storage.getMemory(who.ghii, `organism.${orgId}.w.w1.notes.a`))?.archived).toBe(true);
-    } else {
-      // SQLite counts an archived row's bytes already, so the unarchive adds none.
-      expect(out.ok).toBe(true);
+    expect(out.ok).toBe(false);
+    if (!out.ok) {
+      expect(out.code).toBe('QUOTA_EXCEEDED');
+      expect(out.message).toContain('memoryQuotaMb');
     }
+    expect((await storage.getMemory(who.ghii, `organism.${orgId}.w.w1.notes.a`))?.archived).toBe(true);
   });
 });
