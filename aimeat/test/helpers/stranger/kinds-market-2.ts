@@ -192,6 +192,20 @@ export const packageKinds: Kind[] = [
         args: () => null, read: (w, id) => `/v1/apps/${w.alice.name}/${id}/legal`,
     },
     {
+        // The published one is asked in kinds-core.ts. A draft is asked by its version, which finds it before its status is read.
+        name: 'draft of a private package',
+        make: async (w) => {
+            const p = await w.post('/v1/packages', w.alice.token, { name: `closed-draft-${w.S}`, description: w.word, category: 'utility', visibility: 'private', status: 'draft', components: [memoryPart(w, 'closed-draft')] });
+            const real: string = p.packageGroupId;
+            assert(typeof p.version === 'string', `the draft has a version: ${JSON.stringify(p).slice(0, 300)}`);
+            w.memo.set('draftVersion', p.version);
+            return { real, made: real.replace('closed-draft', 'nosuch-draft'), also: [`closed-draft-${w.S}`, `nosuch-draft-${w.S}`] };
+        },
+        under: (p) => p === '/v1/packages/{groupId}/install', params: (_w, id) => ({ groupId: id }), body: (w) => ({ version: w.memo.get('draftVersion') ?? 'x' }),
+        args: (w, props, id, tool) => (tool === 'aimeat_package_install' ? { ...pick(props, id, ['group_id']), version: w.memo.get('draftVersion') ?? 'x' } : null),
+        read: (w, id) => `/v1/packages/${encodeURIComponent(id)}/versions/${w.memo.get('draftVersion') ?? 'x'}`,
+    },
+    {
         name: 'installed package',
         make: async (w) => {
             const r = await install(w, w.alice.token, await makePackage(w, 'closed-inst'));

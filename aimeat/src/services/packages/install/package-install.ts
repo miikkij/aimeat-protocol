@@ -20,6 +20,8 @@
  *   import { installPackage } from './package-install.js';
  *   const out = await installPackage({ storage, config, scheduler }, caller, { groupId });
  * @version-history
+ *   2026-12-26 — A package the caller may not know of answers as a missing one, its version in the
+ *     words, and whether a version is published is asked after that (consumer accounts phase 3).
  *   2026-12-25 — What the package expects is asked for the installing account, whose own
  *     `<owner>/<name>` counts (package-expects.ts).
  *   2026-12-26 — A stopped install takes its parts back with takeBackParts (package-remove.ts), an app's
@@ -396,19 +398,12 @@ export async function installPackage(
         pkg = await storage.getLatestPublished(groupId);
     }
 
-    if (!pkg) {
-        return {
-            ok: false, status: 404, code: 'NOT_FOUND',
-            message: `Package not found: ${groupId}${version ? ` version ${version}` : ''}`,
-        };
-    }
-
-    if (pkg.status !== 'published') {
-        return {
-            ok: false, status: 400, code: 'NOT_PUBLISHED',
-            message: 'Only published packages can be installed',
-        };
-    }
+    // The one answer for a package that is not there and for one the caller may not know of.
+    const notFound: PackageInstallResult = {
+        ok: false, status: 404, code: 'NOT_FOUND',
+        message: `Package not found: ${groupId}${version ? ` version ${version}` : ''}`,
+    };
+    if (!pkg) return notFound;
 
     // Private packages only visible to author — the same refusal the three read doors make
     // (routes/packages.ts:537, :580, :607), in the same 404 shape so this door does not confirm
@@ -420,8 +415,15 @@ export async function installPackage(
     // packageVisibleTo, the rule the read doors use; plan doc-mvcn6c7e4e5q, V3.7).
     if (!(await packageVisibleTo(storage, pkg, caller))) {
         // A package listed for sale says so: its listing is public, so 402 confirms nothing new.
-        return (await listedSaleRefusal(storage, groupId, caller.owner))
-            ?? { ok: false, status: 404, code: 'NOT_FOUND', message: `Package not found: ${groupId}` };
+        return (await listedSaleRefusal(storage, groupId, caller.owner)) ?? notFound;
+    }
+
+    // Asked after the visibility: said before it, this told anyone that a private package has a draft.
+    if (pkg.status !== 'published') {
+        return {
+            ok: false, status: 400, code: 'NOT_PUBLISHED',
+            message: 'Only published packages can be installed',
+        };
     }
 
     // Sort components by dependency order for installation
